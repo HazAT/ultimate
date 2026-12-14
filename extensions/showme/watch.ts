@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import { defineTool } from '@earendil-works/pi-durable'
 import type { EntryId } from '@earendil-works/pi-durable'
-import { arr, bool, int, num, obj, opt, str } from '@earendil-works/pi-schema'
+import { arr, int, num, obj, opt, str } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
 import { readOnly, safeToRerun } from '../../lib/replay.ts'
 import { readSecret } from '../../lib/secrets.ts'
@@ -161,6 +161,7 @@ export function watchTool(host: Pick<ExtensionHost, 'userHome' | 'home'>) {
 const moments = arr(
   obj({ from: num({ minimum: 0 }), to: opt(num({ minimum: 0 })), what: str({ minLength: 1 }) }),
 )
+const outcome = strEnum(['hit', 'not_hit', 'fixed', 'inconclusive'])
 
 export function verdictTool(host: Pick<ExtensionHost, 'home' | 'harness' | 'need'>) {
   return defineTool({
@@ -169,22 +170,32 @@ export function verdictTool(host: Pick<ExtensionHost, 'home' | 'harness' | 'need
     callers: ['model'],
     ...safeToRerun('the card is written under this call id, so a rerun writes it once'),
     description:
-      "Show the user your judgment of one finding as a card in your owner's conversation: the verdict, the moments that prove it, anything unexpected, the routes you tried and the clip. before: the entry id an earlier verdict on this finding returned, for the rerun after a fix (fixed: whether it is gone).",
+      "Show the user your judgment of one finding as a card in your owner's conversation: the verdict, why, the routes you tried, and one clip per layout you recorded (its width, the sidebar's state, its own verdict, the moments that prove it and anything else unexpected). before: the entry id an earlier verdict on this finding returned, for the rerun after a fix; verdict fixed only with before.",
     parameters: obj({
       finding: str({ minLength: 1 }),
-      verdict: strEnum(['hit', 'not_hit', 'inconclusive']),
+      verdict: outcome,
       why: str({ minLength: 1 }),
-      evidence: moments,
-      unexpected: moments,
+      clips: arr(
+        obj({
+          path: str(),
+          width: int({ minimum: 1 }),
+          sidebar: opt(strEnum(['docked', 'closed'])),
+          verdict: outcome,
+          evidence: moments,
+          unexpected: moments,
+        }),
+      ),
       routes: arr(str({ minLength: 1 }), { minItems: 1 }),
-      clip: opt(str()),
       slow: opt(int({ minimum: 2 })),
       cost: opt(num({ minimum: 0 })),
       before: opt(int({ minimum: 1 })),
-      fixed: opt(bool()),
     }),
     async execute(args, api, ctx) {
-      if (args.clip) recordingIn(host.home, args.clip)
+      for (const clip of args.clips) recordingIn(host.home, clip.path)
+      if (args.before === undefined && [args, ...args.clips].some((v) => v.verdict === 'fixed'))
+        throw new Error(
+          'fixed is the verdict of a rerun after a fix: pass before with the earlier card entry id, or use hit or not_hit.',
+        )
       const owner = await host.harness().commit(async (tx) => {
         const starter = (await tx.conversation(api.conversationId))?.owner?.conversationId
         if (starter === undefined)
@@ -208,7 +219,7 @@ export function verdictTool(host: Pick<ExtensionHost, 'home' | 'harness' | 'need
                 before: {
                   entry: args.before as EntryId,
                   verdict: was.verdict,
-                  ...(was.clip ? { clip: was.clip } : {}),
+                  clips: was.clips,
                 },
               }
             : {}),

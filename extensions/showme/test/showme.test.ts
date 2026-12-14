@@ -557,10 +557,16 @@ it("shows a tester's verdict as a card in its owner's conversation, and links th
       {
         finding: 'The heading flips on load.',
         why: 'Seen at 1.7 s.',
-        evidence: [{ from: 1.7, to: 1.74, what: '✓ Final answer, then Ultimate' }],
-        unexpected: [],
         routes: ['Open the conversation'],
-        clip: join(f.root, 'recordings', '1797000000000-a', 'page.webm'),
+        clips: [
+          {
+            path: join(f.root, 'recordings', '1797000000000-a', 'page.webm'),
+            width: 412,
+            verdict: args.verdict,
+            evidence: [{ from: 1.7, to: 1.74, what: '✓ Final answer, then Ultimate' }],
+            unexpected: [],
+          },
+        ],
         ...args,
       } as never,
       { conversationId: tester, callId: `call-${++call}` } as never,
@@ -576,15 +582,20 @@ it("shows a tester's verdict as a card in its owner's conversation, and links th
   expect(hit.data).toMatchObject({ verdict: 'hit', tester })
   expect(hit.model).toBeUndefined()
   await expect(say({ verdict: 'not_hit', before: 1 })).rejects.toThrow('is not a verdict card')
-  await say({ verdict: 'not_hit', fixed: true, before: hit.id })
+  await expect(say({ verdict: 'fixed' })).rejects.toThrow('pass before')
+  await say({ verdict: 'fixed', before: hit.id })
   await until(async () => (await cards()).length === 2)
   expect((await cards()).find((card) => card.id !== hit.id)?.data).toMatchObject({
-    fixed: true,
-    before: { entry: hit.id, verdict: 'hit', clip: expect.stringContaining('page.webm') },
+    verdict: 'fixed',
+    before: {
+      entry: hit.id,
+      verdict: 'hit',
+      clips: [{ width: 412, path: expect.stringContaining('page.webm') }],
+    },
   })
   await expect(
     verdict.execute(
-      { finding: 'x', verdict: 'hit', why: 'x', evidence: [], unexpected: [], routes: ['x'] },
+      { finding: 'x', verdict: 'hit', why: 'x', clips: [], routes: ['x'] },
       { conversationId: coordinator, callId: 'own' } as never,
       context,
     ),

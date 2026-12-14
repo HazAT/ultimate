@@ -1,96 +1,108 @@
-import { Bug, CircleCheck, CircleDashed, CircleHelp, Play } from '@lucide/solid'
-import { For, Show, createSignal } from 'solid-js'
-import { Button } from '@/components/ui/button.solid.tsx'
-import { Card, api, cn, errorMessage, type EntryRecord } from '@/sdk/solid'
+import { Bug, CircleCheck, CircleDashed, CircleHelp } from '@lucide/solid'
+import { For, Show } from 'solid-js'
+import { Card, cn, useAction, type EntryRecord } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { ClipAction } from './refs.ts'
-import type { ShowMeMoment, ShowMeVerdict } from './refs.ts'
+import type { ShowMeClip, ShowMeMoment, ShowMeOutcome, ShowMeVerdict } from './refs.ts'
 
 const seconds = (value: number) => `${value.toFixed(value < 10 ? 2 : 1)} s`
 
-const headlines = {
-  hit: { icon: Bug, tone: 'text-destructive', text: 'A user can hit this' },
-  not_hit: { icon: CircleDashed, tone: 'text-muted-foreground', text: 'Could not hit this' },
-  inconclusive: { icon: CircleHelp, tone: 'text-warning', text: 'Inconclusive' },
-  fixed: { icon: CircleCheck, tone: 'text-success', text: 'Fixed: the rerun no longer hits it' },
-  unfixed: { icon: Bug, tone: 'text-destructive', text: 'Not fixed: the rerun still hits it' },
-}
+const outcomes = {
+  hit: { icon: Bug, tone: 'text-destructive', text: 'A user can hit this', short: 'hit' },
+  not_hit: {
+    icon: CircleDashed,
+    tone: 'text-muted-foreground',
+    text: 'Could not hit this',
+    short: 'not hit',
+  },
+  inconclusive: {
+    icon: CircleHelp,
+    tone: 'text-warning',
+    text: 'Inconclusive',
+    short: 'inconclusive',
+  },
+  fixed: {
+    icon: CircleCheck,
+    tone: 'text-success',
+    text: 'Fixed: the rerun no longer hits it',
+    short: 'fixed',
+  },
+} satisfies Record<ShowMeOutcome, unknown>
 
 const headline = (verdict: ShowMeVerdict) =>
-  headlines[verdict.before ? (verdict.fixed ? 'fixed' : 'unfixed') : verdict.verdict]
+  verdict.before && verdict.verdict === 'hit'
+    ? { ...outcomes.hit, text: 'Not fixed: the rerun still hits it' }
+    : outcomes[verdict.verdict]
 
-function Clip(props: { label: string; path: string; seek?: number }) {
-  const [url, setUrl] = createSignal<string>()
-  const [failure, setFailure] = createSignal<string>()
-  let video: HTMLVideoElement | undefined
-  const load = () => {
-    setFailure(undefined)
-    return api
-      .action(ClipAction, { path: props.path })
-      .then(setUrl)
-      .catch((error: unknown) => setFailure(errorMessage(error)))
-  }
-  const jump = (at: number) => {
-    if (!video) return
-    video.currentTime = at
-    video.pause()
-  }
+const layout = (clip: ShowMeClip) =>
+  `${clip.width} px${clip.sidebar ? ` · sidebar ${clip.sidebar}` : ''}`
+
+const sameLayout = (a: ShowMeClip, b: ShowMeClip) => a.width === b.width && a.sidebar === b.sidebar
+
+function Clip(props: { clip: ShowMeClip; label?: string }) {
+  const url = useAction(ClipAction, () => ({ path: props.clip.path }))
+  const at = () => props.clip.evidence[0]?.from ?? 0
   return (
-    <figure class="min-w-0 flex-1 space-y-1">
-      <figcaption class="font-mono text-[0.6875rem] text-muted-foreground">
-        {props.label}
+    <figure class="min-w-0 space-y-1">
+      <figcaption class="flex flex-wrap gap-x-1.5 font-mono text-[0.6875rem] text-muted-foreground">
+        <Show when={props.label}>
+          <span class="text-foreground">{props.label}</span>
+        </Show>
+        <span>{layout(props.clip)}</span>
+        <span class={outcomes[props.clip.verdict].tone}>{outcomes[props.clip.verdict].short}</span>
       </figcaption>
       <Show
-        when={url()}
+        when={url.data()}
         fallback={
-          <Button
-            aria-label={`Play the ${props.label} clip`}
-            class="flex aspect-video w-full items-center justify-center gap-1.5 rounded border border-border/60 bg-background/40 font-mono text-[0.6875rem] text-muted-foreground hover:text-foreground"
-            onClick={load}
-            size={null}
-            variant={null}
-          >
-            <Play class="size-3.5" /> Play clip
-          </Button>
+          <div class="flex h-40 items-center justify-center rounded border border-border/60 bg-background/40 font-mono text-[0.6875rem] text-muted-foreground sm:h-56">
+            {url.error() ? <span role="alert">{url.error()!.message}</span> : 'Loading clip…'}
+          </div>
         }
       >
         {(src) => (
           <video
-            aria-label={`${props.label} clip`}
-            autoplay
-            class="max-h-96 w-full rounded border border-border/60 bg-black object-contain"
+            aria-label={`${props.label ?? 'Recorded'} clip at ${layout(props.clip)}`}
+            class="h-40 w-full rounded border border-border/60 bg-black object-contain sm:h-56"
             controls
             muted
-            onLoadedMetadata={() => props.seek !== undefined && jump(props.seek)}
+            onLoadedMetadata={(event) => (event.currentTarget.currentTime = at())}
             playsinline
-            ref={(element) => (video = element)}
+            preload="auto"
             src={src()}
           />
         )}
-      </Show>
-      <Show when={failure()}>
-        <p class="text-[0.75rem] text-error" role="alert">
-          {failure()}
-        </p>
       </Show>
     </figure>
   )
 }
 
-function Moments(props: { title: string; items: ShowMeMoment[]; tone?: string }) {
+function Moments(props: {
+  title: string
+  clips: ShowMeClip[]
+  pick: (clip: ShowMeClip) => ShowMeMoment[]
+  tone: (clip: ShowMeClip) => string | undefined
+}) {
+  const rows = () =>
+    props.clips.flatMap((clip) => props.pick(clip).map((moment) => ({ clip, moment })))
   return (
-    <Show when={props.items.length}>
+    <Show when={rows().length}>
       <div class="space-y-1">
         <p class="font-mono text-[0.6875rem] text-muted-foreground">{props.title}</p>
         <ul class="space-y-1 text-[0.8125rem] leading-5">
-          <For each={props.items} keyed={false}>
-            {(moment) => (
+          <For each={rows()} keyed={false}>
+            {(row) => (
               <li class="flex gap-2">
-                <span class={cn('shrink-0 font-mono text-[0.6875rem] leading-5', props.tone)}>
-                  {seconds(moment().from)}
-                  {moment().to === undefined ? '' : `–${seconds(moment().to!)}`}
+                <span
+                  class={cn(
+                    'shrink-0 font-mono text-[0.6875rem] leading-5',
+                    props.tone(row().clip),
+                  )}
+                >
+                  <Show when={props.clips.length > 1}>{`${row().clip.width} · `}</Show>
+                  {seconds(row().moment.from)}
+                  {row().moment.to === undefined ? '' : `–${seconds(row().moment.to!)}`}
                 </span>
-                <span class="min-w-0">{moment().what}</span>
+                <span class="min-w-0">{row().moment.what}</span>
               </li>
             )}
           </For>
@@ -103,6 +115,8 @@ function Moments(props: { title: string; items: ShowMeMoment[]; tone?: string })
 export function VerdictCard(props: { entry: EntryRecord }) {
   const verdict = () => props.entry.data as ShowMeVerdict
   const head = () => headline(verdict())
+  const earlier = (clip: ShowMeClip) =>
+    verdict().before?.clips.find((before) => sameLayout(before, clip))
   return (
     <Card data-showme-verdict={verdict().verdict}>
       <header class="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground">
@@ -122,26 +136,32 @@ export function VerdictCard(props: { entry: EntryRecord }) {
       <div class="space-y-3 px-3 py-3">
         <p class="text-[0.8125rem] leading-relaxed text-foreground">{verdict().finding}</p>
         <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">{verdict().why}</p>
-        <Show when={verdict().clip}>
-          {(clip) => (
-            <div class="flex flex-col gap-3 sm:flex-row">
-              <Show when={verdict().before?.clip}>
-                {(earlier) => <Clip label="Before the fix" path={earlier()} />}
-              </Show>
-              <Clip
-                label={verdict().before ? 'After the fix' : 'Recording'}
-                path={clip()}
-                seek={verdict().evidence[0]?.from}
-              />
-            </div>
-          )}
+        <Show when={verdict().clips.length}>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]">
+            <For each={verdict().clips} keyed={false}>
+              {(clip) => (
+                <>
+                  <Show when={earlier(clip())}>
+                    {(before) => <Clip clip={before()} label="Before" />}
+                  </Show>
+                  <Clip clip={clip()} label={earlier(clip()) ? 'After' : undefined} />
+                </>
+              )}
+            </For>
+          </div>
         </Show>
         <Moments
-          items={verdict().evidence}
-          title="What the clip shows"
-          tone={verdict().verdict === 'hit' ? 'text-destructive' : undefined}
+          clips={verdict().clips}
+          pick={(clip) => clip.evidence}
+          title="What the clips show"
+          tone={(clip) => (clip.verdict === 'hit' ? 'text-destructive' : undefined)}
         />
-        <Moments items={verdict().unexpected} title="Also unexpected" tone="text-warning" />
+        <Moments
+          clips={verdict().clips}
+          pick={(clip) => clip.unexpected}
+          title="Also unexpected"
+          tone={() => 'text-warning'}
+        />
         <details class="text-[0.75rem] text-muted-foreground">
           <summary class="cursor-pointer font-mono text-[0.6875rem]">
             {verdict().routes.length === 1

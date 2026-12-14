@@ -69,6 +69,7 @@ export function compactEntry(entry: EntryRecord) {
         stopReason?: string
         errorMessage?: string
         isError?: boolean
+        usage?: { cost?: { total?: number } }
       }
     | undefined
   const content = message?.content
@@ -90,6 +91,7 @@ export function compactEntry(entry: EntryRecord) {
     .map((block) => ({ name: block.name, args: cut(JSON.stringify(block.arguments ?? {}), 200) }))
   const stop = message?.stopReason
   const error = message?.errorMessage ?? (message?.isError ? true : undefined)
+  const cost = message?.usage?.cost?.total
   return {
     id: entry.id,
     kind: entry.kind,
@@ -100,6 +102,7 @@ export function compactEntry(entry: EntryRecord) {
     ...(message?.toolName && { tool: message.toolName }),
     ...(text && { text }),
     ...(tools.length > 0 && { tools }),
+    ...(typeof cost === 'number' && cost > 0 && { cost: Number(cost.toFixed(4)) }),
     ...(stop && stop !== 'stop' && stop !== 'toolUse' && { stopReason: stop }),
     ...(error !== undefined && { error }),
     ...(entry.data !== undefined &&

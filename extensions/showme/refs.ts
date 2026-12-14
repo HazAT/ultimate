@@ -71,24 +71,39 @@ export const VerifyFailed = defineEvent<{ verify: string; step: number; reason: 
 export type ShowMeMoment = { from: number; to?: number; what: string }
 
 /**
- * A tester's judgment of one finding from a recorded route: `hit` (a user can reach it; the clip shows it),
- * `not_hit` (the routes tried did not reach it) or `inconclusive`. `fixed` marks a rerun after a fix, and `before`
- * is the verdict entry it reran with that one's verdict and clip. `clip` is the recording under the host's
- * `recordings` folder.
+ * `hit` (the clip shows the finding), `not_hit` (it reached the state and the finding did not show), `fixed` (a rerun
+ * after a fix no longer shows what an earlier clip showed) or `inconclusive`.
+ */
+export type ShowMeOutcome = 'hit' | 'not_hit' | 'fixed' | 'inconclusive'
+
+/**
+ * One recording of the route at one layout: `path` under the host's `recordings` folder, the viewport `width` in CSS
+ * pixels, the sidebar's state when it was taken, and its moments in seconds from the clip's start.
+ */
+export type ShowMeClip = {
+  path: string
+  width: number
+  sidebar?: 'docked' | 'closed'
+  verdict: ShowMeOutcome
+  evidence: ShowMeMoment[]
+  unexpected: ShowMeMoment[]
+}
+
+/**
+ * A tester's judgment of one finding from its recorded routes, one clip per layout it checked. `before` is the
+ * earlier verdict entry a rerun after a fix links to, with that one's verdict and clips; a rerun clip pairs with the
+ * earlier clip at the same width and sidebar state only.
  */
 export type ShowMeVerdict = {
   finding: string
-  verdict: 'hit' | 'not_hit' | 'inconclusive'
+  verdict: ShowMeOutcome
   why: string
-  evidence: ShowMeMoment[]
-  unexpected: ShowMeMoment[]
+  clips: ShowMeClip[]
   routes: string[]
-  clip?: string
   slow?: number
   cost?: number
   tester: ConversationId
-  before?: { entry: EntryId; verdict: ShowMeVerdict['verdict']; clip?: string }
-  fixed?: boolean
+  before?: { entry: EntryId; verdict: ShowMeOutcome; clips: ShowMeClip[] }
 }
 
 /** `showme.verdict` entries in the coordinator's conversation: what the tester found, shown to the user as a card. */
