@@ -94,10 +94,11 @@ beforeAll(async () => {
     before[ref] = await tip(target, ref)
 
   // An open writer with uncheckpointed WAL frames: the copy must still be consistent and complete. The random
-  // blob compresses to more than one 16 MiB chunk.
+  // blob compresses to more than one 16 MiB chunk. 64 KiB pages write it as ~270 overflow pages instead of ~4400:
+  // with 4 KiB pages the insert alone took 2.5-5 s on a loaded machine, past the 5 s hook timeout.
   database = join(await temp('ultimate-snapshot-home-'), 'state.sqlite')
   writer = new DatabaseSync(database)
-  writer.exec(`PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+  writer.exec(`PRAGMA page_size = 65536; PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
     CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT); CREATE TABLE blobs (data BLOB);`)
   // One transaction, not 500 autocommits: each would fsync, which takes seconds on a busy disk-backed TMPDIR.
   const note = writer.prepare('INSERT INTO notes (body) VALUES (?)')

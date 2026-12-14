@@ -1,11 +1,10 @@
 // The panel listed only declared and stored names, so a user could not store a secret of their own.
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { chromium } from 'playwright-core'
 import { afterEach, expect, it } from 'vitest'
-import { browserBinary } from '../../../browser/server.ts'
 import { readSecret } from '../../../../lib/secrets.ts'
 import { prebuiltServer, removeTemp, temp } from '../../../../test/helpers.ts'
+import { sharedBrowser } from '../../../../test/e2e/shared-browser.ts'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -22,11 +21,7 @@ it('adds a secret under a name the user types, refusing an invalid one inline', 
     port: 0,
   })
   cleanup.push(() => server.close())
-  const browser = await chromium.launch({
-    executablePath: await browserBinary(),
-    headless: true,
-    env: { ...process.env, TMPDIR: undefined },
-  })
+  const browser = await sharedBrowser()
   cleanup.push(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(server.url)

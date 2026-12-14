@@ -1,8 +1,7 @@
 import { join } from 'node:path'
-import { chromium } from 'playwright-core'
 import { expect, it } from 'vitest'
 import { prebuiltServer, post, temp } from '../../../../test/helpers.ts'
-import { browserBinary } from '../../../browser/server.ts'
+import { sharedBrowser } from '../../../../test/e2e/shared-browser.ts'
 
 it('aligns the older-history label with the sidebar and gives it a 44 px phone target', async ({
   onTestFinished,
@@ -20,13 +19,16 @@ it('aligns the older-history label with the sidebar and gives it a 44 px phone t
   })
   expect(update.status).toBe(200)
 
-  const browser = await chromium.launch({
-    executablePath: await browserBinary(),
-    env: { ...process.env, TMPDIR: undefined },
-  })
+  const browser = await sharedBrowser()
   onTestFinished(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true })
+  // The phone drawer slides in over 300 ms: measured mid-slide, the label and the heading were 2.4 px apart.
+  const page = await browser.newPage({
+    viewport: { width: 375, height: 812 },
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  })
   await page.goto(server.url)
+  // The page opens on the root conversation, then switches to @ultimate, which closes the phone drawer: open it after.
   await page.waitForURL(/[?&]conversation=\d+/)
   await page.getByRole('button', { name: 'Toggle sidebar' }).click()
   const heading = page.getByRole('button', { name: 'Concluded conversations' })

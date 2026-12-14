@@ -115,7 +115,19 @@ async function testsNaming(cwd: string, paths: string[]) {
 }
 
 async function browserTests(cwd: string) {
-  return gitList(cwd, 'grep', '-l', '-z', '-F', 'playwright-core', '--', 'test/e2e/*.test.ts')
+  return gitList(
+    cwd,
+    'grep',
+    '-l',
+    '-z',
+    '-F',
+    '-e',
+    'sharedBrowser(',
+    '-e',
+    'playwright-core',
+    '--',
+    'test/e2e/*.test.ts',
+  )
 }
 
 async function testsIn(cwd: string, folder: string) {

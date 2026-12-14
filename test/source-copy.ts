@@ -13,12 +13,15 @@ export async function linkDependencies(root: string) {
 
 /** Copy this checkout without Git into the empty folder `root`, linking its installed packages, for a server to run from. */
 export async function copySource(root: string) {
-  await cp(resolve('.'), root, {
-    recursive: true,
-    filter: (path) =>
-      !['.git', 'node_modules'].includes(path.slice(resolve('.').length + 1).split('/')[0]),
-  })
-  await linkDependencies(root)
+  await mkdir(join(root, 'extensions'), { recursive: true })
+  const top = (await readdir('.')).filter(
+    (name) => !['.git', 'node_modules', 'extensions'].includes(name),
+  )
+  const folders = [...top, ...(await readdir('extensions')).map((name) => join('extensions', name))]
+  await Promise.all([
+    ...folders.map((path) => cp(resolve(path), join(root, path), { recursive: true })),
+    linkDependencies(root),
+  ])
   const config = join(root, 'vite.config.ts')
   await rename(config, join(root, 'vite.config.source.ts'))
   const fixture = pathToFileURL(resolve('test/fixture-vite.ts')).href
