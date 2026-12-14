@@ -48,4 +48,10 @@ describe('automation schedules', () => {
     )
     expect(parseSchedule('cron "* * * * *"').kind).toBe('cron')
   })
+  it('points a bare cron expression at the cron form', () => {
+    expect(() => parseSchedule('0 9 2 * * America/Chicago')).toThrow(
+      'Write cron schedules as cron "0 9 2 * *" America/Chicago',
+    )
+    expect(() => parseSchedule('tomorrow')).toThrow('in 30m, every 15m, or cron')
+  })
 })

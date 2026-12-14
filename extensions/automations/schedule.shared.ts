@@ -87,8 +87,20 @@ export function parseSchedule(input: string | Schedule, now = Date.now()): Sched
     if (!Number.isFinite(schedule.ms) || schedule.ms < 1000)
       throw new Error('Intervals must be at least 1s')
   } else if (schedule.kind === 'at') {
-    if (!/^\d{4}-\d\d-\d\dT/.test(schedule.time) || !Number.isFinite(Date.parse(schedule.time)))
-      throw new Error('Use an ISO time')
+    if (!/^\d{4}-\d\d-\d\dT/.test(schedule.time) || !Number.isFinite(Date.parse(schedule.time))) {
+      const parts = schedule.time.trim().split(/\s+/)
+      if (
+        parts.length >= 5 &&
+        parts.length <= 6 &&
+        parts.slice(0, 5).every((part) => /^[\d*,/-]+$/.test(part))
+      )
+        throw new Error(
+          `Write cron schedules as cron "${parts.slice(0, 5).join(' ')}" ${parts[5] ?? '<timezone>'}`,
+        )
+      throw new Error(
+        'Use an ISO time ("2026-12-14T09:00:00-06:00"), in 30m, every 15m, or cron "0 9 * * 1-5" Europe/Vienna',
+      )
+    }
     schedule.time = new Date(schedule.time).toISOString()
   } else {
     schedule.tz ||= Intl.DateTimeFormat().resolvedOptions().timeZone
