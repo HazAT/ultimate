@@ -13,7 +13,7 @@ export const Branched = renderEntry(BranchedEntry, function BranchedLine(props) 
   return (
     <Button
       aria-label={`Open #${branch()} (branched at entry ${props.entry.id})`}
-      class="flex w-full min-w-0 items-center gap-3 font-mono text-[0.6875rem] font-normal text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70 hover:text-foreground"
+      class="@container flex w-full min-w-0 items-center gap-3 font-mono text-[0.6875rem] font-normal text-muted-foreground/70 before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70 hover:text-foreground"
       data-lineage-branched={branch()}
       onClick={() => switchConversation(branch())}
       size={null}
@@ -21,7 +21,7 @@ export const Branched = renderEntry(BranchedEntry, function BranchedLine(props) 
       type="button"
       variant={null}
     >
-      <span class="flex max-w-[70%] min-w-0 items-center gap-1.5 max-md:[&_[data-feature]+[data-ref-name]]:hidden">
+      <span class="flex max-w-[70%] min-w-0 items-center gap-1.5 @max-xl:[&_[data-feature]+[data-ref-name]]:hidden">
         <GitFork class="size-3 shrink-0" />
         <span class="shrink-0">Branched →</span>
         <ConversationRef id={branch()} title={props.entry.data.intent} />
