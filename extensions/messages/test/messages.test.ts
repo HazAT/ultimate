@@ -485,6 +485,9 @@ it('records a one-way input answer without returning it to the sender', async ()
 })
 it('leaves a note with wake: false, starting no run in the recipient', async () => {
   const f = await fixture()
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(Metadata, f.recipient.id)).title = 'Schema work'
+  }, context)
   await f.send(`#${f.recipient.id}`, 'Heads-up', { wake: false })
   await until(async () => (await f.log())!.messages[0]?.state === 'delivered')
   const view = await f.recipient.context(context)
@@ -495,7 +498,10 @@ it('leaves a note with wake: false, starting no run in the recipient', async () 
   const results = (await f.opened.root.context(context)).entries.filter(
     (e) => e.kind === 'pi.tool-result',
   )
-  expect(JSON.stringify(results.at(-1)?.model)).toContain('Message 1 left as a note.')
+  // The result names the recipient, so a message to the wrong #id shows at once.
+  expect(JSON.stringify(results.at(-1)?.model)).toContain(
+    `Message 1 left as a note for #${f.recipient.id} · Schema work.`,
+  )
 })
 async function worker(f: Awaited<ReturnType<typeof fixture>>) {
   const agent = await f.opened.root.agent(context)

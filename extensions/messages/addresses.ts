@@ -58,6 +58,12 @@ export async function senderName(
   const name = Object.keys(index ?? {}).find((candidate) => index?.[candidate] === id)
   return `#${id}${name ? ` (@${name})` : ''}`
 }
+export async function recipientName(host: ExtensionHost, id: ConversationId, ctx: Context) {
+  const name = await senderName(host, id, ctx)
+  if (name !== `#${id}`) return name
+  const title = (await host.harness().snapshot(host.metadata, id, ctx))?.title
+  return title ? `${name} · ${title}` : name
+}
 export async function resolveRecipient(
   host: ExtensionHost,
   to: string,

@@ -36,7 +36,8 @@ Beyond the tests, these paths were seen working in real use:
 
 ## Messaging
 
-`message { to, text, steer?, wake?, images?, machine? }` returns the message id at once. Address a conversation as
+`message { to, text, steer?, wake?, images?, machine? }` returns the message id at once, naming the recipient as
+`#123 · <title>` (or `#12 (@name)`), so a message sent to the wrong id shows in the result. Address a conversation as
 `#123` or `123`, a standing agent as `@name`, or another project's @ultimate as `project:<name>` (below).
 
 - **Who may message whom.** Agents reach the user only through their own conversation (the final answer, and `ask`),
