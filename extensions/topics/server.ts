@@ -439,7 +439,10 @@ async function create(
   writer: ReturnType<typeof writerOf> | undefined,
 ) {
   const name = checkedName(args.name)
-  const text = typeof args.text === 'string' && args.text.trim() ? args.text : name
+  const text =
+    typeof args.text === 'string' && args.text.trim()
+      ? args.text
+      : `Start the topic "${name}" (${String(args.kind)}). Reply in one or two sentences with what it is about and where it stands, from what you know; ask nothing yet, I'll come back to it.`
   const harness = host.harness()
   const source = await harness.commit(ultimateOf, context)
   const answer = await lastSettledInputAnswer(host, source, context)
