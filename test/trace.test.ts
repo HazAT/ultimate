@@ -328,6 +328,36 @@ it('records a failed model call by classification only, never the provider messa
   trace.close()
 })
 
+it('records responseModel in a model trace result when the provider returns one', async () => {
+  const trace = callTrace(join(await temp(), 'trace.sqlite'))
+  trace.open()
+  try {
+    const faux = fauxProvider()
+    const collection = createModels()
+    collection.setProvider(faux.provider)
+    const models = guardToolArguments(collection, {
+      begin: trace.begin,
+      conversationOf: () => undefined,
+    })
+    const model = collection.getModel('faux', 'faux-1')!
+    faux.setResponses([
+      { ...fauxAssistantMessage('routed'), responseModel: 'routed-target-1' },
+      fauxAssistantMessage('direct'),
+    ])
+    await models.completeSimple(model, { messages: [] })
+    await models.completeSimple(model, { messages: [] })
+    await until(() => trace.reader.query().length === 2)
+    const [routed, direct] = trace.reader.query()
+    expect(JSON.parse(routed.result!)).toMatchObject({
+      stopReason: 'stop',
+      responseModel: 'routed-target-1',
+    })
+    expect(JSON.parse(direct.result!)).not.toHaveProperty('responseModel')
+  } finally {
+    trace.close()
+  }
+})
+
 it('writes a repeated trace-starting action or service call once a minute and counts the rest; failures always', async () => {
   const trace = callTrace(join(await temp(), 'trace.sqlite'))
   trace.open()

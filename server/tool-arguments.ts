@@ -94,7 +94,14 @@ function record(
     stream.result().then(
       (message) => {
         const { input, output, cacheRead, cacheWrite } = message.usage
-        const result = { input, output, cacheRead, cacheWrite, stopReason: message.stopReason }
+        const result = {
+          input,
+          output,
+          cacheRead,
+          cacheWrite,
+          stopReason: message.stopReason,
+          ...(message.responseModel ? { responseModel: message.responseModel } : {}),
+        }
         if (message.stopReason === 'error' || message.stopReason === 'aborted')
           finish(false, new Error(classify(message.stopReason, message.errorMessage)))
         else finish(true, result)
