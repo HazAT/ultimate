@@ -309,9 +309,10 @@ export default function topics(host: ExtensionHost) {
     [Answered],
     async (tx, { data }) => {
       const topic = topicOfMember(await topicsOf(tx), data.conversation)
-      if (topic && topic.thread !== data.conversation)
+      if (!topic) return
+      if (topic.thread !== data.conversation || !topic.summary)
         await queue(tx, topic, `#${data.conversation} answered`)
-      else if (topic) topic.movedAt = Date.now()
+      else topic.movedAt = Date.now()
     },
     { from: 'now' },
   )
