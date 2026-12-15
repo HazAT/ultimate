@@ -469,7 +469,7 @@ export default function lineageExtension(host: ExtensionHost) {
               ctx,
             )
             if (!agent.model) return undefined
-            const ultimate = (await ultimateOf(host, ctx)) === api.conversationId
+            const ultimate = await actsAsUltimate(host, api.conversationId, ctx)
             const intent = (await api.snapshot(Branch, api.conversationId, ctx))?.branch?.intent
             const nonTransientEntryIdsToCompact = new Set(
               compaction.entries
