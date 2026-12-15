@@ -14,6 +14,7 @@ const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
   server: undefined as ReturnType<typeof fakeSubscriptions> | undefined,
   writes: [] as UiUpdateRequest['ops'],
+  calls: [] as string[],
   write: vi.fn<UiWrite>(),
   startAction:
     vi.fn<(body: { args: { source: number; text: string; images?: unknown[] } }) => Response>(),
@@ -35,6 +36,28 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
       }
       return harness.startAction(body)
     }
+    if (path === '/api/models')
+      return Response.json({
+        providers: [],
+        models: ['atlas', 'orion'].map((id) => ({
+          provider: 'faux',
+          id,
+          name: id,
+          contextWindow: 1000,
+          maxTokens: 100,
+          available: true,
+          reasoning: false,
+          thinkingLevels: ['off'],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        })),
+      })
+    if (path === '/api/extensions/models/actions/families')
+      return Response.json({
+        result: {
+          families: [{ name: 'Review', model: 'faux/orion', color: 'blue' }],
+        },
+      })
+    harness.calls.push(path)
     return harness.server?.handle(path, init) ?? Response.json({ ok: true })
   })
   const store = createStore({
@@ -67,6 +90,7 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import type { ComposerTarget } from '@/sdk/solid'
+import { ModelControl } from '../../../models/toolbar.solid.tsx'
 import threadsWeb from '../../web.solid.tsx'
 
 const agent = createAgent()
@@ -120,6 +144,7 @@ let rev = 0
 
 beforeEach(async () => {
   harness.writes.length = 0
+  harness.calls.length = 0
   rev = 0
   harness.write.mockReset()
   harness.write.mockImplementation(async ({ ops }) => {
@@ -153,7 +178,12 @@ beforeEach(async () => {
   stream().send('conversations', [
     { id: ultimate, busy: false, title: '@ultimate', label: 'agent' },
     { id: standing, busy: false, title: '@cloudflare', label: 'agent' },
-    { id: coordinator, busy: false, title: 'Feature branch', label: 'coordinator' },
+    {
+      id: coordinator,
+      busy: false,
+      title: 'Feature branch',
+      label: 'coordinator',
+    },
     { id: lander, busy: false, title: '@lander', label: 'lander' },
     { id: thread, busy: false, title: 'Side thread', label: 'thread' },
     { id: worker, busy: false, title: 'Worker task', label: 'worker' },
@@ -250,7 +280,9 @@ it('keeps Start conversations in a thread sticky across sends, records writer at
     .find((row) => !row.offPage && row.label === 'Start conversations in a thread')
   expect(agentToggle).toBeDefined()
   expect(
-    await agent.act({ steps: [{ ref: agentToggle!.ref, action: 'setPressed', args: [false] }] }),
+    await agent.act({
+      steps: [{ ref: agentToggle!.ref, action: 'setPressed', args: [false] }],
+    }),
   ).toMatchObject({
     ok: true,
   })
@@ -354,8 +386,18 @@ it('falls back to the first tab when switching from @ultimate with Thread open t
   const legacyThread = parseConversationId(21)
   stream().send('conversations', [
     { id: ultimate, busy: false, title: '@ultimate', label: 'agent' },
-    { id: coordinator, busy: false, title: 'Feature branch', label: 'coordinator' },
-    { id: legacyCoordinator, busy: false, title: 'Older branch', label: 'coordinator' },
+    {
+      id: coordinator,
+      busy: false,
+      title: 'Feature branch',
+      label: 'coordinator',
+    },
+    {
+      id: legacyCoordinator,
+      busy: false,
+      title: 'Older branch',
+      label: 'coordinator',
+    },
     {
       id: legacyThread,
       busy: false,
@@ -406,4 +448,73 @@ it('falls back to the first tab when switching from @ultimate with Thread open t
   await show(legacyCoordinator)
   expect(probe().getAttribute('data-active-panel')).toBe('threads')
   expect(probe().getAttribute('data-panel-tabs')).toBe('diff,threads,tasks')
+})
+
+it('sends the family picked in the model chip with the thread and never configures the source', async () => {
+  let activeTarget: (() => ComposerTarget | undefined) | undefined
+  function Probe() {
+    activeTarget = useContext(ComposerRedirect)
+    return (
+      <div data-ui="prompt-box">
+        <ModelControl />
+      </div>
+    )
+  }
+  const view = renderSolid(() => (
+    <ExtensionName value="threads">
+      <ModeToggle />
+      <ThreadComposer core={<Probe />} />
+    </ExtensionName>
+  ))
+  await settle()
+  flush()
+  server.of(ultimate)?.send('doc', { kind: 'models.family', value: null })
+  server.of(ultimate)?.send('view', {
+    conversation: { id: ultimate },
+    entries: [],
+    docs: {
+      'pi.agent': {
+        model: { provider: 'faux', modelId: 'atlas' },
+        thinkingLevel: 'off',
+      },
+    },
+  })
+  await settle()
+  view
+    .querySelector<HTMLButtonElement>('button[aria-label="Start conversations in a thread"]')!
+    .click()
+  await uiState.flush()
+  await settle()
+  flush()
+  await store.refreshModels()
+  await settle()
+  harness.calls.length = 0
+
+  const find = (label: RegExp) =>
+    agent.snapshot().find((item) => !item.offPage && label.test(item.label ?? ''))!
+  await agent.act({
+    steps: [{ ref: find(/model/i).ref, action: 'setOpen', args: [true] }],
+  })
+  await agent.act({
+    steps: [{ ref: find(/^Review family$/).ref, action: 'press' }],
+  })
+  await settle()
+  flush()
+  expect(
+    view.querySelector('[aria-label$="model" i], [aria-label="Model and thinking"]')?.textContent,
+  ).toContain('Review')
+
+  await writingAs('person', () => activeTarget!()!.send('which model?', []))
+  expect(harness.startAction).toHaveBeenCalledWith(
+    expect.objectContaining({
+      args: {
+        source: ultimate,
+        text: 'which model?',
+        images: [],
+        model: { provider: 'faux', modelId: 'orion' },
+        family: 'Review',
+      },
+    }),
+  )
+  expect(harness.calls.filter((path) => /\/(configure|setFamily)$/.test(path))).toEqual([])
 })

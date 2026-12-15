@@ -91,6 +91,7 @@ function ThreadComposer(props: SolidComposerProps) {
   }>()
   const pick: ModelPick = {
     name: 'Thread',
+    active: thread,
     ref: () => choice()?.model ?? agent().model,
     thinking: () => choice()?.thinkingLevel ?? agent().thinkingLevel,
     family: () => (choice() ? (choice()!.family ?? undefined) : (recorded()?.name ?? undefined)),
@@ -143,7 +144,7 @@ function ThreadComposer(props: SolidComposerProps) {
         data-thread-mode={thread() ? '' : undefined}
       >
         <ComposerRedirect value={target}>
-          <PickContext value={thread() ? pick : null}>{props.core}</PickContext>
+          <PickContext value={pick}>{props.core}</PickContext>
         </ComposerRedirect>
       </div>
     </Show>

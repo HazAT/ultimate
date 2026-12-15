@@ -10,6 +10,7 @@ export type ThinkingLevel = ModelInfo['thinkingLevels'][number]
 
 export type ModelRef = NonNullable<ConfigureRequest['model']>
 export type ModelPick = {
+  active?: () => boolean
   name: string
   ref: () => ModelRef | undefined
   thinking: () => ThinkingLevel | undefined

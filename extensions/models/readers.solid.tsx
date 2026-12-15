@@ -72,9 +72,23 @@ export function useConversationFamily() {
 
 export const PickContext = createContext<ModelPick | null>(null)
 
-export function useCurrentModel() {
+export function useCurrentModel():
+  | ReturnType<typeof conversationModel>
+  | ReturnType<typeof pickedModel> {
   const pick = useContext(PickContext)
-  return pick ? pickedModel(pick) : conversationModel()
+  const own = conversationModel()
+  if (!pick) return own
+  const picked = pickedModel(pick)
+  const chosen = () => (pick.active?.() === false ? own : picked)
+  return Object.defineProperties(
+    {} as typeof own,
+    Object.fromEntries(
+      Object.keys(own).map((key) => [
+        key,
+        { get: () => chosen()[key as keyof typeof own], enumerable: true },
+      ]),
+    ),
+  )
 }
 
 function useCatalogModel(ref: () => ModelRef | undefined) {
