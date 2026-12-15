@@ -23,8 +23,9 @@ yours; read from its start. Without one, read the last 14 days.
   failed or rejected landings, and repeated nudges.
 - `git log` on the project's target branch for reverts and fix-ups of recent landings.
 
-Keep codemode output small: filter in the script and return conclusions, not dumps. Run independent reads as parallel
-`scout`s (read-only, one question each): corrections, failures, tools and memory.
+Read conversation history and project memory yourself. Keep codemode output small: filter in the script and return
+conclusions, not dumps. Use parallel `scout`s only for independent questions about files or git history (one question
+each). The built-in `scout` has `read` and `bash`, not `codemode` or `memory`.
 
 ## Report
 
