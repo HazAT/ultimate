@@ -1,3 +1,4 @@
+import type { ConversationId } from '@earendil-works/pi-durable'
 import { settle } from '@ui-sdk/core/testing'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
@@ -7,11 +8,12 @@ import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { GoalCall } from '../../call.solid.tsx'
 import { StartedCard } from '../../cards.solid.tsx'
+import { GoalPill } from '../../chip.solid.tsx'
 import { GoalDialog, goalDialog } from '../../dialog.solid.tsx'
 import { StandingDoc } from '../../../subagents/refs.ts'
 import { GoalDoc } from '../../refs.ts'
 import type { Goal } from '../../refs.ts'
-import type { EntryRecord, ToolCallView } from '@/sdk/solid'
+import { ConversationScope, type EntryRecord, type ToolCallView } from '@/sdk/solid'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
@@ -252,4 +254,92 @@ it('submits through the button when the person presses Ctrl+Enter in the goal fi
     { text: goal.text },
     'person',
   )
+})
+
+it('constrains long child conversation links in the goal popover tasks and opens the child on click', async () => {
+  const longChildTitle =
+    "Implement automatic cup-to-gram conversion helper 'convert_imperial_to_metric_baking_weights' with density lookup"
+  const taskGoal: Goal = {
+    ...goal,
+    handsOff: undefined,
+    tasks: [
+      {
+        title: 'convert_imperial_to_metric_baking_weights (cups, oz, and flour density table)',
+        status: 'done',
+        child: 99 as ConversationId,
+      },
+    ],
+  }
+  const view = renderSolid(() => (
+    <ConversationScope value={42 as ConversationId}>
+      <GoalPill />
+    </ConversationScope>
+  ))
+  await settle()
+  harness.sources
+    .at(-1)!
+    .send('conversations', [{ id: 99, title: longChildTitle, busy: false }] as never)
+  server.of(42)!.send('doc', { kind: GoalDoc.kind, value: { next: 2, goals: [taskGoal] } })
+  flush()
+  await settle()
+
+  view.querySelector<HTMLButtonElement>('[data-goal-pill="1"]')!.click()
+  flush()
+  await settle()
+
+  const button = document.body.querySelector<HTMLButtonElement>(
+    '[data-goal-popover="1"] [data-goal-task="done"] button',
+  )!
+  expect(button).not.toBeNull()
+  expect(button.classList.contains('max-w-[45%]')).toBe(true)
+  expect(button.classList.contains('min-w-0')).toBe(true)
+  const name = button.querySelector('[data-ref-name]')!
+  expect(name.getAttribute('title')).toBe(longChildTitle)
+  expect(button.textContent).toContain('#99')
+
+  button.click()
+  flush()
+  await settle()
+  expect(uiState.get(shellKeys.conversation)).toBe(99)
+})
+
+it('lets long conversation links in goal decision cards shrink within the card width', async () => {
+  const longChildTitle =
+    "Implement automatic cup-to-gram conversion helper 'convert_imperial_to_metric_baking_weights' with density lookup"
+  const entry = {
+    kind: 'goal.started',
+    id: 11,
+    conversationId: 42,
+    data: { goal: goal.id },
+  } as unknown as EntryRecord
+  const view = renderSolid(() => <StartedCard entry={entry} />)
+  await settle()
+  harness.sources
+    .at(-1)!
+    .send('conversations', [{ id: 99, title: longChildTitle, busy: false }] as never)
+  await publish({
+    ...goal,
+    decisions: [
+      {
+        at: 1,
+        question: 'Round converted weights to whole grams?',
+        picked: 'Round to nearest 5g above 100g',
+        reason: 'Easier to read on a kitchen scale',
+        conversation: 99 as ConversationId,
+      },
+    ],
+  })
+
+  const button = view.querySelector<HTMLButtonElement>('[data-goal-decision] button')!
+  expect(button).not.toBeNull()
+  expect(button.classList.contains('max-w-full')).toBe(true)
+  expect(button.classList.contains('min-w-0')).toBe(true)
+  expect(button.classList.contains('shrink')).toBe(true)
+  expect(button.classList.contains('shrink-0')).toBe(false)
+  expect(button.querySelector('[data-ref-name]')?.getAttribute('title')).toBe(longChildTitle)
+
+  button.click()
+  flush()
+  await settle()
+  expect(uiState.get(shellKeys.conversation)).toBe(99)
 })
