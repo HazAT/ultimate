@@ -32,9 +32,9 @@ A fire wakes each subscriber with an `automations.fired` input `{id, name, text}
 up by #812`, then `: <event summary>` for an event (`describe.shared.ts` `firedText`, which the dialog previews too).
 Each record keeps `createdBy` (the creating conversation, or `user`) and `history`: its last 10 fires with that text
 and the conversation ids it went to. A subscriber is `#12` or a standing agent's `@name`, resolved at delivery,
-so `@ultimate` follows its current conversation; the lander is never woken. A subscriber that is a branch is told where
-its final answer goes and that an empty answer sends nothing, so a monitor with nothing to report ends its turn
-quietly.
+so `@ultimate` follows its current conversation; the lander is never woken. A subscriber that is a branch is told that
+its final answer reaches its starter as a quiet note and to send `message` with `wake: true` when the starter must act
+now.
 
 ## Built-ins
 

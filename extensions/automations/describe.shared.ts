@@ -36,4 +36,4 @@ export const nudgeText = (percent: number) =>
   `You're at ${percent}% of your context window. Compact yourself with the \`compact\` tool when it suits, after the current piece of work, then keep going.`
 
 export const branchLine = (starter: ConversationId) =>
-  `Your final answer reaches #${starter}. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`
+  `Your final answer reaches #${starter} as a quiet note. When #${starter} must act now, send message with wake: true.`

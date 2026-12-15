@@ -208,8 +208,7 @@ it('names who set it up in the fire and keeps the last fires with their recipien
   expect((await record()).history![0]).toMatchObject({ fire: 12, text, to: [target] })
 })
 
-it('tells a woken branch that an empty answer sends nothing to its starter', async () => {
-  // A monitor branch sent "No change." to its starter every 30 minutes for hours: nothing told it that ending with no text stays quiet.
+it('tells a woken branch that its answer reaches its starter as a quiet note', async () => {
   const f = await fixture()
   const target = await f.subscriber()
   f.provided.set('workspaces.branches', {
@@ -223,7 +222,7 @@ it('tells a woken branch that an empty answer sends nothing to its starter', asy
   await f.action('run', { id: a.id })
   await until(async () => (await f.fired(target)).length === 1)
   expect((await f.fired(target))[0].model?.[0]?.content).toBe(
-    `Automation ${a.id} "Watch" fired (Every 30 minutes)\nYour final answer reaches #34. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`,
+    `Automation ${a.id} "Watch" fired (Every 30 minutes)\nYour final answer reaches #34 as a quiet note. When #34 must act now, send message with wake: true.`,
   )
 })
 

@@ -49,6 +49,23 @@ async function hasPendingWork(tx: Tx, id: ConversationId) {
   return false
 }
 
+async function hasOpenQuestion(tx: Tx, id: ConversationId): Promise<boolean> {
+  const { messages } = await tx.doc(Messages, ROOT_CONVERSATION_ID)
+  return messages.some(
+    (m) =>
+      (m.from === id && isOpen(m)) || (m.to === id && m.re !== undefined && m.state === 'sent'),
+  )
+}
+
+async function concludedOrWaitingOnUser(
+  host: ExtensionHost,
+  tx: Tx,
+  id: ConversationId,
+): Promise<boolean> {
+  if ((await host.need(ConversationsApi).concludedIn(tx)).has(id)) return true
+  return hasOpenQuestion(tx, id)
+}
+
 async function concludedOrWorkUnderway(
   host: ExtensionHost,
   tx: Tx,
@@ -60,6 +77,13 @@ async function concludedOrWorkUnderway(
   return busy(tx, id, false)
 }
 
+const CONTINUATION_INPUTS = new Set([
+  'lineage.woken',
+  'workspaces.lander',
+  'watchdog.failure',
+  'tester.result',
+])
+
 function directUserInput(entry: EntryRecord | undefined): boolean {
   return (
     entry?.kind === 'pi.user' && typeof (entry.data as { device?: unknown })?.device === 'string'
@@ -70,30 +94,43 @@ function userCardAnswer(entry: EntryRecord | undefined): boolean {
   return MessageEntry.is(entry) && entry.data.from === 'user' && entry.data.re !== undefined
 }
 
-async function answersOnlyQuietUserChat(
+async function answersStarterWork(
   host: ExtensionHost,
   tx: Tx,
   id: ConversationId,
+  by: ConversationId,
   inputs: { entry: EntryId }[],
 ): Promise<boolean> {
   const entries = await Promise.all(inputs.map(({ entry }) => tx.entry(entry)))
-  if (entries.every(directUserInput)) return true
-  if (!(await host.need(ConversationsApi).concludedOnceIn(tx)).has(id)) return false
-  return entries.every((entry) => directUserInput(entry) || userCardAnswer(entry))
+  const conversations = host.need(ConversationsApi)
+  const concludedOnce = (await conversations.concludedOnceIn(tx)).has(id)
+  const children = (await tx.doc(Subagents, id)).agents
+  for (const entry of entries) {
+    if (!entry) continue
+    if (entry.kind === 'pi.user') {
+      if (!directUserInput(entry)) return true
+      continue
+    }
+    if (CONTINUATION_INPUTS.has(entry.kind)) return true
+    if (MessageEntry.is(entry)) {
+      if (userCardAnswer(entry)) {
+        if (!concludedOnce) return true
+        continue
+      }
+      if (typeof entry.data.from === 'number') {
+        if (String(entry.data.from) in children) return true
+        if ((await conversations.ownerIn(tx, entry.data.from)) === by) return true
+      }
+    }
+  }
+  return false
 }
 
 export const working = (tx: Tx, id: ConversationId) => busy(tx, id, true)
 
 async function busy(tx: Tx, id: ConversationId, backgroundGroups: boolean): Promise<boolean> {
   if (await hasRunQueuedInputOrWakeTask(tx, id, backgroundGroups)) return true
-  const log = await tx.doc(Messages, ROOT_CONVERSATION_ID)
-  if (
-    log.messages.some(
-      (m) =>
-        (m.from === id && isOpen(m)) || (m.to === id && m.re !== undefined && m.state === 'sent'),
-    )
-  )
-    return true
+  if (await hasOpenQuestion(tx, id)) return true
   return hasBusyDescendant(tx, id, backgroundGroups)
 }
 async function hasBusyDescendant(
@@ -230,9 +267,18 @@ export function route(host: ExtensionHost) {
                 ? await answerText(tx, id, answer)
                 : ''
             if (!text.trim()) return []
-            const report =
-              !(await concludedOrWorkUnderway(host, tx, id)) &&
-              !(await answersOnlyQuietUserChat(host, tx, id, inputsSettledByThisAnswer))
+            const started = await tx.doc(Started, id)
+            const underway = await concludedOrWorkUnderway(host, tx, id)
+            const starterWork = await answersStarterWork(
+              host,
+              tx,
+              id,
+              by,
+              inputsSettledByThisAnswer,
+            )
+            const report = !underway && (starterWork || Boolean(started.reportOwed))
+            if (report || (await concludedOrWaitingOnUser(host, tx, id))) delete started.reportOwed
+            else if (starterWork) started.reportOwed = true
             return [
               {
                 to: by,
@@ -258,7 +304,12 @@ export function route(host: ExtensionHost) {
             ...(steer
               ? {}
               : {
-                  stillReports: async (tx: Tx) => !(await concludedOrWorkUnderway(host, tx, id)),
+                  stillReports: async (tx: Tx) => {
+                    if (!(await concludedOrWorkUnderway(host, tx, id))) return true
+                    if (!(await concludedOrWaitingOnUser(host, tx, id)))
+                      (await tx.doc(Started, id)).reportOwed = true
+                    return false
+                  },
                 }),
           })
         }
