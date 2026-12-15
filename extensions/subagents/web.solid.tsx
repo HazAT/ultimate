@@ -12,6 +12,9 @@ import { talkToUltimate } from './ui.solid.tsx'
 
 export default defineWebExtension({
   tools: { subagent: SubagentCall },
+  compact: {
+    tools: [(call) => call.name === 'subagent' && (call.arguments?.action ?? 'start') === 'start'],
+  },
   entries: {
     'subagents.instruction': AgentInput,
     'subagents.report': AgentInput,
