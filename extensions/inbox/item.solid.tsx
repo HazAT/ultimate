@@ -17,14 +17,19 @@ import {
   cn,
   errorMessage,
   events,
+  Provided,
   showSurface,
   switchConversation,
   writingAs,
 } from '@/sdk/solid'
 import { StandingAction } from '../subagents/refs.ts'
 import type { Look } from './items.web.ts'
+import { TodoActions } from './points.web.ts'
 import { DoneAction } from './refs.ts'
 import type { Item } from './refs.ts'
+
+const todoPrompt = (item: Item) =>
+  `${item.owner === 'user' ? 'Help me with' : 'Work on'} to-do #${item.id}: ${item.text}`
 
 const doneWord = { todo: 'Done', notice: 'Dismiss', failure: 'Dismiss' }
 
@@ -91,8 +96,7 @@ export function ItemActions(props: { item: Item; children?: JSX.Element }) {
   const start = async (item: Item, source: string) => {
     const id = await api.action(StandingAction, { name: 'ultimate' })
     events.emit('ultimate:sent', { conversationId: id })
-    const text = `${item.owner === 'user' ? 'Help me with' : 'Work on'} to-do #${item.id}: ${item.text}`
-    await writingAs(source, () => api.submit(text, 'followUp', id))
+    await writingAs(source, () => api.submit(todoPrompt(item), 'followUp', id))
     writingAs(source, () => {
       showSurface('agent')
       switchConversation(id)
@@ -119,6 +123,10 @@ export function ItemActions(props: { item: Item; children?: JSX.Element }) {
           <Play class="size-3.5" />
           {props.item.owner === 'user' ? 'Ask @ultimate to help' : 'Have @ultimate work on it'}
         </Button>
+        <Provided
+          point={TodoActions}
+          input={{ item: props.item, prompt: todoPrompt(props.item), run }}
+        />
       </Show>
       <span class="ml-auto empty:hidden">{props.children}</span>
       <Show when={error()}>
