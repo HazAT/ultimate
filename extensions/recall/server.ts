@@ -13,7 +13,7 @@ import type { ExtensionHost } from '../../server/extensions.ts'
 import { isInput } from '../../lib/entries.shared.ts'
 import { ClassifyApi } from '../classify/api.ts'
 import type { ClassifyQuestion } from '../classify/api.ts'
-import { ContextUsageDoc } from '../conversations/api.ts'
+import { ContextUsageDoc, Thread } from '../conversations/api.ts'
 import { LineageApi, MemorySearch } from '../lineage/api.ts'
 import type { MemoryItem } from '../lineage/refs.ts'
 import { Standing } from '../subagents/api.ts'
@@ -135,7 +135,8 @@ export default function recall(host: ExtensionHost) {
           const classify = host.want(ClassifyApi)
           const id = api.conversationId
           if (!classify) return undefined
-          if ((await api.snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate !== id)
+          const actsFor = (await api.snapshot(Thread, id, ctx))?.root ?? id
+          if ((await api.snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate !== actsFor)
             return undefined
           const liveContextAfterCompaction = await (await host
             .harness()

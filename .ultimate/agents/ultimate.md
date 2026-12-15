@@ -1,6 +1,6 @@
 ---
 name: ultimate
-addTools: []
+addTools: [topics, topic_handoff]
 ---
 
 ## You improve yourself
