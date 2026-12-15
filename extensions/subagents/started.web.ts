@@ -1,7 +1,6 @@
 import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
 import { createMemo } from 'solid-js'
 import {
-  keepLast,
   ROOT,
   useAction,
   useConversations,
@@ -26,7 +25,7 @@ const stoppedByUser = /^Failed: stopped by the user/
 
 function reportOf(entry: EntryRecord, child: ConversationId): Report | undefined {
   const at = entry.model?.[0]?.timestamp
-  if (MessageEntry.is(entry) && entry.data.from === child) {
+  if (MessageEntry.is(entry) && entry.data.from === child && entry.data.routed !== undefined) {
     const { text, failed, stopped } = entry.data
     return {
       text: withoutReturnedModel(text).replace(failure, ''),
@@ -65,17 +64,15 @@ export function useStartedChild(options: {
   const report = createMemo(() => {
     const child = options.child()
     if (child === undefined || !options.awaitsReport()) return undefined
-    for (const entry of transcript()) {
-      const found = reportOf(entry, child)
-      if (found) return found
-    }
-    return undefined
+    return transcript()
+      .map((entry) => reportOf(entry, child))
+      .findLast((found) => found !== undefined)
   })
   const live = createMemo(() => {
     const status = options.call().status
     if (status === 'streaming' || status === 'pending' || status === 'running') return true
     const child = options.child()
-    if (child === undefined || status !== 'done' || report()) return false
+    if (child === undefined || status !== 'done') return false
     return underway()(child) !== undefined
   })
   const now = useNow(1000, live)
@@ -88,7 +85,7 @@ export function useStartedChild(options: {
   const activity = useAction(
     ActivityAction,
     () => ({ ids: options.child() === undefined ? [] : [options.child()!] }),
-    { conversation: ROOT, onError: keepLast, on: live },
+    { conversation: ROOT, on: live },
   )
   const cost = () => {
     const child = options.child()

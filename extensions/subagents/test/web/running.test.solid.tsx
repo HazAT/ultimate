@@ -190,13 +190,13 @@ function startRound(children: number[]): EntryRecord[] {
   ] as unknown as EntryRecord[]
 }
 
-const report = (id: number, from: number, text: string) =>
+const report = (id: number, from: number, text: string, routed?: number) =>
   ({
     id,
     conversationId: 10,
     kind: 'board.message',
     input: true,
-    data: { id, from, text, reply: false, delivery: 'steer' },
+    data: { id, from, text, reply: false, delivery: 'steer', ...(routed ? { routed } : {}) },
     model: [{ role: 'user', content: text, timestamp: 61_000 }],
   }) as unknown as EntryRecord
 
@@ -266,7 +266,8 @@ it("shows each running start's live work in its own card, opens it with a way ba
     conversation: { id: 10 },
     entries: [
       ...started,
-      report(110, 20, 'Returned model: openai/gpt-6\nFound **three** callers.'),
+      report(110, 20, 'Returned model: openai/gpt-6\nFound **three** callers.', 209),
+      report(115, 20, 'A note after the report, not its answer.'),
     ],
     docs: { 'pi.live': {} },
   } as unknown as StreamedView)
