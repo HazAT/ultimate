@@ -179,8 +179,10 @@ Actions for the Agents tab:
 - Instructions to a child are stored as `subagents.instruction` inputs and render as compact cards with the sender and a
   **Source** button; reports from it are messages (`board.message`) and render like a branch's report. Older
   `subagents.report` entries keep their card.
-- While a direct subagent of the shown conversation works, the transcript ends in a card per subagent with its live
-  work row (expandable inline) and an **Open** button.
+- A `start` stands between the compact transcript's work folds as its own card. While the child works (or has work
+  under way) the card holds its live work row, expandable inline. Once done it folds to one line: agent, `#id`, model,
+  done / failed / stopped, run time, cost, and the first lines of its report: the call's answer in the foreground, the
+  child's first report after the call in the background. Expanding shows the task and the full report.
 - Source and Open add a header **Return** button back to where you came from. The core `ultimate:reveal-entry
   {conversationId, entryId, toolCallId?}` web event reveals a row at the top of the view without auto-follow pulling
   it back.

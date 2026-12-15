@@ -97,3 +97,51 @@ it.each([
   expect(body).toContain(instruction)
   expect(body).toContain('Try again later.')
 })
+
+it.each([
+  [
+    'answered',
+    {
+      status: 'done',
+      output: 'Returned model: openai/gpt-6\n## Result\n- **71** files',
+      details: { conversationId: 34, outcome: 'answered' },
+    },
+    'done',
+    'Result 71 files',
+  ],
+  [
+    'unanswered',
+    {
+      status: 'done',
+      output: 'Subagent 34 ended its turn without an answer.',
+      details: { conversationId: 34, outcome: 'unanswered' },
+    },
+    'failed',
+    'Subagent 34 ended its turn without an answer.',
+  ],
+  [
+    'refused',
+    { status: 'error', output: 'Unknown agent "scoot".' },
+    'failed',
+    'Unknown agent "scoot".',
+  ],
+] as const)(
+  'sums up a finished foreground start (%s) with its outcome',
+  (_case, call, status, outcome) => {
+    const container = renderSolid(() => (
+      <SubagentCall
+        call={subagentCall({
+          args: { agent: 'scout', task: 'Count the files' },
+          startedAt: 1000,
+          endedAt: 4500,
+          ...(call as Partial<ToolCallView>),
+        })}
+        core={null}
+      />
+    ))
+    expect(container.querySelector('[data-subagent-outcome]')?.textContent).toBe(outcome)
+    expect(container.textContent).toContain(status)
+    expect(container.textContent).toContain('3.5s')
+    expect(container.textContent).not.toContain('Count the files')
+  },
+)

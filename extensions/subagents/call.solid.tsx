@@ -30,6 +30,9 @@ import {
   ROOT,
   cn,
   events,
+  formatDuration,
+  LiveWork,
+  ScopedConversation,
   plural,
   switchConversation,
   useConversationId,
@@ -46,6 +49,7 @@ import { RunsDoc } from './refs.ts'
 import type { SubagentCallDetails } from './types.ts'
 import { openAgentSource, RunName } from './run-name.solid.tsx'
 import { withoutReturnedModel } from './source.web.ts'
+import { formatCost, outcomeLine, useStartedChild, type Report } from './started.web.ts'
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
@@ -62,6 +66,7 @@ type Phase =
   | 'listed'
   | 'stopped'
   | 'failed'
+  | 'succeeded'
   | 'interrupted'
 
 const phases: Record<Phase, { label: string; tone: string; dot: string }> = {
@@ -77,6 +82,7 @@ const phases: Record<Phase, { label: string; tone: string; dot: string }> = {
   listed: { label: 'listed', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
   stopped: { label: 'stopped', tone: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
   failed: { label: 'failed', tone: 'text-error', dot: 'bg-error' },
+  succeeded: { label: 'done', tone: 'text-success', dot: 'bg-success' },
   interrupted: { label: 'interrupted', tone: 'text-warning', dot: 'bg-warning' },
 }
 
@@ -308,6 +314,175 @@ function OpenChild(props: { view: View }) {
 }
 
 export function SubagentCall(props: SolidToolProps) {
+  return (
+    <Show
+      when={(text(props.call.args.action) || 'start') === 'start'}
+      fallback={<ActionCall {...props} />}
+    >
+      <StartCall {...props} />
+    </Show>
+  )
+}
+
+function StartCall(props: SolidToolProps) {
+  const view = useSubagentCall(props)
+  const background = () => view.details()?.background === true || view.details()?.yielded === true
+  const child = useStartedChild({
+    call: view.call,
+    child: view.childId,
+    awaitsReport: background,
+  })
+  const report = (): Report | undefined => {
+    const call = view.call()
+    if (call.status === 'error') return { text: call.output.trim(), failed: true, stopped: false }
+    if (call.status !== 'done') return undefined
+    if (background()) return child.report()
+    return {
+      text: withoutReturnedModel(call.output),
+      failed: view.details()?.outcome === 'unanswered',
+      stopped: false,
+    }
+  }
+  const phase = (): Phase => {
+    const status = view.call().status
+    if (status === 'error') return 'failed'
+    if (status === 'interrupted') return 'interrupted'
+    if (child.live()) return view.childId() === undefined ? 'sending' : 'working'
+    const done = report()
+    if (!done) return 'sent'
+    return done.stopped ? 'stopped' : done.failed ? 'failed' : 'succeeded'
+  }
+  const outcome = createMemo(() => outcomeLine(report()?.text ?? ''))
+  const cost = () => {
+    const dollars = child.cost()
+    return dollars === undefined ? undefined : formatCost(dollars)
+  }
+  const status = createUniqueId()
+  return (
+    <Tool data-subagent-start={view.childId()}>
+      <div class="relative flex items-start pr-1">
+        <CollapsibleTrigger
+          aria-describedby={status}
+          aria-label={`Subagent start ${view.agent()} #${view.childId() ?? '?'} (call ${view.label()})`}
+          class="absolute inset-0 transition-colors hover:bg-accent/40"
+        />
+        <div class="pointer-events-none relative flex min-w-0 flex-1 items-start gap-2.5 px-2.5 py-2">
+          <span class={cn('mt-px inline-flex', child.live() && 'living-breathe')}>
+            <AgentMark name={view.agent()} size="md" />
+          </span>
+          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span class="flex min-w-0 items-center gap-2">
+              <span class="flex min-h-[1.125rem] min-w-0 flex-1 items-center gap-x-2 overflow-hidden">
+                <AgentName view={view} />
+                <Show when={view.childId()}>
+                  {(id) => (
+                    <span class="shrink-0 text-[0.6875rem] text-muted-foreground/60">#{id()}</span>
+                  )}
+                </Show>
+                <Show when={view.workspace()}>
+                  {(item) => (
+                    <span
+                      aria-label={`Worktree ${item().branch}`}
+                      class="flex shrink-0 items-center text-muted-foreground/70"
+                    >
+                      <GitBranch class="size-3" />
+                    </span>
+                  )}
+                </Show>
+                <Show when={view.runsOn()}>
+                  {(model) => (
+                    <span class="min-w-0 flex-1 truncate text-left text-[0.6875rem] text-muted-foreground/70 [direction:rtl] max-sm:hidden">
+                      <bdi>{model()}</bdi>
+                    </span>
+                  )}
+                </Show>
+              </span>
+              <PhasePill id={status} phase={phase()} />
+              <span class="shrink-0 text-[0.6875rem] text-muted-foreground/70 tabular-nums">
+                {[child.ms() === undefined ? undefined : formatDuration(child.ms()!), cost()]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                class="size-3 shrink-0 text-muted-foreground/70 transition-transform group-data-open/tool:rotate-90"
+              />
+            </span>
+            <Show
+              when={!child.live() && outcome()}
+              fallback={
+                <span class="min-w-0 truncate font-sans text-[0.7813rem] text-muted-foreground group-data-open/tool:hidden">
+                  {view.instruction() || '…'}
+                </span>
+              }
+            >
+              {(line) => (
+                <span
+                  class={cn(
+                    'line-clamp-2 min-w-0 font-sans text-[0.7813rem] break-words group-data-open/tool:hidden',
+                    phase() === 'failed' ? 'text-error' : 'text-foreground/80',
+                  )}
+                  data-subagent-outcome
+                >
+                  {line()}
+                </span>
+              )}
+            </Show>
+          </span>
+        </div>
+        <span class="pointer-events-auto">
+          <OpenChild view={view} />
+        </span>
+      </div>
+      <Show when={child.live() && view.childId()}>
+        {(id) => (
+          <ScopedConversation id={id()}>
+            <LiveWork class="border-t border-border/60 px-3 pt-2 pb-2.5 font-sans" />
+          </ScopedConversation>
+        )}
+      </Show>
+      <ToolContent>
+        <ToolSection class="space-y-0.5 text-[0.6875rem] text-muted-foreground empty:hidden">
+          <Show when={view.runsOn()}>
+            {(model) => <p class="break-all sm:hidden">runs on {model()}</p>}
+          </Show>
+          <Show when={view.workspace()}>
+            {(item) => (
+              <p class="break-all">
+                worktree {item().branch} · {item().path}
+              </p>
+            )}
+          </Show>
+        </ToolSection>
+        <Show when={view.instruction().trim()}>
+          <ToolSection label="Task">
+            <p class="font-sans text-[0.7813rem] whitespace-pre-wrap break-words text-foreground/90">
+              {view.instruction()}
+            </p>
+          </ToolSection>
+        </Show>
+        <Show when={view.receipt() && view.result()}>
+          {(receipt) => <ToolOutput output={receipt()} />}
+        </Show>
+        <Show when={report()?.text.trim()}>
+          {(body) => (
+            <ToolSection label={phase() === 'failed' ? 'Failure' : 'Report'}>
+              <Message
+                class={cn('font-sans text-[0.8125rem]', phase() === 'failed' && 'text-error')}
+                from="assistant"
+              >
+                <Markdown text={body()} />
+              </Message>
+            </ToolSection>
+          )}
+        </Show>
+        <ToolDiagnostics diagnostics={view.call().diagnostics} />
+      </ToolContent>
+    </Tool>
+  )
+}
+
+function ActionCall(props: SolidToolProps) {
   const view = useSubagentCall(props)
   const duration = useToolDuration(view.call)
   const Verb = dynamic(() => verbs[view.action()] ?? ArrowUpRight)

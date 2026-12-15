@@ -11,22 +11,12 @@ import type { ConversationSummary, StreamedView } from '../../../../shared/proto
 import type { FakeSource, FakeSubscription } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import compactTranscript from '../../../compact-transcript/web.solid.tsx'
-import type { NarrateRequest, NarrateResponse } from '../../../compact-transcript/refs.ts'
-import { NarrateAction } from '../../../compact-transcript/refs.ts'
 import { AgentMessages } from '../../messages.solid.tsx'
 import subagents from '../../web.solid.tsx'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
   write: vi.fn<UiWrite>(),
-  action:
-    vi.fn<
-      (
-        ref: typeof NarrateAction,
-        request: NarrateRequest,
-        options: { conversationId: ConversationId; signal: AbortSignal },
-      ) => Promise<NarrateResponse>
-    >(),
   view: undefined as
     | ((conversation?: number, view?: boolean) => FakeSubscription | undefined)
     | undefined,
@@ -36,6 +26,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
   const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
   const { createRegistry } = await import('../../../../web/src/sdk/registry.ts')
+  const { createReads } = await import('../../../../web/src/sdk/reads.ts')
   const { FakeSource, fakeSubscriptions } = await import('../../../../test/web/fake-source.ts')
   const server = fakeSubscriptions(harness.sources)
   harness.view = (conversation, view) => server.of(conversation, view)
@@ -47,11 +38,12 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
       return source
     },
   })
+  const activity = async () => ({ result: { 20: { turns: 1, calls: 2, cost: 0.42 } } })
   return {
     store: page,
     registry: createRegistry(),
     uiState: createUiState(harness.write),
-    api: { action: harness.action },
+    reads: createReads(activity as never, page),
     reportWhen: vi.fn<(kind: string, extension: string, error: unknown) => void>(),
   }
 })
@@ -114,7 +106,7 @@ function childView(id: number, opts?: { path?: string; partialText?: string }): 
   }
 }
 
-async function mountParent(onTestFinished: (fn: () => void) => void) {
+async function mountParent(onTestFinished: (fn: () => void) => void, entries: EntryRecord[] = []) {
   vi.stubGlobal('matchMedia', () => ({
     matches: true,
     addEventListener() {},
@@ -145,7 +137,7 @@ async function mountParent(onTestFinished: (fn: () => void) => void) {
   flush()
   harness.view!(10, true)!.send('view', {
     conversation: { id: 10 },
-    entries: [],
+    entries,
     docs: { 'pi.live': {} },
   } as unknown as StreamedView)
   const page = renderSolid(() => (
@@ -159,130 +151,109 @@ async function mountParent(onTestFinished: (fn: () => void) => void) {
   return { source, page }
 }
 
-it('inlays active owned subagents oldest-first, ignores branches/idle/concluded, expands inline, opens with return, and unmounts on finish', async ({
+function startRound(children: number[]): EntryRecord[] {
+  const calls = children.map((child) => ({
+    type: 'toolCall',
+    id: `start-${child}`,
+    name: 'subagent',
+    arguments: { agent: 'scout', task: `Scan part ${child}`, background: true },
+  }))
+  return [
+    {
+      id: 100,
+      conversationId: 10,
+      kind: 'pi.assistant',
+      model: [{ role: 'assistant', timestamp: 1000, stopReason: 'toolUse', content: calls }],
+    },
+    ...children.map((child, index) => ({
+      id: 101 + index,
+      conversationId: 10,
+      kind: 'pi.tool-result',
+      data: { diagnostics: [] },
+      model: [
+        {
+          role: 'toolResult',
+          toolCallId: `start-${child}`,
+          toolName: 'subagent',
+          content: [
+            {
+              type: 'text',
+              text: `Started subagent ${child}. Its report wakes you when it answers.`,
+            },
+          ],
+          details: { conversationId: child, background: true },
+          isError: false,
+          timestamp: 1050,
+        },
+      ],
+    })),
+  ] as unknown as EntryRecord[]
+}
+
+const report = (id: number, from: number, text: string) =>
+  ({
+    id,
+    conversationId: 10,
+    kind: 'board.message',
+    input: true,
+    data: { id, from, text, reply: false, delivery: 'steer' },
+    model: [{ role: 'user', content: text, timestamp: 61_000 }],
+  }) as unknown as EntryRecord
+
+const child = (id: number, label: string, busy: boolean): ConversationSummary => ({
+  id: id as ConversationId,
+  parentConversationId: 10 as ConversationId,
+  ownerTaskId: id as TaskId,
+  label,
+  title: label,
+  busy,
+})
+
+it("shows each running start's live work in its own card, opens it with a way back, then folds to its report", async ({
   onTestFinished,
 }) => {
-  const { source, page } = await mountParent(onTestFinished)
-  const conversations: ConversationSummary[] = [
+  const started = startRound([20, 30])
+  const { source, page } = await mountParent(onTestFinished, started)
+  const conversations = [
     { id: 10 as ConversationId, title: 'Coordinator', label: 'coordinator', busy: false },
-    {
-      id: 15 as ConversationId,
-      parentConversationId: 10 as ConversationId,
-      title: 'Branch',
-      label: 'coordinator',
-      busy: true,
-    },
-    {
-      id: 30 as ConversationId,
-      parentConversationId: 10 as ConversationId,
-      ownerTaskId: 3 as TaskId,
-      label: 'designer',
-      title: 'Polish card',
-      busy: true,
-    },
-    {
-      id: 20 as ConversationId,
-      parentConversationId: 10 as ConversationId,
-      ownerTaskId: 2 as TaskId,
-      label: 'scout',
-      title: 'Scan code',
-      busy: true,
-    },
-    {
-      id: 25 as ConversationId,
-      parentConversationId: 10 as ConversationId,
-      ownerTaskId: 4 as TaskId,
-      label: 'worker',
-      title: 'Done work',
-      busy: false,
-    },
-    {
-      id: 28 as ConversationId,
-      parentConversationId: 10 as ConversationId,
-      ownerTaskId: 5 as TaskId,
-      label: 'worker',
-      title: 'Concluded',
-      busy: true,
-    },
-    {
-      id: 40 as ConversationId,
-      parentConversationId: 20 as ConversationId,
-      ownerTaskId: 6 as TaskId,
-      label: 'scout',
-      title: 'Grandchild',
-      busy: true,
-    },
+    child(20, 'scout', true),
+    child(30, 'designer', true),
   ]
-  receiveUi({
-    'ext.compact-transcript.enabled': true,
-    'ext.compact-transcript.narrator': false,
-    'ext.conversations.concluded': [28],
-  })
   source.send('conversations', conversations)
   await settle()
   flush()
 
-  const cards = () => [...page.querySelectorAll<HTMLElement>('[data-running-subagent]')]
-  expect(cards().map((el) => Number(el.dataset.runningSubagent))).toEqual([20, 30])
-  expect(cards()[0].textContent).toContain('Starting…')
-  expect(cards()[0].querySelector('[data-running-subagent]')).toBeNull()
+  const card = (id: number) => page.querySelector<HTMLElement>(`[data-subagent-start="${id}"]`)!
+  const inlay = (id: number) => card(id).querySelector('[data-ui="live-work-inlay"]')
+  expect(
+    [...page.querySelectorAll<HTMLElement>('[data-subagent-start]')].map((el) =>
+      Number(el.dataset.subagentStart),
+    ),
+  ).toEqual([20, 30])
+  expect(inlay(20)?.textContent).toContain('Starting…')
 
-  const sub20 = harness.view!(20, true)!
-  const sub30 = harness.view!(30, true)!
-  expect(sub20).toBeDefined()
-  expect(sub30).toBeDefined()
-  expect(harness.view!(15, true)).toBeUndefined()
-  expect(harness.view!(25, true)).toBeUndefined()
-  expect(harness.view!(28, true)).toBeUndefined()
-
-  sub20.send('view', childView(20, { path: 'web/src/sdk/solid.ts' }))
-  sub30.send(
-    'view',
-    childView(30, { path: 'extensions/subagents/running.solid.tsx', partialText: 'All done.' }),
-  )
+  harness.view!(20, true)!.send('view', childView(20, { path: 'web/src/sdk/solid.ts' }))
+  harness.view!(30, true)!.send('view', childView(30, { partialText: 'All done.' }))
   flush()
-
-  expect(cards()[0].textContent).toContain('Working')
-  expect(cards()[0].textContent).toContain('1 read')
-  expect(cards()[0].querySelector('[data-ui="transcript-steps"]')).toBeNull()
-  expect(cards()[0].querySelector('[role="log"]')).toBeNull()
-  expect(cards()[0].querySelector('[data-message-actions]')).toBeNull()
-
-  expect(cards()[1].textContent).toContain('Worked')
-  expect(cards()[1].textContent).toContain('Writing reply…')
+  expect(inlay(20)?.textContent).toContain('Working')
+  expect(inlay(20)?.textContent).toContain('1 read')
+  expect(inlay(30)?.textContent).toContain('Writing reply…')
+  expect(card(20).textContent).toContain('Scan part 20')
 
   expect(await agent.act({ steps: [{ ref: 'Show work of #20', action: 'press' }] })).toMatchObject({
     ok: true,
   })
   flush()
-  expect(cards()[0].querySelector('[data-ui="transcript-steps"]')?.textContent).toContain(
+  expect(inlay(20)?.querySelector('[data-ui="transcript-steps"]')?.textContent).toContain(
     'web/src/sdk/solid.ts',
   )
-  expect(cards()[0].querySelector('[data-ui="transcript-steps"]')?.textContent).toContain(
-    'Checking the requested file now.',
-  )
-  expect(cards()[0].querySelector('[data-message-actions]')).toBeNull()
-  expect(cards()[1].querySelector('[data-ui="transcript-steps"]')).toBeNull()
 
-  expect(await agent.act({ steps: [{ ref: 'Hide work of #20', action: 'press' }] })).toMatchObject({
-    ok: true,
-  })
-  flush()
-  expect(cards()[0].querySelector('[data-ui="transcript-steps"]')).toBeNull()
-
-  expect(
-    await agent.act({ steps: [{ ref: 'Open conversation #30', action: 'press' }] }),
-  ).toMatchObject({ ok: true })
+  page
+    .querySelector<HTMLButtonElement>('[aria-label="Show conversation #30 (call start-30)"]')
+    ?.click()
   await uiState.flush()
   flush()
   expect(uiState.get('shell.conversation')).toBe(30)
-  expect(harness.write).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      ops: [expect.objectContaining({ key: 'shell.conversation', value: 30, who: 'agent' })],
-    }),
-    'agent',
-    undefined,
-  )
   store.show(30 as ConversationId)
   await settle()
   flush()
@@ -293,107 +264,23 @@ it('inlays active owned subagents oldest-first, ignores branches/idle/concluded,
   flush()
   harness.view!(10, true)!.send('view', {
     conversation: { id: 10 },
-    entries: [],
+    entries: [
+      ...started,
+      report(110, 20, 'Returned model: openai/gpt-6\nFound **three** callers.'),
+    ],
     docs: { 'pi.live': {} },
   } as unknown as StreamedView)
-  await settle()
-  flush()
-  expect(cards().map((el) => Number(el.dataset.runningSubagent))).toEqual([20, 30])
-
-  page.querySelector<HTMLButtonElement>('[aria-label="Open conversation #20"]')?.click()
-  await uiState.flush()
-  flush()
-  expect(uiState.get('shell.conversation')).toBe(20)
-  expect(harness.write).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      ops: [expect.objectContaining({ key: 'shell.conversation', value: 20, who: 'person' })],
-    }),
-    'person',
-    undefined,
-  )
-
-  harness.write.mockRejectedValueOnce(new Error('Write rejected'))
-  page.querySelector<HTMLButtonElement>('[aria-label="Open conversation #30"]')?.click()
-  await uiState.flush()
-  flush()
-  expect(uiState.get('shell.conversation')).toBe(20)
-
-  const sub20Again = harness.view!(20, true)!
   source.send(
     'conversations',
     conversations.map((item) => (item.id === 20 ? { ...item, busy: false } : item)),
   )
   await settle()
   flush()
-  expect(cards().map((el) => Number(el.dataset.runningSubagent))).toEqual([20, 30])
-
-  source.send(
-    'conversations',
-    conversations.map((item) =>
-      item.id === 20 || item.id === 40 ? { ...item, busy: false } : item,
-    ),
+  expect(inlay(20)).toBeNull()
+  expect(card(20).querySelector('[data-subagent-outcome]')?.textContent).toBe(
+    'Found three callers.',
   )
-  await settle()
-  flush()
-  expect(cards().map((el) => Number(el.dataset.runningSubagent))).toEqual([30])
-  expect(sub20Again.closed).toBe(true)
-})
-
-it('still renders condensed LiveWork when Compact transcript is disabled and honors the narrator toggle', async ({
-  onTestFinished,
-}) => {
-  harness.action.mockReset()
-  harness.action.mockResolvedValue({ ok: true, line: 'Inspecting the running inlay' })
-  const { source, page } = await mountParent(onTestFinished)
-  const conversations: ConversationSummary[] = [
-    { id: 10 as ConversationId, title: 'Coordinator', label: 'coordinator', busy: false },
-    {
-      id: 21 as ConversationId,
-      parentConversationId: 10 as ConversationId,
-      ownerTaskId: 7 as TaskId,
-      label: 'worker',
-      title: 'Check inlay',
-      busy: true,
-    },
-  ]
-  source.send('conversations', conversations)
-  await settle()
-  flush()
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-  onTestFinished(() => {
-    vi.useRealTimers()
-  })
-  harness.view!(21, true)!.send(
-    'view',
-    childView(21, { path: 'extensions/subagents/running.solid.tsx' }),
-  )
-  flush()
-
-  await vi.advanceTimersByTimeAsync(600)
-  flush()
-  expect(harness.action).toHaveBeenCalledTimes(1)
-  expect(page.querySelector('[data-running-subagent="21"]')?.textContent).toContain(
-    'Inspecting the running inlay',
-  )
-
-  receiveUi({
-    'ext.compact-transcript.enabled': true,
-    'ext.compact-transcript.narrator': false,
-    'ext.conversations.concluded': [],
-  })
-  flush()
-  expect(page.querySelector('[data-running-subagent="21"]')?.textContent).not.toContain(
-    'Inspecting the running inlay',
-  )
-
-  receiveUi({
-    'ext.compact-transcript.enabled': false,
-    'ext.compact-transcript.narrator': true,
-    'ext.conversations.concluded': [],
-  })
-  flush()
-  const card = page.querySelector('[data-running-subagent="21"]')!
-  expect(card.textContent).toContain('Working')
-  expect(card.textContent).toContain('1 read')
-  expect(card.textContent).not.toContain('Inspecting the running inlay')
+  expect(card(20).textContent).toContain('done')
+  expect(card(20).textContent).toContain('1m · $0.42')
+  expect(inlay(30)).not.toBeNull()
 })
