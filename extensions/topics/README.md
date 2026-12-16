@@ -15,7 +15,7 @@ Off by default; a project turns it on with `extensions.enable: ["topics"]`. Slic
 ## The thread's own handoff
 
 A fork of @ultimate carries its whole history (often 240k tokens); waking it after its cache expired writes that
-again. So on the thread's first input as a topic, a `topics.handoff-ask` note asks the agent to call `topic_handoff`
+again. So on the thread's first input as a topic, a `topics.handoff-ask` note asks the agent to call `reconcile`
 with its own handoff for the topic, written from the warm context in a turn that still reads main's cache. The tool
 returns Pi's `handoff` control: the thread's context restarts from that text (a `pi.reset`), and the run continues
 there. From then on it is an ordinary conversation that compacts as usual; it reads the conversation it came from with

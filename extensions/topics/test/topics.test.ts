@@ -34,7 +34,7 @@ async function fixture() {
   await mkdir(join(project, '.ultimate/agents'), { recursive: true })
   await writeFile(
     join(project, '.ultimate/agents/ultimate.md'),
-    '---\nname: ultimate\naddTools: [topics, topic_handoff]\n---\n',
+    '---\nname: ultimate\naddTools: [topics, reconcile]\n---\n',
   )
   const server = await fauxServer({ ultimateRoot, projectRoot: project, home, userHome: home })
   servers.push(server)
@@ -57,11 +57,19 @@ async function fixture() {
     if (last.role === 'user' && asked && !handedOff)
       return fauxAssistantMessage(
         [
-          fauxToolCall('topic_handoff', {
-            handoff: `HANDOFF ${'about the work fold. '.repeat(12)}`,
+          fauxToolCall('reconcile', {
+            context: `HANDOFF ${'about the work fold. '.repeat(12)}`,
           }),
         ],
         { stopReason: 'toolUse' },
+      )
+    const route = /ROUTE (\S+) (.+)/.exec(text(last))
+    if (last.role === 'user' && route)
+      return fauxAssistantMessage(
+        [fauxToolCall('topics', { action: 'hand', id: route[1], text: route[2] })],
+        {
+          stopReason: 'toolUse',
+        },
       )
     return fauxAssistantMessage(`answer to ${text(last).slice(0, 40)}`)
   }
@@ -136,4 +144,36 @@ it('kinds are data: a new kind is added, and a kind change is kept in the histor
     kindHistory: [{ kind: 'experiment', until: expect.any(Number) }],
   })
   expect((await topics()).kinds).toContain('research')
+})
+
+it('@ultimate hands a message to an area and its answer comes back as a reply card without a new run', async () => {
+  const { server, requests, ultimate, entries, topics } = await fixture()
+  await post(server, `/api/conversations/${ultimate}/submit`, { text: 'hello' })
+  await server.harness.waitForIdle(context)
+  const { id, thread } = (
+    await post(server, '/api/extensions/topics/actions/create', {
+      args: { name: 'Work fold', kind: 'feature' },
+    })
+  ).data.result as { id: string; thread: ConversationId }
+  await until(async () => (await topics()).topics[id]?.handoff !== undefined)
+  await server.harness.waitForIdle(context)
+
+  await post(server, `/api/conversations/${ultimate}/submit`, { text: `ROUTE ${id} move it left` })
+  await server.harness.waitForIdle(context)
+  const main = await entries(ultimate)
+  expect(main.some((e) => e.kind === 'topics.areas')).toBe(true)
+  const handed = (await entries(thread)).find((e) => e.kind === 'topics.handed')
+  expect(handed?.data).toMatchObject({ topic: id, text: 'move it left' })
+  await until(async () => (await entries(ultimate)).some((e) => e.kind === 'topics.reply'))
+  await server.harness.waitForIdle(context)
+  const reply = (await entries(ultimate)).find((e) => e.kind === 'topics.reply')!
+  expect(reply.data).toMatchObject({
+    topic: id,
+    thread,
+    text: expect.stringContaining('answer to'),
+  })
+  const answersInMain = (await entries(ultimate)).filter((e) => e.kind === 'pi.assistant')
+  expect(answersInMain.at(0)!.id).toBeLessThan(reply.id)
+  expect((await topics()).topics[id].handed).toBeUndefined()
+  expect(requests.length).toBeGreaterThan(0)
 })

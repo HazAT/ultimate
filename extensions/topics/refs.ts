@@ -24,6 +24,8 @@ export type Topic = {
   movedAt: number
   createdAt: number
   handoff?: number
+  /** When @ultimate last handed it a message whose answer has not come back yet. */
+  handed?: number
   archived?: true
 }
 
@@ -60,3 +62,16 @@ export const RefreshAction = actionRef<{ id: string }, { queued: boolean }>('top
 export const CatchUpEntry = defineEntry<{ topic: string } & CatchUp>('topics.catchup')
 /** The note asking a topic thread to write its own handoff, placed with its first input as a topic. */
 export const HandoffAskEntry = defineEntry<{ topic: string }>('topics.handoff-ask')
+/** @ultimate's message to a topic's thread, routed with `topics hand`; the thread's input. */
+export const HandedEntry = defineEntry<{ topic: string; text: string }>('topics.handed')
+/** A topic thread's answer to a handed message, placed in @ultimate as a reply card without waking it. */
+export const ReplyEntry = defineEntry<{
+  topic: string
+  thread: ConversationId
+  entry: number
+  text: string
+}>('topics.reply')
+/** The areas note @ultimate gets with an input when the topics changed since it last saw them. */
+export const AreasEntry = defineEntry<{ count: number }>('topics.areas')
+/** The idle reconcile input, sent while the prompt cache is still warm, with the context size it was sent at. */
+export const ReconcileEntry = defineEntry<{ tokens: number }>('topics.reconcile')
