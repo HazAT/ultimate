@@ -31,11 +31,6 @@ async function fixture() {
     join(project, '.ultimate/settings.json'),
     JSON.stringify({ extensions: { enable: ['topics'] }, summaryModel: 'faux/faux-1:off' }),
   )
-  await mkdir(join(project, '.ultimate/agents'), { recursive: true })
-  await writeFile(
-    join(project, '.ultimate/agents/ultimate.md'),
-    '---\nname: ultimate\naddTools: [topics, reconcile]\n---\n',
-  )
   const server = await fauxServer({ ultimateRoot, projectRoot: project, home, userHome: home })
   servers.push(server)
   const requests: Message[][] = []
