@@ -19,6 +19,11 @@ export type WorkspaceService = {
   ready: Implementation['ready']
   /** Fast-forward the worktree of `id`'s owner to the worktree tip of subagent `id`; returns what landed. */
   land: Implementation['land']
+  /**
+   * Queue the clean, committed worktree of top-level conversation `id` for its lander with `divergence` (what differs
+   * from the request, or 'None'); the lander reports to `id` and wakes it only when a check fails.
+   */
+  submit: Implementation['submit']
   /** Remove the worktree of `id` without landing it. */
   discard: Implementation['discard']
   /** Free the worktrees of concluded conversations `ids` and their descendants; returns the ones kept (busy, unlanded). */

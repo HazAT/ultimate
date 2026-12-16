@@ -26,7 +26,13 @@ import { exec } from '../../../../lib/exec.ts'
 import { setup } from '../../setup.ts'
 import type { LanderEntry, WorkspaceIndex } from '../../types.ts'
 import { createLander, landerCheckout, landerPath } from '../../lander.ts'
-import { CheckCache, CheckRan, SubmissionFailed, SubmissionLanded } from '../../api.ts'
+import {
+  CheckCache,
+  CheckRan,
+  SubmissionFailed,
+  SubmissionLanded,
+  WorkspacesApi,
+} from '../../api.ts'
 import lineage, { startBranch } from '../../../lineage/server.ts'
 import {
   actions as conversationActions,
@@ -952,6 +958,16 @@ it.concurrent('lets an ownerless history fork submit its own workspace', async (
   const [report] = await submitted(f, fork.id)
   expect(report).toContain('landed as')
   expect(await readFile(join(f.projectRoot, 'branch.txt'), 'utf8')).toBe('branch.txt')
+})
+it.concurrent('lets another extension submit a branch through the WorkspacesApi contract', async () => {
+  const f = await lander({ checks: ['test -f base.txt'] })
+  const id = await f.create()
+  await f.service.ready(id, context)
+  await commit((await f.service.get(id, context))!.path, 'contract.txt')
+  await f.host.need(WorkspacesApi).submit(id, 'None', context)
+  const [report] = await submitted(f, id)
+  expect(report).toContain('landed as')
+  expect(await readFile(join(f.projectRoot, 'contract.txt'), 'utf8')).toBe('contract.txt')
 })
 it.concurrent('records neither the submission nor the landing report in the message log', async () => {
   const f = await lander({}, undefined, true)
