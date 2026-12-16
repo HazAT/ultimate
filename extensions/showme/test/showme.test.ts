@@ -31,7 +31,7 @@ import { SubmitAfter, submitAfter } from '../../conversations/submit.ts'
 import { gather } from '../gather.ts'
 import { VerdictEntry } from '../refs.ts'
 import showme, { actions, Scripts } from '../server.ts'
-import { recordingIn, verdictTool, watch } from '../watch.ts'
+import { recordingIn, verdictTool, watch, watchTool } from '../watch.ts'
 
 const previewUrl = 'http://ultimate.localhost:12345'
 const words = 'Make filtering easy.'
@@ -537,6 +537,60 @@ it('watches a recorded clip through upload, question and delete, and refuses cli
   expect(() => recordingIn(f.root, join(f.root, 'recordings/../secrets.json'))).toThrow(
     'Only clips the browser tool recorded',
   )
+})
+
+it('watches with the configured OpenAI provider key when no OPENAI_API_KEY is stored, and refuses without one', async () => {
+  const f = await fixture()
+  const clip = join(f.root, 'recordings', '1797000000000-a', 'page.webm')
+  await mkdir(dirname(clip), { recursive: true })
+  await writeFile(clip, 'webm bytes')
+  const auths: (string | undefined)[] = []
+  const server = createServer((request, response) => {
+    auths.push(request.headers.authorization)
+    request.resume()
+    request.on('end', () => {
+      response.writeHead(200, { 'content-type': 'application/json' })
+      response.end(
+        request.url === '/files'
+          ? JSON.stringify({ id: 'file-1' })
+          : JSON.stringify({
+              output: [{ type: 'message', content: [{ text: 'It flashes.' }] }],
+              usage: { input_tokens: 10, output_tokens: 5 },
+            }),
+      )
+    })
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  closes.push(() => new Promise((done) => server.close(() => done())))
+  const runtime = (piKey?: string) => ({
+    getProviderAuthStatus: () => ({ configured: piKey !== undefined }),
+    isUsingOAuth: () => false,
+    getProvider: () => ({ baseUrl: 'https://api.openai.com/v1' }),
+    getAllModels: () => [],
+    getAuth: async () => (piKey ? { auth: { apiKey: piKey } } : undefined),
+  })
+  const tool = (piKey?: string) =>
+    watchTool({
+      userHome: f.root,
+      home: f.root,
+      modelRuntime: runtime(piKey),
+    } as never)
+  const run = (piKey?: string) =>
+    tool(piKey).execute(
+      { path: clip, question: 'Does it flash?' },
+      {} as never,
+      { abortSignal: new AbortController().signal } as never,
+    )
+  const previous = process.env.ULTIMATE_OPENAI_TEST_URL
+  process.env.ULTIMATE_OPENAI_TEST_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  try {
+    await run('sk-provider')
+    expect(new Set(auths)).toEqual(new Set(['Bearer sk-provider']))
+    await expect(run()).rejects.toThrow('configured OpenAI API key provider')
+  } finally {
+    if (previous === undefined) delete process.env.ULTIMATE_OPENAI_TEST_URL
+    else process.env.ULTIMATE_OPENAI_TEST_URL = previous
+  }
 })
 
 it("shows a tester's verdict as a card in its owner's conversation, and links the rerun after a fix to it", async () => {
