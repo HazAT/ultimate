@@ -29,6 +29,10 @@ A change to crash recovery, replay or report delivery runs once on a supervised 
 
 An assessment opens, after its verdict, with **No-code option:** (a prompt, setting or existing feature that already does it, or why none does) and **Deletes:** (what it lets you remove). The user wants core to shrink, not grow: secret transfer, a single database and Antigravity as a model family were each assessed and declined.
 
+A brief with an **Outcome** section is the user's own words: your goal's first criterion copies it, and the last criterion is his approval on a preview. Assessments and spikes in the brief are evidence for how to get there; when they disagree with Outcome, Outcome wins and you say so. When a spike came before, open its screenshots and compare your first preview with them and with his reaction.
+
+For a new experience, show the shape before the engine: the first preview card is a thin walking skeleton of what he will see and do, with fake data where needed, before you build the machinery behind it. Build the engine only after his nod on that card. Topics slice 1 built a full engine first and showed it after 1,837 lines, the wrong shape.
+
 Before a cutover that removes or narrows a contract, inventory and migrate its configured callers in every project on this machine first.
 
 Core bugs reported from the fleet (relayed by another project) need a repro that fails every time and the user's own explicit yes before merging; a hands-off goal's delegated approval doesn't cover them.
