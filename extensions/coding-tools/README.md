@@ -30,6 +30,18 @@ tail truncation keeps it) as an ordinary result, so the run goes on and the stee
 instead of after the wait. Follow-ups never interrupt. A marked command that changes things (`git push|commit|merge`,
 an `install` or `migrate` word) is refused with a hint to split it, so a steer can never cut it mid-way.
 
+`refusals.ts` refuses deletions that can hit the user's data, in every bash call, background or not, and in the
+string of `sh|bash|zsh|dash -c`. `rm`, `rmdir`, `unlink`, `mv` and `find … -delete|-exec rm` are refused when a
+target resolves to `/`, the home folder, `/Library`, `/Applications`, `/System`, `/usr`, `/private` or `~/Library`, or
+anything under them; `/tmp`, `/var/folders`, `~/Library/Caches`, Xcode's DerivedData and one simulator device under
+`~/Library/Developer/CoreSimulator/Devices/<udid>` stay open. Targets resolve as the shell would: against the call's
+cwd and every folder a literal `cd` before them may have moved to (conditional, backgrounded or in any pipeline stage; past 16 candidates a relative target is refused with a hint to split the call), through
+symlinks (and their targets for `find` and `mv`; a deleting `find` that follows links (`-L`, grouped as in `-xL`, or `-follow`) is refused) and the disk's case; a variable or glob in the name checks the folder
+before it, and an exempt folder's child counts only when its name is known. A target that starts with a variable or command expansion (`"$C/…"`, `"$(cmd)/…"`) is
+refused too, since an empty value turns it into a path under `/`; `${C:?}`, `${C:-literal}`, `$HOME` and `$PWD` pass,
+and so does a bare `"$dir"`, which empty deletes nothing. The guard reads only the command line: a script file the
+agent runs, `eval`, `xargs rm`, a `cd` to a variable, automation scripts and external agents' own shells go unchecked.
+
 A bash call with `background: true` (dev servers, watchers) starts the command in its own process group through
 `spawnGroup` (`lib/process-group.ts`) and returns at once with the group id, a log of its output and `kill -- -<pgid>`.
 The pid file and log live in `<home>/background/<conversation>/`, named after the Ultimate process that started them.

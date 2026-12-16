@@ -521,6 +521,7 @@ export default function codingTools(
         args.command,
         { interruptible, background },
         homesOf(host.userHome),
+        api.env?.cwd,
       )
       if (refused) throw new Error(refused)
       if (background) {
