@@ -199,9 +199,30 @@ export function insertIntoDraft(
   requestAnimationFrame(() => editor?.setSelectionRange(cursor, cursor))
 }
 
+const composerEditor = (id: number) =>
+  [...document.querySelectorAll<HTMLTextAreaElement>(`textarea[data-conversation="${id}"]`)].find(
+    (input) => !input.closest('[inert]'),
+  ) ?? document.querySelector<HTMLTextAreaElement>(`textarea[data-conversation="${id}"]`)
+
 export function insertIntoComposer(id: number, text: string) {
-  const editor = document.querySelector<HTMLTextAreaElement>(`textarea[data-conversation="${id}"]`)
-  insertIntoDraft(getDraft(id), editor, text)
+  insertIntoDraft(getDraft(id), composerEditor(id), text)
+}
+
+export function replaceInComposer(id: number, start: number, end: number, text: string) {
+  const draft = getDraft(id)
+  const current = draft.get().text
+  const before = current.slice(0, start)
+  const after = current.slice(end)
+  const trail = after && !/^\s/.test(after) ? ' ' : after ? '' : ' '
+  const next = `${before}${text}${trail}${after}`
+  const cursor = start + text.length + trail.length
+  setDraftText(draft, next)
+  const editor = composerEditor(id)
+  requestAnimationFrame(() => {
+    if (!editor) return
+    editor.focus()
+    editor.setSelectionRange(cursor, cursor)
+  })
 }
 
 export function composerDraft(id: number | string) {

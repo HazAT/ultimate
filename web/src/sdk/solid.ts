@@ -32,6 +32,7 @@ export {
   openPanel,
   overlays,
   refreshModels,
+  replaceInComposer,
   runCommand,
   setShortcuts,
   setUiState,
