@@ -141,7 +141,12 @@ async function agentsArea(host: AreaHost): Promise<SetupIssue[]> {
 }
 
 async function familiesArea(host: AreaHost, { settings }: AreaInputs) {
-  const { errors } = await readFamilyLayers(host.userHome, host.projectRoot, (await settings) ?? {})
+  const { errors } = await readFamilyLayers(
+    host.userHome,
+    host.projectRoot,
+    (await settings) ?? {},
+    host.ultimateRoot,
+  )
   return errors.map((error): SetupIssue => ({
     area: 'Model families',
     status: 'warn',

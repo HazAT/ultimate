@@ -76,6 +76,12 @@ export type FamilyView = {
   follows?: string
   followsThinking?: ModelThinkingLevel
   builtin: boolean
+  /** The enabled extension whose `families.json` contributes this family. */
+  extension?: string
+  /** True when `~/.ultimate/model-families.json` has saved overrides for this extension family. */
+  customized?: true
+  /** True when a lower layer sets a thinking level for this family, so `inherit` cannot clear it. */
+  defaultThinking?: true
   /** A value from the project's settings is in effect for it: one the person's own families for the project don't set. */
   project?: true
 }
@@ -99,7 +105,7 @@ export type FamilyUser = {
 }
 
 export type FamiliesView = {
-  /** In display order: built-ins, then the user's. */
+  /** In display order: built-ins, then enabled extensions', then the user's. */
   families: FamilyView[]
   users: FamilyUser[]
   /** The saved feature assignments; the project's team settings may add more. */

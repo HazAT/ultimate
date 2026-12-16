@@ -103,7 +103,7 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
   )
   const levels = createMemo(() => {
     const choices = new Set<NonNullable<Spec['thinking']> | ''>()
-    if (!BUILTIN_FAMILIES[name()]?.thinking) choices.add('')
+    if (!BUILTIN_FAMILIES[name()]?.thinking && !props.family.defaultThinking) choices.add('')
     const selected = draft().thinking
     const entry = info()
     for (const level of entry?.reasoning ? entry.thinkingLevels : entry ? ['off' as const] : [])
@@ -138,28 +138,42 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
   }
   return (
     <Form class="flex flex-col gap-3 p-3">
-      <div class="flex items-center gap-2">
-        <span class="font-mono text-[0.7813rem] font-medium">{familyTitle(name())}</span>
-        <Show when={props.family.project}>
-          <span class="section-label">· the project's settings change it</span>
+      <div class="flex flex-col gap-1">
+        <div class="flex items-center gap-2">
+          <span class="min-w-0 truncate font-mono text-[0.7813rem] font-medium">
+            {familyTitle(name())}
+          </span>
+          <SegmentedControl
+            aria-label={`Choose ${name()} family palette`}
+            bind={[() => draft().color, (color) => set({ color })]}
+            class="ml-auto shrink-0 gap-1 border-0 p-0"
+          >
+            <For each={colors}>
+              {(color) => (
+                <SegmentedControlItem
+                  aria-label={`${color} swatch for ${name()} family`}
+                  class="size-3 rounded-full p-0 ring-offset-1 ring-offset-popover hover:ring-1 hover:ring-foreground/40 data-checked:ring-1 data-checked:ring-foreground/70"
+                  style={{ 'background-color': familyColor(color) }}
+                  title={color}
+                  value={color}
+                />
+              )}
+            </For>
+          </SegmentedControl>
+        </div>
+        <Show when={props.family.extension || props.family.project}>
+          <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 section-label">
+            <Show when={props.family.extension}>
+              {(extension) => <span>from {extension()}</span>}
+            </Show>
+            <Show when={props.family.extension && props.family.project}>
+              <span>·</span>
+            </Show>
+            <Show when={props.family.project}>
+              <span>the project's settings change it</span>
+            </Show>
+          </div>
         </Show>
-        <SegmentedControl
-          aria-label={`Choose ${name()} family palette`}
-          bind={[() => draft().color, (color) => set({ color })]}
-          class="ml-auto gap-1 border-0 p-0"
-        >
-          <For each={colors}>
-            {(color) => (
-              <SegmentedControlItem
-                aria-label={`${color} swatch for ${name()} family`}
-                class="size-3 rounded-full p-0 ring-offset-1 ring-offset-popover hover:ring-1 hover:ring-foreground/40 data-checked:ring-1 data-checked:ring-foreground/70"
-                style={{ 'background-color': familyColor(color) }}
-                title={color}
-                value={color}
-              />
-            )}
-          </For>
-        </SegmentedControl>
       </div>
       <div class="flex flex-col gap-1">
         <div class="section-label">Model</div>
@@ -227,7 +241,25 @@ function FamilyForm(props: { family: FamilyView; view: FamiliesView; close: () =
         <p class="font-mono text-[0.6875rem] break-words text-error">{error()}</p>
       </Show>
       <div class="flex items-center gap-1 border-t border-border/70 pt-2.5">
-        <Show when={!Object.hasOwn(BUILTIN_FAMILIES, name())}>
+        <Show
+          when={!props.family.builtin && !props.family.extension}
+          fallback={
+            <Show when={props.family.extension && props.family.customized}>
+              <Button
+                aria-label={`Reset ${name()} family`}
+                class="h-7 px-2 text-[0.75rem] text-muted-foreground hover:text-foreground"
+                data-agent-confirm={`Reset ${name()} to ${props.family.extension}'s default?`}
+                disabled={pending()}
+                onClick={() => apply()}
+                size="sm"
+                title={`Restore ${props.family.extension}'s default for this family`}
+                variant="ghost"
+              >
+                Reset
+              </Button>
+            </Show>
+          }
+        >
           <Button
             aria-label={`Remove ${name()} family`}
             class="h-7 px-2 text-[0.75rem] text-muted-foreground hover:text-error"

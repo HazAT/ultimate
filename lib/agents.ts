@@ -12,7 +12,7 @@ import { isIconName, isMarkTint, markTints } from './marks.shared.ts'
 import type { MarkTint } from './marks.shared.ts'
 import { DEFAULT_FAMILY, definitionRuns, isFamilyName, refName, refOf } from './families.shared.ts'
 import type { Families } from './families.shared.ts'
-import { familiesPath, readFamilies } from './families-settings.ts'
+import { EXTENSION_FAMILIES_FILE, familiesPath, readFamilies } from './families-settings.ts'
 import { projectDecision, readDecision, useProjectSetup } from './project-setup.ts'
 import { discoverExtensions } from './discovery.ts'
 import { ignoring, isMissing } from './errors.shared.ts'
@@ -97,12 +97,19 @@ type DefaultSettings = Pick<
 type DefaultHost = {
   modelRuntime: Pick<ModelRuntime, 'getAvailableSnapshot'>
   settings: DefaultSettings
+  ultimateRoot?: string
   userHome: string
   projectRoot: string
 }
 
-export const familyDefault = async (host: Pick<DefaultHost, 'userHome' | 'projectRoot'>) =>
-  refOf((await readFamilies(host.userHome, host.projectRoot)).families[DEFAULT_FAMILY].model)
+export const familyDefault = async (
+  host: Pick<DefaultHost, 'ultimateRoot' | 'userHome' | 'projectRoot'>,
+) =>
+  refOf(
+    (await readFamilies(host.userHome, host.projectRoot, undefined, host.ultimateRoot)).families[
+      DEFAULT_FAMILY
+    ].model,
+  )
 
 export function defaultAgent(
   available: readonly Listed[],
@@ -118,7 +125,9 @@ export const hostDefault = async (host: DefaultHost) =>
   defaultAgent(
     host.modelRuntime.getAvailableSnapshot(),
     host.settings,
-    (await readFamilies(host.userHome, host.projectRoot)).families[DEFAULT_FAMILY],
+    (await readFamilies(host.userHome, host.projectRoot, undefined, host.ultimateRoot)).families[
+      DEFAULT_FAMILY
+    ],
   )
 
 export function onFamily(
@@ -461,7 +470,11 @@ export async function discoveryPaths(ultimateRoot: string, projectRoot: string, 
     ...roots.map((root) => root.path),
     ...files.flat(),
     ...extensionFolders,
-    ...extensionFolders.flatMap((folder) => [join(folder, 'api.ts'), join(folder, 'agents')]),
+    ...extensionFolders.flatMap((folder) => [
+      join(folder, 'api.ts'),
+      join(folder, 'agents'),
+      join(folder, EXTENSION_FAMILIES_FILE),
+    ]),
     join(projectRoot, '.ultimate/agents'),
     join(userHome, '.ultimate/settings.json'),
     join(projectRoot, '.ultimate/settings.json'),
@@ -570,7 +583,7 @@ export async function discoverAgents(
     }
   }
   const decision = projectDecision(projectRoot, userHome)
-  const families = await readFamilies(userHome, projectRoot)
+  const families = await readFamilies(userHome, projectRoot, undefined, ultimateRoot)
   return {
     families: families.families,
     definitions: [...definitions.values()].map((definition) => ({

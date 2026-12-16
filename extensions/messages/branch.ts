@@ -62,7 +62,7 @@ export const branchTool = (host: ExtensionHost) =>
             : onFamily(
                 definition,
                 input.family,
-                await readFamilies(host.userHome, host.projectRoot),
+                await readFamilies(host.userHome, host.projectRoot, undefined, host.ultimateRoot),
                 host.modelRuntime.getAvailableSnapshot(),
               )
 

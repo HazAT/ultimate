@@ -57,7 +57,7 @@ const piDefault = (host: Pick<ExtensionHost, 'settings'>) => {
 
 async function read(host: ExtensionHost) {
   const project = await host.projectSettings()
-  const layers = await readFamilyLayers(host.userHome, host.projectRoot, project)
+  const layers = await readFamilyLayers(host.userHome, host.projectRoot, project, host.ultimateRoot)
   const config = mergeLayers(layers)
   const { definitions } = await agentDefinitions(host)
   return { project, layers, config, definitions }
@@ -67,6 +67,7 @@ export async function familiesView(host: ExtensionHost): Promise<FamiliesView> {
   const { project, layers, config, definitions } = await read(host)
   const user: JsonObject = await readSettings(userSettingsPath(host.userHome))
   const pi = piDefault(host)
+  const defaults = mergeFamilies(layers.extensions, layers.user, layers.project).families
   const own = layers.from === 'project' ? layers.base.families : {}
   const teamFieldNotOverridden = (name: string) =>
     Object.entries(layers.project.families[name] ?? {}).some(
@@ -75,11 +76,22 @@ export async function familiesView(host: ExtensionHost): Promise<FamiliesView> {
     )
   const families = Object.entries(config.families).map(([name, spec]) => {
     const follows = name === DEFAULT_FAMILY && !spec.model && pi.model
+    const extension = Object.hasOwn(layers.extensionOwners, name)
+      ? layers.extensionOwners[name]
+      : undefined
+    const customized =
+      extension !== undefined &&
+      Object.hasOwn(layers.base.families, name) &&
+      Object.keys(layers.base.families[name]).length > 0
+    const defaultThinking = Object.hasOwn(defaults, name) && defaults[name].thinking !== undefined
     return {
       name,
       ...spec,
       ...(follows ? { follows: refName(pi.model!), followsThinking: pi.thinking } : {}),
       builtin: Object.hasOwn(BUILTIN_FAMILIES, name),
+      ...(extension ? { extension } : {}),
+      ...(customized ? { customized: true as const } : {}),
+      ...(defaultThinking ? { defaultThinking: true as const } : {}),
       ...(teamFieldNotOverridden(name) ? { project: true as const } : {}),
     }
   })
@@ -134,10 +146,15 @@ export async function familiesView(host: ExtensionHost): Promise<FamiliesView> {
   }
 }
 
-function familyOverridesOnly(families: SaveFamilies['families'], defaults: Families['families']) {
+function familyOverridesOnly(
+  families: SaveFamilies['families'],
+  defaults: Families['families'],
+  preserved: Record<string, FamilySpec> = {},
+) {
   const saved: Record<string, FamilySpec> = {}
   for (const [name, spec] of Object.entries(families)) {
     const builtin = Object.hasOwn(defaults, name) ? defaults[name] : undefined
+    const keep = Object.hasOwn(preserved, name) ? preserved[name] : undefined
     const own: FamilySpec = {
       model: spec.model,
       thinking: spec.thinking,
@@ -147,12 +164,24 @@ function familyOverridesOnly(families: SaveFamilies['families'], defaults: Famil
     const changed = Object.fromEntries(
       Object.entries(own).filter(
         ([key, value]) =>
-          value !== undefined && (!builtin || builtin[key as keyof FamilySpec] !== value),
+          value !== undefined &&
+          (!builtin ||
+            builtin[key as keyof FamilySpec] !== value ||
+            keep?.[key as keyof FamilySpec] === value),
       ),
     )
-    if (!builtin || Object.keys(changed).length) saved[name] = changed
+    const keepEmpty = keep !== undefined && Object.keys(keep).length === 0
+    if (!builtin || keepEmpty || Object.keys(changed).length) saved[name] = changed
   }
   return saved
+}
+
+function preservedExtensionOverrides(layers: Awaited<ReturnType<typeof readFamilyLayers>>) {
+  return Object.fromEntries(
+    Object.entries(layers.base.families).filter(([name]) =>
+      Object.hasOwn(layers.extensions.families, name),
+    ),
+  )
 }
 
 function omitEmptySettings(value: { families: object; assign: object }): JsonObject {
@@ -177,6 +206,7 @@ export async function setDefault(host: ExtensionHost, name: string) {
     host.userHome,
     host.projectRoot,
     await host.projectSettings(),
+    host.ultimateRoot,
   )
   const effective = mergeLayers(layers).families
   const families = familyOverridesOnly(
@@ -184,7 +214,8 @@ export async function setDefault(host: ExtensionHost, name: string) {
       ...effective,
       [DEFAULT_FAMILY]: { ...effective[DEFAULT_FAMILY], model: name, thinking: thinkingLevel },
     },
-    mergeFamilies(layers.user, layers.project).families,
+    mergeFamilies(layers.extensions, layers.user, layers.project).families,
+    preservedExtensionOverrides(layers),
   )
   const assign =
     layers.from === 'project'
@@ -203,11 +234,10 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
     host.userHome,
     host.projectRoot,
     await host.projectSettings(),
+    host.ultimateRoot,
   )
-  const families = familyOverridesOnly(
-    args.families,
-    mergeFamilies(layers.user, layers.project).families,
-  )
+  const defaults = mergeFamilies(layers.extensions, layers.user, layers.project).families
+  const families = familyOverridesOnly(args.families, defaults, preservedExtensionOverrides(layers))
   const value = { families, assign: args.assign }
   parseFamilies(value)
   for (const user of Object.keys(args.assign))
@@ -216,7 +246,7 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
         `${user}: only features are assigned here; an agent's family is its definition's`,
       )
   for (const name of Object.values(args.assign))
-    if (!Object.hasOwn(args.families, name) && !Object.hasOwn(BUILTIN_FAMILIES, name))
+    if (!Object.hasOwn(args.families, name) && !Object.hasOwn(defaults, name))
       throw new Error(`Unknown family ${name}`)
   const before = mergeLayers(layers).families
   await writeFamilies(host.userHome, host.projectRoot, omitEmptySettings(value))
@@ -224,7 +254,12 @@ export async function saveFamilies(host: ExtensionHost, args: SaveFamilies) {
     host,
     before,
     mergeLayers(
-      await readFamilyLayers(host.userHome, host.projectRoot, await host.projectSettings()),
+      await readFamilyLayers(
+        host.userHome,
+        host.projectRoot,
+        await host.projectSettings(),
+        host.ultimateRoot,
+      ),
     ).families,
   )
   if (args.unpin.length)

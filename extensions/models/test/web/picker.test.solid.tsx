@@ -5,7 +5,7 @@ import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { parseConversationId } from '../../../../lib/ids.shared.ts'
-import type { ModelsResponse, StreamedView } from '../../../../shared/protocol.ts'
+import type { ModelsResponse, StreamedView, SystemInfo } from '../../../../shared/protocol.ts'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
@@ -436,4 +436,51 @@ it('attributes cancellation to the agent even when login returns its flow id aft
     body: { args: { flowId: 'late' }, conversationId: 1 },
     source: 'agent',
   })
+})
+
+it('falls back to the default family for one-click recovery when a recorded extension family disappears', async () => {
+  const originalFetch = harness.fetch.getMockImplementation()!
+  harness.fetch.mockImplementation(async (url, init) => {
+    const path = url as string
+    if (path.endsWith('/families'))
+      return Response.json({
+        result: {
+          families: [
+            { name: 'default', model: 'faux/atlas', thinking: 'high', color: 'sky', builtin: true },
+          ],
+          users: [],
+          assign: {},
+          from: 'builtin',
+          errors: [],
+        },
+      })
+    return originalFetch(url, init)
+  })
+  const container = renderSolid(() => <ModelControl />)
+  harness.sources[0].send('system', {
+    code: { sha: 'abc' },
+    build: { id: 'ext-disabled-1' },
+    project: { settings: {} },
+  } as unknown as SystemInfo)
+  server.of(1)!.send('view', view(1, 'removed-local', 'high'))
+  await sync()
+  server.of(1)!.send('doc', { kind: 'models.family', value: { name: 'local' } })
+  await sync()
+
+  const button = container.querySelector('[aria-label="Switch to faux/atlas"]')
+  expect(button).not.toBeNull()
+  expect(button?.textContent).toContain('atlas')
+  expect(await act('Switch to faux/atlas', 'press')).toMatchObject({ ok: true })
+  expect(writes()).toEqual([
+    {
+      path: '/api/conversations/1/configure',
+      body: { model: { provider: 'faux', modelId: 'atlas' }, thinkingLevel: 'high' },
+      source: 'agent',
+    },
+    {
+      path: '/api/extensions/models/actions/setFamily',
+      body: { args: { family: 'default' }, conversationId: 1 },
+      source: 'agent',
+    },
+  ])
 })

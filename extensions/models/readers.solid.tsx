@@ -25,7 +25,8 @@ export function useFamilies() {
   const families = useExternal(familiesCache.get, familiesCache.subscribe)
   const system = useSystem()
   const revision = createMemo(
-    () => `${system()?.code.sha} ${JSON.stringify(system()?.project.settings)}`,
+    () =>
+      `${system()?.code.sha} ${system()?.build?.id} ${JSON.stringify(system()?.project.settings)}`,
   )
   createEffect(revision, (next) => {
     void refreshFor(next, fetchFamilies)

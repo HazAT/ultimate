@@ -67,7 +67,7 @@ export function Agents() {
   const system = useSystem()
   const { data, refetch } = useAction(DefinitionsAction, null, {
     conversation: ROOT,
-    on: () => [editing(), system()?.code.sha, system()?.project.settings],
+    on: () => [editing(), system()?.code.sha, system()?.build?.id, system()?.project.settings],
     focus: true,
   })
   const show = useOpenDefinition()
@@ -233,13 +233,14 @@ function FamilyGroup(props: {
             <FamilyPopover
               class="group/family flex w-full min-w-0 items-center gap-1.5 px-3 py-1 text-left font-mono text-[0.7188rem] transition-colors hover:bg-accent/50 data-open:bg-accent/50"
               family={family()}
-              title={`${model() ?? 'No model'}${thinking() ? ` · thinking ${thinking()}` : ''}${family().name === DEFAULT_FAMILY && family().follows ? " (Pi's default)" : ''} · click to change`}
+              title={`${model() ?? 'No model'}${thinking() ? ` · thinking ${thinking()}` : ''}${family().extension ? ` · from ${family().extension}` : ''}${family().name === DEFAULT_FAMILY && family().follows ? " (Pi's default)" : ''} · click to change`}
               view={props.view}
             >
               <FamilyDot color={family().color} />
               <span class="shrink-0 font-medium" style={{ color: familyColor(family().color) }}>
                 {familyTitle(family().name)}
               </span>
+              <Show when={family().extension}>{(extension) => <Tag>{extension()}</Tag>}</Show>
               <span class="min-w-0 truncate text-muted-foreground">
                 {model() ? modelIdOf(model()!) : 'no model'}
                 <Show when={thinking()}>
