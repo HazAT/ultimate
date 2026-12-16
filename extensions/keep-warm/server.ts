@@ -1,17 +1,20 @@
 import { evaluateCacheWarming, getCacheWarmingDelayMs } from '@earendil-works/pi-ai'
-import type { Message } from '@earendil-works/pi-ai'
+import type { Message, Model } from '@earendil-works/pi-ai'
 import { copyJson } from '@earendil-works/chord/json'
 import type { Context } from '@earendil-works/chord/context'
 import {
   defineExtension,
   defineTask,
+  GenerationTask,
+  hook,
+  hookTask,
   LiveDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { conversationIdentity } from '../../lib/ids.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { Answered, ConversationsApi } from '../conversations/api.ts'
+import { ConversationsApi } from '../conversations/api.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
 import { Standing } from '../subagents/api.ts'
 import { PingEvent } from './refs.ts'
@@ -24,6 +27,22 @@ const QUESTION = 'Cache keep-warm check from Ultimate, not from the user. Reply 
 export const hourLong = (provider: string) =>
   provider === 'claude-code' ||
   (provider === 'anthropic' && process.env.PI_CACHE_RETENTION === 'long')
+
+const hourPriced = <T extends Model<string>>(model: T): T => {
+  const write = (rates: { input: number; cacheWrite: number }) =>
+    Math.max(rates.cacheWrite, rates.input * 2)
+  const { cost } = model
+  return {
+    ...model,
+    cost: {
+      ...cost,
+      cacheWrite: write(cost),
+      ...(cost.tiers && {
+        tiers: cost.tiers.map((tier) => ({ ...tier, cacheWrite: write(tier) })),
+      }),
+    },
+  }
+}
 
 type Input = { conversation: ConversationId; answer: EntryId; at: number }
 type Checkpoint = { phase: 'wait'; renewed: number }
@@ -49,7 +68,10 @@ async function request(host: ExtensionHost, input: Input, now: number, ctx: Cont
   const message = last?.model?.[0]
   if (last?.id !== answer || message?.role !== 'assistant') return undefined
   const { input: fresh, cacheRead, cacheWrite } = message.usage
-  if (evaluateCacheWarming(model, fresh + cacheRead + cacheWrite, 'idle').action === 'stop')
+  if (
+    evaluateCacheWarming(hourPriced(model), fresh + cacheRead + cacheWrite, 'idle').action ===
+    'stop'
+  )
     return undefined
   const identity = conversationIdentity(conversation)
   const messages: Message[] = [...view.messages]
@@ -118,27 +140,48 @@ function warmer(host: ExtensionHost) {
   })
 }
 
+function scheduler(Warmer: ReturnType<typeof warmer>) {
+  return defineTask<{ entry: EntryId }, { phase: 'schedule' }, null>({
+    name: 'keep-warm.schedule',
+    version: 1,
+    initial: () => ({ phase: 'schedule' }),
+    phases: {
+      schedule: (task, runtime, ctx) =>
+        runtime.commit(async (tx) => {
+          const conversation = runtime.conversationId
+          const { entry } = task.input
+          const message = (await tx.entry(entry))?.model?.[0]
+          if (
+            (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate === conversation &&
+            message?.role === 'assistant' &&
+            hourLong(message.provider)
+          )
+            await tx.createTask(
+              Warmer,
+              { conversation, answer: entry, at: message.timestamp },
+              {
+                conversationId: ROOT_CONVERSATION_ID,
+                ownership: { kind: 'conversation' },
+                background: true,
+              },
+            )
+          return stop
+        }, ctx),
+    },
+    abort: (_task, runtime, ctx) =>
+      runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), ctx),
+  })
+}
+
 export default function keepWarm(host: ExtensionHost) {
   const Warmer = warmer(host)
+  const Schedule = scheduler(Warmer)
   host.need(ConversationsApi)
-  host.react(
-    'answered',
-    [Answered],
-    async (tx, { data }) => {
-      if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== data.conversation) return
-      const message = (await tx.entry(data.entry))?.model?.[0]
-      if (message?.role !== 'assistant' || !hourLong(message.provider)) return
-      await tx.createTask(
-        Warmer,
-        { conversation: data.conversation, answer: data.entry, at: message.timestamp },
-        {
-          conversationId: ROOT_CONVERSATION_ID,
-          ownership: { kind: 'conversation' },
-          background: true,
-        },
-      )
-    },
-    { from: 'now' },
-  )
-  return defineExtension({ name: 'keep-warm', tasks: [Warmer] })
+  const schedule = hook(GenerationTask, {
+    afterRun: (run) =>
+      run.reason === 'answer' || run.reason === 'terminate'
+        ? { tasks: [hookTask(Schedule, { entry: run.answer })] }
+        : undefined,
+  })
+  return defineExtension({ name: 'keep-warm', tasks: [Warmer, Schedule], hooks: [schedule] })
 }
