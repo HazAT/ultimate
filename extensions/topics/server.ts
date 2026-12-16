@@ -548,7 +548,7 @@ export default function topics(host: ExtensionHost) {
               output: [
                 {
                   type: 'text',
-                  text: `Handed to #${thread}; its answer comes back here as a reply card. Tell the user in one line where it went.`,
+                  text: `Handed to #${thread}. The user sees where it went and its answer comes back as a reply card, so end your turn without repeating that; add only what the user needs on top.`,
                 },
               ],
             }
