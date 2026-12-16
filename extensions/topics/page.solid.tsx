@@ -22,13 +22,21 @@ import {
   ScopedConversation,
   useDocOf,
   useExtensionUiState,
+  showSurface,
+  switchConversation,
   useNow,
+  writingAs,
 } from '@/sdk/solid'
 import { previousKind } from './board.web.ts'
+import { accentOf } from './area.solid.tsx'
+import { talkToUltimate } from '../subagents/ui.solid.tsx'
 import { CatchUpSections } from './entries.solid.tsx'
 import { chosenKind, KindChange, KindIcon, KindPicker } from './kind.solid.tsx'
 import { RefreshAction, TopicsDoc, UpdateAction } from './refs.ts'
 import type { Topic } from './refs.ts'
+
+const backToUltimate = (who: string) =>
+  writingAs(who, () => talkToUltimate({ showSurface, switchConversation }))
 
 export function TopicPage(props: { topic: Topic; onBack: () => void }) {
   const now = useNow(60_000)
@@ -37,20 +45,36 @@ export function TopicPage(props: { topic: Topic; onBack: () => void }) {
     <>
       <Header>
         <Button
-          aria-label="Back to the topics board"
+          aria-label="Back to @ultimate"
           class="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 font-mono text-[0.6875rem] font-normal text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={(_, { source }) => backToUltimate(source)}
+          size={null}
+          title="Back to @ultimate, who routes to every area"
+          variant={null}
+        >
+          <ArrowLeft aria-hidden="true" class="size-3.5" />
+          @ultimate
+        </Button>
+        <span aria-hidden="true" class="text-muted-foreground/40 max-sm:hidden">
+          /
+        </span>
+        <Button
+          aria-label="Back to the areas board"
+          class="h-7 shrink-0 rounded-md px-1 font-mono text-[0.6875rem] font-normal text-muted-foreground/70 hover:bg-muted hover:text-foreground max-sm:hidden"
           onClick={() => props.onBack()}
           size={null}
           variant={null}
         >
-          <ArrowLeft aria-hidden="true" class="size-3.5" />
-          <span class="max-sm:hidden">Topics</span>
+          areas
         </Button>
         <span aria-hidden="true" class="text-muted-foreground/40 max-sm:hidden">
           /
         </span>
         <span
-          class="min-w-0 shrink truncate text-[0.8125rem] font-medium max-sm:hidden"
+          class={cn(
+            'min-w-0 shrink truncate text-[0.8125rem] font-medium max-sm:hidden',
+            accentOf(props.topic, '').text,
+          )}
           data-topic-title
         >
           {props.topic.name}
@@ -90,7 +114,9 @@ function Brief(props: { topic: Topic; now: number }) {
     >
       <div class={cn(column(), 'flex flex-col gap-2 py-3')}>
         <h1 class="flex min-w-0 items-center gap-1.5 text-[0.875rem] font-semibold sm:hidden">
-          <span class="min-w-0 truncate">{props.topic.name}</span>
+          <span class={cn('min-w-0 truncate', accentOf(props.topic, '').text)}>
+            {props.topic.name}
+          </span>
           <span class="shrink-0 font-mono text-[0.625rem] font-normal text-muted-foreground">
             <Show when={previousKind(props.topic)} fallback={props.topic.kind}>
               {(from) => <KindChange from={from()} to={props.topic.kind} />}
@@ -103,7 +129,7 @@ function Brief(props: { topic: Topic; now: number }) {
               when={props.topic.summary}
               fallback={
                 <span class="text-muted-foreground">
-                  No summary yet: it is written after the topic first moves.
+                  No summary yet: it is written after the area first answers.
                 </span>
               }
             >
@@ -172,7 +198,7 @@ function EditTopic(props: { topic: Topic }) {
   return (
     <Popover onOpenChange={setOpen} open={open()}>
       <PopoverTrigger
-        aria-label={`Edit topic ${props.topic.name}`}
+        aria-label={`Edit area ${props.topic.name}`}
         class="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground data-open:bg-muted data-open:text-foreground"
         title="Rename, change kind or archive"
       >
@@ -209,7 +235,7 @@ function EditForm(props: { topic: Topic; close: () => void }) {
   return (
     <Form class="flex flex-col gap-3">
       <Input
-        aria-label="Topic name"
+        aria-label="Area name"
         class="font-sans text-[0.8125rem]"
         maxlength={60}
         onValueChange={setName}

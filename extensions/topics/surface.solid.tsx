@@ -21,7 +21,6 @@ import {
   StatusLine,
   useConversationsById,
   useDocOf,
-  useExtensionUiState,
   useNow,
   writerNow,
   writingAs,
@@ -32,10 +31,7 @@ import { chosenKind, KindChange, KindIcon, KindPicker } from './kind.solid.tsx'
 import { CreateAction, TopicsDoc } from './refs.ts'
 import type { Topic } from './refs.ts'
 import { TopicPage } from './page.solid.tsx'
-
-export function useOpenTopic() {
-  return useExtensionUiState<string | null>('open', null)
-}
+import { useOpenTopic } from './area.solid.tsx'
 
 export function TopicsSurface() {
   const state = useDocOf(() => ROOT, TopicsDoc)
@@ -68,7 +64,7 @@ export function BoardView() {
       <Header>
         <span class="flex shrink-0 items-center gap-2 text-[0.8125rem] font-medium">
           <Layers2 aria-hidden="true" class="size-4 text-muted-foreground" />
-          Topics
+          Areas
           <Show when={board().total}>
             {(total) => (
               <span class="font-mono text-[0.6563rem] font-normal text-muted-foreground">
@@ -82,7 +78,7 @@ export function BoardView() {
         <div class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-3 pt-5 pb-16 sm:px-6">
           <div class="flex items-center justify-between gap-3">
             <p class="min-w-0 font-mono text-[0.6875rem] text-muted-foreground">
-              <Show when={board().total} fallback="no topics yet">
+              <Show when={board().total} fallback="no areas yet">
                 {board().week.reduce((n, group) => n + group.topics.length, 0)} moved this week
               </Show>
             </p>
@@ -92,8 +88,8 @@ export function BoardView() {
             when={board().total > 0}
             fallback={
               <p class="py-10 text-center text-[0.8125rem] text-muted-foreground" data-topics-empty>
-                A topic is a long-lived thread of @ultimate for one subject: start one with New
-                topic, or ask @ultimate to make one.
+                No areas yet. An area is a long-lived @ultimate for one part of the work: start one
+                with New area, or tell @ultimate what you are starting on.
               </p>
             }
           >
@@ -139,7 +135,7 @@ function Archived(props: { topics: Topic[]; now: number }) {
     <Show when={props.topics.length > 0}>
       <Collapsible bind={[open, setOpen]} class="flex flex-col gap-2">
         <CollapsibleTrigger
-          aria-label={`Archived topics (${props.topics.length})`}
+          aria-label={`Archived areas (${props.topics.length})`}
           class="group/archived section-label flex w-fit items-center gap-1 rounded-sm text-muted-foreground/70 hover:text-muted-foreground"
         >
           archived · {props.topics.length}
@@ -169,7 +165,7 @@ function TopicRow(props: { topic: Topic; now: number }) {
   return (
     <li data-topic={props.topic.id}>
       <Button
-        aria-label={`Open topic ${props.topic.name}`}
+        aria-label={`Open area ${props.topic.name}`}
         class="flex h-auto w-full min-w-0 flex-col items-stretch gap-0.5 rounded-md px-2 py-2 text-left font-normal whitespace-normal hover:bg-muted/50 focus-visible:ring-1"
         onClick={() => setOpen(props.topic.id)}
         size={null}
@@ -233,16 +229,16 @@ function NewTopic(props: { kinds: readonly string[] }) {
   return (
     <Popover onOpenChange={setOpen} open={open()}>
       <PopoverTrigger
-        aria-label="New topic"
+        aria-label="New area"
         class="flex h-7 shrink-0 items-center gap-1 rounded-md border border-border/70 px-2 font-mono text-[0.6875rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-open:bg-muted data-open:text-foreground"
       >
         <Plus aria-hidden="true" class="size-3" />
-        New topic
+        New area
       </PopoverTrigger>
       <PopoverContent align="end" class="w-80 p-3">
         <Form class="flex flex-col gap-3">
           <Input
-            aria-label="Topic name"
+            aria-label="Area name"
             class="font-sans text-[0.8125rem]"
             disabled={pending()}
             maxlength={60}
@@ -252,7 +248,7 @@ function NewTopic(props: { kinds: readonly string[] }) {
           />
           <KindPicker kinds={props.kinds} picked={[picked, setPicked]} typed={[typed, setTyped]} />
           <p class="font-mono text-[0.625rem] leading-snug text-muted-foreground/70">
-            Starts a thread of @ultimate that knows this topic.
+            Starts its own @ultimate; your main @ultimate routes to it.
           </p>
           <Button
             disabled={!name().trim() || !kind() || pending()}
@@ -260,7 +256,7 @@ function NewTopic(props: { kinds: readonly string[] }) {
             size="sm"
             type="submit"
           >
-            Create topic
+            Create area
           </Button>
           <p role="alert" class="font-mono text-[0.6875rem] break-words text-error empty:hidden">
             {error()}

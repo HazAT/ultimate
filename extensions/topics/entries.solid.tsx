@@ -10,7 +10,7 @@ import { CatchUpEntry, HandoffAskEntry } from './refs.ts'
 import type { CatchUp } from './refs.ts'
 
 const SECTIONS = [
-  ['here', 'this topic'],
+  ['here', 'this area'],
   ['elsewhere', 'elsewhere'],
   ['open', 'still open'],
 ] as const
@@ -70,10 +70,10 @@ export const HandoffAskRow = renderEntry(HandoffAskEntry, function TopicHandoffA
       class={line}
       data-topic-handoff-ask={props.entry.id}
       data-ui="transcript-meta"
-      title="This thread was asked to write its own handoff for the topic, replacing its inherited history"
+      title="This thread was asked to write its own handoff for the area, replacing its inherited history"
     >
       <ScrollText aria-hidden="true" class="size-3 shrink-0 text-brand" />
-      <span class="min-w-0 truncate">asked to write its own handoff for this topic</span>
+      <span class="min-w-0 truncate">asked to write its own handoff for this area</span>
     </div>
   )
 })

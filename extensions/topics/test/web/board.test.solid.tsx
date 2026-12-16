@@ -151,14 +151,14 @@ it('lists what moved this week first, each band grouped by kind in the kinds ord
 it('creates a topic of a typed new kind through the create action', async () => {
   await mount()
   const opened = await agent.act({
-    steps: [{ ref: control('New topic')!.ref, action: 'setOpen', args: [true] }],
+    steps: [{ ref: control('New area')!.ref, action: 'setOpen', args: [true] }],
   })
   expect(opened).toMatchObject({ ok: true })
   flush()
   await settle()
   const result = await agent.act({
     steps: [
-      { ref: control('Topic name')!.ref, action: 'setValue', args: ['Release notes'] },
+      { ref: control('Area name')!.ref, action: 'setValue', args: ['Release notes'] },
       { ref: control('Kind')!.ref, action: 'setValue', args: ['+ new'] },
     ],
   })
@@ -168,7 +168,7 @@ it('creates a topic of a typed new kind through the create action', async () => 
   const created = await agent.act({
     steps: [
       { ref: control('New kind')!.ref, action: 'setValue', args: ['research'] },
-      { ref: control('Create topic')!.ref, action: 'press' },
+      { ref: control('Create area')!.ref, action: 'press' },
     ],
   })
   expect(created).toMatchObject({ ok: true })
