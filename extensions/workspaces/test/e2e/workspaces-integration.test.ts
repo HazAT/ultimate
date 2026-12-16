@@ -2773,3 +2773,36 @@ it.concurrent('checks stale references in the project subdirectory rather than t
   expect(report).toContain('Stale reference: AGENTS.md:1: `docs/gone.md` does not exist')
   expect(report).not.toContain('missing-at-root.md')
 })
+it.concurrent('retries a fetch once when another landing moved the tracking ref under it', async () => {
+  const { paths, bare } = await withRemote()
+  const other = join(paths.directory, 'other')
+  await git(paths.directory, 'clone', '-q', bare, other)
+  await git(
+    other,
+    '-c',
+    'user.email=t@e.com',
+    '-c',
+    'user.name=T',
+    'commit',
+    '-q',
+    '--allow-empty',
+    '-m',
+    'remote',
+  )
+  await git(other, 'push', '-q', 'origin', 'main')
+  // Moves origin/main while the fetch updates it, once: git fails that fetch with `cannot lock ref`.
+  const moved = join(paths.directory, 'moved')
+  await writeFile(
+    join(paths.projectRoot, '.git/hooks/reference-transaction'),
+    `#!/bin/sh\ngrep -q refs/remotes/origin/main || exit 0\n[ "$1" = preparing ] || exit 0\n[ -f '${moved}' ] && exit 0\ntouch '${moved}'\ngit update-ref refs/remotes/origin/main $(git commit-tree -m race -p HEAD 'HEAD^{tree}')\n`,
+    { mode: 0o755 },
+  )
+  const f = await lander({ push: 'origin' }, paths)
+  const id = await f.create()
+  await f.service.ready(id, context)
+  await commit((await f.service.get(id, context))!.path, 'landed.txt')
+  await f.service.submit(id, 'None', context)
+  const [report] = await submitted(f, id)
+  await access(moved)
+  expect(report).toContain('Pushed to origin/main.')
+})
