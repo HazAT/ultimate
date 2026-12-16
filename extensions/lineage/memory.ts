@@ -6,7 +6,7 @@ export const MEMORY_LIMIT = 150
 export const MEMORY_SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/
 const KINDS = ['decision', 'fact', 'lesson', 'archive'] as const
 export const LINE_CHARS = 120
-export const BODY_CHARS = 2000
+export const BODY_CHARS = 4000
 export const ARCHIVE_BODY_CHARS = 10000
 const bodyLimit = (kind: MemoryItem['kind']) =>
   kind === 'archive' ? ARCHIVE_BODY_CHARS : BODY_CHARS

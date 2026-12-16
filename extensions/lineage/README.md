@@ -23,7 +23,7 @@ Branches fork it for one feature or fix.
 
 `lineage.memory` on conversation 1, beside the other project-wide documents (`MemoryDoc` in `refs.ts`), holds up to 150 memories (`MEMORY_LIMIT`) by
 slug (`^[a-z0-9][a-z0-9-]{0,47}$`): `{ kind: 'decision' | 'fact' | 'lesson' | 'archive', line, body, source?, updated }`,
-`line` one line of at most 120 characters, `body` at most 2000 (10000 for `archive`), `source` a
+`line` one line of at most 120 characters, `body` at most 4000 (10000 for `archive`), `source` a
 `#<conversation>/<entry>` breadcrumb.
 
 - **Writing.** Every write goes through `applyMemoryOps` (`memory.ts`) as an all-or-nothing batch of

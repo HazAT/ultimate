@@ -10,7 +10,7 @@ export type MemoryItem = {
   kind: 'decision' | 'fact' | 'lesson' | 'archive'
   /** One line, at most 120 characters: what the index shows. */
   line: string
-  /** The full memory, at most 2000 characters; an archive entry's at most 10000. */
+  /** The full memory, at most 4000 characters; an archive entry's at most 10000. */
   body: string
   /** Where it was learned, `#<conversation>/<entry>`. */
   source?: string

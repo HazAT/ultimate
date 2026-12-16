@@ -133,16 +133,16 @@ it('applies memory ops atomically and holds the cap', async () => {
     [[add('fine'), add('long', 'x'.repeat(121))], 'line is 121 characters; it must be at most 120'],
     [[add('fine'), { ...add('multi'), line: 'one\ntwo' }], 'one non-empty line'],
     [
-      [add('fine'), { ...add('big'), body: 'x'.repeat(2001) }],
-      'body is 2001 characters; a fact body must be at most 2000',
+      [add('fine'), { ...add('big'), body: 'x'.repeat(4001) }],
+      'body is 4001 characters; a fact body must be at most 4000',
     ],
     [
       [add('fine'), { ...add('shelved'), kind: 'archive', body: 'x'.repeat(10_001) }],
       'body is 10001 characters; an archive body must be at most 10000',
     ],
     [
-      [add('fine'), { op: 'update', slug: 'pnpm', body: 'x'.repeat(2001) }],
-      'a fact body must be at most 2000',
+      [add('fine'), { op: 'update', slug: 'pnpm', body: 'x'.repeat(4001) }],
+      'a fact body must be at most 4000',
     ],
     [[add('fine'), { ...add('odd'), kind: 'opinion' }], 'kind must be'],
   ] as const)
@@ -152,7 +152,7 @@ it('applies memory ops atomically and holds the cap', async () => {
   // An archive memory carries the whole archive entry; turning it into another kind refuses the long body.
   await apply(server, [{ ...add('shelved'), kind: 'archive', body: `${'x'.repeat(9_999)}😀` }])
   await expect(apply(server, [{ op: 'update', slug: 'shelved', kind: 'fact' }])).rejects.toThrow(
-    'a fact body must be at most 2000',
+    'a fact body must be at most 4000',
   )
   await apply(server, [{ op: 'delete', slug: 'shelved' }])
 
