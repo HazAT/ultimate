@@ -114,6 +114,11 @@ it.concurrent('persists channel switches, guards migrations pre-switch, hands gu
   const home = await temp()
   const root = await sourceCopy(home)
   await rm(join(root, '.ultimate/settings.json'))
+  const manifest = join(root, 'package.json')
+  await writeFile(
+    manifest,
+    (await readFile(manifest, 'utf8')).replace(/"version": "[^"]+"/, '"version": "2026.12.0"'),
+  )
   await git(root, 'init', '-q', '-b', 'main')
   await git(root, 'add', '-A')
   await commit(root, '-m', 'base')
