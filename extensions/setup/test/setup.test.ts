@@ -83,7 +83,10 @@ async function checkHost(options: { logins: string[]; oauth?: string[]; openaiBa
     faux: undefined,
     modelRuntime: {
       getModels: () => [codex],
-      getAvailableSnapshot: () => options.logins.map((provider) => model(provider, 'm')),
+      getAvailableSnapshot: () =>
+        options.logins.map((provider) =>
+          provider === codex.provider ? codex : model(provider, 'm'),
+        ),
       hasConfiguredAuth: (provider: string) => options.logins.includes(provider),
       getProviderAuthStatus: (provider: string) => ({
         configured: options.logins.includes(provider),
@@ -126,10 +129,10 @@ it('warns about a fallback, agent models without a login and a missing secret, w
   const warnings = issues.filter((issue) => issue.status === 'warn')
   expect(warnings.map((issue) => issue.area)).toEqual(['Summary model', 'Agent models', 'Secrets'])
   expect(warnings[0].impact).toContain('Using openrouter/haiku instead')
-  // The pinned definition still loads; it fails at its first call.
   expect(warnings[1]).toMatchObject({
-    summary: 'scout → openai-codex: no login here',
-    impact: 'They fail at their first model call.',
+    summary: 'scout → openai-codex/gpt-6.1-sol unavailable',
+    impact: "Runs on the parent's model.",
+    fix: { command: 'auth.login' },
   })
   expect(warnings[2]).toMatchObject({
     summary: 'PARALLEL_API_KEY missing',
@@ -275,6 +278,31 @@ it('warns when a modelFamilies setting is invalid, since its families then fall 
       ),
     }),
   ])
+})
+
+it('warns when a definition names a missing family', async () => {
+  const host = await checkHost({ logins: ['openrouter'] })
+  await writeFile(
+    join(host.userHome, '.ultimate/agents/scout.md'),
+    '---\nname: scout\ndescription: Scouts\nfamily: plannr\n---\nScout.',
+  )
+  expect(await check(host)).toContainEqual(
+    expect.objectContaining({
+      summary: 'scout → unknown family plannr',
+      impact: "Runs on the parent's model.",
+    }),
+  )
+})
+
+it('flags an unavailable model even when the family provider has a login', async () => {
+  const host = await checkHost({ logins: ['openai-codex'] })
+  await writeFile(
+    join(host.userHome, '.ultimate/agents/scout.md'),
+    '---\nname: scout\ndescription: Scouts\nfamily: review\n---\nScout.',
+  )
+  const issue = (await check(host)).find((item) => item.area === 'Agent models')
+  expect(issue?.summary).toBe('scout → openai-codex/gpt-6-astra unavailable')
+  expect(issue?.fix).toBeUndefined()
 })
 
 it('has no agent warning once the pinned provider has a login', async () => {

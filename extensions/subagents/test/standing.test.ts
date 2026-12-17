@@ -175,11 +175,15 @@ it('lists definitions only to agents that can use them', async () => {
     const text = await render([{ ...agent.tools[0], name }])
     expect(text).toBe('Available definitions:\nx (default): Test')
   }
+  await writeFile(
+    join(prepared.ultimateRoot, 'agents/x.md'),
+    definition('Original', 'family: plannr\n'),
+  )
   const coordinator = await host.root.agent(ctx)
   expect(coordinator.tools.some((tool) => tool.name === 'subagent')).toBe(true)
   const text = await render(coordinator.tools, host.root.id)
   expect(text).toContain('Available definitions:\n')
-  expect(text).toContain('x (default): Test')
+  expect(text).toContain('x (unknown family plannr → parent model): Test')
 })
 
 it('reads, saves and publishes a standing agent mark and title', async () => {
