@@ -486,6 +486,7 @@ export const secrets = [
     description:
       'OpenAI platform key for watch_video, which asks gpt-6.3-astra about recorded clips',
     url: 'https://platform.openai.com/api-keys',
+    provider: 'openai',
   },
 ]
 

@@ -5,7 +5,7 @@ import type { EntryId } from '@earendil-works/pi-durable'
 import { arr, int, num, obj, opt, str } from '@earendil-works/pi-schema'
 import { strEnum } from '../../lib/schema.ts'
 import { readOnly, safeToRerun } from '../../lib/replay.ts'
-import { readSecret } from '../../lib/secrets.ts'
+import { openaiSecretOrNonOAuthKey } from '../../lib/openai.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
 import { VerdictEntry } from './refs.ts'
@@ -16,7 +16,7 @@ const inputPerMillion = 8
 const outputPerMillion = 40
 const longContextTokens = 272_000
 const missingKey =
-  'watch_video needs OPENAI_API_KEY: add an OpenAI platform key in the Secrets panel (⌘K → Secrets). A ChatGPT login cannot read video.'
+  'watch_video needs OPENAI_API_KEY or a configured OpenAI API key provider: add an OpenAI platform key in the Secrets panel (⌘K → Secrets). A ChatGPT login cannot read video.'
 
 export type Watched = {
   answer: string
@@ -122,23 +122,17 @@ export async function watch(
   }
 }
 
-export async function openAiKey(host: Pick<ExtensionHost, 'userHome'>) {
-  const key = await readSecret(host.userHome, 'OPENAI_API_KEY')
-  if (!key) throw new Error(missingKey)
-  return key
-}
-
 export const usageLine = (watched: Watched) =>
   `${watchModel} · ${watched.inputTokens} in / ${watched.outputTokens} out · $${watched.cost.toFixed(3)} · ${(watched.ms / 1000).toFixed(0)} s · read ${watched.reads.join(', ') || 'nothing'}`
 
 export const effortParameter = opt(strEnum(['low', 'medium', 'high']))
 
-export function watchTool(host: Pick<ExtensionHost, 'userHome' | 'home'>) {
+export function watchTool(host: Pick<ExtensionHost, 'userHome' | 'home' | 'modelRuntime'>) {
   return defineTool({
     name: 'watch_video',
     deferred: true,
     ...readOnly,
-    description: `Ask ${watchModel} a question about a clip the browser tool recorded (record: true; its result names the Video: path). It watches the clip, zooming into short windows at full frame rate, and answers with timestamps. Good for flicker, animation, timing and what happens over a flow, which screenshots miss. Name the moment to inspect when you know it; in a long clip it skims at about 1 fps. Billed to OPENAI_API_KEY, a few cents a clip.`,
+    description: `Ask ${watchModel} a question about a clip the browser tool recorded (record: true; its result names the Video: path). It watches the clip, zooming into short windows at full frame rate, and answers with timestamps. Good for flicker, animation, timing and what happens over a flow, which screenshots miss. Name the moment to inspect when you know it; in a long clip it skims at about 1 fps. Billed to OPENAI_API_KEY or a configured OpenAI API key provider (not a ChatGPT login), a few cents a clip.`,
     parameters: obj({
       path: str({ description: 'The Video: path from a recorded browser call.' }),
       question: str({ minLength: 1 }),
@@ -146,8 +140,10 @@ export function watchTool(host: Pick<ExtensionHost, 'userHome' | 'home'>) {
       timeoutMs: opt(int({ minimum: 1 })),
     }),
     async execute(args, _api, context) {
+      const key = await openaiSecretOrNonOAuthKey(host, context.abortSignal)
+      if (!key) throw new Error(missingKey)
       const watched = await watch(
-        await openAiKey(host),
+        key,
         recordingIn(host.home, args.path),
         args.question,
         args.effort ?? 'medium',
