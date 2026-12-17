@@ -1,9 +1,6 @@
 import type { ConversationId, EntryRecord } from '@earendil-works/pi-durable'
 import type { Message } from '@earendil-works/pi-ai'
-import {
-  estimateMessageTokens,
-  estimateTextAndImageContentTokens,
-} from '@earendil-works/pi-ai/utils/estimate'
+import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
 import { Brain, ChevronRight, History, Mail, MessagesSquare, ScrollText } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { Show } from 'solid-js'
@@ -197,7 +194,7 @@ function useContextAtStart(props: { handoff: () => Handoff; estimate?: () => num
   const systemTokens = () => (system() ? estimateMessageTokens(system()!) : undefined)
   const briefTokens = () => {
     const brief = first(props.handoff().brief)
-    return brief?.role === 'user' ? estimateTextAndImageContentTokens(brief.content) : 0
+    return brief?.role === 'user' ? estimateMessageTokens(brief) : 0
   }
   const measured = () => {
     const message = first(props.handoff().answer)

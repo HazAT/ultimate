@@ -1,5 +1,5 @@
 diff --git a/dist/api/constrained-sampling.js b/dist/api/constrained-sampling.js
-index a5351b0..50bedff 100644
+index a5351b0fe066184b4abdc9452dbfbb34ed2e4fe9..50bedffa8ba016d843231481bc9d2c109f09226e 100644
 --- a/dist/api/constrained-sampling.js
 +++ b/dist/api/constrained-sampling.js
 @@ -129,10 +129,9 @@ export function getJsonSchemaToolParameters(tool, strict) {
@@ -16,8 +16,168 @@ index a5351b0..50bedff 100644
  }
  /**
   * Append `inputDelta` to a streaming grammar tool input and return the matching piece of its JSON arguments text, or
+diff --git a/dist/api/openai-responses-shared.js b/dist/api/openai-responses-shared.js
+index 7b58756cfedf129d62d479dc894492b45824ca10..1f1166a22b18d7e41272c3b6292201ad6bb61d86 100644
+--- a/dist/api/openai-responses-shared.js
++++ b/dist/api/openai-responses-shared.js
+@@ -35,26 +35,29 @@ function parseTextSignature(signature) {
+     }
+     return { id: signature };
+ }
+-function convertToolResultOutput(model, content) {
++function convertUserContent(item) {
++    if (item.type === "text") {
++        return { type: "input_text", text: sanitizeSurrogates(item.text) };
++    }
++    const url = `data:${item.mimeType};base64,${item.data}`;
++    if (item.type === "audio") {
++        return { type: "input_audio", audio_url: url };
++    }
++    return { type: "input_image", detail: "auto", image_url: url };
++}
++function convertToolResultOutput(content) {
+     const textResult = content
+         .filter((c) => c.type === "text")
+         .map((c) => c.text)
+         .join("\n");
+-    const images = content.filter((c) => c.type === "image");
++    const media = content.filter((c) => c.type === "image" || c.type === "audio");
+     const hasText = textResult.trim().length > 0;
+-    if (images.length === 0 || !model.input.includes("image")) {
+-        return sanitizeSurrogates(hasText ? textResult : images.length > 0 ? "(see attached image)" : "(no tool output)");
++    if (media.length === 0) {
++        return sanitizeSurrogates(hasText ? textResult : "(no tool output)");
+     }
+-    const output = [];
++    const output = media.map(convertUserContent);
+     if (hasText) {
+-        output.push({ type: "input_text", text: sanitizeSurrogates(textResult) });
+-    }
+-    for (const image of images) {
+-        output.push({
+-            type: "input_image",
+-            detail: "auto",
+-            image_url: `data:${image.mimeType};base64,${image.data}`,
+-        });
++        output.unshift({ type: "input_text", text: sanitizeSurrogates(textResult) });
+     }
+     return output;
+ }
+@@ -221,19 +224,7 @@ function renderResponsesTranscript(model, context, allowedToolCallProviders, opt
+                 });
+             }
+             else {
+-                const content = msg.content.map((item) => {
+-                    if (item.type === "text") {
+-                        return {
+-                            type: "input_text",
+-                            text: sanitizeSurrogates(item.text),
+-                        };
+-                    }
+-                    return {
+-                        type: "input_image",
+-                        detail: "auto",
+-                        image_url: `data:${item.mimeType};base64,${item.data}`,
+-                    };
+-                });
++                const content = msg.content.map(convertUserContent);
+                 if (content.length === 0)
+                     continue;
+                 messages.push({
+@@ -334,7 +325,7 @@ function renderResponsesTranscript(model, context, allowedToolCallProviders, opt
+         }
+         else if (msg.role === "toolResult") {
+             const [callId] = msg.toolCallId.split("|");
+-            const output = convertToolResultOutput(model, msg.content);
++            const output = convertToolResultOutput(msg.content);
+             if (options?.grammarToolInputProperties?.has(msg.toolName)) {
+                 messages.push({
+                     type: "custom_tool_call_output",
+diff --git a/dist/api/transform-messages.js b/dist/api/transform-messages.js
+index 6a364cbc634759b52af34044e207c6f1cdb29186..fbb7e2d1e5080553c6644ad3b1767fe597c1a18f 100644
+--- a/dist/api/transform-messages.js
++++ b/dist/api/transform-messages.js
+@@ -1,5 +1,6 @@
+ const NON_VISION_USER_IMAGE_PLACEHOLDER = "(image omitted: model does not support images)";
+ const NON_VISION_TOOL_IMAGE_PLACEHOLDER = "(tool image omitted: model does not support images)";
++const NON_AUDIO_PLACEHOLDER = "(audio omitted: model does not support audio)";
+ const ERROR_TOOL_IMAGE_PLACEHOLDER = "(image attached after the tool results)";
+ /**
+  * Split the images out of an error tool result, for APIs that reject images in error results
+@@ -14,16 +15,16 @@ export function splitErrorToolResultImages(msg) {
+     if (images.length === 0)
+         return undefined;
+     return {
+-        content: replaceImagesWithPlaceholder(msg.content, ERROR_TOOL_IMAGE_PLACEHOLDER),
++        content: replaceMediaWithPlaceholder(msg.content, "image", ERROR_TOOL_IMAGE_PLACEHOLDER),
+         caption: `Images from the error result of tool call ${msg.toolCallId} (${msg.toolName}):`,
+         images,
+     };
+ }
+-function replaceImagesWithPlaceholder(content, placeholder) {
++function replaceMediaWithPlaceholder(content, type, placeholder) {
+     const result = [];
+     let previousWasPlaceholder = false;
+     for (const block of content) {
+-        if (block.type === "image") {
++        if (block.type === type) {
+             if (!previousWasPlaceholder) {
+                 result.push({ type: "text", text: placeholder });
+             }
+@@ -35,24 +36,25 @@ function replaceImagesWithPlaceholder(content, placeholder) {
+     }
+     return result;
+ }
+-function downgradeUnsupportedImages(messages, model) {
+-    if (model.input.includes("image")) {
++function downgradeUnsupportedMedia(messages, model) {
++    const supportsImages = model.input.includes("image");
++    const supportsAudio = model.input.includes("audio");
++    if (supportsImages && supportsAudio) {
+         return messages;
+     }
+     return messages.map((msg) => {
+-        if (msg.role === "user" && Array.isArray(msg.content)) {
+-            return {
+-                ...msg,
+-                content: replaceImagesWithPlaceholder(msg.content, NON_VISION_USER_IMAGE_PLACEHOLDER),
+-            };
++        if (msg.role !== "toolResult" && !(msg.role === "user" && Array.isArray(msg.content))) {
++            return msg;
+         }
+-        if (msg.role === "toolResult") {
+-            return {
+-                ...msg,
+-                content: replaceImagesWithPlaceholder(msg.content, NON_VISION_TOOL_IMAGE_PLACEHOLDER),
+-            };
++        let content = msg.content;
++        if (!supportsImages) {
++            const placeholder = msg.role === "user" ? NON_VISION_USER_IMAGE_PLACEHOLDER : NON_VISION_TOOL_IMAGE_PLACEHOLDER;
++            content = replaceMediaWithPlaceholder(content, "image", placeholder);
+         }
+-        return msg;
++        if (!supportsAudio) {
++            content = replaceMediaWithPlaceholder(content, "audio", NON_AUDIO_PLACEHOLDER);
++        }
++        return { ...msg, content };
+     });
+ }
+ /**
+@@ -66,9 +68,9 @@ export function transformMessages(messages, model, normalizeToolCallId) {
+     // Normalize null/undefined content from untyped callers (custom tools, hand-built
+     // histories, old session files) so downstream code can rely on the type contract.
+     const normalizedMessages = messages.map((msg) => (msg.content == null ? { ...msg, content: [] } : msg));
+-    const imageAwareMessages = downgradeUnsupportedImages(normalizedMessages, model);
+-    // First pass: transform messages (unsupported image downgrade, thinking blocks, tool call ID normalization)
+-    const transformed = imageAwareMessages.map((msg) => {
++    const mediaAwareMessages = downgradeUnsupportedMedia(normalizedMessages, model);
++    // First pass: transform messages (unsupported media downgrade, thinking blocks, tool call ID normalization)
++    const transformed = mediaAwareMessages.map((msg) => {
+         // System and user messages pass through unchanged
+         if (msg.role === "system" || msg.role === "user") {
+             return msg;
 diff --git a/dist/models.d.ts b/dist/models.d.ts
-index a1dcfd8..16eb58c 100644
+index a1dcfd8d7b6bfef98c3ce5e587d662e0145677cf..16eb58cfcd1117efc634e94c49928da590de187f 100644
 --- a/dist/models.d.ts
 +++ b/dist/models.d.ts
 @@ -4,7 +4,7 @@ import { type ModelsStore, type ModelsStoreEntry } from "./models-store.ts";
@@ -30,7 +190,7 @@ index a1dcfd8..16eb58c 100644
  export interface ModelsPublication {
      /** Provider-selected persisted catalog. Omit to leave storage unchanged; null deletes it. */
 diff --git a/dist/models.js b/dist/models.js
-index 4738726..32ecb7d 100644
+index 47387260b0b5d21c25934c8e78f42fe21c80aa30..32ecb7d5b1139890e2534e476f4b73a7da4c7463 100644
 --- a/dist/models.js
 +++ b/dist/models.js
 @@ -9,7 +9,7 @@ import { getOpenCodeSessionHeaders, mergeClientIdentity } from "./utils/identity
@@ -42,3 +202,76 @@ index 4738726..32ecb7d 100644
  export { getModelType, isModelType } from "./utils/model-operations.js";
  const KNOWN_MODEL_TYPES = { chat: true, image: true, classifier: true };
  /** Models from stores and remote sources may have types that only newer versions know. */
+diff --git a/dist/providers/data/openai-codex.json b/dist/providers/data/openai-codex.json
+index 38f8b50ed4ef743d50bed16ffefa5b43b157ce3f..c00e6ba7a5638ef183fcda0522b03c7203f40d0c 100644
+--- a/dist/providers/data/openai-codex.json
++++ b/dist/providers/data/openai-codex.json
+@@ -1 +1 @@
+-{"openai-codex-responses":{"chat:gpt-5.6-luna":{"id":"gpt-5.6-luna","name":"GPT-5.6 Luna","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":0.2,"output":1.2,"cacheRead":0.02,"cacheWrite":0.25,"tiers":[{"inputTokensAbove":272000,"input":0.4,"output":1.8,"cacheRead":0.04,"cacheWrite":0.5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"xhigh":"xhigh","max":"max","minimal":"low"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-sol":{"id":"gpt-5.6-sol","name":"GPT-5.6 Sol","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":4,"output":20,"cacheRead":0.4,"cacheWrite":5,"tiers":[{"inputTokensAbove":272000,"input":8,"output":30,"cacheRead":0.8,"cacheWrite":10}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"xhigh":"xhigh","max":"max","minimal":"low"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-terra":{"id":"gpt-5.6-terra","name":"GPT-5.6 Terra","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":12,"cacheRead":0.2,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":18,"cacheRead":0.4,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"xhigh":"xhigh","max":"max","minimal":"low"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-astra":{"id":"gpt-6-astra","name":"GPT-6 Astra","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":10,"output":50,"cacheRead":1,"cacheWrite":12.5,"tiers":[{"inputTokensAbove":272000,"input":20,"output":75,"cacheRead":2,"cacheWrite":25}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-luna":{"id":"gpt-6-luna","name":"GPT-6 Luna","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":0.1,"output":0.5,"cacheRead":0.01,"cacheWrite":0.125,"tiers":[{"inputTokensAbove":272000,"input":0.2,"output":0.75,"cacheRead":0.02,"cacheWrite":0.25}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-sol":{"id":"gpt-6-sol","name":"GPT-6 Sol","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.2,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.4,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.1-sol":{"id":"gpt-6.1-sol","name":"GPT-6.1 Sol","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.1,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.2,"cacheWrite":5}]},"contextWindow":500000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.1-terra":{"id":"gpt-6.1-terra","name":"GPT-6.1 Terra","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":1,"output":5,"cacheRead":0.05,"cacheWrite":1.25,"tiers":[{"inputTokensAbove":272000,"input":2,"output":7.5,"cacheRead":0.1,"cacheWrite":2.5}]},"contextWindow":500000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.2-astra":{"id":"gpt-6.2-astra","name":"GPT-6.2 Astra","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":8,"output":40,"cacheRead":0.4,"cacheWrite":10,"tiers":[{"inputTokensAbove":272000,"input":16,"output":60,"cacheRead":0.8,"cacheWrite":20}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.2-sol":{"id":"gpt-6.2-sol","name":"GPT-6.2 Sol","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.1,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.2,"cacheWrite":5}]},"contextWindow":500000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.3-astra":{"id":"gpt-6.3-astra","name":"GPT-6.3 Astra","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":8,"output":40,"cacheRead":0.4,"cacheWrite":10,"tiers":[{"inputTokensAbove":272000,"input":16,"output":60,"cacheRead":0.8,"cacheWrite":20}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"}}}
++{"openai-codex-responses":{"chat:gpt-5.6-luna":{"id":"gpt-5.6-luna","name":"GPT-5.6 Luna","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":0.2,"output":1.2,"cacheRead":0.02,"cacheWrite":0.25,"tiers":[{"inputTokensAbove":272000,"input":0.4,"output":1.8,"cacheRead":0.04,"cacheWrite":0.5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"xhigh":"xhigh","max":"max","minimal":"low"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-sol":{"id":"gpt-5.6-sol","name":"GPT-5.6 Sol","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":4,"output":20,"cacheRead":0.4,"cacheWrite":5,"tiers":[{"inputTokensAbove":272000,"input":8,"output":30,"cacheRead":0.8,"cacheWrite":10}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"xhigh":"xhigh","max":"max","minimal":"low"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-terra":{"id":"gpt-5.6-terra","name":"GPT-5.6 Terra","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":12,"cacheRead":0.2,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":18,"cacheRead":0.4,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"xhigh":"xhigh","max":"max","minimal":"low"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-astra":{"id":"gpt-6-astra","name":"GPT-6 Astra","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":10,"output":50,"cacheRead":1,"cacheWrite":12.5,"tiers":[{"inputTokensAbove":272000,"input":20,"output":75,"cacheRead":2,"cacheWrite":25}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-luna":{"id":"gpt-6-luna","name":"GPT-6 Luna","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":0.1,"output":0.5,"cacheRead":0.01,"cacheWrite":0.125,"tiers":[{"inputTokensAbove":272000,"input":0.2,"output":0.75,"cacheRead":0.02,"cacheWrite":0.25}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-sol":{"id":"gpt-6-sol","name":"GPT-6 Sol","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.2,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.4,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.1-sol":{"id":"gpt-6.1-sol","name":"GPT-6.1 Sol","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.1,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.2,"cacheWrite":5}]},"contextWindow":500000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.1-terra":{"id":"gpt-6.1-terra","name":"GPT-6.1 Terra","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":1,"output":5,"cacheRead":0.05,"cacheWrite":1.25,"tiers":[{"inputTokensAbove":272000,"input":2,"output":7.5,"cacheRead":0.1,"cacheWrite":2.5}]},"contextWindow":500000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.2-astra":{"id":"gpt-6.2-astra","name":"GPT-6.2 Astra","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":8,"output":40,"cacheRead":0.4,"cacheWrite":10,"tiers":[{"inputTokensAbove":272000,"input":16,"output":60,"cacheRead":0.8,"cacheWrite":20}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.2-sol":{"id":"gpt-6.2-sol","name":"GPT-6.2 Sol","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.1,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.2,"cacheWrite":5}]},"contextWindow":500000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.3-astra":{"id":"gpt-6.3-astra","name":"GPT-6.3 Astra","api":"openai-codex-responses","provider":"openai-codex","baseUrl":"https://chatgpt.com/backend-api","reasoning":true,"input":["text","image","audio"],"cost":{"input":8,"output":40,"cacheRead":0.4,"cacheWrite":10,"tiers":[{"inputTokensAbove":272000,"input":16,"output":60,"cacheRead":0.8,"cacheWrite":20}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"low","low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsMidConvoEffort":true},"inputLimits":{"images":{"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"}}}
+diff --git a/dist/providers/model-schema.d.ts b/dist/providers/model-schema.d.ts
+index c40837fcc0e5ff49ef3138984850329b433a5a9d..283392a1b516e95f9307fa97ba7f255212b171ef 100644
+--- a/dist/providers/model-schema.d.ts
++++ b/dist/providers/model-schema.d.ts
+@@ -1,12 +1,12 @@
+ import { type Static } from "@earendil-works/pi-schema";
+ export declare const THINKING_LEVELS: readonly ["minimal", "low", "medium", "high", "xhigh", "max"];
+ export declare const MODEL_THINKING_LEVELS: readonly ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+-export declare const MODEL_INPUT_MODALITIES: readonly ["text", "image"];
++export declare const MODEL_INPUT_MODALITIES: readonly ["text", "image", "audio"];
+ export declare const CACHE_RETENTIONS: readonly ["none", "short", "long"];
+ export declare const MODEL_PROMPT_CACHE_RETENTIONS: readonly ["short", "long"];
+ export declare const ThinkingLevelSchema: import("@earendil-works/pi-schema").Schema<"high" | "low" | "max" | "medium" | "minimal" | "xhigh">;
+ export declare const ModelThinkingLevelSchema: import("@earendil-works/pi-schema").Schema<"high" | "low" | "max" | "medium" | "minimal" | "off" | "xhigh">;
+-export declare const ModelInputModalitySchema: import("@earendil-works/pi-schema").Schema<"image" | "text">;
++export declare const ModelInputModalitySchema: import("@earendil-works/pi-schema").Schema<"audio" | "image" | "text">;
+ export declare const CacheRetentionSchema: import("@earendil-works/pi-schema").Schema<"long" | "none" | "short">;
+ export declare const ThinkingLevelMapSchema: import("@earendil-works/pi-schema").Schema<{
+     off?: string | null | undefined;
+diff --git a/dist/providers/model-schema.js b/dist/providers/model-schema.js
+index f83eee5a9e3c03883d9be4ef6395238c3c825da6..e314386d39a464efee07bc83548b6c5667d62290 100644
+--- a/dist/providers/model-schema.js
++++ b/dist/providers/model-schema.js
+@@ -2,7 +2,7 @@ import { arr, int, nul, num, oneOf, opt, str, union, } from "@earendil-works/pi-
+ import { openObject as object } from "./schema-builders.js";
+ export const THINKING_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
+ export const MODEL_THINKING_LEVELS = ["off", ...THINKING_LEVELS];
+-export const MODEL_INPUT_MODALITIES = ["text", "image"];
++export const MODEL_INPUT_MODALITIES = ["text", "image", "audio"];
+ export const CACHE_RETENTIONS = ["none", "short", "long"];
+ export const MODEL_PROMPT_CACHE_RETENTIONS = ["short", "long"];
+ export const ThinkingLevelSchema = oneOf(THINKING_LEVELS);
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+index b09fa456f3ec0ece61f8bfea98491e9a2d878fdf..f190713275068415d1775d2794f9a81fac24bdde 100644
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -288,6 +288,11 @@ export interface ImageContent {
+     data: string;
+     mimeType: string;
+ }
++export interface AudioContent {
++    type: "audio";
++    data: string;
++    mimeType: string;
++}
+ export interface ToolCall {
+     type: "toolCall";
+     id: string;
+@@ -395,7 +400,7 @@ export interface SystemMessage {
+ }
+ export interface UserMessage {
+     role: "user";
+-    content: string | (TextContent | ImageContent)[];
++    content: string | (TextContent | ImageContent | AudioContent)[];
+     timestamp: number;
+ }
+ export interface AssistantMessage {
+@@ -454,7 +459,7 @@ export type ToolResultMessage<TDetails = JsonValue> = IsJsonCompatible<TDetails>
+     role: "toolResult";
+     toolCallId: string;
+     toolName: string;
+-    content: (TextContent | ImageContent)[];
++    content: (TextContent | ImageContent | AudioContent)[];
+     details?: JsonRepresentation<TDetails>;
+     /** Usage from the tool execution itself, if available. Not part of main LLM context accounting. */
+     usage?: Usage;

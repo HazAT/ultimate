@@ -1,6 +1,6 @@
-import type { ImageContent, TextContent } from '@earendil-works/pi-ai'
+import type { UserMessage } from '@earendil-works/pi-ai'
 
-export function textOf(content: string | readonly (TextContent | ImageContent)[]) {
+export function textOf(content: Readonly<UserMessage['content']>) {
   return typeof content === 'string'
     ? content
     : content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
