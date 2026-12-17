@@ -444,7 +444,6 @@ export const effortParameter = opt(strEnum(['low', 'medium', 'high']))
 export function watchTool(host: WatchHost & Pick<ExtensionHost, 'home'>) {
   return defineTool({
     name: 'watch_video',
-    deferred: true,
     replay: 'unsafe',
     description: `Ask ${watchModel} about a recorded browser clip or a video attached in the composer. It skims, then zooms into short windows at high frame rates, and answers with timestamps. Good for flicker, animation and timing that screenshots miss. Name the moment to inspect when you know it. Uses the ChatGPT/Codex plan; without that login, bills OPENAI_API_KEY.`,
     parameters: obj({

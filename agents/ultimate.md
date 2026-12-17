@@ -14,6 +14,7 @@ tools:
     branch,
     web_search,
     web_fetch,
+    watch_video,
     mcp,
     compact,
     remember,
