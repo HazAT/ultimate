@@ -88,7 +88,9 @@ export function parseSchedule(input: string | Schedule, now = Date.now()): Sched
       throw new Error('Intervals must be at least 1s')
   } else if (schedule.kind === 'at') {
     if (!/^\d{4}-\d\d-\d\dT/.test(schedule.time) || !Number.isFinite(Date.parse(schedule.time)))
-      throw new Error('Use an ISO time')
+      throw new Error(
+        `Unknown schedule ${JSON.stringify(typeof input === 'string' ? input : schedule.time)}: use an ISO time (2026-12-01T09:00:00Z or at 2026-12-01T09:00:00Z), in 30m, every 15m or cron "0 9 * * 1-5" Europe/Vienna`,
+      )
     schedule.time = new Date(schedule.time).toISOString()
   } else {
     schedule.tz ||= Intl.DateTimeFormat().resolvedOptions().timeZone
