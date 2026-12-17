@@ -168,6 +168,47 @@ function seconds(duration: string) {
   return Number(match[1]) * { '': 1, s: 1, m: 60, h: 3600, d: 86400 }[match[2]]!
 }
 
+const root = /^\/+$/
+
+function findPaths(args: readonly string[]) {
+  let index = 0
+  while (/^-[HLP]+$|^-O\d*$/.test(args[index] ?? '') || args[index] === '-D')
+    index += args[index] === '-D' ? 2 : 1
+  const paths: string[] = []
+  while (index < args.length && !/^[-(!,]/.test(args[index])) paths.push(args[index++])
+  return paths
+}
+
+function searchPaths(args: readonly string[], noPattern: boolean) {
+  const positional: string[] = []
+  let patternGiven = noPattern
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]
+    if (arg === '--') {
+      positional.push(...args.slice(index + 1))
+      break
+    }
+    if (/^(-[a-zA-Z]*[ef]|--(regexp|file))$/.test(arg)) {
+      patternGiven = true
+      index++
+    } else if (/^--(regexp|file)=/.test(arg)) patternGiven = true
+    else if (!arg.startsWith('-')) positional.push(arg)
+  }
+  return patternGiven ? positional : positional.slice(1)
+}
+
+function walksRoot(name: string, args: readonly string[]) {
+  if (name === 'find') return findPaths(args).some((path) => root.test(path))
+  if (name === 'rg')
+    return searchPaths(args, args.includes('--files')).some((path) => root.test(path))
+  if (
+    name === 'grep' &&
+    args.some((arg) => /^(-[a-zA-Z]*[rR][a-zA-Z]*|--(dereference-)?recursive)$/.test(arg))
+  )
+    return searchPaths(args, false).some((path) => root.test(path))
+  return false
+}
+
 function commandRefusal(
   command: Command,
   flags: { interruptible?: boolean; background?: boolean },
@@ -187,6 +228,8 @@ function commandRefusal(
     if (total > longestPoll)
       return `A sleep of ${total} s blocks steering for that long. To wait or poll, pass \`interruptible: true\` and sleep at most ${longestPoll} s per check; for a long-running process, start it with \`background: true\` and end your turn: its exit wakes you.`
   }
+  if (walksRoot(name, args))
+    return `\`${name}\` over \`/\` walks the whole filesystem and runs into the bash timeout before it finds anything. Search a scoped path instead (the project, \`~\`, a known prefix such as \`/usr/local\` or \`/opt\`), list the project's files with \`git ls-files\`, or find a program with \`command -v\`.`
   const words = command.args.slice(command.args.length - args.length)
   const operands = !secretReaders.has(name)
     ? []
