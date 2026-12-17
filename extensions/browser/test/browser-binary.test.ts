@@ -1,10 +1,20 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
-import { playwrightChromiums } from '../server.ts'
+import { afterEach, expect, it, vi } from 'vitest'
+import { browserBinary, playwrightChromiums } from '../server.ts'
 import { removeTemps, temp } from '../../../test/helpers.ts'
 
 afterEach(removeTemps)
+afterEach(() => vi.unstubAllEnvs())
+
+it.runIf(process.platform === 'darwin')(
+  'never falls back to the installed Google Chrome when Playwright Chromium is missing',
+  async () => {
+    vi.stubEnv('HOME', await temp())
+    vi.stubEnv('ULTIMATE_CHROMIUM', undefined)
+    await expect(browserBinary()).rejects.toThrow('npx playwright install chromium')
+  },
+)
 
 it('finds Playwright Chromium in the macOS cache, newest build first', async () => {
   const home = await temp()
