@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import { defineTool } from '@earendil-works/pi-durable'
 import type { EntryId } from '@earendil-works/pi-durable'
@@ -37,19 +37,25 @@ export const costOf = (input: number, output: number) =>
     (input > longContextTokens ? 1.5 : 1) * outputPerMillion * output) /
   1e6
 
-export function recordingIn(home: string, path: string) {
+const inside = (roots: string[], path: string) =>
+  roots.some((root) => {
+    const rest = relative(root, path)
+    return rest && !rest.startsWith('..') && !isAbsolute(rest)
+  })
+
+export async function recordingIn(home: string, path: string) {
   const roots = [join(home, 'recordings'), join(home, 'attachments')]
-  if (
-    !isAbsolute(path) ||
-    !roots.some((root) => {
-      const inside = relative(root, path)
-      return inside && !inside.startsWith('..') && !isAbsolute(inside)
-    })
-  )
+  if (!isAbsolute(path) || !inside(roots, path))
     throw new Error(
       `Only browser recordings and composer attachments can be watched: pass the Video: path under ${roots[0]} or an uploaded clip under ${roots[1]}.`,
     )
-  return path
+  const real = await realpath(path)
+  const realHome = await realpath(home)
+  if (!inside([join(realHome, 'recordings'), join(realHome, 'attachments')], real))
+    throw new Error(
+      `${path} links to ${real}, outside the recordings and attachments folders, so it is not uploaded. Pass the clip itself, not a link to it.`,
+    )
+  return real
 }
 
 export async function watch(
@@ -60,10 +66,16 @@ export async function watch(
   signal?: AbortSignal,
   bases: { codex?: string; api?: string } = {},
 ): Promise<Watched> {
-  const token = (await host.modelRuntime.getAuth('openai-codex', { signal }))?.auth.apiKey
+  let token: string | undefined
+  let refreshFailed: unknown
+  try {
+    token = (await host.modelRuntime.getAuth('openai-codex', { signal }))?.auth.apiKey
+  } catch (error) {
+    refreshFailed = error
+  }
   if (token) return watchPlan(token, path, question, effort, signal, bases.codex)
   const key = await readSecret(host.userHome, 'OPENAI_API_KEY')
-  if (!key) throw new Error(missingAuth)
+  if (!key) throw new Error(missingAuth, { cause: refreshFailed })
   return watchApi(key, path, question, effort, signal, bases.api)
 }
 
@@ -458,7 +470,7 @@ export function watchTool(host: WatchHost & Pick<ExtensionHost, 'home'>) {
     async execute(args, _api, context) {
       const watched = await watch(
         host,
-        recordingIn(host.home, args.path),
+        await recordingIn(host.home, args.path),
         args.question,
         args.effort ?? 'medium',
         context.abortSignal,
@@ -501,7 +513,7 @@ export function verdictTool(host: Pick<ExtensionHost, 'home' | 'harness' | 'need
       before: opt(int({ minimum: 1 })),
     }),
     async execute(args, api, ctx) {
-      for (const clip of args.clips) recordingIn(host.home, clip.path)
+      for (const clip of args.clips) await recordingIn(host.home, clip.path)
       if (args.before === undefined && [args, ...args.clips].some((v) => v.verdict === 'fixed'))
         throw new Error(
           'fixed is the verdict of a rerun after a fix: pass before with the earlier card entry id, or use hit or not_hit.',

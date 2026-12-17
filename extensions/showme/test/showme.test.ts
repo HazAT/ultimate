@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
@@ -489,12 +489,17 @@ it('ends a recording as reported, never ready, once ShowMe reports a problem wit
   ])
 })
 
-it('falls back to the API key without a Codex login, asks about the clip, then deletes it', async () => {
+it.each([
+  ['without a Codex login', async () => undefined],
+  [
+    'when refreshing the Codex login fails',
+    async () => {
+      throw new Error('refresh token expired')
+    },
+  ],
+])('falls back to the API key %s, asks about the clip, then deletes it', async (_, getAuth) => {
   const root = await temp('ultimate-watch-api-')
-  const host = createTestExtensionHost({
-    userHome: root,
-    modelRuntime: { getAuth: async () => undefined },
-  })
+  const host = createTestExtensionHost({ userHome: root, modelRuntime: { getAuth } })
   const clip = join(root, 'recordings', '1797000000000-a', 'page.webm')
   await mkdir(dirname(clip), { recursive: true })
   await writeFile(clip, 'webm bytes')
@@ -521,8 +526,8 @@ it('falls back to the API key without a Codex login, asks about the clip, then d
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   closes.push(() => new Promise((done) => server.close(() => done())))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  const ask = () =>
-    watch(host, recordingIn(root, clip), 'Does it flash?', 'low', undefined, { api: base })
+  const ask = async () =>
+    watch(host, await recordingIn(root, clip), 'Does it flash?', 'low', undefined, { api: base })
   await expect(ask()).rejects.toThrow('ChatGPT/Codex login in Settings or an OPENAI_API_KEY')
   await mkdir(join(root, '.ultimate'))
   await writeFile(
@@ -537,12 +542,21 @@ it('falls back to the API key without a Codex login, asks about the clip, then d
     reads: ['0–2 s at 25 fps'],
   })
   expect(calls).toEqual(['POST /files', 'POST /responses', 'DELETE /files/file-1'])
-  expect(() => recordingIn(root, join(root, '.ultimate/settings.json'))).toThrow(
+  await expect(recordingIn(root, join(root, '.ultimate/settings.json'))).rejects.toThrow(
     'Only browser recordings and composer attachments',
   )
-  expect(() => recordingIn(root, join(root, 'recordings/../secrets.json'))).toThrow(
+  await expect(recordingIn(root, join(root, 'recordings/../secrets.json'))).rejects.toThrow(
     'Only browser recordings and composer attachments',
   )
+})
+
+it('refuses an attachment that links outside the attachments folder', async () => {
+  const root = await temp('ultimate-watch-link-')
+  await mkdir(join(root, 'attachments', '1797000000000-a'), { recursive: true })
+  await writeFile(join(root, 'secret.webm'), 'private')
+  const link = join(root, 'attachments', '1797000000000-a', 'clip.webm')
+  await symlink(join(root, 'secret.webm'), link)
+  await expect(recordingIn(root, link)).rejects.toThrow('outside the recordings and attachments')
 })
 
 it.each([undefined, 'session-1'])(
@@ -660,9 +674,16 @@ it.each([undefined, 'session-1'])(
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
     closes.push(() => new Promise((done) => server.close(() => done())))
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-    const watched = await watch(host, recordingIn(root, clip), 'Does it flash?', 'low', undefined, {
-      codex: base,
-    })
+    const watched = await watch(
+      host,
+      await recordingIn(root, clip),
+      'Does it flash?',
+      'low',
+      undefined,
+      {
+        codex: base,
+      },
+    )
     expect(watched).toMatchObject({
       answer: 'It flashes at 1.2 s.',
       inputTokens: 220,
@@ -754,6 +775,9 @@ it("shows a tester's verdict as a card in its owner's conversation, and links th
     return (await tx.createConversation({ ownership: { kind: 'task', taskId: anchor } })).id
   }, context)
   const verdict = verdictTool(f.host)
+  const clip = join(f.root, 'recordings', '1797000000000-a', 'page.webm')
+  await mkdir(dirname(clip), { recursive: true })
+  await writeFile(clip, 'webm bytes')
   let call = 0
   const say = (args: Record<string, unknown>) =>
     verdict.execute(
@@ -763,7 +787,7 @@ it("shows a tester's verdict as a card in its owner's conversation, and links th
         routes: ['Open the conversation'],
         clips: [
           {
-            path: join(f.root, 'recordings', '1797000000000-a', 'page.webm'),
+            path: clip,
             width: 412,
             verdict: args.verdict,
             evidence: [{ from: 1.7, to: 1.74, what: '✓ Final answer, then Ultimate' }],
