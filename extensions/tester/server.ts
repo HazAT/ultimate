@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir, realpath, rm } from 'node:fs/promises'
+import { mkdir, realpath, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -14,7 +14,7 @@ import {
   ROOT_CONVERSATION_ID,
   wrapTool,
 } from '@earendil-works/pi-durable'
-import { ignoring, isMissing } from '../../lib/errors.shared.ts'
+import { errnoCode, ignoring, isMissing } from '../../lib/errors.shared.ts'
 import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { implementAction } from '../../lib/actions.ts'
@@ -108,14 +108,35 @@ export const actions = {
 
 const runsInBackground =
   'It runs in the background, survives a restart and delivers the result as your next input (`wait: true` waits until a steer).'
-const refusal = (command: string, { matched, alone }: { matched: string; alone: boolean }) =>
+const refusal = (
+  command: string,
+  { matched, alone, dir }: { matched: string; alone: boolean; dir?: string },
+) =>
   alone
-    ? `Run tests with the \`test\` tool: \`test { command: ${JSON.stringify(command.trim())} }\`. ${runsInBackground} To run it in bash yourself, pass \`testReason: "<why>"\` on this bash call.`
-    : `This command runs tests (\`${matched}\`). Run the test command alone with the \`test\` tool, in your working directory; for a package elsewhere use the package manager's own flag (\`pnpm --dir app test\`, \`pnpm -C app test\`). ${runsInBackground} To run this compound command in bash, pass \`testReason: "<why>"\` on this bash call.`
+    ? `Run tests with the \`test\` tool: \`test { command: ${JSON.stringify(dir === undefined ? command.trim() : matched)}${dir === undefined ? '' : `, cwd: ${JSON.stringify(dir)}`} }\`. ${runsInBackground} To run it in bash yourself, pass \`testReason: "<why>"\` on this bash call.`
+    : `This command runs tests (\`${matched}\`). Run the test command alone with the \`test\` tool (pass \`cwd\` to run in another directory, or use the package manager's own flag like \`pnpm --dir app test\`). ${runsInBackground} To run this compound command in bash, pass \`testReason: "<why>"\` on this bash call.`
 const notAlone =
-  "`test` runs one test command in your working directory, or after `cd <checkout> &&` in a Git checkout inside the project; for a package elsewhere use the package manager's own flag (`pnpm --dir app test`), or run the compound command in bash with `testReason`."
+  '`test` runs one test command in your working directory, or in `cwd` when passed (or after `cd <checkout> &&` in a Git checkout inside the project); pass `cwd` instead of chaining `cd`, or run the compound command in bash with `testReason`.'
 
-async function checkoutIn(dir: string, roots: string[]) {
+const isNotDirectory = (error: unknown) => errnoCode(error) === 'ENOTDIR'
+
+async function resolveCwd(raw: string, base: string, userHome: string) {
+  const trimmed = raw.trim()
+  if (!trimmed) throw new Error('`cwd` must be a non-empty directory path.')
+  const expanded =
+    trimmed === '~'
+      ? userHome
+      : trimmed.startsWith('~/')
+        ? join(userHome, trimmed.slice(2))
+        : trimmed
+  const resolved = resolve(base, expanded)
+  const info = await stat(resolved).catch(ignoring(isMissing, isNotDirectory))
+  if (!info) throw new Error(`\`cwd\` directory does not exist: ${resolved}`)
+  if (!info.isDirectory()) throw new Error(`\`cwd\` is not a directory: ${resolved}`)
+  return realpath(resolved)
+}
+
+async function checkoutIn(dir: string, roots: string[], rawDir: string) {
   const real = await realpath(dir).catch(ignoring(isMissing))
   const top =
     real &&
@@ -129,7 +150,7 @@ async function checkoutIn(dir: string, roots: string[]) {
       if (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)) return real
     }
   throw new Error(
-    `\`cd ${dir}\` must name the top of a Git checkout inside ${roots.join(' or ')}; for a package in your checkout use the package manager's own flag (\`pnpm --dir app test\`), or run it in bash with \`testReason\`.`,
+    `\`cd ${dir}\` must name the top of a Git checkout inside ${roots.join(' or ')}; pass \`cwd: ${JSON.stringify(rawDir)}\` on the \`test\` tool instead, or run it in bash with \`testReason\`.`,
   )
 }
 
@@ -225,6 +246,7 @@ export default function tester(
     | 'onOpen'
     | 'projectRoot'
     | 'projectSettings'
+    | 'userHome'
   >,
 ) {
   host.implement(CheckCache, {
@@ -538,26 +560,40 @@ export default function tester(
   const testTool = defineTool({
     name: 'test',
     description:
-      "Run a test command (pnpm test, vitest, node --test, …) in your working directory as a durable background run. It returns at once; the result (pass or fail, exit code, log, failing tests, the log's last lines) arrives as your next input, so keep working or end your turn. An identical request while one runs joins it, and a pass of the same files is reused without running. wait: true blocks until the run ends or a steering message arrives; the result still comes as the input. Anything other than a test command goes to bash.",
+      "Run a test command (pnpm test, vitest, node --test, …) in your working directory (or in `cwd` when passed) as a durable background run. It returns at once; the result (pass or fail, exit code, log, failing tests, the log's last lines) arrives as your next input, so keep working or end your turn. An identical request while one runs joins it, and a pass of the same files is reused without running. wait: true blocks until the run ends or a steering message arrives; the result still comes as the input. Anything other than a test command goes to bash.",
     parameters: obj({
       command: str({ description: 'The test command, as you would type it in bash' }),
+      cwd: opt(
+        str({
+          description:
+            'Directory to run the command in, absolute, ~/…, or relative to your working directory',
+        }),
+      ),
       wait: opt(bool({ description: 'Block until the run ends or a steering message arrives' })),
     }),
-    async execute({ command: raw, wait }, api, context) {
+    async execute({ command: raw, cwd: rawCwd, wait }, api, context) {
       const asked = testCommand(raw.trim())
       if (!asked)
         throw new Error(
           `\`test\` runs only test commands (pnpm test, vitest, vp test, node --test, node scripts/test.ts); run \`${raw.trim()}\` with bash.`,
         )
       if (!asked.alone) throw new Error(notAlone)
+      if (rawCwd !== undefined && asked.dir !== undefined)
+        throw new Error(
+          `Pass either \`cwd\` or a leading \`cd <dir> &&\`, not both; run \`test { command: ${JSON.stringify(asked.matched)}, cwd: ${JSON.stringify(rawCwd)} }\`.`,
+        )
       if (!api.env) throw new Error('No execution environment is configured')
       const command = asked.dir === undefined ? raw.trim() : asked.matched
       const cwd =
-        asked.dir === undefined
-          ? api.env.cwd
-          : await checkoutIn(resolve(api.env.cwd, asked.dir), [
-              ...new Set([host.projectRoot, api.env.cwd]),
-            ])
+        rawCwd !== undefined
+          ? await resolveCwd(rawCwd, api.env.cwd, host.userHome)
+          : asked.dir === undefined
+            ? api.env.cwd
+            : await checkoutIn(
+                resolve(api.env.cwd, asked.dir),
+                [...new Set([host.projectRoot, api.env.cwd])],
+                asked.dir,
+              )
       const { tree, commit, prefix } = await snapshot(cwd).catch((error: unknown) => {
         throw new Error(
           `\`test\` keys its runs by a Git snapshot of ${cwd}, which failed (${String(error).slice(0, 300)}); outside a Git checkout with a commit, run it in bash with testReason.`,

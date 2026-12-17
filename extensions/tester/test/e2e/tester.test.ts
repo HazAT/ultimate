@@ -56,25 +56,34 @@ async function boot() {
 const create = async (server: Server) =>
   (await post(server, '/api/conversations', {})).data.id as ConversationId
 
-/** A user input `Run: <command>` calls `test` with it, `Wait: <command>` with `wait: true`; every other request gets "ok". */
+/** A user input `Run: <command>` calls `test` with it, `Wait: <command>` with `wait: true`, `RunAt: <json>` with raw args; every other request gets "ok". */
 function answer(server: Server) {
   const reply: FauxResponseFactory = (request) => {
     const last = request.messages.at(-1)
     const text = last?.role === 'user' && typeof last.content === 'string' ? last.content : ''
-    const [, how, command] = /^(Run|Wait): (.*)$/s.exec(text) ?? []
-    return command
-      ? fauxAssistantMessage(
-          [fauxToolCall('test', how === 'Wait' ? { command, wait: true } : { command })],
-          { stopReason: 'toolUse' },
-        )
-      : fauxAssistantMessage('ok')
+    const [, how, payload] = /^(Run|Wait|RunAt): (.*)$/s.exec(text) ?? []
+    if (!payload) return fauxAssistantMessage('ok')
+    const args =
+      how === 'RunAt'
+        ? (JSON.parse(payload) as { command: string; cwd?: string; wait?: boolean })
+        : how === 'Wait'
+          ? { command: payload, wait: true }
+          : { command: payload }
+    return fauxAssistantMessage([fauxToolCall('test', args)], { stopReason: 'toolUse' })
   }
   server.host.faux!.setResponses(Array.from({ length: 100 }, () => reply))
 }
 
-async function callTest(server: Server, conversation: ConversationId, command: string) {
+async function callTest(
+  server: Server,
+  conversation: ConversationId,
+  command: string,
+  cwd?: string,
+) {
   const handle = (await server.harness.conversation(conversation, context))!
-  await (await handle.submit({ type: 'input', content: `Run: ${command}` }, context)).wait(context)
+  const content =
+    cwd === undefined ? `Run: ${command}` : `RunAt: ${JSON.stringify({ command, cwd })}`
+  await (await handle.submit({ type: 'input', content }, context)).wait(context)
 }
 
 async function delivered(server: Server, conversation: ConversationId, count: number) {
@@ -186,13 +195,13 @@ const lastToolResult = async (server: Server, conversation: ConversationId) => {
   return JSON.stringify(result?.model)
 }
 
-it('refuses a compound command', async () => {
+it('refuses a compound command and suggests cwd', async () => {
   const server = await boot()
   const id = await create(server)
   await callTest(server, id, 'pnpm test && ls')
-  expect(await lastToolResult(server, id)).toContain(
-    '`test` runs one test command in your working directory',
-  )
+  const result = await lastToolResult(server, id)
+  expect(result).toContain('`test` runs one test command in your working directory')
+  expect(result).toContain('pass `cwd` instead of chaining `cd`')
   expect(await logs(server)).toHaveLength(0)
 })
 
@@ -236,9 +245,74 @@ it('runs `cd <checkout> && <test>` in a nested checkout of the project, keyed by
 
   for (const dir of [outside, 'signals']) {
     await callTest(server, id, `cd ${dir} && node --test leaf.test.mjs`)
-    expect(await lastToolResult(server, id)).toContain('must name the top of a Git checkout')
+    const result = await lastToolResult(server, id)
+    expect(result).toContain('must name the top of a Git checkout')
+    expect(result).toContain('cwd:')
   }
   expect(await logs(server)).toHaveLength(2)
+})
+
+it('runs in an explicit cwd (relative subdir, absolute path, and ~/…), keyed by its repo and prefix', async () => {
+  const pkgA = join(project, 'packages/a')
+  const pkgB = join(project, 'packages/b')
+  await mkdir(pkgA, { recursive: true })
+  await mkdir(pkgB, { recursive: true })
+  await writeFile(
+    join(pkgA, 'unit.test.mjs'),
+    "import { test } from 'node:test'\ntest('a', () => console.log('ran-a'))\n",
+  )
+  await writeFile(
+    join(pkgB, 'unit.test.mjs'),
+    "import { test } from 'node:test'\ntest('b', () => console.log('ran-b'))\n",
+  )
+  const monorepo = join(directory, 'external-mono')
+  const zone = join(monorepo, 'areas/app')
+  await mkdir(zone, { recursive: true })
+  await writeFile(
+    join(zone, 'zone.test.mjs'),
+    "import { test } from 'node:test'\ntest('zone', () => console.log('ran-zone'))\n",
+  )
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+      cwd: monorepo,
+    })
+  git('init', '-q', '-b', 'main')
+  git('add', '-A')
+  git('commit', '-qm', 'Start')
+
+  const server = await boot()
+  const id = await create(server)
+
+  await callTest(server, id, 'node --test unit.test.mjs', 'packages/a')
+  const [firstA] = await delivered(server, id, 1)
+  expect(firstA.data).toMatchObject({ status: 'passed', cwd: await realpath(pkgA) })
+  expect(firstA.data.tail).toContain('ran-a')
+
+  await callTest(server, id, 'node --test unit.test.mjs', 'packages/b')
+  const [, firstB] = await delivered(server, id, 2)
+  expect(firstB.data).toMatchObject({ status: 'passed', cwd: await realpath(pkgB) })
+  expect(firstB.data.reused).toBeUndefined()
+  expect(firstB.data.tail).toContain('ran-b')
+
+  await callTest(server, id, 'node --test zone.test.mjs', '~/external-mono/areas/app')
+  const [, , firstZone] = await delivered(server, id, 3)
+  expect(firstZone.data).toMatchObject({ status: 'passed', cwd: await realpath(zone) })
+  expect(firstZone.data.tail).toContain('ran-zone')
+
+  await callTest(server, id, 'node --test zone.test.mjs', zone)
+  const [, , , reusedZone] = await delivered(server, id, 4)
+  expect(reusedZone.data.reused).toBeDefined()
+
+  await writeFile(join(zone, 'zone.test.mjs'), '\n// changed', { flag: 'a' })
+  await callTest(server, id, 'node --test zone.test.mjs', zone)
+  const [, , , , changedZone] = await delivered(server, id, 5)
+  expect(changedZone.data.status).toBe('passed')
+  expect(changedZone.data.reused).toBeUndefined()
+  expect(await logs(server)).toHaveLength(4)
+
+  await callTest(server, id, 'node --test unit.test.mjs', 'packages/missing')
+  expect(await lastToolResult(server, id)).toContain('does not exist')
+  expect(await logs(server)).toHaveLength(4)
 })
 
 it('tells an agent a steer released that the run is still going, with its id, time so far and last lines', async () => {
