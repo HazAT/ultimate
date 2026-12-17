@@ -23,8 +23,12 @@ yours; read from its start. Without one, read the last 14 days.
   failed or rejected landings, and repeated nudges.
 - `git log` on the project's target branch for reverts and fix-ups of recent landings.
 
-Keep codemode output small: filter in the script and return conclusions, not dumps. Run independent reads as parallel
-`scout`s (read-only, one question each): corrections, failures, tools and memory.
+Run independent repository reads in parallel with `scout`s (one question each). The built-in `scout` has only
+`read` and `bash`: ask it about files or `git log`. Read `memory` and run codemode queries yourself, including
+conversation searches and traces. Filter in the script and return conclusions, not dumps. For example:
+
+- `return (await ultimate.models()).filter(m => m.available).slice(0, 5).map(m => [m.provider, m.id])`
+- `return (await ultimate.agents()).definitions.find(a => a.name === 'scout')?.tools`
 
 ## Report
 
