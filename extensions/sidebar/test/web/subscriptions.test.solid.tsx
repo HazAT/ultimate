@@ -13,7 +13,7 @@ import { Committed } from '../../../coding-tools/refs.ts'
 import { ActivityAction, OverviewDoc } from '../../../conversations/refs.ts'
 import { MessagesDoc, StartedDoc } from '../../../messages/refs.ts'
 import { StandingDoc } from '../../../subagents/refs.ts'
-import { ProgressAction, WorkspacesDoc } from '../../../workspaces/refs.ts'
+import { ProgressAction, SubmissionLanded, WorkspacesDoc } from '../../../workspaces/refs.ts'
 import { Unlisted } from '../../points.web.ts'
 import { Conversations } from '../../sidebar.solid.tsx'
 
@@ -168,8 +168,8 @@ it('refetches only the work of the branch that committed or ended its turn', asy
     kind: WorkspacesDoc.kind,
     value: {
       items: {
-        [first]: { state: 'ready', branch: 'ultimate/first' },
-        [second]: { state: 'ready', branch: 'ultimate/second' },
+        [first]: { state: 'ready', branch: 'ultimate/first', target: 'main' },
+        [second]: { state: 'ready', branch: 'ultimate/second', target: 'main' },
       },
       queue: [],
       results: {},
@@ -216,6 +216,44 @@ it('refetches only the work of the branch that committed or ended its turn', asy
   expect(harness.posts.filter((post) => post.includes('/actions/progress'))).toEqual([
     `/api/extensions/workspaces/actions/progress ${JSON.stringify({ args: { ids: [second] }, conversationId: ROOT })}`,
   ])
+
+  const event = (
+    id: number,
+    kind: { name: string; kind: string },
+    data: Record<string, string | number>,
+  ) => ({
+    id,
+    name: kind.name,
+    kind: kind.kind,
+    v: 1,
+    at: '2026-01-01T00:00:00.000Z',
+    data,
+  })
+  const others = Array.from({ length: 25 }, (_, n) =>
+    event(3 + n, Committed, { conversation: ultimate, branch: 'elsewhere' }),
+  )
+  const feed = [event(2, Committed, { conversation: second, branch: 'ultimate/second' }), ...others]
+  harness.posts.length = 0
+  root.send('doc', { kind: EVENT_FEED, value: { events: feed } })
+  flush()
+  await settle()
+  expect(harness.posts.filter((post) => post.includes('/actions/progress'))).toEqual([
+    `/api/extensions/workspaces/actions/progress ${JSON.stringify({ args: { ids: [second] }, conversationId: ROOT })}`,
+  ])
+
+  harness.posts.length = 0
+  root.send('doc', {
+    kind: EVENT_FEED,
+    value: { events: [...feed, event(30, SubmissionLanded, { lander: ultimate, target: 'main' })] },
+  })
+  flush()
+  await settle()
+  expect(harness.posts.filter((post) => post.includes('/actions/progress')).toSorted()).toEqual(
+    [first, second].map(
+      (id) =>
+        `/api/extensions/workspaces/actions/progress ${JSON.stringify({ args: { ids: [id] }, conversationId: ROOT })}`,
+    ),
+  )
 })
 
 it('nests branches a standing agent started under its row, folded, with an attention count', async ({
