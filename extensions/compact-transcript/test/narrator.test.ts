@@ -88,15 +88,16 @@ it('cleans the first meaningful line and caps words and characters', () => {
     'Reading the file',
   )
   expect(cleanNarratorLine('   •   . ')).toBeUndefined()
-  expect(cleanNarratorLine('One two three four five six seven eight nine ten eleven twelve.')).toBe(
-    'One two three four five six seven eight nine ten',
-  )
+  // Fresh first run, 2026-12-16: a 10-word cap cut "…how I can help based on the empty repo" after "based".
   expect(
     cleanNarratorLine(
-      'Checking complex assorted overlapping patterns across unrelated rendering components.',
+      'Explaining the repository status and how I can help based on the empty repo.',
     ),
-  ).toBe('Checking complex assorted overlapping patterns across unrelated rendering')
-  expect(cleanNarratorLine('word,'.repeat(20))).toHaveLength(80)
+  ).toBe('Explaining the repository status and how I can help based on the empty repo')
+  expect(cleanNarratorLine(`Checking ${'many '.repeat(40)}files`)).toBe(
+    `Checking ${'many '.repeat(21)}many…`,
+  )
+  expect(cleanNarratorLine('word,'.repeat(40))).toHaveLength(120)
   expect(
     cleanNarratorLine(
       'Tracing v2 migrations and legacy automation-event handling\nTracing v2 migrations and legacy automation-event handling',

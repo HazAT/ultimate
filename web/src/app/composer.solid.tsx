@@ -56,9 +56,16 @@ import { statusTarget, subscribeStatusTarget } from './status-target.ts'
 
 const alt = isMac ? '⌥' : 'Alt'
 
-function blockedBy(agent: AgentState, models: ModelsResponse | undefined): string | undefined {
+function blockedBy(
+  agent: AgentState,
+  models: ModelsResponse | undefined,
+  touch: boolean,
+): string | undefined {
   const model = agent.model
-  if (!model) return `No model yet: ${isMac ? '⌘K' : 'Ctrl+K'} → Log in`
+  if (!model)
+    return touch
+      ? 'No model yet: tap Connect a provider'
+      : `No model yet: ${isMac ? '⌘K' : 'Ctrl+K'} → Log in`
   const found = models?.models.find(
     (candidate) => candidate.provider === model.provider && candidate.id === model.modelId,
   )
@@ -281,7 +288,8 @@ function ComposerEditor(props: { dock?: boolean }) {
     viewport() === 'phone' && scoped === null && !props.dock ? foldTarget() : null,
   )
   const setError = (message: string | undefined) => draft().set({ error: message })
-  const blocked = () => (loading() ? undefined : blockedBy(conversation().agent, models()))
+  const blocked = () =>
+    loading() ? undefined : blockedBy(conversation().agent, models(), viewport() === 'phone')
 
   async function submit(typed: PromptInput, how: 'followUp' | undefined) {
     const redirect = target()

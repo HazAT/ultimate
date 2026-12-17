@@ -9,6 +9,7 @@ import { Popover, PopoverContent } from '@/components/ui/popover.solid.tsx'
 import { StatusPopoverTrigger } from '@/components/ui/status-trigger.solid.tsx'
 import {
   defineWebExtension,
+  FirstRunSetup,
   formatTokens,
   keepLast,
   provide,
@@ -16,6 +17,7 @@ import {
   useAgent,
   useDoc,
   useEvent,
+  useProvided,
 } from '@/sdk/solid'
 import { familyColor, familyTitle } from '../../lib/families.shared.ts'
 import { ContextDoc } from '../conversations/refs.ts'
@@ -154,6 +156,7 @@ function AgentContext() {
   useEvent(OPEN_BREAKDOWN, () => setOpen(true))
   const agent = useAgent()
   const family = useConversationFamily()
+  const setup = useProvided(FirstRunSetup, () => null)
   return (
     <Show when={agent().model}>
       {(model) => (
@@ -173,14 +176,19 @@ function AgentContext() {
                 </span>
               )}
             </Show>
-            <span
-              class="max-w-56 truncate max-md:hidden"
-              style={{ color: family() ? familyColor(family()!.color) : undefined }}
+            <Show
+              when={!setup()?.choosing}
+              fallback={<span class="text-muted-foreground/70 max-md:hidden">not chosen yet</span>}
             >
-              {model().modelId}
-            </span>
-            <Show when={agent().thinkingLevel}>
-              <span class="text-muted-foreground/70 max-md:hidden">{agent().thinkingLevel}</span>
+              <span
+                class="max-w-56 truncate max-md:hidden"
+                style={{ color: family() ? familyColor(family()!.color) : undefined }}
+              >
+                {model().modelId}
+              </span>
+              <Show when={agent().thinkingLevel}>
+                <span class="text-muted-foreground/70 max-md:hidden">{agent().thinkingLevel}</span>
+              </Show>
             </Show>
           </StatusPopoverTrigger>
           <PopoverContent

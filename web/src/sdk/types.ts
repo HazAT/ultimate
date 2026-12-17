@@ -306,6 +306,14 @@ export const ParkedRuns = definePoint<null, ReadonlySet<ConversationId>>('ultima
 export const RunStart = definePoint<TaskId | undefined, number | undefined>('ultimate.runStart')
 /** Whether the viewer folds work; undefined leaves existing compact contributions in control. */
 export const CompactEnabled = definePoint<null, boolean | undefined>('ultimate.compactEnabled')
+/**
+ * First-run setup (`onboarding` provides it: Get ready): `choosing` while setup has not saved a default model yet, so
+ * the model a conversation got by default is not the user's choice, and `open` reopens setup. Undefined while nothing
+ * provides it.
+ */
+export const FirstRunSetup = definePoint<null, { choosing: boolean; open: () => void }>(
+  'ultimate.firstRunSetup',
+)
 
 /** A short description of a step in the current work run. */
 export type WorkNarratorStep = {

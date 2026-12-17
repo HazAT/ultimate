@@ -182,13 +182,28 @@ export function rebuiltAfterCompaction(entries: readonly EntryRecord[], entry: E
   return false
 }
 
+export function firstPrompt(
+  entries: readonly EntryRecord[],
+  entry: EntryRecord,
+  allLoaded: boolean,
+) {
+  return (
+    allLoaded && !entries.some((earlier) => earlier.kind === 'pi.system' && earlier.id < entry.id)
+  )
+}
+
 export function SystemChange(props: SolidEntryProps) {
   const transcript = useTranscript()
+  const conversation = useConversation()
   const summary = createMemo(() => entrySummary(props.entry))
   const inHandoff = () =>
     handoffOf(transcript(), props.entry.conversationId)?.system?.id === props.entry.id
+  const hidden = () =>
+    inHandoff() ||
+    rebuiltAfterCompaction(transcript(), props.entry) ||
+    firstPrompt(transcript(), props.entry, conversation().older === undefined)
   return (
-    <Show when={summary() && !inHandoff() && !rebuiltAfterCompaction(transcript(), props.entry)}>
+    <Show when={summary() && !hidden()}>
       <Collapsible class="group/system min-w-0" data-system-change={props.entry.id}>
         <CollapsibleTrigger
           aria-label={`System prompt change #${props.entry.id}`}

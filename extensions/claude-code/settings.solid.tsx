@@ -1,7 +1,7 @@
 import { RefreshCw } from '@lucide/solid'
 import { createEffect, createMemo, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { ROOT, keepLast, refreshModels, useAction } from '@/sdk/solid'
+import { ROOT, keepLast, refreshModels, useAction, useModels } from '@/sdk/solid'
 import { StatusAction } from './refs.ts'
 import type { ClaudeStatus } from './refs.ts'
 
@@ -16,8 +16,16 @@ const useStatus = () => useAction(StatusAction, null, { conversation: ROOT, onEr
 
 export function ClaudeCodeSummary() {
   const status = useStatus()
+  const models = useModels()
+  const found = () => models()?.providers.find((provider) => provider.id === 'claude-code')?.status
+  const known = () =>
+    found()?.configured
+      ? /^Claude Code (?!CLI$)\S/.test(found()?.label ?? '')
+        ? 'subscription connected'
+        : 'cli connected'
+      : 'checking…'
   return (
-    <Show when={status.data() || status.error()} fallback="checking…">
+    <Show when={status.data() || status.error()} fallback={known()}>
       <span class={status.data()?.loggedIn ? undefined : 'text-warning'}>
         {title(status.data(), !!status.error()).toLowerCase()}
       </span>

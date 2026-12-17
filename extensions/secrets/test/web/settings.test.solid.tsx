@@ -3,11 +3,12 @@ import { settle } from '@ui-sdk/core/testing'
 import { flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
+import type { SystemInfo } from '../../../../shared/protocol.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { reads, store } from '../../../../web/src/sdk/client.ts'
-import { Secrets } from '../../settings.solid.tsx'
+import { Secrets, SecretsSummary } from '../../settings.solid.tsx'
 import type { Secret } from '../../refs.ts'
 
 const harness = vi.hoisted(() => ({
@@ -123,4 +124,33 @@ it('lets an agent add a named secret without reading it back, but not replace on
   expect(
     harness.request.mock.calls.filter(([path]) => path === '/api/extensions/secrets/actions/set'),
   ).toHaveLength(1)
+})
+
+it("shows a default extension's unset secret as optional, not missing", async ({
+  onTestFinished,
+}) => {
+  // Fresh first run, 2026-12-16: dictation's optional key showed in amber as "1 secret missing" in Settings.
+  harness.secrets = [{ name: 'DICTATION_KEY', declaredBy: ['dictation'], set: false }]
+  store.start()
+  onTestFinished(() => store.stop())
+  harness.stream!.open()
+  const process = { pid: 1, generation: 1 }
+  harness.stream!.send('system', {
+    process,
+    extensions: [{ name: 'dictation', enabled: true, layer: 'default' }],
+  } as SystemInfo)
+  const summary = renderSolid(() => <SecretsSummary />)
+  const panel = renderSolid(() => <Secrets />)
+  await reads.settledInUse()
+  flush()
+  expect(summary.textContent).toBe('1 optional secret not set')
+  expect(summary.querySelector('.text-warning')).toBeNull()
+  expect(panel.querySelector('li[aria-label="DICTATION_KEY"]')?.textContent).toContain('optional')
+
+  harness.stream!.send('system', {
+    process,
+    extensions: [{ name: 'dictation', enabled: true, layer: 'user' }],
+  } as SystemInfo)
+  flush()
+  expect(summary.querySelector('.text-warning')?.textContent).toBe('1 secret missing')
 })

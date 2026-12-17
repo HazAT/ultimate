@@ -1,13 +1,17 @@
 import type { JSX } from '@solidjs/web'
 import { For, Show } from 'solid-js'
 
+import { Button } from '../components/ui/button.solid.tsx'
+import { useProvided } from '../sdk/contribution.solid.tsx'
 import { elidePath, shortenPath, useConversation, useModels, useSystem } from '../sdk/hooks.ts'
+import { FirstRunSetup } from '../sdk/types.ts'
 
 export function EmptyState() {
   const system = useSystem()
   const conversation = useConversation()
   const agent = () => conversation().agent
   const models = useModels()
+  const setup = useProvided(FirstRunSetup, () => null)
   const reasoning = () =>
     models()?.models.find(
       (model) => model.provider === agent().model?.provider && model.id === agent().model?.modelId,
@@ -28,12 +32,31 @@ export function EmptyState() {
     {
       label: 'model',
       value: (
-        <Show when={agent().model} fallback={<span class="text-warning">none configured</span>}>
+        <Show
+          when={agent().model}
+          fallback={
+            <Show when={setup()} fallback={<span class="text-warning">none configured</span>}>
+              {(shown) => (
+                <Button
+                  class="h-auto p-0 font-mono text-[0.75rem] font-normal text-warning underline underline-offset-2 hover:text-foreground"
+                  onClick={() => shown().open()}
+                  size={null}
+                  variant={null}
+                >
+                  Connect a provider
+                </Button>
+              )}
+            </Show>
+          }
+        >
           {(model) => (
-            <>
+            <Show
+              when={!setup()?.choosing}
+              fallback={<span class="text-muted-foreground">not chosen yet</span>}
+            >
               {model().provider}/{model().modelId}
               {reasoning() !== false && agent().thinkingLevel ? ` · ${agent().thinkingLevel}` : ''}
-            </>
+            </Show>
           )}
         </Show>
       ),

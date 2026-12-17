@@ -41,14 +41,11 @@ export function cleanNarratorLine(raw: string): string | undefined {
     )
     .find(Boolean)
   if (!first) return undefined
-  const words = first.split(/\s+/).slice(0, 10)
-  let capped = ''
-  for (const word of words) {
-    const candidate = capped ? `${capped} ${word}` : word
-    if (candidate.length > 80) break
-    capped = candidate
-  }
-  return (capped || words[0].slice(0, 80)).replace(/[.\s]+$/, '') || undefined
+  const whole = first.replace(/\s+/g, ' ')
+  if (whole.length <= 120) return whole
+  const cut = whole.slice(0, 120)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[.,;:\s]+$/, '')}…`
 }
 
 export function digestFingerprint(request: NarrateRequest): string {

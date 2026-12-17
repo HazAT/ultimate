@@ -201,6 +201,7 @@ function Editor(props: {
 
 function SecretRow(props: {
   secret: Secret
+  optional: boolean
   now: number
   editor?: RowEditor
   show: (editor: RowEditor) => void
@@ -213,8 +214,9 @@ function SecretRow(props: {
       return updatedAt
         ? `set · ${formatAgo(Date.parse(updatedAt), props.now, { ago: true })}`
         : 'set'
-    return via ? `via ${via}` : 'missing'
+    return via ? `via ${via}` : props.optional ? 'optional' : 'missing'
   }
+  const quiet = () => present() || props.optional
 
   let editButton: HTMLButtonElement | undefined
   createEffect(
@@ -234,7 +236,7 @@ function SecretRow(props: {
         <span
           class={cn(
             'flex shrink-0 items-center gap-1.5 font-mono text-[0.6875rem]',
-            present() ? 'text-muted-foreground' : 'text-warning',
+            quiet() ? 'text-muted-foreground' : 'text-warning',
           )}
           title={
             props.secret.set && props.secret.updatedAt
@@ -242,7 +244,12 @@ function SecretRow(props: {
               : undefined
           }
         >
-          <span class={cn(dot, present() ? 'bg-success' : 'bg-warning')} />
+          <span
+            class={cn(
+              dot,
+              present() ? 'bg-success' : props.optional ? 'bg-muted-foreground/50' : 'bg-warning',
+            )}
+          />
           {status()}
         </span>
       </div>
@@ -320,20 +327,31 @@ function useSecrets() {
       system()?.extensions.map(({ name, enabled, server }) => [name, enabled, server?.secrets]),
   })
   useEvent('secrets:changed', () => void list.refetch())
-  const missing = () =>
-    list.data()?.filter((secret) => !secret.set && !secret.via && secret.declaredBy.length)
-      .length ?? 0
-  return { ...list, missing }
+  const chosen = () =>
+    new Set(
+      system()
+        ?.extensions.filter((extension) => extension.layer !== 'default')
+        .map((extension) => extension.name),
+    )
+  const isOptional = (secret: Secret) => !secret.declaredBy.some((name) => chosen().has(name))
+  const unset = () =>
+    list.data()?.filter((secret) => !secret.set && !secret.via && secret.declaredBy.length) ?? []
+  const optional = () => unset().filter(isOptional).length
+  const missing = () => unset().length - optional()
+  return { ...list, missing, optional, isOptional }
 }
 
 export function SecretsSummary() {
-  const { data, missing } = useSecrets()
+  const { data, missing, optional } = useSecrets()
   return (
     <Switch>
       <Match when={missing() > 0}>
         <span class="text-warning">
           {missing()} {missing() === 1 ? 'secret' : 'secrets'} missing
         </span>
+      </Match>
+      <Match when={optional() > 0}>
+        {optional()} optional {optional() === 1 ? 'secret' : 'secrets'} not set
       </Match>
       <Match when={data()}>
         {(rows) => (
@@ -347,7 +365,7 @@ export function SecretsSummary() {
 }
 
 export function Secrets() {
-  const { data, error, loading } = useSecrets()
+  const { data, error, loading, isOptional } = useSecrets()
   const now = useNow(30_000)
   const [open, setOpen] = createSignal<OpenEditor>()
   const adding = () => (open()?.kind === 'add' ? open() : undefined)
@@ -423,6 +441,7 @@ export function Secrets() {
                 {(secret) => (
                   <SecretRow
                     secret={secret()}
+                    optional={isOptional(secret())}
                     now={now()}
                     editor={editorFor(secret().name)}
                     show={setOpen}

@@ -32,6 +32,11 @@ import {
   usePicks,
 } from '../models/ui.solid.tsx'
 import { FirstRunDoneAction } from './refs.ts'
+import { modelTitle } from './model-title.web.ts'
+
+const row =
+  'grid grid-cols-[auto_1fr_auto] items-center gap-3 p-4 max-[30rem]:grid-cols-[auto_1fr] max-[30rem]:gap-y-2'
+const rowButton = 'max-[30rem]:col-start-2 max-[30rem]:justify-self-start'
 
 const plan = (label: string) => {
   const name = label.replace(/^Claude Code\s*/, '')
@@ -116,8 +121,8 @@ export function FirstRun(props: {
         await refreshFamilies()
       }
       const done = props.onDone
-      await writingAs(source, () => done(skipped))
       await writingAs(source, () => api.action(FirstRunDoneAction))
+      await writingAs(source, () => done(skipped))
     } catch (failure) {
       setError(errorMessage(failure))
     } finally {
@@ -160,11 +165,11 @@ export function FirstRun(props: {
           aria-live="polite"
           class="divide-y divide-border rounded-lg border border-border bg-card"
         >
-          <li class="flex items-center gap-3 p-4">
+          <li class={row}>
             <Show when={connected()} fallback={<CircleIcon class="size-4 text-muted-foreground" />}>
               <CheckIcon class="size-4 text-success" />
             </Show>
-            <span class="min-w-0 flex-1 text-sm">
+            <span class="min-w-0 text-sm">
               Connect a model provider
               <Show when={claudeCode()}>
                 {(label) => (
@@ -177,6 +182,7 @@ export function FirstRun(props: {
             </span>
             <Show when={has('auth.login')}>
               <Button
+                class={rowButton}
                 size="sm"
                 variant="outline"
                 data-onboarding-command="auth.login"
@@ -189,17 +195,17 @@ export function FirstRun(props: {
               </Button>
             </Show>
           </li>
-          <li class="flex items-center gap-3 p-4">
+          <li class={row}>
             <Show
               when={model()?.available}
               fallback={<CircleIcon class="size-4 text-muted-foreground" />}
             >
               <CheckIcon class="size-4 text-success" />
             </Show>
-            <span class="min-w-0 flex-1 text-sm">
+            <span class="min-w-0 text-sm">
               Choose a model
               <span class="mt-1 block truncate font-mono text-xs text-muted-foreground">
-                {model()?.id ?? 'No model chosen yet'}
+                {model() ? modelTitle(model()!, models()?.providers ?? []) : 'No model chosen yet'}
               </span>
               <span class="mt-1 block text-xs text-muted-foreground">
                 <Show
@@ -234,6 +240,7 @@ export function FirstRun(props: {
             </span>
             <Show when={has('model.pick')}>
               <Button
+                class={rowButton}
                 size="sm"
                 variant="outline"
                 data-onboarding-command="model.pick"
