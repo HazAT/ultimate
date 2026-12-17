@@ -40,6 +40,7 @@ import {
   writerNow,
   writingAs,
 } from '@/sdk/solid'
+import type { Underway } from '../../lib/underway.shared.ts'
 import { ConcludeAction, ResumeAction } from '../conversations/refs.ts'
 import type { KeptWork } from '../conversations/types.ts'
 import { AgentMark, hiddenConversationIds, useAgentTitle } from '../conversations/ui.solid.tsx'
@@ -188,11 +189,17 @@ function Tree() {
   })
   const [warning, setWarning] = createSignal<{
     id: ConversationId
+    busy?: Underway
     work?: KeptWork[]
     failure?: string
   }>()
   const [error, setError] = createSignal<string>()
-  const setConclude = async (id: ConversationId, close: boolean, who = writerNow()) => {
+  const setConclude = async (
+    id: ConversationId,
+    close: boolean,
+    who = writerNow(),
+    force = false,
+  ) => {
     if (!close) {
       await writingAs(who, () => api.action(ResumeAction, { ids: [id] }))
       return
@@ -200,7 +207,9 @@ function Tree() {
     const shown = data.shownTop()
     const rows = listed()
     const subtree = hiddenConversationIds(data.conversations(), [id])
-    await writingAs(who, () => api.action(ConcludeAction, { ids: [id] }))
+    await writingAs(who, () =>
+      api.action(ConcludeAction, force ? { ids: [id], force: true } : { ids: [id] }),
+    )
     if (shown === undefined || !subtree.has(shown)) return
     const other = (candidate: { id: ConversationId }) => !subtree.has(candidate.id)
     const next = rows.slice(rows.findIndex((c) => c.id === id) + 1).find(other) ?? rows.find(other)
@@ -208,24 +217,29 @@ function Tree() {
   }
   const requestConclude = async (id: ConversationId, close: boolean) => {
     const who = writerNow()
+    const busy = close ? data.underway(id) : undefined
     if (close && system()?.extensions.some((ext) => ext.name === 'workspaces' && ext.enabled)) {
       setError(undefined)
       try {
         const work = await api.action(PendingAction, { ids: [id] })
-        if (work.length) {
-          setWarning({ id, work })
+        if (work.length || busy) {
+          setWarning({ id, ...(busy ? { busy } : {}), ...(work.length ? { work } : {}) })
           return
         }
       } catch (failure) {
-        setWarning({ id, failure: errorMessage(failure) })
+        setWarning({ id, ...(busy ? { busy } : {}), failure: errorMessage(failure) })
         throw failure
       }
+    } else if (busy) {
+      setError(undefined)
+      setWarning({ id, busy })
+      return
     }
     await setConclude(id, close, who)
   }
   const confirmConclude = async (id: ConversationId) => {
     try {
-      await setConclude(id, true)
+      await setConclude(id, true, writerNow(), true)
       setWarning(undefined)
     } catch (failure) {
       setError(errorMessage(failure))
@@ -335,7 +349,12 @@ function Tree() {
 }
 
 function ConcludeDialog(props: {
-  warning?: { id: ConversationId; work?: KeptWork[]; failure?: string }
+  warning?: {
+    id: ConversationId
+    busy?: Underway
+    work?: KeptWork[]
+    failure?: string
+  }
   error?: string
   cancel: () => void
   confirm: (id: ConversationId) => Promise<void>
@@ -343,18 +362,28 @@ function ConcludeDialog(props: {
   const description = () => {
     const warning = props.warning
     if (!warning) return ''
-    if (warning.failure)
-      return `Couldn't check #${warning.id}'s checkout: ${warning.failure}. Conclude anyway?`
-    const details = warning.work
-      ?.map((item) => {
-        const parts = [
-          item.uncommitted > 0 && plural(item.uncommitted, 'uncommitted file'),
-          item.unlanded > 0 && plural(item.unlanded, 'unlanded commit'),
-        ].filter(Boolean)
-        return `#${item.id}${item.id !== warning.id ? ', a subagent,' : ''} has ${parts.join(' and ')}.`
-      })
-      .join(' ')
-    return `${details} Its checkout is kept until that work lands or is discarded.`
+    const parts: string[] = []
+    if (warning.busy === 'self')
+      parts.push(`#${warning.id} is still running; concluding will stop its work.`)
+    else if (warning.busy === 'below')
+      parts.push(`#${warning.id} has a running subagent; concluding will stop its work.`)
+    else if (warning.busy === 'background')
+      parts.push(`#${warning.id} has background work running; concluding will stop it.`)
+    if (warning.failure) {
+      parts.push(`Couldn't check #${warning.id}'s checkout: ${warning.failure}. Conclude anyway?`)
+    } else if (warning.work?.length) {
+      const details = warning.work
+        .map((item) => {
+          const items = [
+            item.uncommitted > 0 && plural(item.uncommitted, 'uncommitted file'),
+            item.unlanded > 0 && plural(item.unlanded, 'unlanded commit'),
+          ].filter(Boolean)
+          return `#${item.id}${item.id !== warning.id ? ', a subagent,' : ''} has ${items.join(' and ')}.`
+        })
+        .join(' ')
+      parts.push(`${details} Its checkout is kept until that work lands or is discarded.`)
+    }
+    return parts.join(' ')
   }
   return (
     <Dialog

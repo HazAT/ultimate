@@ -8,22 +8,24 @@ import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
-import { ActivityAction, OverviewDoc } from '../../../conversations/refs.ts'
+import { ActivityAction, ConcludeAction, OverviewDoc } from '../../../conversations/refs.ts'
 import { MessagesDoc, StartedDoc } from '../../../messages/refs.ts'
 import { StandingDoc } from '../../../subagents/refs.ts'
 import { ProgressAction, WorkspacesDoc } from '../../../workspaces/refs.ts'
 import { Unlisted } from '../../points.web.ts'
 import { Conversations } from '../../sidebar.solid.tsx'
 
-const harness = vi.hoisted(() => ({ sources: [] as FakeSource[] }))
+const harness = vi.hoisted(() => ({ sources: [] as FakeSource[], urls: [] as string[] }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
   const { createApi } = await import('../../../../web/src/sdk/api.ts')
   const { createReads } = await import('../../../../web/src/sdk/reads.ts')
   const { createRegistry } = await import('../../../../web/src/sdk/registry.ts')
   const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
-  const fetch: typeof globalThis.fetch = async (input, init) =>
-    server.handle(input as string, init) ?? Response.json({ result: null })
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    harness.urls.push(String(input))
+    return server.handle(input as string, init) ?? Response.json({ result: null })
+  }
   const clientStore = createStore({
     eventSource: (url) => {
       const stream = new FakeSource(url)
@@ -423,4 +425,62 @@ it('walks past unlisted threads for another standing agent and for sub-branches 
       `[data-branches-of="${landedParent}"] [data-conversation="${landedChild}"]`,
     ),
   ).not.toBeNull()
+})
+
+it('warns in ConcludeDialog before concluding a running branch and still concludes on confirm', async ({
+  onTestFinished,
+}) => {
+  harness.urls.length = 0
+  const { stream, container } = mount(onTestFinished)
+  const ultimate = parseConversationId(2)
+  const running = parseConversationId(15)
+  stream.send('conversations', [
+    { id: ROOT, busy: false },
+    { id: ultimate, title: '@ultimate', label: 'agent', busy: false },
+    {
+      id: running,
+      title: 'Busy branch',
+      label: 'coordinator',
+      branchOf: { conversationId: ultimate, at: parseEntryId(1) },
+      busy: true,
+      inputAt: 10,
+    },
+  ])
+  await settle()
+  server.of(ROOT)!.send('doc', { kind: StandingDoc.kind, value: { ultimate } })
+  flush()
+  await settle()
+
+  const trigger = container.querySelector<HTMLElement>(
+    '[aria-label="Conversation actions for #15"]',
+  )
+  expect(trigger).not.toBeNull()
+  trigger!.click()
+  flush()
+  await settle()
+
+  const menuItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
+    el.textContent?.includes('Conclude'),
+  )
+  expect(menuItem).not.toBeNull()
+  menuItem!.click()
+  flush()
+  await settle()
+
+  const concludeUrl = `/extensions/${ConcludeAction.extension}/actions/${ConcludeAction.name}`
+  expect(document.body.textContent).toContain('Conclude #15?')
+  expect(document.body.textContent).toContain(
+    '#15 is still running; concluding will stop its work.',
+  )
+  expect(harness.urls.filter((url) => url.includes(concludeUrl))).toHaveLength(0)
+
+  const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find((el) =>
+    el.textContent?.includes('Conclude'),
+  )
+  expect(confirm).toBeDefined()
+  confirm!.click()
+  flush()
+  await settle()
+
+  expect(harness.urls.filter((url) => url.includes(concludeUrl))).toHaveLength(1)
 })
