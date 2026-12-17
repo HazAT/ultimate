@@ -17,13 +17,14 @@ import {
   useEvents,
 } from '@/sdk/solid'
 import { parseConversationId } from '../../lib/ids.shared.ts'
+import { EVENT_FEED_SIZE } from '../../shared/events.ts'
 import { Committed } from '../coding-tools/refs.ts'
 import { ActivityAction } from '../conversations/refs.ts'
 import { FeatureTag } from '../conversations/ui.solid.tsx'
 import { MemoryDoc } from '../lineage/refs.ts'
 import { conversationState, conversationWait } from '../messages/ui.solid.tsx'
 import { RunsDoc } from '../subagents/refs.ts'
-import { ProgressAction } from '../workspaces/refs.ts'
+import { ProgressAction, SubmissionLanded } from '../workspaces/refs.ts'
 import type { WorkspaceIndex } from '../workspaces/types.ts'
 import { CommitCount } from '../workspaces/ui.solid.tsx'
 import type { Landing } from './landings.web.ts'
@@ -341,34 +342,32 @@ function EarlierLine(props: { count: number; open: boolean; onToggle: () => void
 
 function useFlightWork(branches: () => readonly ConversationId[]) {
   const data = useData()
-  const keys = createMemo(() => {
-    const ready = branches().filter((id) => data.index().items[id]?.state === 'ready')
-    return ready.length ? [ready.toSorted((a, b) => a - b).join(',')] : []
-  })
-  const commits = useEvents({ events: [Committed], limit: 1 })
-  const runs = createMemo<{ busy: ConversationId[]; refetch: number }>((previous) => {
-    const busy = branches().filter(data.busy)
-    return {
-      busy,
-      refetch:
-        (previous?.refetch ?? 0) + Number(previous?.busy.some((id) => !busy.includes(id)) ?? false),
-    }
-  })
-  const reads = mapArray(keys, (key) =>
-    useAction(
+  const ready = createMemo(() =>
+    branches().filter((id) => data.index().items[id]?.state === 'ready'),
+  )
+  const moves = useEvents({ events: [Committed, SubmissionLanded], limit: EVENT_FEED_SIZE })
+  const reads = mapArray(ready, (id) => {
+    const workspace = () => data.index().items[id]
+    const moved = createMemo<number | undefined>(
+      (previous) =>
+        moves()?.find(({ data: event }) =>
+          'lander' in event
+            ? event.target === workspace()?.target
+            : event.branch === workspace()?.branch || event.branch === workspace()?.target,
+        )?.id ?? previous,
+    )
+    const stopped = createMemo<{ busy: boolean; count: number }>((previous) => {
+      const busy = data.busy(id)
+      return { busy, count: (previous?.count ?? 0) + Number(previous?.busy === true && !busy) }
+    })
+    const read = useAction(
       ProgressAction,
-      { ids: key.split(',').map((id) => parseConversationId(Number(id))) },
-      { conversation: ROOT, onError: keepLast, on: () => [commits()?.[0]?.id, runs().refetch] },
-    ),
-  )
-  const byId = createMemo(
-    () =>
-      new Map(
-        reads()[0]
-          ?.data()
-          ?.map((item) => [item.id, item]),
-      ),
-  )
+      { ids: [id] },
+      { conversation: ROOT, onError: keepLast, on: () => [moved(), stopped().count] },
+    )
+    return [id, read] as const
+  })
+  const byId = createMemo(() => new Map(reads().map(([id, read]) => [id, read.data()?.[0]])))
   return (id: ConversationId) => workOf(data.index().items[id]?.branch, byId().get(id))
 }
 
