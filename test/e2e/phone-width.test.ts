@@ -5,12 +5,11 @@ import { join } from 'node:path'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { chromium } from 'playwright-core'
 import { afterEach, expect, it } from 'vitest'
-import { browserBinary } from '../../extensions/browser/server.ts'
 import { context } from '../../server/harness.ts'
 import { Metadata } from '../../server/metadata.ts'
 import { prebuiltServer, post, removeTemp, temp } from '../helpers.ts'
+import { sharedBrowser } from './shared-browser.ts'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -45,12 +44,7 @@ it('keeps the page and the transcript within a 375 px phone', async () => {
   for (const content of ['land it', 'fail'])
     await (await conversation.submit({ type: 'input', content }, context)).wait(context)
 
-  const browser = await chromium.launch({
-    executablePath: await browserBinary(),
-    headless: true,
-    // Keep the profile in the test's TMPDIR, but let Chromium put its singleton socket in the short system temp path.
-    env: { ...process.env, TMPDIR: undefined },
-  })
+  const browser = await sharedBrowser()
   cleanup.push(() => browser.close())
   // isMobile widens the layout viewport to fit a too-wide page, as Safari does, so innerWidth shows it.
   const page = await browser.newPage({

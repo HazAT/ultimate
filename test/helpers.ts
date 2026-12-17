@@ -220,6 +220,8 @@ export async function removeTemps() {
 export async function removeTemp(path: string) {
   for (const registered of temps)
     if (registered === path || registered.startsWith(path + sep)) temps.delete(registered)
+  for (const home of homeSources.keys())
+    if (home === path || home.startsWith(path + sep)) homeSources.delete(home)
   // Best effort: a closing Vite optimizer can still be writing deps_temp, and cleanup must not fail a test.
   await rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {})
 }
@@ -301,10 +303,15 @@ type FixtureOptions = ServerOptions & {
   /** Keep the first-run welcome; by default it is marked done so it does not cover the UI under test. */
   firstRun?: boolean
 }
+/** Each home's source copy: a server reopened on the same home runs from the same copy, as a restarted Ultimate does. */
+const homeSources = new Map<string, string>()
 async function isolated(options: FixtureOptions) {
   const { home, userHome } = options
-  const ultimateRoot =
-    options.ultimateRoot === resolve('.') ? await sourceCopy(home) : options.ultimateRoot
+  let ultimateRoot = options.ultimateRoot
+  if (ultimateRoot === resolve('.')) {
+    ultimateRoot = homeSources.get(home) ?? (await sourceCopy(home))
+    homeSources.set(home, ultimateRoot)
+  }
   const projectRoot =
     !options.projectRoot || options.projectRoot === resolve('.')
       ? ultimateRoot

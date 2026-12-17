@@ -2,13 +2,12 @@
 // /api/events stream open. Over plain HTTP/1.1 (127.0.0.1) the browser allows six connections per origin, so the
 // sixth visit to one instance found them all held by frozen pages: its reads stayed pending and it never loaded.
 import { join, resolve } from 'node:path'
-import { chromium } from 'playwright-core'
 import { afterEach, expect, it } from 'vitest'
-import { browserBinary } from '../../extensions/browser/server.ts'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import { context } from '../../server/harness.ts'
 import { fauxServer, post, removeTemp, temp, until } from '../helpers.ts'
+import { sharedBrowser } from './shared-browser.ts'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -29,12 +28,7 @@ it('frees the event stream of a page kept in the back/forward cache', async () =
   const missed = 'Answered while the page was cached'
   server.host.faux!.setResponses([fauxAssistantMessage(missed)])
   const id = (await post(server, '/api/conversations', {})).data.id as ConversationId
-  const browser = await chromium.launch({
-    executablePath: await browserBinary(),
-    headless: true,
-    ignoreDefaultArgs: ['--disable-back-forward-cache'],
-    env: { ...process.env, TMPDIR: undefined },
-  })
+  const browser = await sharedBrowser({ backForwardCache: true })
   cleanup.push(() => browser.close())
   const page = await browser.newPage()
   await page.addInitScript(() =>

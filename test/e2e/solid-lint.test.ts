@@ -62,16 +62,8 @@ it('lints Solid files with Solid 2 strict rules as errors', async () => {
   await writeFile(join(projectFolder, 'node.solid.tsx'), nodeImport)
 
   const lint = await run(
-    'pnpm',
-    [
-      'exec',
-      'vp',
-      'lint',
-      '--format',
-      'json',
-      relative(source, folder),
-      relative(source, projectFolder),
-    ],
+    join(source, 'node_modules/.bin/vp'),
+    ['lint', '--format', 'json', relative(source, folder), relative(source, projectFolder)],
     {
       cwd: source,
       env: cleanEnv(),

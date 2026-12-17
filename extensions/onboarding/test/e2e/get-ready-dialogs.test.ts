@@ -1,10 +1,9 @@
 import { join } from 'node:path'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
-import { chromium } from 'playwright-core'
 import { afterEach, expect, it } from 'vitest'
-import { browserBinary } from '../../../browser/server.ts'
 import type { ModelsResponse } from '../../../../shared/protocol.ts'
 import { prebuiltServer, post, removeTemp, temp } from '../../../../test/helpers.ts'
+import { sharedBrowser } from '../../../../test/e2e/shared-browser.ts'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -25,11 +24,7 @@ it('lets Get ready hand focus and pointer input to login and the model picker an
   await post(server, `/api/conversations/${id}/configure`, {
     model: { provider: 'faux', modelId: 'faux-1' },
   })
-  const browser = await chromium.launch({
-    executablePath: await browserBinary(),
-    headless: true,
-    env: { ...process.env, TMPDIR: undefined },
-  })
+  const browser = await sharedBrowser()
   cleanup.push(() => browser.close())
   const page = await browser.newPage({ reducedMotion: 'reduce' })
   await page.route('**/api/models', async (route) => {

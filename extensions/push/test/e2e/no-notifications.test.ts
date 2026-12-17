@@ -7,13 +7,12 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
-import { chromium } from 'playwright-core'
 import { afterEach, expect, it } from 'vitest'
-import { browserBinary } from '../../../browser/server.ts'
 import { Started } from '../../../messages/addresses.ts'
 import { Messages } from '../../../messages/api.ts'
 import { context } from '../../../../server/harness.ts'
 import { fauxServer, post, removeTemp, temp } from '../../../../test/helpers.ts'
+import { sharedBrowser } from '../../../../test/e2e/shared-browser.ts'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -67,12 +66,7 @@ it('runs through an answered question without an error where the Notifications a
     args: { messageId: asked.id, text: 'yes' },
   })
 
-  const browser = await chromium.launch({
-    executablePath: await browserBinary(),
-    headless: true,
-    // Keep the profile in the test's TMPDIR, but let Chromium put its singleton socket in the short system temp path.
-    env: { ...process.env, TMPDIR: undefined },
-  })
+  const browser = await sharedBrowser()
   cleanup.push(() => browser.close())
   const page = await browser.newPage()
   await page.addInitScript(() => {
