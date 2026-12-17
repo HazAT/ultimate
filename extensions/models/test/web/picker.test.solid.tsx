@@ -228,11 +228,11 @@ it('lets an agent pick a model and a family by name, recording both writes as th
 it('shows the active model when the recorded family points elsewhere', async () => {
   const page = renderSolid(() => <ModelControl />)
   await sync()
-  server.of()!.send('doc', { kind: 'models.family', value: { name: 'Review' } })
+  server.of(1)!.send('doc', { kind: 'models.family', value: { name: 'Review' } })
   await sync()
   const trigger = () => page.querySelector('[aria-label="Model and thinking"]')!.textContent
   expect(trigger()).toContain('Review')
-  server.of()!.send('view', view(1, 'orion', 'high'))
+  server.of(1)!.send('view', view(1, 'orion', 'high'))
   await sync()
   expect(trigger()).toContain('orion')
 })
