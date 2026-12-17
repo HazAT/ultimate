@@ -32,10 +32,26 @@ export function InboxSurface() {
     const entry = item()
     return entry ? [entry] : []
   })
+  const zero = () => <Zero filter={filter()} today={answeredToday(messages(), now())} />
   const pane = () => (
-    <For each={openItem()} keyed={(entry) => entry.key}>
+    <For each={openItem()} keyed={(entry) => entry.key} fallback={zero()}>
       {(entry) => <Reading entry={entry()} now={now()} onBack={close} phone={phone()} />}
     </For>
+  )
+  const phoneView = () => (
+    <Show
+      when={entries().length > 0}
+      fallback={
+        <div class="flex min-h-0 flex-1 flex-col">
+          {head()}
+          {zero()}
+        </div>
+      }
+    >
+      <Show when={reading()} fallback={<List head={head()} phone rows={rows()} />}>
+        {pane()}
+      </Show>
+    </Show>
   )
   return (
     <div class="flex min-h-0 flex-1">
@@ -50,30 +66,13 @@ export function InboxSurface() {
           </Header>
         </Show>
         <div class="flex flex-col gap-1 px-3 has-[[data-extension-error]]:py-1.5">{failures}</div>
-        <Show
-          when={entries().length > 0}
-          fallback={
-            <div class="flex min-h-0 flex-1 flex-col">
-              {head()}
-              <Zero filter={filter()} today={answeredToday(messages(), now())} />
+        <Show when={!phone()} fallback={phoneView()}>
+          <div class="flex min-h-0 flex-1">
+            <div class="flex w-[24rem] shrink-0 flex-col border-r border-border/70">
+              <List head={head()} phone={false} rows={rows()} />
             </div>
-          }
-        >
-          <Show
-            when={!phone()}
-            fallback={
-              <Show when={reading()} fallback={<List head={head()} phone rows={rows()} />}>
-                {pane()}
-              </Show>
-            }
-          >
-            <div class="flex min-h-0 flex-1">
-              <div class="flex w-[24rem] shrink-0 flex-col border-r border-border/70">
-                <List head={head()} phone={false} rows={rows()} />
-              </div>
-              {pane()}
-            </div>
-          </Show>
+            {pane()}
+          </div>
         </Show>
       </main>
     </div>
