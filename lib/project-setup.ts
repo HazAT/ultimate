@@ -2,7 +2,6 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
-import { ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 import type { JsonObject } from '@earendil-works/pi-durable'
 import { errnoCode, isMissing } from './errors.shared.ts'
 
@@ -47,11 +46,33 @@ export function decisionRoot(projectRoot: string) {
   return basename(common) === '.git' ? realpathSync(dirname(common)) : root
 }
 
+// Pi upstream: @earendil-works/pi-coding-agent@1.10.0 src/core/trust-manager.ts — reads trust.json (path keys, boolean decisions) without ProjectTrustStore, whose getEntry takes the trust-file lock even to read. Drop when Pi reads the trust file without locking.
+function trustFile(file: string): Record<string, unknown> {
+  let data: unknown
+  try {
+    data = JSON.parse(readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw new Error(`Failed to read trust store ${file}: ${String(error)}`, { cause: error })
+  }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    throw new Error(`Invalid trust store ${file}: expected an object`)
+  }
+  for (const [key, value] of Object.entries(data)) {
+    if (value !== true && value !== false && value !== null) {
+      throw new Error(
+        `Invalid trust store ${file}: value for ${JSON.stringify(key)} must be true, false, or null`,
+      )
+    }
+  }
+  return data as Record<string, unknown>
+}
+
 export function readDecision(projectRoot: string, userHome = homedir()) {
   try {
     const root = decisionRoot(projectRoot)
-    const entry = new ProjectTrustStore(join(userHome, '.ultimate')).getEntry(root)
-    return { decision: entry?.path === root ? entry.decision : null }
+    const file = join(userHome, '.ultimate/trust.json')
+    const decision = existsSync(file) ? trustFile(file)[root] : null
+    return { decision: typeof decision === 'boolean' ? decision : null }
   } catch (error) {
     return { decision: null, error: String(error) }
   }

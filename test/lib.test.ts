@@ -236,6 +236,28 @@ it('trims git output, reports a failed command with its stderr and explains why 
   )
 })
 
+it('reads a project trust decision while a killed process still holds the trust lock', async () => {
+  const userHome = await temp('ultimate-trust-')
+  const projectRoot = await realpath(await temp('ultimate-project-'))
+  new ProjectTrustStore(join(userHome, '.ultimate')).set(projectRoot, true)
+  await mkdir(join(userHome, '.ultimate/trust.json.lock'))
+  expect(readDecision(projectRoot, userHome)).toEqual({ decision: true })
+})
+
+it('reports a malformed trust store instead of reading a decision from it', async () => {
+  const userHome = await temp('ultimate-trust-')
+  const projectRoot = await realpath(await temp('ultimate-project-'))
+  await mkdir(join(userHome, '.ultimate'))
+  await writeFile(
+    join(userHome, '.ultimate/trust.json'),
+    JSON.stringify({ [projectRoot]: true, '/other': 'yes' }),
+  )
+  expect(readDecision(projectRoot, userHome)).toEqual({
+    decision: null,
+    error: expect.stringContaining('must be true, false, or null'),
+  })
+})
+
 it('owns the decision itself when its .git file is not a Git link', async () => {
   const root = await realpath(await temp())
   await writeFile(
