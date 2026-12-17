@@ -19,6 +19,7 @@ function parse(output: string) {
   const value = (prefix: string) =>
     lines.find((line) => line.startsWith(prefix))?.slice(prefix.length)
   return {
+    omitted: lines.find((line) => /^\d+ more errors? omitted$/.test(line)),
     title: value('Title: '),
     png: value('PNG: '),
     errors: lines.filter((line) => /^(Console|Page) error: /.test(line)),
@@ -29,7 +30,10 @@ function parse(output: string) {
       }),
     ),
     other: lines.filter(
-      (line) => !/^(Title|PNG|Loading|Console error|Page error): |^Step \d+: /.test(line),
+      (line) =>
+        !/^\d+ more errors? omitted$|^(Title|PNG|Loading|Console error|Page error): |^Step \d+: /.test(
+          line,
+        ),
     ),
   }
 }
@@ -76,6 +80,7 @@ function Capture(props: { call: ToolCallView; parsed: Parsed }) {
           <For each={props.parsed.errors} keyed={false}>
             {(error) => <div class="break-words text-error">{error()}</div>}
           </For>
+          {props.parsed.omitted}
         </ToolSection>
       </Show>
     </>
