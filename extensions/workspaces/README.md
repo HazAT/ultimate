@@ -36,8 +36,9 @@ made in the project's settings; all three keys are optional:
 - `remove`: replaces `git worktree remove`, run only on a checkout without modified or untracked files; it must leave
   `{path}` unregistered.
 
-`add` and `remove` get five minutes each. Preparation then runs each `isolates.worktree.setup` command (two minutes
-each) with `ULTIMATE_SOURCE` set to the source checkout; setup must be safe to repeat. What a project's setup should do (dependencies, `.env`, a copy-on-write
+`add` and `remove` get five minutes each. Preparation then runs each `isolates.worktree.setup` entry in order with
+`ULTIMATE_SOURCE` set to the source checkout; setup must be safe to repeat. An entry is a command string (two-minute
+default timeout) or `{ "command": "…", "timeout": 600 }` with `timeout` in seconds. What a project's setup should do (dependencies, `.env`, a copy-on-write
 database, a dev port per worktree) is @ultimate's to write into the project's `.ultimate/settings.json`.
 
 The first model request waits for preparation, and every tool call needs a ready, registered checkout; otherwise the
