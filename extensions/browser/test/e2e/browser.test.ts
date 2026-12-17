@@ -164,6 +164,41 @@ it('drives the page at the given viewport width and height', async () => {
   }
 })
 
+// Grouping console errors made the success path return a new results list; the Video line, still pushed to the old
+// outcomes list, silently disappeared.
+it('names the recorded clip after a successful call', async () => {
+  const directory = await temp('ultimate-browser-record-')
+  const closers: (() => Promise<void>)[] = []
+  const host = createTestExtensionHost({
+    home: join(directory, 'home'),
+    projectRoot: directory,
+    resource: <T>(_name: string, create: () => T) => create(),
+    onClose: (close: () => Promise<void>) => closers.push(close),
+    system: () => ({ process: { url: 'http://127.0.0.1:1/' } }),
+  })
+  const browser = browserExtension(host).tools!.find((tool) => tool.name === 'browser')!
+  const api = { output() {} } as unknown as ToolExecutionApi
+  try {
+    const result = await browser.execute(
+      {
+        url: 'data:text/html,<script>console.error("noise")</script>',
+        record: true,
+        steps: [{ eval: '1' }],
+        screenshot: false,
+      },
+      api,
+      context,
+    )
+    expect(result.isError).toBeFalsy()
+    const text = JSON.stringify(result.output)
+    expect(text).toContain('Console error: noise')
+    expect(text).toMatch(/Video: [^"\\]+\.webm/)
+  } finally {
+    for (const close of closers) await close()
+    await removeTemp(directory)
+  }
+})
+
 // The call trace keeps the first 300 characters of a failed call: a page's console errors filled them, so the dream's
 // tool stats grouped 69 of 88 such failures by a console line, without the step that failed.
 it('names the failure before the console errors', async () => {

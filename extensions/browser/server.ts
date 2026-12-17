@@ -679,7 +679,7 @@ export default function browserExtension(host: ExtensionHost) {
       if (video) {
         await closeContextOrRelaunchBrowser(isolated)
         isolated = undefined
-        outcomes.push(`Video: ${await within(closeTimeoutMs, video.path())}`)
+        results.push(`Video: ${await within(closeTimeoutMs, video.path())}`)
       }
       return {
         structuredOutput: {
