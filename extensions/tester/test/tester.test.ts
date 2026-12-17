@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { createModels } from '@earendil-works/pi-ai/models'
 import {
   fauxAssistantMessage,
@@ -91,6 +93,7 @@ it('refuses a test command in bash, and runs it with testReason, logging the rea
     onOpen: () => {},
     projectRoot: cwd,
     projectSettings: async () => ({}),
+    userHome: cwd,
   }
   const shell = createBashTool()
   registry.install(
@@ -140,11 +143,39 @@ it('refuses a test command in bash, and runs it with testReason, logging the rea
     })
     const compound = await bash({ command: 'pnpm test && ls' })
     expect(compound.text).toContain('Run the test command alone with the `test` tool')
+    expect(compound.text).toContain('`cwd`')
     expect(compound.text).toContain('pnpm --dir app test')
     expect(compound.text).not.toContain('test { command:')
     expect((await bash({ command: 'cd app && pnpm test' })).text).toContain(
-      'test { command: "cd app && pnpm test" }',
+      'test { command: "pnpm test", cwd: "app" }',
     )
+    const callTestTool = async (args: { command: string; cwd?: string }) => {
+      faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('test', args), { stopReason: 'toolUse' }),
+        fauxAssistantMessage('Done'),
+      ])
+      await (await root.submit({ type: 'input', content: 'Go' }, context)).wait(context)
+      const result = (await root.entries({}, 8, undefined, context)).items
+        .flatMap((entry) => entry.model ?? [])
+        .find((message) => message.role === 'toolResult')!
+      return {
+        isError: result.isError,
+        text: result.content.map((block) => (block.type === 'text' ? block.text : '')).join(''),
+      }
+    }
+    const refusedCompound = await callTestTool({ command: 'pnpm test && ls' })
+    expect(refusedCompound.isError).toBe(true)
+    expect(refusedCompound.text).toContain('pass `cwd` instead of chaining `cd`')
+    const refusedBoth = await callTestTool({ command: 'cd app && pnpm test', cwd: 'app' })
+    expect(refusedBoth.isError).toBe(true)
+    expect(refusedBoth.text).toContain('not both')
+    const missing = await callTestTool({ command: 'pnpm test', cwd: 'does-not-exist' })
+    expect(missing.isError).toBe(true)
+    expect(missing.text).toContain('does not exist')
+    await writeFile(join(cwd, 'a-file.txt'), 'hi')
+    const notDir = await callTestTool({ command: 'pnpm test', cwd: 'a-file.txt' })
+    expect(notDir.isError).toBe(true)
+    expect(notDir.text).toContain('is not a directory')
     const ran = await bash({ command: 'pnpm test', testReason: 'checking the refusal' })
     expect(ran).toEqual({ isError: false, text: 'ran {"command":"pnpm test"}' })
     const rows = await actions.overrides(null, { host } as unknown as ActionContext)
