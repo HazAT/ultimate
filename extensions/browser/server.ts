@@ -72,7 +72,7 @@ export function screenshotFile(home: string, cwd: string, path?: string) {
 }
 
 const droppedBrowserHint =
-  "The browser dropped its connection. If this repeats, a managed Mac's Chrome policy may disallow remote debugging (see extensions/browser/README.md): have the user run `npx playwright install chromium`, which Ultimate picks before Google Chrome; retrying does not fix it."
+  "The browser dropped its connection. If this repeats, a managed Mac's Chrome policy may disallow remote debugging (see extensions/browser/README.md): have the user run `npx playwright install chromium` and point ULTIMATE_CHROMIUM away from Google Chrome; retrying does not fix it."
 
 const recordingsKeptMs = 30 * 24 * 60 * 60 * 1000
 
