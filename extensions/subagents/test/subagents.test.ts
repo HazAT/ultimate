@@ -602,6 +602,17 @@ it('still bounds ad-hoc subagents by their parent tools', async () => {
   expect(adhoc.tools.map((tool) => tool.name)).toEqual(['read', 'bash'])
 })
 
+it('names the actual model when a named agent falls back to its parent', async () => {
+  const f = await fixture()
+  await writeFile(
+    join(f.ultimateRoot, 'agents/planner.md'),
+    '---\nname: planner\ndescription: Plans\nfamily: review\n---\nPlan.',
+  )
+  const result = await call(f.opened, { action: 'start', agent: 'planner', task: 'Plan' })
+  expect(result.text).toContain('openai-codex/gpt-6-astra unavailable')
+  expect(result.text).toContain('running on faux/faux-1')
+})
+
 it('makes an agent on the fly from the call, read-only without a worktree, and refuses a model without a login', async () => {
   const f = await fixture()
   const noLogin = await call(f.opened, {

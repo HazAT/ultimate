@@ -8,7 +8,7 @@ import {
 } from '@earendil-works/pi-durable'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { agentDefinitions } from '../../lib/agents.ts'
+import { agentDefinitions, definitionFallback } from '../../lib/agents.ts'
 import { providerKeyStandsIn } from '../../lib/openai.ts'
 import { readFamilyLayers } from '../../lib/families-settings.ts'
 import { isolatable } from '../../lib/git.ts'
@@ -105,21 +105,19 @@ async function summaryArea(host: AreaHost): Promise<SetupIssue | undefined> {
 async function agentsArea(host: AreaHost): Promise<SetupIssue[]> {
   const { definitions, errors, replaced } = await agentDefinitions(host)
   const issues: SetupIssue[] = []
-  const missing = new Map<string, string[]>()
-  for (const definition of definitions)
-    if (loggedIn(host) && definition.model && !configured(host, definition.model.provider))
-      missing.set(definition.model.provider, [
-        ...(missing.get(definition.model.provider) ?? []),
-        definition.name,
-      ])
-  for (const [provider, names] of missing)
+  const available = host.modelRuntime.getAvailableSnapshot()
+  for (const definition of definitions) {
+    const reason = definitionFallback(definition, available)
+    if (!reason || !available.length) continue
+    const model = definition.runs?.model ?? definition.model
     issues.push({
       area: 'Agent models',
       status: 'warn',
-      summary: `${names.join(', ')} → ${provider}: no login here`,
-      impact: 'They fail at their first model call.',
-      fix: LOGIN,
+      summary: `${definition.name} → ${reason}`,
+      impact: "Runs on the parent's model.",
+      ...(model && !configured(host, model.provider) ? { fix: LOGIN } : {}),
     })
+  }
   if (errors.length)
     issues.push({
       area: 'Agent definitions',
@@ -136,7 +134,7 @@ async function agentsArea(host: AreaHost): Promise<SetupIssue[]> {
         'It no longer follows updates to the built-in instructions. Make it an overlay: name, addTools, the settings you change and your additions (docs/subagents.md).',
     })
   if (!issues.length && loggedIn(host))
-    issues.push({ area: 'Agent models', status: 'ok', summary: 'every pinned model has a login' })
+    issues.push({ area: 'Agent models', status: 'ok', summary: 'agent models available' })
   return issues
 }
 
