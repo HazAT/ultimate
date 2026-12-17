@@ -31,6 +31,7 @@ const PROGRESS_RENEWED_CALL_TIMEOUT_MS = 10 * 60_000
 const FIRST_RETRY = 5_000
 const rateLimited = (error: unknown) => error instanceof McpHttpError && error.status === 429
 const LAST_RETRY = 5 * 60_000
+const MAX_CALLS_IN_FLIGHT = 4
 
 type Entry =
   | { command: string; args: string[]; env: Record<string, string>; cwd?: string }
@@ -44,6 +45,8 @@ type Server = Omit<McpServerStatus, 'tools'> & {
   cancelRetry?: Cancel
   connectionQueueTail?: Promise<void>
   resolvedSecretsForRedaction: string[]
+  callsInFlight: number
+  waitingForCall: (() => void)[]
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -139,6 +142,8 @@ async function configured(host: ExtensionHost) {
         tools: [],
         attempts: 0,
         resolvedSecretsForRedaction: [],
+        callsInFlight: 0,
+        waitingForCall: [],
       })
     }
   }
@@ -249,6 +254,32 @@ export default async function mcp(host: ExtensionHost) {
       () => rebuiltOnOpen('open reconnects every configured MCP server', begin(server)),
       { unref: true },
     )
+  }
+
+  function takeCallSlotUnlessAborted(server: Server, signal?: AbortSignal) {
+    if (server.callsInFlight < MAX_CALLS_IN_FLIGHT) {
+      server.callsInFlight++
+      return Promise.resolve(true)
+    }
+    return new Promise<boolean>((resolve) => {
+      if (signal?.aborted) return resolve(false)
+      const admit = () => {
+        signal?.removeEventListener('abort', abort)
+        resolve(true)
+      }
+      const abort = () => {
+        server.waitingForCall.splice(server.waitingForCall.indexOf(admit), 1)
+        resolve(false)
+      }
+      server.waitingForCall.push(admit)
+      signal?.addEventListener('abort', abort, { once: true })
+    })
+  }
+
+  function giveBackCallSlot(server: Server) {
+    const next = server.waitingForCall.shift()
+    if (next) next()
+    else server.callsInFlight--
   }
 
   async function connect(server: Server) {
@@ -397,7 +428,7 @@ export default async function mcp(host: ExtensionHost) {
               `Use the tools of the configured MCP servers: ${names.join(', ')}. ` +
               "mcp {server} lists a server's tools with their input schemas, or only their names when the schemas are too large; " +
               'match, a regex on tool names, lists only the tools it matches. mcp {server, tool, args} calls one. ' +
-              'In codemode, tools.mcp(...) runs many calls and filters their results.',
+              'In codemode, tools.mcp(...) runs many calls, four at a time per server, and filters their results.',
             parameters: obj({
               server: str({ description: `One of: ${names.join(', ')}` }),
               tool: opt(str({ description: "The tool to call; omit to list the server's tools" })),
@@ -422,7 +453,15 @@ export default async function mcp(host: ExtensionHost) {
                   `MCP server ${name} is ${server.state}: ${server.error ?? 'not connected'}`,
                 )
               if (!tool) return { output: [{ type: 'text', text: listing(server, match) }] }
+              if (!(await takeCallSlotUnlessAborted(server, context.abortSignal)))
+                return failure(`MCP ${name}/${tool} was aborted while waiting for a free call`)
               const client = server.client
+              if (!client || server.state !== 'connected') {
+                giveBackCallSlot(server)
+                return failure(
+                  `MCP server ${name} is ${server.state}: ${server.error ?? 'not connected'}`,
+                )
+              }
               try {
                 const result = await client.callTool(tool, args ?? {}, {
                   signal: context.abortSignal,
@@ -452,6 +491,8 @@ export default async function mcp(host: ExtensionHost) {
                     ? await toolHint(server, client, tool, context.abortSignal)
                     : undefined
                 return failure(`MCP ${name}/${tool} failed: ${message}${hint ? `\n${hint}` : ''}`)
+              } finally {
+                giveBackCallSlot(server)
               }
             },
           }),
