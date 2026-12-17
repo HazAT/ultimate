@@ -484,7 +484,7 @@ export const secrets = [
   {
     name: 'OPENAI_API_KEY',
     description:
-      'OpenAI platform key for watch_video, which asks gpt-6.3-astra about recorded clips',
+      'Fallback OpenAI platform key for watch_video when no ChatGPT/Codex login is configured',
     url: 'https://platform.openai.com/api-keys',
   },
 ]

@@ -137,9 +137,9 @@ it('ships a resident Ultimate definition with valid tools; standing addresses cr
   expect(definition.resident).toBe(true)
   const ultimate = await f.subagents.standing('ultimate', context)
   const agent = await (await f.server.harness.conversation(ultimate, context))!.agent(context)
-  // mcp exists only while mcpServers names a server; the fixture configures none.
+  // mcp exists only while mcpServers names a server, watch_video only while showme is on; the fixture has neither.
   expect(agent.tools.map((tool) => tool.name).toSorted()).toEqual(
-    definition.tools!.filter((name) => name !== 'mcp').toSorted(),
+    definition.tools!.filter((name) => name !== 'mcp' && name !== 'watch_video').toSorted(),
   )
   // todo is deferred: @ultimate names it, the root agent does not get it.
   expect(definition.tools).toContain('todo')

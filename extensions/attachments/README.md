@@ -13,5 +13,7 @@ Attachments: a file attached in the composer that is not an inline image (a PDF,
   ``Attached file: `report.pdf` (1.2 MB, application/pdf) at `/…/attachments/…/report.pdf` ``. It is plain text, so it
   survives replay, compaction, merged steers and recall; the composer and the sent message show it as a file chip, never
   the raw line.
+- **Audio.** OpenAI Codex's GPT-6.3 Astra also receives WAV, MP3, M4A, WebM and Ogg audio natively. The request reads
+  the clip from the attachments folder; the saved message still contains only its path, so expired clips stay text.
 
 The extension provides the SDK's `FileUpload` point; without it, only images attach.
