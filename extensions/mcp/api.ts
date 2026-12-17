@@ -18,8 +18,8 @@ export type McpCallResult = {
 export type McpService = {
   /**
    * Call `tool` on the configured MCP `server` with `args` through its connected client, redacting configured secrets
-   * from errors and reconnecting on a dropped transport. Returns `{ output, isError }` with the same content and error
-   * hints as the `mcp` tool.
+   * from responses and errors and reconnecting on a dropped transport. Returns `{ output, isError }` with the same
+   * content and error hints as the `mcp` tool.
    */
   call(request: McpCallRequest, signal?: AbortSignal): Promise<McpCallResult>
 }

@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import mcp, { actions, secrets } from '../server.ts'
+import mcp, { actions, secrets, traceSealed } from '../server.ts'
 import { McpApi } from '../api.ts'
 import { actions as secretActions } from '../../secrets/server.ts'
 import { writeSecret } from '../../secrets/store.ts'
@@ -101,6 +101,10 @@ async function serve(token: string, tools: object[] = echoTools) {
             error: { code: -32603, message: `rejected ${token}` },
           }),
         )
+        return
+      }
+      if (args.text === 'tool-leak') {
+        refuse(`denied ${token}`)
         return
       }
       const results: Record<string, unknown> = {
@@ -378,6 +382,7 @@ it('exposes McpApi.call over connected servers, redacts secrets, honors abort, a
 
   const api = host.want(McpApi)!
   expect(api).toBeDefined()
+  expect(traceSealed).toBe(true)
   const connections = initializes
   expect(await api.call({ server: 'echo', tool: 'echo', args: { text: 'hello' } })).toEqual({
     output: [{ type: 'text', text: 'echo: hello' }],
@@ -389,6 +394,11 @@ it('exposes McpApi.call over connected servers, redacts secrets, honors abort, a
   expect(leaked.isError).toBe(true)
   expect(JSON.stringify(leaked.output)).toContain('rejected ***')
   expect(JSON.stringify(leaked.output)).not.toContain('s3cret')
+
+  const toolLeaked = await api.call({ server: 'echo', tool: 'echo', args: { text: 'tool-leak' } })
+  expect(toolLeaked.isError).toBe(true)
+  expect(JSON.stringify(toolLeaked.output)).toContain('denied ***')
+  expect(JSON.stringify(toolLeaked.output)).not.toContain('s3cret')
 
   const refused = await api.call({ server: 'echo', tool: 'echo' })
   expect(refused.isError).toBe(true)

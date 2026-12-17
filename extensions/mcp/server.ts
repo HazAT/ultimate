@@ -28,6 +28,7 @@ import { overshadowed, rebuiltOnOpen } from '../../lib/errors.shared.ts'
 
 export const reloadOnSettings = true
 export const pollActions = ['status']
+export const traceSealed = true
 
 const PROGRESS_RENEWED_CALL_TIMEOUT_MS = 10 * 60_000
 const FIRST_RETRY = 5_000
@@ -111,11 +112,14 @@ const expandAll = async (home: string, values: Record<string, string>, found: st
     ),
   ) as Record<string, string>
 
-const redact = (server: Server, error: unknown) =>
+const redactText = (server: Server, text: string) =>
   server.resolvedSecretsForRedaction.reduce(
-    (text, secret) => text.replaceAll(secret, '***'),
-    error instanceof Error ? error.message : String(error),
+    (value, secret) => value.replaceAll(secret, '***'),
+    text,
   )
+
+const redact = (server: Server, error: unknown) =>
+  redactText(server, error instanceof Error ? error.message : String(error))
 
 async function configured(host: ExtensionHost) {
   const layers: [McpServerStatus['source'], JsonObject][] = [
@@ -418,7 +422,9 @@ export default async function mcp(host: ExtensionHost) {
         timeoutMs: PROGRESS_RENEWED_CALL_TIMEOUT_MS,
         onProgress: renewTimeoutOnProgress,
       })
-      const output = toLlmContent(result)
+      const output = toLlmContent(result).map((part) =>
+        part.type === 'text' ? { ...part, text: redactText(server, part.text) } : part,
+      )
       if (result.isError !== true) return { output, isError: false }
       const hint = await toolHint(server, client, tool, signal)
       return {
