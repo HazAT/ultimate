@@ -19,6 +19,29 @@ it('refuses killing by name or port, and passes a kill by group or a search for 
   expect(refused('pkill --version')).toBeUndefined()
 })
 
+it('refuses kill on PIDs from a process lookup, and passes a kill by pid, by group or a probe', () => {
+  const dec11 = `ps -ax -o pid=,comm= | awk '$2=="node" {print $1}' | xargs -r kill`
+  expect(refused(dec11)).toContain('kill -- -<pgid>')
+  expect(refused('pgrep -f vite | xargs kill -9')).toContain('kill -- -<pgid>')
+  expect(refused('lsof -ti:3000 | xargs -n 1 kill')).toContain('kill -- -<pgid>')
+  expect(refused('ps aux | grep node | while read -r _ pid _; do kill $pid; done')).toContain(
+    'kill -- -<pgid>',
+  )
+  expect(refused('kill $(pgrep -f vite)')).toContain('kill -- -<pgid>')
+  expect(refused('kill -9 $(lsof -t -i:3000)')).toContain('kill -- -<pgid>')
+  expect(refused('kill -TERM "$(ps -ax | awk \'/node/ {print $1}\')"')).toContain('kill -- -<pgid>')
+  expect(refused('sudo kill `pidof node`')).toContain('kill -- -<pgid>')
+  expect(refused('kill -- -12345')).toBeUndefined()
+  expect(refused('kill 4242')).toBeUndefined()
+  expect(refused('kill -9 4242 4243')).toBeUndefined()
+  expect(refused('kill -0 $(pgrep -f vite)')).toBeUndefined()
+  expect(refused('pgrep -f vite | xargs kill -0')).toBeUndefined()
+  expect(refused('ps -ax | grep node')).toBeUndefined()
+  expect(refused('lsof -ti:3000 | xargs echo')).toBeUndefined()
+  expect(refused('kill $(cat /tmp/server.pid)')).toBeUndefined()
+  expect(refused('rg -n "xargs kill" extensions')).toBeUndefined()
+})
+
 it('refuses reading the secret store, and passes another secrets.json and a mention', () => {
   expect(refused('cat ~/.ultimate/secrets.json')).toContain('Secrets panel')
   expect(refused('jq . "$HOME/.ultimate/secrets.json" | head')).toContain('Secrets panel')
