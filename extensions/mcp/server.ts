@@ -16,13 +16,13 @@ import {
 import type { Tool } from '@earendil-works/pi-mcp'
 import { implementAction } from '../../lib/actions.ts'
 import { readSecret } from '../../lib/secrets.ts'
-import { retryAfter, type Cancel } from '../../lib/timers.shared.ts'
+import { pace, retryAfter, type Cancel } from '../../lib/timers.shared.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionAction } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ReconnectAction, StatusAction } from './refs.ts'
 import type { McpServerStatus } from './refs.ts'
-import { overshadowed, rebuiltOnOpen } from '../../lib/errors.shared.ts'
+import { ignoring, overshadowed, rebuiltOnOpen } from '../../lib/errors.shared.ts'
 
 export const reloadOnSettings = true
 export const pollActions = ['status']
@@ -31,6 +31,34 @@ const PROGRESS_RENEWED_CALL_TIMEOUT_MS = 10 * 60_000
 const FIRST_RETRY = 5_000
 const rateLimited = (error: unknown) => error instanceof McpHttpError && error.status === 429
 const LAST_RETRY = 5 * 60_000
+const CALL_RETRY_DELAYS_MS = [1_000, 4_000, 10_000]
+const DOWN_AFTER = 3
+const defaultPort = (url: URL) => url.port || (url.protocol === 'https:' ? '443' : '80')
+type SocketError = { code?: unknown; hostname?: unknown; port?: unknown; errors?: unknown }
+const refusedAt = (cause: SocketError | undefined, port: string): boolean =>
+  cause?.code === 'ECONNREFUSED' &&
+  (Array.isArray(cause.errors)
+    ? cause.errors.length > 0 && cause.errors.every((each: SocketError) => refusedAt(each, port))
+    : String(cause.port) === port)
+function neverSent(error: unknown, server: Server) {
+  if (!(error instanceof TypeError) || !server.url || server.redirects) return false
+  const cause = error.cause as SocketError | undefined
+  if (cause?.code === 'ENOTFOUND' || cause?.code === 'EAI_AGAIN')
+    return cause.hostname === server.url.hostname
+  return refusedAt(cause, defaultPort(server.url))
+}
+const jittered = (ms: number) => Math.round(ms * (0.5 + Math.random()))
+function settledOrAborted(work: Promise<void> | undefined, signal?: AbortSignal) {
+  if (!work || !signal) return work
+  if (signal.aborted) return undefined
+  let stop = () => {}
+  const aborted = new Promise<void>((resolve) => {
+    stop = () => signal.removeEventListener('abort', onAbort)
+    const onAbort = () => resolve()
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  return Promise.race([work, aborted]).finally(stop)
+}
 
 type Entry =
   | { command: string; args: string[]; env: Record<string, string>; cwd?: string }
@@ -39,8 +67,11 @@ type Entry =
 type Server = Omit<McpServerStatus, 'tools'> & {
   entry?: Entry
   client?: McpClient
+  url?: URL
+  redirects?: boolean
   tools: Tool[]
   attempts: number
+  failedCalls: number
   cancelRetry?: Cancel
   connectionQueueTail?: Promise<void>
   resolvedSecretsForRedaction: string[]
@@ -138,6 +169,7 @@ async function configured(host: ExtensionHost) {
           : { state: 'connecting', entry }),
         tools: [],
         attempts: 0,
+        failedCalls: 0,
         resolvedSecretsForRedaction: [],
       })
     }
@@ -234,9 +266,23 @@ export const actions: Record<string, ExtensionAction> = {
   }),
 }
 
-export default async function mcp(host: ExtensionHost) {
+const pauseBeforeResend = (attempt: number, signal?: AbortSignal) =>
+  pace(jittered(CALL_RETRY_DELAYS_MS[attempt]), signal)
+
+export default async function mcp(host: ExtensionHost, beforeResend = pauseBeforeResend) {
   const servers = await configured(host)
   let closed = false
+
+  function failedCall(server: Server, text: string) {
+    server.failedCalls++
+    if (server.failedCalls < DOWN_AFTER) return failure(text)
+    const reconnect = server.retryAt
+      ? `; it reconnects by itself, next at ${new Date(server.retryAt).toISOString()}`
+      : ''
+    return failure(
+      `MCP server ${server.name} is down: its last ${server.failedCalls} calls failed, the latest with: ${text}\nStop retrying it: report this once and go on without it. Until a call succeeds, each call is tried once, without waiting${reconnect}.`,
+    )
+  }
 
   function fail(server: Server, error: string) {
     server.client = undefined
@@ -273,10 +319,17 @@ export default async function mcp(host: ExtensionHost) {
     })
     let stdio: StdioTransport | undefined
     try {
+      if ('url' in entry)
+        server.url = new URL(await expandLiteralSecrets(host.userHome, entry.url, found))
       const transport =
         'url' in entry
           ? new StreamableHttpTransport({
-              url: await expandLiteralSecrets(host.userHome, entry.url, found),
+              url: server.url!,
+              fetch: async (input, init) => {
+                const response = await fetch(input, init)
+                if (response.redirected) server.redirects = true
+                return response
+              },
               headers: await expandAll(host.userHome, entry.headers, found),
             })
           : (stdio = new StdioTransport({
@@ -416,42 +469,73 @@ export default async function mcp(host: ExtensionHost) {
               const server = servers.get(name)
               if (!server)
                 return failure(`No MCP server named ${name}. Configured: ${names.join(', ')}`)
-              await server.connectionQueueTail
-              if (server.state !== 'connected' || !server.client)
-                return failure(
-                  `MCP server ${name} is ${server.state}: ${server.error ?? 'not connected'}`,
+              const signal = context.abortSignal
+              const aborted = () => failure(`MCP ${name}/${tool ?? ''} was aborted`)
+              const backoff = (attempt: number) =>
+                beforeResend(attempt, signal).then(
+                  () => true,
+                  ignoring(() => !!signal?.aborted),
                 )
-              if (!tool) return { output: [{ type: 'text', text: listing(server, match) }] }
-              const client = server.client
-              try {
-                const result = await client.callTool(tool, args ?? {}, {
-                  signal: context.abortSignal,
-                  timeoutMs: PROGRESS_RENEWED_CALL_TIMEOUT_MS,
-                  onProgress: renewTimeoutOnProgress,
-                })
-                const output = toLlmContent(result)
-                if (result.isError !== true) return { output, isError: false }
-                const hint = await toolHint(server, client, tool, context.abortSignal)
-                return {
-                  output: [...output, { type: 'text' as const, text: hint }],
-                  isError: true,
+              let unsent = false
+              for (let attempt = 0; ; attempt++) {
+                if (signal?.aborted) return aborted()
+                if (unsent && server.state === 'failed')
+                  await settledOrAborted(begin(server), signal)
+                else if (unsent || server.failedCalls < DOWN_AFTER)
+                  await settledOrAborted(server.connectionQueueTail, signal)
+                if (signal?.aborted) return aborted()
+                if (server.state !== 'connected' || !server.client) {
+                  if (unsent && attempt < CALL_RETRY_DELAYS_MS.length && (await backoff(attempt)))
+                    continue
+                  if (signal?.aborted) return aborted()
+                  return failedCall(
+                    server,
+                    `MCP server ${name} is ${server.state}: ${server.error ?? 'not connected'}`,
+                  )
                 }
-              } catch (error) {
-                const brokenConnectionNoResend = !(
-                  rateLimited(error) ||
-                  context.abortSignal?.aborted ||
-                  error instanceof McpError ||
-                  error instanceof McpTimeoutError ||
-                  error instanceof McpAbortError
-                )
-                if (brokenConnectionNoResend && server.client === client)
-                  rebuiltOnOpen('open reconnects every configured MCP server', restart(server))
-                const message = redact(server, error)
-                const hint =
-                  error instanceof McpError
-                    ? await toolHint(server, client, tool, context.abortSignal)
+                if (!tool) return { output: [{ type: 'text', text: listing(server, match) }] }
+                const client = server.client
+                try {
+                  const result = await client.callTool(tool, args ?? {}, {
+                    signal,
+                    timeoutMs: PROGRESS_RENEWED_CALL_TIMEOUT_MS,
+                    onProgress: renewTimeoutOnProgress,
+                  })
+                  server.failedCalls = 0
+                  const output = toLlmContent(result)
+                  if (result.isError !== true) return { output, isError: false }
+                  const hint = await toolHint(server, client, tool, signal)
+                  return {
+                    output: [...output, { type: 'text' as const, text: hint }],
+                    isError: true,
+                  }
+                } catch (error) {
+                  if (signal?.aborted) return aborted()
+                  unsent = neverSent(error, server)
+                  const connectionBroken = !(
+                    rateLimited(error) ||
+                    error instanceof McpError ||
+                    error instanceof McpTimeoutError ||
+                    error instanceof McpAbortError
+                  )
+                  if (connectionBroken && server.client === client)
+                    rebuiltOnOpen('open reconnects every configured MCP server', restart(server))
+                  const resend =
+                    ((rateLimited(error) && !server.redirects) || unsent) &&
+                    attempt < CALL_RETRY_DELAYS_MS.length &&
+                    server.failedCalls < DOWN_AFTER
+                  if (resend && (await backoff(attempt))) continue
+                  if (signal?.aborted) return aborted()
+                  const message = redact(server, error)
+                  const serverAnswered = error instanceof McpError
+                  const hint = serverAnswered
+                    ? await toolHint(server, client, tool, signal)
                     : undefined
-                return failure(`MCP ${name}/${tool} failed: ${message}${hint ? `\n${hint}` : ''}`)
+                  const text = `MCP ${name}/${tool} failed: ${message}${hint ? `\n${hint}` : ''}`
+                  if (!serverAnswered) return failedCall(server, text)
+                  server.failedCalls = 0
+                  return failure(text)
+                }
               }
             },
           }),

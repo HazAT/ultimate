@@ -34,7 +34,7 @@ Saving either settings file reconnects every server. OAuth is not supported yet:
 
 Every agent that inherits tools gets `mcp`, and @ultimate lists it in `agents/ultimate.md`. Agents with an explicit `tools` list add it there.
 
-Calls are `replay: 'unsafe'`: a call interrupted by a restart is reported as interrupted, never sent again. A call times out after 10 minutes without progress from the server. A call the server refuses with HTTP 429 (rate limited), or one the agent aborts, comes back as a tool error and keeps the connection.
+Calls are `replay: 'unsafe'`: a call interrupted by a restart is reported as interrupted, never sent again. A call times out after 10 minutes without progress from the server. A call the server refuses with HTTP 429 (rate limited) is sent again, as is one that never reached the server (its connection to the configured host and port was refused, or that host name did not resolve), after a reconnect, so it gets a fresh session: up to three times, after about 1, 4 and 10 s with jitter. A call that timed out, lost its connection after it may have been sent, or went to a server that answers with redirects (a 429 included) is never sent again, since its tool may have acted. A call the agent aborts, also while it waits to resend, comes back as a tool error and counts for nothing. After three failed calls in a row, a server's error says it is down and asks the agent to report that once instead of retrying; until a call succeeds, each call is tried once, without waiting. A call the server answers, even with an error, clears the count.
 
 ## Lifecycle
 

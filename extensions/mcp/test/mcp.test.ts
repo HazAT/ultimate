@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -31,11 +32,23 @@ const echoTools = [
 ]
 
 /** A Streamable HTTP MCP server with `tools` (by default `echo` and `shout`), answering only requests that carry the
- * token. A call with `{text: 'busy'}` is refused with a 429, as a rate-limited gateway does; `shout` without `text` gets
+ * token and the session it started, each on a connection of its own, so a stopped server refuses the next call before
+ * it is sent, and one started again has forgotten every session. A request to `…/old` is redirected to the server. A call with
+ * `{text: 'busy'}` is refused with a 429, as a rate-limited gateway does, and so is `{text: 'flaky'}` while `refuseNext`
+ * counts down; `shout` without `text` gets
  * invalid params. Like Tool Gateway, it refuses a tool it does not list with an error result. */
 let initializes = 0
-async function serve(token: string, tools: object[] = echoTools) {
+let toolCalls = 0
+let refuseNext = 0
+let stopServing = async () => {}
+async function serve(token: string, tools: object[] = echoTools, port = 0) {
+  const sessions = new Set<string>()
   const server = createServer((request, response) => {
+    response.shouldKeepAlive = false
+    if (request.url?.endsWith('/old')) {
+      response.writeHead(307, { location: request.url.slice(0, -'/old'.length) }).end()
+      return
+    }
     if (request.method !== 'POST') {
       response.writeHead(405).end()
       return
@@ -48,14 +61,28 @@ async function serve(token: string, tools: object[] = echoTools) {
     request.on('data', (chunk) => (text += chunk))
     request.on('end', () => {
       const message = JSON.parse(text)
-      if (message.method === 'initialize') initializes++
+      const session = request.headers['mcp-session-id']
+      if (message.method === 'initialize') {
+        initializes++
+        const started = randomUUID()
+        sessions.add(started)
+        response.setHeader('mcp-session-id', started)
+      } else if (typeof session !== 'string' || !sessions.has(session)) {
+        response.writeHead(404).end()
+        return
+      }
       const params = message.params ?? {}
       const args = params.arguments ?? {}
       if (message.id === undefined) {
         response.writeHead(202).end()
         return
       }
-      if (args.text === 'busy') {
+      if (message.method === 'tools/call') toolCalls++
+      if (args.text === 'drop') {
+        request.socket.destroy()
+        return
+      }
+      if (args.text === 'busy' || (args.text === 'flaky' && refuseNext-- > 0)) {
         response.writeHead(429, { 'content-type': 'application/json' }).end(
           JSON.stringify({
             jsonrpc: '2.0',
@@ -110,11 +137,13 @@ async function serve(token: string, tools: object[] = echoTools) {
       )
     })
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  cleanup.push(async () => {
+  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))
+  stopServing = async () => {
+    if (!server.listening) return
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
-  })
+  }
+  cleanup.push(stopServing)
   return `http://127.0.0.1:${(server.address() as { port: number }).port}/mcp`
 }
 
@@ -142,7 +171,7 @@ it('connects configured servers, lists and calls their tools, and isolates a fai
     onOpen: (callback: () => Promise<void>) => void callback(),
     onClose: (callback: () => Promise<void>) => closers.push(callback),
   })
-  const [tool] = (await mcp(host)).tools!
+  const [tool] = (await mcp(host, async () => {})).tools!
   cleanup.push(async () => {
     for (const close of closers) await close()
   })
@@ -236,6 +265,125 @@ it('lists a server too large for one tool result by name, and gives the schemas 
   const short = await text({ server: 'short' })
   expect(short).toContain('\nshort_699')
   expect(short).not.toContain('input:')
+})
+
+it('resends a rate-limited or unsent call, never an ambiguous one, and names a server down after failures in a row', async () => {
+  const root = await temp()
+  cleanup.push(() => removeTemp(root))
+  const url = (await serve('token')).replace('127.0.0.1', 'localhost')
+  let beforeResend = async (_attempt: number) => {}
+  const closers: (() => Promise<void>)[] = []
+  const host = createTestExtensionHost({
+    userHome: root,
+    projectRoot: root,
+    projectSettings: async () => ({
+      mcpServers: { gateway: { url, headers: { Authorization: 'Bearer token' } } },
+    }),
+    onOpen: (callback: () => Promise<void>) => void callback(),
+    onClose: (callback: () => Promise<void>) => closers.push(callback),
+  })
+  const [mcpTool] = (await mcp(host, (attempt) => beforeResend(attempt))).tools!
+  cleanup.push(async () => {
+    for (const close of closers) await close()
+  })
+  const status = () => actions.status(null, { host } as never) as unknown as McpServerStatus[]
+  await until(() => status().every((server) => server.state === 'connected'))
+  const call = async (args: Record<string, unknown>, signal?: AbortSignal, tool = 'echo') => {
+    const before = toolCalls
+    const result = await mcpTool.execute(
+      { server: 'gateway', tool, args },
+      {} as never,
+      { abortSignal: signal } as never,
+    )
+    const said = (result.output as { text: string }[]).map((part) => part.text).join('\n')
+    return { isError: result.isError, said, sent: toolCalls - before }
+  }
+
+  refuseNext = 2
+  expect(await call({ text: 'flaky' })).toEqual({ isError: false, said: 'echo: flaky', sent: 3 })
+  expect(await call({ text: 'drop' })).toMatchObject({ isError: true, sent: 1 })
+  expect(await call({ text: 'busy' })).toMatchObject({ isError: true, sent: 4 })
+  const down = await call({ text: 'busy' })
+  expect(down).toMatchObject({ isError: true, sent: 4 })
+  expect(down.said).toMatch(
+    /^MCP server gateway is down: its last 3 calls failed, the latest with: /,
+  )
+  expect(down.said).toContain('Stop retrying it: report this once')
+  expect(await call({ text: 'busy' })).toMatchObject({ isError: true, sent: 1 })
+  expect(await call({ text: 'hi' })).toMatchObject({ isError: false, sent: 1 })
+
+  expect(await call({ text: 'busy' })).toMatchObject({ isError: true })
+  expect(await call({ text: 'busy' })).toMatchObject({ isError: true })
+  expect(await call({}, undefined, 'shout')).toMatchObject({ isError: true, sent: 1 })
+  expect((await call({ text: 'busy' })).said).not.toContain('is down')
+  expect(await call({ text: 'busy' })).toMatchObject({ isError: true })
+  expect(await call({})).toMatchObject({ isError: true, sent: 1 })
+  expect((await call({ text: 'busy' })).said).not.toContain('is down')
+
+  const abort = new AbortController()
+  beforeResend = async () => abort.abort()
+  expect(await call({ text: 'busy' }, abort.signal)).toMatchObject({
+    isError: true,
+    said: 'MCP gateway/echo was aborted',
+    sent: 1,
+  })
+  beforeResend = async () => {}
+  expect((await call({ text: 'busy' })).said).not.toContain('is down')
+
+  expect(await call({ text: 'hi' })).toMatchObject({ isError: false })
+  await stopServing()
+  const port = new URL(url).port
+  beforeResend = async (attempt) => {
+    if (attempt === 1) await serve('token', echoTools, Number(port))
+  }
+  const sessionsStarted = initializes
+  expect(await call({ text: 'back' })).toEqual({ isError: false, said: 'echo: back', sent: 1 })
+  expect(initializes).toBe(sessionsStarted + 1)
+
+  await stopServing()
+  beforeResend = async () => {}
+  const unsent = await call({ text: 'gone' })
+  expect(unsent).toMatchObject({ isError: true, sent: 0 })
+  expect(unsent.said).toContain('MCP server gateway is failed: fetch failed')
+})
+
+it('never resends a call to a server that redirects', async () => {
+  const root = await temp()
+  cleanup.push(() => removeTemp(root))
+  const url = await serve('token')
+  const closers: (() => Promise<void>)[] = []
+  const host = createTestExtensionHost({
+    userHome: root,
+    projectRoot: root,
+    projectSettings: async () => ({
+      mcpServers: { moved: { url: `${url}/old`, headers: { Authorization: 'Bearer token' } } },
+    }),
+    onOpen: (callback: () => Promise<void>) => void callback(),
+    onClose: (callback: () => Promise<void>) => closers.push(callback),
+  })
+  let resent = false
+  const [mcpTool] = (await mcp(host, async () => void (resent = true))).tools!
+  cleanup.push(async () => {
+    for (const close of closers) await close()
+  })
+  const status = () => actions.status(null, { host } as never) as unknown as McpServerStatus[]
+  await until(() => status().every((server) => server.state === 'connected'))
+  const before = toolCalls
+  const busy = await mcpTool.execute(
+    { server: 'moved', tool: 'echo', args: { text: 'busy' } },
+    {} as never,
+    {} as never,
+  )
+  expect(busy.isError).toBe(true)
+  expect(toolCalls - before).toBe(1)
+  await stopServing()
+  const result = await mcpTool.execute(
+    { server: 'moved', tool: 'echo', args: { text: 'once' } },
+    {} as never,
+    {} as never,
+  )
+  expect(result.isError).toBe(true)
+  expect(resent).toBe(false)
 })
 
 it("answers a guessed tool name with the server's real names", async () => {
