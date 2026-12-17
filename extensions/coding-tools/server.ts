@@ -61,7 +61,7 @@ import { logTail } from '../../lib/log-tail.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 import { ignoring, inProcess, isMissing, settled } from '../../lib/errors.shared.ts'
 import { getOrThrow } from '@earendil-works/pi-durable/env'
-import { bashRefusal, readRefusal, urlReadRefusal } from './refusals.ts'
+import { bashRefusal, longestPoll, readRefusal, sleepsLong, urlReadRefusal } from './refusals.ts'
 import { createsExtension, skillHints, SkillHints } from './skill-hints.ts'
 
 const homesOf = (userHome: string) => [...new Set([userHome, homedir()])]
@@ -502,8 +502,7 @@ export default function codingTools(
     ),
     interruptible: opt(
       bool({
-        description:
-          'Only for commands that just wait or poll (CI checks, deploys, a file appearing): a steering message ends the command early. Never combine with commands that change things.',
+        description: `Only for commands that just wait or poll (CI checks, deploys, a file appearing): a steering message ends the command early. Never combine with commands that change things. A command that sleeps longer than ${longestPoll} s at once gets it by itself.`,
       }),
     ),
     background: opt(
@@ -517,12 +516,10 @@ export default function codingTools(
     ...shell,
     parameters,
     async execute({ interruptible, background, ...args }, api, context) {
-      const refused = bashRefusal(
-        args.command,
-        { interruptible, background },
-        homesOf(host.userHome),
-      )
+      const refused = bashRefusal(args.command, { background }, homesOf(host.userHome))
       if (refused) throw new Error(refused)
+      if (interruptible === undefined && !background && sleepsLong(args.command))
+        interruptible = true
       if (background) {
         if (!api.env) throw new Error('No execution environment is configured')
         const { pgid, log, started, stop, exited } = await startBackground(
@@ -570,7 +567,7 @@ export default function codingTools(
       const change = interruptible ? changes(args.command) : undefined
       if (change)
         throw new Error(
-          `An interruptible command must only wait, but this one changes things (${change}). Run the change in its own bash call, then wait in a separate interruptible one.`,
+          `A command that waits (interruptible, or sleeping over ${longestPoll} s) must only wait, but this one changes things (${change}). Run the change in its own bash call, then wait in a separate one.`,
         )
       const invocationLog = join(tmpdir(), `ultimate-commits-${randomUUID()}.log`)
       const call = createBashTool({

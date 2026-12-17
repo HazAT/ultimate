@@ -22,7 +22,7 @@ import {
   createTestExtensionHost,
 } from '../../../test/helpers.ts'
 import { context } from '../../../server/harness.ts'
-import { SummaryDoc, withDefaultTimeout } from '../server.ts'
+import { SummaryDoc, withDefaultTimeout, withTimeoutHint } from '../server.ts'
 import { CodemodeStoreDoc } from '@earendil-works/pi-durable/codemode'
 import { Summarized } from '../refs.ts'
 import goalExtension from '../../goal/server.ts'
@@ -966,6 +966,32 @@ it('gives a script without timeout_ms a 60 s deadline, which stops a spinning sc
   )
   expect(spun.data.isError).toBe(true)
   expect(spun.output).toContain('Script timed out')
+  expect(spun.output).toContain(
+    'The script ran to its 0.3 s limit, so it most likely timed out. For a longer one, start it with this line: // @options: {"timeout_ms": 300000}',
+  )
+  const thrown = await run(
+    server,
+    `text('Script timed out: as it says'); throw new Error('Script timed out: not really')`,
+  )
+  expect(thrown.data.isError).toBe(true)
+  expect(thrown.output).not.toContain('For a longer one')
+  const failed = (text: string) => ({ output: [{ type: 'text' as const, text }], isError: true })
+  const resumed = withTimeoutHint(
+    'return 1',
+    failed('Script timed out: its deadline passed while it was interrupted.'),
+  )
+  expect(JSON.stringify(resumed)).toContain('stopped at its 60 s limit')
+  const early = '// @options: {"timeout_ms":300}\nreturn 1'
+  expect(withTimeoutHint(early, failed('Script failed\nWall time 0.2 seconds\nOutput:\n'))).toBe(
+    undefined,
+  )
+  expect(
+    withTimeoutHint(early, failed('Script failed\nWall time 0.3 seconds\nOutput:\n')),
+  ).not.toBe(undefined)
+  const boundary = '// @options: {"timeout_ms":150}\nreturn 1'
+  expect(
+    withTimeoutHint(boundary, failed('Script failed\nWall time 0.1 seconds\nOutput:\n')),
+  ).not.toBe(undefined)
   expect(withDefaultTimeout('return 1')).toBe('// @options: {"timeout_ms":60000}\nreturn 1')
   expect(withDefaultTimeout('// @options: {"max_output_tokens":10}\nreturn 1')).toBe(
     '// @options: {"max_output_tokens":10,"timeout_ms":60000}\nreturn 1',

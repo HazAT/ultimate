@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import { bashRefusal, readRefusal } from '../refusals.ts'
+import { bashRefusal, readRefusal, sleepsLong } from '../refusals.ts'
 
 const home = '/home/someone'
-const refused = (command: string, flags: { interruptible?: boolean; background?: boolean } = {}) =>
+const refused = (command: string, flags: { background?: boolean } = {}) =>
   bashRefusal(command, flags, [home, '/os/home'])
 
 it('refuses killing by name or port, and passes a kill by group or a search for pkill', () => {
@@ -68,11 +68,14 @@ it('refuses restarting through /api/restart, and passes other API calls', () => 
   ).toBeUndefined()
 })
 
-it('refuses a long sleep without interruptible, and passes a short poll or an interruptible wait', () => {
-  expect(refused('sleep 60 && gh pr checks 12')).toContain('interruptible: true')
-  expect(refused('while sleep 2m; do date; done')).toContain('end your turn: its exit wakes you')
-  expect(refused('sleep 20; curl -s localhost:3000')).toBeUndefined()
-  expect(refused('sleep 120', { interruptible: true })).toBeUndefined()
+it('finds a sleep longer than a poll anywhere in a command, so it waits interruptible instead of being refused', () => {
+  expect(refused('sleep 60 && gh pr checks 12')).toBeUndefined()
+  expect(sleepsLong('sleep 60 && gh pr checks 12')).toBe(true)
+  expect(sleepsLong('while sleep 2m; do date; done')).toBe(true)
+  expect(sleepsLong('for i in 1 2 3; do gh pr checks 12 || sleep 20 20; done')).toBe(true)
+  expect(sleepsLong('sleep 20; curl -s localhost:3000')).toBe(false)
+  expect(sleepsLong('sleep 20; sleep 20')).toBe(false)
+  expect(sleepsLong('echo "sleep 120"')).toBe(false)
 })
 
 it('refuses a command ending in &, and passes & inside a command or with background', () => {

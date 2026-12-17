@@ -129,6 +129,23 @@ it('keeps the notice when the output fills the retained window', async () => {
   expect(result).toMatch(/\d(\\n)+\[Interrupted by a steering message after/)
 })
 
+it('makes a call that sleeps past a poll interruptible by itself', async () => {
+  const { result, isError } = await run(
+    { command: 'echo polling; touch "$READY"; sleep 60' },
+    'steer',
+  )
+  expect(isError).toBe(false)
+  expect(result).toMatch(/polling(\\n)+\[Interrupted by a steering message after/)
+})
+
+it('refuses a long sleep that also changes things', async () => {
+  const marker = join(directory, 'slept')
+  const { result, isError } = await run({ command: `touch '${marker}'; sleep 60; git push` })
+  expect(isError).toBe(true)
+  expect(result).toContain('changes things (push)')
+  expect(existsSync(marker)).toBe(false)
+})
+
 it('lets an unmarked call finish when a steer arrives', async () => {
   const { result } = await run({ command: 'touch "$READY"; sleep 1; echo finished' }, 'steer')
   expect(result).toContain('finished')
