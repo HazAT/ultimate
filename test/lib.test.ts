@@ -14,6 +14,7 @@ import { expect, it } from 'vitest'
 import { agentDefinitions, agentRoots, saveDefinition, saveOverlay } from '../lib/agents.ts'
 import { git, isolatable, noCommit, noRepository } from '../lib/git.ts'
 import { readJson, updateJson, writeJson } from '../lib/json-file.ts'
+import { readDecision } from '../lib/project-setup.ts'
 import { readSettings, updateSettings } from '../lib/settings.ts'
 import { shortTitle } from '../lib/title.ts'
 import { temp } from './helpers.ts'
@@ -233,4 +234,12 @@ it('trims git output, reports a failed command with its stderr and explains why 
   await expect(git({ cwd: repo, timeout: 1 }, 'hold')).rejects.toThrow(
     `git hold timed out after 0.001 s in ${repo}`,
   )
+})
+
+it('reads a project trust decision while a killed process still holds the trust lock', async () => {
+  const userHome = await temp('ultimate-trust-')
+  const projectRoot = await realpath(await temp('ultimate-project-'))
+  new ProjectTrustStore(join(userHome, '.ultimate')).set(projectRoot, true)
+  await mkdir(join(userHome, '.ultimate/trust.json.lock'))
+  expect(readDecision(projectRoot, userHome)).toEqual({ decision: true })
 })
