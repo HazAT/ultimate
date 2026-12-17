@@ -2194,6 +2194,30 @@ it.concurrent('release handles failed checkouts but never removes detached unlan
   expect(await git(workspace.path, 'rev-parse', 'HEAD')).toBe(tip)
 })
 
+it.concurrent('release frees a checkout whose pull request branch is pushed, and keeps one not pushed', async () => {
+  const { paths } = await withRemote()
+  const f = await fixture([], paths)
+  const pushed = await f.create()
+  const unpushed = await f.create()
+  for (const [id, pr] of [
+    [pushed, 'pr-pushed'],
+    [unpushed, 'pr-unpushed'],
+  ] as const) {
+    await f.service.ready(id, context)
+    const workspace = (await f.service.get(id, context))!
+    await git(workspace.path, 'checkout', '-q', '-b', pr, 'main')
+    await commit(workspace.path, `${pr}.txt`)
+    if (id === pushed) await git(workspace.path, 'push', '-q', 'origin', pr)
+  }
+  const { path } = (await f.service.get(pushed, context))!
+  expect(await f.service.release([pushed, unpushed], context)).toEqual([
+    { id: unpushed, uncommitted: 0, unlanded: 1 },
+  ])
+  await expect(access(path)).rejects.toThrow('ENOENT')
+  expect(await git(f.projectRoot, 'branch', '--list', 'pr-pushed')).toContain('pr-pushed')
+  expect((await f.service.get(unpushed, context))!.state).toBe('ready')
+})
+
 it.concurrent('release keeps a checkout whose commits git cannot read, naming the object', async () => {
   const f = await fixture()
   const id = await f.create()

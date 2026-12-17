@@ -139,6 +139,7 @@ it('refuses a test command in bash, and runs it with testReason, logging the rea
       text: 'ran {"command":"echo pnpm test"}',
     })
     const compound = await bash({ command: 'pnpm test && ls' })
+    expect(compound.text).toContain('Nothing in this command ran, including any file writes in it.')
     expect(compound.text).toContain('Run the test command alone with the `test` tool')
     expect(compound.text).toContain('pnpm --dir app test')
     expect(compound.text).not.toContain('test { command:')

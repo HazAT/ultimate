@@ -108,10 +108,12 @@ export const actions = {
 
 const runsInBackground =
   'It runs in the background, survives a restart and delivers the result as your next input (`wait: true` waits until a steer).'
+const nothingRan = 'Nothing in this command ran, including any file writes in it. '
 const refusal = (command: string, { matched, alone }: { matched: string; alone: boolean }) =>
-  alone
+  nothingRan +
+  (alone
     ? `Run tests with the \`test\` tool: \`test { command: ${JSON.stringify(command.trim())} }\`. ${runsInBackground} To run it in bash yourself, pass \`testReason: "<why>"\` on this bash call.`
-    : `This command runs tests (\`${matched}\`). Run the test command alone with the \`test\` tool, in your working directory; for a package elsewhere use the package manager's own flag (\`pnpm --dir app test\`, \`pnpm -C app test\`). ${runsInBackground} To run this compound command in bash, pass \`testReason: "<why>"\` on this bash call.`
+    : `This command runs tests (\`${matched}\`). Run the test command alone with the \`test\` tool, in your working directory; for a package elsewhere use the package manager's own flag (\`pnpm --dir app test\`, \`pnpm -C app test\`). ${runsInBackground} To run this compound command in bash, pass \`testReason: "<why>"\` on this bash call.`)
 const notAlone =
   "`test` runs one test command in your working directory, or after `cd <checkout> &&` in a Git checkout inside the project; for a package elsewhere use the package manager's own flag (`pnpm --dir app test`), or run the compound command in bash with `testReason`."
 
