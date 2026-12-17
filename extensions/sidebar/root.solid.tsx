@@ -341,34 +341,27 @@ function EarlierLine(props: { count: number; open: boolean; onToggle: () => void
 
 function useFlightWork(branches: () => readonly ConversationId[]) {
   const data = useData()
-  const keys = createMemo(() => {
-    const ready = branches().filter((id) => data.index().items[id]?.state === 'ready')
-    return ready.length ? [ready.toSorted((a, b) => a - b).join(',')] : []
-  })
-  const commits = useEvents({ events: [Committed], limit: 1 })
-  const runs = createMemo<{ busy: ConversationId[]; refetch: number }>((previous) => {
-    const busy = branches().filter(data.busy)
-    return {
-      busy,
-      refetch:
-        (previous?.refetch ?? 0) + Number(previous?.busy.some((id) => !busy.includes(id)) ?? false),
-    }
-  })
-  const reads = mapArray(keys, (key) =>
-    useAction(
+  const ready = createMemo(() =>
+    branches().filter((id) => data.index().items[id]?.state === 'ready'),
+  )
+  const commits = useEvents({ events: [Committed] })
+  const reads = mapArray(ready, (id) => {
+    const branch = () => data.index().items[id]?.branch
+    const committed = createMemo<number | undefined>(
+      (previous) => commits()?.find((commit) => commit.data.branch === branch())?.id ?? previous,
+    )
+    const stopped = createMemo<{ busy: boolean; count: number }>((previous) => {
+      const busy = data.busy(id)
+      return { busy, count: (previous?.count ?? 0) + Number(previous?.busy === true && !busy) }
+    })
+    const read = useAction(
       ProgressAction,
-      { ids: key.split(',').map((id) => parseConversationId(Number(id))) },
-      { conversation: ROOT, onError: keepLast, on: () => [commits()?.[0]?.id, runs().refetch] },
-    ),
-  )
-  const byId = createMemo(
-    () =>
-      new Map(
-        reads()[0]
-          ?.data()
-          ?.map((item) => [item.id, item]),
-      ),
-  )
+      { ids: [id] },
+      { conversation: ROOT, onError: keepLast, on: () => [committed(), stopped().count] },
+    )
+    return [id, read] as const
+  })
+  const byId = createMemo(() => new Map(reads().map(([id, read]) => [id, read.data()?.[0]])))
   return (id: ConversationId) => workOf(data.index().items[id]?.branch, byId().get(id))
 }
 

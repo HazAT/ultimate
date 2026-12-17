@@ -2004,6 +2004,25 @@ it.concurrent('pending warns about branch commits; release keeps only dirty or d
   expect(await f.service.release([clean], context)).toEqual([])
 })
 
+it.concurrent('progress counts only the commits a branch made when it merged an upstream its target lags behind', async () => {
+  const f = await fixture()
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const workspace = (await f.service.get(id, context))!
+  // As a fetch would: origin/main moves on by three commits, while the local main stays behind.
+  await git(f.projectRoot, 'remote', 'add', 'origin', join(f.home, 'origin.git'))
+  await git(f.projectRoot, 'checkout', '-q', '-b', 'upstream')
+  for (const name of ['one.txt', 'two.txt', 'three.txt']) await commit(f.projectRoot, name)
+  await git(f.projectRoot, 'update-ref', 'refs/remotes/origin/main', 'upstream')
+  await git(f.projectRoot, 'checkout', '-q', 'main')
+  await git(f.projectRoot, 'branch', '--set-upstream-to=origin/main', 'main')
+  await commit(workspace.path, 'own.txt')
+  await git(workspace.path, 'merge', '--no-edit', 'origin/main')
+  expect(await actions.progress({ ids: [id] }, { host: f.host } as ActionContext)).toEqual([
+    { id, uncommitted: 0, unlanded: 2 },
+  ])
+})
+
 it('sweep removes unrecorded clean worktrees and merged branches but keeps and reports dirty ones', async () => {
   const f = await fixture()
   await mkdir(join(f.home, 'worktrees'), { recursive: true })
