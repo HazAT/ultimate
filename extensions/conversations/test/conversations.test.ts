@@ -642,7 +642,14 @@ it('conclude merges concurrent additions, deduplicates ids and returns kept chec
     conversationActions.conclude({ ids: [first, first] }, ctx),
     conversationActions.conclude({ ids: [second] }, ctx),
   ])
-  expect(results[0]).toEqual({ concluded: [first], skipped: [], stopped: [], previews: [], kept })
+  expect(results[0]).toEqual({
+    concluded: [first],
+    skipped: [],
+    refused: [],
+    stopped: [],
+    previews: [],
+    kept,
+  })
   expect(released).toEqual(expect.arrayContaining([[first], [second]]))
   expect((await server.host.uiState(context))['ext.conversations.concluded']).toEqual([
     first,
@@ -708,6 +715,90 @@ it('concluding a busy conversation stops it and the subagents it runs', async ()
     [id, child()].includes(record.conversationId as number),
   )
   expect(live).toEqual([])
+})
+
+it('agent conclude refuses busy branches and busy subagent trees unless force is set', async () => {
+  const { server, create } = await launch()
+  const caller = await create()
+  const idle = await create()
+  const busyBranch = await create()
+  const withBusyChild = await create()
+  const running = async (conversation: number) =>
+    (await server.harness.snapshot(LiveDoc, conversation as ConversationId, context))?.run
+
+  // busyBranch runs directly; withBusyChild finishes its own turn while its background worker stays busy.
+  server.host.faux!.setResponses([
+    held,
+    fauxAssistantMessage(
+      [
+        fauxToolCall('subagent', {
+          action: 'start',
+          agent: 'worker',
+          isolate: 'none',
+          background: true,
+          task: 'Keep working.',
+        }),
+      ],
+      { stopReason: 'toolUse' },
+    ),
+    (request, options, state, model) => {
+      const text = JSON.stringify(request.messages)
+      return text.includes('start a worker')
+        ? fauxAssistantMessage('Started worker.')
+        : held(request, options, state, model)
+    },
+    (request, options, state, model) => {
+      const text = JSON.stringify(request.messages)
+      return text.includes('start a worker')
+        ? fauxAssistantMessage('Started worker.')
+        : held(request, options, state, model)
+    },
+  ])
+  await post(server, `/api/conversations/${busyBranch}/submit`, { text: 'keep working' })
+  await until(async () => Boolean(await running(busyBranch)))
+
+  await post(server, `/api/conversations/${withBusyChild}/submit`, { text: 'start a worker' })
+  const child = () =>
+    server.api.conversations().find((item) => item.parentConversationId === withBusyChild)?.id ?? 0
+  await until(async () =>
+    Boolean(child() && (await running(child())) && (await running(withBusyChild)) === undefined),
+  )
+
+  const agentConclude = (args: { ids: ConversationId[]; force?: boolean }) =>
+    server.extensions.invoke(
+      'conversations',
+      'conclude',
+      args,
+      new AbortController().signal,
+      caller,
+      'agent',
+    )
+
+  expect(await agentConclude({ ids: [idle, busyBranch, withBusyChild] })).toMatchObject({
+    concluded: [idle],
+    skipped: [],
+    refused: [
+      { id: busyBranch, busy: [busyBranch], reason: 'busy' },
+      { id: withBusyChild, busy: [child()], reason: 'busy' },
+    ],
+    stopped: [],
+  })
+  expect((await server.host.uiState(context))['ext.conversations.concluded']).toEqual([idle])
+  expect(await running(busyBranch)).toBeDefined()
+  expect(await running(child())).toBeDefined()
+
+  await expect(
+    agentConclude({ ids: [busyBranch], force: 'false' as unknown as boolean }),
+  ).rejects.toThrow('Expected force to be a boolean')
+
+  // Passing force: true lets the agent conclude and stop them explicitly.
+  expect(await agentConclude({ ids: [busyBranch, withBusyChild], force: true })).toMatchObject({
+    concluded: [busyBranch, withBusyChild],
+    refused: [],
+    stopped: [busyBranch, child()].toSorted((a, b) => a - b),
+  })
+  expect(await running(busyBranch)).toBeUndefined()
+  expect(await running(child())).toBeUndefined()
 })
 
 it('conclude skips subagents among the ids and concludes the rest', async () => {
