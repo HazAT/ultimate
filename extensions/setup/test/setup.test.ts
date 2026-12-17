@@ -350,6 +350,30 @@ it('warns while the project setup is undecided, without judging the settings it 
   expect((await areas(false)).map((issue) => issue.area)).toEqual(['Lander checks'])
 })
 
+it('says the lander has no push remote while origin exists and lander.push is unset', async () => {
+  const host = await checkHost({ logins: ['openrouter', 'openai-codex'] })
+  const workspaces = [...host.extensions(), { name: 'workspaces', enabled: true }] as ReturnType<
+    typeof host.extensions
+  >
+  const row = async (lander: JsonObject) =>
+    (
+      await check({
+        ...host,
+        extensions: () => workspaces,
+        projectSetup: async () => ({ config: true, decision: true }),
+        projectSettings: async () => ({ lander }),
+      })
+    ).find((issue) => issue.area === 'Lander push')
+  await git(host.projectRoot, 'init', '-q')
+  expect(await row({})).toBeUndefined()
+  await git(host.projectRoot, 'remote', 'add', 'origin', 'https://example.com/my-app.git')
+  expect(await row({})).toMatchObject({
+    status: 'info',
+    summary: expect.stringContaining('no push remote'),
+  })
+  expect(await row({ push: 'origin' })).toBeUndefined()
+})
+
 it('notes the primary agent only when its warnings change, and once when they clear', async () => {
   const seen = {}
   const tx = { doc: async () => seen } as unknown as Tx
