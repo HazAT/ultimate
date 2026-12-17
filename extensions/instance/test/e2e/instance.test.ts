@@ -494,10 +494,9 @@ it('removes preview registrations, branches and temporary homes on stop and shut
     const beforeBranches = await git(f.source, 'branch', '--format=%(refname)')
     for (const shutdown of [false, true]) {
       const preview = JSON.parse(await f.run({ action: 'start' })) as Preview
-      await until(async () =>
-        (await git(f.source, 'worktree', 'list', '--porcelain')).includes(preview.home),
-      )
-      // Include a dirty, branch-backed preview isolate as well as the detached lander created on open.
+      // A preview stands no lander; it must leave no registration of its own.
+      expect(await git(f.source, 'worktree', 'list', '--porcelain')).toBe(beforeTrees)
+      // Include a dirty, branch-backed preview isolate.
       const worker = join(preview.home, 'worktrees', 'test')
       const branch = `ultimate/${createHash('sha256').update(preview.home).digest('hex').slice(0, 6)}-1`
       await git(f.source, 'worktree', 'add', '-b', branch, worker)

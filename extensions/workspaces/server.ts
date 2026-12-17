@@ -120,7 +120,10 @@ export const actions = {
     const checkout = await isolatable(host.projectRoot)
     if ('reason' in checkout) return { reason: checkout.reason }
     const index = await host.harness().snapshot(Workspaces, ROOT_CONVERSATION_ID, context)
-    if (index?.landerConversations[checkout.source] === undefined)
+    if (
+      index?.landerConversations[checkout.source] === undefined &&
+      !process.env.ULTIMATE_PREVIEW_BRANCH
+    )
       await serviceFor(host).standLander(context)
     return {}
   }),
@@ -217,7 +220,7 @@ export default function workspaceExtension(host: ExtensionHost) {
       }
     })
     opened.defer(unsubscribe)
-    await stand()
+    if (!process.env.ULTIMATE_PREVIEW_BRANCH) await stand()
     await sweepChecks(host.home).catch((error: unknown) => {
       host.notice(`Lander check sweep failed: ${String(error)}`)
     })

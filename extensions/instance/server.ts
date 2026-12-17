@@ -178,6 +178,8 @@ function includeGuardForRepositoryOnly(parent: NodeJS.ProcessEnv, common: string
   return env
 }
 
+export const PREVIEW_GH_TOKEN = 'ultimate-preview-has-no-github'
+
 export function previewEnv(
   parent: NodeJS.ProcessEnv,
   options: {
@@ -208,6 +210,9 @@ export function previewEnv(
             'ULTIMATE_MODEL',
             'ULTIMATE_PREVIEW_BRANCH',
             'ULTIMATE_PREVIEW_PARENT_ORIGINS',
+            'GITHUB_TOKEN',
+            'GH_ENTERPRISE_TOKEN',
+            'GITHUB_ENTERPRISE_TOKEN',
           ].includes(key),
       ),
     ),
@@ -219,6 +224,7 @@ export function previewEnv(
     ULTIMATE_PORT: '0',
     ULTIMATE_NO_OPEN: '1',
     ULTIMATE_INSTANCE_OWNER: String(options.ownerPid),
+    GH_TOKEN: PREVIEW_GH_TOKEN,
     ...(options.parentOrigins?.length && {
       ULTIMATE_PREVIEW_PARENT_ORIGINS: JSON.stringify(options.parentOrigins),
     }),

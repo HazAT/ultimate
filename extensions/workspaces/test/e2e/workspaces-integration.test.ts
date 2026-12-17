@@ -2773,3 +2773,19 @@ it.concurrent('checks stale references in the project subdirectory rather than t
   expect(report).toContain('Stale reference: AGENTS.md:1: `docs/gone.md` does not exist')
   expect(report).not.toContain('missing-at-root.md')
 })
+
+// Regression: on a 3.6 GB repository the lander's `git worktree add` took 68 s and a preview of it missed the
+// instance's 60 s ready limit. A preview never lands into its source, so it stands no lander.
+it('stands no lander in a preview', async () => {
+  vi.stubEnv('ULTIMATE_PREVIEW_BRANCH', 'ultimate/abcdef-preview')
+  try {
+    const f = await fixture()
+    expect(await actions.isolation(null, { host: f.host } as ActionContext)).toEqual({})
+    const index = await f.opened.harness.snapshot(Workspaces, ROOT_CONVERSATION_ID, context)
+    expect(index?.landerConversations ?? {}).toEqual({})
+    const trees = await git(f.projectRoot, 'worktree', 'list', '--porcelain')
+    expect(trees).not.toContain(await landerPath(f.home, f.projectRoot, {}))
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})

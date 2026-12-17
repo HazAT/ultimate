@@ -2,6 +2,10 @@ Durable schedules, domain events and context thresholds that wake subscribed con
 one session ledger; requires core `subagents`, `workspaces` and `conversations`. A fire only wakes: what the subscriber
 does with it is its own run.
 
+To wait on something outside Ultimate (a GitHub label, a file hold, another machine's push), run one
+`bash {background: true}` poller that exits when the condition holds: its exit wakes the conversation once. Not a
+recurring automation and not an agent that sleeps or polls, which re-reads its whole context at every check.
+
 ## Triggers
 
 Exactly one per automation:

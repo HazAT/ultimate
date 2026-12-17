@@ -11,6 +11,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import instance, {
   linkHome,
   previewEnv,
+  PREVIEW_GH_TOKEN,
   previewWorkspace,
   remember,
   seedUserHome,
@@ -108,9 +109,21 @@ it('isolates preview cloud environment and host identity', () => {
     ULTIMATE_PORT: '0',
     ULTIMATE_NO_OPEN: '1',
     ULTIMATE_INSTANCE_OWNER: '222',
+    GH_TOKEN: PREVIEW_GH_TOKEN,
     ULTIMATE_PREVIEW_PARENT_ORIGINS: '["http://127.0.0.1:4747","https://parent.example:4747"]',
   })
   expect(parent).toEqual(before)
+})
+
+// Regression: a preview's agent ran `gh issue edit` and claimed a real issue of the previewed project.
+it("gives a preview's gh a token that GitHub refuses, in place of the user's", () => {
+  const child = previewEnv(
+    { PATH: '/bin', GH_TOKEN: 'user-token', GITHUB_TOKEN: 'user-token', GH_ENTERPRISE_TOKEN: 'x' },
+    { home: '/preview/state', project: '/preview/project', userHome: '/preview/user', ownerPid: 1 },
+  )
+  expect(child.GH_TOKEN).toBe(PREVIEW_GH_TOKEN)
+  expect(child).not.toHaveProperty('GITHUB_TOKEN')
+  expect(child).not.toHaveProperty('GH_ENTERPRISE_TOKEN')
 })
 
 // Regression: preview clicks moved an agent in a linked ~/.ultimate/agents/*.md and saved a linked
