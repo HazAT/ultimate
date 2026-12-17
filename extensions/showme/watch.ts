@@ -468,13 +468,21 @@ export function watchTool(host: WatchHost & Pick<ExtensionHost, 'home'>) {
       timeoutMs: opt(int({ minimum: 1 })),
     }),
     async execute(args, _api, context) {
+      const timeout = args.timeoutMs === undefined ? undefined : AbortSignal.timeout(args.timeoutMs)
+      const signals = [context.abortSignal, timeout].filter((signal) => signal !== undefined)
       const watched = await watch(
         host,
         await recordingIn(host.home, args.path),
         args.question,
         args.effort ?? 'medium',
-        context.abortSignal,
-      )
+        AbortSignal.any(signals),
+      ).catch((error: unknown) => {
+        if (!timeout?.aborted) throw error
+        throw new Error(
+          `watch_video timed out after ${args.timeoutMs} ms; raise timeoutMs or ask about a shorter window.`,
+          { cause: error },
+        )
+      })
       return { output: [{ type: 'text', text: `${watched.answer}\n\n${usageLine(watched)}` }] }
     },
   })

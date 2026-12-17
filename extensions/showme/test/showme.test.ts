@@ -31,7 +31,7 @@ import { SubmitAfter, submitAfter } from '../../conversations/submit.ts'
 import { gather } from '../gather.ts'
 import { VerdictEntry } from '../refs.ts'
 import showme, { actions, Scripts } from '../server.ts'
-import { recordingIn, usageLine, verdictTool, watch } from '../watch.ts'
+import { recordingIn, usageLine, verdictTool, watch, watchTool } from '../watch.ts'
 
 const previewUrl = 'http://ultimate.localhost:12345'
 const words = 'Make filtering easy.'
@@ -548,6 +548,39 @@ it.each([
   await expect(recordingIn(root, join(root, 'recordings/../secrets.json'))).rejects.toThrow(
     'Only browser recordings and composer attachments',
   )
+})
+
+it('stops watching when timeoutMs runs out and names the fix', async () => {
+  const root = await temp('ultimate-watch-timeout-')
+  const host = createTestExtensionHost({
+    home: root,
+    userHome: root,
+    modelRuntime: { getAuth: async () => undefined },
+  })
+  const clip = join(root, 'recordings', '1797000000000-a', 'page.webm')
+  await mkdir(dirname(clip), { recursive: true })
+  await writeFile(clip, 'webm bytes')
+  await mkdir(join(root, '.ultimate'))
+  await writeFile(
+    join(root, '.ultimate/secrets.json'),
+    JSON.stringify({ secrets: { OPENAI_API_KEY: { value: 'key' } } }),
+    { mode: 0o600 },
+  )
+  const server = createServer((request) => request.resume())
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  closes.push(async () => {
+    server.closeAllConnections()
+    await new Promise((done) => server.close(done))
+  })
+  vi.stubEnv(
+    'ULTIMATE_OPENAI_TEST_URL',
+    `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+  )
+  closes.push(async () => void vi.unstubAllEnvs())
+  const tool = watchTool(host)
+  await expect(
+    tool.execute({ path: clip, question: 'Does it flash?', timeoutMs: 50 }, {} as never, context),
+  ).rejects.toThrow('watch_video timed out after 50 ms; raise timeoutMs')
 })
 
 it('refuses an attachment that links outside the attachments folder', async () => {
