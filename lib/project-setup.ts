@@ -45,12 +45,24 @@ export function decisionRoot(projectRoot: string) {
 }
 
 // Pi upstream: @earendil-works/pi-coding-agent@1.10.0 src/core/trust-manager.ts — reads trust.json (path keys, boolean decisions) without ProjectTrustStore, whose getEntry takes the trust-file lock even to read. Drop when Pi reads the trust file without locking.
-function trustFile(file: string) {
+function trustFile(file: string): Record<string, unknown> {
+  let data: unknown
   try {
-    return JSON.parse(readFileSync(file, 'utf8'))
+    data = JSON.parse(readFileSync(file, 'utf8'))
   } catch (error) {
     throw new Error(`Failed to read trust store ${file}: ${String(error)}`, { cause: error })
   }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    throw new Error(`Invalid trust store ${file}: expected an object`)
+  }
+  for (const [key, value] of Object.entries(data)) {
+    if (value !== true && value !== false && value !== null) {
+      throw new Error(
+        `Invalid trust store ${file}: value for ${JSON.stringify(key)} must be true, false, or null`,
+      )
+    }
+  }
+  return data as Record<string, unknown>
 }
 
 export function readDecision(projectRoot: string, userHome = homedir()) {
