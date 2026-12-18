@@ -22,7 +22,7 @@ import {
 } from '@/sdk/solid'
 import type { Usage } from '@/sdk/solid'
 import { lastAssistant, promptTokens } from '../../lib/context-usage.shared.ts'
-import { deadline } from '../../lib/timers.shared.ts'
+import { animationFrames, deadline } from '../../lib/timers.shared.ts'
 import type { Cancel } from '../../lib/timers.shared.ts'
 import { ContextDoc } from '../conversations/refs.ts'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
@@ -217,8 +217,71 @@ function useRates() {
   return (): RateSample | null => (connection().status === 'open' ? (data() ?? null) : null)
 }
 
+function useGlide(target: () => number | undefined, durationMs: number) {
+  const [shown, setShown] = createSignal<number>()
+  let current: number | undefined
+  const show = (value: number | undefined) => {
+    current = value
+    setShown(value)
+  }
+  const value = createMemo(target)
+  createEffect(value, (to) => {
+    const from = current
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (to === undefined || from === undefined || still || Math.round(from) === Math.round(to)) {
+      show(to)
+      return undefined
+    }
+    const start = performance.now()
+    const stop = animationFrames(() => {
+      const progress = Math.min(1, (performance.now() - start) / durationMs)
+      show(from + (to - from) * (1 - (1 - progress) ** 3))
+      if (progress === 1) stop()
+    })
+    return stop
+  })
+  return shown
+}
+
+const sparkPoints = 30
+const sparkWidth = 30
+const sparkHeight = 10
+
+function Sparkline(props: { values: number[] }) {
+  const points = () => {
+    const max = Math.max(1, ...props.values)
+    const step = sparkWidth / (sparkPoints - 1)
+    const offset = sparkPoints - props.values.length
+    return props.values
+      .map(
+        (value, i) =>
+          `${(offset + i) * step},${sparkHeight - (value / max) * (sparkHeight - 1) - 0.5}`,
+      )
+      .join(' ')
+  }
+  return (
+    <svg
+      aria-hidden="true"
+      width={sparkWidth}
+      height={sparkHeight}
+      viewBox={`0 0 ${sparkWidth} ${sparkHeight}`}
+      class="shrink-0 overflow-visible opacity-60"
+    >
+      <polyline
+        points={points()}
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1"
+        stroke-linejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function GlobalUsage() {
   const sample = useRates()
+  const output = useGlide(() => sample()?.rates.output, 700)
+  const history = () => sample()?.history ?? []
   const rate = (pick: (value: NonNullable<ReturnType<typeof sample>>) => number) => {
     const value = sample()
     return value ? pick(value).toFixed(1) : '?'
@@ -244,7 +307,7 @@ export function GlobalUsage() {
               {rate((value) => value.rates.cacheWrite)}
             </div>
             <div class="mt-1 max-w-72">
-              Model tokens per second across all conversations, averaged over the last 30 seconds.
+              Model tokens per second across all conversations, averaged over the last 10 seconds.
               Provider reports may arrive late, and tool usage is excluded.
             </div>
             <div class="mt-1 max-w-72">
@@ -253,8 +316,14 @@ export function GlobalUsage() {
           </>
         }
       >
-        <span aria-label="Output token rate">
-          ↓{total((value) => String(Math.round(value.rates.output)))} tok/s
+        <Show when={history().length > 1}>
+          <Sparkline values={history()} />
+        </Show>
+        <span aria-label="Output token rate" class="tabular-nums">
+          <span class="inline-block min-w-[4ch] text-right">
+            ↓{output() === undefined ? '?' : Math.round(output()!)}
+          </span>{' '}
+          tok/s
         </span>
         <span aria-label="Running agents" class="tabular-nums">
           {running()} {running() === 1 ? 'agent' : 'agents'}

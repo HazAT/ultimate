@@ -87,13 +87,13 @@ describe('instance aggregate sampling', () => {
     expect(sample(4000, counters(990))?.rates.output).toBe(0)
     expect(sample(5000, counters(1010))?.rates.output).toBe(2)
   })
-  it('decays at idle and interpolates the edge of the 30s window', () => {
+  it('decays at idle and interpolates the edge of the 10s window', () => {
     const sample = createRateSampler()
     sample(0, counters(0))
     expect(sample(2000, counters(100))?.rates.output).toBe(50)
-    for (let at = 4000; at <= 30000; at += 2000) sample(at, counters(100))
-    expect(sample(31000, counters(100))).toEqual({ elapsed: 30, rates: counters(50 / 30) })
-    expect(sample(32000, counters(100))?.rates.output).toBe(0)
+    for (let at = 4000; at <= 10000; at += 2000) sample(at, counters(100))
+    expect(sample(11000, counters(100))).toEqual({ elapsed: 10, rates: counters(50 / 10) })
+    expect(sample(12000, counters(100))?.rates.output).toBe(0)
   })
   it('handles zero elapsed time, gaps and clock reversal without fabricated rates', () => {
     const sample = createRateSampler()
@@ -166,9 +166,38 @@ describe('instance commit collector', () => {
       await vi.advanceTimersByTimeAsync(1000)
       expect(f.rate()).toMatchObject({ elapsed: 2, rates: counters(690 / 2) })
       expect(f.rate()?.totals).toEqual({ ...counters(280740), cost: 280.74 })
-      for (let index = 0; index < 30; index++) await vi.advanceTimersByTimeAsync(1000)
+      expect(f.rate()?.history).toEqual([0, 690 / 2])
+      for (let index = 0; index < 40; index++) await vi.advanceTimersByTimeAsync(1000)
       expect(f.rate()?.rates.output).toBe(0)
+      expect(f.rate()?.history).toEqual(Array.from({ length: 30 }, () => 0))
       expect(f.notices).toEqual([])
+    } finally {
+      await f.cleanup()
+    }
+  })
+
+  it('counts streamed text before the provider reports output tokens', async () => {
+    const f = await fixture()
+    try {
+      const streaming = (text: string) => {
+        const value = fauxAssistantMessage([fauxText(text)])
+        value.usage = { ...value.usage, ...counters(0) }
+        return JSON.parse(JSON.stringify(value))
+      }
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+      await f.open()
+      await f.harness.commit(async (tx) => {
+        ;(await tx.doc(LiveDoc, f.root.id)).generation = { attempt: 1, message: streaming('') }
+      }, context)
+      await vi.advanceTimersByTimeAsync(1000)
+      await f.harness.commit(async (tx) => {
+        ;(await tx.doc(LiveDoc, f.root.id)).generation = {
+          attempt: 1,
+          message: streaming('x'.repeat(350)),
+        }
+      }, context)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(f.rate()?.rates.output).toBe(50)
     } finally {
       await f.cleanup()
     }

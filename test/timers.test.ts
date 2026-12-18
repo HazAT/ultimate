@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { batch, deadline, debounce, every, nextTurn, pace, within } from '../lib/timers.shared.ts'
+import {
+  animationFrames,
+  batch,
+  deadline,
+  debounce,
+  every,
+  nextTurn,
+  pace,
+  within,
+} from '../lib/timers.shared.ts'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -84,4 +93,18 @@ it('runs the next turn after the current task', () => {
   expect(fn).not.toHaveBeenCalled()
   vi.runAllTimers()
   expect(fn).toHaveBeenCalledTimes(1)
+})
+
+it('stops animation frames when the callback cancels its own loop', () => {
+  const queue: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => queue.push(callback))
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  let frames = 0
+  const stop = animationFrames(() => {
+    frames += 1
+    if (frames === 2) stop()
+  })
+  for (let frame = 0; frame < 5 && queue.length > 0; frame++) queue.shift()!(0)
+  vi.unstubAllGlobals()
+  expect(frames).toBe(2)
 })

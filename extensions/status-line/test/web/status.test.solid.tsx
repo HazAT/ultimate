@@ -102,6 +102,7 @@ const sample = (output: number): RateSample => ({
   rates: { input: 0, output, cacheRead: 0, cacheWrite: 0 },
   elapsed: 30,
   totals: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+  history: [output],
 })
 const system = (
   generation: number,
@@ -137,9 +138,11 @@ const system = (
     }),
   }) as unknown as SystemInfo
 
-it('follows the rate the server samples every second, and forgets it while the stream is down', async ({
+it('glides to the rate the server samples every second, and forgets it while the stream is down', async ({
   onTestFinished,
 }) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  onTestFinished(() => void vi.unstubAllGlobals())
   vi.useFakeTimers()
   onTestFinished(() => void vi.useRealTimers())
   harness.rates = sample(10)
@@ -162,6 +165,13 @@ it('follows the rate the server samples every second, and forgets it while the s
   harness.rates = sample(20)
   await vi.advanceTimersByTimeAsync(1000)
   flush()
+  await vi.advanceTimersByTimeAsync(200)
+  flush()
+  const midway = Number(rate()!.match(/\d+/)![0])
+  expect(midway).toBeGreaterThan(10)
+  expect(midway).toBeLessThan(20)
+  await vi.advanceTimersByTimeAsync(500)
+  flush()
   expect(rate()).toBe('↓20 tok/s')
 
   stream.drop()
@@ -170,7 +180,7 @@ it('follows the rate the server samples every second, and forgets it while the s
   harness.rates = sample(30)
   stream.open()
   stream.send('system', system(2))
-  await vi.advanceTimersByTimeAsync(10)
+  await vi.advanceTimersByTimeAsync(1010)
   flush()
   expect(rate()).toBe('↓30 tok/s')
 })

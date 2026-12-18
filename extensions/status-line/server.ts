@@ -6,12 +6,17 @@ import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { createRateSampler, keys, zero, type Rates, type RateSample } from './rates.ts'
 import { usageTotals } from './context.shared.ts'
+import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
 import { implementAction } from '../../lib/actions.ts'
 import { every } from '../../lib/timers.shared.ts'
 import { RatesAction } from './refs.ts'
 
 type Totals = ReturnType<typeof usageTotals>
-const snapshots = new WeakMap<object, () => (RateSample & { totals: Totals }) | null>()
+const historyLength = 30
+const snapshots = new WeakMap<
+  object,
+  () => (RateSample & { totals: Totals; history: number[] }) | null
+>()
 export const actions = {
   rates: implementAction(RatesAction, (_args, { host }: Pick<ActionContext, 'host'>) => {
     return snapshots.get(host)?.() ?? null
@@ -25,11 +30,12 @@ const settled = (usage: UsageState | null | undefined) => {
   return total
 }
 const partial = (live: LiveState | null | undefined): Rates => {
-  const usage = live?.generation?.message?.usage
+  const message = live?.generation?.message
+  const usage = message?.usage
   return usage
     ? {
         input: usage.input,
-        output: usage.output,
+        output: Math.max(usage.output, estimateMessageTokens(message)),
         cacheRead: usage.cacheRead,
         cacheWrite: usage.cacheWrite,
       }
@@ -39,11 +45,13 @@ const partial = (live: LiveState | null | undefined): Rates => {
 type Host = Pick<ExtensionHost, 'harness' | 'onOpen' | 'notice'>
 export default function statusLine(host: Host) {
   let latest: RateSample | null = null
+  let history: number[] = []
   let spend: Totals = usageTotals({ models: {}, tools: {} })
-  snapshots.set(host, () => latest && { ...latest, totals: { ...spend } })
+  snapshots.set(host, () => latest && { ...latest, totals: { ...spend }, history })
   host.onOpen(async (opened) => {
     opened.defer(() => {
       latest = null
+      history = []
     })
     const harness = host.harness()
     const documents = new Map<number, { settled: Rates; partial: Rates }>()
@@ -101,6 +109,7 @@ export default function statusLine(host: Host) {
       opened.defer(
         every(1000, () => {
           latest = sample(performance.now(), total)
+          if (latest) history = [...history, latest.rates.output].slice(-historyLength)
         }),
       )
     } catch (error) {
