@@ -131,6 +131,7 @@ beforeEach(async () => {
   harness.failPinReads = false
   resize(true)
   harness.coarse = false
+  store.setUi({ dialogs: {} })
   harness.projects = [
     { name: 'ultimate', url: 'http://127.0.0.1:4747', current: true, busy: 1, waiting: 0 },
     {
@@ -487,6 +488,7 @@ it.each([true, false])(
       </>
     ))
     await advance(100)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
     container.querySelector<HTMLButtonElement>('[aria-label="Open project picker"]')!.click()
     await advance(100)
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
