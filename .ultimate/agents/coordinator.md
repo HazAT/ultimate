@@ -4,6 +4,7 @@ description: Coordinates one feature for @ultimate
 family: lead
 addTools: []
 skills:
+  - assess-outside-pr
   - cross-project-e2e
   - pi-harness
   - preview-demo
