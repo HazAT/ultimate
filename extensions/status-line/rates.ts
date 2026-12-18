@@ -3,7 +3,7 @@ export type RateSample = { rates: Rates; elapsed: number }
 export const keys = ['input', 'output', 'cacheRead', 'cacheWrite'] as const
 export const zero = (): Rates => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
 const maxSamplingGapMs = 5000
-const windowMs = 30000
+const windowMs = 10000
 
 export function createRateSampler() {
   let points: { at: number; total: Rates }[] = []
