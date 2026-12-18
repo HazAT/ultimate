@@ -226,7 +226,7 @@ it('names each bubble of one codemode script by its board message, so an agent c
   expect(labels.filter((label) => label?.startsWith('Copy reference to board'))).toHaveLength(2)
 })
 
-it('keeps a branch handoff card outside WorkRow while folding a later agent message inside WorkRow', async () => {
+it('shows agent messages in both directions as rows between work folds, apart from the handoff', async () => {
   const branchId = parseConversationId(65)
   const parentId = parseConversationId(47)
   await client.registry.setLoaders({
@@ -293,8 +293,58 @@ it('keeps a branch handoff card outside WorkRow while folding a later agent mess
         model: [
           {
             role: 'assistant',
-            stopReason: 'stop',
+            stopReason: 'toolUse',
             timestamp: 5,
+            usage,
+            content: [
+              { type: 'toolCall', id: 'c2', name: 'read', arguments: { path: 'b.ts' } },
+              {
+                type: 'toolCall',
+                id: 'c3',
+                name: 'message',
+                arguments: { to: '#47', text: 'Done with **b.ts**, report follows' },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 9,
+        conversationId: branchId,
+        kind: 'pi.tool-result',
+        model: [
+          {
+            role: 'toolResult',
+            toolCallId: 'c3',
+            toolName: 'message',
+            content: [{ type: 'text', text: 'Message 12 sent to #47.' }],
+            timestamp: 6,
+          },
+        ],
+      },
+      {
+        id: 7,
+        conversationId: branchId,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            stopReason: 'toolUse',
+            timestamp: 6,
+            usage,
+            content: [{ type: 'toolCall', id: 'c4', name: 'read', arguments: { path: 'c.ts' } }],
+          },
+        ],
+      },
+      {
+        id: 8,
+        conversationId: branchId,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            stopReason: 'stop',
+            timestamp: 7,
             usage,
             content: [{ type: 'text', text: 'Finished.' }],
           },
@@ -310,14 +360,30 @@ it('keeps a branch handoff card outside WorkRow while folding a later agent mess
   const handoff = view.querySelector('[data-handoff="10"]')
   expect(handoff).not.toBeNull()
   expect(handoff?.closest('[data-run-last]')).toBeNull()
-  expect(view.querySelector('[data-entry-id="5"]')).toBeNull()
 
-  const workToggle = view.querySelector<HTMLButtonElement>('button[data-ui="transcript-meta"]')
-  expect(workToggle?.textContent).toContain('1 read')
-  expect(workToggle?.textContent).toContain('1 update')
-  expect(workToggle?.getAttribute('aria-label')).toBe('Show work after #3')
-  workToggle!.click()
+  const toggles = [...view.querySelectorAll('button[data-ui="transcript-meta"]')]
+  expect(toggles.map((toggle) => toggle.textContent)).toEqual([
+    expect.stringContaining('1 read'),
+    expect.stringContaining('1 read'),
+    expect.stringContaining('1 read'),
+  ])
+  expect(toggles.some((toggle) => toggle.textContent?.includes('update'))).toBe(false)
+
+  const incoming = view.querySelector<HTMLButtonElement>(
+    'button[aria-label="Message from #47 (entry 5)"]',
+  )
+  expect(incoming?.textContent).toContain('Mid-run steer')
+  expect(incoming?.closest('[data-ui="transcript-steps"]')).toBeNull()
+  expect(view.querySelector('[data-message-input="11"]')).toBeNull()
+  incoming!.click()
   flush()
-  expect(view.querySelector('[data-ui="transcript-steps"] [data-entry-id="5"]')).not.toBeNull()
-  expect(view.querySelector('[data-ui="transcript-steps"] [data-handoff="10"]')).toBeNull()
+  expect(view.querySelector('[data-message-input="11"]')).not.toBeNull()
+
+  const outgoing = view.querySelector<HTMLButtonElement>(
+    'button[aria-label="Message to #47 (call c3)"]',
+  )
+  expect(outgoing?.textContent).toContain('Done with b.ts, report follows')
+  expect(outgoing?.closest('[data-ui="transcript-steps"]')).toBeNull()
+  expect(view.querySelector('[data-message-body]')?.textContent).not.toContain('report follows')
+  expect(view.querySelectorAll('button[aria-label="Message to #47 (call c3)"]')).toHaveLength(1)
 })

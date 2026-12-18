@@ -30,6 +30,17 @@ export function Body(props: { text: string; pending?: string; class?: string }) 
   )
 }
 
+export function Preview(props: { text: string }) {
+  return (
+    <span class="min-w-0 flex-1 truncate text-muted-foreground/60">
+      {props.text
+        .replace(/[*_`#>[\]]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()}
+    </span>
+  )
+}
+
 export function Answers(props: { message: Message; keys?: boolean }) {
   return (
     <>
