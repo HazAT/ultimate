@@ -32,7 +32,7 @@ export function Body(props: { text: string; pending?: string; class?: string }) 
 
 export function Preview(props: { text: string }) {
   return (
-    <span class="min-w-0 truncate text-muted-foreground/60">
+    <span class="min-w-0 flex-1 truncate text-muted-foreground/60">
       {props.text
         .replace(/[*_`#>[\]]/g, '')
         .replace(/\s+/g, ' ')
