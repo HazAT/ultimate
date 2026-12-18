@@ -43,7 +43,7 @@ const modelName = (model: string) => model.slice(model.indexOf('/') + 1)
 export function Axis(props: { ticks: Tick[] }) {
   return (
     <div class="relative h-5 font-mono text-[0.625rem] text-muted-foreground/70 tabular-nums">
-      <For each={props.ticks} keyed={(tick) => tick.label}>
+      <For each={props.ticks} keyed={(tick) => tick.at}>
         {(tick) => (
           <span
             class={cn(
@@ -63,7 +63,7 @@ export function Axis(props: { ticks: Tick[] }) {
 
 function Grid(props: { ticks: Tick[] }) {
   return (
-    <For each={props.ticks} keyed={(tick) => tick.label}>
+    <For each={props.ticks} keyed={(tick) => tick.at}>
       {(tick) => (
         <span
           aria-hidden="true"
