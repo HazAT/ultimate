@@ -1,5 +1,6 @@
 import { createSignal, onSettled, Show } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { cn, holdEscape } from '@/sdk/solid'
 
 const DRAG_THRESHOLD_PX = 4
 
@@ -12,6 +13,7 @@ export function Brush(props: {
   let root!: HTMLDivElement
   const [span, setSpan] = createSignal<{ left: number; width: number }>()
   let drag: Drag | undefined
+  let releaseEscape: (() => void) | undefined
   let swallowNextClick = false
   const between = (current: Drag, x: number) => {
     const clamp = (value: number) =>
@@ -21,9 +23,8 @@ export function Brush(props: {
   const stop = () => {
     drag = undefined
     setSpan(undefined)
-  }
-  const escape = (event: KeyboardEvent) => {
-    if (event.key === 'Escape' && drag) stop()
+    releaseEscape?.()
+    releaseEscape = undefined
   }
   const click = (event: MouseEvent) => {
     if (!swallowNextClick) return
@@ -32,22 +33,22 @@ export function Brush(props: {
     event.preventDefault()
   }
   onSettled(() => {
-    addEventListener('keydown', escape)
     root.addEventListener('click', click, { capture: true })
     return () => {
-      removeEventListener('keydown', escape)
+      stop()
       root.removeEventListener('click', click, { capture: true })
     }
   })
   return (
     <div
-      class="relative select-none"
+      class={cn('relative', span() && 'select-none')}
       data-brush
       onPointerDown={(event) => {
         swallowNextClick = false
         if (event.pointerType === 'touch' || event.button !== 0) return
-        const area = root.querySelector('[data-timeline]')?.getBoundingClientRect()
-        if (!area || event.clientX < area.left || event.clientX > area.right) return
+        const timeline = event.target instanceof Element && event.target.closest('[data-timeline]')
+        if (!timeline) return
+        const area = timeline.getBoundingClientRect()
         drag = {
           pointer: event.pointerId,
           x: event.clientX,
@@ -61,6 +62,7 @@ export function Brush(props: {
           if (Math.abs(event.clientX - drag.x) < DRAG_THRESHOLD_PX) return
           drag.moved = true
           root.setPointerCapture(event.pointerId)
+          releaseEscape = holdEscape(stop)
         }
         const [from, to] = between(drag, event.clientX)
         const origin = root.getBoundingClientRect().left
