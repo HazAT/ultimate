@@ -39,16 +39,19 @@ export function nudgePrompt(usage: {
   percent: number
   tokens?: number
   window?: number
-  compactsAt?: number
+  compactsAt?: number | null
 }): Prompt {
   const fill =
     usage.tokens !== undefined && usage.window !== undefined
       ? ` · ${count(usage.tokens)} of ${count(usage.window)}`
       : ''
-  const at = usage.compactsAt === undefined ? '' : ` at about ${count(usage.compactsAt, 0)}`
+  const automatic =
+    usage.compactsAt === null
+      ? 'Automatic compaction is off here, so compact when it suits.'
+      : `It compacts by itself${usage.compactsAt === undefined ? '' : ` at about ${count(usage.compactsAt, 0)}`}; you shouldn't even notice.`
   return {
     title: `Context at ${Math.round(usage.percent)}%${fill}`,
-    body: `Compacting is normal and nothing breaks: memories stay forever, older detail is summarized, and anything forgotten can always be looked up in old conversations. It compacts by itself${at}; you shouldn't even notice.`,
+    body: `Compacting is normal and nothing breaks: memories stay forever, older detail is summarized, and anything forgotten can always be looked up in old conversations. ${automatic}`,
     actions: [
       { label: 'Self-improve, then compact', text: 'Run a self-improvement pass, then compact.' },
       { label: 'Compact now', text: 'Compact now.' },

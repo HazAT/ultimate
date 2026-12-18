@@ -55,7 +55,7 @@ import { delegatedCore, isolateWork, workMemoryMax, workSpawn } from '../lib/cgr
 import { applyHttpProxySettings, configureHttpDispatcher } from './http.ts'
 import type { ConversationSummary, Notice } from '../shared/protocol.ts'
 import { createDrainer } from './drain.ts'
-import { compactionProfile } from '../lib/compaction.ts'
+import { harnessCompaction } from '../lib/compaction.ts'
 
 export { context }
 export type { DrainOptions, RestartOptions } from './drain.ts'
@@ -101,16 +101,7 @@ export function createHarnessSettings(
       }
     },
     get compaction() {
-      const configured = settings.getSettings().compaction?.modelOverrides ?? {}
-      const lazilyResolvedModelOverrides = new Proxy(configured, {
-        get(entries, key) {
-          if (typeof key !== 'string' || !key.includes('/')) return Reflect.get(entries, key)
-          const slash = key.indexOf('/')
-          const window = contextWindow(key.slice(0, slash), key.slice(slash + 1)) ?? 0
-          return { ...compactionProfile(window), ...entries[key] }
-        },
-      })
-      return { ...settings.getCompactionSettings(), modelOverrides: lazilyResolvedModelOverrides }
+      return harnessCompaction(settings, contextWindow)
     },
     get retry() {
       return settings.getRetrySettings()

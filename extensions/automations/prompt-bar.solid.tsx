@@ -99,7 +99,7 @@ export function PromptBars(props: SolidComposerProps) {
   const conversation = useConversationId()
   return (
     <>
-      <Show when={!props.dock && conversation() !== undefined && prompts()?.prompts.length}>
+      <Show when={conversation() !== undefined && prompts()?.prompts.length}>
         <div class={cn(column(props.dock), 'flex flex-col gap-1.5 pb-1.5')}>
           <For each={prompts()?.prompts ?? []} keyed={(prompt) => `${prompt.id}:${prompt.at}`}>
             {(prompt) => <PromptBar conversation={conversation()!} prompt={prompt()} />}

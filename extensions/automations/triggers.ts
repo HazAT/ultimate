@@ -14,7 +14,7 @@ import type { ContextUsage } from '../conversations/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { EVERY_AGENT, HISTORY, nudgePrompt } from './describe.shared.ts'
 import { clearPrompt, showPrompt } from './prompts.ts'
-import { compactsAt } from '../../lib/compaction.ts'
+import { compactsAt, harnessCompaction } from '../../lib/compaction.ts'
 import type { Automations as Ledger } from './server.ts'
 import type { Automation, TriggerEvent } from './types.shared.ts'
 import { STANDING } from './types.shared.ts'
@@ -128,7 +128,19 @@ export function triggers(
         percent: usage.percent,
         tokens: usage.tokens,
         window: usage.window,
-        compactsAt: usage.window === undefined ? undefined : compactsAt(usage.window),
+        compactsAt:
+          usage.window === undefined || agent.model === undefined
+            ? undefined
+            : compactsAt(
+                harnessCompaction(
+                  host.settings,
+                  (provider, modelId) =>
+                    host.modelRuntime.getModel(provider, modelId)?.contextWindow,
+                ),
+                agent.model,
+                usage.window,
+                agent.compaction,
+              ),
       })
       const text = prompt.title
       await showPrompt(tx, id, a, prompt)

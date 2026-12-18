@@ -547,6 +547,14 @@ it('lists the core and registered event definitions and validates trigger inputs
 
 it('nudges with a prompt above the composer, no model message, once per crossing, cleared when context drops', async () => {
   const f = await fixture({ nudge: true })
+  await f.harness.commit(
+    (tx) =>
+      configure(tx, f.target, {
+        model: { provider: 'faux', modelId: 'large' },
+        compaction: { backgroundTokens: 100_000 },
+      }),
+    context,
+  )
   const prompts = async () => (await f.harness.snapshot(Prompts, f.target, context))?.prompts ?? []
   const fired = async () =>
     (await (await f.harness.conversation(f.target, context))!.context(context)).entries.filter(
@@ -557,7 +565,7 @@ it('nudges with a prompt above the composer, no model message, once per crossing
   expect((await prompts())[0]).toMatchObject({
     id: 'compaction-nudge',
     title: 'Context at 41% · 410K of 1M',
-    body: expect.stringContaining('at about 836K'),
+    body: expect.stringContaining('at about 884K'),
     actions: [{ label: 'Self-improve, then compact' }, { label: 'Compact now' }],
   })
   expect(await fired()).toEqual([])
