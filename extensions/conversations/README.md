@@ -98,13 +98,14 @@ Two triggers ask the summary model through `requestSummary(tx, host, id, request
   nothing; the title catches up at the next reply.
 
 The request reads the original request (kept even after compaction), recent user and assistant text and the previous
-summary and feature; not tools, images or thinking. It times out after 60 seconds. Newer input, a reset or a
+title, summary and feature; not tools, images or thinking. It times out after 60 seconds. Newer input, a reset or a
 superseding request makes a held result stale; compaction does not. The model judges nothing: whether a conversation
 waits, is done or failed comes from committed records (messages' `conversationState`).
 
 Each request also labels the conversation with a 1–3 word feature, kept unless the work clearly moves on, because tags
-group landings in the sidebar. Titles name the goal, not the latest step. The model may name an untitled conversation
-or replace its own last generated title; API titles, renames and creator labels are kept.
+group landings in the sidebar. Titles name the goal, not the latest step, and reply refreshes keep the previous title
+verbatim unless the subject genuinely changes (not across phases like planning to shipping). The model may name an
+untitled conversation or replace its own last generated title; API titles, renames and creator labels are kept.
 
 The task saves the provider response before parsing it and accounts its usage even for stale or invalid results; a
 replayed response is not counted again. A failed request keeps the last summary and retries on the next reply.

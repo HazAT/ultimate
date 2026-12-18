@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { context } from '../../../server/harness.ts'
 import { Metadata } from '../../../server/metadata.ts'
 import { Overview } from '../api.ts'
-import { exchangeMessages, generateSummary, summaryInput } from '../summary.ts'
+import { exchangeMessages, generateSummary, Summaries, summaryInput } from '../summary.ts'
 import { launch, luna } from './conversations-summary-helpers.ts'
 
 it('parses summary JSON wrapped in a single markdown code fence', async () => {
@@ -124,6 +124,9 @@ it('validates reply-only JSON and rejects a malformed activity', async () => {
   expect(
     await generateSummary(models, 'Reply', new AbortController().signal, true, { model: luna }),
   ).toEqual(output)
+  expect(stream.mock.calls.at(-1)![1].systemPrompt).toContain(
+    'Keep the previous title verbatim unless the conversation has clearly moved to a different subject',
+  )
   expect(stream.mock.calls.at(-1)![1].systemPrompt).toContain('Also include "feature"')
   expect(stream.mock.calls.at(-1)![1].systemPrompt).toContain('Keep the previous feature exactly')
   await generateSummary(
@@ -135,6 +138,7 @@ it('validates reply-only JSON and rejects a malformed activity', async () => {
     'intent',
   )
   expect(stream.mock.calls.at(-1)![1].systemPrompt).toContain('initial intent')
+  expect(stream.mock.calls.at(-1)![1].systemPrompt).not.toContain('Keep the previous title')
   expect(stream.mock.calls.at(-1)![1].systemPrompt).toContain('Also include "feature"')
   for (const malformed of [{}, { activity: null }, { activity: ['Done.'] }, null]) {
     output = malformed
@@ -142,4 +146,34 @@ it('validates reply-only JSON and rejects a malformed activity', async () => {
       generateSummary(models, 'Reply', new AbortController().signal, false, { model: luna }),
     ).rejects.toThrow('Invalid reply summary response')
   }
+})
+
+it('passes Previous title on reply refreshes, omitting unsummarized placeholders and cleared titles', async () => {
+  const fixture = await launch()
+  await fixture.server.harness.commit(async (tx) => {
+    ;(await tx.doc(Metadata, fixture.server.root.id)).title = 'Raw prompt placeholder…'
+    ;(await tx.doc(Summaries, fixture.server.root.id)).generatedTitle = 'Raw prompt placeholder…'
+  }, context)
+  fixture.generated.mockResolvedValueOnce({
+    activity: 'Investigated latency.',
+    title: 'Analyze response latency in chat',
+    summary: 'Investigating response latency.',
+    feature: 'Chat',
+  })
+  await fixture.exchange()
+  expect(fixture.generated.mock.calls[0][1]).not.toContain('Previous title:')
+  fixture.generated.mockResolvedValueOnce({
+    activity: 'Opened the fix PR.',
+    title: 'Analyze response latency in chat',
+    summary: 'Opened PR fixing the latency regression.',
+    feature: 'Chat',
+  })
+  await fixture.exchange()
+  expect(fixture.generated.mock.calls[1][1]).toContain(
+    'Previous title: Analyze response latency in chat',
+  )
+  expect(await fixture.titleChanges()).toHaveLength(1)
+  await fixture.action('rename', '')
+  await fixture.exchange()
+  expect(fixture.generated.mock.calls[2][1]).not.toContain('Previous title:')
 })
