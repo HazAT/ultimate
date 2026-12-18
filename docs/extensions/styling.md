@@ -18,5 +18,7 @@ Part of the [extension guide](../../extensions/README.md).
   dividers, folds and summary lines); selected rows and tabs carry `data-selected`, the sidebar's status dots `data-status` (`working`,
   `waiting`, `paused`, `done`, `failed` or `idle`) and the final answer `data-final`. Keep these when changing that
   markup.
+- Fonts come from two variables: set `--font-sans` (the interface) and `--font-mono` (code, the review diff and
+  meta) on `:root` to change every font.
 - Dense and quiet: 12–14 px, monospace (`font-mono`) for meta such as paths, counts, ids, and durations; proportional
   for prose. Subtle borders (`border-border/70`), little motion.
