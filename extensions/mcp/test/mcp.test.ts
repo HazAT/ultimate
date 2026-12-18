@@ -2,11 +2,12 @@ import { createServer } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import mcp, { actions, secrets } from '../server.ts'
+import mcp, { actions, secrets, traceSealed } from '../server.ts'
+import { McpApi } from '../api.ts'
 import { actions as secretActions } from '../../secrets/server.ts'
 import { writeSecret } from '../../secrets/store.ts'
 import type { McpServerStatus } from '../refs.ts'
-import { removeTemp, temp, until, createTestExtensionHost } from '../../../test/helpers.ts'
+import { apis, removeTemp, temp, until, createTestExtensionHost } from '../../../test/helpers.ts'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -94,6 +95,20 @@ async function serve(token: string, tools: object[] = echoTools) {
         )
         return
       }
+      if (args.text === 'leak') {
+        response.writeHead(200, { 'content-type': 'application/json' }).end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: message.id,
+            error: { code: -32603, message: `rejected ${token}` },
+          }),
+        )
+        return
+      }
+      if (args.text === 'tool-leak') {
+        refuse(`denied ${token}`)
+        return
+      }
       const results: Record<string, unknown> = {
         initialize: {
           protocolVersion: params.protocolVersion,
@@ -138,6 +153,7 @@ it('connects configured servers, lists and calls their tools, and isolates a fai
   )
   const closers: (() => Promise<void>)[] = []
   const host = createTestExtensionHost({
+    ...apis(),
     userHome: root,
     projectRoot: root,
     projectSettings: async () => ({}),
@@ -215,6 +231,7 @@ it('lists a server too large for one tool result by name, and gives the schemas 
   const headers = { Authorization: 'Bearer token' }
   const closers: (() => Promise<void>)[] = []
   const host = createTestExtensionHost({
+    ...apis(),
     userHome: root,
     projectRoot: root,
     projectSettings: async () => ({
@@ -263,6 +280,7 @@ it("answers a guessed tool name with the server's real names", async () => {
   ])
   const closers: (() => Promise<void>)[] = []
   const host = createTestExtensionHost({
+    ...apis(),
     userHome: root,
     projectRoot: root,
     projectSettings: async () => ({
@@ -313,6 +331,7 @@ it('declares each ${NAME} of the configured servers as a secret, missing until i
   )
   const closers: (() => Promise<void>)[] = []
   const host = createTestExtensionHost({
+    ...apis(),
     userHome: root,
     projectRoot: root,
     projectSettings: async () => ({
@@ -341,4 +360,96 @@ it('declares each ${NAME} of the configured servers as a secret, missing until i
 
   await writeSecret(root, 'CF_ACCESS_CLIENT_ID', 'id')
   expect(await list()).toMatchObject([{ name: 'CF_ACCESS_CLIENT_ID', set: true }])
+})
+
+it('exposes McpApi.call over connected servers, redacts secrets, honors abort, and works when no servers are configured', async () => {
+  const root = await temp()
+  cleanup.push(() => removeTemp(root))
+  const url = await serve('s3cret')
+  await writeSecret(root, 'ECHO_TOKEN', 's3cret')
+  await mkdir(join(root, '.ultimate'), { recursive: true })
+  await writeFile(
+    join(root, '.ultimate/settings.json'),
+    JSON.stringify({
+      mcpServers: {
+        echo: { type: 'http', url, headers: { Authorization: 'Bearer ${ECHO_TOKEN}' } },
+        locked: { url },
+      },
+    }),
+  )
+  const closers: (() => Promise<void>)[] = []
+  const host = createTestExtensionHost({
+    ...apis(),
+    userHome: root,
+    projectRoot: root,
+    projectSettings: async () => ({}),
+    onOpen: (callback: () => Promise<void>) => void callback(),
+    onClose: (callback: () => Promise<void>) => closers.push(callback),
+  })
+  await mcp(host)
+  cleanup.push(async () => {
+    for (const close of closers) await close()
+  })
+  const status = () => actions.status(null, { host } as never) as unknown as McpServerStatus[]
+  await until(() => status().every((server) => server.state !== 'connecting'))
+
+  const api = host.want(McpApi)!
+  expect(api).toBeDefined()
+  expect(traceSealed).toBe(true)
+  const connections = initializes
+  expect(await api.call({ server: 'echo', tool: 'echo', args: { text: 'hello' } })).toEqual({
+    output: [{ type: 'text', text: 'echo: hello' }],
+    isError: false,
+  })
+  expect(initializes).toBe(connections)
+
+  const leaked = await api.call({ server: 'echo', tool: 'echo', args: { text: 'leak' } })
+  expect(leaked.isError).toBe(true)
+  expect(JSON.stringify(leaked.output)).toContain('rejected ***')
+  expect(JSON.stringify(leaked.output)).not.toContain('s3cret')
+
+  const toolLeaked = await api.call({ server: 'echo', tool: 'echo', args: { text: 'tool-leak' } })
+  expect(toolLeaked.isError).toBe(true)
+  expect(JSON.stringify(toolLeaked.output)).toContain('denied ***')
+  expect(JSON.stringify(toolLeaked.output)).not.toContain('s3cret')
+
+  const refused = await api.call({ server: 'echo', tool: 'echo' })
+  expect(refused.isError).toBe(true)
+  expect(JSON.stringify(refused.output)).toContain('echo input:')
+
+  const aborted = new AbortController()
+  aborted.abort()
+  expect(
+    await api.call({ server: 'echo', tool: 'echo', args: { text: 'hi' } }, aborted.signal),
+  ).toMatchObject({ isError: true })
+  expect(await api.call({ server: 'echo', tool: 'echo', args: { text: 'still-up' } })).toEqual({
+    output: [{ type: 'text', text: 'echo: still-up' }],
+    isError: false,
+  })
+  expect(initializes).toBe(connections)
+
+  expect(await api.call({ server: 'locked', tool: 'echo' })).toMatchObject({
+    isError: true,
+    output: [{ text: expect.stringContaining('MCP server locked is failed') }],
+  })
+  expect(await api.call({ server: 'missing', tool: 'echo' })).toMatchObject({
+    isError: true,
+    output: [{ text: 'No MCP server named missing. Configured: echo, locked' }],
+  })
+
+  const emptyRoot = await temp()
+  cleanup.push(() => removeTemp(emptyRoot))
+  const emptyHost = createTestExtensionHost({
+    ...apis(),
+    userHome: emptyRoot,
+    projectRoot: emptyRoot,
+    projectSettings: async () => ({}),
+    onOpen: (callback: () => Promise<void>) => void callback(),
+    onClose: (callback: () => Promise<void>) => closers.push(callback),
+  })
+  await mcp(emptyHost)
+  expect(await emptyHost.want(McpApi)!.call({ server: 'any', tool: 'echo' })).toEqual({
+    output: [{ type: 'text', text: 'No MCP server named any. No MCP servers are configured.' }],
+    isError: true,
+  })
 })
