@@ -32,7 +32,7 @@ export const OpenLink: LinkRenderer = (props) => {
       >
         {(found) => (
           <a
-            class="inline-flex items-baseline gap-0.5 rounded-sm bg-brand/10 px-1 text-brand no-underline transition-colors hover:bg-brand/20"
+            class="inline-flex items-baseline gap-0.5 rounded-sm bg-brand/10 px-1 text-brand no-underline! transition-colors hover:bg-brand/20"
             data-open-place={found().id}
             href={props.href}
             onClick={(event) => {
