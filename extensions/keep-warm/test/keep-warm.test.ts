@@ -1,9 +1,17 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import type { Message } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
-import { fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai/providers/faux'
+import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxToolCall,
+} from '@earendil-works/pi-ai/providers/faux'
 import {
   configure,
   createRegistry,
+  defineExtension,
+  defineTool,
   Harness,
   MemoryStorage,
   ROOT_CONVERSATION_ID,
@@ -11,9 +19,9 @@ import {
 import { afterEach, expect, it, vi } from 'vitest'
 import { EventFeed } from '../../../server/events.ts'
 import { Metadata } from '../../../server/metadata.ts'
-import { Answered } from '../../conversations/api.ts'
 import { accountResponse } from '../../conversations/summary.ts'
 import { Standing } from '../../subagents/api.ts'
+import { readOnly } from '../../../lib/replay.ts'
 import { apis, createTestExtensionHost, eventHost, openers, until } from '../../../test/helpers.ts'
 import keepWarm from '../server.ts'
 
@@ -22,24 +30,36 @@ const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const close of cleanups.splice(0)) await close()
   vi.useRealTimers()
+  vi.unstubAllEnvs()
 })
 
-async function fixture(modelId: 'priced' | 'free') {
+async function fixture(
+  modelId: 'priced' | 'free' | 'fiveMinute',
+  options: { provider?: 'claude-code' | 'anthropic'; ask?: boolean } = {},
+) {
+  const provider = options.provider ?? 'claude-code'
   vi.useFakeTimers({ toFake: ['Date'] })
   const models = createModels()
   const faux = fauxProvider({
-    provider: 'claude-code',
+    provider,
     models: [
       { id: 'priced', cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 10 } },
+      { id: 'fiveMinute', cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 } },
       { id: 'free' },
     ],
   })
   models.setProvider(faux.provider)
-  const answer = () => {
+  let sent: Message[] = []
+  const answer: FauxResponseFactory = (transcript) => {
+    sent = transcript.messages
     faux.appendResponses([answer])
     return fauxAssistantMessage('ok')
   }
-  faux.setResponses([answer])
+  faux.setResponses(
+    options.ask
+      ? [fauxAssistantMessage([fauxToolCall('ask', {})], { stopReason: 'toolUse' }), answer]
+      : [answer],
+  )
   const registry = createRegistry()
   const harness = await Harness.open(new MemoryStorage(), { models, registry }, context)
   await harness.root(context)
@@ -58,9 +78,26 @@ async function fixture(modelId: 'priced' | 'free') {
     onOpen: lifecycle.onOpen,
   })
   registry.install(keepWarm(host))
+  registry.install(
+    defineExtension({
+      name: 'ask-test',
+      tools: [
+        defineTool({
+          name: 'ask',
+          ...readOnly,
+          description: 'Ends the run and waits for the user',
+          parameters: { type: 'object', properties: {}, additionalProperties: false },
+          execute: async () => ({
+            output: [{ type: 'text', text: 'asked' }],
+            control: { terminate: true },
+          }),
+        }),
+      ],
+    }),
+  )
   const ultimate = await harness.commit(async (tx) => {
     const { id } = await tx.createConversation({ ownership: { kind: 'ownerless' } })
-    await configure(tx, id, { model: { provider: 'claude-code', modelId } })
+    await configure(tx, id, { model: { provider, modelId } })
     ;(await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate = id
     return id
   }, context)
@@ -76,6 +113,7 @@ async function fixture(modelId: 'priced' | 'free') {
     (await harness.commit((tx) => tx.scanTasks({ kind: 'keep-warm.renew' }, 100), context)).items
   return {
     calls: () => faux.state.callCount,
+    sent: () => sent,
     tasks,
     advance: async (ms: number) => {
       vi.setSystemTime(Date.now() + ms)
@@ -87,11 +125,9 @@ async function fixture(modelId: 'priced' | 'free') {
       await (
         await conversation.submit({ type: 'input', content: 'x'.repeat(400_000) }, context)
       ).wait(context)
-      const { entries } = await conversation.context(context)
-      const entry = entries.findLast((e) => e.model?.[0]?.role === 'assistant')!.id
+      await conversation.waitForIdle(context)
       await harness.commit(async (tx) => {
         ;(await tx.doc(Metadata, ultimate)).inputAt = Date.now()
-        await host.emit(tx, Answered, { conversation: ultimate, entry })
       }, context)
       await until(events.settled)
     },
@@ -153,3 +189,35 @@ it('sends nothing when pi-ai finds the ping does not pay for itself', async () =
   await until(async () => (await f.tasks())[0].state.status === 'terminal')
   expect(f.calls()).toBe(calls)
 })
+
+it('keeps the cache warm after a run ended by a terminating tool', async () => {
+  const f = await fixture('priced', { ask: true })
+  await f.talk()
+  const calls = f.calls()
+  const [task] = await f.tasks()
+  expect(task.state.status).toBe('sleeping')
+  await f.advance(54 * MINUTE)
+  await until(async () => f.calls() === calls + 1)
+  expect(f.sent().map((m) => m.role)).toEqual([
+    'system',
+    'user',
+    'user',
+    'assistant',
+    'toolResult',
+    'user',
+  ])
+  expect(f.sent().at(-1)).toMatchObject({ content: expect.stringContaining('keep-warm') })
+})
+
+it.each(['claude-code', 'anthropic'] as const)(
+  'prices %s cache writes as one hour, so a 100k-token prompt is warmed',
+  async (provider) => {
+    vi.stubEnv('PI_CACHE_RETENTION', provider === 'anthropic' ? 'long' : '')
+    const f = await fixture('fiveMinute', { provider })
+    await f.talk()
+    const calls = f.calls()
+    await f.advance(54 * MINUTE)
+    await until(async () => f.calls() === calls + 1)
+    expect(f.calls()).toBe(calls + 1)
+  },
+)

@@ -9,8 +9,8 @@ instead of read (~$0.10).
 
 ## How
 
-- Each final answer of @ultimate on `claude-code` (or `anthropic` with long retention) starts a `keep-warm.renew` task
-  on the root conversation that sleeps until 54 minutes after that answer (pi-ai's `getCacheWarmingDelayMs`).
+- Each final answer of @ultimate on `claude-code` (or `anthropic` with long retention), and each run a terminating tool
+  such as `ask` ends, starts a `keep-warm.renew` task on the root conversation that sleeps until 54 minutes after that answer (pi-ai's `getCacheWarmingDelayMs`).
 - When it wakes it pings only while that answer is still @ultimate's newest, @ultimate has no run, your last input to
   it is under 8 hours old, the cache is still inside its hour, and pi-ai's `evaluateCacheWarming` (idle phase) says a
   ping pays for itself at the context's size. Otherwise it ends; a newer answer started its own task.
