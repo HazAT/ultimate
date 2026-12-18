@@ -417,6 +417,12 @@ it('exposes McpApi.call over connected servers, redacts secrets, honors abort, a
   expect(refused.isError).toBe(true)
   expect(JSON.stringify(refused.output)).toContain('echo input:')
 
+  const before = calls
+  const missing = await api.call({ server: 'echo', tool: 'shout', args: { loud: true } })
+  expect(missing).toMatchObject({ isError: true })
+  expect(JSON.stringify(missing.output)).toContain('Missing required arguments: text')
+  expect(calls).toBe(before)
+
   const aborted = new AbortController()
   aborted.abort()
   expect(
