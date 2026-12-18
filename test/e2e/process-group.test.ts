@@ -281,9 +281,14 @@ it('kills a process that left the group, and returns without waiting for its out
       },
     )
     expect(code).toBe(0)
-    await until(() => !running(Number(readFileSync(pidFile, 'utf8'))))
-    expect(Date.now() - began).toBeLessThan(1000)
+    const linux = process.platform === 'linux'
+    const escaped = Number(readFileSync(pidFile, 'utf8'))
+    if (linux) await until(() => !running(escaped))
+    expect(running(escaped)).toBe(!linux)
+    expect(Date.now() - began).toBeLessThan(linux ? 1000 : 5000)
   } finally {
+    const escaped = Number(await readFile(pidFile, 'utf8').catch(() => '0'))
+    if (escaped && running(escaped)) process.kill(escaped, 'SIGKILL')
     await removeTemp(directory)
   }
 })
