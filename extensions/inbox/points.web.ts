@@ -13,7 +13,9 @@ export type InboxItem = {
   pane: JSX.Element
 }
 
-export const InboxItems = definePoint<null, InboxItem[]>('inbox.items')
+export type InboxItemsValue = readonly InboxItem[] | undefined
+
+export const InboxItems = definePoint<null, InboxItemsValue>('inbox.items')
 
 export const TodoActions = definePoint<
   { item: Item; prompt: string; run: (action: Promise<unknown>) => Promise<unknown> },

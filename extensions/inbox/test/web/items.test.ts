@@ -2,11 +2,13 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import {
   answeredToday,
+  filterFor,
   inboxItems,
   keyOf,
   late,
   lead,
   selectionAfterChange,
+  selectionView,
   shown,
   since,
   toRow,
@@ -95,6 +97,47 @@ it('waits for a linked key, then moves on from it by its real age', () => {
   expect(selected).toEqual({ key: 'b', at: 20, open: true })
   selected = step([a, c], selected)
   expect(selected).toEqual({ key: 'c', at: 30, open: true })
+})
+
+it('holds a stored selection while async providers are still loading, and reports loading/missing views', () => {
+  const [a, b] = [at('message:1', 10), at('ext:2', 20)]
+  expect(inboxItems([], [undefined, [item('ext:2', 20)]]).map((entry) => entry.key)).toEqual([
+    'ext:2',
+  ])
+
+  const stored = { key: 'ext:2', at: 20, open: true }
+  expect(selectionAfterChange([a], stored, false)).toBeUndefined()
+  expect(selectionView([a], stored, false)).toEqual({ kind: 'loading', key: 'ext:2' })
+  expect(selectionView([a, b], stored, false)).toEqual({ kind: 'item', entry: b })
+  expect(selectionAfterChange([a], stored, true)).toEqual({ key: 'message:1', at: 10, open: true })
+
+  const linked = { key: 'ext:missing', at: UNLOADED, open: true }
+  expect(selectionView([a], linked, false)).toEqual({ kind: 'loading', key: 'ext:missing' })
+  expect(selectionView([a], linked, true)).toEqual({ kind: 'missing', key: 'ext:missing' })
+  expect(selectionAfterChange([a], linked, true)).toBeUndefined()
+  expect(selectionView([], null, false)).toEqual({ kind: 'loading' })
+  expect(selectionView([], null, true)).toEqual({ kind: 'empty' })
+})
+
+it('keeps question deep links on For you instead of locking into Questions, while preserving matching filters', () => {
+  const ultimateTodo: Entry = {
+    key: 'todo:5',
+    at: 50,
+    own: { id: 5, kind: 'todo', owner: 'ultimate', text: 'Run checks', at: 50 },
+  }
+  const userTodo: Entry = {
+    key: 'todo:6',
+    at: 60,
+    own: { id: 6, kind: 'todo', owner: 'user', text: 'Review docs', at: 60 },
+  }
+  expect(filterFor('message:7', 'all')).toBe('all')
+  expect(filterFor('message:7', 'todo')).toBe('all')
+  expect(filterFor('message:7', 'question')).toBe('question')
+  expect(filterFor('ext:42', 'question')).toBe('all')
+  expect(filterFor('ext:42', 'todo')).toBe('all')
+  expect(filterFor('todo:6', 'todo', userTodo)).toBe('todo')
+  expect(filterFor('todo:6', 'all', userTodo)).toBe('all')
+  expect(filterFor('todo:5', 'all', ultimateTodo)).toBe('todo')
 })
 
 it('moves forward past items of the same age', () => {

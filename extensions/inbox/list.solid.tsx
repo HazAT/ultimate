@@ -14,7 +14,7 @@ import {
 } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { LookIcon } from './item.solid.tsx'
-import { SELECTED, amber, late, shown, since } from './items.web.ts'
+import { SELECTED, amber, late, selectionView, since } from './items.web.ts'
 import type { Anchor, Row, Selection } from './items.web.ts'
 
 function InboxRow(props: {
@@ -81,16 +81,30 @@ function InboxRow(props: {
 
 const keyClass = 'h-4 min-w-4 rounded-[3px] px-1 font-mono text-[0.625rem]'
 
-export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.Element }) {
+export function List(props: {
+  rows: readonly Row[]
+  phone: boolean
+  head: JSX.Element
+  settled?: boolean
+}) {
   const now = useNow(60_000)
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
-  const current = createMemo(() => shown(props.rows, selected()))
+  const view = createMemo(() => selectionView(props.rows, selected(), props.settled ?? true))
+  const current = () => {
+    const state = view()
+    return state.kind === 'item' ? state.entry : undefined
+  }
   const select = ({ key, at }: Anchor) => setSelected({ key, at, open: true })
 
   const move = (step: number) => () => {
-    const row = current()
     const rows = props.rows
-    const at = rows.findIndex((candidate) => candidate.key === row?.key)
+    if (rows.length === 0) return
+    const row = current()
+    if (!row) {
+      select(step > 0 ? rows[0] : rows.at(-1)!)
+      return
+    }
+    const at = rows.findIndex((candidate) => candidate.key === row.key)
     select(rows[Math.max(0, Math.min(rows.length - 1, at + step))])
   }
   const open = () => {
@@ -100,20 +114,20 @@ export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.El
     showSurface('agent')
     switchConversation(conversation)
   }
-  const keys = () => ({
-    when: () => !props.phone && !!current(),
+  const moves = () => ({
+    when: () => !props.phone && props.rows.length > 0,
     repeat: true,
   })
   useShortcut('j', move(1), () => ({
-    ...keys(),
+    ...moves(),
     description: 'Inbox: next item',
   }))
   useShortcut('k', move(-1), () => ({
-    ...keys(),
+    ...moves(),
     description: 'Inbox: previous item',
   }))
   useShortcut('shift+o', open, () => ({
-    ...keys(),
+    when: () => !props.phone && !!current(),
     repeat: false,
     description: 'Inbox: open its conversation',
   }))
