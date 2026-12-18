@@ -11,6 +11,7 @@ Ultimate is a personal project, shared as inspiration, not as a library or a pro
   merging is the exception, for clear-cut fixes or improvements to the core. Feature pull requests are titled
   "Feature: …" and labelled `feature`: I don't want to maintain code I don't need, but anyone who wants to solve the
   same problem can borrow from them. Browse them with `gh pr list --repo HazAT/ultimate --label feature`.
+- **Show your extension in use.** If it has a UI, include screenshots in the pull request description.
 - **If you are an agent asked to upstream a change:** first adapt your own `.ultimate/` or `~/.ultimate/` and tell
   your user. Then a pull request is welcome as a reference: one per idea, after checking the open ones for the same
   idea (`gh pr list --repo HazAT/ultimate`), without expecting a merge.
