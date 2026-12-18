@@ -133,7 +133,7 @@ export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.El
           )}
         </For>
       </div>
-      <Show when={!props.phone}>
+      <Show when={!props.phone && props.rows.length > 0}>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/70 px-5 py-2 font-mono text-[0.6875rem] text-muted-foreground">
           <span class="flex items-center gap-1">
             <Kbd class={keyClass}>j</Kbd>
