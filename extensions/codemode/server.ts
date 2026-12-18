@@ -399,79 +399,6 @@ export function withDefaultTimeout(code: string) {
   return parsed.code.startsWith('\n') ? `${line}${parsed.code}` : `${line}\n${parsed.code}`
 }
 
-function isScriptTypeError(result: ToolExecutionResult) {
-  if (!result.isError) return false
-  for (let index = (result.output?.length ?? 0) - 1; index >= 0; index--) {
-    const item = result.output![index]
-    if (item.type !== 'text' || typeof item.text !== 'string') continue
-    const marker = item.text.lastIndexOf('Script error:\n')
-    if (marker !== -1)
-      return item.text.slice(marker + 'Script error:\n'.length).startsWith('TypeError:')
-  }
-  return false
-}
-
-function awaitedPromiseCombinatorSpans(code: string) {
-  const spans: [number, number][] = []
-  const pattern = /\bawait\s+Promise\.(?:all|allSettled|race|any)\s*\(/g
-  let match: RegExpExecArray | null
-  while ((match = pattern.exec(code))) {
-    const start = match.index + match[0].length - 1
-    let depth = 1
-    let index = start + 1
-    while (index < code.length && depth > 0) {
-      if (code[index] === '(') depth++
-      else if (code[index] === ')') depth--
-      index++
-    }
-    spans.push([start, index])
-    pattern.lastIndex = index
-  }
-  return spans
-}
-
-function unawaitedUltimateCall(code: string, names: readonly string[]) {
-  if (code.length > 50_000) return undefined
-  const combinatorSpans = awaitedPromiseCombinatorSpans(code)
-  const pattern = new RegExp(`\\bultimate\\.(${names.join('|')})\\s*\\(`, 'g')
-  let match: RegExpExecArray | null
-  while ((match = pattern.exec(code))) {
-    if (combinatorSpans.some(([start, end]) => match!.index >= start && match!.index < end))
-      continue
-    const lineStart = code.lastIndexOf('\n', match.index - 1) + 1
-    if (/(?:^|[\s;])\/\//.test(code.slice(lineStart, match.index))) continue
-    const before = code.slice(Math.max(0, match.index - 40), match.index)
-    if (/\bawait[\s(]+$/.test(before)) continue
-    const assigned = /(?:^|[\s;,])(?:const|let|var)?\s*([A-Za-z_$][\w$]*)\s*=\s*$/.exec(before)
-    if (assigned) {
-      const name = assigned[1].replaceAll('$', '\\$')
-      if (new RegExp(`\\bawait[\\s(]+${name}\\b`).test(code)) continue
-    }
-    return `ultimate.${match[1]}`
-  }
-  return undefined
-}
-
-export function withAwaitHint(
-  code: unknown,
-  result: ToolExecutionResult,
-  helperNames: readonly string[],
-): ToolExecutionResult | undefined {
-  if (typeof code !== 'string' || !isScriptTypeError(result)) return undefined
-  const missed = unawaitedUltimateCall(code, helperNames)
-  if (!missed) return undefined
-  return {
-    ...result,
-    output: [
-      ...(result.output ?? []),
-      {
-        type: 'text',
-        text: `Hint: missing await on ultimate.*? All ultimate.* globals return promises (saw unawaited ${missed}()).`,
-      },
-    ],
-  }
-}
-
 export default function codemode(host: ExtensionHost) {
   const sandbox = host.resource('codemode.sandbox', () => {
     const created = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 })
@@ -479,7 +406,6 @@ export default function codemode(host: ExtensionHost) {
     return created
   })
   const ultimateHelpers = helpers(host)
-  const helperNames = ultimateHelpers.map(({ name }) => name)
   const helperCallsByTask = new Map<TaskId, Call[]>()
   const globals: CodemodeGlobal[] = ultimateHelpers.map((helper) => ({
     name: `ultimate.${helper.name}`,
@@ -720,9 +646,8 @@ export default function codemode(host: ExtensionHost) {
             : undefined
         },
         afterTool: async (call, result, api) => {
-          if (!topLevelCodemode(call)) return undefined
-          await summarize(api, call, result)
-          return withAwaitHint(call.arguments.code, result, helperNames)
+          if (topLevelCodemode(call)) await summarize(api, call, result)
+          return undefined
         },
       }),
     ],
