@@ -101,7 +101,7 @@ submission ends, its steps and outcome move to the root document's `results` (th
 For each submission it:
 
 1. Resets its detached checkout (`<home>/lander/<hash of source>`) to the target tip. With `lander.push` it fetches
-   the remote branch and merges it when ahead.
+   the remote branch and merges it when ahead, unless the submission already contains it.
 2. Merges the submitted tip; a conflict reports the conflicting paths. Setup then runs on the merged revision.
 3. Runs `lander.checks` in order. An entry is a check or an array of checks run concurrently; a check is a command or
    `{ "command": "pnpm test", "timeout": 180 }`. When `workspaces.check-cache` is provided (by `tester`), each check on a
