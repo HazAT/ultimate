@@ -30,7 +30,8 @@ export type SystemRow = {
 /**
  * Filters of a stream: `sources` keeps events, calls or both (default both); `kinds` keeps event names and call kinds
  * (`['workspaces.landed', 'tool']`); `conversation` keeps rows of that conversation; `errors` keeps failed calls
- * only; `text` keeps rows whose name, caller, callee, arguments, error or event data contain it.
+ * only; `text` keeps rows whose name, caller, callee, arguments, error or event data contain it; `since` and `until`
+ * (ISO) keep events emitted and calls started from `since` up to, not including, `until`.
  */
 export type SystemFilter = {
   sources?: ('event' | 'call')[]
@@ -38,6 +39,8 @@ export type SystemFilter = {
   conversation?: ConversationId
   errors?: boolean
   text?: string
+  since?: string
+  until?: string
 }
 
 /**

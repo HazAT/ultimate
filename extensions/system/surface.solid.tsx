@@ -1,5 +1,6 @@
-import { ChevronRight, GanttChart } from '@lucide/solid'
+import { ChevronRight, GanttChart, X } from '@lucide/solid'
 import { children, createMemo, For, Show } from 'solid-js'
+import { Button } from '@/components/ui/button.solid.tsx'
 import {
   Collapsible,
   CollapsibleContent,
@@ -18,6 +19,7 @@ import {
   ROOT,
   cn,
   errorMessage,
+  formatTime,
   keepLast,
   useAction,
   useConversations,
@@ -39,10 +41,11 @@ import {
   WaitTimers,
 } from '../messages/ui.solid.tsx'
 import { StandingDoc } from '../subagents/refs.ts'
+import { Brush } from './brush.solid.tsx'
 import { LaneTree } from './hierarchy.solid.tsx'
 import { Axis, laneState } from './lanes.solid.tsx'
-import { windows } from './layout.web.ts'
-import type { WindowName } from './layout.web.ts'
+import { clockTicks, ticks, windows, zoomOf } from './layout.web.ts'
+import type { WindowName, Zoom } from './layout.web.ts'
 import { LanesAction } from './refs.ts'
 import type { Lane, LaneLink } from './refs.ts'
 import { Stream } from './stream.solid.tsx'
@@ -95,16 +98,16 @@ function useStates() {
 
 type LanesResult = { now: string; lanes: Lane[]; links: LaneLink[]; more?: number }
 
-function useLanes(currentRange: () => number, isLive: () => boolean) {
-  const read = useAction(LanesAction, () => ({ windowMs: currentRange() }), {
+function useLanes(args: () => { windowMs: number } | Zoom, isLive: () => boolean) {
+  const read = useAction(LanesAction, args, {
     conversation: ROOT,
     onError: keepLast,
     every: () => (isLive() ? 2000 : undefined),
   })
-  return createMemo<{ range: number; data?: LanesResult; error?: unknown }>((previous) => {
-    const range = currentRange()
-    const data = read.data() ?? (previous?.range === range ? previous.data : undefined)
-    return { range, data, error: read.error() }
+  return createMemo<{ key: string; data?: LanesResult; error?: unknown }>((previous) => {
+    const key = JSON.stringify(args())
+    const data = read.data() ?? (previous?.key === key ? previous.data : undefined)
+    return { key, data, error: read.error() }
   })
 }
 
@@ -187,9 +190,19 @@ function Lanes() {
     errors: false,
     text: '',
   })
-  const now = useNow(1000, live)
+  const [zoom, setZoom] = useExtensionUiState<Zoom | null>('zoom', null)
+  const following = () => live() && !zoom()
+  const now = useNow(1000, following)
   const range = () => windows[window()].ms
-  const lanes = useLanes(range, live)
+  const since = () => (zoom() ? Date.parse(zoom()!.since) : now() - range())
+  const until = () => (zoom() ? Date.parse(zoom()!.until) : now())
+  const lanes = useLanes(() => zoom() ?? { windowMs: range() }, following)
+  const scale = createMemo(() => {
+    const shown = zoom()
+    return shown
+      ? clockTicks(Date.parse(shown.since), Date.parse(shown.until), formatTime)
+      : ticks(window())
+  })
   const stateOf = useStates()
   const list = () => lanes()?.data?.lanes ?? noLanes
   const states = createMemo(() => new Map(list().map((lane) => [lane.conversation, stateOf(lane)])))
@@ -214,10 +227,30 @@ function Lanes() {
             <Show when={lanes()?.data?.more !== undefined}>
               <span class="text-muted-foreground/70">+{lanes()?.data?.more} more</span>
             </Show>
+            <Show when={zoom()}>
+              {(shown) => (
+                <Button
+                  aria-label="Clear the zoom"
+                  class="ml-auto h-6 gap-1 rounded-md bg-brand/15 px-2 font-mono text-[0.6875rem] font-normal text-brand hover:bg-brand/25"
+                  onClick={() => setZoom(null)}
+                  size={null}
+                  title="Back to the live window"
+                  variant={null}
+                >
+                  zoomed {formatTime(shown().since, true)}–{formatTime(shown().until, true)}
+                  <X class="size-3" />
+                </Button>
+              )}
+            </Show>
             <SegmentedControl
               aria-label="Agent timeline window"
-              bind={[window, setWindow]}
-              class={cn(control, 'ml-auto')}
+              class={cn(control, !zoom() && 'ml-auto')}
+              onValueChange={(name) => {
+                if (name === null) return
+                if (zoom()) setZoom(null)
+                setWindow(name)
+              }}
+              value={zoom() ? null : window()}
             >
               <For each={windowNames}>
                 {(name) => (
@@ -232,7 +265,7 @@ function Lanes() {
             <div class="flex md:gap-3">
               <span class="md:w-56 md:shrink-0" />
               <div class="min-w-0 flex-1">
-                <Axis window={window()} />
+                <Axis ticks={scale()} />
               </div>
             </div>
             <Show
@@ -243,22 +276,26 @@ function Lanes() {
                     ? `lanes failed: ${errorMessage(lanes()?.error)}`
                     : !lanes()?.data
                       ? 'loading…'
-                      : `quiet · no agent worked in the last ${window()}`}
+                      : zoom()
+                        ? 'quiet · no agent worked in this range'
+                        : `quiet · no agent worked in the last ${window()}`}
                 </p>
               }
             >
-              <LaneTree
-                lanes={list()}
-                links={lanes()?.data?.links ?? noLinks}
-                now={now()}
-                onFilter={(conversation) => {
-                  setView((previous) => ({ ...previous, conversation }))
-                  stream[1](true)
-                }}
-                since={now() - range()}
-                states={states()}
-                window={window()}
-              />
+              <Brush onSelect={(from, to) => setZoom(zoomOf(from, to, since(), until()))}>
+                <LaneTree
+                  lanes={list()}
+                  links={lanes()?.data?.links ?? noLinks}
+                  now={until()}
+                  onFilter={(conversation) => {
+                    setView((previous) => ({ ...previous, conversation }))
+                    stream[1](true)
+                  }}
+                  since={since()}
+                  states={states()}
+                  ticks={scale()}
+                />
+              </Brush>
             </Show>
           </div>
         </div>
@@ -270,7 +307,7 @@ function Lanes() {
             All events
           </CollapsibleTrigger>
           <CollapsibleContent class="rounded-lg border border-border/70 bg-card/40">
-            <Stream live={live()} setView={setView} view={view()} />
+            <Stream live={following()} range={zoom()} setView={setView} view={view()} />
           </CollapsibleContent>
         </Collapsible>
       </section>

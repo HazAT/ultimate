@@ -12,6 +12,7 @@ import { SystemTab, SYSTEM_TAB_KEY } from '../../ui.solid.tsx'
 
 const harness = vi.hoisted(() => ({
   writes: [] as { key: string; value: unknown; source: string | null }[],
+  reads: [] as { path: string; args: Record<string, unknown> }[],
   sources: [] as FakeSource[],
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -28,6 +29,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
         harness.writes.push({ key, value, source: new Headers(init?.headers).get(SOURCE_HEADER) })
       return Response.json({ ok: true, rev: harness.writes.length })
     }
+    if (path.includes('/system/actions/'))
+      harness.reads.push({ path, args: JSON.parse((init?.body as string | undefined) ?? '{}') })
     if (path.endsWith('/system/actions/lanes')) {
       const now = Date.now()
       const start = new Date(now - 60_000).toISOString()

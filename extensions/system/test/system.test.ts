@@ -271,6 +271,29 @@ it('filters by source, kind, conversation, text and errors', async () => {
   expect(third.next).toBeUndefined()
 })
 
+it('keeps only rows from since up to until, paging back without leaving the range', async () => {
+  const f = await fixture([
+    event(1, 'x.before', 1, null),
+    event(2, 'x.inside', 5, null),
+    event(3, 'x.after', 9, null),
+  ])
+  f.call('c.before', 2)
+  f.call('c.inside', 6)
+  f.call('c.after', 10)
+  const range = {
+    since: new Date(T0 + 4000).toISOString(),
+    until: new Date(T0 + 9000).toISOString(),
+  }
+  expect(names((await f.stream(range)).rows)).toEqual(['c.inside', 'x.inside'])
+  const first = await f.stream({ ...range, limit: 1 })
+  const second = await f.stream({ ...range, limit: 1, before: first.next })
+  expect([...names(first.rows), ...names(second.rows)]).toEqual(['c.inside', 'x.inside'])
+  expect(second.next).toBeUndefined()
+  await expect(f.stream({ since: range.until, until: range.since })).rejects.toThrow(
+    'Expected since before until',
+  )
+})
+
 it("groups each conversation's tool and model calls into runs split by quiet, open while recent or busy", async () => {
   const f = await fixture([
     event(1, 'subagents.started', 0, {
