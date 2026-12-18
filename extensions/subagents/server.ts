@@ -913,7 +913,13 @@ export default function subagents(
             args.action !== 'start' &&
             (!args.id || !Object.hasOwn(index.agents, String(args.id)))
           )
-            throw new Error('id must identify a child of this conversation')
+            throw new Error(
+              `id must identify a child of this conversation. Children: ${
+                Object.keys(index.agents)
+                  .map((id) => `#${id}`)
+                  .join(', ') || '(none)'
+              }. A branch is not a child: reach it with message.`,
+            )
           if (args.action === 'land' || args.action === 'discard') {
             if (await api.memo<boolean>('workspace-operation', context))
               throw new Error('Workspace operation interrupted; call again')

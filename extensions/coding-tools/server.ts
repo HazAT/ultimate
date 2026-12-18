@@ -219,9 +219,11 @@ async function untilStopped(
   const started = performance.now()
   const { context: command, cancel } = withCancel(context)
   let reason: string | undefined
-  const stop = (why: string) => {
+  let hint = ''
+  const stop = (why: string, next = '') => {
     if (reason) return
     reason = why
+    hint = next
     cancel(new Error(why))
   }
   const inspectCancelled = (value: typeof cancelled.value) => {
@@ -231,7 +233,12 @@ async function untilStopped(
     if (call.kind === 'value') inspectCancelled(call.value)
   })
   const stopSteer = interruptible
-    ? await watchSteer(api, context, () => stop('Interrupted by a steering message'))
+    ? await watchSteer(api, context, () =>
+        stop(
+          'Interrupted by a steering message',
+          ' To keep waiting, run it again; for work that must finish whatever arrives, use background: true.',
+        ),
+      )
     : undefined
   try {
     inspectCancelled(cancelled.value)
@@ -239,7 +246,8 @@ async function untilStopped(
   } catch (error) {
     if (!reason || context.abortSignal?.aborted) throw error
     const retained = api.retainedOutput()
-    const outputWithTrailingNotice = `${retained.text || '(no output)'}\n[${reason} after ${formatDuration(performance.now() - started)}; the output above is the last the command printed.]`
+    const after = formatDuration(performance.now() - started)
+    const outputWithTrailingNotice = `${retained.text || '(no output)'}\n[${reason} after ${after}; the command was killed and the output above is the last it printed.${hint}]`
     return {
       output: [
         {
@@ -503,7 +511,7 @@ export default function codingTools(
     interruptible: opt(
       bool({
         description:
-          'Only for commands that just wait or poll (CI checks, deploys, a file appearing): a steering message ends the command early. Never combine with commands that change things.',
+          'Only for commands that just wait or poll (CI checks, deploys, a file appearing): a steering message kills the command and returns its output so far. Never for a script or anything that must finish (it changes things, or costs a long rerun): run that with background: true instead.',
       }),
     ),
     background: opt(
