@@ -5,6 +5,17 @@ import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { inboxItems } from '../../items.web.ts'
 import { InboxSurface } from '../../surface.solid.tsx'
 
+vi.mock('../../../../web/src/sdk/client.ts', async () => {
+  const { createStore } = await import('../../../../web/src/sdk/store.ts')
+  const { createRegistry } = await import('../../../../web/src/sdk/registry.ts')
+  const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
+  return {
+    store: createStore(),
+    registry: createRegistry(),
+    uiState: createUiState(undefined),
+    api: {},
+  }
+})
 vi.mock('@/sdk/solid', async (importOriginal) => {
   const sdk = await importOriginal<typeof import('@/sdk/solid')>()
   return { ...sdk, Header: () => null, Sidebar: () => null, useViewport: () => () => 'desktop' }
