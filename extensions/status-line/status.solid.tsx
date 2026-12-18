@@ -224,7 +224,8 @@ function useGlide(target: () => number | undefined, durationMs: number) {
     current = value
     setShown(value)
   }
-  createEffect(target, (to) => {
+  const value = createMemo(target)
+  createEffect(value, (to) => {
     const from = current
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     if (to === undefined || from === undefined || still || Math.round(from) === Math.round(to)) {
@@ -280,10 +281,7 @@ function Sparkline(props: { values: number[] }) {
 export function GlobalUsage() {
   const sample = useRates()
   const output = useGlide(() => sample()?.rates.output, 700)
-  const [history, setHistory] = createSignal<number[]>([])
-  createEffect(sample, (value) => {
-    if (value) setHistory((past) => [...past, value.rates.output].slice(-sparkPoints))
-  })
+  const history = () => sample()?.history ?? []
   const rate = (pick: (value: NonNullable<ReturnType<typeof sample>>) => number) => {
     const value = sample()
     return value ? pick(value).toFixed(1) : '?'

@@ -110,9 +110,13 @@ export function nextTurn(fn: () => void): Cancel {
 }
 
 export function animationFrames(fn: () => void): Cancel {
+  let stopped = false
   let handle = requestAnimationFrame(function tick() {
     fn()
-    handle = requestAnimationFrame(tick)
+    if (!stopped) handle = requestAnimationFrame(tick)
   })
-  return () => cancelAnimationFrame(handle)
+  return () => {
+    stopped = true
+    cancelAnimationFrame(handle)
+  }
 }

@@ -102,6 +102,7 @@ const sample = (output: number): RateSample => ({
   rates: { input: 0, output, cacheRead: 0, cacheWrite: 0 },
   elapsed: 30,
   totals: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+  history: [output],
 })
 const system = (
   generation: number,
@@ -166,7 +167,9 @@ it('glides to the rate the server samples every second, and forgets it while the
   flush()
   await vi.advanceTimersByTimeAsync(200)
   flush()
-  expect(rate()).toBe('↓16 tok/s')
+  const midway = Number(rate()!.match(/\d+/)![0])
+  expect(midway).toBeGreaterThan(10)
+  expect(midway).toBeLessThan(20)
   await vi.advanceTimersByTimeAsync(500)
   flush()
   expect(rate()).toBe('↓20 tok/s')

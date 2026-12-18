@@ -166,8 +166,10 @@ describe('instance commit collector', () => {
       await vi.advanceTimersByTimeAsync(1000)
       expect(f.rate()).toMatchObject({ elapsed: 2, rates: counters(690 / 2) })
       expect(f.rate()?.totals).toEqual({ ...counters(280740), cost: 280.74 })
-      for (let index = 0; index < 30; index++) await vi.advanceTimersByTimeAsync(1000)
+      expect(f.rate()?.history).toEqual([0, 690 / 2])
+      for (let index = 0; index < 40; index++) await vi.advanceTimersByTimeAsync(1000)
       expect(f.rate()?.rates.output).toBe(0)
+      expect(f.rate()?.history).toEqual(Array.from({ length: 30 }, () => 0))
       expect(f.notices).toEqual([])
     } finally {
       await f.cleanup()
