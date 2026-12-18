@@ -1,5 +1,4 @@
-import type { ConversationId } from '@earendil-works/pi-durable'
-import { defineWebExtension, events, getConversation } from '@/sdk/solid'
+import { defineWebExtension, events } from '@/sdk/solid'
 import {
   hasMountedPrompts,
   NEXT_COMMAND,
@@ -8,16 +7,7 @@ import {
   PromptNav,
   STEP_EVENT,
 } from './nav.solid.tsx'
-import { extractHumanPrompts, outlineDialogId } from './prompts.web.ts'
-
-const hasMultiplePrompts = (conversationId: ConversationId | undefined) => {
-  if (conversationId === undefined) return false
-  if (hasMountedPrompts(conversationId)) return true
-  const conversation = getConversation(conversationId)
-  return (
-    !conversation.loading && extractHumanPrompts(conversation.entries, conversationId).length >= 2
-  )
-}
+import { outlineDialogId } from './prompts.web.ts'
 
 export default defineWebExtension({
   slots: {
@@ -28,7 +18,7 @@ export default defineWebExtension({
       id: PREV_COMMAND,
       title: 'Previous human prompt',
       keys: 'alt+arrowup',
-      when: (context) => hasMultiplePrompts(context.conversationId),
+      when: (context) => hasMountedPrompts(context.conversationId),
       run: (context) => {
         if (context.conversationId !== undefined)
           events.emit(STEP_EVENT, { conversationId: context.conversationId, direction: -1 })
@@ -38,7 +28,7 @@ export default defineWebExtension({
       id: NEXT_COMMAND,
       title: 'Next human prompt',
       keys: 'alt+arrowdown',
-      when: (context) => hasMultiplePrompts(context.conversationId),
+      when: (context) => hasMountedPrompts(context.conversationId),
       run: (context) => {
         if (context.conversationId !== undefined)
           events.emit(STEP_EVENT, { conversationId: context.conversationId, direction: 1 })
@@ -48,7 +38,7 @@ export default defineWebExtension({
       id: OUTLINE_COMMAND,
       title: 'Jump to human prompt…',
       opens: true,
-      when: (context) => hasMultiplePrompts(context.conversationId),
+      when: (context) => hasMountedPrompts(context.conversationId),
       run: (context) => {
         if (context.conversationId !== undefined)
           context.open(outlineDialogId(context.conversationId))

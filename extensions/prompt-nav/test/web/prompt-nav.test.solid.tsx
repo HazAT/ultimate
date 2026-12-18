@@ -1,7 +1,7 @@
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { settle } from '@ui-sdk/core/testing'
-import { createRoot, createSignal, flush, For } from 'solid-js'
+import { createRoot, createSignal, flush, For, Show } from 'solid-js'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createTranscriptFrame, events, Transcript } from '@/sdk/solid'
 import { parseConversationId, parseEntryId } from '../../../../lib/ids.shared.ts'
@@ -71,79 +71,141 @@ const boardWakeEntry = (id: number): EntryRecord =>
     model: [{ role: 'user', content: 'Message from #7: done', timestamp: id }],
   }) as unknown as EntryRecord
 
-function mountTranscript(initial: EntryRecord[]) {
+function mountTranscript(
+  initial: EntryRecord[],
+  options: {
+    clientWidth?: number
+    clientHeight?: number
+    scrollHeight?: number
+    stripRight?: number
+    stripTopAtZero?: number
+    rowStep?: number
+    clampScroll?: boolean
+  } = {},
+) {
+  const clientWidth = options.clientWidth ?? 1100
+  const clientHeight = options.clientHeight ?? 500
+  const scrollHeight = options.scrollHeight ?? 2400
+  const stripRight = options.stripRight ?? 860
+  const stripTopAtZero = options.stripTopAtZero ?? 24
+  const rowStep = options.rowStep ?? 300
+  const clampScroll = options.clampScroll ?? false
+
   const [entries, setEntries] = createSignal<readonly EntryRecord[]>(initial)
+  const [mounted, setMounted] = createSignal(true)
   const transcript = createTranscriptFrame(entries)
   let scroll!: HTMLDivElement
   let content!: HTMLDivElement
-  const scrollTo = vi.fn<(options?: ScrollToOptions) => void>((options) => {
-    if (options && typeof options.top === 'number') scroll.scrollTop = options.top
+  const scrollTo = vi.fn<(opts?: ScrollToOptions) => void>((opts) => {
+    if (opts && typeof opts.top === 'number') {
+      const maxScroll = Math.max(0, scrollHeight - clientHeight)
+      scroll.scrollTop = clampScroll ? Math.min(opts.top, maxScroll) : opts.top
+    }
   })
-  const animate = vi.fn<() => { cancel: () => void; finished: Promise<void> }>(() => ({
+  const bubbleAnimate = vi.fn<() => { cancel: () => void; finished: Promise<void> }>(() => ({
+    cancel: vi.fn<() => void>(),
+    finished: Promise.resolve(),
+  }))
+  const rowAnimate = vi.fn<() => { cancel: () => void; finished: Promise<void> }>(() => ({
     cancel: vi.fn<() => void>(),
     finished: Promise.resolve(),
   }))
 
   const view = renderSolid(() => (
-    <Transcript value={transcript.frame}>
-      <div
-        ref={(el: HTMLDivElement) => {
-          scroll = el
-          Object.defineProperty(el, 'clientHeight', { configurable: true, value: 500 })
-          Object.defineProperty(el, 'clientWidth', { configurable: true, value: 900 })
-          Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2400 })
-          el.scrollTo = scrollTo as unknown as typeof el.scrollTo
-          el.getBoundingClientRect = () =>
-            ({ top: 0, left: 0, right: 900, bottom: 500, width: 900, height: 500 }) as DOMRect
-        }}
-      >
-        <div>
-          <PromptNav />
-        </div>
+    <Show when={mounted()}>
+      <Transcript value={transcript.frame}>
         <div
           ref={(el: HTMLDivElement) => {
-            content = el
-            transcript.mount({ scroll, content: el })
+            scroll = el
+            Object.defineProperty(el, 'clientHeight', { configurable: true, value: clientHeight })
+            Object.defineProperty(el, 'clientWidth', { configurable: true, value: clientWidth })
+            Object.defineProperty(el, 'scrollHeight', { configurable: true, value: scrollHeight })
+            el.scrollTo = scrollTo as unknown as typeof el.scrollTo
+            el.getBoundingClientRect = () =>
+              ({
+                top: 0,
+                left: 0,
+                right: clientWidth,
+                bottom: clientHeight,
+                width: clientWidth,
+                height: clientHeight,
+              }) as DOMRect
           }}
         >
-          <For each={entries()} keyed={(entry) => entry.id}>
-            {(entry) => (
-              <div
-                data-entry-id={entry().id}
-                ref={(row: HTMLDivElement) => {
-                  row.getBoundingClientRect = () => {
-                    const position = [...content.children].indexOf(row)
-                    const top = position * 300 - scroll.scrollTop
-                    return {
-                      top,
-                      bottom: top + 80,
-                      left: 100,
-                      right: 700,
-                      width: 600,
-                      height: 80,
-                    } as DOMRect
-                  }
-                }}
-              >
-                <div data-from="user">
-                  <div
-                    class="rounded-lg"
-                    ref={(bubble: HTMLDivElement) => {
-                      bubble.animate = animate as unknown as typeof bubble.animate
-                    }}
-                  >
-                    row {entry().id}
+          <div>
+            <PromptNav />
+          </div>
+          <div
+            ref={(el: HTMLDivElement) => {
+              content = el
+              const strip = scroll.querySelector('[data-ui="prompt-nav"]')
+              if (strip) {
+                strip.getBoundingClientRect = () =>
+                  ({
+                    top: Math.max(0, stripTopAtZero - scroll.scrollTop),
+                    left: 120,
+                    right: stripRight,
+                    bottom: Math.max(0, stripTopAtZero - scroll.scrollTop),
+                    width: stripRight - 120,
+                    height: 0,
+                  }) as DOMRect
+              }
+              transcript.mount({ scroll, content: el })
+            }}
+          >
+            <For each={entries()} keyed={(entry) => entry.id}>
+              {(entry) => (
+                <div
+                  data-entry-id={entry().id}
+                  ref={(row: HTMLDivElement) => {
+                    row.animate = rowAnimate as unknown as typeof row.animate
+                    row.getBoundingClientRect = () => {
+                      const position = [...content.children].indexOf(row)
+                      const top = position * rowStep - scroll.scrollTop
+                      return {
+                        top,
+                        bottom: top + 80,
+                        left: 120,
+                        right: stripRight,
+                        width: stripRight - 120,
+                        height: 80,
+                      } as DOMRect
+                    }
+                  }}
+                >
+                  <div class="group is-user" data-from="user">
+                    <div
+                      class="group-[.is-user]:rounded-lg"
+                      ref={(bubble: HTMLDivElement) => {
+                        bubble.animate = bubbleAnimate as unknown as typeof bubble.animate
+                      }}
+                    >
+                      row {entry().id}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </For>
+              )}
+            </For>
+          </div>
         </div>
-      </div>
-    </Transcript>
+      </Transcript>
+    </Show>
   ))
+  const strip = view.querySelector('[data-ui="prompt-nav"]')
+  if (strip) {
+    strip.getBoundingClientRect = () =>
+      ({
+        top: Math.max(0, stripTopAtZero - scroll.scrollTop),
+        left: 120,
+        right: stripRight,
+        bottom: Math.max(0, stripTopAtZero - scroll.scrollTop),
+        width: stripRight - 120,
+        height: 0,
+      }) as DOMRect
+    scroll.dispatchEvent(new Event('scroll'))
+  }
   flush()
-  return { view, scroll, content, setEntries, scrollTo, animate }
+  return { view, scroll, content, setEntries, setMounted, scrollTo, bubbleAnimate, rowAnimate }
 }
 
 it('stays hidden when a conversation has fewer than two human prompts', () => {
@@ -156,8 +218,8 @@ it('stays hidden when a conversation has fewer than two human prompts', () => {
   expect(hasMountedPrompts(conversation)).toBe(false)
 })
 
-it('navigates previous and next prompts, updates the counter, and pulses the target bubble', async () => {
-  const { view, scroll, scrollTo, animate } = mountTranscript([
+it('navigates previous and next prompts, updates the counter, and pulses the rounded UserView bubble', async () => {
+  const { view, scroll, scrollTo, bubbleAnimate, rowAnimate } = mountTranscript([
     userEntry(10, 'First human prompt'),
     assistantEntry(11, 'First reply'),
     userEntry(12, 'Second human prompt'),
@@ -179,7 +241,8 @@ it('navigates previous and next prompts, updates the counter, and pulses the tar
   flush()
   expect(view.querySelector('[data-ui="prompt-nav"]')?.textContent).toContain('2/3')
   expect(scrollTo).toHaveBeenCalled()
-  expect(animate).toHaveBeenCalled()
+  expect(bubbleAnimate).toHaveBeenCalled()
+  expect(rowAnimate).not.toHaveBeenCalled()
 
   expect((await agent.act({ steps: [{ ref: prev().ref, action: 'press' }] })).ok).toBe(true)
   flush()
@@ -193,8 +256,61 @@ it('navigates previous and next prompts, updates the counter, and pulses the tar
   expect(view.querySelector('[data-ui="prompt-nav"]')?.textContent).toContain('2/3')
 })
 
-it('opens the Prompt Outline popover, jumps to a selected prompt, and supports command step events', async () => {
-  const { view, scroll, setEntries, scrollTo } = mountTranscript([
+it('accounts for sticky top offset at scrollTop 0 and switches between right gutter and narrow placement', () => {
+  const wide = mountTranscript([userEntry(1, 'Prompt 1'), userEntry(2, 'Prompt 2')], {
+    clientWidth: 1100,
+    clientHeight: 500,
+    stripRight: 860,
+    stripTopAtZero: 24,
+  })
+  const wideNav = wide.view.querySelector<HTMLElement>('[data-ui="prompt-nav"] nav')!
+  expect(wideNav.style.top).toBe('436px')
+  expect(wideNav.className).toContain('left-full')
+  wide.setMounted(false)
+  flush()
+
+  const narrow = mountTranscript([userEntry(3, 'Prompt 1'), userEntry(4, 'Prompt 2')], {
+    clientWidth: 390,
+    clientHeight: 600,
+    stripRight: 378,
+    stripTopAtZero: 24,
+  })
+  const narrowNav = narrow.view.querySelector<HTMLElement>('[data-ui="prompt-nav"] nav')!
+  expect(narrowNav.className).toContain('right-0')
+  expect(narrowNav.className).not.toContain('left-full')
+})
+
+it('does not snap back after scrollend when stepping through a short non-scrollable transcript', async () => {
+  const { view, scroll } = mountTranscript(
+    [userEntry(30, 'First'), userEntry(31, 'Second'), userEntry(32, 'Third')],
+    { clientHeight: 600, scrollHeight: 400, rowStep: 100, clampScroll: true },
+  )
+  const prev = () => agent.snapshot().find((entry) => entry.label === 'Previous human prompt')!
+  const next = () => agent.snapshot().find((entry) => entry.label === 'Next human prompt')!
+
+  expect(view.querySelector('[data-ui="prompt-nav"]')?.textContent).toContain('2/3')
+
+  expect((await agent.act({ steps: [{ ref: next().ref, action: 'press' }] })).ok).toBe(true)
+  scroll.dispatchEvent(new Event('scrollend'))
+  scroll.dispatchEvent(new Event('scroll'))
+  flush()
+  expect(view.querySelector('[data-ui="prompt-nav"]')?.textContent).toContain('3/3')
+
+  expect((await agent.act({ steps: [{ ref: prev().ref, action: 'press' }] })).ok).toBe(true)
+  scroll.dispatchEvent(new Event('scrollend'))
+  scroll.dispatchEvent(new Event('scroll'))
+  flush()
+  expect(view.querySelector('[data-ui="prompt-nav"]')?.textContent).toContain('2/3')
+
+  expect((await agent.act({ steps: [{ ref: prev().ref, action: 'press' }] })).ok).toBe(true)
+  scroll.dispatchEvent(new Event('scrollend'))
+  scroll.dispatchEvent(new Event('scroll'))
+  flush()
+  expect(view.querySelector('[data-ui="prompt-nav"]')?.textContent).toContain('1/3')
+})
+
+it('opens the Prompt Outline popover, filters, jumps to a selected prompt, supports step events, and cleans up on unmount', async () => {
+  const { view, scroll, setEntries, setMounted, scrollTo } = mountTranscript([
     userEntry(20, 'Design floating pill'),
     assistantEntry(21, 'Sure'),
     userEntry(22, 'Add keyboard shortcuts'),
@@ -220,6 +336,13 @@ it('opens the Prompt Outline popover, jumps to a selected prompt, and supports c
 
   const filterInput = agent.snapshot().find((entry) => entry.label === 'Filter human prompts')!
   expect(filterInput).toBeDefined()
+
+  expect(
+    (await agent.act({ steps: [{ ref: filterInput.ref, action: 'setQuery', args: ['floating'] }] }))
+      .ok,
+  ).toBe(true)
+  flush()
+  expect(document.querySelectorAll('[data-prompt-entry]')).toHaveLength(1)
 
   expect(
     (await agent.act({ steps: [{ ref: filterInput.ref, action: 'run', args: ['20'] }] })).ok,
@@ -248,7 +371,16 @@ it('opens the Prompt Outline popover, jumps to a selected prompt, and supports c
     userEntry(24, 'Verify dark mode contrast'),
   ])
   flush()
-  expect(view.querySelector('[data-ui="prompt-nav"]')?.textContent).toContain('/4')
+  expect(view.querySelector('[data-ui="prompt-nav"]')?.textContent).toContain('3/4')
+
+  setMounted(false)
+  flush()
+  expect(hasMountedPrompts(conversation)).toBe(false)
+  const commands = extension.commands ?? []
+  const ctx = { conversationId: conversation } as Parameters<
+    NonNullable<NonNullable<typeof extension.commands>[number]['when']>
+  >[0]
+  for (const command of commands) expect(command.when?.(ctx)).toBe(false)
 })
 
 it('declares remappable commands with alt+arrowup, alt+arrowdown, and outline dialog trigger', () => {

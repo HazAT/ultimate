@@ -25,7 +25,7 @@ import {
   useTranscript,
   useTranscriptElements,
 } from '@/sdk/solid'
-import { deadline } from '@ultimate/lib/timers.shared.ts'
+import { batch, deadline } from '@ultimate/lib/timers.shared.ts'
 import type { Cancel } from '@ultimate/lib/timers.shared.ts'
 import {
   activePromptIndex,
@@ -48,19 +48,31 @@ const JUMP_TOP_MARGIN_PX = 16
 const JUMP_LOCK_MS = 650
 const AT_BOTTOM_THRESHOLD_PX = 8
 const PULSE_DURATION_MS = 950
+const SYNC_BATCH_MS = 16
 
 const mountedPromptCounts = new Map<ConversationId, number>()
 
 export const hasMountedPrompts = (conversationId: ConversationId | undefined) =>
   conversationId !== undefined && (mountedPromptCounts.get(conversationId) ?? 0) >= 2
 
+const samePrompts = (a: readonly HumanPrompt[], b: readonly HumanPrompt[]) =>
+  a.length === b.length &&
+  a.every(
+    (item, i) =>
+      item.entryId === b[i].entryId &&
+      item.preview === b[i].preview &&
+      item.timestamp === b[i].timestamp &&
+      item.kind === b[i].kind,
+  )
+
 const prefersReducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function pulseTarget(row: Element): HTMLElement | undefined {
   const candidate =
-    row.querySelector('[data-from="user"] .rounded-lg') ??
-    row.querySelector('.rounded-lg') ??
+    row.querySelector('[data-thread-host]') ??
+    row.querySelector('[data-review-card] > .rounded-lg') ??
+    row.querySelector('[data-from="user"] [class*="rounded-lg"]') ??
     row.querySelector('[data-compact-answer-ref]') ??
     row
   return candidate instanceof HTMLElement ? candidate : undefined
@@ -111,7 +123,9 @@ function Keys(props: { keys?: string }) {
 export function PromptNav() {
   const id = useConversationId()
   const entries = useTranscript()
-  const prompts = createMemo(() => extractHumanPrompts(entries(), id()))
+  const prompts = createMemo(() => extractHumanPrompts(entries(), id()), {
+    equals: samePrompts,
+  })
 
   createEffect(
     () => ({ id: id(), count: prompts().length }),
@@ -156,14 +170,23 @@ function PromptNavBar(props: {
   const [layout, setLayout] = createSignal<{ height: number; inGutter: boolean }>()
   const [stickyTop, setStickyTop] = createSignal(0)
 
-  let jumpLock: { entryId: EntryId; release: Cancel } | undefined
+  let latestPrompts: readonly HumanPrompt[] = []
+  let jumpAnimation: Cancel | undefined
+  let pinnedEntryId: EntryId | undefined
+  let pinnedScrollTop: number | undefined
   let resync: (() => void) | undefined
-  const clearJumpLock = () => {
-    jumpLock?.release()
-    jumpLock = undefined
+
+  const clearJumpAnimation = () => {
+    jumpAnimation?.()
+    jumpAnimation = undefined
+  }
+  const clearPinned = () => {
+    clearJumpAnimation()
+    pinnedEntryId = undefined
+    pinnedScrollTop = undefined
   }
   onCleanup(() => {
-    clearJumpLock()
+    clearPinned()
   })
 
   const commandKeys = (id: string) => commands().find((item) => item.id === id)?.keys
@@ -179,12 +202,22 @@ function PromptNavBar(props: {
     props.prompts.map((prompt, index) => ({ ...prompt, index })),
   )
 
+  const measureStickyOffset = (root: HTMLElement) => {
+    const offset = strip.getBoundingClientRect().top - root.getBoundingClientRect().top
+    setStickyTop(Math.max(0, Math.round(offset)))
+  }
+
   const measureActive = (root: HTMLElement, list: HTMLElement, prompts: readonly HumanPrompt[]) => {
     if (prompts.length === 0) return
-    if (jumpLock) {
-      const lockedIndex = prompts.findIndex((item) => item.entryId === jumpLock!.entryId)
-      if (lockedIndex >= 0) setCurrentIndex(lockedIndex)
-      return
+    if (pinnedEntryId !== undefined) {
+      const pinnedIndex = prompts.findIndex((item) => item.entryId === pinnedEntryId)
+      if (pinnedIndex >= 0) {
+        setCurrentIndex(pinnedIndex)
+        if (jumpAnimation !== undefined) return
+        if (pinnedScrollTop === undefined || Math.abs(root.scrollTop - pinnedScrollTop) <= 1) return
+      }
+      pinnedEntryId = undefined
+      pinnedScrollTop = undefined
     }
     const rootRect = root.getBoundingClientRect()
     const positions: PromptPosition[] = []
@@ -207,38 +240,49 @@ function PromptNavBar(props: {
   }
 
   createEffect(
-    () => ({ root: scroll(), list: content(), prompts: props.prompts }),
-    ({ root, list, prompts }) => {
+    () => props.prompts,
+    (prompts) => {
+      latestPrompts = prompts
+      resync?.()
+    },
+  )
+
+  createEffect(
+    () => ({ root: scroll(), list: content() }),
+    ({ root, list }) => {
       if (!root || !list) {
         resync = undefined
         return undefined
       }
-      const sync = () => {
-        setStickyTop(Math.max(0, strip.offsetTop - root.scrollTop))
-        measureActive(root, list, prompts)
+      const syncNow = () => {
+        measureStickyOffset(root)
+        measureActive(root, list, latestPrompts)
       }
-      resync = sync
-      const onScroll = () => sync()
+      const scheduleSync = batch(SYNC_BATCH_MS, syncNow)
+      resync = syncNow
+      const onScroll = () => syncNow()
       const onScrollEnd = () => {
-        if (!jumpLock) return
-        clearJumpLock()
-        sync()
+        if (jumpAnimation === undefined) return
+        clearJumpAnimation()
+        pinnedScrollTop = root.scrollTop
+        measureStickyOffset(root)
       }
       const onUserScroll = (event: Event) => {
-        if (!event.isTrusted || !jumpLock) return
-        clearJumpLock()
+        if (!event.isTrusted || pinnedEntryId === undefined) return
+        clearPinned()
       }
       root.addEventListener('scroll', onScroll, { passive: true })
       root.addEventListener('scrollend', onScrollEnd, { passive: true })
       for (const type of ['wheel', 'touchstart', 'pointerdown'] as const)
         root.addEventListener(type, onUserScroll, { passive: true })
-      const mutations = new MutationObserver(sync)
-      mutations.observe(list, { childList: true, subtree: true })
-      const resize = new ResizeObserver(sync)
+      const mutations = new MutationObserver(() => scheduleSync())
+      mutations.observe(list, { childList: true })
+      const resize = new ResizeObserver(() => scheduleSync())
       resize.observe(list)
-      sync()
+      syncNow()
       return () => {
-        if (resync === sync) resync = undefined
+        scheduleSync.cancel()
+        if (resync === syncNow) resync = undefined
         root.removeEventListener('scroll', onScroll)
         root.removeEventListener('scrollend', onScrollEnd)
         for (const type of ['wheel', 'touchstart', 'pointerdown'] as const)
@@ -259,7 +303,7 @@ function PromptNavBar(props: {
         height: root.clientHeight,
         inGutter: rightSpace >= GUTTER_MIN_SPACE_PX,
       })
-      setStickyTop(Math.max(0, strip.offsetTop - root.scrollTop))
+      measureStickyOffset(root)
     }
     measure()
     const resize = new ResizeObserver(measure)
@@ -280,7 +324,7 @@ function PromptNavBar(props: {
     const row = list?.querySelector(`[data-entry-id="${target.entryId}"]`)
     if (!root || !row) {
       setCurrentIndex(targetIndex)
-      clearJumpLock()
+      clearPinned()
       events.emit('ultimate:reveal-entry', {
         conversationId: props.conversation,
         entryId: target.entryId,
@@ -293,14 +337,14 @@ function PromptNavBar(props: {
     if (targetTop < root.scrollTop && typeof WheelEvent === 'function')
       root.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 }))
     setCurrentIndex(targetIndex)
-    clearJumpLock()
-    jumpLock = {
-      entryId: target.entryId,
-      release: deadline(JUMP_LOCK_MS, () => {
-        jumpLock = undefined
-        resync?.()
-      }),
-    }
+    clearJumpAnimation()
+    pinnedEntryId = target.entryId
+    pinnedScrollTop = undefined
+    jumpAnimation = deadline(JUMP_LOCK_MS, () => {
+      jumpAnimation = undefined
+      pinnedScrollTop = root.scrollTop
+      measureStickyOffset(root)
+    })
     const behavior: ScrollBehavior = prefersReducedMotion() ? 'instant' : 'smooth'
     if (typeof root.scrollTo === 'function') root.scrollTo({ top: targetTop, behavior })
     else root.scrollTop = targetTop
