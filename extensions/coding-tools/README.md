@@ -25,13 +25,10 @@ how to request a longer explicit timeout. Both it and Pi's ordinary error for an
 
 A bash call with `interruptible: true` (waits and polls: CI checks, deploys, a file appearing) ends early when a steer
 is queued in its conversation: the tool watches the conversation's `pi.inbox` and cancels the command, which kills its
-process, then returns the output so far followed by "[Interrupted by a steering message after Ns; the command was
-killed …]" with a hint to rerun it or use `background: true` (last, so
+process, then returns the output so far followed by "[Interrupted by a steering message after Ns; …]" (last, so
 tail truncation keeps it) as an ordinary result, so the run goes on and the steer is placed at the next boundary
 instead of after the wait. Follow-ups never interrupt. A marked command that changes things (`git push|commit|merge`,
 an `install` or `migrate` word) is refused with a hint to split it, so a steer can never cut it mid-way.
-Anything else that must finish (a device script, a long test run) belongs in `background: true`, which no steer
-touches.
 
 A bash call with `background: true` (dev servers, watchers) starts the command in its own process group through
 `spawnGroup` (`lib/process-group.ts`) and returns at once with the group id, a log of its output and `kill -- -<pgid>`.

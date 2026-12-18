@@ -178,30 +178,7 @@ declare const ultimate: {
   returns stored records, with the messages under `model` and no `text`. `entries` resolves to the array itself, newest first (filter it directly, no `.entries` field), and a
   compact `data`, when present, is a JSON string cut at 500 characters: don't parse it; read with `full: true` to get
   `data` as the stored object. `search` returns hits with about 200 characters around the match instead. Limits default to 100 and are
-  clamped to 1–1000; page `entries` with the oldest returned id as the exclusive `before`. There is no `around` or
-  `from`/`to`: read the entries up to an id with `before: id + 1`.
-
-```js
-// Where did a phrase come up? Each hit names its conversation and entry id.
-const hits = await ultimate.search('id must identify a child', {
-  kinds: ['pi.tool-result'],
-  limit: 20,
-})
-text(hits.map((h) => `#${h.conversation}/${h.id} ${h.excerpt}`).join('\n'))
-
-// What led up to one hit: the 10 entries up to and including #45/22364, oldest first.
-const before = await ultimate.entries(45, { before: 22364 + 1, limit: 10 })
-text(
-  before
-    .reverse()
-    .map((e) => `${e.id} ${e.kind} ${e.tool ?? ''} ${(e.text ?? '').slice(0, 300)}`)
-    .join('\n'),
-)
-
-// One entry whole (tool call arguments, the full result): full: true, limit: 1.
-const [call] = await ultimate.entries(45, { before: 22301 + 1, limit: 1, full: true })
-```
-
+  clamped to 1–1000; page `entries` with the oldest returned id as the exclusive `before`.
 - `ultimate.trace(query)` and `traceTree(id)`: recorded service, action, reactor, tool and model calls.
 - `ultimate.doc(kind, conversationId?, options?)`: an exported document or `pi.agent`/`pi.inbox`/`pi.live`/`pi.usage`.
 

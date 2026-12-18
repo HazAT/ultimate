@@ -34,8 +34,8 @@ pnpm install --frozen-lockfile --prefer-offline   # only after step 1, and only 
 pnpm check
 ```
 
-Then run the tests the merge reaches with `pnpm test:affected HEAD^1` (the base is the merge's first parent;
-`--list` prints the selection without running it), never test paths picked by hand. Name conflicts with main and failing checks in the report; do not fix the author's code at this stage.
+Then run the tests covering what it touches (`pnpm test <paths>`, `pnpm test:e2e` for spawned processes). Name
+conflicts with main and failing checks in the report; do not fix the author's code at this stage.
 
 ## 3. Prove it once
 

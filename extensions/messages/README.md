@@ -150,12 +150,10 @@ loaded `ask` call and reply remain readable, not editable.
 ## Branches
 
 `branch { prompt, title?, family?, isolated?, images? }` (deferred; offered to definitions that name it) forks the
-caller's conversation up to the assistant message that called it, so the branch can read that history with codemode,
-but resets its model context: the prompt is the whole handoff. Without `isolated: false` it gets its own worktree when
-the project folder is in a Git repository. It sends the prompt as its first message (one-way; the branch
+caller's context up to the assistant message that called it (for @ultimate: its latest compaction summary and
+everything since), isolated unless `isolated: false`, and sends the prompt as its first message (one-way; the branch
 answers with its report); it returns the branch and message ids. The branch runs the `coordinator` definition on the
-host agent and defaults (or `family`'s model: a family name, never a `provider/model` id, which fails with the list
-of families), and its
+host agent and defaults (or `family`'s model), and its
 starter is recorded in `board.started`. Model-facing text names standing senders `#12 (@ultimate)` and user replies `user`.
 
 ## Other projects' Ultimates
