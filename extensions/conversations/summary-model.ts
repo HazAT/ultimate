@@ -22,10 +22,14 @@ export type SummaryModelHost = Pick<ExtensionHost, 'userHome' | 'projectSettings
   modelRuntime: Pick<ExtensionHost['modelRuntime'], 'getAvailableSnapshot'>
   settings?: Pick<ExtensionHost['settings'], 'getDefaultProvider' | 'getDefaultModel'>
   projectRoot?: string
+  ultimateRoot?: string
 }
 
 export async function summaryModelSetting(
-  host: Pick<SummaryModelHost, 'userHome' | 'projectSettings' | 'settings' | 'projectRoot'>,
+  host: Pick<
+    SummaryModelHost,
+    'userHome' | 'projectSettings' | 'settings' | 'projectRoot' | 'ultimateRoot'
+  >,
 ) {
   const user: JsonObject = await readSettings(userSettingsPath(host.userHome))
   const project = await host.projectSettings()
@@ -36,7 +40,7 @@ export async function summaryModelSetting(
     if (Object.hasOwn(settings, 'summaryModel'))
       return { value: settings.summaryModel, source, default: DEFAULT_SUMMARY_MODEL }
   const families = host.projectRoot
-    ? await readFamilies(host.userHome, host.projectRoot, project)
+    ? await readFamilies(host.userHome, host.projectRoot, project, host.ultimateRoot)
     : mergeFamilies()
   const assigned = families.assign.summaries ?? FEATURES.summaries.family
   const family = Object.hasOwn(families.families, assigned) ? assigned : DEFAULT_FAMILY

@@ -54,7 +54,7 @@ export const DEFAULT_PREVIEW_MODEL = BUILTIN_FAMILIES[FEATURES.preview.family].m
 
 export async function previewModelSetting(
   host: Pick<ExtensionHost, 'userHome' | 'projectSettings' | 'projectRoot'> &
-    Partial<Pick<ExtensionHost, 'settings'>>,
+    Partial<Pick<ExtensionHost, 'settings' | 'ultimateRoot'>>,
 ): Promise<string | undefined> {
   const user = await readSettings(userSettingsPath(host.userHome))
   const project = await host.projectSettings()
@@ -71,7 +71,7 @@ export async function previewModelSetting(
         return model
       }
   }
-  const families = await readFamilies(host.userHome, host.projectRoot, project)
+  const families = await readFamilies(host.userHome, host.projectRoot, project, host.ultimateRoot)
   const assigned = families.assign.preview ?? FEATURES.preview.family
   const family = Object.hasOwn(families.families, assigned) ? assigned : DEFAULT_FAMILY
   const own = families.families[family].model

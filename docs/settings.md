@@ -1,8 +1,8 @@
 ## Discovery and settings
 
 Discovery is clone built-ins, then `~/.ultimate/`, then `<project>/.ultimate/`; later names replace earlier ones.
-Enabled extensions may ship `agents/` definitions, loaded as built-ins before user and project definitions or overlays.
-Disabling the extension removes its definitions too.
+Enabled extensions may ship `agents/` definitions, loaded as built-ins before user and project definitions or overlays, and a `families.json` map of custom model families (`{ "<name>": { model?, thinking?, color?, fast? } }`), loaded above built-ins and below user and project settings.
+Disabling the extension removes its definitions and untouched families too.
 Skills ([Agent Skills](https://agentskills.io) folders with a `SKILL.md`, as Pi loads them) come from clone `skills/`, the
 project's `.pi/skills/`, `~/.ultimate/skills/`, then, once the project is trusted, its `.agents/skills/` and
 `.ultimate/skills/`; a later scope overrides an earlier skill of the same name. Every agent's
@@ -20,8 +20,8 @@ restart. User/project extension folders are on by default too; `disable` turns o
 tier, while a core-tier name (`onboarding`, `subagents`, `lineage`, …) is ignored with a notice. Unknown names
 produce a notice. To skip onboarding on a machine whose user knows Ultimate, set `"onboarding": false` in
 `~/.ultimate/settings.json` (user settings only): no Get ready, while ⌘K Get ready… stays available. Model families (⌘K Model families…, `extensions/models/README.md`) are kept per project in
-`~/.ultimate/model-families.json`, with the first saved ones as the start for projects without their own; `modelFamilies` in
-`~/.ultimate/settings.json` (same shape) sits under both, the user's default for every project on the machine; a
+`~/.ultimate/model-families.json`, with the first saved ones as the start for projects without their own; enabled extensions' `families.json` files sit above built-ins and below `modelFamilies` in
+`~/.ultimate/settings.json` (the user's default for every project on the machine); a
 project's `.ultimate/settings.json` `modelFamilies` is the team's default: it applies over that start, and a person's own families for the project apply over it. `summaryModel` (`"provider/id[:thinking]"`; project over user; without it the
 summaries family's model, by default the tiny family's `openai-codex/gpt-6-luna:low`)
 pins the model for automatic titles, summaries and reply summaries. Set it in either file or with

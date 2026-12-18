@@ -39,9 +39,10 @@ export function ModelControl() {
   )
   const moveTo = createMemo(() => {
     if (!gone() || !current.byId) return undefined
-    const named = families()?.families.find(
-      (item) => item.name === (current.recorded() ?? DEFAULT_FAMILY),
-    )
+    const list = families()?.families
+    const named =
+      list?.find((item) => item.name === (current.recorded() ?? DEFAULT_FAMILY)) ??
+      list?.find((item) => item.name === DEFAULT_FAMILY)
     const target = named && runsOn(named)
     if (!target) return undefined
     const listed = models()?.models.find((model) => `${model.provider}/${model.id}` === target)

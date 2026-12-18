@@ -4,7 +4,7 @@ import { flush } from 'solid-js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { events, ExtensionName } from '@/sdk/solid'
 import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
-import type { ModelsResponse } from '../../../../shared/protocol.ts'
+import type { ModelsResponse, SystemInfo } from '../../../../shared/protocol.ts'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
@@ -270,4 +270,79 @@ it('shows a denied tool as unchecked and preserves the denial until it is rechec
   const rechecked = writes('saveDefinition')[1].args.frontmatter
   expect(rechecked.tools).toEqual(['read', 'bash'])
   expect(rechecked).not.toHaveProperty('denyTools')
+})
+
+it('shows extension attribution, hides Remove and offers Reset only when an extension family is customized', async () => {
+  const originalFetch = harness.fetch.getMockImplementation()!
+  const withExtension: FamiliesView = {
+    families: [
+      { name: 'default', color: 'sky', builtin: true, follows: 'faux/atlas' },
+      {
+        name: 'local',
+        model: 'faux/atlas',
+        thinking: 'high',
+        color: 'teal',
+        builtin: false,
+        extension: 'local-models',
+        defaultThinking: true,
+      },
+      {
+        name: 'tuned',
+        model: 'faux/orion',
+        thinking: 'high',
+        color: 'rose',
+        builtin: false,
+        extension: 'local-models',
+        customized: true,
+        defaultThinking: true,
+      },
+    ],
+    users: [],
+    assign: {},
+    from: 'project',
+    errors: [],
+  }
+  harness.fetch.mockImplementation(async (url, init) => {
+    const path = url as string
+    if (path.endsWith('/families')) return Response.json({ result: withExtension })
+    return originalFetch(url, init)
+  })
+  const panel = await openPanel()
+  harness.sources.at(-1)!.send('system', {
+    code: { sha: 'abc' },
+    build: { id: 'ext-families-1' },
+    project: { settings: {} },
+  } as unknown as SystemInfo)
+  await settle()
+  flush()
+  expect(panel.textContent).toContain('local-models')
+
+  await act('Edit local model family', 'setOpen', true)
+  expect(panel.textContent).toContain('from local-models')
+  expect(panel.querySelector('[aria-label="Remove local family"]')).toBeNull()
+  expect(panel.querySelector('[aria-label="Reset local family"]')).toBeNull()
+  await act('Reasoning level for local family', 'setOpen', true)
+  expect(panel.querySelector('[aria-label="Set local family to inherit"]')).toBeNull()
+  await act('Discard changes to local family', 'press')
+
+  await act('Edit tuned model family', 'setOpen', true)
+  expect(panel.querySelector('[aria-label="Remove tuned family"]')).toBeNull()
+  const reset = panel.querySelector('[aria-label="Reset tuned family"]') as HTMLButtonElement | null
+  expect(reset).not.toBeNull()
+  reset!.click()
+  await settle()
+  flush()
+  expect(writes('saveFamilies')).toEqual([
+    {
+      args: {
+        families: {
+          default: { color: 'sky' },
+          local: { model: 'faux/atlas', thinking: 'high', color: 'teal' },
+        },
+        assign: {},
+        unpin: [],
+      },
+      source: 'person',
+    },
+  ])
 })

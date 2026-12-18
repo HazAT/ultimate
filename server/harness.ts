@@ -211,7 +211,8 @@ export async function prepareHarness(options: HostOptions, holdWebForSwap?: Hold
     await runtime.refresh({ allowNetwork: false })
   }
   const defaultAgentAfterRegistration = async () => {
-    const family = (await readFamilies(userHome, projectRoot)).families.default
+    const family = (await readFamilies(userHome, projectRoot, undefined, ultimateRoot)).families
+      .default
     const agent = defaultAgent(await guardedRuntime.getAvailable(), settings, family)
     return faux
       ? { ...agent, model: { provider: faux.getModel().provider, modelId: faux.getModel().id } }

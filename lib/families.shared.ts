@@ -59,6 +59,7 @@ export const RECOMMENDED_THINKING: ModelThinkingLevel = 'high'
 export const agentUser = (name: string) => `agent/${name}`
 
 const levels = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+const specFields = new Set(['model', 'thinking', 'color', 'fast'])
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 export const isFamilyName = (name: string) => /^[a-z][a-z0-9-]{0,23}$/.test(name)
@@ -106,6 +107,28 @@ export function parseFamilies(value: unknown): {
     assign[user] = family
   }
   return { families, assign }
+}
+
+export function parseExtensionFamilies(value: unknown): Record<string, FamilySpec> {
+  if (!isObject(value))
+    throw new Error('families.json must be a JSON object mapping family names to specs')
+  for (const [name, spec] of Object.entries(value)) {
+    if (name === 'assign') throw new Error('assign: extensions cannot set feature assignments')
+    if (Object.hasOwn(BUILTIN_FAMILIES, name))
+      throw new Error(
+        `${name}: extensions cannot override built-in families (${Object.keys(BUILTIN_FAMILIES).join(', ')})`,
+      )
+    if (!isObject(spec)) throw new Error(`${name} must be an object`)
+    const unknown = Object.keys(spec).find((key) => !specFields.has(key))
+    if (unknown) {
+      const hint =
+        name === 'families'
+          ? 'put each family at the top level of families.json; allowed fields: '
+          : 'expected '
+      throw new Error(`${name}.${unknown}: unknown field (${hint}${[...specFields].join(', ')})`)
+    }
+  }
+  return parseFamilies({ families: value }).families
 }
 
 export function mergeFamilies(...layers: ReturnType<typeof parseFamilies>[]): Families {

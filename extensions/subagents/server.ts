@@ -714,7 +714,12 @@ export default function subagents(
       throw new Error(
         `${args.agent} brings its own instructions and tools: keep agent: '${args.agent}', leave out instructions and tools, and put the brief in task`,
       )
-    const families = await readFamilies(host.userHome, host.projectRoot)
+    const families = await readFamilies(
+      host.userHome,
+      host.projectRoot,
+      undefined,
+      host.ultimateRoot,
+    )
     if (args.family !== undefined && !Object.hasOwn(families.families, args.family))
       throw new Error(
         `Unknown family: ${args.family}. Families: ${Object.keys(families.families).join(', ')}`,

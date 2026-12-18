@@ -1,7 +1,14 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { ProjectTrustStore } from '@earendil-works/pi-coding-agent'
 import { expect, it } from 'vitest'
-import { definitionRuns, mergeFamilies, parseFamilies } from '../lib/families.shared.ts'
+import {
+  BUILTIN_FAMILIES,
+  definitionRuns,
+  mergeFamilies,
+  parseExtensionFamilies,
+  parseFamilies,
+} from '../lib/families.shared.ts'
 import { readFamilies, readFamilyLayers, writeFamilies } from '../lib/families-settings.ts'
 import { temp } from './helpers.ts'
 
@@ -100,4 +107,131 @@ it("starts every project from the user's modelFamilies, under the saved and team
   expect((await review(fresh)).model).toBe('acme/review')
   const team = { modelFamilies: { families: { review: { model: 'acme/team' } } } }
   expect((await review(fresh, team)).model).toBe('acme/team')
+})
+
+it('validates extension families.json strictly and rejects built-in names and assign', () => {
+  expect(
+    parseExtensionFamilies({
+      local: { model: 'ollama/qwen3', thinking: 'high', color: 'teal', fast: false },
+    }),
+  ).toEqual({
+    local: { model: 'ollama/qwen3', thinking: 'high', color: 'teal', fast: false },
+  })
+  for (const builtin of Object.keys(BUILTIN_FAMILIES))
+    expect(() => parseExtensionFamilies({ [builtin]: { model: 'ollama/qwen3' } })).toThrow(
+      'cannot override built-in families',
+    )
+  expect(() => parseExtensionFamilies({ families: { local: { model: 'ollama/qwen3' } } })).toThrow(
+    'put each family at the top level',
+  )
+  expect(() => parseExtensionFamilies({ assign: { summaries: 'local' } })).toThrow(
+    'cannot set feature assignments',
+  )
+  expect(() => parseExtensionFamilies({ assign: {} })).toThrow('cannot set feature assignments')
+  expect(() => parseExtensionFamilies({ assign: { color: 'rose' } })).toThrow(
+    'cannot set feature assignments',
+  )
+  expect(() => parseExtensionFamilies({ local: { model: 'ollama/qwen3', extra: true } })).toThrow(
+    'unknown field',
+  )
+  expect(() => parseExtensionFamilies(['local'])).toThrow('must be a JSON object')
+})
+
+it('discovers enabled extension families, respects trust and disable, and isolates errors', async () => {
+  const userHome = await temp('ultimate-ext-families-')
+  const clone = join(userHome, 'clone')
+  const project = join(userHome, 'project')
+  const userExt = join(userHome, '.ultimate/extensions/local-models')
+  const badExt = join(userHome, '.ultimate/extensions/broken-models')
+  const dirExt = join(userHome, '.ultimate/extensions/dir-models')
+  const projectExt = join(project, '.ultimate/extensions/project-models')
+  for (const dir of [clone, project, userExt, badExt, join(dirExt, 'families.json'), projectExt])
+    await mkdir(dir, { recursive: true })
+  await writeFile(
+    join(userExt, 'families.json'),
+    JSON.stringify({ local: { model: 'ollama/qwen3', thinking: 'high', color: 'teal' } }),
+  )
+  await writeFile(join(badExt, 'families.json'), '{not json')
+  await writeFile(
+    join(projectExt, 'families.json'),
+    JSON.stringify({ team: { model: 'vllm/team-model', color: 'indigo' } }),
+  )
+
+  const untrusted = await readFamilyLayers(userHome, project, {}, clone)
+  expect(untrusted.extensions.families).toEqual({
+    local: { model: 'ollama/qwen3', thinking: 'high', color: 'teal' },
+  })
+  expect(untrusted.extensionOwners).toEqual({ local: 'local-models' })
+  expect(untrusted.errors).toEqual([
+    expect.stringContaining('broken-models/families.json:'),
+    expect.stringContaining('dir-models/families.json:'),
+  ])
+
+  new ProjectTrustStore(join(userHome, '.ultimate')).set(project, true)
+  const trusted = await readFamilyLayers(userHome, project, {}, clone)
+  expect(trusted.extensions.families.team).toEqual({
+    model: 'vllm/team-model',
+    color: 'indigo',
+  })
+  expect(trusted.extensionOwners).toEqual({
+    local: 'local-models',
+    team: 'project-models',
+  })
+
+  await writeFile(
+    join(userHome, '.ultimate/settings.json'),
+    JSON.stringify({ extensions: { disable: ['local-models', 'broken-models', 'dir-models'] } }),
+  )
+  const disabled = await readFamilyLayers(userHome, project, {}, clone)
+  expect(disabled.extensions.families).toEqual({
+    team: { model: 'vllm/team-model', color: 'indigo' },
+  })
+  expect(disabled.extensionOwners).toEqual({ team: 'project-models' })
+  expect(disabled.errors).toEqual([])
+})
+
+it('replaces the whole spec on extension collision and layers user, project and saved overrides above it', async () => {
+  const userHome = await temp('ultimate-ext-collision-')
+  const clone = join(userHome, 'clone')
+  const project = join(userHome, 'project')
+  const alpha = join(userHome, '.ultimate/extensions/alpha-ext')
+  const beta = join(userHome, '.ultimate/extensions/beta-ext')
+  for (const dir of [clone, project, alpha, beta]) await mkdir(dir, { recursive: true })
+  await writeFile(
+    join(alpha, 'families.json'),
+    JSON.stringify({
+      local: { model: 'ollama/alpha', thinking: 'high', color: 'teal', fast: true },
+    }),
+  )
+  await writeFile(join(beta, 'families.json'), JSON.stringify({ local: { model: 'ollama/beta' } }))
+
+  const layers = await readFamilyLayers(userHome, project, {}, clone)
+  expect(layers.extensions.families.local).toEqual({ model: 'ollama/beta' })
+  expect(layers.extensionOwners.local).toBe('beta-ext')
+  const merged = await readFamilies(userHome, project, {}, clone)
+  expect(merged.families.local.model).toBe('ollama/beta')
+  expect(merged.families.local.thinking).toBeUndefined()
+  expect(merged.families.local.fast).toBeUndefined()
+  expect(merged.families.local.color).not.toBe('teal')
+
+  await writeFile(
+    join(userHome, '.ultimate/settings.json'),
+    JSON.stringify({ modelFamilies: { families: { local: { thinking: 'medium' } } } }),
+  )
+  const projectSettings = {
+    modelFamilies: { families: { local: { color: 'rose' } } },
+  }
+  expect((await readFamilies(userHome, project, projectSettings, clone)).families.local).toEqual({
+    model: 'ollama/beta',
+    thinking: 'medium',
+    color: 'rose',
+  })
+  await writeFamilies(userHome, project, {
+    families: { local: { model: 'ollama/saved' } },
+  })
+  expect((await readFamilies(userHome, project, projectSettings, clone)).families.local).toEqual({
+    model: 'ollama/saved',
+    thinking: 'medium',
+    color: 'rose',
+  })
 })
