@@ -133,7 +133,7 @@ export function diagnose(error: string, assistant?: AssistantMessage) {
   )
   if (missing)
     return {
-      hint: `${missing[1] ?? missing[2]} has no login here. Log in again (⌘K → Log in to a provider), or message the conversation: its next run switches to a model that has one`,
+      hint: `${missing[1] ?? missing[2]} has no login here. [Log in to a provider](#open-auth.login) again, or message the conversation: its next run switches to a model that has one`,
       temporary: false,
     }
   // Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/claude-cli.ts (patched) names a failed replay rewrite.
@@ -146,12 +146,12 @@ export function diagnose(error: string, assistant?: AssistantMessage) {
   const expired = expiredCredential(error)
   if (expired)
     return {
-      hint: `The ${provider ?? 'provider'} credential expired, so every retry fails the same way: ${expired.renewAt ? `generate a new one at ${expired.renewAt}` : `log in to ${provider ?? 'the provider'} again (⌘K → Log in to a provider)`}, then resume this conversation with a message`,
+      hint: `The ${provider ?? 'provider'} credential expired, so every retry fails the same way: ${expired.renewAt ? `generate a new one at ${expired.renewAt}` : `log in to ${provider ?? 'the provider'} again ([Log in to a provider](#open-auth.login))`}, then resume this conversation with a message`,
       temporary: false,
     }
   if (/OAuth refresh failed|invalid_grant/i.test(error))
     return {
-      hint: `Log in to ${provider ?? 'the provider'} again: ⌘K → Log in to a provider`,
+      hint: `Log in to ${provider ?? 'the provider'} again: [Log in to a provider](#open-auth.login)`,
       temporary: false,
     }
   return {

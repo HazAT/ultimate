@@ -27,6 +27,7 @@ export default defineWebExtension({
     {
       id: 'conversations.summary-model',
       title: 'Summary model…',
+      opens: true,
       group: 'Conversations',
       run: (actions) => actions.open(summaryModelDialog),
     },

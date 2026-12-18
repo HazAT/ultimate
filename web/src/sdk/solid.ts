@@ -21,6 +21,7 @@ export {
 } from './hooks.ts'
 export {
   closePanel,
+  commandApplies,
   composerDraft,
   covered,
   fillComposer,

@@ -29,7 +29,12 @@ export default defineWebExtension({
     },
   ],
   commands: [
-    { id: 'system.open', title: 'Open System', run: (context) => context.showSurface('system') },
+    {
+      id: 'system.open',
+      title: 'Open System',
+      opens: true,
+      run: (context) => context.showSurface('system'),
+    },
   ],
   provides: [provide(RunStart, runStart)],
   slots: { overlay: [NavigationReporter] },

@@ -16,6 +16,7 @@ export default defineWebExtension({
     {
       id: 'claude-code.panel',
       title: 'Claude Code setup…',
+      opens: true,
       run: () => openSettings('claude-code'),
     },
   ],

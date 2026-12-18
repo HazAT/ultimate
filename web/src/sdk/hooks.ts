@@ -35,6 +35,7 @@ import type { Cancel } from '../../../lib/timers.shared.ts'
 import {
   actions,
   allCommands,
+  applies,
   regionKeys,
   regionOpenOn,
   shellKeys,
@@ -545,6 +546,8 @@ export const useViewport = once((): Accessor<Viewport> => {
 /** Shell actions for navigation, commands, panels and composer focus. */
 export const { switchConversation, showSurface, runCommand, openPanel, closePanel, focusComposer } =
   actions
+/** Whether a command's `when` holds in the current view, as the palette decides which commands it lists. */
+export const commandApplies = (command: CommandItem) => applies(command)
 /** The composer input a person can type into now (the main one or a thread's); `dataset.conversation` is its conversation. */
 export { uncoveredComposer } from './actions.ts'
 /**

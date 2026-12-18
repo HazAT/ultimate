@@ -101,6 +101,7 @@ export default defineWebExtension({
     {
       id: 'diff.open',
       title: "Show the branch's diff",
+      opens: true,
       when: (context) => context.conversationId !== undefined,
       run: (context) => context.openPanel(PANEL),
     },

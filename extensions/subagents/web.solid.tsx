@@ -44,6 +44,7 @@ export default defineWebExtension({
     {
       id: 'subagents.open',
       title: 'Show agent definitions',
+      opens: true,
       run: () => openSettings('agents'),
     },
   ],

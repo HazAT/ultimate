@@ -16,6 +16,7 @@ export default defineWebExtension({
     {
       id: 'activity.open',
       title: 'Show recent activity',
+      opens: true,
       run: (context) => context.openPanel('activity'),
     },
   ],

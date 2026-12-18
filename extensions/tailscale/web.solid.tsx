@@ -13,5 +13,12 @@ export default defineWebExtension({
       body: Tailnet,
     }),
   ],
-  commands: [{ id: 'tailscale.panel', title: 'Tailscale…', run: () => openSettings('tailscale') }],
+  commands: [
+    {
+      id: 'tailscale.panel',
+      title: 'Tailscale…',
+      opens: true,
+      run: () => openSettings('tailscale'),
+    },
+  ],
 })

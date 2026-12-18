@@ -1022,12 +1022,12 @@ it.each([
   [
     'OAuth refresh failed for anthropic: Anthropic token refresh request failed. url=https://platform.claude.com/v1/oauth/token; details=Error: HTTP request failed. status=400; body={"error": "invalid_grant", "error_description": "Refresh token not found or invalid"}',
     false,
-    'Log in to anthropic again: ⌘K → Log in to a provider',
+    'Log in to anthropic again: [Log in to a provider](#open-auth.login)',
   ],
   [
     'OAuth refresh failed for openai: OpenAI OAuth token request failed (400): {\n  "error": "invalid_grant"\n}',
     false,
-    'Log in to openai again: ⌘K → Log in to a provider',
+    'Log in to openai again: [Log in to a provider](#open-auth.login)',
   ],
   [
     'Claude Code is installed but not logged in. Run `claude auth login` and try again.',
@@ -1085,7 +1085,7 @@ it.each([
   [
     'Provider is not configured: openrouter',
     false,
-    'openrouter has no login here. Log in again (⌘K → Log in to a provider), or message the conversation: its next run switches to a model that has one',
+    'openrouter has no login here. [Log in to a provider](#open-auth.login) again, or message the conversation: its next run switches to a model that has one',
   ],
   [
     'Claude Code is not installed. Install it with `npm install -g @anthropic-ai/claude-code` or set PI_CLAUDE_CODE_COMMAND to the executable.',
@@ -1101,7 +1101,7 @@ it.each([
   [
     '401 {"error":{"message":"Provided authentication token is expired.","code":"token_expired"}}',
     false,
-    'The faux credential expired, so every retry fails the same way: log in to faux again (⌘K → Log in to a provider), then resume this conversation with a message',
+    'The faux credential expired, so every retry fails the same way: log in to faux again ([Log in to a provider](#open-auth.login)), then resume this conversation with a message',
   ],
 ] as const)('diagnoses %s', (text, temporary, hint) => {
   const message = error(text)

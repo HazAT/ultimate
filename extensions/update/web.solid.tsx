@@ -13,5 +13,7 @@ export default defineWebExtension({
       body: UpdateSection,
     }),
   ],
-  commands: [{ id: 'update.settings', title: 'Update…', run: () => openSettings('update') }],
+  commands: [
+    { id: 'update.settings', title: 'Update…', opens: true, run: () => openSettings('update') },
+  ],
 })

@@ -248,6 +248,7 @@ export default defineWebExtension({
     {
       id: 'compact-transcript.settings',
       title: 'Compact transcript settings…',
+      opens: true,
       run: () => openSettings('compact-transcript'),
     },
   ],

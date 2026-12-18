@@ -271,5 +271,12 @@ export default defineWebExtension({
       body: MemorySection,
     }),
   ],
-  commands: [{ id: 'lineage.memory', title: 'Memory…', run: () => openSettings(MEMORY_SECTION) }],
+  commands: [
+    {
+      id: 'lineage.memory',
+      title: 'Memory…',
+      opens: true,
+      run: () => openSettings(MEMORY_SECTION),
+    },
+  ],
 })

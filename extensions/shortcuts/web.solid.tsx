@@ -14,6 +14,11 @@ export default defineWebExtension({
     }),
   ],
   commands: [
-    { id: 'shortcuts.open', title: 'Keyboard shortcuts', run: () => openSettings('shortcuts') },
+    {
+      id: 'shortcuts.open',
+      title: 'Keyboard shortcuts',
+      opens: true,
+      run: () => openSettings('shortcuts'),
+    },
   ],
 })

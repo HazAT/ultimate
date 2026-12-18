@@ -36,6 +36,7 @@ export default defineWebExtension({
     {
       id: 'model.families',
       title: 'Model families…',
+      opens: true,
       run: () => openSettings('agents'),
     },
     {
@@ -94,6 +95,7 @@ export default defineWebExtension({
     {
       id: 'auth.login',
       title: 'Log in to a provider',
+      opens: true,
       run: (context) => openLogin(context),
     },
   ],
