@@ -21,7 +21,7 @@ export type WorkspaceService = {
   land: Implementation['land']
   /**
    * Queue the clean, committed worktree of top-level conversation `id` for its lander with `divergence` (what differs
-   * from the request, or 'None'); the lander reports to `id` and wakes it only when a check fails.
+   * from the request, or 'None'); the lander reports to `id` and wakes it only when landing fails.
    */
   submit: Implementation['submit']
   /** Remove the worktree of `id` without landing it. */
