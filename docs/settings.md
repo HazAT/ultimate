@@ -44,12 +44,12 @@ so one entry per machine is enough for the rail (`extensions/projects/README.md`
 named; a project listed on several machines needs a `machine` (`lib/remote.ts`).
 Compaction thresholds come from Pi's settings (`~/.pi/agent/settings.json`, then `<project>/.pi/settings.json`,
 key `compaction`: `enabled`, `reserveTokens`, `keepRecentTokens`) over Pi Durable's defaults (reserve 16k, keep 20k,
-background compaction 32k below the blocking threshold), which suit a ~200k window. `server/harness.ts`
+background compaction 32k below the blocking threshold), which suit a ~200k window. `lib/compaction.ts`
 (`compactionProfile`) sets values by each model's context window: windows of 500k and of 1M or more keep more
 recent context and start compacting in the background earlier. `compaction.modelOverrides` in those settings files, keyed by exact `"provider/modelId"` (fields
 `reserveTokens`, `keepRecentTokens`, `backgroundTokens`, `enabled`), replaces them field by field. Pi's settings files
 are read when the server starts.
-The compaction nudge (an agent that can compact itself gets one line at N% context, 40 by default) is the built-in
+The compaction nudge (an agent that can compact itself gets a prompt above its composer at N% context, 40 by default) is the built-in
 automation `compaction-nudge`; change its percent or pause it in its dialog (`extensions/automations/README.md`).
 User config is independent of `ULTIMATE_HOME`. A project's `isolates.worktree` sets its checkouts' `setup` commands and, optionally, where they live (`path`) and
 how they are made and removed (`add`, `remove`); see `extensions/workspaces/README.md`.

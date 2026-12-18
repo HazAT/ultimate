@@ -18,11 +18,12 @@ import type { EventRecord } from '../../shared/events.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
 import { Branches, WorkspacesApi } from '../workspaces/api.ts'
-import { Answered, ConversationsApi } from '../conversations/api.ts'
+import { Answered } from '../conversations/api.ts'
 import { AutomationsApi } from './api.ts'
 import {
   CreateAction,
   DeleteAction,
+  DismissAction,
   ListAction,
   PauseAction,
   ResumeAction,
@@ -32,6 +33,7 @@ import {
 import { describeNext, nextAt, parseSchedule } from './schedule.shared.ts'
 import { scheduler } from './scheduler.ts'
 import { triggers } from './triggers.ts'
+import { clearPrompt, Prompts } from './prompts.ts'
 import { describeTrigger, EVERY_AGENT } from './describe.shared.ts'
 import type { Args, Automation, Definition, Subscriber, Trigger } from './types.shared.ts'
 import { STANDING } from './types.shared.ts'
@@ -181,6 +183,15 @@ function backend(host: ExtensionHost) {
           throw new Error(`Unknown of: ${c.of}`)
       }
     }
+    if (args.prompt !== undefined) {
+      required(args.prompt.title, 'prompt.title')
+      if (!Array.isArray(args.prompt.actions) || !args.prompt.actions.length)
+        throw new Error('prompt.actions needs at least one {label, text}')
+      for (const action of args.prompt.actions) {
+        required(action.label, 'prompt action label')
+        required(action.text, 'prompt action text')
+      }
+    }
     if (args.subscribers !== undefined && !Array.isArray(args.subscribers))
       throw new Error('subscribers must be #id or @name')
   }
@@ -305,6 +316,7 @@ function backend(host: ExtensionHost) {
     const wasOn = args.action === 'create' ? false : a.enabled
     if (args.name !== undefined) a.name = required(args.name, 'name')
     if (args.action === 'update' && prepared.subscribers) a.subscribers = prepared.subscribers
+    if (args.prompt !== undefined) a.prompt = json(args.prompt)
     await setTrigger(tx, a, args)
     if (args.action === 'pause') a.enabled = false
     if (args.action === 'resume') {
@@ -412,6 +424,7 @@ function backend(host: ExtensionHost) {
   }
   return { ...schedule, prepare, change, apply, operate, trigger, ensure, remove, open }
 }
+export const docs = [Prompts]
 const input = (args: unknown, action: string): Args => ({
   ...(args as Omit<Args, 'action'>),
   action,
@@ -454,6 +467,16 @@ export const actions = {
     async (args, { host }) =>
       (await backends.get(host)!.operate(input(args, 'run'))) as { id: string },
   ),
+  dismiss: implementAction(DismissAction, async (args, { host, conversationId }) => {
+    if (conversationId === undefined) throw new Error('dismiss needs the prompt’s conversation')
+    await host
+      .harness()
+      .commit(
+        (tx) => clearPrompt(tx, conversationId, required(input(args, 'dismiss').id, 'id')),
+        BACKGROUND_CONTEXT,
+      )
+    return null
+  }),
   delete: implementAction(
     DeleteAction,
     async (args, { host }) =>
@@ -465,7 +488,6 @@ export default function automations(host: ExtensionHost) {
   host.need(SubagentsApi)
   host.need(WorkspacesApi)
   host.want(Branches)
-  host.need(ConversationsApi)
   const api = backend(host)
   backends.set(host, api)
   host.implement(AutomationsApi, {
@@ -517,7 +539,7 @@ export default function automations(host: ExtensionHost) {
         ...safeToRerun('Receipts deduplicate ledger changes.'),
         executionMode: SUBSCRIBERS_IN_CALL_ORDER,
         description:
-          'Wake conversations later: one trigger (schedule, event or condition) and subscribers (#id|@name, default the caller). create {name, trigger, subscribers?}. schedule: cron "0 9 * * 1-5" Europe/Vienna, at <ISO time>, in 30m, every 15m. event {name,where?,once?}: action events lists them; once: true disables it after its first fire, e.g. {name:"conversations.answered",where:{conversation:12},once:true} wakes you when #12 next answers. condition {metric:"context",of:"@name"|"#id",above}. list; these take {id}: update, pause, resume, run, delete. Details: extensions/automations/README.md in the Ultimate clone.',
+          'Wake conversations later: one trigger (schedule, event or condition) and subscribers (#id|@name, default the caller). create {name, trigger, subscribers?}. schedule: cron "0 9 * * 1-5" Europe/Vienna, at <ISO time>, in 30m, every 15m. event {name,where?,once?}: action events lists them; once: true disables it after its first fire, e.g. {name:"conversations.answered",where:{conversation:12},once:true} wakes you when #12 next answers. condition {metric:"context",of:"@name"|"#id",above}. list; these take {id}: update, pause, resume, run, delete. prompt {title, body?, actions: [{label, text}]} on create/update shows a bar above the composer of each subscriber instead of waking it; a button sends its text as the user. Details: extensions/automations/README.md in the Ultimate clone.',
         parameters: obj({
           action: strEnum(operations),
           id: opt(str()),
@@ -530,6 +552,13 @@ export default function automations(host: ExtensionHost) {
             obj({ metric: lit('context'), of: str(), above: int({ minimum: 1, maximum: 99 }) }),
           ),
           subscribers: opt(arr(union([int({ minimum: 1 }), str()]))),
+          prompt: opt(
+            obj({
+              title: str(),
+              body: opt(str()),
+              actions: arr(obj({ label: str(), text: str() })),
+            }),
+          ),
         }),
         execute: async (rawArgs, tool, context) => {
           const args: Args = {

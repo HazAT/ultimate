@@ -11,6 +11,9 @@ export type Subscriber = ConversationId | StandingAgentName
 export type Where = Record<string, string | number | boolean>
 export type EventTrigger = { name: string; where?: Where; once?: boolean }
 export type Condition = { metric: 'context'; of: string; above: number }
+export type PromptAction = { label: string; text: string }
+export type Prompt = { title: string; body?: string; actions: PromptAction[] }
+export type ShownPrompt = Prompt & { id: string; name: string; at: number }
 export type Automation = {
   id: string
   name: string
@@ -21,6 +24,7 @@ export type Automation = {
   event?: { name: string; where?: Where; once?: boolean; sinceEvent: number; afterEntry?: EntryId }
   condition?: Condition & { armed: boolean; value?: number; nudged?: ConversationId[] }
   subscribers: Subscriber[]
+  prompt?: Prompt
   nextAt?: number
   scheduler?: TaskId
   fires: number
@@ -40,6 +44,7 @@ export type CreateArgs = {
   event?: EventTrigger
   condition?: Condition
   subscribers?: Subscriber[]
+  prompt?: Prompt
 }
 export type Definition = {
   key: string

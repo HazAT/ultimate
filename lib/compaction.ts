@@ -1,5 +1,21 @@
-import { CompactionTask, LiveDoc } from '@earendil-works/pi-durable'
-import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import { CompactionTask, DEFAULT_COMPACTION_POLICY, LiveDoc } from '@earendil-works/pi-durable'
+import type { CompactionPolicy, ConversationId, Tx } from '@earendil-works/pi-durable'
+
+export function compactionProfile(contextWindow: number): Partial<CompactionPolicy> {
+  if (contextWindow >= 1_000_000)
+    return { reserveTokens: 32768, keepRecentTokens: 60000, backgroundTokens: 131072 }
+  if (contextWindow >= 500_000)
+    return { reserveTokens: 32768, keepRecentTokens: 40000, backgroundTokens: 65536 }
+  return {}
+}
+
+export function compactsAt(contextWindow: number) {
+  const { reserveTokens, backgroundTokens } = {
+    ...DEFAULT_COMPACTION_POLICY,
+    ...compactionProfile(contextWindow),
+  }
+  return contextWindow - reserveTokens - backgroundTokens
+}
 
 export async function compacting(tx: Tx, id: ConversationId) {
   const unsettledStatuses = ['pending', 'running', 'waiting', 'sleeping', 'completing'] as const

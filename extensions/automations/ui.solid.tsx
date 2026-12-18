@@ -34,7 +34,7 @@ import {
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { StandingDoc } from '../subagents/refs.ts'
 import { armedFor, recipients } from './armed.web.ts'
-import { author, EVERY_AGENT, firedText, nudgeText } from './describe.shared.ts'
+import { author, EVERY_AGENT, firedText, nudgePrompt } from './describe.shared.ts'
 import {
   DeleteAction,
   ListAction,
@@ -108,9 +108,19 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
   const conversations = useConversations()
   const busy = (id: number) => conversations().find((row) => row.id === id)?.busy
   const to = () => recipients(props.a, standing())
+  const prompt = () =>
+    everyAgent() ? nudgePrompt({ percent: props.a.condition!.above }) : props.a.prompt
   const preview = () =>
-    everyAgent()
-      ? nudgeText(props.a.condition!.above)
+    prompt()
+      ? [
+          prompt()!.title,
+          prompt()!.body,
+          prompt()!
+            .actions.map(({ label }) => `[${label}]`)
+            .join(' '),
+        ]
+          .filter(Boolean)
+          .join('\n\n')
       : firedText(props.a, props.a.event ? '<the event and its fields>' : '')
   const by = () => author(props.a)
   return (
@@ -163,14 +173,14 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
             )
           }}
         </Show>
-        <Section label="Sends">
+        <Section label={prompt() ? 'Shows above the composer' : 'Sends'}>
           <div
             class="rounded-md border border-border bg-muted/30 px-3 py-2 text-[0.7813rem] leading-relaxed"
             data-automation-preview
           >
             <UserText text={preview()} />
           </div>
-          <Show when={!everyAgent()}>
+          <Show when={!prompt()}>
             <p class="text-[0.7188rem] text-muted-foreground">
               A branch also reads where its final answer goes.
             </p>

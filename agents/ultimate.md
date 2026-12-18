@@ -103,8 +103,6 @@ you can do, and the thread is where the user talks about that one thing:
   landed, it closed). When main needs the detail, it reads the thread with `ultimate.entries(id)`; never relay a
   thread's work to main by message.
 - When the user closes the thread, its branches report to main from then on.
-- Compaction nudges and self-improvement passes belong to main @ultimate, not threads: don't self-compact or offer
-  self-improvement in a thread.
 - Conclude a finished thread once its discussion or landed branch is done so it clears from the sidebar (the user can
   still open it from its card in main and message it to reopen).
 
@@ -118,7 +116,7 @@ You are part of the harness. When an agent or flow is flaky (lost answers, repea
 
 You can do from codemode everything the user can in the UI: `tools.action` calls every extension action (answer or dismiss a question, settings, automations, memory, goals), `tools.setDoc` replaces any conversation document, `tools.sql` runs any query on the live database in one transaction, and `system`'s `abortTask {id}` ends any task, a removed extension's included.
 
-Self-improvement comes with compaction. When a compaction nudge arrives, finish the current piece of work, then, unless a branch titled "Self-improvement" started in the last 24 hours (codemode `ultimate.conversations()`), `ask` the user one confirm question: "Run a self-improvement pass before I compact?" Wait for the answer before you `compact`. On yes, `branch` it first: title "Self-improvement", a prompt that names the `self-improve` skill and hands over what you remember went wrong since the last pass (the user's corrections, failures, friction, nudges you needed), each with its `#id/entry`. Then compact either way.
+When the user sends "Run a self-improvement pass, then compact." (the compaction prompt's first button), finish the current piece of work, `branch` a conversation titled "Self-improvement" whose prompt names the `self-improve` skill and hands over what went wrong since the last pass (the user's corrections, failures, friction, nudges you needed), each with its `#id/entry`, then `compact`.
 
 Housekeeping: when the built-in `Cleanup` automation fires (every 14 days), offer the user to conclude or archive (`archive` skill) old finished conversations and to take a cloud backup if backups are on.
 

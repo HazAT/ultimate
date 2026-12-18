@@ -22,6 +22,7 @@ import { Workspaces } from '../../workspaces/workspaces.ts'
 import { answers, submitAfter, SubmitAfter } from '../../conversations/submit.ts'
 import automations, { actions, Automations } from '../server.ts'
 import type { Automation } from '../types.shared.ts'
+import { Prompts } from '../prompts.ts'
 import type { AutomationsService } from '../api.ts'
 import { Applied } from '../../update/refs.ts'
 import {
@@ -544,21 +545,55 @@ it('lists the core and registered event definitions and validates trigger inputs
   expect(changed.condition).toMatchObject({ of: '@ultimate', above: 80, armed: true })
 })
 
-it('nudges each agent that can compact once per crossing, again after its context dropped', async () => {
+it('nudges with a prompt above the composer, no model message, once per crossing, cleared when context drops', async () => {
   const f = await fixture({ nudge: true })
-  const nudges = async () =>
+  const prompts = async () => (await f.harness.snapshot(Prompts, f.target, context))?.prompts ?? []
+  const fired = async () =>
     (await (await f.harness.conversation(f.target, context))!.context(context)).entries.filter(
       (e) => e.kind === 'automations.fired',
     )
   for (const percent of [30, 41, 55]) await f.usage(percent)
-  await until(async () => (await nudges()).length === 1)
-  expect((await nudges())[0].model?.[0]).toMatchObject({
-    content: expect.stringContaining("You're at 41% of your context window"),
+  await until(async () => (await prompts()).length === 1)
+  expect((await prompts())[0]).toMatchObject({
+    id: 'compaction-nudge',
+    title: 'Context at 41% · 410K of 1M',
+    body: expect.stringContaining('at about 836K'),
+    actions: [{ label: 'Self-improve, then compact' }, { label: 'Compact now' }],
   })
+  expect(await fired()).toEqual([])
   await f.usage(12)
+  await until(async () => (await prompts()).length === 0)
   await f.usage(45)
-  await until(async () => (await nudges()).length === 2)
+  await until(async () => (await prompts()).length === 1)
   expect((await f.record('compaction-nudge')).fires).toBe(2)
+})
+
+it('shows a prompt automation in each subscriber instead of waking it, one per automation', async () => {
+  const f = await fixture()
+  const prompt = {
+    title: 'Landed',
+    body: 'Try it now?',
+    actions: [{ label: 'Test it now', text: 'Test the landing.' }],
+  }
+  const a = (await f.action('create', {
+    name: 'Try landing',
+    schedule: 'every 1d',
+    prompt,
+  })) as Automation
+  await f.action('run', { id: a.id })
+  await f.action('run', { id: a.id })
+  const shown = async () => (await f.harness.snapshot(Prompts, f.target, context))?.prompts ?? []
+  await until(async () => (await f.record(a.id)).history?.[0].to.length === 1)
+  await until(async () => (await shown()).length === 1)
+  expect((await shown())[0]).toMatchObject({ id: a.id, name: 'Try landing', ...prompt })
+  const view = await (await f.harness.conversation(f.target, context))!.context(context)
+  expect(view.entries.filter((e) => e.kind === 'automations.fired')).toEqual([])
+  await actions.dismiss({ id: a.id }, {
+    host: f.host,
+    conversationId: f.target,
+    by: { source: 'person' },
+  } as unknown as ActionContext)
+  expect(await shown()).toEqual([])
 })
 
 it('skips compaction-nudge on threads while still nudging regular conversations', async () => {
@@ -571,9 +606,7 @@ it('skips compaction-nudge on threads while still nudging regular conversations'
     return child.id
   }, context)
   const nudges = async (id: ConversationId) =>
-    (await (await f.harness.conversation(id, context))!.context(context)).entries.filter(
-      (e) => e.kind === 'automations.fired',
-    )
+    (await f.harness.snapshot(Prompts, id, context))?.prompts ?? []
   await f.usage(45, thread)
   await f.usage(45, f.target)
   await until(async () => (await nudges(f.target)).length === 1)

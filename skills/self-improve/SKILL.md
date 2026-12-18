@@ -1,6 +1,6 @@
 ---
 name: self-improve
-description: Run a self-improvement pass over @ultimate's and the branches' conversations since the last pass, and propose harness and memory changes as an assessment. Use when your branch prompt names the self-improve skill (@ultimate offers one before it compacts) or the user asks for a self-improvement pass.
+description: Run a self-improvement pass over @ultimate's and the branches' conversations since the last pass, and propose harness and memory changes as an assessment. Use when your branch prompt names the self-improve skill (the compaction prompt offers one) or the user asks for a self-improvement pass.
 ---
 
 # Self-improvement pass

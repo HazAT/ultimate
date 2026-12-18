@@ -6,6 +6,7 @@ import { StandingDoc } from '../subagents/refs.ts'
 import { AutomationCall } from './call.solid.tsx'
 import { Fired } from './entry.solid.tsx'
 import { AutomationsPanel } from './panel.solid.tsx'
+import { PromptBars } from './prompt-bar.solid.tsx'
 import { timerWaits } from './armed.web.ts'
 import { ArmedGlyph, AutomationDialog, useAutomations } from './ui.solid.tsx'
 
@@ -22,6 +23,7 @@ function HeaderGlyph() {
 
 export default defineWebExtension({
   provides: [provide(WaitTimers, waitTimers)],
+  composer: PromptBars,
   slots: { 'header.right': [{ component: HeaderGlyph, order: -2 }], overlay: [AutomationDialog] },
   panels: [
     {

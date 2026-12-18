@@ -5,14 +5,16 @@ import { onCommit } from '../../lib/commits.ts'
 import { AgentDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import type { EventRecord } from '../../shared/events.ts'
-import { Answered, Compacted, ContextUsageDoc, ConversationsApi } from '../conversations/api.ts'
+import { Answered, Compacted, ContextUsageDoc } from '../conversations/api.ts'
 import { Branched } from '../lineage/api.ts'
 import { LoginChanged } from '../models/api.ts'
 import { CheckRan, SubmissionLanded } from '../workspaces/api.ts'
 import type { Trigger } from './api.ts'
 import type { ContextUsage } from '../conversations/api.ts'
 import { Standing, SubagentsApi } from '../subagents/api.ts'
-import { EVERY_AGENT, HISTORY, nudgeText } from './describe.shared.ts'
+import { EVERY_AGENT, HISTORY, nudgePrompt } from './describe.shared.ts'
+import { clearPrompt, showPrompt } from './prompts.ts'
+import { compactsAt } from '../../lib/compaction.ts'
 import type { Automations as Ledger } from './server.ts'
 import type { Automation, TriggerEvent } from './types.shared.ts'
 import { STANDING } from './types.shared.ts'
@@ -110,8 +112,10 @@ export function triggers(
     const condition = a.condition!
     if (usage.percent === undefined) return
     const nudged = new Set(condition.nudged)
-    if (usage.percent < condition.above) nudged.delete(id)
-    else if (!nudged.has(id)) {
+    if (usage.percent < condition.above) {
+      nudged.delete(id)
+      await clearPrompt(tx, id, a.id)
+    } else if (!nudged.has(id)) {
       const agent = await tx.doc(AgentDoc, id)
       const canCompactItself =
         !(await tx.conversation(id))?.owner &&
@@ -120,16 +124,14 @@ export function triggers(
         offers(agent.modelTools, 'compact')
       if (!canCompactItself) return
       nudged.add(id)
-      const text = nudgeText(Math.round(usage.percent))
-      await host.need(ConversationsApi).submitAfter(tx, id, {
-        type: 'write',
-        requestId: `${a.id}:${usage.entry ?? usage.at}`,
-        entry: {
-          kind: 'automations.fired',
-          data: { id: a.id, name: a.name, text },
-          model: [{ role: 'user', content: text, timestamp: Date.now() }],
-        },
+      const prompt = nudgePrompt({
+        percent: usage.percent,
+        tokens: usage.tokens,
+        window: usage.window,
+        compactsAt: usage.window === undefined ? undefined : compactsAt(usage.window),
       })
+      const text = prompt.title
+      await showPrompt(tx, id, a, prompt)
       a.fires++
       a.lastFireAt = Date.now()
       a.history = [{ fire: a.fires, at: a.lastFireAt, text, to: [id] }, ...(a.history ?? [])].slice(

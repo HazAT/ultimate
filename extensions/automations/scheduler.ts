@@ -9,6 +9,7 @@ import { branchLine, firedText, HISTORY } from './describe.shared.ts'
 import type { Automation, Subscriber } from './types.shared.ts'
 import type { Automations as Ledger } from './server.ts'
 import { Fired } from './refs.ts'
+import { showPrompt } from './prompts.ts'
 const owner = {
   ownership: { kind: 'conversation' as const },
   conversationId: ROOT_CONVERSATION_ID,
@@ -60,6 +61,10 @@ export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
           if (isReadOnlyLander) continue
           const conversation = await runtime.conversation(id, ctx)
           if (!conversation) throw new Error(`Automation ${sub.id}: conversation #${id} is missing`)
+          if (sub.prompt) {
+            delivered.push(id)
+            continue
+          }
           const starter = await host.want(Branches)?.starter(id, ctx)
           const input: InputSubmissionDraft = {
             type: 'input',
@@ -72,6 +77,7 @@ export function scheduler(host: ExtensionHost, Automations: typeof Ledger) {
           delivered.push(id)
         }
         await runtime.commit(async (tx) => {
+          if (sub.prompt) for (const id of delivered) await showPrompt(tx, id, sub, sub.prompt)
           const recorded = (await tx.doc(Automations)).automations[sub.id]?.history?.find(
             (each) => each.fire === sub.fires,
           )
