@@ -292,3 +292,62 @@ it('kills a process that left the group, and returns without waiting for its out
     await removeTemp(directory)
   }
 })
+
+it('persists the run marker beside the pid file until the group is stopped', async () => {
+  const directory = await temp('ultimate-process-group-')
+  try {
+    const pidFile = join(directory, 'pids', 'a.pid')
+    let output = ''
+    await runGroup('/bin/sh', ['-c', `cat '${pidFile}.marker'; echo "$ULTIMATE_RUN_GROUP"`], {
+      cwd: directory,
+      pidFile,
+      env: { ULTIMATE_RUN_GROUP: 'inherited' },
+      onOutput: (text) => (output += text),
+    })
+    const [saved, own] = output.trim().split('\n')
+    expect(saved).toMatch(/^[0-9a-f-]{36}$/)
+    expect(saved).toBe(own)
+    expect(await readdir(join(directory, 'pids'))).toEqual([])
+
+    const controller = new AbortController()
+    let seen = ''
+    await runGroup('/bin/sh', ['-c', `cat '${pidFile}.marker'; sleep 60`], {
+      cwd: directory,
+      pidFile,
+      signal: controller.signal,
+      onOutput: (text) => {
+        seen += text
+        controller.abort()
+      },
+    })
+    expect(seen.trim()).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await readdir(join(directory, 'pids'))).toEqual([])
+  } finally {
+    await removeTemp(directory)
+  }
+})
+
+it('sweeps a persisted marker to kill an escaped process after the leader died', async () => {
+  const directory = await temp('ultimate-process-group-')
+  const marker = 'crash-marker-1234'
+  const escaped = spawn('sleep', ['60'], {
+    detached: true,
+    stdio: 'ignore',
+    env: { ...process.env, ULTIMATE_RUN_GROUP: marker },
+  })
+  try {
+    const gone = spawn('true')
+    await once(gone, 'exit')
+    await writeFile(join(directory, 'left.pid'), `${gone.pid}\n`)
+    await writeFile(join(directory, 'left.pid.start'), `${await startTime(process.pid)}\n`)
+    await writeFile(join(directory, 'left.pid.marker'), `${marker}\n`)
+    await sweepPidFiles(directory)
+    const linux = process.platform === 'linux'
+    if (linux) await until(() => !running(escaped.pid!))
+    expect(running(escaped.pid!)).toBe(!linux)
+    expect(await readdir(directory)).toEqual([])
+  } finally {
+    if (running(escaped.pid!)) process.kill(escaped.pid!, 'SIGKILL')
+    await removeTemp(directory)
+  }
+})

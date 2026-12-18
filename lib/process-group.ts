@@ -137,9 +137,13 @@ async function drainFreshlyVerifiedGroup(pid: number, graceMs: number) {
 export function spawnGroup(
   program: string,
   args: string[],
-  options: Omit<SpawnOptions, 'detached' | 'stdio'> & { pidFile?: string; grace?: number },
+  options: Omit<SpawnOptions, 'detached' | 'stdio'> & {
+    pidFile?: string
+    grace?: number
+    marker?: string
+  },
 ): Group {
-  const { pidFile, grace = 3000, ...rest } = options
+  const { pidFile, grace = 3000, marker, ...rest } = options
   const work = enterWork(program, args)
   const child = spawn('/bin/sh', ['-c', handshake, work.program, ...work.args], {
     ...rest,
@@ -167,6 +171,7 @@ export function spawnGroup(
   if (child.pid === undefined) return { child, ended, closed, outOfMemory }
   try {
     if (pidFile) {
+      if (marker) writeFileSync(`${pidFile}.marker`, `${marker}\n`)
       writeFileSync(`${pidFile}.start`, `${identify(child.pid)}\n`)
       writeFileSync(pidFile, `${child.pid}\n`)
     }
@@ -198,9 +203,9 @@ export async function readPidFile(path: string) {
 
 export async function stopGroup(
   pid: number,
-  options: { pidFile?: string; leader?: Group; grace?: number } = {},
+  options: { pidFile?: string; leader?: Group; grace?: number; marker?: string } = {},
 ) {
-  const { pidFile, leader, grace = 3000 } = options
+  const { pidFile, leader, grace = 3000, marker } = options
   const leaderNotReaped = () => leader!.child.exitCode === null && leader!.child.signalCode === null
   if (leader) {
     if (leaderNotReaped()) {
@@ -213,6 +218,7 @@ export async function stopGroup(
       (leaderNotReaped() || permissionDeniedCountsAsAlive(pid))
     )
       throw new Error(`Process group ${pid} did not exit`)
+    if (marker) await killEscaped(marker)
   } else {
     const pidFileStillNamesLeader = pidFile && (await readPidFile(pidFile)) === pid
     const start = pidFileStillNamesLeader ? await text(`${pidFile}.start`) : undefined
@@ -223,8 +229,11 @@ export async function stopGroup(
         : identify(pid) === start)
     if (pidFileStillProvesOwnership && !(await drainFreshlyVerifiedGroup(pid, grace)))
       throw new Error(`Process group ${pid} did not exit`)
+    const savedMarker = pidFileStillNamesLeader ? await text(`${pidFile}.marker`) : undefined
+    if (savedMarker) await killEscaped(savedMarker)
   }
   if (pidFile && (await readPidFile(pidFile)) === pid) {
+    await rm(`${pidFile}.marker`, { force: true })
     await rm(`${pidFile}.start`, { force: true })
     await rm(pidFile, { force: true })
   }
@@ -284,7 +293,7 @@ export async function runGroup(
   signal?.throwIfAborted()
   const marker = randomUUID()
   const env = { ...process.env, ...spawnOptions.env, [runMarker]: marker }
-  const group = spawnGroup(program, args, { ...spawnOptions, env, grace })
+  const group = spawnGroup(program, args, { ...spawnOptions, env, grace, marker })
   const { child } = group
   const exited = new Promise<number>((resolve, reject) => {
     child.once('error', reject)
@@ -297,7 +306,7 @@ export async function runGroup(
   const stop = () =>
     child.pid === undefined
       ? Promise.resolve()
-      : stopGroup(child.pid, { pidFile: options.pidFile, leader: group, grace })
+      : stopGroup(child.pid, { pidFile: options.pidFile, leader: group, grace, marker })
   const stopFailedWhileLeaderRunning = Promise.withResolvers<never>()
   const halt = () => {
     inProcess(
@@ -309,7 +318,6 @@ export async function runGroup(
   try {
     const code = await Promise.race([exited, stopFailedWhileLeaderRunning.promise])
     await stop()
-    await killEscaped(marker)
     await closeOutput(group)
     return { code, outOfMemory: group.outOfMemory() }
   } finally {
