@@ -153,6 +153,26 @@ it('keeps the replacement provider available while the old cleanup is pending', 
   expect(await lookup()).toEqual({ detail: 'replacement' })
 })
 
+it('reports a React-only web facet before a browser opens and keeps the server running', async () => {
+  const { home, server } = await fixture('{}')
+  const folder = join(home, '.ultimate/extensions/legacy')
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, 'web.tsx'), 'export default {}')
+  await writeFile(join(folder, 'server.ts'), "export default { name: 'legacy' }")
+  const info = () => server.extensions.info().find((entry) => entry.name === 'legacy')
+  await until(() => !!info()?.server?.loadedAt)
+  expect(info()?.web?.error).toContain('React facets were removed')
+  expect(info()?.server?.error).toBeUndefined()
+  const warnings = async () =>
+    (await notices(server)).filter(({ message }) =>
+      message.includes('legacy: React facets were removed'),
+    )
+  await until(async () => (await warnings()).length > 0)
+  await writeFile(join(folder, 'web.solid.tsx'), 'export default {}')
+  await until(() => !!info()?.server?.loadedAt && !info()?.web?.error)
+  expect(await warnings()).toHaveLength(1)
+})
+
 it('refuses a tool name another extension of the same layer already provides', async () => {
   const { home, projectRoot, server } = await fixture('{}')
   const facet = (name: string, version = '') => `

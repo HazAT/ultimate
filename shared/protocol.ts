@@ -95,6 +95,7 @@ export interface ExtensionInfo {
   events: string[]
   readme?: string
   facets: { server: boolean; web: boolean }
+  web?: { error: string }
   server?: {
     loadedAt?: string
     tools: { name: string; description: string }[]
