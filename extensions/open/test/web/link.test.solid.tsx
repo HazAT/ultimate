@@ -29,7 +29,7 @@ const render = (href: string, text: string) =>
 beforeEach(() => vi.clearAllMocks())
 
 it('names the place by its command title and opens it on click', () => {
-  const link = render('#open-shortcuts.open', 'change your keys').querySelector('a')!
+  const link = render('#open-shortcuts.open', 'change your keys').querySelector('button')!
   expect(link.textContent).toBe('Keyboard shortcuts')
   link.click()
   expect(sdk.runCommand).toHaveBeenCalledExactlyOnceWith('shortcuts.open')
@@ -42,7 +42,7 @@ it('leaves a place unavailable here, an action command or an unknown id as inert
     ['#open-nope', 'nowhere'],
   ]) {
     const view = render(href, text)
-    expect(view.querySelector('a')).toBeNull()
+    expect(view.querySelector('button')).toBeNull()
     expect(view.querySelector('[data-unavailable]')!.textContent).toBe(text)
     view.querySelector<HTMLElement>('[data-unavailable]')!.click()
   }
@@ -50,7 +50,7 @@ it('leaves a place unavailable here, an action command or an unknown id as inert
 })
 
 it('rechecks at click time and does nothing once the place is gone', () => {
-  const link = render('#open-shortcuts.open', 'shortcuts').querySelector('a')!
+  const link = render('#open-shortcuts.open', 'shortcuts').querySelector('button')!
   sdk.available.delete('shortcuts.open')
   link.click()
   expect(sdk.runCommand).not.toHaveBeenCalled()

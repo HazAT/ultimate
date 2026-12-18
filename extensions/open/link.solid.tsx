@@ -1,5 +1,6 @@
 import { ArrowUpRight } from '@lucide/solid'
 import { createMemo, Show } from 'solid-js'
+import { Button } from '@/components/ui/button.solid.tsx'
 import type { LinkRenderer } from '@/sdk/solid'
 import { commandApplies, runCommand, useCommands } from '@/sdk/solid'
 import { commandOf, placeTitle } from './places.web.ts'
@@ -31,21 +32,20 @@ export const OpenLink: LinkRenderer = (props) => {
         }
       >
         {(found) => (
-          <a
-            class="inline-flex items-baseline gap-0.5 rounded-sm bg-brand/10 px-1 text-brand no-underline! transition-colors hover:bg-brand/20"
+          <Button
+            class="inline-flex h-auto items-baseline gap-0.5 rounded-sm bg-brand/10 px-1 font-normal whitespace-normal text-brand transition-colors hover:bg-brand/20"
             data-open-place={found().id}
-            href={props.href}
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
+            onClick={() => {
               const current = command()
               if (current && commandApplies(current)) runCommand(current.id)
             }}
+            size={null}
             title={`Open ${placeTitle(found().title)}`}
+            variant={null}
           >
             {placeTitle(found().title)}
             <ArrowUpRight aria-hidden="true" class="size-3 self-center" />
-          </a>
+          </Button>
         )}
       </Show>
     </Show>
