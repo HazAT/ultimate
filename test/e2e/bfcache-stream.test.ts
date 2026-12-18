@@ -1,14 +1,14 @@
 // Switching between instances in one tab kept every page Chromium froze into the back/forward cache with its
 // /api/events stream open. Over plain HTTP/1.1 (127.0.0.1) the browser allows six connections per origin, so the
 // sixth visit to one instance found them all held by frozen pages: its reads stayed pending and it never loaded.
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { afterEach, expect, it } from 'vitest'
 import { browserBinary } from '../../extensions/browser/server.ts'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import { context } from '../../server/harness.ts'
-import { fauxServer, post, removeTemp, temp, until } from '../helpers.ts'
+import { post, prebuiltServer, removeTemp, temp, until } from '../helpers.ts'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -18,9 +18,7 @@ afterEach(async () => {
 it('frees the event stream of a page kept in the back/forward cache', async () => {
   const home = await temp('ultimate-bfcache-')
   cleanup.push(() => removeTemp(home))
-  const server = await fauxServer({
-    ultimateRoot: resolve('.'),
-    projectRoot: resolve('.'),
+  const server = await prebuiltServer({
     userHome: home,
     home: join(home, 'state'),
     port: 0,
