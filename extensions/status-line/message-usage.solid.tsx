@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web'
-import { Show, createMemo } from 'solid-js'
+import { Show, createMemo, createSignal } from 'solid-js'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
 import { formatDuration, formatTokens, useModels, useTranscript } from '@/sdk/solid'
 import type { EntryRecord } from '@/sdk/solid'
@@ -93,18 +93,20 @@ function UsageTip(props: { usage: Usage }): JSX.Element {
 
 export function MessageUsage(props: { entry: EntryRecord }) {
   const usage = useUsage(() => props.entry)
+  const [open, setOpen] = createSignal(false)
   return (
     <Show when={usage()}>
       {(current) => (
-        <Tooltip>
+        <Tooltip open={open()} onOpenChange={(next) => setOpen(next)}>
           <TooltipTrigger
             aria-label={`Usage for message #${props.entry.id}`}
             class="flex min-w-0 items-center gap-1.5"
+            onPointerLeave={() => setOpen(false)}
             render={(trigger) => <span {...trigger} />}
           >
             <span class={current().response ? 'truncate' : undefined}>{current().text}</span>
           </TooltipTrigger>
-          <TooltipContent class="font-mono text-[0.6875rem]" side="top">
+          <TooltipContent class="pointer-events-none font-mono text-[0.6875rem]" side="top">
             <UsageTip usage={current()} />
           </TooltipContent>
         </Tooltip>
