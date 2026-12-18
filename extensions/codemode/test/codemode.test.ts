@@ -22,7 +22,7 @@ import {
   createTestExtensionHost,
 } from '../../../test/helpers.ts'
 import { context } from '../../../server/harness.ts'
-import { SummaryDoc, withDefaultTimeout } from '../server.ts'
+import { SummaryDoc, withAwaitHint, withDefaultTimeout } from '../server.ts'
 import { CodemodeStoreDoc } from '@earendil-works/pi-durable/codemode'
 import { Summarized } from '../refs.ts'
 import goalExtension from '../../goal/server.ts'
@@ -972,4 +972,98 @@ it('gives a script without timeout_ms a 60 s deadline, which stops a spinning sc
   )
   const explicit = '// @options: {"timeout_ms":5}\nreturn 1'
   expect(withDefaultTimeout(explicit)).toBe(explicit)
+})
+
+it('marks ultimate.* globals as returning promises and hints on TypeError when await is missed', async () => {
+  const { server } = await fixture()
+  const agent = await server.root.agent(context)
+  const section = server.host.registry.snapshot().extension('codemode')!.sections![0]
+  const guidance = await section.render(
+    { conversationId: server.root.id, agent } as Parameters<typeof section.render>[0],
+    context,
+  )
+  expect(guidance).toContain('Globals over the whole harness (all return promises;')
+  expect(guidance).toContain('await ultimate.apis()')
+
+  const unawaitedMethod = await run(
+    server,
+    'const list = ultimate.conversations(); return list.filter((c) => c.id > 0);',
+  )
+  expect(unawaitedMethod.data.isError).toBe(true)
+  expect(unawaitedMethod.output).toContain('TypeError:')
+  expect(unawaitedMethod.output).toContain('missing await on ultimate.*?')
+  expect(unawaitedMethod.output).toContain('ultimate.conversations()')
+
+  const unawaitedIter = await run(
+    server,
+    'for (const entry of ultimate.entries(1)) { text(entry.id); }',
+  )
+  expect(unawaitedIter.data.isError).toBe(true)
+  expect(unawaitedIter.output).toContain('TypeError:')
+  expect(unawaitedIter.output).toContain('missing await on ultimate.*?')
+  expect(unawaitedIter.output).toContain('ultimate.entries()')
+
+  const awaitedTypeError = await run(
+    server,
+    'const list = await ultimate.conversations(); return list.notAFunction();',
+  )
+  expect(awaitedTypeError.data.isError).toBe(true)
+  expect(awaitedTypeError.output).toContain('TypeError:')
+  expect(awaitedTypeError.output).not.toContain('missing await on ultimate.*')
+
+  const nonTypeError = await run(
+    server,
+    'const list = ultimate.conversations(); throw new Error("boom");',
+  )
+  expect(nonTypeError.data.isError).toBe(true)
+  expect(nonTypeError.output).not.toContain('missing await on ultimate.*')
+
+  const promiseAllTypeError = await run(
+    server,
+    'const [convs] = await Promise.all([ultimate.conversations(), ultimate.entries(1)]); return convs.notAFunction();',
+  )
+  expect(promiseAllTypeError.data.isError).toBe(true)
+  expect(promiseAllTypeError.output).toContain('TypeError:')
+  expect(promiseAllTypeError.output).not.toContain('missing await on ultimate.*')
+
+  const promiseAllMapTypeError = await run(
+    server,
+    'const pages = await Promise.all([1].map((id) => ultimate.entries(id))); return pages.notAFunction();',
+  )
+  expect(promiseAllMapTypeError.data.isError).toBe(true)
+  expect(promiseAllMapTypeError.output).toContain('TypeError:')
+  expect(promiseAllMapTypeError.output).not.toContain('missing await on ultimate.*')
+
+  const parenthesizedAwait = await run(
+    server,
+    'const list = await (ultimate.conversations()); return list.notAFunction();',
+  )
+  expect(parenthesizedAwait.data.isError).toBe(true)
+  expect(parenthesizedAwait.output).toContain('TypeError:')
+  expect(parenthesizedAwait.output).not.toContain('missing await on ultimate.*')
+
+  const deferredAwait = await run(
+    server,
+    'const p = ultimate.conversations(); const list = await p; return list.notAFunction();',
+  )
+  expect(deferredAwait.data.isError).toBe(true)
+  expect(deferredAwait.output).toContain('TypeError:')
+  expect(deferredAwait.output).not.toContain('missing await on ultimate.*')
+
+  const withTrailingModelsLine = withAwaitHint(
+    'const list = ultimate.conversations(); return list.filter(Boolean);',
+    {
+      isError: true,
+      output: [
+        { type: 'text', text: 'Script failed\nWall time 0.1 seconds\nOutput:\n' },
+        { type: 'text', text: 'Script error:\nTypeError: not a function' },
+        { type: 'text', text: 'models: 1 call, 10 input tokens, ≈$0.00' },
+      ],
+    },
+    ['conversations'],
+  )
+  expect(withTrailingModelsLine?.output?.at(-1)).toEqual({
+    type: 'text',
+    text: 'Hint: missing await on ultimate.*? All ultimate.* globals return promises (saw unawaited ultimate.conversations()).',
+  })
 })
