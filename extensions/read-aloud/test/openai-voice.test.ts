@@ -144,3 +144,126 @@ it('a request aborted while the socket connects stops waiting at once', async ()
   aborting.abort(new Error('deadline'))
   await expect(waiting).rejects.toThrow('deadline')
 })
+
+it('a socket that drops mid-sentence asks a new socket for the unplayed sentences once, in order', async () => {
+  const { voice, sockets, event, creates } = fakeRealtime()
+  const first = voice.speak('sk', 'One.', 'cedar', new AbortController().signal)
+  const second = voice.speak('sk', 'Two.', 'cedar', new AbortController().signal)
+  await until(() => creates().length === 2)
+  event({
+    type: 'response.created',
+    response: { id: 'r1', metadata: creates()[0].response!.metadata },
+  })
+  event({ type: 'response.output_audio.delta', response_id: 'r1', delta: audio([1]) })
+  sockets[0].finishClose()
+  await until(() => sockets.length > 1 && creates(1).length === 2)
+  expect(sockets).toHaveLength(2)
+  const [again1, again2] = creates(1)
+  for (const [id, sent, bytes] of [
+    ['s1', again1, [2]],
+    ['s2', again2, [3]],
+  ] as const) {
+    event({ type: 'response.created', response: { id, metadata: sent.response!.metadata } }, 1)
+    event({ type: 'response.output_audio.delta', response_id: id, delta: audio([...bytes]) }, 1)
+    event({ type: 'response.done', response: { id, status: 'completed' } }, 1)
+  }
+  expect(await first).toEqual(Buffer.from([2]))
+  expect(await second).toEqual(Buffer.from([3]))
+})
+
+it('a second drop fails the sentence, and a stopped sentence is not asked again', async () => {
+  const { voice, sockets, creates } = fakeRealtime()
+  const twice = voice.speak('sk', 'Unlucky.', 'cedar', new AbortController().signal)
+  await until(() => creates().length === 1)
+  sockets[0].finishClose()
+  await until(() => sockets.length > 1 && creates(1).length === 1)
+  sockets[1].finishClose()
+  await expect(twice).rejects.toThrow('The OpenAI voice disconnected')
+  expect(sockets).toHaveLength(2)
+
+  const stopping = new AbortController()
+  const stopped = voice.speak('sk', 'Stop.', 'cedar', stopping.signal)
+  await until(() => sockets.length > 2 && creates(2).length === 1)
+  stopping.abort(new Error('stopped'))
+  await expect(stopped).rejects.toThrow('stopped')
+  sockets[2].finishClose()
+  await Promise.resolve()
+  expect(sockets).toHaveLength(3)
+})
+
+it('re-asks dropped sentences in the order they were asked, whichever had started', async () => {
+  const { voice, sockets, event, creates } = fakeRealtime()
+  const first = voice.speak('sk', 'One.', 'cedar', new AbortController().signal)
+  const second = voice.speak('sk', 'Two.', 'cedar', new AbortController().signal)
+  await until(() => creates().length === 2)
+  event({
+    type: 'response.created',
+    response: { id: 'r2', metadata: creates()[1].response!.metadata },
+  })
+  sockets[0].finishClose()
+  await until(() => sockets.length > 1 && creates(1).length === 2)
+  const texts = creates(1).map(
+    (sent) =>
+      (sent.response as unknown as { input: { content: { text: string }[] }[] }).input[0].content[0]
+        .text,
+  )
+  expect(texts).toEqual(['One.', 'Two.'])
+  void first.catch(() => {})
+  void second.catch(() => {})
+})
+
+it('a drop followed by close() or a new key asks nothing again on the old key', async () => {
+  for (const after of ['close', 'new key'] as const) {
+    const { voice, sockets, creates } = fakeRealtime()
+    const dropped = voice.speak('old', 'Hi.', 'cedar', new AbortController().signal)
+    await until(() => creates().length === 1)
+    sockets[0].finishClose()
+    if (after === 'close') voice.close()
+    else void voice.connect('new', new AbortController().signal).catch(() => {})
+    await expect(dropped).rejects.toThrow('The OpenAI voice disconnected')
+    expect(sockets).toHaveLength(after === 'close' ? 1 : 2)
+  }
+})
+
+it('a finished sentence leaves no listener on its signal, retried or not', async () => {
+  const { voice, sockets, event, creates } = fakeRealtime()
+  const controller = new AbortController()
+  const added: unknown[] = []
+  const removed: unknown[] = []
+  const signal = controller.signal
+  const add = signal.addEventListener.bind(signal)
+  const remove = signal.removeEventListener.bind(signal)
+  signal.addEventListener = (...args: Parameters<typeof add>) => {
+    added.push(args[1])
+    add(...args)
+  }
+  signal.removeEventListener = (...args: Parameters<typeof remove>) => {
+    removed.push(args[1])
+    remove(...args)
+  }
+  const once = voice.speak('sk', 'Again.', 'cedar', controller.signal)
+  await until(() => creates().length === 1)
+  sockets[0].finishClose()
+  await until(() => sockets.length > 1 && creates(1).length === 1)
+  event(
+    {
+      type: 'response.created',
+      response: { id: 'r1', metadata: creates(1)[0].response!.metadata },
+    },
+    1,
+  )
+  event({ type: 'response.done', response: { id: 'r1', status: 'completed' } }, 1)
+  await once
+  expect(added.filter((listener) => !removed.includes(listener))).toEqual([])
+})
+
+it('a drop followed by close() and a new session on the same key asks nothing again', async () => {
+  const { voice, sockets, creates } = fakeRealtime()
+  const dropped = voice.speak('sk', 'Old.', 'cedar', new AbortController().signal)
+  await until(() => creates().length === 1)
+  sockets[0].finishClose()
+  voice.close()
+  await voice.connect('sk', new AbortController().signal)
+  await expect(dropped).rejects.toThrow('The OpenAI voice disconnected')
+  expect(creates(1)).toHaveLength(0)
+})
