@@ -587,10 +587,11 @@ it('keeps the newest rows within the cap, drops old ones, and records nothing wh
   const trace = callTrace(file, { rows: 10, days: 7 })
   expect(trace.run(call('closed'), () => 42)).toBe(42)
   trace.open()
+  trace.run(call('one'), () => 'one')
   const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() - 8 * 864e5)
   trace.run(call('old'), () => 0)
   clock.mockRestore()
-  for (const name of ['one', 'two', 'three', 'four']) trace.run(call(name), () => name)
+  for (const name of ['two', 'three', 'four']) trace.run(call(name), () => name)
   expect(trace.reader.query().map((row) => row.name)).toEqual([
     'old',
     'one',
@@ -601,7 +602,7 @@ it('keeps the newest rows within the cap, drops old ones, and records nothing wh
   trace.close()
   expect(trace.run(call('after close'), () => 'still runs')).toBe('still runs')
   expect(trace.reader.query()).toEqual([])
-  // Reopening applies retention: first the age, then the row cap.
+  // Reopening applies retention: first the age, which leaves a gap where 'old' was, then the row cap.
   trace.open()
   expect(trace.reader.query().map((row) => row.name)).toEqual(['one', 'two', 'three', 'four'])
   trace.close()
