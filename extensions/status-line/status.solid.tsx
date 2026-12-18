@@ -22,7 +22,7 @@ import {
 } from '@/sdk/solid'
 import type { Usage } from '@/sdk/solid'
 import { lastAssistant, promptTokens } from '../../lib/context-usage.shared.ts'
-import { deadline } from '../../lib/timers.shared.ts'
+import { deadline, every } from '../../lib/timers.shared.ts'
 import type { Cancel } from '../../lib/timers.shared.ts'
 import { ContextDoc } from '../conversations/refs.ts'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
@@ -217,8 +217,35 @@ function useRates() {
   return (): RateSample | null => (connection().status === 'open' ? (data() ?? null) : null)
 }
 
+function useGlide(target: () => number | undefined, durationMs: number, stepMs: number) {
+  const [shown, setShown] = createSignal<number>()
+  let current: number | undefined
+  const show = (value: number | undefined) => {
+    current = value
+    setShown(value)
+  }
+  createEffect(target, (to) => {
+    const from = current
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (to === undefined || from === undefined || still || Math.round(from) === Math.round(to)) {
+      show(to)
+      return undefined
+    }
+    const steps = durationMs / stepMs
+    let step = 0
+    const stop = every(stepMs, () => {
+      step += 1
+      show(from + ((to - from) * step) / steps)
+      if (step >= steps) stop()
+    })
+    return stop
+  })
+  return shown
+}
+
 export function GlobalUsage() {
   const sample = useRates()
+  const output = useGlide(() => sample()?.rates.output, 1000, 100)
   const rate = (pick: (value: NonNullable<ReturnType<typeof sample>>) => number) => {
     const value = sample()
     return value ? pick(value).toFixed(1) : '?'
@@ -244,7 +271,7 @@ export function GlobalUsage() {
               {rate((value) => value.rates.cacheWrite)}
             </div>
             <div class="mt-1 max-w-72">
-              Model tokens per second across all conversations, averaged over the last 30 seconds.
+              Model tokens per second across all conversations, averaged over the last 10 seconds.
               Provider reports may arrive late, and tool usage is excluded.
             </div>
             <div class="mt-1 max-w-72">
@@ -253,8 +280,8 @@ export function GlobalUsage() {
           </>
         }
       >
-        <span aria-label="Output token rate">
-          ↓{total((value) => String(Math.round(value.rates.output)))} tok/s
+        <span aria-label="Output token rate" class="tabular-nums">
+          ↓{output() === undefined ? '?' : Math.round(output()!)} tok/s
         </span>
         <span aria-label="Running agents" class="tabular-nums">
           {running()} {running() === 1 ? 'agent' : 'agents'}

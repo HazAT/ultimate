@@ -137,9 +137,11 @@ const system = (
     }),
   }) as unknown as SystemInfo
 
-it('follows the rate the server samples every second, and forgets it while the stream is down', async ({
+it('glides to the rate the server samples every second, and forgets it while the stream is down', async ({
   onTestFinished,
 }) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  onTestFinished(() => void vi.unstubAllGlobals())
   vi.useFakeTimers()
   onTestFinished(() => void vi.useRealTimers())
   harness.rates = sample(10)
@@ -162,6 +164,11 @@ it('follows the rate the server samples every second, and forgets it while the s
   harness.rates = sample(20)
   await vi.advanceTimersByTimeAsync(1000)
   flush()
+  await vi.advanceTimersByTimeAsync(500)
+  flush()
+  expect(rate()).toBe('↓15 tok/s')
+  await vi.advanceTimersByTimeAsync(500)
+  flush()
   expect(rate()).toBe('↓20 tok/s')
 
   stream.drop()
@@ -170,7 +177,7 @@ it('follows the rate the server samples every second, and forgets it while the s
   harness.rates = sample(30)
   stream.open()
   stream.send('system', system(2))
-  await vi.advanceTimersByTimeAsync(10)
+  await vi.advanceTimersByTimeAsync(1010)
   flush()
   expect(rate()).toBe('↓30 tok/s')
 })

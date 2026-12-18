@@ -6,6 +6,7 @@ import type { ActionContext } from '../../server/actions.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { createRateSampler, keys, zero, type Rates, type RateSample } from './rates.ts'
 import { usageTotals } from './context.shared.ts'
+import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
 import { implementAction } from '../../lib/actions.ts'
 import { every } from '../../lib/timers.shared.ts'
 import { RatesAction } from './refs.ts'
@@ -25,11 +26,12 @@ const settled = (usage: UsageState | null | undefined) => {
   return total
 }
 const partial = (live: LiveState | null | undefined): Rates => {
-  const usage = live?.generation?.message?.usage
+  const message = live?.generation?.message
+  const usage = message?.usage
   return usage
     ? {
         input: usage.input,
-        output: usage.output,
+        output: Math.max(usage.output, estimateMessageTokens(message)),
         cacheRead: usage.cacheRead,
         cacheWrite: usage.cacheWrite,
       }
