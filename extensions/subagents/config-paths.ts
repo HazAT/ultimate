@@ -28,4 +28,4 @@ export function isConfigPath(
 }
 
 export const configPathRefusal = (path: string, roots: { project: string; userHome: string }) =>
-  `@ultimate writes configuration only: files in ${join(roots.project, '.ultimate')}/ or ${join(roots.userHome, '.ultimate')}/ (settings, agent definitions, skills and their helper scripts, .ultimate/README.md), outside their extensions/, and ${join(roots.project, '.gitignore')}. ${path} is outside them: write configuration there, and start a branch for code or content.`
+  `@ultimate writes configuration only: ${join(roots.project, '.gitignore')}, and any path under ${join(roots.project, '.ultimate')}/ or ${join(roots.userHome, '.ultimate')}/ except their extensions/ and projects/. Settings, agent definitions, skills and helper scripts, and operational files (a systemd unit, a firewall rule, an install script) are all configuration. ${path} is outside them: write configuration there, and start a branch for code or content.`
