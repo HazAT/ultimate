@@ -70,15 +70,16 @@ export default { name: 'leaky', createServer }
 })
 
 it('keeps the tsconfig paths for @ultimate/ inside the allowlist the runtime enforces', () => {
-  const paths = Object.keys(
+  const paths = Object.entries(
     JSON.parse(readFileSync('tsconfig.json', 'utf8')).compilerOptions.paths as Record<
       string,
       string[]
     >,
-  ).filter((alias) => alias.startsWith('@ultimate/'))
+  ).filter(([alias]) => alias.startsWith('@ultimate/'))
   expect(paths.length).toBeGreaterThan(0)
-  for (const alias of paths) {
+  for (const [alias, [target]] of paths) {
     const id = alias.replace('*', 'x').replace('*', 'y.ts')
-    expect([alias, webModule(resolve('.'), id)]).not.toEqual([alias, id])
+    const file = resolve(target.replace('*', 'x').replace('*', 'y.ts'))
+    expect([alias, webModule(resolve('.'), id)]).toEqual([alias, file])
   }
 })

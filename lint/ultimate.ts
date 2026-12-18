@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { webModule } from '../lib/web-alias.ts'
+import { ultimatePrivate, webModule } from '../lib/web-alias.ts'
 import path from 'node:path'
 import { apiSummary } from '../lib/api-files.ts'
 import { coreTier } from '../shared/extension-api.ts'
@@ -920,6 +920,12 @@ export default {
           : 'its api.ts (a service, document or event token)'
         const check = (node: ImportNode) => {
           const source = node.source?.value
+          if (
+            typeof source === 'string' &&
+            source.startsWith('@ultimate/') &&
+            !repositoryImport(source)
+          )
+            return context.report({ node, message: ultimatePrivate(source) })
           if (!repositoryImport(source)) return
           if (node.importKind === 'type' || node.exportKind === 'type') return
           const target = resolved(context.filename, source)

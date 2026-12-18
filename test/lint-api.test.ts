@@ -357,6 +357,18 @@ import { columns } from '../inbox/columns.ts'`
   ])
 })
 
+it('refuses @ultimate/ paths outside the public modules and checks the rest like relative imports', () => {
+  const source = `import { userSettingsPath } from '@ultimate/lib/settings.ts'
+import { ExtensionDetails } from '@ultimate/extensions/manager/ui.solid.tsx'
+import { DetailsAction } from '@ultimate/extensions/manager/refs.ts'
+import { createServer } from '@ultimate/lib/../server/main.ts'`
+  expect(lint('api-only-imports', 'extensions/echo/server.ts', source)).toEqual([
+    'echo imports manager/ui.solid.tsx at runtime; reach manager through its api.ts (a service, document or event token), import types with `import type`, or move a pure helper to lib/.',
+    'echo imports manager/refs.ts at runtime; reach manager through its api.ts (a service, document or event token), import types with `import type`, or move a pure helper to lib/.',
+    "Through @ultimate/ import lib/ helpers, shared/extension-api.ts, the ExtensionHost type from server/extensions.ts, or another extension's api.ts, refs.ts or ui.solid.tsx.",
+  ])
+})
+
 it('makes the page import only suffixed files, as watchdog cards once ran an unsuffixed entries.ts', () => {
   const source = `import { IdleEntry } from './entries.ts'
 import { ids } from '../../lib/ids.ts'

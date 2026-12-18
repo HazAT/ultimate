@@ -90,18 +90,23 @@ import { Switch } from '@/components/ui/switch.solid.tsx'
 import { ROOT, api, defineWebExtension, provide, useAction } from '@/sdk/solid'
 import { ExtensionDetails } from '@ultimate/extensions/manager/ui.solid.tsx'
 import { ReadPref, SavePref } from './refs.ts'
-function Details(props: { name: string }) {
+function Compact() {
   const { data, refetch } = useAction(ReadPref, null, { conversation: ROOT })
   const save = async (compact: boolean) => {
     await api.action(SavePref, { compact }, { conversationId: ROOT })
     await refetch()
   }
   return (
+    <label class="flex min-w-0 items-center gap-2">
+      <span class="w-16 shrink-0 text-muted-foreground/60">compact</span>
+      <Switch aria-label="Compact notes" checked={data() === true} onCheckedChange={save} />
+    </label>
+  )
+}
+function Details(props: { name: string }) {
+  return (
     <Show when={props.name === 'notes'}>
-      <label class="flex min-w-0 items-center gap-2">
-        <span class="w-16 shrink-0 text-muted-foreground/60">compact</span>
-        <Switch aria-label="Compact notes" checked={data() === true} onCheckedChange={save} />
-      </label>
+      <Compact />
     </Show>
   )
 }

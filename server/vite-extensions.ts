@@ -47,7 +47,7 @@ export function extensionModules(
     async resolveId(id, importer, options) {
       if (id === virtual) return resolved
       if (id.startsWith('@ultimate/') && webModule(ultimateRoot, id) === id)
-        throw new Error(ultimatePrivate(id))
+        this.error({ message: ultimatePrivate(id), id: importer })
       if (
         !importer ||
         options.ssr ||

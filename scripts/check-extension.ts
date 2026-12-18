@@ -11,7 +11,9 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
+import { parseSync } from 'vite-plus'
 import { reactFacetRemoved } from '../lib/discovery.ts'
+import { extensionTests } from '../shared/extension-api.ts'
 import { ultimatePrivate, webModule } from '../lib/web-alias.ts'
 
 const clone = resolve(import.meta.dirname, '..')
@@ -44,20 +46,28 @@ for (const folder of folders)
 const sources = (folder: string): string[] =>
   readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory()
-      ? entry.name === 'node_modules'
+      ? ['node_modules', extensionTests].includes(entry.name)
         ? []
         : sources(join(folder, entry.name))
       : /\.tsx?$/.test(entry.name)
         ? [join(folder, entry.name)]
         : [],
   )
-const privateImports = folders
-  .flatMap(sources)
-  .flatMap((file) =>
-    [...readFileSync(file, 'utf8').matchAll(/['"](@ultimate\/[^'"]+)['"]/g)]
-      .filter(([, id]) => webModule(clone, id) === id)
-      .map(([, id]) => `${file}: ${ultimatePrivate(id)}`),
-  )
+const privateImports = folders.flatMap(sources).flatMap((file) => {
+  const text = readFileSync(file, 'utf8')
+  const { module } = parseSync(file, text)
+  return [
+    ...module.staticImports.map(({ moduleRequest }) => moduleRequest.value),
+    ...module.staticExports.flatMap(({ entries }) =>
+      entries.flatMap((entry) => (entry.moduleRequest ? [entry.moduleRequest.value] : [])),
+    ),
+    ...module.dynamicImports.map(({ moduleRequest }) =>
+      text.slice(moduleRequest.start + 1, moduleRequest.end - 1),
+    ),
+  ]
+    .filter((id) => id.startsWith('@ultimate/') && webModule(clone, id) === id)
+    .map((id) => `${file}: ${ultimatePrivate(id)}`)
+})
 if (privateImports.length) {
   for (const line of privateImports) console.error(line)
   process.exit(1)
