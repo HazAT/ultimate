@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import type { Plugin } from 'vite-plus'
 import { discoverExtensions, reactFacetRemoved, webFacet } from '../lib/discovery.ts'
-import { webModule } from '../lib/web-alias.ts'
+import { ultimatePrivate, webModule } from '../lib/web-alias.ts'
 import { discoveryRoots } from '../lib/project-paths.ts'
 import { useProjectSetup } from '../lib/project-setup.ts'
 import { extensionTests } from '../shared/extension-api.ts'
@@ -46,6 +46,8 @@ export function extensionModules(
     },
     async resolveId(id, importer, options) {
       if (id === virtual) return resolved
+      if (id.startsWith('@ultimate/') && webModule(ultimateRoot, id) === id)
+        throw new Error(ultimatePrivate(id))
       if (
         !importer ||
         options.ssr ||

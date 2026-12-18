@@ -4,6 +4,9 @@ import { parseSync } from 'vite-plus'
 import { coreTier, extensionTests } from '../shared/extension-api.ts'
 import { cycles } from '../server/extension-apis.ts'
 import { declaredExtensions } from '../lib/declared.ts'
+import { webModule } from '../lib/web-alias.ts'
+
+const ultimateRoot = resolve(import.meta.dirname, '..')
 
 type Kind = 'import' | 'type' | 'need' | 'want' | 'requires'
 export type Graph = Map<string, { core: boolean; deps: Map<string, Set<Kind>> }>
@@ -40,8 +43,9 @@ export function extensionGraph(directory: string): Graph {
     )) {
       const text = readFileSync(file, 'utf8')
       const owningExtensionFromRelativeImport = (specifier: string) => {
-        if (!specifier.startsWith('.')) return undefined
-        const path = relative(directory, resolve(dirname(file), specifier))
+        const local = webModule(ultimateRoot, specifier)
+        if (!local.startsWith('.') && local === specifier) return undefined
+        const path = relative(directory, resolve(dirname(file), local))
         return path.startsWith('..') ? undefined : path.split(sep)[0]
       }
       const { module, errors } = parseSync(file, text)

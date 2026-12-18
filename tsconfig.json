@@ -13,7 +13,15 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "paths": { "@/*": ["./web/src/*"] }
+    "paths": {
+      "@/*": ["./web/src/*"],
+      "@ultimate/lib/*": ["./lib/*"],
+      "@ultimate/shared/extension-api.ts": ["./shared/extension-api.ts"],
+      "@ultimate/server/extensions.ts": ["./server/extensions.ts"],
+      "@ultimate/extensions/*/api.ts": ["./extensions/*/api.ts"],
+      "@ultimate/extensions/*/refs.ts": ["./extensions/*/refs.ts"],
+      "@ultimate/extensions/*/ui.solid.tsx": ["./extensions/*/ui.solid.tsx"]
+    }
   },
   "include": [
     "bin",
