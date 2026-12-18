@@ -1,10 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { context } from '../../server/harness.ts'
 import { extensionGraph } from '../../scripts/deps.ts'
 import { defaultOff } from '../../shared/extension-api.ts'
-import { fauxServer, removeTemp, temp } from '../helpers.ts'
+import { fauxServer, removeTemp, sourceCopy, temp } from '../helpers.ts'
 
 // Each case boots its own server on its own home; a few at a time keep the machine responsive.
 vi.setConfig({ maxConcurrency: 6 })
@@ -13,10 +13,16 @@ const graph = extensionGraph(resolve('extensions'))
 const optional = [...graph].filter(([, entry]) => !entry.core).map(([name]) => name)
 const core = [...graph].filter(([, entry]) => entry.core).map(([name]) => name)
 
+let source: string
+let sources: string
+beforeAll(async () => {
+  sources = await temp('ultimate-disable-each-source-')
+  source = await sourceCopy(sources)
+})
+afterAll(() => removeTemp(sources))
+
 /** A faux server on the built-ins with `disable` in the user's settings, and what it reports. */
 async function boot(disable: string[]) {
-  // Each home holds a full source copy (about 1,000 files): it goes when its case ends, since deleting all of them in
-  // one afterAll took over its 10 s timeout under load.
   const home = await temp('ultimate-disable-each-')
   await mkdir(join(home, 'project'))
   await mkdir(join(home, '.ultimate'))
@@ -25,7 +31,7 @@ async function boot(disable: string[]) {
     JSON.stringify({ extensions: { disable } }),
   )
   const server = await fauxServer({
-    ultimateRoot: resolve('.'),
+    ultimateRoot: source,
     projectRoot: join(home, 'project'),
     userHome: home,
     home: join(home, 'state'),
