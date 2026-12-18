@@ -17,6 +17,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
   const { createApi } = await import('../../../../web/src/sdk/api.ts')
   const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')
+  const { createRegistry } = await import('../../../../web/src/sdk/registry.ts')
   const { FakeSource, fakeSubscriptions } = await import('../../../../test/web/fake-source.ts')
   const subscriptions = fakeSubscriptions(harness.sources)
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -38,7 +39,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     fetch,
   })
   const api = createApi(store, { fetch })
-  return { store, api, uiState: createUiState(api.updateUi) }
+  return { store, api, registry: createRegistry(), uiState: createUiState(api.updateUi) }
 })
 
 const agent = createAgent()
