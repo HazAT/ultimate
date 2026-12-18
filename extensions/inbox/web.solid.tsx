@@ -35,11 +35,13 @@ export default defineWebExtension({
     {
       id: 'inbox.open',
       title: 'Open the inbox',
+      opens: true,
       run: (context) => context.showSurface(SURFACE),
     },
     {
       id: 'inbox.questions',
       title: 'Show open questions',
+      opens: true,
       run: () => events.emit('inbox:open', { filter: 'question' }),
     },
   ],

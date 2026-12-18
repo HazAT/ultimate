@@ -16,6 +16,7 @@ export default defineWebExtension({
     {
       id: 'documents.open',
       title: "Show the conversation's documents",
+      opens: true,
       run: (context) => context.openPanel('documents'),
     },
   ],

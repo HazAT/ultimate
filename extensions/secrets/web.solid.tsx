@@ -13,5 +13,7 @@ export default defineWebExtension({
       body: Secrets,
     }),
   ],
-  commands: [{ id: 'secrets.panel', title: 'Secrets…', run: () => openSettings('secrets') }],
+  commands: [
+    { id: 'secrets.panel', title: 'Secrets…', opens: true, run: () => openSettings('secrets') },
+  ],
 })

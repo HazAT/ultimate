@@ -243,6 +243,11 @@ export interface CommandContribution {
    * though not while a dialog is open.
    */
   whileTyping?: boolean
+  /**
+   * The command only shows a place (a surface, panel, Settings section or dialog) and changes nothing, so an agent may
+   * offer it as a `#open-<id>` link the user clicks (see the `open` extension).
+   */
+  opens?: boolean
   /** Hide the command when this returns false. */
   when?(context: UltimateContext): boolean
   /** Return a promise to have its failure reported. */

@@ -66,6 +66,7 @@ export default defineWebExtension({
     {
       id: 'onboarding.first-run',
       title: 'Get ready…',
+      opens: true,
       run: (context) => context.open(firstRunDialog),
     },
   ],

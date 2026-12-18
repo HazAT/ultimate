@@ -8,6 +8,7 @@ export default defineWebExtension({
     {
       id: 'tasks.open',
       title: 'Show the task graph',
+      opens: true,
       run: (context) => context.openPanel('tasks'),
     },
   ],

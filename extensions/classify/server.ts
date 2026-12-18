@@ -205,7 +205,7 @@ export default function classify(host: ExtensionHost) {
       section('classify', async ({ agent }) => {
         if (!agent.tools.some((tool) => tool.name === 'codemode')) return undefined
         if (!(await host.modelRuntime.getAuth(providerId)))
-          return "Jev isn't set up: ask the user to add `TYPESAFE_API_KEY` in Secrets (⌘K → Secrets)."
+          return "Jev isn't set up: ask the user to add `TYPESAFE_API_KEY` in [Secrets](#open-secrets.panel)."
         return `For many small judgments, call \`models.classify({provider: 'typesafe', id: '${modelId}'}, {state, questions})\` per item and branch on the answers. Run up to 4 at once and 1000 per script; for more than 60 s, set \`// @options: {"timeout_ms": 600000}\` on the first line.`
       }),
     ],

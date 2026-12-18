@@ -242,6 +242,7 @@ export function allCommands(
         title: `Switch to ${surface.title}`,
         keys: index < 9 ? `mod+${index + 1}` : undefined,
         group: 'Surfaces',
+        opens: true,
         extension: surface.extension,
         run: () => actions.showSurface(surface.id),
       })),

@@ -16,7 +16,12 @@ export default defineWebExtension({
     }),
   ],
   commands: [
-    { id: 'editor.settings', title: 'Open in editor…', run: () => openSettings('editor') },
+    {
+      id: 'editor.settings',
+      title: 'Open in editor…',
+      opens: true,
+      run: () => openSettings('editor'),
+    },
   ],
   entries: { 'coding-tools.background-ended': BackgroundEnded },
   tools: { read: Read, write: Write, edit: Edit, bash: Bash },

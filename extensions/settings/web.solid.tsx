@@ -14,5 +14,7 @@ export default defineWebExtension({
       component: Settings,
     },
   ],
-  commands: [{ id: 'settings.open', title: 'Open settings', run: () => openSettings() }],
+  commands: [
+    { id: 'settings.open', title: 'Open settings', opens: true, run: () => openSettings() },
+  ],
 })

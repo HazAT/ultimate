@@ -12,5 +12,12 @@ export default defineWebExtension({
       body: ExtensionsPanel,
     }),
   ],
-  commands: [{ id: 'manager.open', title: 'Extensions…', run: () => openSettings('extensions') }],
+  commands: [
+    {
+      id: 'manager.open',
+      title: 'Extensions…',
+      opens: true,
+      run: () => openSettings('extensions'),
+    },
+  ],
 })
