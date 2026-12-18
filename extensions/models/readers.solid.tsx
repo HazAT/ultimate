@@ -72,9 +72,23 @@ export function useConversationFamily() {
 
 export const PickContext = createContext<ModelPick | null>(null)
 
-export function useCurrentModel() {
+export function useCurrentModel():
+  | ReturnType<typeof conversationModel>
+  | ReturnType<typeof pickedModel> {
   const pick = useContext(PickContext)
-  return pick ? pickedModel(pick) : conversationModel()
+  const own = conversationModel()
+  if (!pick) return own
+  const picked = pickedModel(pick)
+  const chosen = () => (pick.active?.() === false ? own : picked)
+  return Object.defineProperties(
+    {} as typeof own,
+    Object.fromEntries(
+      Object.keys(own).map((key) => [
+        key,
+        { get: () => chosen()[key as keyof typeof own], enumerable: true },
+      ]),
+    ),
+  )
 }
 
 function useCatalogModel(ref: () => ModelRef | undefined) {
@@ -120,12 +134,15 @@ function pickedModel(pick: ModelPick) {
     thinking: pick.thinking,
     recorded: pick.family,
     loading: () => pick.ref() === undefined,
-    select: (_model: ModelRef, source: string, family: FamilyView | null = null) =>
-      family
+    select: (model: ModelRef, source: string, family: FamilyView | null = null) => {
+      const { pickModel } = pick
+      if (pickModel) return writingAs(source, () => pickModel(model, family?.name ?? null))
+      return family
         ? writingAs(source, () => pick.pickFamily(family.name))
-        : Promise.reject(new Error(`${pick.name} runs on a family: pick one`)),
-    setThinking: undefined,
-    byId: false,
+        : Promise.reject(new Error(`${pick.name} runs on a family: pick one`))
+    },
+    setThinking: pick.setThinking,
+    byId: !!pick.pickModel,
     cycles: false,
   }
 }

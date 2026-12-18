@@ -1,6 +1,10 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { ConversationId, EntryId, Tx } from '@earendil-works/pi-durable'
+import { clampThinkingLevel } from '@earendil-works/pi-ai'
+import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 import {
+  AgentDoc,
+  configure,
   defineExtension,
   defineTask,
   GenerationTask,
@@ -20,6 +24,7 @@ import { Concluded, ConversationsApi, Thread } from '../conversations/api.ts'
 import type { ResponseReceipt } from '../conversations/summary.ts'
 import type { SummaryModel } from '../conversations/summary-model.ts'
 import { Branched, LineageApi } from '../lineage/api.ts'
+import { Family } from '../models/api.ts'
 import { Profile } from '../subagents/api.ts'
 import { SubmissionLanded } from '../workspaces/api.ts'
 import { StartEntry } from './entries.shared.ts'
@@ -34,7 +39,10 @@ const OPENING_CHARS = 2000
 type Image = { data: string; mimeType: string }
 
 function startArgs(args: unknown) {
-  const { source, at, text, images } = (args ?? {}) as Record<string, unknown>
+  const { source, at, text, images, model, thinkingLevel, family } = (args ?? {}) as Record<
+    string,
+    unknown
+  >
   if (typeof source !== 'number') throw new Error('Expected { source: <conversation id>, text }')
   if (typeof text !== 'string' || (!text.trim() && !Array.isArray(images)))
     throw new Error('A thread starts with a message: pass text')
@@ -44,6 +52,9 @@ function startArgs(args: unknown) {
     at: at === undefined ? undefined : parseEntryId(at),
     text,
     images: Array.isArray(images) ? (images as Image[]) : [],
+    model: model as { provider: string; modelId: string } | undefined,
+    thinkingLevel: thinkingLevel as ModelThinkingLevel | undefined,
+    family: family as string | null | undefined,
   }
 }
 
@@ -70,6 +81,19 @@ export const actions = {
       const root = (await tx.doc(Thread, input.source)).root ?? input.source
       Object.assign(await tx.doc(Thread, fork.id), { source: input.source, at, root })
       Object.assign(await tx.doc(Profile, fork.id), await tx.doc(Profile, input.source))
+      if (input.model) {
+        const model = host.modelRuntime.getModel(input.model.provider, input.model.modelId)
+        if (!model)
+          throw new Error(
+            `Unknown model ${input.model.provider}/${input.model.modelId}: pick one from the model list`,
+          )
+        const { thinkingLevel } = await tx.doc(AgentDoc, fork.id)
+        await configure(tx, fork.id, {
+          model: input.model,
+          thinkingLevel: clampThinkingLevel(model, input.thinkingLevel ?? thinkingLevel ?? 'off'),
+        })
+        ;(await tx.doc(Family, fork.id)).name = input.family ?? null
+      }
       Object.assign(await tx.doc(host.metadata, fork.id), {
         title: oneLine(input.text),
         label: 'thread',

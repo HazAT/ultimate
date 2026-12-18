@@ -2,6 +2,7 @@ import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import type { Message } from '@earendil-works/pi-ai'
+import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { context } from '../../../server/harness.ts'
 import { fauxServer, post, sourceCopy, temp, until } from '../../../test/helpers.ts'
@@ -24,7 +25,12 @@ async function fixture(options?: {
   onBranchSummary?: (input: string) => string
 }) {
   const home = await temp('ultimate-threads-')
-  const server = await fauxServer({ ultimateRoot, home, userHome: home })
+  const server = await fauxServer({
+    ultimateRoot,
+    home,
+    userHome: home,
+    faux: fauxProvider({ models: [{ id: 'faux-1' }, { id: 'other', reasoning: true }] }),
+  })
   servers.push(server)
   const requests: { systemPrompt?: string; messages: Message[] }[] = []
   const echo: FauxResponseFactory = (transcript) => {
@@ -60,9 +66,9 @@ async function fixture(options?: {
     (await server.harness.snapshot(Messages, 1 as ConversationId, context)) as
       | { messages: { from: unknown; to: unknown; report?: boolean; text: string }[] }
       | undefined
-  const start = async (text: string, at?: EntryId) => {
+  const start = async (text: string, at?: EntryId, extra: object = {}) => {
     const started = await post(server, '/api/extensions/threads/actions/start', {
-      args: { source: ultimate, text, ...(at === undefined ? {} : { at }) },
+      args: { source: ultimate, text, ...(at === undefined ? {} : { at }), ...extra },
     })
     expect(started.data.error).toBeUndefined()
     return started.data.result.id as ConversationId
@@ -299,4 +305,22 @@ it('rejects starting a thread from non-agent conversations', async () => {
     expect(res.data.error).toContain('Only @ultimate and standing agents can start threads')
     expect(res.data.error).toContain(candidate.label)
   }
+})
+
+it("starts a thread on the model picked for it and leaves the source's model alone", async () => {
+  const { server, ultimate, start } = await fixture()
+  await post(server, `/api/conversations/${ultimate}/submit`, { text: 'hello' })
+  await server.harness.waitForIdle(context)
+  const model = async (id: ConversationId) =>
+    (await (await server.harness.conversation(id, context))!.agent(context)).model
+  const before = await model(ultimate)
+  const thread = await start('why?', undefined, {
+    model: { provider: 'faux', modelId: 'other' },
+    thinkingLevel: 'low',
+  })
+  expect(await model(thread)).toEqual({ provider: 'faux', modelId: 'other' })
+  expect(
+    (await (await server.harness.conversation(thread, context))!.agent(context)).thinkingLevel,
+  ).toBe('low')
+  expect(await model(ultimate)).toEqual(before)
 })
