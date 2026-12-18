@@ -320,9 +320,8 @@ export function GlobalUsage() {
           <Sparkline values={history()} />
         </Show>
         <span aria-label="Output token rate" class="tabular-nums">
-          ↓
-          <span class="inline-block min-w-[3ch] text-right">
-            {output() === undefined ? '?' : Math.round(output()!)}
+          <span class="inline-block min-w-[4ch] text-right">
+            ↓{output() === undefined ? '?' : Math.round(output()!)}
           </span>{' '}
           tok/s
         </span>
