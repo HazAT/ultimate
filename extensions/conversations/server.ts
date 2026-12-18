@@ -390,15 +390,15 @@ export default (host: ExtensionHost) => {
           await resumeWithAncestorsIn(api.tx, [api.conversationId])
           return identityNoteOncePerContextHead(api.tx, api.conversationId)
         },
-        beforeRequest: (request, api) => {
-          const cacheStableIdentityPrefix = conversationIdentity(api.conversationId)
+        beforeRequest: async (request, api, ctx) => {
           const { messages } = request
-          if (
-            messages.some(
-              (message) => message.role === 'user' && message.content === cacheStableIdentityPrefix,
-            )
-          )
-            return undefined
+          const carries = (content: string) =>
+            messages.some((message) => message.role === 'user' && message.content === content)
+          const own = conversationIdentity(api.conversationId)
+          const root = (await api.snapshot(Thread, api.conversationId, ctx))?.root
+          const cacheStableIdentityPrefix =
+            root !== undefined && carries(own) ? conversationIdentity(root) : own
+          if (carries(cacheStableIdentityPrefix)) return undefined
           const at = messages[0]?.role === 'system' ? 1 : 0
           return {
             messages: [
