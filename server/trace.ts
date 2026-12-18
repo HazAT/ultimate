@@ -161,9 +161,7 @@ export function callTrace(file: string, retention = { rows: 200_000, days: 7 }) 
       flush()
       database?.prepare('DELETE FROM calls WHERE at < ?').run(Date.now() - retention.days * 864e5)
       database
-        ?.prepare(
-          'DELETE FROM calls WHERE rowid <= (SELECT rowid FROM calls ORDER BY rowid DESC LIMIT 1 OFFSET ?)',
-        )
+        ?.prepare('DELETE FROM calls WHERE rowid <= (SELECT max(rowid) FROM calls) - ?')
         .run(retention.rows)
     } catch (error) {
       failed(error)
