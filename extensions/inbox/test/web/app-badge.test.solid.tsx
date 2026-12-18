@@ -7,8 +7,9 @@ import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { registry, store } from '../../../../web/src/sdk/client.ts'
 import { provide } from '../../../../web/src/sdk/types.ts'
 import { MessagesDoc } from '../../../messages/refs.ts'
-import type { InboxItem } from '../../points.web.ts'
+import type { InboxItem, InboxItemsValue } from '../../points.web.ts'
 import { InboxItems } from '../../points.web.ts'
+import { InboxDoc } from '../../refs.ts'
 import { AppBadge } from '../../surface.solid.tsx'
 
 const harness = vi.hoisted(() => ({
@@ -57,7 +58,7 @@ it('shows the waiting count on the app icon once it has loaded, and clears it at
   })
   harness.sources[0].open()
   const item = (key: string): InboxItem => ({ key, at: 1, tag: 'task', title: key, pane: null })
-  const [items, setItems] = createSignal([item('a:1'), item('a:2')])
+  const [items, setItems] = createSignal<InboxItemsValue>(undefined)
   await registry.setLoaders({
     'extensions/provider/web.solid.tsx': async () => ({
       default: { provides: [provide(InboxItems, () => items)] },
@@ -72,6 +73,12 @@ it('shows the waiting count on the app icon once it has loaded, and clears it at
   harness
     .server!.of(ROOT)!
     .send('doc', { kind: MessagesDoc.kind, value: { messages: [], next: 1 } })
+  harness.server!.of(ROOT)!.send('doc', { kind: InboxDoc.kind, value: { items: [], next: 1 } })
+  flush()
+  await settle()
+  expect(setAppBadge).not.toHaveBeenCalled()
+
+  setItems([item('a:1'), item('a:2')])
   flush()
   await settle()
   expect(setAppBadge).toHaveBeenLastCalledWith(2)

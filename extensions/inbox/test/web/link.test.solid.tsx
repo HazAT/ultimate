@@ -18,17 +18,43 @@ import { uiState } from '../../../../web/src/sdk/client.ts'
 import { events } from '../../../../web/src/sdk/solid.ts'
 import { LinkOverlay } from '../../chrome.solid.tsx'
 import { FILTER, SELECTED } from '../../items.web.ts'
+import type { Entry } from '../../items.web.ts'
 
-it('shows the linked question and Show open questions under Questions, whatever filter was saved', () => {
+it('keeps question deep links on For you, preserves matching filters, and honors explicit filter links', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {} }))
+  const ultimateTodo: Entry = {
+    key: 'todo:5',
+    at: 50,
+    own: { id: 5, kind: 'todo', owner: 'ultimate', text: 'Run checks', at: 50 },
+  }
   uiState.receive({ [FILTER]: 'todo' })
-  renderSolid(() => <LinkOverlay entries={[]} />)
+  renderSolid(() => <LinkOverlay entries={[ultimateTodo]} />)
   flush()
+
   events.emit('inbox:open', { message: 7 })
   flush()
-  expect(uiState.get(FILTER)).toBe('question')
+  expect(uiState.get(FILTER)).toBe('all')
   expect(uiState.get(SELECTED)).toMatchObject({ key: 'message:7' })
-  uiState.receive({ [FILTER]: 'todo' })
+
+  uiState.set(FILTER, 'question')
+  flush()
+  events.emit('inbox:open', { message: 8 })
+  flush()
+  expect(uiState.get(FILTER)).toBe('question')
+  expect(uiState.get(SELECTED)).toMatchObject({ key: 'message:8' })
+
+  events.emit('inbox:open', { key: 'ext:9' })
+  flush()
+  expect(uiState.get(FILTER)).toBe('all')
+  expect(uiState.get(SELECTED)).toMatchObject({ key: 'ext:9' })
+
+  events.emit('inbox:open', { key: 'todo:5' })
+  flush()
+  expect(uiState.get(FILTER)).toBe('todo')
+  expect(uiState.get(SELECTED)).toMatchObject({ key: 'todo:5' })
+
+  uiState.set(FILTER, 'todo')
+  flush()
   events.emit('inbox:open', { filter: 'question' })
   flush()
   expect(uiState.get(FILTER)).toBe('question')

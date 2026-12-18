@@ -20,7 +20,9 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
     by 'ultimate'.
 - **Provided items**: another extension puts its own things to do on the inbox (a command to run in a terminal,
   say) by providing the `InboxItems` point (`inbox.items`) from its `web.solid.tsx`:
-  `provide(InboxItems, () => items)`, where `items` is an accessor of `{ key, at, conversation?, tag, title, gist?, pane }[]`.
+  `provide(InboxItems, () => items)`, where `items` is an accessor of `{ key, at, conversation?, tag, title, gist?, pane }[] | undefined`.
+  Return `undefined` while an async provider is still loading its first snapshot so the inbox holds the stored
+  selection and deep links until it settles.
   `key` is unique across providers (`shell:12`), `at` is when it started waiting, `tag` is the row's kind tag,
   `title` is one line of inline Markdown, and `pane` is the reading pane's content below the title, its buttons
   included. A provider that throws is left out behind its inline error card.
@@ -63,11 +65,15 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
 - **Zero**: "Nothing waits on you" (or the filter's own words), the questions answered or dismissed today, and
   **Back to @ultimate**.
 
-The durable UI key `ext.board.selected` holds `{ key, at, open }`. When its entry leaves, the selection moves to the
-next one by age, so a newer arrival never takes its place. `?inbox=<key>` on load, and the `inbox:open {key}` event
-at runtime (a push notification's tap), open the surface at that entry. A plain number is a question's message id.
-A question's key is `message:<id>`, an inbox item's `<kind>:<id>`. A link to a question switches the filter to Questions, and
-`inbox:open {filter}` (⌘K Show open questions) sets the filter alone.
+The durable UI key `ext.board.selected` holds `{ key, at, open }`. While inbox documents, web extensions or async
+`InboxItems` providers are still loading on refresh, the inbox holds the stored selection instead of overwriting it
+(bounded by a timeout so a stalled provider never spins indefinitely). Once settled, when the selected entry leaves,
+the selection moves to the next one by age, so a newer arrival never takes its place. `?inbox=<key>` on load, and the
+`inbox:open {key}` event at runtime (a push notification's tap), open the surface at that entry and show a loading
+state while resolving or a missing state once settled instead of silently showing an unrelated item. A plain number is
+a question's message id. A question's key is `message:<id>`, an inbox item's `<kind>:<id>`. Deep links keep For you
+(or preserve a matching deliberate filter such as Questions for a question or To-dos for a to-do) instead of forcing
+Questions and hiding provided items, and `inbox:open {filter}` (⌘K Show open questions) sets the filter explicitly.
 
 ## Elsewhere
 

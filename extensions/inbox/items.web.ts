@@ -47,9 +47,16 @@ export function keyOf(value: unknown): string | undefined {
   return /^\d+$/.test(value) ? messageKey(Number(value)) : value
 }
 
+export function messageIdOf(key: string): number | undefined {
+  const match = /^message:(\d+)$/.exec(key)
+  if (!match) return undefined
+  const id = Number(match[1])
+  return Number.isSafeInteger(id) ? id : undefined
+}
+
 export const inboxItems = (
   messages: readonly Message[],
-  provided: readonly (readonly InboxItem[])[] = [],
+  provided: readonly (readonly InboxItem[] | undefined)[] = [],
   own: readonly Item[] = [],
 ): Entry[] =>
   [
@@ -61,7 +68,9 @@ export const inboxItems = (
         at: message.at,
         message,
       })),
-    ...provided.flat().map((item) => ({ key: item.key, at: item.at, item })),
+    ...provided
+      .flatMap((items) => items ?? [])
+      .map((item) => ({ key: item.key, at: item.at, item })),
     ...own
       .filter((item) => item.done === undefined)
       .map((item) => ({
@@ -102,7 +111,16 @@ export const late = (look: Look | undefined, at: number, now: number) =>
   (look === undefined || look === 'question' || look === 'preview') &&
   now - at > WAIT_WARNING_AFTER_MS
 
-export const filterFor = (key: string): Filter => (key.startsWith('message:') ? 'question' : 'all')
+export function filterFor(key: string, current: Filter = 'all', entry?: Entry): Filter {
+  if (entry) {
+    if (entry.own?.owner === 'ultimate') return 'todo'
+    if (current === 'all' || kindOf(entry) === current) return current
+    return 'all'
+  }
+  if (current === 'question' && key.startsWith('message:')) return 'question'
+  if (current === 'todo' && key.startsWith('todo:')) return 'todo'
+  return 'all'
+}
 
 export const filtered = (entries: readonly Entry[], filter: Filter) =>
   filter === 'all'
@@ -122,13 +140,37 @@ export function shown<T extends Anchor>(entries: readonly T[], selected: Selecti
 
 export const UNLOADED = 0
 
+export type SelectionView<T extends Anchor = Entry> =
+  | { kind: 'item'; entry: T }
+  | { kind: 'loading'; key?: string }
+  | { kind: 'missing'; key: string }
+  | { kind: 'empty' }
+
+export function selectionView<T extends Anchor>(
+  entries: readonly T[],
+  selected: Selection,
+  settled = true,
+): SelectionView<T> {
+  if (selected) {
+    const exact = entries.find((entry) => entry.key === selected.key)
+    if (exact) return { kind: 'item', entry: exact }
+    if (!settled) return { kind: 'loading', key: selected.key }
+    if (selected.at === UNLOADED) return { kind: 'missing', key: selected.key }
+  }
+  const fallback = shown(entries, selected)
+  if (fallback) return { kind: 'item', entry: fallback }
+  return settled ? { kind: 'empty' } : { kind: 'loading' }
+}
+
 export function selectionAfterChange(
   entries: readonly Anchor[],
   selected: Selection,
+  settled = true,
 ): Selection | undefined {
   if (!selected) return undefined
   const entry = entries.find((candidate) => candidate.key === selected.key)
   if (entry) return entry.at === selected.at ? undefined : { ...selected, at: entry.at }
+  if (!settled) return undefined
   const linkStillLoading = selected.at === UNLOADED
   if (linkStillLoading) return undefined
   const successor = shown(entries, selected)

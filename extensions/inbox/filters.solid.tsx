@@ -5,8 +5,8 @@ import { Form } from '@/components/ui/form.solid.tsx'
 import { Input } from '@/components/ui/input.solid.tsx'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { api, errorMessage, useUiState } from '@/sdk/solid'
-import { FILTER, OWNER, asFilter, filtered, filters } from './items.web.ts'
-import type { Entry, Filter } from './items.web.ts'
+import { FILTER, OWNER, SELECTED, UNLOADED, asFilter, filtered, filters } from './items.web.ts'
+import type { Entry, Filter, Selection } from './items.web.ts'
 import { AddAction } from './refs.ts'
 import type { Item } from './refs.ts'
 
@@ -18,10 +18,17 @@ const labels: Record<Filter, string> = {
 
 export function Filters(props: { all: readonly Entry[] }) {
   const [stored, setFilter] = useUiState<Filter>(FILTER, 'all')
+  const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
+  const choose = (value: string) => {
+    if (!value) return
+    const next = asFilter(value)
+    setFilter(next)
+    if (selected()?.at === UNLOADED) setSelected(null)
+  }
   return (
     <SegmentedControl
       aria-label="Show in the inbox"
-      bind={[() => asFilter(stored()), (value) => value && setFilter(asFilter(value))]}
+      bind={[() => asFilter(stored()), choose]}
       class="w-full"
     >
       <For each={filters}>
