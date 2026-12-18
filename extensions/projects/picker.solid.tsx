@@ -22,6 +22,7 @@ import {
   isMac,
   keepLast,
   prettyName,
+  touchKeyboard,
   useAction,
   useAllProvided,
   useDialog,
@@ -46,6 +47,7 @@ export function Picker() {
     <Dialog onOpenChange={setShown} open={shown()}>
       <DialogContent
         class="top-[16%] translate-y-0 grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-lg"
+        initialFocus={touchKeyboard() ? 'content' : 'auto'}
         showCloseButton={false}
       >
         <DialogTitle class="sr-only">Go to project</DialogTitle>
