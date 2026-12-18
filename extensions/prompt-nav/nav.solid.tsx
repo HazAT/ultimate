@@ -268,7 +268,12 @@ function PromptNavBar(props: {
         measureStickyOffset(root)
       }
       const onUserScroll = (event: Event) => {
-        if (!event.isTrusted || pinnedEntryId === undefined) return
+        if (
+          !event.isTrusted ||
+          pinnedEntryId === undefined ||
+          (event.target instanceof Node && strip.contains(event.target))
+        )
+          return
         clearPinned()
       }
       root.addEventListener('scroll', onScroll, { passive: true })
