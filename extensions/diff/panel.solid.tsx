@@ -32,6 +32,7 @@ import {
 } from './review.solid.tsx'
 import type { Draft, Line } from './review.solid.tsx'
 import { commentCount, limits } from './review.shared.ts'
+import { sectionsOf, totalsOf } from './sections.shared.ts'
 import type { DiffRow } from '../coding-tools/diff.web.ts'
 
 type Commenting = {
@@ -57,15 +58,6 @@ export function Counts(props: { additions: number; deletions: number; class?: st
     </span>
   )
 }
-
-const totalsOf = (files: readonly DiffFile[]) =>
-  files.reduce(
-    (sum, file) => ({
-      additions: sum.additions + file.additions,
-      deletions: sum.deletions + file.deletions,
-    }),
-    { additions: 0, deletions: 0 },
-  )
 
 export function DiffBadge() {
   const shown = useConversationId()
@@ -323,6 +315,7 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
     },
   )
   const totals = createMemo(() => totalsOf(props.diff.files))
+  const sections = createMemo(() => sectionsOf(props.diff.files))
   const [drafts, update] = useReviewDrafts(() => props.id)
   const [editing, setEditing] = createSignal<Line & { id?: string }>()
   const [preparing, setPreparing] = createSignal(false)
@@ -405,21 +398,36 @@ function Files(props: { id: ConversationId; diff: BranchDiff }) {
           </p>
         }
       >
-        <ul class="flex flex-col">
-          <For each={props.diff.files} keyed={(file) => file.path}>
-            {(file) => (
-              <FileRow
-                diff={props.diff}
-                file={file()}
-                id={props.id}
-                open={own().includes(file().path)}
-                onOpen={(open) => setOpen(file().path, open)}
-                ref={(element) => rows.set(file().path, element)}
-                commenting={working() ? commenting : undefined}
-              />
-            )}
-          </For>
-        </ul>
+        <For each={sections()} keyed={(section) => section.label}>
+          {(section) => (
+            <section aria-label={section().label}>
+              <Show when={sections().length > 1}>
+                <h3 class="flex items-center gap-2 px-3 pt-2 pb-0.5 section-label text-foreground/80">
+                  <span class="shrink-0">{section().label}</span>
+                  <span class="ml-auto shrink-0 text-muted-foreground/70">
+                    {plural(section().files.length, 'file')}
+                  </span>
+                  <Counts additions={section().additions} deletions={section().deletions} />
+                </h3>
+              </Show>
+              <ul class="flex flex-col">
+                <For each={section().files} keyed={(file) => file.path}>
+                  {(file) => (
+                    <FileRow
+                      diff={props.diff}
+                      file={file()}
+                      id={props.id}
+                      open={own().includes(file().path)}
+                      onOpen={(open) => setOpen(file().path, open)}
+                      ref={(element) => rows.set(file().path, element)}
+                      commenting={working() ? commenting : undefined}
+                    />
+                  )}
+                </For>
+              </ul>
+            </section>
+          )}
+        </For>
         <Show when={props.diff.truncated}>
           <p class="px-3 pt-1 font-mono text-[0.6563rem] text-muted-foreground/70">
             The diff is too large: later files are listed without their lines.
