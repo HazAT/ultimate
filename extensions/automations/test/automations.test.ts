@@ -513,6 +513,42 @@ it('keeps built-ins in place by key at open: the user’s pause, records of remo
   ])
 })
 
+it('keeps a v2 custom prompt automation across a restart while a v1 string prompt is removed', async () => {
+  const f = await fixture()
+  await f.opened.harness.commit(async (tx) => {
+    const ledger = await tx.doc(Automations)
+    const base = {
+      enabled: true,
+      createdAt: 0,
+      updatedAt: 0,
+      subscribers: ['@ultimate'],
+      fires: 0,
+      runs: [],
+    }
+    ledger.automations.A1 = {
+      ...base,
+      id: 'A1',
+      name: 'Old',
+      prompt: 'Report',
+      schedule: { kind: 'every', ms: 60_000 },
+    } as unknown as Automation
+    ledger.automations.A2 = {
+      ...base,
+      id: 'A2',
+      name: 'Custom',
+      prompt: { title: 'Report', actions: [] },
+      schedule: { kind: 'every', ms: 60_000 },
+    } as unknown as Automation
+  }, context)
+  await f.open()
+  const ids = async () => (await f.records()).map((a) => a.id)
+  expect(await ids()).toContain('A2')
+  expect(await ids()).not.toContain('A1')
+  await f.close()
+  await f.open()
+  expect(await ids()).toContain('A2')
+})
+
 it('keeps compaction-nudge as an editable built-in: 40% by default, the edited percent across a restart, `*` only for it', async () => {
   const f = await fixture()
   await f.open()

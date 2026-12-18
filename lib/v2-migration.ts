@@ -37,7 +37,7 @@ export function isRemovedLegacyAutomation(record: Record<string, unknown>): bool
   const condition = record.condition as Record<string, unknown> | undefined
   return (
     'script' in record ||
-    'prompt' in record ||
+    typeof record.prompt === 'string' ||
     FEATURE_KEYS.test(String(record.key)) ||
     (typeof event?.name === 'string' && REMOVED_EVENTS.has(event.name)) ||
     condition?.idleFor !== undefined ||
