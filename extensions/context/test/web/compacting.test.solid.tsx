@@ -124,7 +124,7 @@ it('names each state of the compaction task', async () => {
   expect(stateOf(compaction({ state: { status: 'pending', phase: 'select' } }))).toBe('queued')
   expect(
     stateOf(
-      compaction({ state: { status: 'sleeping', phase: 'select', until: Date.now() + 60_000 } }),
+      compaction({ state: { status: 'sleeping', phase: 'select', until: Date.now() + 30_000 } }),
     ),
   ).toBe('retrying')
   expect(view.textContent).toMatch(/in \d+s/)
