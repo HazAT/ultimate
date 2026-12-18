@@ -9,3 +9,5 @@ labelled `feature`, so anyone who wants to solve the same problem can borrow fro
 -->
 
 ## What and why
+
+<!-- If your extension has a UI, include screenshots showing it in use. -->
