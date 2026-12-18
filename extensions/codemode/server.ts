@@ -695,10 +695,10 @@ export default function codemode(host: ExtensionHost) {
         return [
           'Use codemode for dependent/parallel calls, filtered results or introspection; single calls use tools directly.' +
             ' Only text(), image() and return values enter context; filter to concise findings.' +
-            ' Discover extension contracts with ultimate.apis() and read one with ultimate.api(name); act on them through tools.action({extension, action, args}).' +
+            ' Discover extension contracts with await ultimate.apis() and read one with await ultimate.api(name); act on them through await tools.action({extension, action, args}).' +
             ' A subagent started from a script runs in the background; wait for it at top level.',
           `A script makes at most ${MAX_MODEL_CALLS} models.classify/generateImages calls; its result ends with a usage line. A script resumes after a restart; keep long-run progress with store() so a later call can continue.`,
-          `Globals over the whole harness (each result is journaled):\n${reference}\nTo change any of it: \`tools.action\` calls every action the UI calls, \`tools.setDoc\` replaces a document and \`tools.sql\` runs SQL on the live database.\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
+          `Globals over the whole harness (all return promises; each result is journaled):\n${reference}\nTo change any of it: \`tools.action\` calls every action the UI calls, \`tools.setDoc\` replaces a document and \`tools.sql\` runs SQL on the live database.\nFull signatures: \`${join(host.ultimateRoot, 'extensions/codemode/README.md')}\` (Introspection).`,
           sameTools,
           scriptOnly,
         ]

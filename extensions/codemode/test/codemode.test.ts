@@ -996,3 +996,15 @@ it('gives a script without timeout_ms a 60 s deadline, which stops a spinning sc
   const explicit = '// @options: {"timeout_ms":5}\nreturn 1'
   expect(withDefaultTimeout(explicit)).toBe(explicit)
 })
+
+it('tells the agent that ultimate.* globals return promises', async () => {
+  const { server } = await fixture()
+  const agent = await server.root.agent(context)
+  const section = server.host.registry.snapshot().extension('codemode')!.sections![0]
+  const guidance = await section.render(
+    { conversationId: server.root.id, agent } as Parameters<typeof section.render>[0],
+    context,
+  )
+  expect(guidance).toContain('Globals over the whole harness (all return promises;')
+  expect(guidance).toContain('await ultimate.apis()')
+})
