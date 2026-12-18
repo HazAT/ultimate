@@ -38,6 +38,10 @@ const symbols: Record<string, string> = isMac
       escape: 'esc',
       tab: '⇥',
       space: 'Space',
+      arrowup: '↑',
+      arrowdown: '↓',
+      arrowleft: '←',
+      arrowright: '→',
     }
   : {
       mod: 'Ctrl',
@@ -48,6 +52,10 @@ const symbols: Record<string, string> = isMac
       escape: 'Esc',
       tab: 'Tab',
       space: 'Space',
+      arrowup: '↑',
+      arrowdown: '↓',
+      arrowleft: '←',
+      arrowright: '→',
     }
 
 /** Display keys of a shortcut, modifiers first: `shift+mod+k` → ['⌘', '⇧', 'K']. */
