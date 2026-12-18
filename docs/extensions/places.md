@@ -46,7 +46,75 @@ Extensions outside the clone import exactly what built-ins import (`@/sdk/solid`
 classes. In the clone, `pnpm check` type-checks and lints `extensions/` and `.ultimate/extensions/`. Elsewhere,
 `node <clone>/scripts/check-extension.ts [folder…]` type-checks them against the clone (default: the current project's
 `.ultimate/extensions/*`; pass a user extension's folder to check it) and writes nothing into the clone or the project.
-Never copy an extension into the clone to check it: the running host would load it. Agents live in the same three places
+Never copy an extension into the clone to check it: the running host would load it.
+
+### Ultimate's public modules: `@ultimate/`
+
+Any extension, built-in, user or project, imports Ultimate's shared code by one name, `@ultimate/`, and only these
+files: `lib/**` helpers, `shared/extension-api.ts` (`actionRef`, `docRef`), the `ExtensionHost` type from
+`server/extensions.ts`, and another extension's contracts (`api.ts`, `refs.ts`, `ui.solid.tsx`). Anything else under
+`@ultimate/` fails the type check, `check-extension`, the browser build and the server load with a message listing
+these. A preference that shows in its own row of Settings → Extensions, as `mcp` lists its servers there:
+
+```ts
+// refs.ts
+import { actionRef } from '@ultimate/shared/extension-api.ts'
+/** No arguments → whether notes are compact. */
+export const ReadPref = actionRef<null, boolean>('notes', 'read')
+/** `{ compact }` → saves it and returns it. */
+export const SavePref = actionRef<{ compact: boolean }, boolean>('notes', 'save')
+
+// server.ts
+import { defineExtension } from '@earendil-works/pi-durable'
+import { implementAction } from '@ultimate/lib/actions.ts'
+import { readSettings, updateSettings, userSettingsPath } from '@ultimate/lib/settings.ts'
+import { ReadPref, SavePref } from './refs.ts'
+export const actions = {
+  read: implementAction(ReadPref, async (_args, { host }) => {
+    const settings = await readSettings(userSettingsPath(host.userHome))
+    return settings['notes.compact'] === true
+  }),
+  save: implementAction(SavePref, async (args, { host }) => {
+    const compact = typeof args === 'object' && args !== null && !Array.isArray(args) && args.compact === true
+    await updateSettings(userSettingsPath(host.userHome), (settings) => {
+      settings['notes.compact'] = compact
+    })
+    return compact
+  }),
+}
+export default defineExtension({ name: 'notes' })
+
+// web.solid.tsx
+import { Show } from 'solid-js'
+import { Switch } from '@/components/ui/switch.solid.tsx'
+import { ROOT, api, defineWebExtension, provide, useAction } from '@/sdk/solid'
+import { ExtensionDetails } from '@ultimate/extensions/manager/ui.solid.tsx'
+import { ReadPref, SavePref } from './refs.ts'
+function Details(props: { name: string }) {
+  const { data, refetch } = useAction(ReadPref, null, { conversation: ROOT })
+  const save = async (compact: boolean) => {
+    await api.action(SavePref, { compact }, { conversationId: ROOT })
+    await refetch()
+  }
+  return (
+    <Show when={props.name === 'notes'}>
+      <label class="flex min-w-0 items-center gap-2">
+        <span class="w-16 shrink-0 text-muted-foreground/60">compact</span>
+        <Switch aria-label="Compact notes" checked={data() === true} onCheckedChange={save} />
+      </label>
+    </Show>
+  )
+}
+export default defineWebExtension({ provides: [provide(ExtensionDetails, Details)] })
+```
+
+Limits: the name exists only where Vite or tsc resolve modules (facets, tests, `check-extension`); plain `node` does
+not know it, so `scripts/` and `bin/` keep relative imports. It is an API boundary, not a sandbox: an extension runs
+in the host process with its file access. In the clone, lint holds `@ultimate/` imports to the same contract rules as
+relative ones; elsewhere only the list above is enforced, so keep server code to `api.ts` and browser code to `refs.ts`
+and `ui.solid.tsx` yourself, and nothing in `lib/` is a stable API.
+
+Agents live in the same three places
 (`agents/`); an enabled extension may also ship an `agents/` folder. Those definitions load as built-ins before
 user/project definitions and overlays, and disappear when the extension is disabled. Skills load as [Discovery and settings](../settings.md) describes, later scopes winning by name. A project's `.ultimate/settings.json` may set `defaultSurface` (see
 [Surfaces](surfaces.md)).

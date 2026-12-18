@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { reactFacetRemoved } from '../lib/discovery.ts'
+import { ultimatePrivate, webModule } from '../lib/web-alias.ts'
 
 const clone = resolve(import.meta.dirname, '..')
 const own = resolve('.ultimate/extensions')
@@ -40,6 +41,27 @@ for (const folder of folders)
     console.error(`${folder} is not an extension folder (no web.solid.tsx or server.ts).`)
     process.exit(2)
   }
+const sources = (folder: string): string[] =>
+  readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? entry.name === 'node_modules'
+        ? []
+        : sources(join(folder, entry.name))
+      : /\.tsx?$/.test(entry.name)
+        ? [join(folder, entry.name)]
+        : [],
+  )
+const privateImports = folders
+  .flatMap(sources)
+  .flatMap((file) =>
+    [...readFileSync(file, 'utf8').matchAll(/['"](@ultimate\/[^'"]+)['"]/g)]
+      .filter(([, id]) => webModule(clone, id) === id)
+      .map(([, id]) => `${file}: ${ultimatePrivate(id)}`),
+  )
+if (privateImports.length) {
+  for (const line of privateImports) console.error(line)
+  process.exit(1)
+}
 const names = folders.map((folder) => basename(folder))
 const twice = names.find((name, index) => names.indexOf(name) !== index)
 if (twice) {

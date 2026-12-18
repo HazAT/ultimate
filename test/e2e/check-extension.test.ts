@@ -77,3 +77,33 @@ it('refuses a leftover React web.tsx with the rename instruction', async () => {
   expect(failed?.stderr).toContain(`${join(extension, 'web.tsx')}: React facets were removed`)
   expect(failed?.stderr).toContain('rename web.tsx to web.solid.tsx')
 })
+
+it("type-checks @ultimate/ imports of Ultimate's public modules and refuses private ones", async () => {
+  const project = await temp('ultimate-check-extension-shared-')
+  const extension = join(project, '.ultimate', 'extensions', 'shared')
+  await mkdir(extension, { recursive: true })
+  await writeFile(
+    join(extension, 'server.ts'),
+    [
+      "import { defineExtension } from '@earendil-works/pi-durable'",
+      "import { userSettingsPath } from '@ultimate/lib/settings.ts'",
+      'export const path: string = userSettingsPath("/home")',
+      "export default defineExtension({ name: 'shared' })",
+    ].join('\n'),
+  )
+  const ok = await run(process.execPath, [script], { cwd: project, env: cleanEnv() })
+  expect(ok.stdout).toContain('1 extension(s) type-check.')
+
+  await writeFile(
+    join(extension, 'leak.ts'),
+    "export { createServer } from '@ultimate/lib/../server/main.ts'\n",
+  )
+  const failed = await run(process.execPath, [script], { cwd: project, env: cleanEnv() }).then(
+    () => undefined,
+    (error: { code: number; stderr: string }) => error,
+  )
+  expect(failed?.code).toBe(1)
+  expect(failed?.stderr).toContain(
+    `${join(extension, 'leak.ts')}: @ultimate/lib/../server/main.ts is not one of Ultimate's public modules`,
+  )
+})
