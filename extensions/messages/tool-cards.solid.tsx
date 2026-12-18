@@ -17,7 +17,7 @@ import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { Bubble } from './bubble.solid.tsx'
 import { callerOf } from './caller.shared.ts'
 import { ASK } from './ask.shared.ts'
-import { Answers, Body, Navigate, openMessage } from './card-parts.solid.tsx'
+import { Answers, Body, Navigate, Preview, openMessage } from './card-parts.solid.tsx'
 import { outgoingState } from './data.web.ts'
 import { MessagesDoc, type Question } from './refs.ts'
 import { Address } from './ui.solid.tsx'
@@ -98,6 +98,7 @@ export function MessageCall(props: CallProps) {
                     · {writing() ? 'writing' : state()}
                   </span>
                 </Show>
+                <Preview text={args().text ?? ''} />
               </>
             }
           >

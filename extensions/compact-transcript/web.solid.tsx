@@ -193,7 +193,6 @@ export default defineWebExtension({
       'workspace',
       'restart',
       'shell',
-      (call) => call.name === 'message' && call.arguments?.to === 'user',
       (call) =>
         call.name === 'goal' && (call.arguments as { action?: unknown })?.action === 'propose',
     ],

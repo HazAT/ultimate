@@ -1,5 +1,4 @@
 import { AnswerSpeaker, AnswerText, attention, defineWebExtension, provide } from '@/sdk/solid'
-import { handoffOf } from '../lineage/ui.solid.tsx'
 import { CompactAnswer, MessageAnswerLabel, HiddenEntry } from './compact-answer.solid.tsx'
 import { scriptMessaged } from './data.web.ts'
 import { MessageInput } from './message-input.solid.tsx'
@@ -35,16 +34,10 @@ export default defineWebExtension({
     tools: [
       'ask',
       'workspace',
-      (call) => call.name === 'message' && call.arguments?.to === 'user',
+      'message',
       (call, docs) => scriptMessaged(call, docs.board as MessagesData | null | undefined),
     ],
     docs: ['board'],
-    workEntries: [
-      (entry, entries) =>
-        entry.kind === 'board.message' &&
-        (entry.data as { from?: unknown } | undefined)?.from !== 'user' &&
-        handoffOf(entries, entry.conversationId)?.brief.id !== entry.id,
-    ],
   },
   answerLabels: [MessageAnswerLabel],
   provides: [provide(AnswerSpeaker, Speaker), provide(AnswerText, ReportText)],

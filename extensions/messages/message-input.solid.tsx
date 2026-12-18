@@ -18,7 +18,7 @@ import type { DeliveredMessage } from '../entries/refs.ts'
 import { accentOf } from './accent.web.ts'
 import { callerOf } from './caller.shared.ts'
 import { isDismissal } from './data.web.ts'
-import { Body, Navigate, useAccentOf } from './card-parts.solid.tsx'
+import { Body, Navigate, Preview, useAccentOf } from './card-parts.solid.tsx'
 import { InputImages } from './message-images.solid.tsx'
 import { HandoffCard } from './handoff.solid.tsx'
 import { handoffOf } from '../lineage/ui.solid.tsx'
@@ -90,6 +90,7 @@ function Incoming(props: { entry: EntryRecord; message: DeliveredMessage }) {
           <Show when={delivery() === 'note'}>
             <span class="shrink-0 text-muted-foreground/60">· note</span>
           </Show>
+          <Preview text={props.message.text} />
         </>
       }
     >
