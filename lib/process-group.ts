@@ -254,18 +254,14 @@ async function killEscaped(marker: string) {
   for (const name of await readdir('/proc')) {
     const pid = Number(name)
     if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) continue
-    let environ: Buffer
+    const path = `/proc/${pid}/environ`
     try {
-      environ = await readFile(`/proc/${pid}/environ`)
+      if (!(await readFile(path)).includes(tag)) continue
+      if (!readFileSync(path).includes(tag)) continue
+      process.kill(pid, 'SIGKILL')
     } catch (error) {
       if (isMissing(error) || isNoProcess(error) || errnoCode(error) === 'EACCES') continue
       throw error
-    }
-    if (!environ.includes(tag)) continue
-    try {
-      process.kill(pid, 'SIGKILL')
-    } catch (error) {
-      if (!isNoProcess(error)) throw error
     }
   }
 }
