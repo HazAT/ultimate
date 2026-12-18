@@ -30,3 +30,8 @@ export { InboxItems } from './points.web.ts'
  * waiting, in epoch milliseconds, and orders the list oldest first.
  */
 export type { InboxItem } from './points.web.ts'
+/**
+ * Extra buttons beside a to-do's own actions. A provider gets the `item`, the `prompt` that asks @ultimate to work on
+ * it, and `run`, which clears the stale error and shows a rejection under the buttons.
+ */
+export { TodoActions } from './points.web.ts'
