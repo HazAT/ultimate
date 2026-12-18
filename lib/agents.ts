@@ -220,6 +220,7 @@ export interface AgentDiscovery {
   definitions: (AgentDefinition & { source: Source })[]
   errors: { name: string; path: string; source: Source; error: string }[]
   replaced: { name: string; path: string; source: Source }[]
+  orphans: { name: string; path: string; source: Source }[]
   projectSetup: 'trusted' | 'declined' | 'undecided'
 }
 const exhaustivePiThinkingLevels = {
@@ -524,6 +525,7 @@ export async function discoverAgents(
   const errors: AgentDiscovery['errors'] = [...roots.errors]
   const builtins = new Set<string>()
   const replaced: AgentDiscovery['replaced'] = []
+  const baseless: (AgentDiscovery['orphans'][number] & { file: string })[] = []
   for (const { source, path: directory } of roots) {
     let files: string[]
     try {
@@ -541,7 +543,10 @@ export async function discoverAgents(
         if (isOverlay(text)) {
           const overlay = parseOverlay(text, path, modelRuntime)
           const base = definitions.get(overlay.name)
-          if (!base) throw new Error(`addTools needs an earlier definition named ${overlay.name}`)
+          if (!base) {
+            baseless.push({ name: overlay.name, path, source, file })
+            continue
+          }
           const heading = source === 'user' ? 'User additions' : 'Project additions'
           const { model: _pin, ...unpinned } = base
           const familyReplacesEarlierPin = overlay.settings.family && !overlay.settings.model
@@ -577,6 +582,17 @@ export async function discoverAgents(
       }
     }
   }
+  const orphans: AgentDiscovery['orphans'] = []
+  for (const { file, ...overlay } of baseless) {
+    if (definitions.has(overlay.name))
+      errors.push({
+        name: file.slice(0, -3),
+        path: overlay.path,
+        source: overlay.source,
+        error: String(new Error(`addTools needs an earlier definition named ${overlay.name}`)),
+      })
+    else orphans.push(overlay)
+  }
   const decision = projectDecision(projectRoot, userHome)
   const families = await readFamilies(userHome, projectRoot)
   return {
@@ -587,6 +603,7 @@ export async function discoverAgents(
     })),
     errors,
     replaced,
+    orphans,
     projectSetup: decision === true ? 'trusted' : decision === false ? 'declined' : 'undecided',
   }
 }

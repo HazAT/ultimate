@@ -57,6 +57,7 @@ const families: FamiliesView = {
 const discovery: Discovery = {
   definitions: [],
   errors: [],
+  orphans: [],
   main: {
     model: { provider: 'faux', modelId: 'atlas' },
     tools: [

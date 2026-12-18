@@ -74,6 +74,7 @@ export function Agents() {
   const [wrote, setWrote] = createSignal<string>()
   const definitions = () => data()?.definitions ?? []
   const errors = () => data()?.errors ?? []
+  const orphans = () => data()?.orphans ?? []
   const byFamily = createMemo(() => Map.groupBy(definitions(), (item) => item.runs?.family))
   const featuresByFamily = createMemo(() =>
     Map.groupBy(
@@ -115,6 +116,9 @@ export function Agents() {
               {definitions().length} {definitions().length === 1 ? 'agent' : 'agents'}
               <Show when={errors().length > 0}>
                 <span class="text-error"> · {errors().length} invalid</span>
+              </Show>
+              <Show when={orphans().length > 0}>
+                <span> · {orphans().length} ignored</span>
               </Show>
             </span>
             <span class="ml-auto flex items-center gap-2 text-muted-foreground/70">
@@ -190,6 +194,24 @@ export function Agents() {
                       {parseError(error().error)}
                     </p>
                   </Button>
+                )}
+              </For>
+            </section>
+          </Show>
+          <Show when={orphans().length > 0}>
+            <section class="pt-3">
+              <For each={orphans()} keyed={(orphan) => orphan.path}>
+                {(orphan) => (
+                  <div class="px-3 py-1" title={orphan().path}>
+                    <div class="flex min-w-0 items-center gap-1.5 font-mono text-[0.7188rem] text-muted-foreground">
+                      <Bot class="size-3.5 shrink-0" />
+                      <span class="shrink-0">{orphan().name}</span>
+                      <Tag>{orphan().source}</Tag>
+                    </div>
+                    <p class="pl-5 font-mono text-[0.6875rem] leading-snug break-words text-muted-foreground/80">
+                      Ignored: this overlay adds to {orphan().name}, and no agent has that name.
+                    </p>
+                  </div>
                 )}
               </For>
             </section>

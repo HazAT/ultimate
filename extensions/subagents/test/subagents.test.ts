@@ -2328,6 +2328,8 @@ describe('subagents', () => {
       ['listed', '---\nname: scout\naddTools: [x]\ntools: [read]\n---\n'],
       ['unknown', '---\nname: scout\naddTools: []\ncolour: red\n---\n'],
       ['orphan', '---\nname: nobody\naddTools: [x]\n---\n'],
+      ['late-extra', '---\nname: late\naddTools: [x]\n---\n'],
+      ['zz-late', definition().replace('name: scout', 'name: late')],
     ])
       await writeFile(join(cwd, `.ultimate/agents/${name}.md`), text)
     new ProjectTrustStore(join(home, '.ultimate')).set(cwd, true)
@@ -2345,8 +2347,11 @@ describe('subagents', () => {
     expect(Object.fromEntries(found.errors.map((file) => [file.name, file.error]))).toEqual({
       listed: expect.stringContaining('adds tools with addTools, not tools'),
       unknown: expect.stringContaining('Unknown field: colour'),
-      orphan: expect.stringContaining('needs an earlier definition named nobody'),
+      'late-extra': expect.stringContaining('needs an earlier definition named late'),
     })
+    expect(found.orphans).toEqual([
+      { name: 'nobody', path: join(cwd, '.ultimate/agents/orphan.md'), source: 'project' },
+    ])
     expect(found.replaced).toEqual([])
   })
   it('lets an overlay override settings such as model and thinking', async () => {
