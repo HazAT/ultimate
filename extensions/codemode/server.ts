@@ -92,6 +92,8 @@ export { SummaryDoc }
 export const docs = [CodemodeStoreDoc, SummaryDoc, PendingDoc]
 const terminal = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
 
+type ConversationsOptions = { after?: number; limit?: number }
+
 function localReads(host: ExtensionHost, context: Context) {
   const conversations = () =>
     host.harness().commit(async (tx) => {
@@ -154,7 +156,11 @@ function localReads(host: ExtensionHost, context: Context) {
     }
     return matches
   }
-  const listed = async () => {
+  const listed = async (options?: ConversationsOptions) => {
+    const { after, limit: max } = options ?? {}
+    if (after !== undefined && (!Number.isInteger(after) || after < 0))
+      throw new Error('after must be a nonnegative integer conversation id')
+    const count = max === undefined ? undefined : limit(max)
     const harness = host.harness()
     const graph = await harness.watchTaskGraph(context)
     await graph.stop()
@@ -172,7 +178,10 @@ function localReads(host: ExtensionHost, context: Context) {
       live: graph.value.tasks,
     })
     const done = concludedWithOwners(records, ui['ext.conversations.concluded'])
-    return records.map((record) => {
+    const matching = after === undefined ? records : records.filter((record) => record.id > after)
+    const window =
+      count === undefined ? matching : matching.toSorted((a, b) => b.id - a.id).slice(0, count)
+    return window.map((record) => {
       const summary = summaries.get(record.id)
       return {
         ...record,
@@ -190,7 +199,7 @@ function localReads(host: ExtensionHost, context: Context) {
   }
   return {
     system: () => host.system(),
-    conversations: () => listed(),
+    conversations: ([options]) => listed(options as ConversationsOptions | undefined),
     entries: ([conversation, options]) => entries(conversation, options as EntriesOptions),
     search: ([text, options]) => search(text, options as SearchOptions),
     trace: ([query]) => host.trace.query(query ?? {}),
@@ -302,7 +311,7 @@ function helpers(host: ExtensionHost): Helper[] {
     {
       name: 'conversations',
       summary:
-        '(options?) — stored conversations; busy tracks own foreground work, underway includes owned subagents and background work',
+        '(options?) — stored conversations; after is an exclusive id, limit takes the newest rows; busy tracks own foreground work, underway includes owned subagents and background work',
       execute: read('conversations', 0),
     },
     {

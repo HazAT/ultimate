@@ -87,7 +87,12 @@ declare const ultimate: {
   /** The calls of one trace nested under their parents (`children`), in start order. */
   traceTree(traceId: string, options?: { project?: string; machine?: string }): Promise<unknown[]>
   /** All stored conversations: id, owner, and for listed ones title, label, cwd, busy, inputAt and concluded. Live rows also give `underway`: own work, owned subagents or queued background results at any depth. */
-  conversations(options?: { project?: string; machine?: string }): Promise<unknown[]>
+  conversations(options?: {
+    project?: string
+    machine?: string
+    after?: number
+    limit?: number
+  }): Promise<unknown[]>
   /** Newest-first fork-aware stored history, including before resets and compactions. before is an exclusive entry ID. Entries are compact: message text whole, tool results kept at start and end, args and data cut, no thinking; full returns stored entries. */
   entries(
     conversationId: number,
@@ -164,7 +169,10 @@ declare const ultimate: {
 - `ultimate.apis()` lists every enabled extension with an `api.ts` or `refs.ts`, summarised by the first sentence of
   its opening doc comment; `ultimate.api(name)` returns both files under `// <name>/<file>: …` headers. List first,
   read the one you need. Services in them are not callable from codemode; act through `tools.action`.
-- `ultimate.conversations()`, `entries(id, options)` and `search(text, options)`. Entries are compact (1000 raw entries
+- `ultimate.conversations(options?)` lists all conversations by default. `after` takes a nonnegative conversation ID
+  and keeps only higher IDs without changing the order. `limit` takes the newest matching rows by ID, newest first,
+  and is clamped to 1–1000.
+- `ultimate.entries(id, options)` and `search(text, options)`. Entries are compact (1000 raw entries
   of a busy conversation were 7.5 MB, its text 30 KB): message text whole, long tool results kept at start and end
   (where an exit code is), arguments and non-`pi.*` data cut, no thinking, a model turn's `cost` in dollars; `full: true`
   returns stored records, with the messages under `model` and no `text`. `entries` resolves to the array itself, newest first (filter it directly, no `.entries` field), and a
