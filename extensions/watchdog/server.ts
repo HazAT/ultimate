@@ -499,6 +499,7 @@ export default function watchdog(host: ExtensionHost, wake: Wake = createWake())
         'model_error'
       const cutOffBySleep =
         providerError &&
+        !(info.assistant && isRefusal(info.assistant)) &&
         wake.asleep(Math.max(task.startedAt ?? end, end - SLEEP_CUTS_OFF_WITHIN_MS), end)
       const { retries, previous } = await continuedFrom(tx, recipient, runInputs)
       const { hint, temporary }: { hint?: string; temporary: boolean } = cutOffBySleep
