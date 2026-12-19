@@ -8,7 +8,9 @@ each nested call is its own `pi.tool` task owned by the script's call, runs the 
 rejects the call), streams into `pi.live.nestedTools` and stays out of the transcript. A tool with a
 `structuredOutputSchema` resolves to its `structuredOutput`, also on an error result that carries one (`tools.bash`
 resolves to `{ output, truncated, exitCode, fullOutputPath? }` and does not reject on a nonzero exit); others resolve
-to their text. The `codemode` prompt section declares only the tools a script has that the agent lacks at top level
+to their whole returned text, up to 1 MiB or 100,000 lines, where model-issued calls and error results keep the tool's
+limits (50 KB / 2,000 lines by default). The `codemode` prompt section
+declares only the tools a script has that the agent lacks at top level
 (the script-only `action`) and says in one line that every other top-level tool is `tools.<name>(same args)`,
 naming the model-only ones (`callers: ['model']`, such as `restart`, `write` and `edit`) that scripts cannot call.
 
