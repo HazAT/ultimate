@@ -67,6 +67,7 @@ const matchScore = (candidate: ReferenceCandidate, query: string) => {
 const matchesQuery = (candidate: ReferenceCandidate, query: string) => {
   if (!query) return true
   if (String(candidate.id).startsWith(query)) return true
+  if (/^\d+$/.test(query)) return false
   return [candidate.title, candidate.feature ?? '', candidate.standing ?? '']
     .join(' ')
     .toLowerCase()

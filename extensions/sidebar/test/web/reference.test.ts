@@ -94,6 +94,9 @@ it('ranks working conversations first, then in-flight, standing, earlier and con
   ])
   expect(rankReferenceCandidates(candidates, '50', id(50)).map((c) => c.id)).toEqual([id(50)])
   expect(rankReferenceCandidates(candidates, '0', id(50))).toEqual([])
+  expect(
+    rankReferenceCandidates([{ ...candidates[0], title: 'scout #1530806' }], '806', id(50)),
+  ).toEqual([])
 })
 
 it('formats standing tokens as @name and other conversations as #id', () => {
