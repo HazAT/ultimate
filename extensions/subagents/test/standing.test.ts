@@ -499,3 +499,15 @@ it('keeps a standing agent’s tools while agent discovery has errors', async ()
   expect(await service.standing('x', ctx)).toBe(id)
   expect(await tools()).toEqual(before)
 })
+
+it('configures and refreshes a standing agent while an overlay names an agent that no longer exists', async () => {
+  const { service, host, path } = await fixture()
+  await writeFile(join(path, 'agents/side-chat.md'), '---\nname: side-chat\naddTools: [t]\n---\n')
+  const id = await service.standing('x', ctx)
+  const tools = async () =>
+    (await (await host.harness.conversation(id, ctx))!.agent(ctx)).tools.map((tool) => tool.name)
+  expect(await tools()).toContain('t')
+  await writeFile(join(path, 'agents/x.md'), definition('Original').replace('[read, t]', '[read]'))
+  expect(await service.standing('x', ctx)).toBe(id)
+  expect(await tools()).not.toContain('t')
+})

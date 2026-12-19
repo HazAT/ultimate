@@ -43,6 +43,7 @@ export type Invalid = { name: string; path: string; source: Source; error: strin
 export type Discovery = {
   definitions: Definition[]
   errors: Invalid[]
+  orphans: { name: string; path: string; source: Source }[]
   /** The main conversation's model and tools; a definition may list a subset of the tools. */
   main: { model?: ModelRef; thinking?: string; tools: { name: string; description: string }[] }
   /** The project's skills a definition may list. */

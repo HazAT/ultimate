@@ -405,7 +405,7 @@ export const actions = {
     return host.need(SubagentsApi).standing(name, BACKGROUND_CONTEXT)
   }),
   definitions: implementAction(DefinitionsAction, async (_args, { host }) => {
-    const { definitions, errors, projectSetup } = await agentDefinitions(host)
+    const { definitions, errors, orphans, projectSetup } = await agentDefinitions(host)
     const main = await (await host
       .harness()
       .conversation(ROOT_CONVERSATION_ID, BACKGROUND_CONTEXT))!.agent(BACKGROUND_CONTEXT)
@@ -415,6 +415,7 @@ export const actions = {
     return {
       definitions: definitions.map(({ instructions: _instructions, ...definition }) => definition),
       errors,
+      orphans,
       main: {
         ...(main.model ? { model: main.model } : {}),
         ...(main.thinkingLevel ? { thinking: main.thinkingLevel } : {}),

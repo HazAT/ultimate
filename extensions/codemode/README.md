@@ -134,7 +134,7 @@ declare const ultimate: {
   taskGraph(): Promise<unknown>
   /** Model metadata (no credentials or provider headers). */
   models(): Promise<unknown[]>
-  /** Agent definitions for subagents, the files that failed to parse, user or project files replacing a built-in, and the project's `.ultimate/` setup decision: its definitions apply only once trusted. To change one, edit its file. */
+  /** Agent definitions for subagents, the files that failed to parse, user or project files replacing a built-in, overlays that name no agent (ignored), and the project's `.ultimate/` setup decision: its definitions apply only once trusted. To change one, edit its file. */
   agents(options?: { project?: string; machine?: string }): Promise<{
     definitions: {
       name: string
@@ -153,6 +153,7 @@ declare const ultimate: {
     }[]
     errors: { name: string; path: string; source: string; error: string }[]
     replaced: { name: string; path: string; source: string }[]
+    orphans: { name: string; path: string; source: string }[]
     projectSetup: 'trusted' | 'declined' | 'undecided'
   }>
   /** Read an exported extension document or pi.agent, pi.inbox, pi.live or pi.usage by kind; defaults to this conversation, or to conversation 1 in another project. */
