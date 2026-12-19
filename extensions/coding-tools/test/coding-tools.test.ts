@@ -13,7 +13,9 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux'
 import { afterEach, expect, it, vi } from 'vitest'
-import codingTools from '../server.ts'
+import { CodingTools, type CodingToolsService } from '../api.ts'
+import { startBackground } from '../background.ts'
+import codingTools, { prepareBash, resolveBashEnv } from '../server.ts'
 import { skillHints } from '../skill-hints.ts'
 import { context } from '../../../server/harness.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
@@ -28,8 +30,10 @@ const inertHost = {
   userHome: '/home/someone',
   harness: undefined as never,
   images: undefined as never,
+  implement: (() => {}) as ExtensionHost['implement'],
   need: (() => ({})) as ExtensionHost['need'],
   notice: () => {},
+  resource: (<T>(_key: string, create: () => T) => create()) as ExtensionHost['resource'],
   skills: () => [],
   onOpen: () => {},
   react: () => {},
@@ -244,6 +248,130 @@ it('hints once per conversation about Solid files and new extension folders unle
     expect(await write(reader, '.ultimate/extensions/another/server.ts')).not.toContain(
       'Before going on',
     )
+  } finally {
+    await harness.close(context)
+  }
+})
+
+it('injects per-conversation bash env from registered providers in foreground and background calls', async () => {
+  const cwd = await temp('ultimate-bash-env-')
+  const home = await temp('ultimate-bash-env-home-')
+  let service: CodingToolsService | undefined
+  const notices: string[] = []
+  const resources = new Map<string, unknown>()
+  const host = {
+    ...inertHost,
+    home,
+    notice: (message: string) => notices.push(message),
+    resource: (<T>(key: string, create: () => T) => {
+      if (!resources.has(key)) resources.set(key, create())
+      return resources.get(key) as T
+    }) as ExtensionHost['resource'],
+    implement: ((token: unknown, impl: unknown) => {
+      if (token === CodingTools) service = impl as CodingToolsService
+    }) as ExtensionHost['implement'],
+    emit: vi.fn<ExtensionHost['emit']>() as ExtensionHost['emit'],
+  }
+
+  const registry = createRegistry()
+  const models = createModels()
+  const faux = fauxProvider()
+  const env = new NodeExecutionEnv({ cwd })
+  models.setProvider(faux.provider)
+  registry.install(codingTools(host))
+  expect(service).toBeDefined()
+
+  const firstDispose = service!.registerBashEnv('session', ({ conversationId, background }) => ({
+    TEST_CONVERSATION: `conv-${conversationId}`,
+    TEST_BG: String(background),
+    TEST_CLEARED: 'from-first',
+  }))
+  const brokenDispose = service!.registerBashEnv('broken', () => {
+    throw new Error('provider boom')
+  })
+
+  // Re-registering the same key replaces the provider; the stale disposer must not drop the newer one.
+  const replaced = service!.registerBashEnv('session', ({ conversationId, background }) => ({
+    TEST_CONVERSATION: `v2-${conversationId}`,
+    TEST_BG: String(background),
+    TEST_CLEARED: undefined,
+  }))
+  firstDispose()
+
+  const harness = await Harness.open(
+    new MemoryStorage(),
+    { models, registry, env: () => env },
+    context,
+  )
+  try {
+    const agent = { model: { provider: 'faux', modelId: 'faux-1' } }
+    const first = await harness.root(context, { agent })
+    const second = await harness.createConversation(
+      { ownership: { kind: 'ownerless' }, agent },
+      context,
+    )
+    harness.resume()
+
+    const runBash = async (conversation: typeof first, command: string) => {
+      faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('bash', { command }), { stopReason: 'toolUse' }),
+        fauxAssistantMessage('Done'),
+      ])
+      const receipt = await conversation.submit({ type: 'input', content: 'Run bash' }, context)
+      await receipt.wait(context)
+      const latest = (await conversation.entries({}, 8, undefined, context)).items
+        .flatMap((entry) => entry.model ?? [])
+        .find((message) => message.role === 'toolResult')
+      expect(latest?.isError).toBe(false)
+      return latest?.content.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
+    }
+
+    const out1 = await runBash(
+      first,
+      'printf "%s|%s|%s" "$TEST_CONVERSATION" "$TEST_BG" "${TEST_CLEARED:-unset}"',
+    )
+    const out2 = await runBash(
+      second,
+      'printf "%s|%s|%s" "$TEST_CONVERSATION" "$TEST_BG" "${TEST_CLEARED:-unset}"',
+    )
+    expect(out1).toContain(`v2-${first.id}|false|unset`)
+    expect(out2).toContain(`v2-${second.id}|false|unset`)
+    expect(notices.some((line) => line.includes('broken') && line.includes('provider boom'))).toBe(
+      true,
+    )
+
+    // Background process groups also receive resolved env without mutating the command string.
+    const bgEnv = await resolveBashEnv(
+      resources.get('coding-tools/bash-env') as Map<string, never>,
+      { conversationId: second.id, command: 'env', cwd, background: true },
+      undefined,
+      () => {},
+    )
+    const started = await startBackground(
+      host,
+      second.id,
+      cwd,
+      'printf "%s|%s|%s" "$TEST_CONVERSATION" "$TEST_BG" "${TEST_CLEARED:-unset}"',
+      undefined,
+      bgEnv,
+    )
+    const outcome = await started.exited
+    expect(outcome.exitCode).toBe(0)
+    const { readFile } = await import('node:fs/promises')
+    expect(await readFile(started.log, 'utf8')).toBe(`v2-${second.id}|true|unset`)
+
+    // Disposing removes the provider cleanly.
+    replaced()
+    brokenDispose()
+    const after = await runBash(first, 'printf "%s" "${TEST_CONVERSATION:-gone}"')
+    expect(after).toContain('gone')
+
+    // prepareBash applies provider env before Git attribution hooks so hooks cannot be clobbered.
+    const execution = { command: 'true', cwd, env: {} as Record<string, string>, inheritEnv: true }
+    await prepareBash(execution, { conversationId: first.id }, '/tmp/log', {
+      TEST_EXTRA: 'ok',
+    })
+    expect(execution.env.TEST_EXTRA).toBe('ok')
   } finally {
     await harness.close(context)
   }
