@@ -6,4 +6,6 @@ Provider errors classified as temporary by Pi, Claude Code relay responses that 
 
 A root receipt and background task are created atomically for each failed generation; retry/report submissions use stable request IDs. On open, missed failures are scanned above the stored high-water mark, never advancing past unfinished work. Fresh installation marks existing tasks as historical and reports none of them.
 
+An extension can recover a failed run before watchdog retries or reports it: it implements `Recover` (`api.ts`), and watchdog asks it inside the commit that handles the failure, with the conversation and the error. When it returns true (it moved the conversation to another model, say), watchdog continues the run at once, counts no retry and sends no report. Without a provider, nothing changes.
+
 Watchdog keeps the last 20 reported failures (`watchdog.reported` on the root, written with each report, including @ultimate's own) and serves them through `WatchdogApi.failures(since)`, newest first; the `status` action reports them to the projects rail.
