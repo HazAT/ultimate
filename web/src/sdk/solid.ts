@@ -83,6 +83,7 @@ export {
   EmptyTranscript,
   entryRenderers,
   ErrorReport,
+  ExtensionDetails,
   ExtensionName,
   FileUpload,
   FirstRunSetup,

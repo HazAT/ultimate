@@ -477,6 +477,13 @@ export const DictationShortcut = definePoint<
   null,
   { gesture: 'hold' | 'tap'; keys: string } | undefined
 >('ultimate.dictationShortcut')
+/**
+ * Extra content in an open row of the Extensions panel (`manager` renders it below an extension's tools and contract;
+ * `mcp` lists its servers there). Input is the extension's name; render nothing for other names.
+ */
+export const ExtensionDetails = definePoint<{ name: string }, JSX.Element>(
+  'manager.extension-details',
+)
 export type PromptInput = {
   text: string
   images: { data: string; mimeType: string }[]
