@@ -291,3 +291,45 @@ it('drops raw names and ids that would shadow document and window, keeping footn
   expect(html).toContain(`id="${reference}"`)
   expect(html).toContain('id="footnote-label"')
 })
+
+it('renders deeply nested or flooded raw HTML and blockquotes as bounded safe text without overflowing the stack', () => {
+  const maxElementDepth = (root: Element) => {
+    let deepest = 0
+    const stack: [Element, number][] = [[root, 0]]
+    while (stack.length > 0) {
+      const [element, depth] = stack.pop()!
+      if (depth > deepest) deepest = depth
+      for (const child of element.children) stack.push([child, depth + 1])
+    }
+    return deepest
+  }
+
+  const payloads = [
+    `${'<ctrl46>'.repeat(5000)}\n\nAfter control flood.`,
+    `${'<div>'.repeat(5000)}<img src=x onerror="alert(1)"><script>alert(1)</script><a href="javascript:alert(1)">x</a>`,
+    `${'<a href="https://example.com">'.repeat(5000)}tail`,
+    `${'<b><i><a>'.repeat(3000)}tail`,
+    `${'<template>'.repeat(5000)}tail`,
+    `${'<svg>'.repeat(5000)}tail`,
+    `${'> '.repeat(2000)}deep quote`,
+    `${'> '.repeat(5000)}deeper quote`,
+  ]
+  for (const text of payloads) {
+    const view = renderSolid(() => <Markdown text={text} />)
+    flush()
+    expect(view.querySelector('script, [onerror], ctrl46, [data-href^="javascript:"]')).toBeNull()
+    expect(maxElementDepth(view)).toBeLessThanOrEqual(70)
+    expect(view.textContent.length).toBeGreaterThan(0)
+  }
+
+  const afterFlood = renderSolid(() => (
+    <Markdown text={`${'<ctrl46>'.repeat(5000)}\n\nAfter control flood.`} />
+  ))
+  flush()
+  expect(afterFlood.querySelectorAll('p').length).toBeGreaterThanOrEqual(2)
+  expect(afterFlood.textContent).toContain('After control flood.')
+
+  const fenced = renderSolid(() => <Markdown text={'```txt\n<ctrl46><ctrl46>\n```'} />)
+  flush()
+  expect(fenced.querySelector('.code-block pre')?.textContent).toBe('<ctrl46><ctrl46>')
+})
