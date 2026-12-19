@@ -282,7 +282,11 @@ export default function messages(host: ExtensionHost) {
         const started = (await tx.doc(Started, id)).by
         const by =
           started === undefined ? undefined : await host.need(ConversationsApi).ownerIn(tx, started)
-        if (by !== undefined && ![by, id, 'landing'].includes(data.by) && !concluded.has(by))
+        if (
+          by !== undefined &&
+          ![by, started, id, 'landing'].includes(data.by) &&
+          !concluded.has(by)
+        )
           reports.push({ id, by })
       }
       const who = data.by === 'user' ? 'the user' : `#${data.by}`

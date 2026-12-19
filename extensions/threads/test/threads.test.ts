@@ -4,10 +4,11 @@ import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import type { Message } from '@earendil-works/pi-ai'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { context } from '../../../server/harness.ts'
-import { fauxServer, post, sourceCopy, temp, until } from '../../../test/helpers.ts'
+import { eventHost, fauxServer, post, sourceCopy, temp, until } from '../../../test/helpers.ts'
+import { EventLog } from '../../../server/events.ts'
 import { configure, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { Metadata } from '../../../server/metadata.ts'
-import { Overview, Thread } from '../../conversations/api.ts'
+import { Concluded, Overview, Thread } from '../../conversations/api.ts'
 import { Messages } from '../../messages/api.ts'
 
 let ultimateRoot: string
@@ -168,6 +169,48 @@ it("routes a thread's branch report to the thread, then to the source once the t
     (e) => e.kind === 'board.message' && (e.data as { text?: string }).text === 'update',
   )
   expect((placed?.data as { delivery?: string } | undefined)?.delivery).toBe('note')
+})
+
+it('tells the source nothing when a thread closes its own finished branch together with itself', async () => {
+  const { server, ultimate, log, start } = await fixture()
+  await post(server, `/api/conversations/${ultimate}/submit`, { text: 'hello' })
+  await server.harness.waitForIdle(context)
+  const agent = await (await server.harness.conversation(ultimate, context))!.agent(context)
+  const tool = agent.deferred.find((candidate) => candidate.name === 'branch')
+  if (tool)
+    await server.harness.commit(
+      (tx) => configure(tx, ultimate, { modelTools: { add: [tool] } }),
+      context,
+    )
+  const thread = await start('BRANCH Explore')
+  const reports = async () => (await log())?.messages.filter((m) => m.report) ?? []
+  await until(async () => (await reports()).length === 1)
+  const branch = (await reports())[0].from as ConversationId
+  await server.harness.waitForIdle(context)
+
+  await server.extensions.invoke(
+    'conversations',
+    'conclude',
+    { ids: [branch, thread] },
+    new AbortController().signal,
+    thread,
+    'agent',
+  )
+  const [concluded] = await eventHost(() => server.harness, 'test').eventLog.recent({
+    events: [Concluded],
+  })
+  expect(concluded.data).toEqual({
+    conversations: [thread, branch].toSorted((a, b) => a - b),
+    by: thread,
+  })
+  await until(
+    async () =>
+      ((await server.harness.snapshot(EventLog, ROOT_CONVERSATION_ID, context))?.cursors[
+        'messages/concluded-by-another'
+      ] ?? 0) >= concluded.id,
+  )
+  await server.harness.waitForIdle(context)
+  expect(await reports()).toEqual([expect.objectContaining({ from: branch, to: thread })])
 })
 
 it('records replyTo (and omits note message) when forked from a specific entry', async () => {
