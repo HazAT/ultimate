@@ -1,5 +1,5 @@
 import { X } from '@lucide/solid'
-import { createSignal, For, onCleanup, Show } from 'solid-js'
+import { createRoot, createSignal, For, onCleanup, Show } from 'solid-js'
 import type { Accessor } from 'solid-js'
 import { FileChip } from '@/components/file-chip.solid.tsx'
 import { typeLabel } from '@/components/file-kind.ts'
@@ -15,6 +15,7 @@ export type Upload = NonNullable<typeof FileUpload.value>
 
 const limit = (bytes: number) => formatBytes(bytes).replace('.0 ', ' ')
 const inFlight = new Map<string, AbortController>()
+const [percents, setPercents] = createRoot(() => createSignal<Record<string, number>>({}))
 const keptFileThumbnails = 40
 const uploadingThumbnails = new Map<string, Promise<Blob | undefined>>()
 const uploadedThumbnails = new Map<string, Promise<Blob | undefined>>()
@@ -73,12 +74,14 @@ export function createAttach(options: {
       ...current,
       { id, name, size: formatBytes(file.size), mimeType, path: '' },
     ])
+    const progress = (sent: number) =>
+      setPercents((all) => ({ ...all, [id]: Math.min(99, Math.floor((sent / file.size) * 100)) }))
     const controller = new AbortController()
     inFlight.set(id, controller)
     const small = mimeType.startsWith('image/') ? thumbnail(file).catch(noThumbnail) : undefined
     if (small) uploadingThumbnails.set(id, small)
     return upload
-      .upload(file, { signal: controller.signal })
+      .upload(file, { signal: controller.signal, progress })
       .then(
         ({ path }) => {
           if (small && path) {
@@ -95,18 +98,24 @@ export function createAttach(options: {
           if (!controller.signal.aborted) options.setError(`${name}: ${errorMessage(failure)}`)
         },
       )
-      .finally(() => inFlight.delete(id))
+      .finally(() => {
+        inFlight.delete(id)
+        setPercents((all) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== id)))
+      })
   }
 
   function sendAll(files: readonly File[]) {
-    const tooLarge = new Set<number>()
+    const tooLarge: string[] = []
     const sent: Promise<void>[] = []
     const upload = options.uploads().at(-1)!
     for (const file of files) {
-      if (file.size <= upload.maxBytes) sent.push(send(file, upload))
-      else tooLarge.add(upload.maxBytes)
+      if (file.size <= upload.maxBytes(file)) sent.push(send(file, upload))
+      else tooLarge.push(`${file.name || 'file'} is ${limit(file.size)}`)
     }
-    return { sent, problems: [...tooLarge].map((bytes) => `Files up to ${limit(bytes)} attach.`) }
+    return {
+      sent,
+      problems: tooLarge.length ? [`${tooLarge.join(', ')}: files attach ${upload.limits}.`] : [],
+    }
   }
 
   async function attach(dropped: readonly File[], refused?: string) {
@@ -260,7 +269,9 @@ export function Attached(props: {
               note={
                 attached(file())
                   ? `${file().size} · ${typeLabel(file().name, file().mimeType)}`
-                  : 'Uploading…'
+                  : percents()[file().id] === undefined
+                    ? 'Uploading…'
+                    : `Uploading… ${percents()[file().id]}%`
               }
               title={file().path || file().name}
             >

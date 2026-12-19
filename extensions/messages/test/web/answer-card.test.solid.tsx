@@ -470,7 +470,8 @@ it('holds Send while a note’s file uploads, then sends it to the asker as an a
               await uploaded
               return { path: `/tmp/attachments/${file.name}` }
             },
-            maxBytes: 1024,
+            maxBytes: () => 1024,
+            limits: 'up to 1 KB',
             keptMs: 1000,
           })),
         ],

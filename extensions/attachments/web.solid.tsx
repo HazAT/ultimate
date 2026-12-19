@@ -1,6 +1,6 @@
 import { api, defineWebExtension, FileUpload, provide } from '@/sdk/solid'
-import { KEPT_MS, MAX_FILE_BYTES_FOR_12_MB_ACTION } from './limits.shared.ts'
-import { UploadAction } from './refs.ts'
+import { KEPT_MS, limits, maxBytes, PIECE_BYTES } from './limits.shared.ts'
+import { CancelUploadAction, UploadAction } from './refs.ts'
 
 async function base64(blob: Blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer())
@@ -10,10 +10,27 @@ async function base64(blob: Blob) {
   return btoa(binary)
 }
 
-async function upload(file: File) {
-  return api.action(UploadAction, { name: file.name, data: await base64(file) })
+async function upload(
+  file: File,
+  { signal, progress }: { signal: AbortSignal; progress?: (sent: number) => void },
+) {
+  let id: string | undefined
+  try {
+    for (let offset = 0; ; offset += PIECE_BYTES) {
+      const data = await base64(file.slice(offset, offset + PIECE_BYTES))
+      signal.throwIfAborted()
+      const piece = { name: file.name, size: file.size, offset, data, ...(id ? { id } : {}) }
+      const sent = await api.action(UploadAction, piece, { signal })
+      id = sent.id
+      if (sent.path) return { path: sent.path }
+      progress?.(offset + PIECE_BYTES)
+    }
+  } catch (failure) {
+    if (id) await api.action(CancelUploadAction, { id }, { keepalive: true })
+    throw failure
+  }
 }
 
-const uploads = { upload, maxBytes: MAX_FILE_BYTES_FOR_12_MB_ACTION, keptMs: KEPT_MS }
+const uploads = { upload, maxBytes: (file: File) => maxBytes(file.name), limits, keptMs: KEPT_MS }
 
 export default defineWebExtension({ provides: [provide(FileUpload, () => () => uploads)] })

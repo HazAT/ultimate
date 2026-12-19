@@ -99,7 +99,8 @@ it('keeps the thumbnail of an image a light box uploads as a file, and revokes i
     draft.set({ files: update(draft.get().files) })
   let finish: (result: { path: string }) => void = () => {}
   const upload: Upload = {
-    maxBytes: 10_000_000,
+    maxBytes: () => 10_000_000,
+    limits: 'up to 10 MB',
     keptMs: 1,
     upload: () => new Promise((resolve) => (finish = resolve)),
   }

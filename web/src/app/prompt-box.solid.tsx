@@ -18,7 +18,6 @@ import {
   Dictation,
   errorMessage,
   FileUpload,
-  formatBytes,
   touchKeyboard,
   writerNow,
   writingAs,
@@ -232,7 +231,7 @@ export function PromptBox(props: PromptBoxProps) {
         class={cn(iconButton, inert() && 'pointer-events-none opacity-50 hover:bg-transparent')}
         title={
           general()
-            ? `Attach files: ${allowsImages() ? 'images inline, others' : 'files'} up to ${formatBytes(general()!.maxBytes).replace('.0 ', ' ')}`
+            ? `Attach files: ${allowsImages() ? 'images inline, others' : 'files'} ${general()!.limits}`
             : uploads().length
               ? 'Attach files'
               : 'Attach images'
