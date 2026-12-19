@@ -1442,12 +1442,7 @@ async function branched(f: Awaited<ReturnType<typeof fixture>>, prompt = 'Explor
     )
   }
   const later = async (content: string) => {
-    await (
-      await branch.submit(
-        { type: 'input', content, entry: { kind: 'test.wake', data: {} } },
-        context,
-      )
-    ).wait(context)
+    await (await branch.submit({ type: 'input', content }, context)).wait(context)
     await settled()
   }
   await settled()
@@ -2085,6 +2080,147 @@ it("leaves an open branch's answer to direct typed user chat as a note, while ca
     (await placed(f, 1, cardReply.id))?.data,
     (await placed(f, 1, cardReply.id))?.input,
   ]).toEqual([expect.objectContaining({ delivery: 'followUp' }), true])
+})
+it('routes automations, background exits, peer messages and extension wakes as quiet notes while keeping subagent reports and continuations waking', async () => {
+  const f = await fixture()
+  const b = await branched(f)
+  const generations = async () =>
+    (await f.opened.root.context(context)).entries.filter((e) => e.kind === 'pi.assistant').length
+  const before = await generations()
+
+  for (const [kind, content] of [
+    ['automations.fired', 'Automation A1 fired'],
+    ['coding-tools.background-ended', 'Background process exited with code 0'],
+    ['watcher.changed', 'PR checks still pending'],
+  ] as const) {
+    await (
+      await b.branch.submit({ type: 'input', content, entry: { kind, data: {} } }, context)
+    ).wait(context)
+    await b.settled()
+    const routed = (await b.from()).at(-1)!
+    expect(routed).toMatchObject({ to: 1, text: `Answer: ${content}`, reply: false })
+    expect(routed.report).toBeUndefined()
+    expect([(await placed(f, 1, routed.id))?.data, (await placed(f, 1, routed.id))?.input]).toEqual(
+      [expect.objectContaining({ delivery: 'note' }), undefined],
+    )
+  }
+
+  // One-way peer message stays quiet too.
+  await (
+    await f.recipient.submit(
+      {
+        type: 'input',
+        content: `SEND ${JSON.stringify({ to: `#${b.id}`, text: 'Peer FYI', reply: false })}`,
+      },
+      context,
+    )
+  ).wait(context)
+  await b.settled()
+  const peerReply = (await b.from()).at(-1)!
+  expect(peerReply.report).toBeUndefined()
+  expect([
+    (await placed(f, 1, peerReply.id))?.data,
+    (await placed(f, 1, peerReply.id))?.input,
+  ]).toEqual([expect.objectContaining({ delivery: 'note' }), undefined])
+  expect(await generations()).toBe(before)
+
+  // Internal continuations of starter work still wake the starter.
+  for (const kind of [
+    'lineage.woken',
+    'workspaces.lander',
+    'watchdog.failure',
+    'tester.result',
+  ] as const) {
+    const countBefore = (await b.from()).length
+    await (
+      await b.branch.submit(
+        { type: 'input', content: `Resume ${kind}`, entry: { kind, data: {} } },
+        context,
+      )
+    ).wait(context)
+    await until(async () => (await b.from()).length > countBefore)
+    await b.settled()
+    const reply = (await b.from()).at(-1)!
+    expect(reply).toMatchObject({ to: 1, report: true })
+    expect([(await placed(f, 1, reply.id))?.data, (await placed(f, 1, reply.id))?.input]).toEqual([
+      expect.objectContaining({ delivery: 'followUp' }),
+      true,
+    ])
+  }
+
+  // Own subagent report wakes the starter once the branch finishes with it.
+  const child = await f.opened.harness.commit(async (tx) => {
+    const owner = await tx.createTask(anchor, null, {
+      ownership: { kind: 'conversation' },
+      conversationId: b.id,
+      background: true,
+    })
+    const { id } = await tx.createConversation({ ownership: { kind: 'task', taskId: owner } })
+    ;(await tx.doc(Subagents, b.id)).agents[String(id)] = {
+      conversationId: id,
+      agent: 'worker',
+      background: true,
+    }
+    return id
+  }, context)
+  const countBeforeChild = (await b.from()).length
+  await (
+    await b.branch.submit(
+      {
+        type: 'input',
+        content: 'Subagent finished',
+        entry: {
+          kind: 'board.message',
+          data: { id: 999, from: child, text: 'Subagent finished', reply: false },
+        },
+      },
+      context,
+    )
+  ).wait(context)
+  await until(async () => (await b.from()).length > countBeforeChild)
+  await b.settled()
+  const childReply = (await b.from()).at(-1)!
+  expect(childReply).toMatchObject({ to: 1, report: true })
+  expect([
+    (await placed(f, 1, childReply.id))?.data,
+    (await placed(f, 1, childReply.id))?.input,
+  ]).toEqual([expect.objectContaining({ delivery: 'followUp' }), true])
+
+  // A quiet wake queued behind starter work still delivers the owed report once the branch stops idle,
+  // and a later standalone quiet wake goes back to being a note.
+  await b.branch.submit({ type: 'input', content: 'HOLD' }, context)
+  await until(f.holding)
+  const firstHold = f.hold
+  await b.branch.submit(
+    { type: 'input', content: 'HOLD', entry: { kind: 'watcher.changed', data: {} } },
+    context,
+  )
+  await until(
+    async () => (await f.opened.harness.snapshot(InboxDoc, b.id, context))!.items.length === 1,
+  )
+  const countBeforeOwed = (await b.from()).length
+  f.holdAgain()
+  firstHold.release()
+  await until(f.holding)
+  await until(async () => (await b.from()).length > countBeforeOwed)
+  expect((await b.from()).at(-1)?.report).toBeUndefined()
+  f.hold.release()
+  await b.settled()
+  const owed = (await b.from()).slice(countBeforeOwed)
+  expect(owed).toMatchObject([
+    { to: 1, text: 'Done', reply: false },
+    { to: 1, text: 'Done', reply: false, report: true },
+  ])
+  expect(owed[0].report).toBeUndefined()
+
+  await (
+    await b.branch.submit(
+      { type: 'input', content: 'Still pending', entry: { kind: 'watcher.changed', data: {} } },
+      context,
+    )
+  ).wait(context)
+  await b.settled()
+  expect((await b.from()).at(-1)?.report).toBeUndefined()
 })
 it("leaves a concluded branch's answers to the user talking in it as notes, and still reports the starter's work", async () => {
   // A user kept talking to three branches @ultimate had concluded: typing reopened each one, every answer woke
