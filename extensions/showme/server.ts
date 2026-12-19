@@ -26,7 +26,8 @@ import type { MessagesService } from '../messages/api.ts'
 import { SubagentsApi } from '../subagents/api.ts'
 import { gather } from './gather.ts'
 import type { BlindInput, IntentBrief } from './gather.ts'
-import { recordingIn, verdictTool, watchTool } from './watch.ts'
+import { recordingIn } from '../../lib/watchable.ts'
+import { verdictTool } from './verdict.ts'
 import {
   ClipAction,
   ParentOriginsAction,
@@ -476,18 +477,9 @@ export default function showme(host: ExtensionHost) {
   return defineExtension({
     name: 'showme',
     tasks: [task],
-    tools: [saveTool(host), watchTool(host), verdictTool(host)],
+    tools: [saveTool(host), verdictTool(host)],
   })
 }
-
-export const secrets = [
-  {
-    name: 'OPENAI_API_KEY',
-    description:
-      'Fallback OpenAI platform key for watch_video when no ChatGPT/Codex login is configured; recording works without it',
-    url: 'https://platform.openai.com/api-keys',
-  },
-]
 
 export const actions = {
   clip: implementAction(ClipAction, async (args, { host }) => {

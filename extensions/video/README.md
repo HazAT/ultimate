@@ -1,0 +1,5 @@
+Lets agents ask `gpt-6.3-astra` about a video: a browser recording or a clip attached in the composer, through the `watch_video` tool. Off by default; enable `video` in `extensions.enable`, or enable `showme`, which requires it.
+
+`watch_video` uses the ChatGPT/Codex login in Settings to upload a clip and ask `gpt-6.3-astra` about it. It reads timestamped frames and optional audio through Codex's internal ChatGPT video connector and returns the answer with tokens, plan usage when available, and the windows read. The connector does not offer a way to delete the upload. Without a Codex login, the tool uses the OpenAI Files API and server-side `video_read` with `OPENAI_API_KEY`, deletes the upload after the question, and reports the API cost. Pass a browser recording under `<home>/recordings` (each new recording removes ones older than 30 days) or a composer upload under `<home>/attachments`. Every agent is offered `watch_video` while `video` is on, so a video the user attaches can be asked about directly.
+
+It needs a ChatGPT/Codex login or `OPENAI_API_KEY`. A Claude login cannot stand in: Claude takes images but no video input.
