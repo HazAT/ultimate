@@ -1,6 +1,8 @@
 import type { DraftFile, PastedImage } from './attachments.ts'
 import { storeFiles, storedFiles, storeImages, storedImages } from './draft-images.ts'
 import { spliced } from './queued.ts'
+import { expandPastes, pastesIn } from './text-paste.ts'
+import type { Paste } from './text-paste.ts'
 import {
   attached,
   attachmentLine,
@@ -13,6 +15,7 @@ export type Draft = {
   text: string
   images: PastedImage[]
   files: DraftFile[]
+  pastes: Paste[]
   error?: string
   sending: boolean
   revision: number
@@ -25,6 +28,7 @@ function createDraft(id: number | string | undefined) {
     text: key ? (localStorage.getItem(key) ?? '') : '',
     images: key ? storedImages(key) : [],
     files: key ? storedFiles(key) : [],
+    pastes: [],
     sending: false,
     revision: 0,
   }
@@ -44,6 +48,8 @@ function createDraft(id: number | string | undefined) {
     set: (change: Partial<Draft>): boolean => {
       const { images, files } = value
       value = { ...value, ...change }
+      const kept = pastesIn(value.text, value.pastes)
+      if (kept.length !== value.pastes.length) value = { ...value, pastes: kept }
       if (key && value.images !== images) storeImages(key, value.images)
       if (key && value.files !== files) storeFiles(key, value.files)
       for (const listener of listeners) listener()
@@ -62,6 +68,7 @@ export function boundDraft(
 ) {
   let local: Omit<Draft, 'text' | 'files'> & { uploading: DraftFile[] } = {
     images: [],
+    pastes: [],
     uploading: [],
     sending: false,
     revision: 0,
@@ -160,6 +167,9 @@ export function restoreDraft(draft: DraftStore, text: string) {
   })
 }
 
+export const sendable = (draft: Pick<Draft, 'text' | 'pastes'>) =>
+  expandPastes(draft.text, draft.pastes)
+
 export function storedText(draft: DraftStore) {
   return draft.key ? (localStorage.getItem(draft.key) ?? '') : draft.get().text
 }
@@ -169,13 +179,13 @@ export function getDraft(id: number | string | undefined) {
   return draftsAndSubmissions.get(id)!
 }
 
-export function setDraftText(draft: DraftStore, text: string) {
-  const accepted = draft.set({ text, revision: draft.get().revision + 1 })
+export function setDraftText(draft: DraftStore, text: string, pastes = draft.get().pastes) {
+  const accepted = draft.set({ text, pastes, revision: draft.get().revision + 1 })
   if (!draft.key) return accepted
   if (!text) localStorage.removeItem(draft.key)
   else
     try {
-      localStorage.setItem(draft.key, text)
+      localStorage.setItem(draft.key, sendable(draft.get()))
     } catch {
       draft.set({ error: 'Browser storage is full: this draft is kept only until reload' })
     }
@@ -206,10 +216,11 @@ export function insertIntoComposer(id: number, text: string) {
 
 export function composerDraft(id: number | string) {
   const draft = getDraft(id)
-  const { text, images, files } = draft.get()
+  const { images, files } = draft.get()
+  const whole = sendable(draft.get())
   const finished = files.filter(attached)
   return {
-    text,
+    text: whole,
     images: images.map(({ data, mimeType }) => ({ data, mimeType })),
     files: files.length,
     attachments: finished.map(attachmentLine),
@@ -218,8 +229,8 @@ export function composerDraft(id: number | string) {
       if (draft.get().sending) return undefined
       draft.set({ sending: true })
       return (sent?: 'all' | 'attachments') => {
-        if (sent === 'all' && draft.get().text === text) {
-          if (draft.key && localStorage.getItem(draft.key) === text)
+        if (sent === 'all' && sendable(draft.get()) === whole) {
+          if (draft.key && localStorage.getItem(draft.key) === whole)
             localStorage.removeItem(draft.key)
           draft.set({ text: '', revision: draft.get().revision + 1 })
         }
@@ -235,10 +246,14 @@ export function composerDraft(id: number | string) {
   }
 }
 
-export function clearDraft(draft: DraftStore, snapshot: { text: string; revision: number }) {
+export function clearDraft(
+  draft: DraftStore,
+  snapshot: Pick<Draft, 'text' | 'pastes' | 'revision'>,
+) {
   const stored = draft.key ? (localStorage.getItem(draft.key) ?? '') : ''
   const editedAfterSubmission = draft.get().revision !== snapshot.revision
   if (editedAfterSubmission) return
-  if (draft.key && stored === snapshot.text) localStorage.removeItem(draft.key)
-  draft.set({ text: stored === snapshot.text ? '' : stored })
+  const submitted = sendable(snapshot)
+  if (draft.key && stored === submitted) localStorage.removeItem(draft.key)
+  draft.set(stored === submitted ? { text: '' } : { text: stored, pastes: [] })
 }
