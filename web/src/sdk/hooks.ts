@@ -552,13 +552,19 @@ export const commandApplies = (command: CommandItem) => applies(command)
 export { uncoveredComposer } from './actions.ts'
 /**
  * `fillComposer(id, text)` replaces conversation `id`'s composer draft, `insertIntoComposer(id, text)` inserts at its
- * cursor. `composerDraft(id)` reads the text, images and number of attached files in its composer (`id` may be a `ComposerTarget`'s `draft` key),
+ * cursor, `replaceInComposer(id, start, end, text)` replaces that range with `text` and a separating space and puts the
+ * cursor after it. `composerDraft(id)` reads the text, images and number of attached files in its composer (`id` may be a `ComposerTarget`'s `draft` key),
  * and `attachments`, the prompt lines of the files that finished uploading;
  * `reserve()` marks the draft as being sent, which locks the box and Enter (undefined when a send already holds it),
  * and returns `release(sent)`: `'all'` or `'attachments'` removes the images and finished files that were sent (and with
  * `'all'` the text) unless they changed meanwhile, nothing keeps it; `subscribe(listener)` hears every change to that draft.
  */
-export { composerDraft, fillComposer, insertIntoComposer } from '../app/drafts.ts'
+export {
+  composerDraft,
+  fillComposer,
+  insertIntoComposer,
+  replaceInComposer,
+} from '../app/drafts.ts'
 
 /** The conversation `ConversationScope` gives, or the shown one once known. */
 export function useConversationId(): Accessor<ConversationId | undefined> {

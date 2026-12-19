@@ -14,7 +14,7 @@ export function SummaryHistory(props: {
   inFlight?: boolean
   rowRef?: (element: HTMLButtonElement) => void
   children: JSX.Element
-  onOpen: () => void
+  onOpen: (event: MouseEvent) => void
 }) {
   const [open, setOpen] = createSignal(false)
   let list: HTMLOListElement | undefined

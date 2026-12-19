@@ -7,6 +7,7 @@ import { FeatureTag } from '../conversations/ui.solid.tsx'
 import { groupLandings, landingsOf } from './landings.web.ts'
 import type { Landing, LandingGroup } from './landings.web.ts'
 import { More, Section } from './section.solid.tsx'
+import { referenceOnClick } from './reference-click.web.ts'
 import { shell, useSidebarState } from './state.solid.tsx'
 
 export function useLandings() {
@@ -65,7 +66,9 @@ function LandedRow(props: { group: LandingGroup; now: number }) {
       <Button
         aria-label={`Open landing ${props.group.label} · #${latest().entry}`}
         class="flex min-w-0 flex-1 items-center justify-start gap-1.5 rounded-sm text-left text-[length:inherit] leading-[inherit] font-normal outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        onClick={open}
+        onClick={(event) => {
+          if (!referenceOnClick(event, `#${latest().from}/${latest().entry}`)) open()
+        }}
         size={null}
         title={[
           ...new Set(

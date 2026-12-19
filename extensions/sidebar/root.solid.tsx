@@ -31,6 +31,7 @@ import type { Landing } from './landings.web.ts'
 import { earlierKey, foldLines } from './fold.web.ts'
 import type { FoldLine } from './fold.web.ts'
 import { PreviewUp, UnderRow } from './points.web.ts'
+import { referenceOnClick } from './reference-click.web.ts'
 import { ChildRow, RenameField, RowMenu, useRename, workingLabels } from './rows.solid.tsx'
 import { Section } from './section.solid.tsx'
 import { shell, useData, useSidebarState } from './state.solid.tsx'
@@ -192,7 +193,9 @@ function PhasedFlightRow(props: {
           )}
           id={props.id}
           inFlight
-          onOpen={() => shell.switchConversation(props.id)}
+          onOpen={(event) => {
+            if (!referenceOnClick(event, `#${props.id}`)) shell.switchConversation(props.id)
+          }}
           rowRef={rename.rowRef}
           shown={shown()}
           title={title()}
