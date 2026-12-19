@@ -7,11 +7,13 @@ import type { UiUpdateRequest } from '../../../../shared/protocol.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 import { Button } from '../../../../web/src/components/ui/button.solid.tsx'
+import { windows } from '../../layout.web.ts'
 import { System } from '../../surface.solid.tsx'
 import { SystemTab, SYSTEM_TAB_KEY } from '../../ui.solid.tsx'
 
 const harness = vi.hoisted(() => ({
   writes: [] as { key: string; value: unknown; source: string | null }[],
+  reads: [] as { path: string; args: { args?: Record<string, unknown> } }[],
   sources: [] as FakeSource[],
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
@@ -28,6 +30,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
         harness.writes.push({ key, value, source: new Headers(init?.headers).get(SOURCE_HEADER) })
       return Response.json({ ok: true, rev: harness.writes.length })
     }
+    if (path.includes('/system/actions/'))
+      harness.reads.push({ path, args: JSON.parse((init?.body as string | undefined) ?? '{}') })
     if (path.endsWith('/system/actions/lanes')) {
       const now = Date.now()
       const start = new Date(now - 60_000).toISOString()
@@ -93,6 +97,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 })
 
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
+import { escapeHeld, registerShortcut } from '../../../../web/src/sdk/shortcuts.ts'
 import { ExtensionName, provide, useExtensionUiState } from '../../../../web/src/sdk/solid.ts'
 
 const agent = createAgent()
@@ -181,4 +186,84 @@ it('attributes System tab writes to the provider and all interactions to the age
     { key: SYSTEM_TAB_KEY, source: 'agent', value: 'agents' },
     { key: 'ext.system.window', source: 'agent', value: '2h' },
   ])
+})
+
+it('zooms lanes and events to the dragged range, and Escape cancels a drag without reaching shortcuts', async ({
+  onTestFinished,
+}) => {
+  store.start()
+  onTestFinished(() => store.stop())
+  harness.sources.at(-1)!.open()
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {} }))
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  Element.prototype.setPointerCapture = () => {}
+  const page = renderSolid(() => (
+    <ExtensionName value="system">
+      <System />
+    </ExtensionName>
+  ))
+  await settle()
+  flush()
+  const timeline = page.querySelector<HTMLElement>('[data-lane="8"] [data-timeline]')!
+  timeline.getBoundingClientRect = () => new DOMRect(100, 0, 1000, 28)
+  const pointer = (type: string, clientX: number, target: Element = timeline) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        button: 0,
+        pointerId: 1,
+        pointerType: 'mouse',
+        clientX,
+      }),
+    )
+  let stopped = 0
+  onTestFinished(registerShortcut('escape', () => void stopped++, { description: 'Stop the run' }))
+  const escape = () => {
+    for (const type of ['keydown', 'keyup'])
+      document.body.dispatchEvent(new KeyboardEvent(type, { key: 'Escape', bubbles: true }))
+  }
+
+  pointer('pointerdown', 300)
+  pointer('pointermove', 500)
+  flush()
+  expect(page.querySelector('[data-brush-selection]')).not.toBeNull()
+  expect(escapeHeld()).toBe(true)
+  escape()
+  flush()
+  expect(page.querySelector('[data-brush-selection]')).toBeNull()
+  expect(escapeHeld()).toBe(false)
+  expect(stopped).toBe(0)
+  pointer('pointerup', 500)
+  await uiState.flush()
+  expect(harness.writes.filter((write) => write.key === 'ext.system.zoom')).toEqual([])
+
+  pointer('pointerdown', 300, page.querySelector('[aria-label^="Show only #8"]')!)
+  pointer('pointermove', 600)
+  flush()
+  expect(page.querySelector('[data-brush-selection]')).toBeNull()
+  pointer('pointerup', 600)
+
+  const window = agent.snapshot().find((entry) => entry.label === 'Agent timeline window')!.value
+  harness.reads.length = 0
+  pointer('pointerdown', 600)
+  pointer('pointermove', 1100)
+  pointer('pointerup', 1100)
+  await uiState.flush()
+  await settle()
+  flush()
+  const [zoom] = harness.writes.filter((write) => write.key === 'ext.system.zoom')
+  expect(zoom).toMatchObject({ source: 'person' })
+  const { since, until } = zoom.value as { since: string; until: string }
+  expect(Date.parse(until) - Date.parse(since)).toBe(windows[window as keyof typeof windows].ms / 2)
+  const lanes = harness.reads.find((read) => read.path.endsWith('/lanes'))
+  const stream = harness.reads.find((read) => read.path.endsWith('/stream'))
+  expect(lanes?.args.args).toMatchObject({ since, until })
+  expect(stream?.args.args).toMatchObject({ since, until })
+  expect(page.querySelector('[aria-label="Clear the zoom"]')).not.toBeNull()
 })

@@ -11,7 +11,7 @@ import {
 } from './lanes.solid.tsx'
 import type { LaneState } from './lanes.solid.tsx'
 import { chain, links, messageLinks, tree } from './layout.web.ts'
-import type { Frame, WindowName } from './layout.web.ts'
+import type { Frame, Tick } from './layout.web.ts'
 import type { Lane, LaneLink } from './refs.ts'
 
 const KEY = 'ultimate.system.expanded'
@@ -60,7 +60,7 @@ export function LaneTree(props: {
   lanes: Lane[]
   links: LaneLink[]
   states: Map<number, { state: LaneState; label?: string }>
-  window: WindowName
+  ticks: Tick[]
   since: number
   now: number
   onFilter: (conversation: ConversationId) => void
@@ -154,7 +154,7 @@ export function LaneTree(props: {
                       since={props.since}
                       state={status()?.state ?? 'idle'}
                       waitLabel={status()?.label}
-                      window={props.window}
+                      ticks={props.ticks}
                     />
                   )
                 }}

@@ -20,8 +20,8 @@ import {
 import { AgentMark, AgentTitle, ConversationRef } from '../conversations/ui.solid.tsx'
 import { stateTone, stateWord } from '../messages/ui.solid.tsx'
 import type { ConversationState } from '../messages/ui.solid.tsx'
-import { block, duration, label, ticks } from './layout.web.ts'
-import type { TreeRow, WindowName } from './layout.web.ts'
+import { block, duration, label } from './layout.web.ts'
+import type { Tick, TreeRow } from './layout.web.ts'
 import type { Lane, LaneRun } from './refs.ts'
 import { clock, KindIcon, TraceTree } from './tree.solid.tsx'
 
@@ -40,15 +40,16 @@ export function standingName(lane: Lane, summary: ConversationSummary | undefine
 
 const modelName = (model: string) => model.slice(model.indexOf('/') + 1)
 
-export function Axis(props: { window: WindowName }) {
+export function Axis(props: { ticks: Tick[] }) {
   return (
     <div class="relative h-5 font-mono text-[0.625rem] text-muted-foreground/70 tabular-nums">
-      <For each={ticks(props.window)} keyed={(tick) => tick.label}>
+      <For each={props.ticks} keyed={(tick) => tick.at}>
         {(tick) => (
           <span
             class={cn(
               'absolute top-1 -translate-x-1/2',
-              tick().at === 1 && 'translate-x-[-100%] rounded-sm bg-brand/15 px-1 text-brand',
+              tick().at === 1 && 'translate-x-[-100%]',
+              tick().label === 'now' && 'rounded-sm bg-brand/15 px-1 text-brand',
             )}
             style={{ left: `${tick().at * 100}%` }}
           >
@@ -60,13 +61,16 @@ export function Axis(props: { window: WindowName }) {
   )
 }
 
-function Grid(props: { window: WindowName }) {
+function Grid(props: { ticks: Tick[] }) {
   return (
-    <For each={ticks(props.window)} keyed={(tick) => tick.label}>
+    <For each={props.ticks} keyed={(tick) => tick.at}>
       {(tick) => (
         <span
           aria-hidden="true"
-          class={cn('absolute inset-y-0 w-px', tick().at === 1 ? 'bg-brand/40' : 'bg-border/50')}
+          class={cn(
+            'absolute inset-y-0 w-px',
+            tick().label === 'now' ? 'bg-brand/40' : 'bg-border/50',
+          )}
           style={{ left: `calc(${tick().at * 100}% - ${tick().at === 1 ? 1 : 0}px)` }}
         />
       )}
@@ -234,7 +238,7 @@ export function LaneRow(props: {
   row: Extract<TreeRow, { kind: 'lane' }>
   state: LaneState
   waitLabel?: string
-  window: WindowName
+  ticks: Tick[]
   since: number
   now: number
   dimmed: boolean
@@ -335,7 +339,7 @@ export function LaneRow(props: {
           </Button>
         </div>
         <div class="relative h-7 min-w-0 md:flex-1" data-timeline>
-          <Grid window={props.window} />
+          <Grid ticks={props.ticks} />
           <For each={lane().runs} keyed={(item) => item.start}>
             {(item, index) => (
               <Block

@@ -262,7 +262,7 @@ function Filters(props: ViewProps) {
   )
 }
 
-export function Stream(props: ViewProps & { live: boolean }) {
+export function Stream(props: ViewProps & { live: boolean; range?: SystemFilter | null }) {
   const [text, setText] = createSignal(() => props.view.text.trim())
   createEffect(
     () => props.view.text.trim(),
@@ -274,6 +274,7 @@ export function Stream(props: ViewProps & { live: boolean }) {
       ...(props.view.errors ? { errors: true } : {}),
       ...(props.view.conversation === undefined ? {} : { conversation: props.view.conversation }),
       ...(text() ? { text: text() } : {}),
+      ...props.range,
     }),
   )
   return (

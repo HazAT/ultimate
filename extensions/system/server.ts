@@ -85,6 +85,10 @@ function filterOf(args: Record<string, unknown>): SystemFilter {
     throw new Error('Expected sources to name "event" or "call"')
   const kinds = strings(args.kinds, 'kinds')
   const { conversation, errors, text } = args
+  const since = time(args.since, 'since')
+  const until = time(args.until, 'until')
+  if (since !== undefined && until !== undefined && since >= until)
+    throw new Error('Expected since before until')
   if (conversation !== undefined && !Number.isInteger(conversation))
     throw new Error('Expected conversation to be an integer')
   if (errors !== undefined && typeof errors !== 'boolean')
@@ -99,6 +103,8 @@ function filterOf(args: Record<string, unknown>): SystemFilter {
       : { conversation: parseConversationId(Number(conversation)) }),
     ...(errors ? { errors } : {}),
     ...(text ? { text } : {}),
+    ...(since === undefined ? {} : { since: args.since as string }),
+    ...(until === undefined ? {} : { until: args.until as string }),
   }
 }
 
@@ -111,6 +117,8 @@ async function events(
 ): Promise<Item[]> {
   const tokens = filter.kinds?.map((name) => defineEvent(name))
   const text = filter.text?.toLowerCase()
+  const since = filter.since === undefined ? undefined : Date.parse(filter.since)
+  const until = filter.until === undefined ? undefined : Date.parse(filter.until)
   const found: Item[] = []
   let position = parseEntryId(from)
   for (;;) {
@@ -121,6 +129,9 @@ async function events(
     })
     for (const event of page) {
       position = event.id
+      const at = Date.parse(event.at)
+      if (!ascending && since !== undefined && at < since) return found
+      if ((since !== undefined && at < since) || (until !== undefined && at >= until)) continue
       if (
         filter.conversation !== undefined &&
         event.context?.conversationId !== filter.conversation
@@ -128,7 +139,7 @@ async function events(
         continue
       if (text && !`${event.name} ${JSON.stringify(event.data)}`.toLowerCase().includes(text))
         continue
-      found.push({ row: eventRow(event), position: event.id, time: Date.parse(event.at) })
+      found.push({ row: eventRow(event), position: event.id, time: at })
       if (found.length === limit) return found
     }
     if (page.length < limit) return found
@@ -148,6 +159,8 @@ function calls(
     ...(filter.conversation === undefined ? {} : { conversation: filter.conversation }),
     ...(filter.errors ? { errors: true } : {}),
     ...(filter.text ? { text: filter.text } : {}),
+    ...(filter.since === undefined ? {} : { since: Date.parse(filter.since) }),
+    ...(filter.until === undefined ? {} : { until: Date.parse(filter.until) }),
     limit,
   })
   return {
