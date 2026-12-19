@@ -204,7 +204,7 @@ function TaskRow(props: { task: Task }) {
         {(child) => (
           <Button
             aria-label={`Open conversation #${child()} working on ${props.task.title}`}
-            class="shrink-0 font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground"
+            class="max-w-[45%] min-w-0 shrink-0 font-mono text-[0.6563rem] font-normal text-muted-foreground hover:text-foreground"
             onClick={() => switchConversation(child())}
             size={null}
             variant={null}
