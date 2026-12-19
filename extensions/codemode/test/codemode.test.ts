@@ -881,6 +881,15 @@ return { failed, committed, trailing, pragma, columns, loose, rows: await tools.
   })
 })
 
+it('rejects search with conversation instead of silently searching every conversation', async () => {
+  const { server } = await fixture()
+  const result = await run(server, `return await ultimate.search('needle', { conversation: 1 })`)
+  expect(result.data.isError).toBe(true)
+  expect(result.output).toContain(
+    'search: unknown option "conversation"; valid options: conversationId, kinds, limit, full, project, machine',
+  )
+})
+
 it('searches compactly by default, filters kinds, and returns whole entries with full', async () => {
   const { server } = await fixture()
   await run(server, `return 1;`, `kinds-needle ${'padding '.repeat(500)}`)

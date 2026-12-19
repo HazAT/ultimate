@@ -44,7 +44,7 @@ import { safeToRerun } from '../../lib/replay.ts'
 import { apiSource, apiSummaries } from '../../lib/api-files.ts'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { ActionContext } from '../../server/actions.ts'
-import { READS, readProject } from './projects.ts'
+import { READS, readOptions, readProject } from './projects.ts'
 import { REMOTE_BYTES } from '../../lib/remote.ts'
 import type { Read } from './projects.ts'
 import { compactEntry, concludedWithOwners, id, limit, searchHit } from './history.ts'
@@ -238,25 +238,25 @@ function helpers(host: ExtensionHost): Helper[] {
     return machine
   }
   const read =
-    (op: Read, at: number): Helper['execute'] =>
-    async (values, _conversation, context) => {
+    (op: Read): Helper['execute'] =>
+    async (values, conversation, context) => {
       const args = [...values]
-      const options = args[at]
-      const project =
-        options && typeof options === 'object' && 'project' in options ? options.project : undefined
-      if (project !== undefined) {
+      const options = readOptions(op, args)
+      if (options && options.project !== undefined) {
+        const { project, machine, ...rest } = options
         if (typeof project !== 'string' || !project) throw new Error('project must be nonempty')
-        const { project: _project, machine, ...rest } = options as Record<string, unknown>
-        args[at] = rest
+        args[READS[op].at] = rest
+        const remoteArgs = op === 'doc' ? [args[0], args[1] ?? ROOT_CONVERSATION_ID] : args
         const remote = await readProject(
           host,
           { project, machine: remoteMachine(machine) },
           op,
-          args as JsonValue[],
+          remoteArgs as JsonValue[],
           context.abortSignal,
         )
         if (remote) return remote.value
       }
+      if (op === 'doc') args[1] ??= conversation
       return localReads(host, context)[op](args)
     }
   const localOnly = (
@@ -270,7 +270,7 @@ function helpers(host: ExtensionHost): Helper[] {
     execute: (args, conversation, context) => {
       if (args.some((arg) => arg && typeof arg === 'object' && 'project' in arg))
         throw new Error(
-          `ultimate.${name}() reads only this project and takes no project option${hint}; reads that take { project } are ${READS.join(', ')}`,
+          `ultimate.${name}() reads only this project and takes no project option${hint}; reads that take { project } are ${Object.keys(READS).join(', ')}`,
         )
       return execute(args, conversation, context)
     },
@@ -279,7 +279,7 @@ function helpers(host: ExtensionHost): Helper[] {
     {
       name: 'system',
       summary: '(options?) — host, process and build',
-      execute: read('system', 0),
+      execute: read('system'),
     },
     localOnly('projects', '() — known projects and URLs', () => host.projects()),
     localOnly('uiState', '() — root UI state', (_args, _conversation, context) =>
@@ -300,29 +300,29 @@ function helpers(host: ExtensionHost): Helper[] {
     {
       name: 'trace',
       summary: '(query?) — recorded calls',
-      execute: read('trace', 0),
+      execute: read('trace'),
     },
     {
       name: 'traceTree',
       summary: '(traceId, options?) — nested calls',
-      execute: read('traceTree', 1),
+      execute: read('traceTree'),
     },
     {
       name: 'conversations',
       summary:
         '(options?) — stored conversations; after is an exclusive id, limit takes the newest rows; busy tracks own foreground work, underway includes owned subagents and background work',
-      execute: read('conversations', 0),
+      execute: read('conversations'),
     },
     {
       name: 'entries',
       summary:
         "(conversationId, options?) — conversation history: an array of entries, newest first ({ id, kind, role?, tool?, text?, tools?, cost?, data? }): tool calls, results and each turn's cost included; data, when present, is a JSON string cut at 500 characters. full: true returns stored records instead, with messages under model and no text",
-      execute: read('entries', 1),
+      execute: read('entries'),
     },
     {
       name: 'search',
       summary: '(text, options?) — case-sensitive history search',
-      execute: read('search', 1),
+      execute: read('search'),
     },
     localOnly('taskGraph', '() — live tasks and owners', async (_args, _conversation, context) => {
       const graph = await host.harness().watchTaskGraph(context)
@@ -333,31 +333,12 @@ function helpers(host: ExtensionHost): Helper[] {
     {
       name: 'agents',
       summary: '(options?) — agent definitions and errors',
-      execute: read('agents', 0),
+      execute: read('agents'),
     },
     {
       name: 'doc',
       summary: '(kind, conversationId?, options?) — conversation document',
-      execute: async ([kind, conversation, options], conversationId, context) => {
-        const project =
-          options && typeof options === 'object' && 'project' in options
-            ? options.project
-            : undefined
-        if (project !== undefined) {
-          if (typeof project !== 'string' || !project) throw new Error('project must be nonempty')
-          const args = [kind, conversation ?? ROOT_CONVERSATION_ID] as JsonValue[]
-          const machine = remoteMachine((options as Record<string, unknown>).machine)
-          const remote = await readProject(
-            host,
-            { project, machine },
-            'doc',
-            args,
-            context.abortSignal,
-          )
-          if (remote) return remote.value
-        }
-        return localReads(host, context).doc([kind, conversation ?? conversationId])
-      },
+      execute: read('doc'),
     },
   ]
 }
@@ -368,11 +349,13 @@ const asJson = (value: unknown) =>
 export const actions = {
   async read(input: JsonValue, { host, signal }: ActionContext) {
     const { op, args } = (input ?? {}) as { op?: unknown; args?: unknown }
-    if (!READS.includes(op as Read)) throw new Error(`op must be one of ${READS.join(', ')}`)
+    if (typeof op !== 'string' || !Object.hasOwn(READS, op))
+      throw new Error(`op must be one of ${Object.keys(READS).join(', ')}`)
     if (args !== undefined && !Array.isArray(args)) throw new Error('args must be an array')
-    const value = await localReads(host, withAbortSignal(signal, BACKGROUND_CONTEXT))[op as Read](
-      args ?? [],
-    )
+    const read = op as Read
+    const values = args ?? []
+    readOptions(read, values)
+    const value = await localReads(host, withAbortSignal(signal, BACKGROUND_CONTEXT))[read](values)
     const result = asJson(value) ?? null
     if (Buffer.byteLength(JSON.stringify(result)) > REMOTE_BYTES)
       throw new Error('The answer is larger than 1 MiB; ask for a smaller limit')
