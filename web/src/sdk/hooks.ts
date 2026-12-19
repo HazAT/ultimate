@@ -558,7 +558,12 @@ export { uncoveredComposer } from './actions.ts'
  * and returns `release(sent)`: `'all'` or `'attachments'` removes the images and finished files that were sent (and with
  * `'all'` the text) unless they changed meanwhile, nothing keeps it; `subscribe(listener)` hears every change to that draft.
  */
-export { composerDraft, fillComposer, insertIntoComposer } from '../app/drafts.ts'
+export {
+  composerDraft,
+  fillComposer,
+  insertIntoComposer,
+  replaceInComposer,
+} from '../app/drafts.ts'
 
 /** The conversation `ConversationScope` gives, or the shown one once known. */
 export function useConversationId(): Accessor<ConversationId | undefined> {

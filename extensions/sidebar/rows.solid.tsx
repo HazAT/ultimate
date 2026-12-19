@@ -29,6 +29,7 @@ import { FeatureTag } from '../conversations/ui.solid.tsx'
 import { conversationState } from '../messages/ui.solid.tsx'
 import type { ConversationState } from '../messages/ui.solid.tsx'
 import { RunName } from '../subagents/ui.solid.tsx'
+import { referenceOnClick } from './reference-click.web.ts'
 import { compactConversation, shell, useData } from './state.solid.tsx'
 import type { SidebarConversation } from './state.solid.tsx'
 import { SummaryHistory } from './summaries.solid.tsx'
@@ -252,7 +253,9 @@ export function Row(props: {
         <SummaryHistory
           class="flex h-full min-w-0 flex-1 flex-col items-stretch justify-center gap-0 rounded-md pr-2 pl-1.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
           id={id()}
-          onOpen={() => shell.switchConversation(id())}
+          onOpen={(event) => {
+            if (!referenceOnClick(event, `#${id()}`)) shell.switchConversation(id())
+          }}
           rowRef={rename.rowRef}
           shown={shown()}
           title={title()}
@@ -445,7 +448,9 @@ export function ChildRow(props: {
         aria-current={shown() ? 'true' : undefined}
         aria-label={`Open subagent #${props.id}`}
         class="absolute inset-0 size-full rounded-md outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-        onClick={() => shell.switchConversation(props.id)}
+        onClick={(event) => {
+          if (!referenceOnClick(event, `#${props.id}`)) shell.switchConversation(props.id)
+        }}
         size={null}
         title={title()}
         variant={null}

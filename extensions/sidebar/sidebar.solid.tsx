@@ -51,6 +51,7 @@ import { Landed, useLandings } from './landed.solid.tsx'
 import { LanderState } from './lander.solid.tsx'
 import { UnderRow, UnderUltimate } from './points.web.ts'
 import { Project } from './project.solid.tsx'
+import { referenceOnClick } from './reference-click.web.ts'
 import { InFlight, inFlight, StandingFlights } from './root.solid.tsx'
 import { ChildRow, Row, RowMenu } from './rows.solid.tsx'
 import {
@@ -615,7 +616,9 @@ function StandingRow(props: { id?: ConversationId }) {
         aria-current={shown() ? 'true' : undefined}
         aria-label={`Open standing @${name()}${lander() ? ` #${props.id}` : ''}`}
         class="flex h-full min-w-0 flex-1 items-center justify-start gap-2.5 rounded-md pr-2 pl-2 text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-        onClick={open}
+        onClick={(event) => {
+          if (!referenceOnClick(event, `@${name()}`)) open()
+        }}
         size={null}
         variant={null}
       >
