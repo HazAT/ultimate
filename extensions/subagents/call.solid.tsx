@@ -46,7 +46,7 @@ import { AgentMark } from '../conversations/ui.solid.tsx'
 import { WorkspacesDoc } from '../workspaces/refs.ts'
 import type { LandResult } from '../workspaces/types.ts'
 import { RunsDoc } from './refs.ts'
-import type { SubagentCallDetails } from './types.ts'
+import type { SubagentCallDetails, SubagentWaitDetails } from './types.ts'
 import { openAgentSource, RunName } from './run-name.solid.tsx'
 import { withoutReturnedModel } from './source.web.ts'
 import { formatCost, outcomeLine, useStartedChild, type Report } from './started.web.ts'
@@ -96,6 +96,8 @@ const verbs: Record<string, LucideIcon> = {
   list: List,
 }
 
+const answeredHeading = /^\[subagent (\d+) \((.+)\) answered\] Returned model: \S+\/\S+$/gm
+
 const acknowledgement =
   /^(Started subagent|Sent message to subagent) \d+\. Its report wakes you when it answers\.(\n|$)/
 
@@ -117,8 +119,14 @@ function parseOutput(output: string): unknown {
 function useSubagentCall(props: SolidToolProps) {
   const call = () => props.call
   const action = () => text(call().args.action) || 'start'
-  const details = () => call().details as Partial<SubagentCallDetails> | undefined
+  const details = () =>
+    call().details as Partial<SubagentCallDetails & SubagentWaitDetails> | undefined
+  const waited = (): unknown[] => {
+    const ids = details()?.conversationIds ?? call().args.ids
+    return action() === 'wait' && Array.isArray(ids) ? ids : []
+  }
   const childId = () => {
+    if (waited().length) return undefined
     const id = call().args.id
     return (
       details()?.conversationId ?? (typeof id === 'number' ? parseConversationId(id) : undefined)
@@ -130,8 +138,12 @@ function useSubagentCall(props: SolidToolProps) {
   const agent = () =>
     action() === 'list'
       ? 'your subagents'
-      : summary()?.label || text(call().args.label) || text(call().args.agent) || 'agent'
+      : waited().length
+        ? plural(waited().length, 'subagent')
+        : summary()?.label || text(call().args.label) || text(call().args.agent) || 'agent'
   const instruction = () => text(action() === 'start' ? call().args.task : call().args.text)
+  const target = () => (waited().length ? `#${waited().join(', #')}` : `#${childId() ?? '?'}`)
+  const waitFor = () => (waited().length ? `wait for ${target()}` : 'wait for its answer')
   const yielded = () => details()?.yielded === true
   const landing = () => action() === 'land' || action() === 'discard'
   const output = () => (call().status === 'done' ? call().output : '')
@@ -139,6 +151,7 @@ function useSubagentCall(props: SolidToolProps) {
   const result = () => {
     if (!['start', 'message', 'wait'].includes(action())) return ''
     if (yielded()) return output()
+    if (waited().length) return output().replace(answeredHeading, '**$2 #$1**\n')
     if (receipt()) return output().replace(acknowledgement, '')
     return withoutReturnedModel(output())
   }
@@ -149,7 +162,7 @@ function useSubagentCall(props: SolidToolProps) {
     const status = call().status
     if (status === 'error') return 'failed'
     if (status === 'interrupted') return 'interrupted'
-    if (status !== 'done') return summary()?.busy ? 'working' : 'sending'
+    if (status !== 'done') return summary()?.busy || waited().length ? 'working' : 'sending'
     if (landing()) return land()?.landed ? 'landed' : 'discarded'
     if (action() === 'list') return 'listed'
     if (action() === 'stop') return 'stopped'
@@ -170,9 +183,12 @@ function useSubagentCall(props: SolidToolProps) {
     call,
     action,
     details,
+    waited,
     childId,
     agent,
     instruction,
+    target,
+    waitFor,
     receipt,
     result,
     phase,
@@ -233,7 +249,7 @@ function Subtitle(props: { view: View }) {
   return (
     <Switch
       fallback={
-        props.view.instruction() || (props.view.action() === 'wait' ? 'wait for its answer' : '…')
+        props.view.instruction() || (props.view.action() === 'wait' ? props.view.waitFor() : '…')
       }
     >
       <Match when={props.view.call().status === 'error'}>
@@ -493,12 +509,15 @@ function ActionCall(props: SolidToolProps) {
       <div class="relative flex items-start pr-1">
         <CollapsibleTrigger
           aria-describedby={status}
-          aria-label={`Subagent ${view.action()} ${view.agent()} #${view.childId() ?? '?'} (call ${view.label()})`}
+          aria-label={`Subagent ${view.action()} ${view.agent()} ${view.target()} (call ${view.label()})`}
           class="absolute inset-0 transition-colors hover:bg-accent/40"
         />
         <div class="pointer-events-none relative flex min-w-0 flex-1 items-start gap-2.5 px-2.5 py-2">
           <span class={cn('mt-px inline-flex', live() && 'living-breathe')}>
-            <AgentMark name={view.action() === 'list' ? 'agent' : view.agent()} size="md" />
+            <AgentMark
+              name={view.action() === 'list' || view.waited().length ? 'agent' : view.agent()}
+              size="md"
+            />
           </span>
           <span class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="flex min-w-0 items-center gap-2">

@@ -8,7 +8,9 @@ Delegate bounded work to child conversations with `subagent`, configure them fro
 - `images` forwards images with the task or text, resolved as for `message` (`'latest'` or an entry id, see
   `lib/images.ts`); the instruction carries them as image blocks. A child whose model reads no images is refused,
   and a refused start creates no child.
-- `wait {id}` returns the latest answer; `list` shows your children.
+- `wait {id}` returns the latest answer; `wait {ids}` returns once every listed child has answered or ended its turn,
+  with each answer, and no separate report follows for the answers it returns. A turn that a stop cut off in a tool
+  call is no answer. `list` shows your children.
 - `stop {id}` stops the child's current work and pending instructions, even before its run starts. It lists the paths left
   uncommitted in the child's worktree; nothing is committed or deleted.
 - `land {id}` fast-forwards a worktree child's commits into your checkout; `discard {id}` removes its clean, idle
@@ -17,7 +19,10 @@ Delegate bounded work to child conversations with `subagent`, configure them fro
 Every child belongs to an independent background anchor: foreground is a waiting style, not ownership, and stopping the
 parent does not stop its children. A foreground start, message or wait returns the answer when ready, or yields on
 queued steering while the child keeps running; it then returns status text and the child's id, and you message, stop
-or wait again. Follow-ups do not wake waits; steering and other children's answers do.
+or wait again. Follow-ups do not wake waits; steering and other children's answers do. A wait on `ids` ignores the
+answers of the children it lists; when it yields, it takes and returns the answers already in and names the children
+still working, so the next wait lists only those. A script cannot wait: it starts children in the background, and the
+top level waits on their `ids` in one call.
 
 Each start or message submits its instruction once (request id `subagent:<task>`) and records how it settled. Every
 run of a child that answers reports to its parent through messages' report path (`board.route`, then a `report: true`

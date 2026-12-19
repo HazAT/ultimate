@@ -16,3 +16,8 @@ export type SubagentCallDetails = {
   answerId?: EntryId
   outcome?: 'answered' | 'unanswered'
 }
+
+export type SubagentWaitDetails = {
+  conversationIds: ConversationId[]
+  yielded?: true
+}

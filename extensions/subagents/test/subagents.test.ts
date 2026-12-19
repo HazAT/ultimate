@@ -1099,6 +1099,7 @@ async function gatedFixture(reportGate?: { promise: Promise<void>; entered: bool
   const childGate = gate()
   const parentGate = gate()
   const holding = new Set<number>()
+  const gates = new Map<number, ReturnType<typeof gate>>()
   const requests: Parameters<FauxResponseFactory>[0][] = []
   const f = await fixture(
     defineExtension({
@@ -1112,7 +1113,8 @@ async function gatedFixture(reportGate?: { promise: Promise<void>; entered: bool
           execute: async (_args, api, toolContext) => {
             holding.add(api.conversationId)
             await awaitWithContext(
-              api.conversationId === 1 ? parentGate.promise : childGate.promise,
+              gates.get(api.conversationId)?.promise ??
+                (api.conversationId === 1 ? parentGate.promise : childGate.promise),
               toolContext,
             )
             return { output: [{ type: 'text', text: 'released' }] }
@@ -1125,7 +1127,7 @@ async function gatedFixture(reportGate?: { promise: Promise<void>; entered: bool
     },
     reportGate,
   )
-  return { ...f, childGate, parentGate, holding, requests }
+  return { ...f, childGate, parentGate, holding, gates, requests }
 }
 async function startCall(opened: OpenHost, args: Record<string, unknown>) {
   return opened.root.submit({ type: 'input', content: `CALL ${JSON.stringify(args)}` }, context)
@@ -1952,6 +1954,152 @@ describe('subagents', () => {
     await until(async () => (await reports(f.opened)).length === 2)
     await f.opened.root.waitForIdle(context)
     expect(await reports(f.opened)).toHaveLength(2)
+  })
+  async function slowAndAnswered(
+    f: Awaited<ReturnType<typeof gatedFixture>>,
+    held: { entered: boolean },
+  ) {
+    await call(f.opened, { action: 'start', agent: 'scout', task: 'HOLD', background: true })
+    const [slow] = await children(f.opened)
+    await until(async () => f.holding.has(slow.conversationId))
+    await call(f.opened, {
+      action: 'start',
+      agent: 'scout',
+      task: 'listed answer',
+      background: true,
+    })
+    const answered = (await children(f.opened))[1]
+    await until(async () => held.entered)
+    await until(async () =>
+      Object.values(
+        (await f.opened.harness.snapshot(Subagents, f.opened.root.id, context))!.actions,
+      ).some(
+        (action) => action.conversationId === answered.conversationId && action.status === 'done',
+      ),
+    )
+    return [slow.conversationId, answered.conversationId]
+  }
+  const waiting = (opened: OpenHost) =>
+    until(
+      async () =>
+        (await opened.harness.snapshot(LiveDoc, opened.root.id, context))?.tools?.some(
+          (slot) => slot.details !== undefined,
+        ) === true,
+    )
+  it.each([false, true])(
+    'waits on ids until every listed child answers, and none of them reports (restart: %s)',
+    async (restart) => {
+      const held = { ...gate(), entered: false }
+      const f = await gatedFixture(held)
+      const ids = await slowAndAnswered(f, held)
+      await startCall(f.opened, { action: 'wait', ids })
+      await waiting(f.opened)
+      let opened = f.opened
+      if (restart) {
+        await f.opened.close()
+        hosts.splice(hosts.indexOf(f.opened), 1)
+        opened = await f.reopen()
+      }
+      held.release()
+      await until(
+        async () =>
+          (await opened.harness.snapshot(InboxDoc, opened.root.id, context))?.items.length === 1,
+      )
+      f.childGate.release()
+      await opened.root.waitForIdle(context)
+      const results = (await opened.root.context(context)).entries.filter(
+        (entry) => entry.kind === 'pi.tool-result',
+      )
+      expect(results.at(-1)?.model?.[0]).toMatchObject({
+        content: [
+          {
+            type: 'text',
+            text: `[subagent ${ids[0]} (scout) answered] Returned model: faux/faux-1\nResult: released\n\n[subagent ${ids[1]} (scout) answered] Returned model: faux/faux-1\nChild: listed answer`,
+          },
+        ],
+        details: { conversationIds: ids },
+      })
+      expect(results.at(-1)?.model?.[0]).not.toMatchObject({ details: { yielded: true } })
+      expect(await reports(opened)).toHaveLength(0)
+      expect((await opened.harness.snapshot(InboxDoc, opened.root.id, context))?.items).toEqual([])
+    },
+  )
+  it('waits again for a listed child that starts another run before its sibling finishes', async () => {
+    const held = { ...gate(), entered: false }
+    const f = await gatedFixture(held)
+    const [slow, answered] = await slowAndAnswered(f, held)
+    await startCall(f.opened, { action: 'wait', ids: [slow, answered] })
+    await waiting(f.opened)
+    const again = gate()
+    f.gates.set(answered, again)
+    await (await f.opened.harness.conversation(answered, context))!.submit(
+      { type: 'input', content: 'WORK' },
+      context,
+    )
+    await until(async () => f.holding.has(answered))
+    held.release()
+    f.childGate.release()
+    await until(
+      async () =>
+        (await f.opened.harness.snapshot(InboxDoc, f.opened.root.id, context))?.items.some(
+          (item) => item.mode === 'steer' && (item.entry?.data as { from?: number })?.from === slow,
+        ) === true,
+    )
+    again.release()
+    await f.opened.root.waitForIdle(context)
+    expect(await latestResult(f.opened)).toMatchObject({
+      content: [
+        {
+          type: 'text',
+          text: `[subagent ${slow} (scout) answered] Returned model: faux/faux-1\nResult: released\n\n[subagent ${answered} (scout) answered] Returned model: faux/faux-1\nResult: released`,
+        },
+      ],
+    })
+    expect(await reports(f.opened)).toHaveLength(0)
+  })
+  it('calls a listed child stopped in the middle of a tool turn unanswered, not answered', async () => {
+    const f = await gatedFixture()
+    await call(f.opened, { action: 'start', agent: 'scout', task: 'WORK', background: true })
+    const [child] = await children(f.opened)
+    await until(async () => f.holding.has(child.conversationId))
+    await (await f.opened.harness.conversation(child.conversationId, context))!.abort(context)
+    await until(async () => (await reports(f.opened)).length === 1)
+    await f.opened.harness.waitForIdle(context)
+    expect((await call(f.opened, { action: 'wait', ids: [child.conversationId] })).text).toBe(
+      `Subagent ${child.conversationId} ended its turn without an answer. Message it to continue.`,
+    )
+  })
+  it('yields a wait on ids to a child outside the list, keeping the answers already in', async () => {
+    const held = { ...gate(), entered: false }
+    const f = await gatedFixture(held)
+    const [slow, answered] = await slowAndAnswered(f, held)
+    await call(f.opened, {
+      action: 'start',
+      agent: 'scout',
+      task: 'other answer',
+      background: true,
+    })
+    const other = (await children(f.opened))[2].conversationId
+    const pending = await startCall(f.opened, { action: 'wait', ids: [slow, answered] })
+    await waiting(f.opened)
+    held.release()
+    await pending.wait(context)
+    const view = await f.opened.root.context(context)
+    const result = view.entries.filter((entry) => entry.kind === 'pi.tool-result').at(-1)!
+      .model?.[0]
+    expect(result).toMatchObject({
+      details: { conversationIds: [slow, answered], yielded: true },
+    })
+    const text = JSON.stringify(result)
+    expect(text).toContain(`Wait yielded for subagents ${slow}; work continues.`)
+    expect(text).toContain(
+      `[subagent ${answered} (scout) answered] Returned model: faux/faux-1\\nChild: listed answer`,
+    )
+    expect((await reports(f.opened)).map((report) => report.data.sender)).toEqual([other])
+    f.childGate.release()
+    await until(async () => (await reports(f.opened)).length === 2)
+    await f.opened.root.waitForIdle(context)
+    expect((await reports(f.opened)).map((report) => report.data.sender)).toEqual([other, slow])
   })
   it('stops a pending Reporter before delivery and leaves the child reusable', async () => {
     const held = { ...gate(), entered: false, phase: 'deliver' }
