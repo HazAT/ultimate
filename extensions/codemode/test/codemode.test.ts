@@ -366,6 +366,17 @@ it('calls extension actions with caller context and rejects missing or disabled 
   expect(JSON.stringify(direct.model)).toContain('Tool action is not available')
 })
 
+it('refuses an argument to a helper that takes none, instead of answering for this project', async () => {
+  const { server } = await fixture()
+  const result = await run(
+    server,
+    `try { await ultimate.extensions({ project: 'other' }) } catch (error) { return error.message }`,
+  )
+  expect(result.value).toMatch(
+    /^ultimate\.extensions\(\) takes no arguments; .*system.*\{ project \}/,
+  )
+})
+
 it('discovers extension contracts: summaries first, then one api.ts and refs.ts by name', async () => {
   const { server, options } = await fixture()
   const folder = join(options.projectRoot, '.ultimate/extensions/contract-test')

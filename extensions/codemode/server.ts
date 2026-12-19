@@ -426,6 +426,10 @@ export default function codemode(host: ExtensionHost) {
           .get(api.taskId)
           ?.push({ name: `ultimate.${helper.name}`, args: values, status })
       try {
+        if (helper.summary.startsWith('()') && values.some((value) => value !== undefined))
+          throw new Error(
+            `ultimate.${helper.name}() takes no arguments; to read another project, use ultimate.system, trace, traceTree, conversations, entries, search, agents or doc with { project }`,
+          )
         const value = asJson(await helper.execute(values, api.conversationId, context)) ?? null
         record('ok')
         return value
