@@ -6,6 +6,7 @@ import {
   cn,
   column,
   ComposerRedirect,
+  composerDraft,
   holdEscape,
   ParkedRuns,
   replaceInComposer,
@@ -14,6 +15,7 @@ import {
   useConversationId,
   useConversations,
   useDocOf,
+  useEvent,
   useProvided,
 } from '@/sdk/solid'
 import type { SolidComposerProps } from '@/sdk/solid'
@@ -131,8 +133,15 @@ export function ReferencePicker(props: SolidComposerProps) {
     return rankReferenceCandidates(candidates(), active.query, conversationId())
   })
 
+  const reset = () => {
+    setTrigger(undefined)
+    setDismissed(undefined)
+  }
+  createEffect(conversationId, reset)
+  useEvent('ultimate:sent', reset)
+
   const open = createMemo(() => {
-    if (redirected()) return false
+    if (redirected()?.draft !== undefined) return false
     const active = trigger()
     if (!active) return false
     if (dismissed() === triggerKey(active)) return false
@@ -179,8 +188,8 @@ export function ReferencePicker(props: SolidComposerProps) {
     const active = trigger()
     const targetId = conversationId()
     if (!candidate || !active || targetId === undefined) return
-    setTrigger(undefined)
-    setDismissed(undefined)
+    reset()
+    if (composerDraft(targetId).text.slice(active.start, active.end) !== `#${active.query}`) return
     replaceInComposer(targetId, active.start, active.end, candidate.token)
   }
 
@@ -188,7 +197,7 @@ export function ReferencePicker(props: SolidComposerProps) {
     const wrapper = wrapperEl
     if (!wrapper) return undefined
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!open()) return
+      if (!open() || event.isComposing) return
       const items = matches()
       if (!items.length) return
       if (event.key === 'ArrowDown') {

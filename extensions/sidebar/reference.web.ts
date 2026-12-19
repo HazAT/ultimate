@@ -66,16 +66,11 @@ const matchScore = (candidate: ReferenceCandidate, query: string) => {
 
 const matchesQuery = (candidate: ReferenceCandidate, query: string) => {
   if (!query) return true
-  const haystack = [
-    String(candidate.id),
-    candidate.token,
-    candidate.title,
-    candidate.feature ?? '',
-    candidate.standing ?? '',
-  ]
+  if (String(candidate.id).startsWith(query)) return true
+  return [candidate.title, candidate.feature ?? '', candidate.standing ?? '']
     .join(' ')
     .toLowerCase()
-  return haystack.includes(query)
+    .includes(query)
 }
 
 export function rankReferenceCandidates(

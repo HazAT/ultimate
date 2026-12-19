@@ -303,3 +303,19 @@ it('inserts conversation references on modifier-click of sidebar rows without sw
   flush()
   expect(uiState.get('shell.conversation')).toBe(idleBranch)
 })
+
+it('closes the picker when Alt+Enter sends the draft past it', async ({ onTestFinished }) => {
+  const { container } = await mountAll(onTestFinished)
+  const textarea = container.querySelector<HTMLTextAreaElement>('#composer-input')!
+
+  typeInto(textarea, 'check #lan')
+  expect(container.querySelector('[data-ui="reference-picker"]')).not.toBeNull()
+
+  textarea.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true, cancelable: true }),
+  )
+  await settle()
+  flush()
+  expect(harness.submits.map((submit) => submit.text)).toEqual(['check #lan'])
+  expect(container.querySelector('[data-ui="reference-picker"]')).toBeNull()
+})
