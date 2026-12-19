@@ -22,32 +22,51 @@ import {
   touchKeyboard,
   useAction,
   useCommands,
+  setBusyEnter,
   useSystem,
 } from '@/sdk/solid'
 import { matches, rows } from './model.web.ts'
 import type { Problem, Row } from './model.web.ts'
-import { ListAction, ResetAction, SetAction } from './refs.ts'
-import type { Shortcuts } from './refs.ts'
+import { BusyEnterAction, ListAction, ResetAction, SetAction, SetBusyEnterAction } from './refs.ts'
+import type { BusyEnter, Shortcuts } from './refs.ts'
+
+function useLoadedAt() {
+  const system = useSystem()
+  return () =>
+    system()?.extensions.find((extension) => extension.name === 'shortcuts')?.server?.loadedAt
+}
 
 function useShortcuts() {
-  const system = useSystem()
-  return useAction(ListAction, null, {
+  return useAction(ListAction, null, { conversation: ROOT, onError: keepLast, on: useLoadedAt() })
+}
+
+function useBusyEnterSetting() {
+  return useAction(BusyEnterAction, null, {
     conversation: ROOT,
     onError: keepLast,
-    on: () =>
-      system()?.extensions.find((extension) => extension.name === 'shortcuts')?.server?.loadedAt,
+    on: useLoadedAt(),
   })
 }
 
 export function Applier() {
   const { data } = useShortcuts()
+  const { data: busyEnter } = useBusyEnterSetting()
   createEffect(
     () => data(),
     (shortcuts) => {
       if (shortcuts) setShortcuts(shortcuts)
     },
   )
-  onCleanup(() => setShortcuts({}))
+  createEffect(
+    () => busyEnter(),
+    (value) => {
+      if (value) setBusyEnter(value)
+    },
+  )
+  onCleanup(() => {
+    setShortcuts({})
+    setBusyEnter('steer')
+  })
   return null
 }
 
@@ -126,6 +145,7 @@ export function ShortcutsSection() {
 
   return (
     <div>
+      <BusyEnter />
       <div>
         <div class="flex flex-col gap-2 px-3 pb-1">
           <div class="flex items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
@@ -201,6 +221,46 @@ export function ShortcutsSection() {
         in <span class="font-mono">~/.ultimate/settings.json</span> under{' '}
         <span class="font-mono">"shortcuts"</span>, shared by every project.
       </p>
+    </div>
+  )
+}
+
+function BusyEnter() {
+  const { data, refetch } = useBusyEnterSetting()
+  const [error, setError] = createSignal<string>()
+  const choose = (value: BusyEnter | null) => {
+    if (value)
+      void api.action(SetBusyEnterAction, { value }).then(
+        () => {
+          setError(undefined)
+          return refetch()
+        },
+        (failure: unknown) => setError(errorMessage(failure)),
+      )
+  }
+  return (
+    <div class="mb-3 flex flex-col gap-1 border-b border-border/60 px-3 pb-3">
+      <div class="flex items-center justify-between gap-4">
+        <span class="flex min-w-0 flex-col gap-0.5">
+          <span class="text-[0.7813rem]">Mid-run send behaviour</span>
+          <span class="text-[0.7188rem] leading-snug text-muted-foreground/80">
+            {isMac ? '⌥' : 'Alt'} + Enter and holding send perform the alternative.
+          </span>
+        </span>
+        <SegmentedControl<BusyEnter>
+          aria-label="Mid-run send behaviour"
+          onValueChange={choose}
+          value={data() ?? 'steer'}
+        >
+          <SegmentedControlItem value="steer">steer</SegmentedControlItem>
+          <SegmentedControlItem value="followUp">queue follow-up</SegmentedControlItem>
+        </SegmentedControl>
+      </div>
+      <Show when={error()}>
+        {(failure) => (
+          <p class="font-mono text-[0.6875rem] leading-snug break-words text-error">{failure()}</p>
+        )}
+      </Show>
     </div>
   )
 }

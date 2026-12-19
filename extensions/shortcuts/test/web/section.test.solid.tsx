@@ -7,10 +7,11 @@ import type { SystemInfo } from '../../../../shared/protocol.ts'
 import { expectDistinctAgentNames } from '../../../../test/web/agent-names.ts'
 import { FakeSource, fakeSubscriptions } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import type { Shortcuts } from '../../refs.ts'
+import type { BusyEnter, Shortcuts } from '../../refs.ts'
 
 const harness = vi.hoisted(() => ({
   shortcuts: {} as Shortcuts,
+  busyEnter: 'steer' as BusyEnter,
   failNext: false,
   writes: [] as { action: string; args: unknown; source: string | null }[],
 }))
@@ -27,6 +28,13 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     const path = input as string
     const action = /^\/api\/extensions\/shortcuts\/actions\/(\w+)$/.exec(path)?.[1]
     if (action === 'list') return Response.json({ result: harness.shortcuts })
+    if (action === 'busyEnter') return Response.json({ result: harness.busyEnter })
+    if (action === 'setBusyEnter') {
+      harness.busyEnter = (
+        JSON.parse(init!.body as string) as { args: { value: BusyEnter } }
+      ).args.value
+      return Response.json({ result: harness.busyEnter })
+    }
     if (action) {
       const { args } = JSON.parse(init!.body as string) as {
         args: { id?: string; keys?: null }
@@ -71,6 +79,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 import * as client from '../../../../web/src/sdk/client.ts'
 import { useCommands } from '../../../../web/src/sdk/solid.ts'
+import { useBusyEnter } from '../../../../web/src/sdk/hooks.ts'
 import { Applier, ShortcutsSection } from '../../section.solid.tsx'
 
 const { reads, store } = client
@@ -232,4 +241,38 @@ it('follows a hand edit of the settings file on an open page, and warns about sh
   expect(row('Toggle the sidebar')).toContain('is also Command palette: only one of them runs')
   expect(row('Command palette')).toContain('is also Toggle the sidebar')
   expect(row('Toggle the right panel')).toContain('never reaches the page')
+})
+
+it('saves what Enter sends mid-run and hands it to every composer', async ({ onTestFinished }) => {
+  harness.busyEnter = 'steer'
+  store.start()
+  onTestFinished(() => store.stop())
+  ;(client as unknown as { sources: FakeSource[] }).sources.at(-1)!.open()
+  let busyEnter: () => string = () => ''
+  function Probe() {
+    busyEnter = useBusyEnter()
+    return null
+  }
+  const panel = renderSolid(() => (
+    <>
+      <Applier />
+      <Probe />
+      <ShortcutsSection />
+    </>
+  ))
+  await reads.settledInUse()
+  flush()
+  const choice = (label: string) =>
+    [...panel.querySelectorAll<HTMLElement>('[aria-label="Mid-run send behaviour"] button')].find(
+      (button) => button.textContent === label,
+    )!
+  expect(choice('steer').getAttribute('aria-checked')).toBe('true')
+  expect(busyEnter()).toBe('steer')
+  choice('queue follow-up').click()
+  await settle()
+  await reads.settledInUse()
+  flush()
+  expect(harness.busyEnter).toBe('followUp')
+  expect(choice('queue follow-up').getAttribute('aria-checked')).toBe('true')
+  expect(busyEnter()).toBe('followUp')
 })
