@@ -3,22 +3,15 @@ import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-du
 import { MessageEntry } from '@ultimate/extensions/entries/refs.ts'
 import type { DeliveredMessage } from '@ultimate/extensions/entries/refs.ts'
 
-export type HumanPromptKind = 'prompt' | 'answer' | 'review'
-
 export interface HumanPrompt {
   entryId: EntryId
   preview: string
   timestamp?: number
-  kind: HumanPromptKind
+  kind: 'prompt' | 'answer' | 'review'
 }
 
 export interface IndexedPrompt extends HumanPrompt {
   index: number
-}
-
-export interface PromptPosition {
-  top: number
-  bottom: number
 }
 
 export interface ScrollViewport {
@@ -27,103 +20,83 @@ export interface ScrollViewport {
   atBottom: boolean
 }
 
-const attachmentPattern = /^Attached file: `([^`\n]+)` \(([^,\n]+), ([^)\n]+)\) at `([^`\n]+)`$/
-const skillPattern =
-  /^<skill name="([^"]+)" location="([^"]+)">\nReferences are relative to [^\n]*\n\n([\s\S]*?)\n<\/skill>(?:\n\n([\s\S]*))?$/
+const attachmentRe = /^Attached file: `([^`\n]+)` \(([^,\n]+), ([^)\n]+)\) at `([^`\n]+)`$/
+const skillRe =
+  /^<skill name="([^"]+)" location="[^"]+">\nReferences are relative to [^\n]*\n\n[\s\S]*?\n<\/skill>(?:\n\n([\s\S]*))?$/
 
-const collapseWhitespace = (text: string) => text.replace(/\s+/g, ' ').trim()
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const isDismissal = (message: Pick<DeliveredMessage, 'reply' | 'dismissed' | 're' | 'text'>) =>
-  message.dismissed === true ||
-  (message.reply === false &&
-    message.re !== undefined &&
-    (message.text.startsWith(`The user dismissed your question (message ${message.re}):`) ||
-      message.text.startsWith(
-        `Your question (message ${message.re}) is closed without an answer:`,
-      )))
+const isDismissal = (m: Pick<DeliveredMessage, 'reply' | 'dismissed' | 're' | 'text'>) =>
+  m.dismissed === true ||
+  (m.reply === false &&
+    m.re !== undefined &&
+    (m.text.startsWith(`The user dismissed your question (message ${m.re}):`) ||
+      m.text.startsWith(`Your question (message ${m.re}) is closed without an answer:`)))
 
 function reviewPreview(data: unknown): string | undefined {
   if (!isRecord(data) || !isRecord(data.review)) return undefined
-  const { review } = data
-  const note = typeof review.note === 'string' ? collapseWhitespace(review.note) : ''
-  const count = Array.isArray(review.comments) ? review.comments.length : 0
+  const note = typeof data.review.note === 'string' ? oneLine(data.review.note) : ''
+  const count = Array.isArray(data.review.comments) ? data.review.comments.length : 0
   if (note && count > 0) return `Review (${count}): ${note}`
   if (note) return `Review: ${note}`
-  if (count > 0) return `Review (${count} ${count === 1 ? 'comment' : 'comments'})`
-  return 'Diff review'
-}
-
-function userTextAndMedia(content: Readonly<UserMessage['content']>) {
-  if (typeof content === 'string') return { text: content, images: 0 }
-  let images = 0
-  const parts: string[] = []
-  for (const block of content) {
-    if (block.type === 'text') parts.push(block.text)
-    else if (block.type === 'image') images++
-  }
-  return { text: parts.join('\n'), images }
-}
-
-function stripAttachments(text: string) {
-  const files: string[] = []
-  const kept: string[] = []
-  for (const line of text.split('\n')) {
-    const match = attachmentPattern.exec(line)
-    if (match) files.push(match[1])
-    else kept.push(line)
-  }
-  return { text: kept.join('\n').trim(), files }
-}
-
-function unwrapSkill(text: string) {
-  const match = skillPattern.exec(text)
-  if (!match) return text
-  const [, name, , , request] = match
-  const cleaned = request ? collapseWhitespace(request) : ''
-  return cleaned ? `/${name} ${cleaned}` : `/${name}`
-}
-
-function mediaFallback(images: number, files: readonly string[]) {
-  const labels: string[] = []
-  if (images === 1) labels.push('Image')
-  else if (images > 1) labels.push(`${images} images`)
-  if (files.length === 1) labels.push(files[0])
-  else if (files.length > 1) labels.push(`${files.length} files`)
-  return labels.length ? `[${labels.join(' · ')}]` : undefined
+  return count > 0 ? `Review (${count} ${count === 1 ? 'comment' : 'comments'})` : 'Diff review'
 }
 
 function previewFromUserEntry(entry: EntryRecord, message: UserMessage): HumanPrompt {
-  const review = reviewPreview(entry.data)
   const timestamp = typeof message.timestamp === 'number' ? message.timestamp : undefined
+  const review = reviewPreview(entry.data)
   if (review) return { entryId: entry.id, preview: review, timestamp, kind: 'review' }
 
-  const { text: raw, images } = userTextAndMedia(message.content)
+  let images = 0
+  const raw =
+    typeof message.content === 'string'
+      ? message.content
+      : message.content
+          .flatMap((block) => {
+            if (block.type === 'text') return [block.text]
+            if (block.type === 'image') images++
+            return []
+          })
+          .join('\n')
   const typed =
     isRecord(entry.data) && typeof entry.data.typed === 'string' && entry.data.typed.trim()
       ? entry.data.typed
-      : undefined
-  const stripped = stripAttachments(typed ?? raw)
-  const unwrapped = unwrapSkill(stripped.text)
-  const singleLine = collapseWhitespace(unwrapped)
-  const preview = singleLine || mediaFallback(images, stripped.files) || '(empty message)'
+      : raw
+
+  const files: string[] = []
+  const body = typed
+    .split('\n')
+    .filter((line) => {
+      const match = attachmentRe.exec(line)
+      if (match) files.push(match[1])
+      return !match
+    })
+    .join('\n')
+    .trim()
+
+  const skill = skillRe.exec(body)
+  const text = oneLine(skill ? (skill[2] ? `/${skill[1]} ${skill[2]}` : `/${skill[1]}`) : body)
+  const media = [
+    images === 1 ? 'Image' : images > 1 ? `${images} images` : '',
+    files.length === 1 ? files[0] : files.length > 1 ? `${files.length} files` : '',
+  ].filter(Boolean)
+  const preview = text || (media.length ? `[${media.join(' · ')}]` : '(empty message)')
   return { entryId: entry.id, preview, timestamp, kind: 'prompt' }
 }
 
 function previewFromAnswer(message: DeliveredMessage): string {
   const answers = message.response?.answers
   if (answers?.length) {
-    const values = answers
-      .map((item) => (Array.isArray(item.answer) ? item.answer.join(', ') : item.answer))
-      .map(collapseWhitespace)
+    const parts = answers
+      .map((item) => oneLine(Array.isArray(item.answer) ? item.answer.join(', ') : item.answer))
       .filter(Boolean)
-    const note = message.response?.note ? collapseWhitespace(message.response.note) : ''
-    const summary = [...values, ...(note ? [note] : [])].join(' · ')
+    const note = message.response?.note ? oneLine(message.response.note) : ''
+    const summary = (note ? [...parts, note] : parts).join(' · ')
     if (summary) return summary
   }
-  return collapseWhitespace(message.text) || 'Answered question'
+  return oneLine(message.text) || 'Answered question'
 }
 
 export function toHumanPrompt(
@@ -131,60 +104,47 @@ export function toHumanPrompt(
   conversationId?: ConversationId,
 ): HumanPrompt | undefined {
   if (conversationId !== undefined && entry.conversationId !== conversationId) return undefined
-
   if (entry.kind === 'pi.user') {
     const message = entry.model?.[0]
-    if (message?.role !== 'user') return undefined
-    return previewFromUserEntry(entry, message)
+    return message?.role === 'user' ? previewFromUserEntry(entry, message) : undefined
   }
-
-  if (MessageEntry.is(entry)) {
-    if (entry.data.from !== 'user') return undefined
-    if (entry.data.via !== undefined) return undefined
-    if (isDismissal(entry.data)) return undefined
+  if (
+    MessageEntry.is(entry) &&
+    entry.data.from === 'user' &&
+    entry.data.via === undefined &&
+    !isDismissal(entry.data)
+  ) {
     const model = entry.model?.[0]
     const timestamp =
       model && 'timestamp' in model && typeof model.timestamp === 'number'
         ? model.timestamp
         : undefined
-    return {
-      entryId: entry.id,
-      preview: previewFromAnswer(entry.data),
-      timestamp,
-      kind: 'answer',
-    }
+    return { entryId: entry.id, preview: previewFromAnswer(entry.data), timestamp, kind: 'answer' }
   }
-
   return undefined
 }
 
-export function extractHumanPrompts(
+export const extractHumanPrompts = (
   entries: readonly EntryRecord[],
   conversationId?: ConversationId,
-): HumanPrompt[] {
-  const prompts: HumanPrompt[] = []
-  for (const entry of entries) {
+): HumanPrompt[] =>
+  entries.flatMap((entry) => {
     const prompt = toHumanPrompt(entry, conversationId)
-    if (prompt) prompts.push(prompt)
-  }
-  return prompts
-}
+    return prompt ? [prompt] : []
+  })
 
-export function activePromptIndex(
-  positions: readonly PromptPosition[],
-  viewport: ScrollViewport,
-): number {
-  if (positions.length === 0) return -1
+export function activePromptIndex(tops: readonly number[], viewport: ScrollViewport): number {
+  if (tops.length === 0) return -1
   const anchor = Math.min(120, Math.max(0, viewport.height * 0.3))
   let active = -1
-  for (let i = 0; i < positions.length; i++) {
-    if (positions[i].top <= anchor) active = i
+  for (let i = 0; i < tops.length; i++) {
+    if (tops[i] <= anchor) active = i
     else break
   }
   if (active < 0) active = 0
   if (viewport.atBottom && viewport.scrollTop > 0) {
-    for (let i = positions.length - 1; i >= active; i--) {
-      if (positions[i].top < viewport.height) return i
+    for (let i = tops.length - 1; i >= active; i--) {
+      if (tops[i] < viewport.height) return i
     }
   }
   return active
@@ -192,8 +152,7 @@ export function activePromptIndex(
 
 export function stepIndex(current: number, total: number, delta: -1 | 1): number {
   if (total <= 0) return -1
-  const clamped = Math.max(0, Math.min(total - 1, current))
-  return Math.max(0, Math.min(total - 1, clamped + delta))
+  return Math.max(0, Math.min(total - 1, Math.max(0, Math.min(total - 1, current)) + delta))
 }
 
 export function filterPrompts(prompts: readonly IndexedPrompt[], query: string): IndexedPrompt[] {
