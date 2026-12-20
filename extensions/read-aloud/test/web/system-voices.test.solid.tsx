@@ -5,6 +5,8 @@ const harness = vi.hoisted(() => ({
   spoken: [] as { text: string; voice: unknown }[],
   said: [] as string[],
   chosen: null as unknown,
+  system: undefined as unknown,
+  notices: [] as unknown[],
 }))
 vi.mock('@/sdk/solid', async () => {
   const { createSignal } = await import('solid-js')
@@ -34,7 +36,8 @@ vi.mock('@/sdk/solid', async () => {
       refetch: async () => undefined,
     }),
     useEvent: () => undefined,
-    useSystem: () => () => undefined,
+    useSystem: () => () => harness.system,
+    notify: (notice: unknown) => harness.notices.push(notice),
     useUiState: (key: string, initial: unknown) =>
       createSignal<unknown>(key === 'ext.speech.voice' ? harness.chosen : initial),
   }
@@ -53,6 +56,8 @@ beforeEach(() => {
   vi.resetModules()
   harness.spoken.length = 0
   harness.said.length = 0
+  harness.notices.length = 0
+  harness.system = undefined
   vi.stubGlobal(
     'SpeechSynthesisUtterance',
     class {
@@ -134,4 +139,16 @@ it('rewrites with the summary model for the system voice, as before speech provi
 it('rewrites remotely for a known remote provider', async () => {
   const { speech } = await speakWith(new FakeSynth(), { provider: 'openai', id: 'cedar' })
   expect(speech.local()).toBe(false)
+})
+
+it('lists no providers and raises no error while speech is off', async () => {
+  harness.system = { extensions: [{ name: 'speech', enabled: false }] }
+  const synth = new FakeSynth()
+  synth.voices = [{ name: 'Voice' }]
+  const { speech, say } = await speakWith(synth, { provider: 'openai', id: 'cedar' })
+  expect(speech.serverVoice()).toBeUndefined()
+  say()
+  expect(harness.said).toEqual(['Hello there.'])
+  expect(harness.spoken).toEqual([])
+  expect(harness.notices).toEqual([])
 })

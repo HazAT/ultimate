@@ -10,7 +10,6 @@ import {
   notify,
   ROOT,
   useAction,
-  useEnabled,
   useEvent,
   useSystem,
   useUiState,
@@ -23,7 +22,8 @@ export const voices = createRoot(() => {
   const system = useSystem()
   const loaded = () =>
     system()?.extensions.map((record) => [record.name, record.enabled, record.server?.loadedAt])
-  const on = useEnabled('speech')
+  const on = () =>
+    system()?.extensions.some((record) => record.name === 'speech' && record.enabled) !== false
   const list = useAction(VoicesAction, null, {
     conversation: ROOT,
     on: loaded,
