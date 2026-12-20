@@ -37,18 +37,26 @@ function signalGroup(child: ChildProcess, name?: NodeJS.Signals | number) {
   }
 }
 
+type StreamName = 'stdout' | 'stderr'
+type StreamControl = { pause: () => void; resume: () => void; destroy: () => void }
+
 function serve() {
-  const send = (reply: Reply) =>
+  const send = (reply: Reply, done?: () => void) =>
     process.send!(reply, (closedHostChannel: Error | null) => {
       void closedHostChannel
+      done?.()
     })
   const aborts = new Map<number, () => void>()
   const children = new Map<number, ChildProcess>()
+  const streams = new Map<number, Partial<Record<StreamName, StreamControl>>>()
 
   function startInOwnGroup(id: number, command: string, args: string[], options: SpawnOptions) {
     const child = spawn(command, args, { ...options, detached: true })
     children.set(id, child)
-    child.once('close', () => children.delete(id))
+    child.once('close', () => {
+      children.delete(id)
+      streams.delete(id)
+    })
     return child
   }
 
@@ -141,10 +149,42 @@ function serve() {
     child.once('exit', (code, signal) => send({ id, event: 'exit', code, signal }))
     child.once('close', (code, signal) => send({ id, event: 'close', code, signal }))
     child.stdin?.on('error', () => {})
+    const controls: Partial<Record<StreamName, StreamControl>> = {}
+    streams.set(id, controls)
     for (const name of ['stdout', 'stderr'] as const) {
       const stream = child[name]
-      stream?.on('data', (chunk: Buffer) => send({ id, event: 'data', stream: name, data: chunk }))
-      stream?.once('end', () => send({ id, event: 'end', stream: name }))
+      if (!stream) continue
+      let hostPaused = false
+      let ipcBlocked = 0
+      controls[name] = {
+        pause: () => {
+          hostPaused = true
+          stream.pause()
+        },
+        resume: () => {
+          hostPaused = false
+          if (ipcBlocked === 0 && !stream.destroyed) stream.resume()
+        },
+        destroy: () => {
+          stream.destroy()
+        },
+      }
+      stream.on('data', (chunk: Buffer) => {
+        let settled = false
+        let queued = false
+        const accepted = send({ id, event: 'data', stream: name, data: chunk }, () => {
+          settled = true
+          if (!queued) return
+          queued = false
+          if (--ipcBlocked === 0 && !hostPaused && !stream.destroyed) stream.resume()
+        })
+        if (!accepted && !settled) {
+          queued = true
+          ipcBlocked++
+          stream.pause()
+        }
+      })
+      stream.once('end', () => send({ id, event: 'end', stream: name }))
     }
   }
 
@@ -167,7 +207,7 @@ function serve() {
     else if (request.op === 'abort') aborts.get(request.id)?.()
     else if (request.op === 'kill') {
       if (child) signalGroup(child, request.signal)
-    } else child?.[request.stream]?.[request.op]()
+    } else streams.get(request.id)?.[request.stream]?.[request.op]()
   })
   const killEveryGroupThenExitWhenHostGone = () => {
     for (const child of children.values()) signalGroup(child, 'SIGKILL')
