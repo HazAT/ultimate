@@ -11,6 +11,8 @@ import type {
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { onCommit } from '../lib/commits.ts'
 import { inProcess } from '../lib/errors.shared.ts'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
 import type {
   ServerEvents,
   ConversationSummary,
@@ -114,6 +116,7 @@ function uiOps(ops: unknown): UiOp[] {
     return { key, value: value as JsonValue | undefined, who, seq: seq as number | undefined }
   })
 }
+const gzipAsync = promisify(gzip)
 const maxUiWriters = 1000
 const actionPath = /^\/api\/extensions\/([^/]+)\/actions\/([^/]+)$/
 const subscriptionPath = /^\/api\/events\/([0-9a-f-]+)$/
@@ -733,7 +736,13 @@ export async function createApi(
           return true
         }
         if (request.method === 'GET' && url.pathname === '/api/models') {
-          json(200, await listModels(host.modelRuntime))
+          const models = JSON.stringify(await listModels(host.modelRuntime))
+          const compressed = /\bgzip\b/.test(request.headers['accept-encoding'] ?? '')
+          response.writeHead(200, {
+            'Content-Type': 'application/json',
+            ...(compressed ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
+          })
+          response.end(compressed ? await gzipAsync(models) : models)
           return true
         }
         if (request.method !== 'POST') throw new HttpError(404, 'Unknown endpoint')
