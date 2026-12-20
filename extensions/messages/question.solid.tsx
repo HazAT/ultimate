@@ -2,6 +2,7 @@ import { Check } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
+import { Avatar } from '@/components/ui/avatar.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { cn, PromptBox } from '@/sdk/solid'
@@ -101,8 +102,19 @@ function Field(props: {
   )
 }
 
+const Mark = (props: { who: string; avatar?: string }) => (
+  <span
+    class="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-600/15 py-px pr-1.5 pl-px font-mono text-[0.625rem] text-emerald-700 dark:text-emerald-300"
+    data-option-mark
+  >
+    <Avatar class="bg-emerald-600/25 text-current" name={props.who} src={props.avatar} />
+    {props.who}
+  </span>
+)
+
 export function QuestionItem(props: {
   question: Question
+  marks?: { who: string; avatar?: string; answer: string | string[] }[]
   index: number
   messageId: number
   draft: Draft | undefined
@@ -117,6 +129,14 @@ export function QuestionItem(props: {
   onUploading: (busy: boolean) => void
 }) {
   const list = createMemo(() => choices(props.question))
+  const markers = (label: string) =>
+    (props.marks ?? []).filter(({ answer }) => [answer].flat().includes(label))
+  const unplaced = () =>
+    (props.marks ?? []).flatMap(({ who, avatar, answer }) => {
+      const labels = props.question.kind === 'scale' ? [] : list().map((choice) => choice.label)
+      const rest = [answer].flat().filter((given) => !labels.includes(given))
+      return rest.length ? [{ who, avatar, text: rest.join(', ') }] : []
+    })
   const [active, setActive] = createSignal<number>()
   const words = createMemo(() => answerOf(props.question, props.draft))
   const number = () => position(props.question, props.index)
@@ -216,6 +236,9 @@ export function QuestionItem(props: {
                     </span>
                   </Show>
                 </span>
+                <For each={choice().custom ? [] : markers(choice().label)}>
+                  {(marked) => <Mark avatar={marked.avatar} who={marked.who} />}
+                </For>
                 <Show when={choice().recommended}>
                   <span class="mt-0.5 shrink-0 font-mono text-[0.625rem] text-brand">my pick</span>
                 </Show>
@@ -325,6 +348,14 @@ export function QuestionItem(props: {
                 </div>
               </Show>
             </Show>
+            <For each={unplaced()}>
+              {(marked) => (
+                <p class="mt-1.5 flex items-start gap-1.5 text-xs text-foreground/85">
+                  <Mark avatar={marked.avatar} who={marked.who} />
+                  <span class="min-w-0">{marked.text}</span>
+                </p>
+              )}
+            </For>
           </div>
         </div>
       </div>

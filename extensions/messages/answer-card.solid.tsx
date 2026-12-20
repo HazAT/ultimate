@@ -14,6 +14,7 @@ import {
   Transcript,
   useShortcut,
   useConversationId,
+  useAllProvided,
   useDocOf,
   useUiState,
   useViewport,
@@ -24,6 +25,7 @@ import { deadline } from '../../lib/timers.shared.ts'
 import type { Cancel } from '../../lib/timers.shared.ts'
 import { answerable, canReopen, openQuestion } from '../../lib/message-state.shared.ts'
 import { QuestionItem } from './question.solid.tsx'
+import { OptionMarks } from './points.web.ts'
 import { AnswerAction, DismissAction, MessagesDoc } from './refs.ts'
 import type { Message, Reply } from './refs.ts'
 import { ANSWER_UNDO_WINDOW_MS, SendButton } from './send-button.solid.tsx'
@@ -73,6 +75,15 @@ const Key = (props: { children: string; class?: string }) => (
 function AnswerCard(props: CardProps & { id: number }) {
   const questions = createMemo(() => props.message.questions ?? [])
   const card = () => cardKey(props.id)
+  const marks = useAllProvided(OptionMarks, () => ({ message: props.message }))
+  const marksOn = (question: string) =>
+    marks()
+      .flat()
+      .flatMap(({ who, answers, avatar }) =>
+        answers.flatMap((a) =>
+          a.question === question ? [{ who, avatar, answer: a.answer }] : [],
+        ),
+      )
   const [cards, setCards] = useUiState<Record<string, CardState>>(CARDS_KEY, {})
   const state = createMemo(() => cardOf(cards(), card(), questions()))
   const change = (edit: (old: CardState) => CardState, unrecorded = false) => {
@@ -433,6 +444,7 @@ function AnswerCard(props: CardProps & { id: number }) {
               <div data-question={index}>
                 <QuestionItem
                   question={question()}
+                  marks={marksOn(question().text)}
                   index={index}
                   messageId={props.id}
                   draft={drafts()[index]}

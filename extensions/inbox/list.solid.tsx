@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web'
 import { For, Show, createMemo } from 'solid-js'
+import { Avatar } from '@/components/ui/avatar.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import {
@@ -64,8 +65,19 @@ function InboxRow(props: {
           {formatAgo(props.row.at, props.now)}
         </time>
       </span>
-      <span class="line-clamp-2 text-[0.8125rem] leading-5 font-medium break-words whitespace-normal text-foreground">
-        {props.row.title}
+      <span class="flex min-w-0 items-start gap-2">
+        <Show when={props.row.person}>
+          {(person) => (
+            <Avatar
+              class="mt-px size-5 text-[0.5625rem]"
+              name={person().name}
+              src={person().avatar}
+            />
+          )}
+        </Show>
+        <span class="line-clamp-2 min-w-0 text-[0.8125rem] leading-5 font-medium break-words whitespace-normal text-foreground">
+          {props.row.title}
+        </span>
       </span>
       <Show when={props.row.gist}>
         <span class="truncate text-[0.75rem] font-normal text-muted-foreground">

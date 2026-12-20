@@ -33,6 +33,7 @@ export type Row = Anchor &
     tag: string
     title: string
     gist?: string
+    person?: { name: string; avatar?: string }
     more?: number
     message?: number
     look?: Look
@@ -224,6 +225,7 @@ export function toRow(entry: Entry): Row {
     tag: tagOf(entry),
     title: readerText(titleOf(entry)),
     gist: gist && readerText(gist),
+    ...(item?.person ? { person: item.person } : {}),
     more: Math.max(0, (message?.questions?.length ?? 0) - 1),
     message: message?.id,
     look: lookOf(entry),

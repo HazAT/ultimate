@@ -61,6 +61,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
 
 import { registry, store, uiState } from '../../../../web/src/sdk/client.ts'
 import { FileUpload, provide } from '../../../../web/src/sdk/solid.ts'
+import { OptionMarks } from '../../points.web.ts'
 import { installShortcuts } from '../../../../web/src/app/keyboard.ts'
 import { MessageQuestions } from '../../answer-card.solid.tsx'
 import { Bubble } from '../../bubble.solid.tsx'
@@ -518,5 +519,48 @@ it('holds Send while a note’s file uploads, then sends it to the asker as an a
       source: 'agent',
     },
   ])
+  await registry.setLoaders({})
+})
+
+it('marks the options other people chose with their photo or initials, and their own words under the question', async () => {
+  await registry.setLoaders({
+    '/extensions/people/web.solid.tsx': async () => ({
+      default: {
+        provides: [
+          provide(
+            OptionMarks,
+            (input) => () =>
+              input().message.id === 12
+                ? [
+                    {
+                      who: 'ada',
+                      answers: [
+                        { question: 'Where should it sit?', answer: 'Status line' },
+                        { question: 'Land it?', answer: 'After the demo' },
+                      ],
+                    },
+                    {
+                      who: 'tom',
+                      avatar: 'https://example.test/tom.png',
+                      answers: [{ question: 'Where should it sit?', answer: 'Status line' }],
+                    },
+                  ]
+                : [],
+          ),
+        ],
+      },
+    }),
+  })
+  const card = renderSolid(() => <MessageQuestions message={{ ...message, id: 12 }} keys={false} />)
+  await vi.advanceTimersByTimeAsync(10)
+  flush()
+  const marked = [...card.querySelectorAll('[data-option-mark]')].map(
+    (mark) =>
+      `${mark.closest('[data-question]')?.getAttribute('data-question')} ${mark.parentElement?.textContent}`,
+  )
+  expect(marked).toEqual(['0 Status lineAadatom', '0 Status lineAadatom', '1 AadaAfter the demo'])
+  expect(
+    [...card.querySelectorAll('[data-option-mark] img')].map((img) => img.getAttribute('src')),
+  ).toEqual(['https://example.test/tom.png'])
   await registry.setLoaders({})
 })
