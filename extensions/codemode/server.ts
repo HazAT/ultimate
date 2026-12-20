@@ -259,45 +259,44 @@ function helpers(host: ExtensionHost): Helper[] {
       }
       return localReads(host, context)[op](args)
     }
+  const localOnly = (
+    name: string,
+    summary: string,
+    execute: Helper['execute'],
+    hint = '',
+  ): Helper => ({
+    name,
+    summary,
+    execute: (args, conversation, context) => {
+      if (args.some((arg) => arg && typeof arg === 'object' && 'project' in arg))
+        throw new Error(
+          `ultimate.${name}() reads only this project and takes no project option${hint}; reads that take { project } are ${READS.join(', ')}`,
+        )
+      return execute(args, conversation, context)
+    },
+  })
   return [
     {
       name: 'system',
       summary: '(options?) — host, process and build',
       execute: read('system', 0),
     },
-    {
-      name: 'projects',
-      summary: '() — known projects and URLs',
-      execute: () => host.projects(),
-    },
-    {
-      name: 'uiState',
-      summary: '() — root UI state',
-      execute: (_args, _conversation, context) => host.uiState(context),
-    },
-    {
-      name: 'extensions',
-      summary: '() — facets, tools and load errors',
-      execute: () => host.extensions(),
-    },
-    {
-      name: 'catalogue',
-      summary: '() — extension API dependencies',
-      execute: () => host.catalogue(),
-    },
-    {
-      name: 'apis',
-      summary: '() — extension contract summaries',
-      execute: () => apiSummaries(host.extensions()),
-    },
-    {
-      name: 'api',
-      summary: '(name) — extension contract source',
-      execute: ([name]) => {
-        if (typeof name !== 'string' || !name) throw new Error('name must be nonempty')
-        return apiSource(host.extensions(), name)
-      },
-    },
+    localOnly('projects', '() — known projects and URLs', () => host.projects()),
+    localOnly('uiState', '() — root UI state', (_args, _conversation, context) =>
+      host.uiState(context),
+    ),
+    localOnly(
+      'extensions',
+      '() — facets, tools and load errors',
+      () => host.extensions(),
+      "; for another project's extensions read (await ultimate.system({ project })).extensions",
+    ),
+    localOnly('catalogue', '() — extension API dependencies', () => host.catalogue()),
+    localOnly('apis', '() — extension contract summaries', () => apiSummaries(host.extensions())),
+    localOnly('api', '(name) — extension contract source', ([name]) => {
+      if (typeof name !== 'string' || !name) throw new Error('name must be nonempty')
+      return apiSource(host.extensions(), name)
+    }),
     {
       name: 'trace',
       summary: '(query?) — recorded calls',
@@ -325,20 +324,12 @@ function helpers(host: ExtensionHost): Helper[] {
       summary: '(text, options?) — case-sensitive history search',
       execute: read('search', 1),
     },
-    {
-      name: 'taskGraph',
-      summary: '() — live tasks and owners',
-      execute: async (_args, _conversation, context) => {
-        const graph = await host.harness().watchTaskGraph(context)
-        await graph.stop()
-        return graph.value
-      },
-    },
-    {
-      name: 'models',
-      summary: '() — model metadata',
-      execute: () => host.models(),
-    },
+    localOnly('taskGraph', '() — live tasks and owners', async (_args, _conversation, context) => {
+      const graph = await host.harness().watchTaskGraph(context)
+      await graph.stop()
+      return graph.value
+    }),
+    localOnly('models', '() — model metadata', () => host.models()),
     {
       name: 'agents',
       summary: '(options?) — agent definitions and errors',
