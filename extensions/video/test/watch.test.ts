@@ -6,7 +6,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { context } from '../../../server/harness.ts'
 import { createTestExtensionHost, temp } from '../../../test/helpers.ts'
 import { recordingIn } from '../../../lib/watchable.ts'
-import { usageLine, watch, watchTool } from '../watch.ts'
+import { firstLookFailed, usageLine, watch, watchTool } from '../watch.ts'
+import type { How } from '../watch.ts'
 
 const closes: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -356,4 +357,150 @@ it('uploads a phone .mov to the API fallback as QuickTime, not WebM', async () =
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   await watch(host, await recordingIn(root, clip), 'How long?', 'low', undefined, { api: base })
   expect(uploaded).toContain('Content-Type: video/quicktime')
+})
+
+async function connector(
+  options: {
+    audio?: boolean
+    onRead?: (args: { start: number; end: number }) => 'stall' | void
+    onResponse?: (n: number) => void
+    answers?: string[]
+  } = {},
+) {
+  const root = await temp('ultimate-watch-look-')
+  const clip = join(root, 'attachments', '1797000000000-a', 'long.mp4')
+  await mkdir(dirname(clip), { recursive: true })
+  await writeFile(clip, 'mp4 bytes')
+  const token = `jwt.${Buffer.from(JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: 'a' } })).toString('base64url')}.s`
+  const host = createTestExtensionHost({
+    userHome: root,
+    modelRuntime: { getAuth: async () => ({ auth: { apiKey: token } }) },
+  })
+  const responses: { tools: unknown[]; input: { content?: { text?: string }[] }[] }[] = []
+  const reads: { start: number; end: number }[] = []
+  let base = ''
+  const server = createServer((request, response) => {
+    let raw = ''
+    request.setEncoding('utf8').on('data', (chunk) => (raw += chunk))
+    request.on('end', () => {
+      const body = request.method === 'POST' ? JSON.parse(raw) : raw
+      const json = (value: object) => response.writeHead(200).end(JSON.stringify(value))
+      const sse = (records: object[]) =>
+        response
+          .writeHead(200, { 'content-type': 'text/event-stream' })
+          .end(records.map((record) => `data: ${JSON.stringify(record)}\n\n`).join(''))
+      if (request.url === '/files') json({ file_id: 'f', upload_url: `${base}/blob` })
+      else if (request.url === '/blob') response.writeHead(201).end()
+      else if (request.url === '/files/f/uploaded') json({ status: 'success' })
+      else if (body.method === 'initialize') sse([{ result: { protocolVersion: '2025-06-18' } }])
+      else if (body.method === 'notifications/initialized') response.writeHead(202).end()
+      else if (request.url === '/ps/mcp') {
+        const args = body.params.arguments
+        const meta = {
+          type: 'text',
+          text: JSON.stringify({ duration_seconds: 180, has_audio: options.audio ?? true }),
+        }
+        if (!args.modalities.length) sse([{ result: { content: [meta] } }])
+        else if (reads.push(args) && options.onRead?.(args) !== 'stall')
+          sse([
+            {
+              result: {
+                content: [
+                  meta,
+                  { type: 'text', text: `Frame at ${args.start}.000 seconds.` },
+                  { type: 'image', mimeType: 'image/png', data: 'px' },
+                  ...(args.modalities.includes('audio')
+                    ? [{ type: 'audio', mimeType: 'audio/wav', data: 'tone' }]
+                    : []),
+                ],
+              },
+            },
+          ])
+      } else if (request.url === '/codex/responses') {
+        responses.push(body)
+        options.onResponse?.(responses.length)
+        const answer = options.answers?.[responses.length - 1]
+        const call = {
+          type: 'function_call',
+          name: 'video_view',
+          call_id: `c${responses.length}`,
+          arguments: JSON.stringify({ start: 0, end: 180, fps: 0.5, resolution: 180, audio: true }),
+        }
+        const done = answer !== undefined || !body.tools.length
+        sse([
+          ...(done
+            ? [{ type: 'response.output_text.delta', delta: answer ?? 'Base 120 mm at 4 s.' }]
+            : [{ type: 'response.output_item.done', item: call }]),
+          {
+            type: 'response.completed',
+            response: { output: done ? [] : [call], usage: { input_tokens: 1, output_tokens: 1 } },
+          },
+        ])
+      } else response.writeHead(404).end()
+    })
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  closes.push(async () => {
+    server.closeAllConnections()
+    await new Promise((done) => server.close(done))
+  })
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const ask = (how: How, signal?: AbortSignal) =>
+    watch(host, clip, 'What are the measurements?', 'low', signal, { codex: base }, how)
+  return { ask, responses, reads }
+}
+
+it('answers a first look from what it read once its budget ends, and labels it a sparse skim', async () => {
+  const budget = new AbortController()
+  const look = new AbortController()
+  const f = await connector({ onResponse: (n) => n === 2 && budget.abort() })
+  const watched = await f.ask({ look: look.signal, budget: budget.signal })
+  expect(watched.answer).toBe('Base 120 mm at 4 s.')
+  expect(usageLine(watched)).toContain(
+    'First look: a sparse skim, not a complete viewing; audio sampled.',
+  )
+  expect(f.reads).toHaveLength(1)
+  expect(f.responses.map(({ tools }) => tools.length)).toEqual([1, 1, 0])
+  expect(JSON.stringify(f.responses[2].input.at(-1))).toContain('Time is up for this first look')
+})
+
+it('fails a first look clearly, with what it received, when a stalled read leaves nothing to answer from', async () => {
+  const budget = new AbortController()
+  const look = new AbortController()
+  const f = await connector({ onRead: () => (budget.abort(), 'stall') })
+  await expect(f.ask({ look: look.signal, budget: budget.signal })).rejects.toThrow(
+    firstLookFailed('0 frames and 0 audio parts received'),
+  )
+  expect(f.responses).toHaveLength(1)
+})
+
+it('turns a first look that runs out of time mid-answer into the clear failure, and a cancel stays a cancel', async () => {
+  const look = new AbortController()
+  const f = await connector({ onRead: () => (look.abort(), 'stall') })
+  await expect(
+    f.ask({ look: look.signal, budget: new AbortController().signal }, look.signal),
+  ).rejects.toThrow("watch_video's first look ran out of time before it had an answer")
+  const cancel = new AbortController()
+  const g = await connector({ onRead: () => (cancel.abort(), 'stall') })
+  const canceled = g.ask({}, cancel.signal)
+  await expect(canceled).rejects.toThrow('This operation was aborted')
+})
+
+it('says a clip has no audio track, apart from audio not being listened to', async () => {
+  const budget = new AbortController()
+  const f = await connector({ audio: false, onResponse: (n) => n === 2 && budget.abort() })
+  const watched = await f.ask({ look: new AbortController().signal, budget: budget.signal })
+  expect(watched.sampled).toBe(
+    'First look: a sparse skim, not a complete viewing; the clip has no audio track.',
+  )
+  const full = await (await connector({ audio: false })).ask({})
+  expect(full.sampled).toBe('The clip has no audio track.')
+})
+
+it('reads only inside the window a full call asks about', async () => {
+  const f = await connector({ answers: [undefined, 'At 95 s the depth is 80 mm.'] as string[] })
+  const watched = await f.ask({ window: { start: 90, end: 150 } })
+  expect(f.reads).toMatchObject([{ start: 90, end: 150 }])
+  expect(JSON.stringify(f.responses[0].input[0])).toContain('Only look at seconds 90–150')
+  expect(watched.sampled).toBeUndefined()
 })
