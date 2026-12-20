@@ -60,4 +60,4 @@ export function nudgePrompt(usage: {
 }
 
 export const branchLine = (starter: ConversationId) =>
-  `Your final answer reaches #${starter}. When nothing needs its attention, end your turn with no text: an empty answer sends nothing.`
+  `Your final answer reaches #${starter} as a quiet note. When #${starter} must act now, send message with wake: true.`
