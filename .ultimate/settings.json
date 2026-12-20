@@ -11,7 +11,7 @@
     }
   },
   "tester": {
-    "select": "node scripts/test.ts affected --list --json"
+    "select": "pnpm --silent test:affected --list --json"
   },
   "lander": {
     "checks": [
