@@ -19,9 +19,8 @@ export function chosenIn(ui: Record<string, unknown>): VoiceRef | undefined {
     const id = ui['ext.read-aloud.gemini-voice']
     return { provider: 'gemini', id: typeof id === 'string' ? id : 'Charon' }
   }
-  if (before === 'openai') {
-    const id = ui['ext.read-aloud.openai-voice']
-    return { provider: 'openai', id: typeof id === 'string' ? id : 'cedar' }
-  }
+  const openai = ui['ext.read-aloud.openai-voice']
+  if (before === 'openai' || (before == null && typeof openai === 'string'))
+    return { provider: 'openai', id: typeof openai === 'string' ? openai : 'cedar' }
   return undefined
 }

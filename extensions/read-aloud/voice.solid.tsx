@@ -40,9 +40,11 @@ export const speech = createRoot(() => {
   }
   const engines = new Map<string, SpeechEngine>()
   const engineFor = (provider: string) => {
-    const known = engines.get(provider)
+    const info = () => voices.providers().find((each) => each.id === provider)
+    const slots = info()?.slots
+    const key = `${provider} ${slots ?? 1}`
+    const known = engines.get(key)
     if (known) return known
-    const info = voices.providers().find((each) => each.id === provider)
     const made = fetchedVoice({
       load: (text, signal) => {
         const voice = serverVoice()
@@ -50,16 +52,16 @@ export const speech = createRoot(() => {
         return voices.speak(text, voice, signal)
       },
       audio: new Audio(),
-      slots: info?.slots,
+      slots,
       failed: (error) => {
         failure.set({
           key: player.state.get().key,
-          message: `${info?.label ?? provider} voice: ${errorMessage(error)}`,
+          message: `${info()?.label ?? provider} voice: ${errorMessage(error)}`,
         })
         player.stop()
       },
     })
-    engines.set(provider, made)
+    engines.set(key, made)
     return made
   }
   const system = systemVoice()
@@ -75,7 +77,10 @@ export const speech = createRoot(() => {
     },
   })
   createEffect(
-    () => serverVoice()?.provider,
+    () => {
+      const using = serverVoice()?.provider
+      return using && `${using} ${voices.providers().find((each) => each.id === using)?.slots ?? 1}`
+    },
     () => player.switched(),
   )
   for (const type of ['pointerdown', 'pointerup', 'keydown'] as const)

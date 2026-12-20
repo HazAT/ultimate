@@ -75,4 +75,7 @@ it('reads the voice read aloud stored before speech existed', async () => {
     host({ 'ext.read-aloud.voice': 'gemini', 'ext.read-aloud.gemini-voice': 'Kore' }),
   )
   expect(await speech.chosen()).toEqual({ provider: 'gemini', id: 'Kore' })
+  const defaulted = speechService(host({ 'ext.read-aloud.openai-voice': 'marin' }))
+  expect(await defaulted.chosen()).toEqual({ provider: 'openai', id: 'marin' })
+  expect(await speechService(host()).chosen()).toBeUndefined()
 })
