@@ -35,7 +35,7 @@ import { activityBehavior } from './activity.ts'
 import { activityStats } from './activity-stats.ts'
 import { compactionEvents } from './compactions.ts'
 import { contextBehavior } from './context.ts'
-import { concludedIn, concludedOnceIn, ownerIn } from './projection.ts'
+import { concludedIn, ownerIn } from './projection.ts'
 import { answers, SubmitAfter, submitAfter } from './submit.ts'
 import {
   ContextUsageDoc,
@@ -269,16 +269,6 @@ export async function concludeIn(
   ui['ext.conversations.concluded'] = [
     ...new Set([...(Array.isArray(previous) ? previous : []), ...ids]),
   ]
-  const lastConcludedAtRetainedOnResume = ui['ext.conversations.concludedAt']
-  const now = Date.now()
-  ui['ext.conversations.concludedAt'] = {
-    ...(lastConcludedAtRetainedOnResume &&
-    typeof lastConcludedAtRetainedOnResume === 'object' &&
-    !Array.isArray(lastConcludedAtRetainedOnResume)
-      ? lastConcludedAtRetainedOnResume
-      : {}),
-    ...Object.fromEntries(ids.map((id) => [id, now])),
-  }
   const tree = await ownedTree(tx, ids)
   await host.emit(tx, Concluded, { conversations: [...tree].toSorted((a, b) => a - b), by })
   return tree
@@ -349,7 +339,6 @@ export default (host: ExtensionHost) => {
     concludeIn: (tx, ids, by) => concludeIn(host, tx, ids, by),
     concludedIn,
     ownerIn,
-    concludedOnceIn,
     summaryModel: () => summaryModel(host),
     summaryModelStatus: () => summaryModelStatus(host),
     setAutomaticSummaries,

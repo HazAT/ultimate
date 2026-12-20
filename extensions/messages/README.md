@@ -71,10 +71,8 @@ Beyond the tests, these paths were seen working in real use:
   way (run, queued input, busy subagent, pending test run, pending submission, open question to the user) it wakes
   the starter as a report; otherwise it goes as a note, since the branch will run again. Replies to direct typed user
   chat in a branch (`pi.user` with a writer `device`, including diff reviews) always go as notes so back-and-forth with
-  the user never wakes the starter (the branch can still `message` its starter with `wake: true` when it must act). In
-  a branch that was ever concluded (`concludedOnceIn`), card answers from the user stay notes too, so the starter
-  doesn't wake to conclude it again; an input from anyone else (starter messages, non-device retries) reports as
-  before. A branch that the user or
+  the user never wakes the starter (the branch can still `message` its starter with `wake: true` when it must act). Its
+  answer after the user answers its card reports like any other input, in a reopened branch too. A branch that the user or
   another agent concludes (not its starter, not the lander) reports once that it was concluded and by whom, naming
   `ultimate.entries(id)`, unless its starter is concluded too.
 - **Subagent reports.** A subagent's every answer goes to its parent the same way, always as a report that steers, with
