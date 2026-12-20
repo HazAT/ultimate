@@ -15,7 +15,6 @@ import { BackgroundGroups, PendingWork } from '../coding-tools/api.ts'
 import { onCommit } from '../../lib/commits.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
-import { MessageEntry } from '../entries/api.ts'
 import { Subagents } from '../subagents/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import { Messages } from './api.ts'
@@ -66,20 +65,9 @@ function directUserInput(entry: EntryRecord | undefined): boolean {
   )
 }
 
-function userCardAnswer(entry: EntryRecord | undefined): boolean {
-  return MessageEntry.is(entry) && entry.data.from === 'user' && entry.data.re !== undefined
-}
-
-async function answersOnlyQuietUserChat(
-  host: ExtensionHost,
-  tx: Tx,
-  id: ConversationId,
-  inputs: { entry: EntryId }[],
-): Promise<boolean> {
+async function answersOnlyQuietUserChat(tx: Tx, inputs: { entry: EntryId }[]): Promise<boolean> {
   const entries = await Promise.all(inputs.map(({ entry }) => tx.entry(entry)))
-  if (entries.every(directUserInput)) return true
-  if (!(await host.need(ConversationsApi).concludedOnceIn(tx)).has(id)) return false
-  return entries.every((entry) => directUserInput(entry) || userCardAnswer(entry))
+  return entries.every(directUserInput)
 }
 
 export const working = (tx: Tx, id: ConversationId) => busy(tx, id, true)
@@ -232,7 +220,7 @@ export function route(host: ExtensionHost) {
             if (!text.trim()) return []
             const report =
               !(await concludedOrWorkUnderway(host, tx, id)) &&
-              !(await answersOnlyQuietUserChat(host, tx, id, inputsSettledByThisAnswer))
+              !(await answersOnlyQuietUserChat(tx, inputsSettledByThisAnswer))
             return [
               {
                 to: by,
