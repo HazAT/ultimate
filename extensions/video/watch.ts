@@ -513,7 +513,7 @@ export function usageLine(watched: Watched) {
   const { plan } = watched
   const tokens = `${watched.inputTokens} in / ${watched.outputTokens} out`
   const usage = plan
-    ? `ChatGPT plan · ${tokens}${plan.used === undefined ? '' : ` · ${plan.used}% of ${plan.weekly ? 'weekly' : 'plan'} limit used`}`
+    ? `ChatGPT plan · ${tokens}${plan.used === undefined ? '' : ` · ${plan.weekly ? 'weekly' : 'plan'} usage: ${plan.used}% of the limit in total, not this call`}`
     : `${watchModel} · ${tokens} · $${watched.cost.toFixed(3)}`
   return `${watched.sampled ? `${watched.sampled}\n` : ''}${usage} · ${(watched.ms / 1000).toFixed(0)} s · read ${watched.reads.join(', ') || 'nothing'}`
 }

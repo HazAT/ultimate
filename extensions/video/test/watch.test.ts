@@ -250,7 +250,9 @@ it.each([undefined, 'session-1'])(
       reads: ['1–2 s at 25 fps'],
     })
     expect(watched).not.toHaveProperty('cost')
-    expect(usageLine(watched)).toContain('ChatGPT plan · 220 in / 40 out · 3% of weekly limit used')
+    expect(usageLine(watched)).toContain(
+      'ChatGPT plan · 220 in / 40 out · weekly usage: 3% of the limit in total, not this call',
+    )
     expect(requests.map(({ route }) => route)).toEqual([
       'POST /files',
       'PUT /blob',
