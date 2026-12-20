@@ -3,8 +3,9 @@ import type { JsonObject } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
-import { ReadAloudApi } from '../read-aloud/api.ts'
-import type { ServerVoice } from '../read-aloud/refs.ts'
+import { SpeechApi } from '../speech/api.ts'
+import type { VoiceRef } from '../speech/refs.ts'
+import { pcm16Wav } from '../../lib/wav.ts'
 import { speakCommand } from './command.ts'
 import { SayAction } from './refs.ts'
 
@@ -30,7 +31,7 @@ async function settings(host: ExtensionHost) {
   }
 }
 
-const spokenAudio = new Map<string, string>()
+const spokenAudio = new Map<string, { audio: string; mime: string }>()
 
 export default defineExtension({ name: 'sounds' })
 
@@ -42,31 +43,34 @@ export const actions = {
     const config = await settings(host)
     signal.throwIfAborted()
     if (config.voice === 'off') return { audio: null }
-    const serverVoice = config.voice === 'openai' && typeof voice === 'string' ? voice : undefined
-    const readAloud = serverVoice ? host.want(ReadAloudApi) : undefined
-    if (config.voice === 'openai' && !readAloud) return { audio: null }
+    const serverVoice =
+      config.voice === 'openai' && voice && typeof voice === 'object' && !Array.isArray(voice)
+        ? (voice as VoiceRef)
+        : undefined
+    const speech = serverVoice ? host.want(SpeechApi) : undefined
+    if (config.voice === 'openai' && !speech) return { audio: null }
     const cacheKey = JSON.stringify([config.voice, config.command, serverVoice, text])
     const cached = spokenAudio.get(cacheKey)
-    if (cached) return { audio: cached }
+    if (cached) return cached
     const speaking = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)])
-    let pcm: Buffer | undefined
-    if (config.voice === 'local') {
-      if (!config.command) return { audio: null }
-      try {
-        pcm = await speakCommand(config.command, text, speaking)
-      } catch (error) {
-        signal.throwIfAborted()
-        console.warn('Narrator command failed', error)
-        return { audio: null }
+    let spoken: { audio: string; mime: string }
+    try {
+      if (config.voice === 'local') {
+        if (!config.command) return { audio: null }
+        const pcm = await speakCommand(config.command, text, speaking)
+        spoken = { audio: pcm16Wav(pcm, 24000).toString('base64'), mime: 'audio/wav' }
+      } else {
+        const audio = await speech!.speak(text, serverVoice, speaking)
+        spoken = { audio: audio.data.toString('base64'), mime: audio.mime }
       }
-    } else {
-      pcm = await readAloud?.speak(text, serverVoice as ServerVoice, speaking)
+    } catch (error) {
+      signal.throwIfAborted()
+      console.warn('Narrator voice failed', error)
+      return { audio: null }
     }
     signal.throwIfAborted()
-    if (!pcm || speaking.aborted) return { audio: null }
-    const audio = pcm.toString('base64')
-    spokenAudio.set(cacheKey, audio)
+    spokenAudio.set(cacheKey, spoken)
     if (spokenAudio.size > 50) spokenAudio.delete(spokenAudio.keys().next().value!)
-    return { audio }
+    return spoken
   }),
 }

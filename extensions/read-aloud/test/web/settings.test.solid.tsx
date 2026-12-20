@@ -10,7 +10,24 @@ vi.mock('@/sdk/solid', async (original) => {
   return {
     ...(await original<typeof import('@/sdk/solid')>()),
     api: { action: () => new Promise(() => undefined) },
-    useUiState: (_key: string, initial: unknown) => createSignal<unknown>(initial),
+    useAction: () => ({
+      data: () => [
+        {
+          id: 'openai',
+          label: 'OpenAI',
+          voices: ['cedar', 'marin'].map((id) => ({ id, label: id })),
+          ready: true,
+        },
+        { id: 'local-demo', label: 'Local demo', voices: [{ id: 'a', label: 'a' }], ready: true },
+      ],
+      refetch: async () => undefined,
+    }),
+    useEvent: () => undefined,
+    useSystem: () => () => undefined,
+    useUiState: (key: string, initial: unknown) =>
+      createSignal<unknown>(
+        key === 'ext.speech.voice' ? { provider: 'openai', id: 'cedar' } : initial,
+      ),
   }
 })
 vi.stubGlobal('speechSynthesis', {
@@ -22,11 +39,10 @@ vi.stubGlobal('speechSynthesis', {
 vi.stubGlobal('SpeechSynthesisUtterance', EventTarget)
 
 const { PlaybackBar } = await import('../../bar.solid.tsx')
-const { speech } = await import('../../voice.solid.tsx')
+const { voices } = await import('../../../speech/ui.solid.tsx')
 const agent = createAgent()
 
-it("the playback bar's speed opens read aloud's own voice and speed settings", async () => {
-  speech.setKeyed(true)
+it("the playback bar's speed opens the voice of every speech provider and the speed", async () => {
   const view = renderSolid(() => (
     <>
       <PlaybackBar name="Composer" status="Reading" toggle={() => undefined} />
@@ -45,14 +61,20 @@ it("the playback bar's speed opens read aloud's own voice and speed settings", a
   await agent.act({
     steps: [{ ref: 'OpenAI voice in Composer', action: 'setValue', args: ['marin'] }],
   })
-  expect(speech.openaiVoice()).toBe('marin')
+  expect(voices.chosen()).toEqual({ provider: 'openai', id: 'marin' })
   await agent.act({ steps: [{ ref: 'Speech speed in Composer', action: 'setValue', args: [1.5] }] })
   flush()
   expect(trigger.textContent).toBe('1.5×')
   await agent.act({
+    steps: [{ ref: 'Speech voice in Composer', action: 'setValue', args: ['local-demo'] }],
+  })
+  flush()
+  expect(voices.chosen()).toEqual({ provider: 'local-demo', id: 'a' })
+  expect(document.querySelector('[aria-label="Local demo voice in Composer"]')).not.toBeNull()
+  await agent.act({
     steps: [{ ref: 'Speech voice in Composer', action: 'setValue', args: ['system'] }],
   })
   flush()
-  expect(speech.voice()).toBe('system')
+  expect(voices.chosen()).toEqual({ provider: 'system', id: 'default' })
   expect(document.querySelector('[aria-label="OpenAI voice in Composer"]')).toBeNull()
 })

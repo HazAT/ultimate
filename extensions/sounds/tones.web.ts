@@ -18,5 +18,5 @@ export function setVolume(nextGain01: number) {
 
 export const play = async (sound: Sound) => (await engine()).play(sound)
 
-export const say = async (sound: Sound, text: string, pcm?: ArrayBuffer) =>
-  (await engine()).say(sound, text, pcm)
+export const say = async (sound: Sound, text: string, audio?: ArrayBuffer) =>
+  (await engine()).say(sound, text, audio)

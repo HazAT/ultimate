@@ -1,5 +1,3 @@
-import type { GeminiVoice } from './refs.ts'
-
 const MODEL = 'gemini-3.8-flash-tts'
 const URL = 'https://generativelanguage.googleapis.com/v1beta/interactions'
 const STYLE = 'natural, calm and conversational, like reading a message to a colleague'
@@ -9,7 +7,7 @@ type Interaction = { steps?: { content?: { type?: string; data?: string }[] }[] 
 export async function geminiSpeech(
   key: string,
   text: string,
-  voice: GeminiVoice,
+  voice: string,
   signal: AbortSignal,
   request: typeof fetch = fetch,
 ) {

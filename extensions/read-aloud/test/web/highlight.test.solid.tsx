@@ -2,6 +2,17 @@ import { createSignal, flush } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
 
+vi.mock('../../../speech/ui.solid.tsx', () => ({
+  SYSTEM: 'system',
+  voices: {
+    providers: () => [],
+    known: () => true,
+    chosen: () => ({ provider: 'system', id: 'default' }),
+    choose: () => undefined,
+    speak: () => new Promise(() => undefined),
+    warm: async () => ({}),
+  },
+}))
 vi.mock('@/sdk/solid', async () => {
   const solid = await import('solid-js')
   return {
