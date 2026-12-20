@@ -118,7 +118,7 @@ function AnswerCard(props: CardProps & { id: number }) {
     }
   }
   const Actions = (controls: { disabled: boolean; class?: string }) => (
-    <Show when={openQuestion(props.message)}>
+    <Show when={!props.answerWith && openQuestion(props.message)}>
       <Button
         aria-label={`Dismiss message ${props.id}`}
         variant="ghost"

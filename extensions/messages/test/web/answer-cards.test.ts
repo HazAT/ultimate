@@ -42,6 +42,11 @@ describe('what the user did on a card', () => {
     })
   })
 
+  it('keeps an extension card, whose negative id the log never holds', () => {
+    const shared = { 'message:-7': EMPTY_CARD }
+    expect(forgetSettled(shared, [open])).toBe(shared)
+  })
+
   it('stays, as the same object, while every message still waits on the user', () => {
     expect(forgetSettled(cards, [open, { ...open, id: 6 }])).toBe(cards)
   })
