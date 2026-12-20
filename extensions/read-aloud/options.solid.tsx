@@ -3,7 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control.solid.tsx'
 import { Slider } from '@/components/ui/slider.solid.tsx'
 import { speech } from './voice.solid.tsx'
-import { GEMINI_VOICES, VOICES } from './voices.shared.ts'
+import { SYSTEM, voices } from '../speech/ui.solid.tsx'
 
 const speed = () => `${Number(speech.rate().toFixed(2))}×`
 
@@ -36,74 +36,66 @@ export function SpeechSettings(props: { name: string }) {
 
 export function SpeechOptions(props: { name: string }) {
   const named = (label: string) => `${label} in ${props.name}`
-  const keyed = () => speech.keyed() === true
-  const geminiKeyed = () => speech.geminiKeyed() === true
+  const using = () => speech.serverVoice()?.provider ?? SYSTEM
+  const provider = () => voices.providers().find((each) => each.id === using())
+  const pickProvider = (id: string) => {
+    if (id === SYSTEM) return voices.choose({ provider: SYSTEM, id: 'default' })
+    const picked = voices.providers().find((each) => each.id === id)
+    if (picked) voices.choose({ provider: id, id: picked.voices[0].id })
+  }
   const voiceNote = () => {
-    const missing = [
-      speech.keyed() === false && 'OPENAI_API_KEY',
-      speech.geminiKeyed() === false && 'GEMINI_API_KEY',
-    ].filter(Boolean)
-    const needsKey =
-      missing.length > 0 && `Server voices need ${missing.join(' or ')} in ⌘K → Secrets`
-    const using = speech.provider()
-    if (speech.voiced()) return using ? undefined : needsKey
-    if (!using) return `No system voices in this browser. ${needsKey || ''}`.trim()
-    return `No system voices in this browser · speaking with ${using === 'openai' ? 'OpenAI' : 'Gemini'}`
+    const chosen = voices.chosen()
+    const missing = voices.providers().find((each) => each.id === chosen?.provider && !each.ready)
+    if (missing) return `${missing.label} ${missing.why ?? 'is not ready'}`
+    if (chosen && chosen.provider !== SYSTEM && !provider() && voices.known())
+      return `${chosen.provider} is off or not installed`
+    if (!speech.voiced() && using() === SYSTEM) return 'No system voices in this browser'
+    return undefined
   }
   return (
     <>
       <div class="flex flex-col gap-2">
-        <div class="flex items-center justify-between gap-3">
-          Voice
-          <SegmentedControl
-            aria-label={named('Speech voice')}
-            bind={[() => speech.provider() ?? 'system', speech.setVoice]}
-          >
-            <SegmentedControlItem disabled={!speech.voiced()} value="system">
-              System
-            </SegmentedControlItem>
-            <SegmentedControlItem disabled={!keyed()} value="openai">
-              OpenAI
-            </SegmentedControlItem>
-            <SegmentedControlItem disabled={!geminiKeyed()} value="gemini">
-              Gemini
-            </SegmentedControlItem>
-          </SegmentedControl>
-        </div>
+        Voice
+        <SegmentedControl
+          aria-label={named('Speech voice')}
+          bind={[using, pickProvider]}
+          class="flex-wrap"
+        >
+          <SegmentedControlItem disabled={!speech.voiced()} value={SYSTEM}>
+            System
+          </SegmentedControlItem>
+          <For each={voices.providers()}>
+            {(each) => (
+              <SegmentedControlItem disabled={!each.ready} value={each.id}>
+                {each.label}
+              </SegmentedControlItem>
+            )}
+          </For>
+        </SegmentedControl>
         <Show when={voiceNote()}>
           {(note) => (
             <span class="text-[0.6563rem] leading-snug text-muted-foreground/70">{note()}</span>
           )}
         </Show>
-        <Show when={speech.provider() === 'openai'}>
-          <SegmentedControl
-            aria-label={named('OpenAI voice')}
-            bind={[speech.openaiVoice, speech.setOpenaiVoice]}
-            class="grid grid-cols-5"
-          >
-            <For each={VOICES}>
-              {(name) => (
-                <SegmentedControlItem class="justify-center" value={name}>
-                  {name}
-                </SegmentedControlItem>
-              )}
-            </For>
-          </SegmentedControl>
-        </Show>
-        <Show when={speech.provider() === 'gemini'}>
-          <SegmentedControl
-            aria-label={named('Gemini voice')}
-            bind={[speech.geminiVoice, speech.setGeminiVoice]}
-            class="grid grid-cols-4"
-          >
-            <For each={GEMINI_VOICES}>
-              {(name) => (
-                <SegmentedControlItem class="justify-center" value={name}>
-                  {name}
-                </SegmentedControlItem>
-              )}
-            </For>
-          </SegmentedControl>
+        <Show when={provider()}>
+          {(shown) => (
+            <SegmentedControl
+              aria-label={named(`${shown().label} voice`)}
+              bind={[
+                () => speech.serverVoice()?.id ?? '',
+                (id: string) => voices.choose({ provider: shown().id, id }),
+              ]}
+              class={shown().voices.length > 4 ? 'grid grid-cols-4' : 'flex'}
+            >
+              <For each={shown().voices}>
+                {(voice) => (
+                  <SegmentedControlItem class="justify-center" value={voice.id}>
+                    {voice.label}
+                  </SegmentedControlItem>
+                )}
+              </For>
+            </SegmentedControl>
+          )}
         </Show>
       </div>
       <label class="flex items-center justify-between gap-3">

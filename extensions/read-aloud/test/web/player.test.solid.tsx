@@ -4,6 +4,17 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 const prepares = vi.hoisted(
   () => [] as { args: { section: number }; resolve: (value: unknown) => void }[],
 )
+vi.mock('../../../speech/ui.solid.tsx', () => ({
+  SYSTEM: 'system',
+  voices: {
+    providers: () => [],
+    known: () => true,
+    chosen: () => ({ provider: 'system', id: 'default' }),
+    choose: () => undefined,
+    speak: () => new Promise(() => undefined),
+    warm: async () => ({}),
+  },
+}))
 vi.mock('@/sdk/solid', async () => {
   const { createSignal } = await import('solid-js')
   return {

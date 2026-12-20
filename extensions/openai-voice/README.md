@@ -1,0 +1,1 @@
+OpenAI's realtime speech model (`gpt-realtime-2.1-mini`) as a speech provider: one shared socket, clauses one after another, a dropped socket asked again once. Needs the `OPENAI_API_KEY` secret or a non-OAuth `openai` provider key.

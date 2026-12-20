@@ -1,78 +1,69 @@
 import { createEffect, createRoot, createSignal } from 'solid-js'
-import { api, errorMessage, ROOT, useUiState } from '@/sdk/solid'
+import { errorMessage, useUiState } from '@/sdk/solid'
+import { SYSTEM, voices } from '../speech/ui.solid.tsx'
+import type { VoiceRef } from '../speech/ui.solid.tsx'
 import { animationFrames } from '../../lib/timers.shared.ts'
 import { cell } from '../../lib/cell.web.ts'
 import { overshadowed } from '../../lib/errors.shared.ts'
-import { SpeakAction } from './refs.ts'
-import type { GeminiVoice, OpenAiVoice, ServerVoice } from './refs.ts'
 import { createPlayer, fetchedVoice, systemVoice, systemVoices } from './speech.web.ts'
-import type { Sentence } from './speech.web.ts'
-import { GEMINI_VOICES, VOICES } from './voices.shared.ts'
-
-const GEMINI_REQUESTS = 3
+import type { Sentence, SpeechEngine } from './speech.web.ts'
 
 export const BLOCKED = 'Tap ▶ to let this page play sound'
 
 export const speech = createRoot(() => {
-  const [voice, setVoice] = useUiState<'system' | 'openai' | 'gemini'>(
-    'ext.read-aloud.voice',
-    'openai',
-  )
-  const [storedVoice, setOpenaiVoice] = useUiState('ext.read-aloud.openai-voice', 'cedar')
-  const openaiVoice = (): OpenAiVoice => {
-    const stored = storedVoice()
-    return VOICES.find((known) => known === stored) ?? 'cedar'
-  }
-  const [storedGemini, setGeminiVoice] = useUiState('ext.read-aloud.gemini-voice', 'Charon')
-  const geminiVoice = (): GeminiVoice => {
-    const stored = storedGemini()
-    return GEMINI_VOICES.find((known) => known === stored) ?? 'Charon'
-  }
   const [rate, setRate] = useUiState('ext.read-aloud.rate', 1.1)
-  const [keyed, setKeyed] = createSignal<boolean | undefined>()
-  const [geminiKeyed, setGeminiKeyed] = createSignal<boolean | undefined>()
   const failure = cell<{ key?: string; message: string } | undefined>(undefined)
-  const voices = systemVoices()
-  const [voiced, setVoiced] = createSignal(voices.some())
-  voices.subscribe(() => setVoiced(voices.some()))
-  const provider = (): 'openai' | 'gemini' | undefined => {
-    const openaiReady = keyed() === true
-    const geminiReady = geminiKeyed() === true
-    if (voice() === 'gemini' && geminiReady) return 'gemini'
-    if (voice() === 'openai' && openaiReady) return 'openai'
-    if (voiced()) return undefined
-    if (openaiReady) return 'openai'
-    return geminiReady ? 'gemini' : undefined
+  const systemList = systemVoices()
+  const [voiced, setVoiced] = createSignal(systemList.some())
+  systemList.subscribe(() => setVoiced(systemList.some()))
+  const ready = (voice: VoiceRef | undefined) =>
+    voice &&
+    voices
+      .providers()
+      .some(
+        (provider) =>
+          provider.id === voice.provider &&
+          provider.ready &&
+          provider.voices.some((known) => known.id === voice.id),
+      )
+  const serverVoice = (): VoiceRef | undefined => {
+    const chosen = voices.chosen()
+    if (chosen?.provider === SYSTEM) return undefined
+    if (chosen && (ready(chosen) || !voices.known())) return chosen
+    if (chosen || voiced()) return undefined
+    const first = voices.providers().find((provider) => provider.ready)
+    return first && { provider: first.id, id: first.voices[0].id }
   }
-  const serverVoice = (): ServerVoice | undefined => {
-    if (voice() === 'gemini' && geminiKeyed() !== false) return geminiVoice()
-    if (voice() === 'openai' && keyed() !== false) return openaiVoice()
-    const using = voiced() ? undefined : provider()
-    if (using === 'openai') return openaiVoice()
-    return using === 'gemini' ? geminiVoice() : undefined
+  const unavailable = () => {
+    const chosen = voices.chosen()
+    return !serverVoice() && !voiced() && chosen?.provider !== SYSTEM
   }
-  const fetched = (name: string, slots: number | undefined, voiceNow: () => ServerVoice) =>
-    fetchedVoice({
-      load: async (text, signal) => {
-        const { audio } = await api.action(
-          SpeakAction,
-          { voice: voiceNow(), text },
-          { conversationId: ROOT, signal },
-        )
-        return `data:audio/wav;base64,${audio}`
+  const engines = new Map<string, SpeechEngine>()
+  const engineFor = (provider: string) => {
+    const info = () => voices.providers().find((each) => each.id === provider)
+    const slots = info()?.slots
+    const key = `${provider} ${slots ?? 1}`
+    const known = engines.get(key)
+    if (known) return known
+    const made = fetchedVoice({
+      load: (text, signal) => {
+        const voice = serverVoice()
+        if (voice?.provider !== provider) throw new Error('The voice changed')
+        return voices.speak(text, voice, signal)
       },
       audio: new Audio(),
       slots,
       failed: (error) => {
         failure.set({
           key: player.state.get().key,
-          message: `${name} voice: ${errorMessage(error)}`,
+          message: `${info()?.label ?? provider} voice: ${errorMessage(error)}`,
         })
         player.stop()
       },
     })
-  const openai = fetched('OpenAI', undefined, openaiVoice)
-  const gemini = fetched('Gemini', GEMINI_REQUESTS, geminiVoice)
+    engines.set(key, made)
+    return made
+  }
   const system = systemVoice()
   let holding = () => false
   const player = createPlayer({
@@ -81,17 +72,22 @@ export const speech = createRoot(() => {
     listening: () => holding(),
     frame: animationFrames,
     engine: () => {
-      const using = provider()
-      return using === 'openai' ? openai : using === 'gemini' ? gemini : system
+      const using = serverVoice()?.provider
+      return using ? engineFor(using) : system
     },
   })
-  createEffect(provider, () => player.switched())
+  createEffect(
+    () => {
+      const using = serverVoice()?.provider
+      return using && `${using} ${voices.providers().find((each) => each.id === using)?.slots ?? 1}`
+    },
+    () => player.switched(),
+  )
   for (const type of ['pointerdown', 'pointerup', 'keydown'] as const)
     addEventListener(
       type,
       () => {
-        openai.unlock?.()
-        gemini.unlock?.()
+        for (const engine of engines.values()) engine.unlock?.()
         system.unlock?.()
       },
       { capture: true },
@@ -106,29 +102,27 @@ export const speech = createRoot(() => {
     ) {
       failure.set(undefined)
       holding = hold
+      if (unavailable())
+        failure.set({
+          key,
+          message: 'No voice can speak: choose one in the speech settings, or add its secret',
+        })
       player.load(key, sentences, streaming)
     },
     failure,
-    voice,
-    setVoice,
-    openaiVoice,
-    setOpenaiVoice,
-    geminiVoice,
-    setGeminiVoice,
     rate,
     setRate,
-    keyed,
-    setKeyed,
-    geminiKeyed,
-    setGeminiKeyed,
     voiced,
-    provider,
     serverVoice,
+    local: () => {
+      const using = serverVoice() ?? voices.chosen()
+      if (!using || using.provider === SYSTEM) return false
+      const provider = voices.providers().find((each) => each.id === using.provider)
+      return !provider || provider.local === true
+    },
     warm() {
-      if (provider() !== 'openai') return
-      void api
-        .action(SpeakAction, { voice: openaiVoice() }, { conversationId: ROOT })
-        .catch(overshadowed)
+      const voice = serverVoice()
+      if (voice) void voices.warm(voice).catch(overshadowed)
     },
   }
 })

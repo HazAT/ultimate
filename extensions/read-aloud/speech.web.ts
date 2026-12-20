@@ -1,8 +1,8 @@
 import { cell } from '../../lib/cell.web.ts'
 import { inProcess, overshadowed } from '../../lib/errors.shared.ts'
-import { MAX_SPOKEN } from './voices.shared.ts'
 
 export const CHARS_PER_SECOND = 14.5
+const MAX_SPOKEN = 2000
 
 export type Sentence = {
   text: string

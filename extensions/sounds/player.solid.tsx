@@ -20,7 +20,7 @@ import { OverviewDoc } from '../conversations/refs.ts'
 import type { OverviewRow } from '../conversations/types.ts'
 import { Branched } from '../lineage/refs.ts'
 import { MessagesDoc } from '../messages/refs.ts'
-import type { ServerVoice } from '../read-aloud/refs.ts'
+import type { VoiceRef } from '../speech/ui.solid.tsx'
 import { speech } from '../read-aloud/ui.solid.tsx'
 import { StandingDoc } from '../subagents/refs.ts'
 import { CheckRan, SubmissionLanded } from '../workspaces/refs.ts'
@@ -53,7 +53,7 @@ async function claimPlayableCues(cues: readonly Cue[]) {
   })
 }
 
-async function sayLine(line: Line, voice: ServerVoice | undefined) {
+async function sayLine(line: Line, voice: VoiceRef | undefined) {
   if (!line.text) return tones.play(line.sound)
   const { audio } = await api
     .action(SayAction, { text: line.text, ...(voice ? { voice } : {}) })
@@ -61,8 +61,8 @@ async function sayLine(line: Line, voice: ServerVoice | undefined) {
       console.warn('Narrator voice failed', error)
       return { audio: null }
     })
-  const pcm = audio ? Uint8Array.from(atob(audio), (c) => c.charCodeAt(0)).buffer : undefined
-  await tones.say(line.sound, line.text, pcm)
+  const bytes = audio ? Uint8Array.from(atob(audio), (c) => c.charCodeAt(0)).buffer : undefined
+  await tones.say(line.sound, line.text, bytes)
 }
 
 function resumeSwitchedNarrator() {

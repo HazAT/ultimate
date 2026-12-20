@@ -107,7 +107,7 @@ async function prepare({ key, text, preparing, sections: owners }: Source, from:
     for (let section = from, sections = from + 1; section < sections && ours(); section++) {
       const prepared = await api.action(
         PrepareAction,
-        { text, section },
+        { text, section, ...(speech.local() ? { plain: true } : {}) },
         { signal: preparing.signal },
       )
       sections = prepared.sections

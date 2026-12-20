@@ -1,6 +1,6 @@
 /**
  * Read aloud's speech for other extensions' browser code: the one page-wide player, keyed by source so starting one
- * stops the other, with the shared Speech setting (voice, OpenAI or Gemini voice, speed), and the sentence splitting it plays.
+ * stops the other, with speech's chosen voice and the speed, and the sentence splitting it plays.
  */
 
 /**
@@ -8,10 +8,10 @@
  * adds a streamed sentence for that key only; `streaming(false)` ends the stream; `pause`, `resume`, `stop`, `toggle`,
  * `play(index)`, `sentence(step)`, `paragraph(step)`; `state` (a cell: `key`, `index`, `charIndex`, `playing`,
  * `paused`, `blocked`, `streaming`) and `items()`; `idle()` resolves once it is done or another source took over. A source may
- * pass `hold` to `load`: while it returns true, a sentence that would start waits paused for that source's `resume`. `voice`, `openaiVoice`, `geminiVoice`, `rate` and their setters are the shared Speech setting;
- * `provider()` says which server voice the player uses (`openai`, `gemini`, or undefined for the system voice) and `serverVoice()` the voice to ask the server for (also while key status is still unknown);
- * `setKeyed` and `setGeminiKeyed` record whether each provider has a key; `warm()` opens the OpenAI connection early; `failure` holds the last
- * error with the key it stopped.
+ * pass `hold` to `load`: while it returns true, a sentence that would start waits paused for that source's `resume`. `rate` and
+ * `setRate` are the speed; the voice is speech's chosen voice (`speech/ui.solid.tsx`): `serverVoice()`
+ * is the provider voice the player uses, undefined for the system voice; `local()` is true unless a known remote provider speaks, so Read aloud rewrites only then;
+ * `warm()` lets that provider get ready early; `failure` holds the last error with the key it stopped.
  */
 export { speech } from './voice.solid.tsx'
 /** What to show while `state().blocked`: the browser refused to play sound before a tap; the player waits paused for `resume` or `toggle`. */
@@ -44,7 +44,7 @@ export type { SpokenText } from './highlight.web.ts'
  */
 export { PlaybackBar } from './bar.solid.tsx'
 /**
- * The Speech setting's controls (Voice, OpenAI or Gemini voice, Speed), for a settings popover that shows them among its own;
+ * The Speech setting's controls (Voice: System or each speech provider, its voice, Speed), for a settings popover that shows them among its own;
  * `name`, where they show, names them apart from another copy on the page. The playback bar opens the same controls from its speed.
  */
 export { SpeechOptions } from './options.solid.tsx'

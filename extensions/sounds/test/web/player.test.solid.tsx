@@ -11,6 +11,17 @@ const harness = vi.hoisted(() => ({
   played: [] as string[],
   hits: [] as unknown[],
 }))
+vi.mock('../../../speech/ui.solid.tsx', () => ({
+  SYSTEM: 'system',
+  voices: {
+    providers: () => [],
+    known: () => true,
+    chosen: () => ({ provider: 'system', id: 'default' }),
+    choose: () => undefined,
+    speak: () => new Promise(() => undefined),
+    warm: async () => ({}),
+  },
+}))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
   const { createUiState } = await import('../../../../web/src/sdk/ui-state.ts')

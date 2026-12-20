@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { geminiSpeech } from '../gemini-voice.ts'
+import { geminiSpeech } from '../tts.ts'
 
 it('asks Gemini TTS for raw 24 kHz PCM in the chosen voice and joins the audio it returns', async () => {
   const sent: { body: string; headers: Headers }[] = []

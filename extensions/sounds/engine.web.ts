@@ -113,18 +113,15 @@ export async function play(sound: Sound) {
 
 const voiceLeadInSeconds = 0.45
 
-export async function say(sound: Sound, text: string, mono24kHzPcm16: ArrayBuffer | undefined) {
+export async function say(sound: Sound, text: string, encoded: ArrayBuffer | undefined) {
   await unlock()
   const now = Tone.now() + 0.03
   strike(sound, now)
-  if (!mono24kHzPcm16) {
+  if (!encoded) {
     await pace(voiceLeadInSeconds * 1000)
     return speakSystem(text)
   }
-  const samples = new Int16Array(mono24kHzPcm16)
-  const buffer = Tone.getContext().createBuffer(1, samples.length, 24000)
-  const wave = buffer.getChannelData(0)
-  for (let i = 0; i < samples.length; i++) wave[i] = samples[i] / 32768
+  const buffer = await Tone.getContext().rawContext.decodeAudioData(encoded)
   const voice = new Tone.Player(buffer).connect(limitedMaster)
   voice.onstop = () => voice.dispose()
   voice.start(now + voiceLeadInSeconds)

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createRealtimeVoice } from '../openai-voice.ts'
+import { createRealtimeVoice } from '../realtime.ts'
 import { until } from '../../../test/helpers.ts'
 
 type Sent = {

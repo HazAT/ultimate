@@ -55,11 +55,17 @@ async function boot(disable: string[]) {
   }
 }
 
+const offWith: Record<string, string[]> = {
+  system: ['ui'],
+  speech: ['gemini-voice', 'openai-voice', 'read-aloud'],
+}
 const cases = optional
   .filter((name) => !defaultOff.includes(name))
   .map((name) => ({
     disable: [name],
-    diagnostics: name === 'system' ? ['ui stays off: it requires system, which is off'] : [],
+    diagnostics: (offWith[name] ?? []).map(
+      (dependent) => `${dependent} stays off: it requires ${name}, which is off`,
+    ),
   }))
 if (defaultOff.length) cases.push({ disable: [...defaultOff], diagnostics: [] })
 

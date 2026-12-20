@@ -3,7 +3,6 @@ import { subscribe, unsubscribe } from 'node:diagnostics_channel'
 import type { ChannelListener } from 'node:diagnostics_channel'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { within } from '../../lib/timers.shared.ts'
-import type { OpenAiVoice } from './refs.ts'
 
 const MODEL = 'gpt-realtime-2.1-mini'
 const CONNECT_TIMEOUT_MS = 10_000
@@ -215,7 +214,7 @@ export function createRealtimeVoice(open: (url: string, key: string) => WebSocke
   return {
     connect: (key: string, signal: AbortSignal) =>
       waitFor(connection(key).ready, signal).then(() => undefined),
-    async speak(key: string, text: string, voice: OpenAiVoice, signal: AbortSignal) {
+    async speak(key: string, text: string, voice: string, signal: AbortSignal) {
       connection(key)
       const asking = session
       try {
@@ -233,7 +232,7 @@ export function createRealtimeVoice(open: (url: string, key: string) => WebSocke
     },
   }
 
-  async function request(key: string, text: string, voice: OpenAiVoice, signal: AbortSignal) {
+  async function request(key: string, text: string, voice: string, signal: AbortSignal) {
     const { ready, waiting, running } = connection(key)
     const ws = await waitFor(ready, signal)
     signal.throwIfAborted()

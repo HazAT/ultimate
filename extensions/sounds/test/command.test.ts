@@ -5,10 +5,13 @@ import * as command from '../command.ts'
 import { actions } from '../server.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import { apis, createTestExtensionHost, temp } from '../../../test/helpers.ts'
-import { ReadAloudApi } from '../../read-aloud/api.ts'
-import type { ReadAloudService } from '../../read-aloud/api.ts'
+import { SpeechApi } from '../../speech/api.ts'
+import type { SpeechService } from '../../speech/api.ts'
+import { pcm16Wav } from '../../../lib/wav.ts'
 
 const pcm = Buffer.from([0, 0, 255, 127])
+const wavOf = (raw: Buffer) => pcm16Wav(raw, 24000)
+const spoken = { audio: wavOf(pcm).toString('base64'), mime: 'audio/wav' }
 function wav() {
   const chunk = (name: string, data: Buffer) => {
     const header = Buffer.alloc(8)
@@ -45,8 +48,12 @@ async function fixture(sounds: JsonObject = {}) {
   await writeFile(`${home}/.ultimate/settings.json`, JSON.stringify({ sounds }))
   const project: JsonObject = {}
   const { implement, want, provided } = apis()
-  const speak = vi.fn<ReadAloudService['speak']>().mockResolvedValue(pcm)
-  implement(ReadAloudApi, { speak })
+  const speak = vi.fn<SpeechService['speak']>().mockImplementation(async (_text, voice) => ({
+    mime: 'audio/wav',
+    data: wavOf(pcm),
+    voice: voice!,
+  }))
+  implement(SpeechApi, { speak } as Partial<SpeechService> as SpeechService)
   const host = createTestExtensionHost({
     userHome: home,
     projectSettings: async () => ({ sounds: project }),
@@ -64,10 +71,10 @@ it('merges local settings and caches by source, command and text', async () => {
   const { ctx, project, speak } = await fixture({ voice: 'local', command: ['voice', 'one'] })
   const render = vi.spyOn(command, 'speakCommand').mockResolvedValue(pcm)
   const text = 'Local command cache.'
-  const say = () => actions.say({ text, voice: 'cedar' }, ctx)
-  expect(await say()).toEqual({ audio: pcm.toString('base64') })
+  const say = () => actions.say({ text, voice: { provider: 'openai', id: 'cedar' } }, ctx)
+  expect(await say()).toEqual(spoken)
   expect(render).toHaveBeenCalledWith(['voice', 'one'], text, expect.any(AbortSignal))
-  expect(await say()).toEqual({ audio: pcm.toString('base64') })
+  expect(await say()).toEqual(spoken)
   expect(render).toHaveBeenCalledTimes(1)
   expect(speak).not.toHaveBeenCalled()
 
@@ -88,11 +95,11 @@ it('falls back only to the browser on local failure or missing setup, and retrie
   const render = vi.spyOn(command, 'speakCommand').mockRejectedValue(new Error('Command failed'))
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const text = 'Local command failure.'
-  const say = () => actions.say({ text, voice: 'cedar' }, ctx)
+  const say = () => actions.say({ text, voice: { provider: 'openai', id: 'cedar' } }, ctx)
   expect(await say()).toEqual({ audio: null })
-  expect(warning).toHaveBeenCalledWith('Narrator command failed', expect.any(Error))
+  expect(warning).toHaveBeenCalledWith('Narrator voice failed', expect.any(Error))
   render.mockResolvedValue(pcm)
-  expect(await say()).toEqual({ audio: pcm.toString('base64') })
+  expect(await say()).toEqual(spoken)
   expect(render).toHaveBeenCalledTimes(2)
   project.command = []
   expect(await say()).toEqual({ audio: null })
@@ -104,36 +111,46 @@ it('leaves off to the browser without rendering, provider access or cached audio
   const { ctx, project, speak } = await fixture({ voice: 'off' })
   const render = vi.spyOn(command, 'speakCommand').mockResolvedValue(pcm)
   const text = 'Browser voice only.'
-  const say = () => actions.say({ text, voice: 'cedar' }, ctx)
+  const say = () => actions.say({ text, voice: { provider: 'openai', id: 'cedar' } }, ctx)
   expect(await say()).toEqual({ audio: null })
   expect(render).not.toHaveBeenCalled()
   expect(speak).not.toHaveBeenCalled()
 
   project.voice = 'local'
   project.command = ['voice']
-  expect(await say()).toEqual({ audio: pcm.toString('base64') })
+  expect(await say()).toEqual(spoken)
   project.voice = 'off'
   expect(await say()).toEqual({ audio: null })
   expect(render).toHaveBeenCalledTimes(1)
   expect(speak).not.toHaveBeenCalled()
 })
 
-it('speaks through read-aloud only with a selected voice and an available service', async () => {
+it('speaks through speech only with a selected voice and an available service', async () => {
   const { ctx, speak, provided } = await fixture()
   const text = 'Default narrator source.'
-  const cedar = { text, voice: 'cedar' }
-  const audio = { audio: pcm.toString('base64') }
+  const cedar = { text, voice: { provider: 'openai', id: 'cedar' } }
+  const audio = spoken
   expect(await actions.say({ text }, ctx)).toEqual({ audio: null })
   expect(speak).not.toHaveBeenCalled()
   expect(await actions.say(cedar, ctx)).toEqual(audio)
-  expect(speak).toHaveBeenCalledWith(text, 'cedar', expect.any(AbortSignal))
+  expect(speak).toHaveBeenCalledWith(
+    text,
+    { provider: 'openai', id: 'cedar' },
+    expect.any(AbortSignal),
+  )
   expect(await actions.say(cedar, ctx)).toEqual(audio)
   expect(speak).toHaveBeenCalledTimes(1)
 
-  speak.mockResolvedValueOnce(undefined)
-  expect(await actions.say({ text, voice: 'marin' }, ctx)).toEqual({ audio: null })
-  expect(speak).toHaveBeenLastCalledWith(text, 'marin', expect.any(AbortSignal))
-  provided.delete(ReadAloudApi.name)
+  speak.mockRejectedValueOnce(new Error('OpenAI voice needs OPENAI_API_KEY'))
+  expect(await actions.say({ text, voice: { provider: 'openai', id: 'marin' } }, ctx)).toEqual({
+    audio: null,
+  })
+  expect(speak).toHaveBeenLastCalledWith(
+    text,
+    { provider: 'openai', id: 'marin' },
+    expect.any(AbortSignal),
+  )
+  provided.delete(SpeechApi.name)
   expect(await actions.say(cedar, ctx)).toEqual({ audio: null })
   expect(speak).toHaveBeenCalledTimes(2)
 })
