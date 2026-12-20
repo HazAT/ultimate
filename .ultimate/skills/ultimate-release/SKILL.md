@@ -22,9 +22,11 @@ Collect this before asking:
   reachable instance runs that commit, with no extension errors and no new failed runs. When the fleet doesn't run it
   yet, ask the user whether to restart onto it and soak, or tag what already soaked. The user may skip the soak
   ("lets release so I am here"); that's his call.
-- **Migration guide:** a breaking change (storage, removed extensions or settings, renamed tools) needs
+- **Migration guide:** a breaking change (storage, removed extensions or settings, renamed tools, incompatible
+  extension contracts such as a changed `api.ts` or action shape) needs
   `migrations/<version>-<slug>.md` (migrations/README.md); `update` then hands the upgrade to @ultimate. Check
-  `git diff --name-only <tag>..origin/main -- server/migrate* migrations/` and the removed-extension list.
+  `git diff --name-only <tag>..origin/main -- server/migrate* migrations/ '*api.ts' '*refs.ts'` and the
+  removed-extension list.
 - **Dry run:** `pnpm release --dry-run --version <version>` shows the plan, the migrations it found and the
   auto-generated commit list. It writes nothing.
 - **Notes draft:** what changes for the user, not a commit list: what's new, what's simpler, what's removed,
@@ -33,7 +35,8 @@ Collect this before asking:
   `v2-stays-private`).
 
 The card: the commit and its soak, the version, the notes draft (in an option's preview), and the questions that are
-really open (which commit, soak or not). Mark your picks.
+really open (which commit, soak or not). Mark your picks. The go includes restoring the approved notes on the GitHub
+release if the workflow publishes others (step 2).
 
 ## 2. Tag
 
@@ -45,13 +48,19 @@ It refuses a dirty tree, a branch other than main, or a main behind origin; runs
 `package.json` when needed; and pushes the annotated tag atomically with main. Then read it back:
 
 - `git ls-remote origin refs/tags/<tag>`
-- `gh run list --repo HazAT/ultimate --workflow release.yml --limit 1` shows `success`
-- `gh release view <tag> --repo HazAT/ultimate` is not a draft
+- `gh run list --repo HazAT/ultimate --workflow release.yml --limit 1 --json headBranch,headSha,conclusion` shows
+  `success` for this tag and its commit
+- `gh release view <tag> --repo HazAT/ultimate --json isDraft,body` is not a draft, and its body equals the annotated
+  tag's notes (`git tag -l --format='%(contents)' <tag>`, ignoring trailing blank lines), guide link included. If the
+  workflow published generated PR notes instead (it has), restore only the body
+  (`gh release edit <tag> --notes-file <notes>`) and compare again. Never retag, and never overwrite a body someone
+  edited by hand.
 
 ## 3. Roll out: one message each, right after the tag
 
-- **Fleet** (`project:omarchy-config`): the tag and commit; lift any rollout holds; what may be removed now (old
-  clones), and what stays until a date (backups, about a week). Add a to-do with that date to confirm the cleanup.
+- **Fleet** (`project:omarchy-config`): the tag and commit; lift the holds that waited on this release, keeping
+  unrelated ones; what may be removed now (old clones), and what stays until a date (backups, about a week). Add a
+  to-do with that date to confirm the cleanup.
 - **Website changelog** (`project:danielgriesser.com`): the tag, commit and release URL. @changelog writes or
   publishes the entry and deploys, which also picks up README changes such as the setup prompt. Agree on the entry
   before the tag (it can sit as a draft); the message only says "publish".
