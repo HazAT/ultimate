@@ -1,13 +1,14 @@
 import { createReadStream } from 'node:fs'
 import { mkdir, readdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { basename, extname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { inExtensionTests } from '../shared/extension-api.ts'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { exec } from '../lib/exec.ts'
 import { inProcess, ignoring, isMissing } from '../lib/errors.shared.ts'
-import { debounce } from '../lib/timers.shared.ts'
+import { debounce, pace } from '../lib/timers.shared.ts'
+import { acquireLock } from '../lib/lock.ts'
 import { writeTextAtomically } from '../lib/json-file.ts'
 import { discoverExtensions, webFacet } from '../lib/discovery.ts'
 import { discoveryRoots } from '../lib/project-paths.ts'
@@ -30,6 +31,7 @@ interface Manifest {
 const replacedBundleGracePeriodMs = 10 * 60_000
 const missingSourceMeansChanged = Number.POSITIVE_INFINITY
 const removedFileIsHandledByWatcher = 0
+const backgroundBuildTurnPollMs = 1000
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -118,7 +120,23 @@ export async function createWeb(options: {
   let left: { file: string; error: string }[] = []
   let failed: string | undefined
   let pending = new Set<string>()
+  let pageWaits = false
   const scheduleUpdate = debounce(150, () => void buildUntilFreshSerially())
+  const backgroundBuildLock = join(userHome, '.ultimate/web-build.lock')
+
+  async function backgroundBuildTurn() {
+    for (;;) {
+      if (pageWaits || options.pages() > 0) return undefined
+      await mkdir(dirname(backgroundBuildLock), { recursive: true })
+      try {
+        return await acquireLock(backgroundBuildLock, { pid: process.pid })
+      } catch (error) {
+        if (!(error instanceof Error && error.message.startsWith('Ultimate core already owns')))
+          throw error
+      }
+      await pace(backgroundBuildTurnPollMs, closing.signal)
+    }
+  }
   const closing = new AbortController()
 
   async function builtWithCurrentSettings(current: Manifest) {
@@ -301,7 +319,12 @@ export async function createWeb(options: {
           failed = undefined
           options.changed()
           try {
-            await buildOnce()
+            const turn = await backgroundBuildTurn()
+            try {
+              await buildOnce()
+            } finally {
+              await turn?.close()
+            }
           } catch (error) {
             if (!closing.signal.aborted) {
               failed = `The web UI did not build: ${String(error)}`
@@ -311,6 +334,7 @@ export async function createWeb(options: {
         }
       } finally {
         building = undefined
+        pageWaits = false
         options.changed()
       }
     })()
@@ -321,7 +345,7 @@ export async function createWeb(options: {
     pending.add(relative(ultimateRoot, file).startsWith('..') ? file : relative(ultimateRoot, file))
     stale = true
     scheduleUpdate.cancel()
-    if (options.pages() > 0) scheduleUpdate()
+    if (options.pages() > 0 || servableWhileStale) scheduleUpdate()
   }
   const inside = (file: string, root: string) => file === root || file.startsWith(root + sep)
   const tests = (file: string) =>
@@ -377,6 +401,7 @@ export async function createWeb(options: {
     )
   }
 
+  if (manifest && stale) scheduleUpdate()
   return {
     info: () => ({
       id: manifest?.id ?? '',
@@ -396,8 +421,10 @@ export async function createWeb(options: {
     },
     async handle(request: IncomingMessage, response: ServerResponse) {
       if (!manifest && !building) stale = true
-      if (!manifest || !servableWhileStale) await buildUntilFreshSerially()
-      else if (stale)
+      if (!manifest || !servableWhileStale) {
+        pageWaits = true
+        await buildUntilFreshSerially()
+      } else if (stale)
         inProcess(
           'a stale bundle is found stale again on the next request',
           Promise.resolve(buildUntilFreshSerially()),
