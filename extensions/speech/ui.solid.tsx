@@ -4,7 +4,17 @@
  * reads the same choice with no page open) and `speak(text, voice, signal)`, a data URL of the audio for one line.
  */
 import { createRoot } from 'solid-js'
-import { api, ROOT, useAction, useEvent, useSystem, useUiState } from '@/sdk/solid'
+import {
+  api,
+  errorMessage,
+  notify,
+  ROOT,
+  useAction,
+  useEnabled,
+  useEvent,
+  useSystem,
+  useUiState,
+} from '@/sdk/solid'
 import { CHOSEN_KEY, chosenIn, SYSTEM } from './choice.shared.ts'
 import { SpeakAction, VoicesAction, WarmAction } from './refs.ts'
 import type { ProviderInfo, VoiceRef } from './refs.ts'
@@ -13,7 +23,12 @@ export const voices = createRoot(() => {
   const system = useSystem()
   const loaded = () =>
     system()?.extensions.map((record) => [record.name, record.enabled, record.server?.loadedAt])
-  const list = useAction(VoicesAction, null, { conversation: ROOT, on: loaded })
+  const on = useEnabled('speech')
+  const list = useAction(VoicesAction, null, {
+    conversation: ROOT,
+    on: loaded,
+    onError: (error) => on() && notify({ level: 'error', message: errorMessage(error) }),
+  })
   useEvent('secrets:changed', () => void list.refetch())
   const [stored, store] = useUiState<VoiceRef | null>(CHOSEN_KEY, null)
   const legacy = ['voice', 'openai-voice', 'gemini-voice'].map(
@@ -24,8 +39,8 @@ export const voices = createRoot(() => {
       ] as const,
   )
   return {
-    providers: (): readonly ProviderInfo[] => list.data() ?? [],
-    known: () => list.data() !== undefined,
+    providers: (): readonly ProviderInfo[] => (on() && list.data()) || [],
+    known: () => !on() || list.data() !== undefined,
     chosen: (): VoiceRef | undefined =>
       stored() ?? chosenIn(Object.fromEntries(legacy.map(([key, value]) => [key, value()]))),
     choose: (voice: VoiceRef) => store(voice),
