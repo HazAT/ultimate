@@ -26,8 +26,7 @@ export function scrubText(text: string): string {
 }
 
 export const proseOf = (text: string) =>
-  scrubText(text)
-    .replace(/\*\*|`|^#{1,6}\s+/gm, '')
+  scrubText(text.replace(/\*\*|`|^#{1,6}\s+/gm, ''))
     .replace(/\n\s*\n+/g, '\n')
     .trim()
 

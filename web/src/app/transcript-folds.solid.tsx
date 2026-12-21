@@ -45,28 +45,28 @@ const tuckMs = 220
 type SlotStep = { key: string; step?: ActiveStep; done?: boolean }
 type Slot = SlotStep & { previous?: SlotStep }
 
-function ThinkingSummary(props: { text: string }) {
+function ThinkingSummary(props: { text?: string }) {
   const [floor, setFloor] = createSignal(0)
-  let text!: HTMLParagraphElement
+  let view!: HTMLDivElement
   onSettled(() => {
     const observer = new ResizeObserver(() =>
-      setFloor((height) => Math.max(height, Math.min(text.offsetHeight, 100))),
+      setFloor((height) => Math.max(height, view.offsetHeight)),
     )
-    observer.observe(text)
+    observer.observe(view)
     return () => observer.disconnect()
   })
   return (
     <div
-      class="flex max-h-25 flex-col justify-end overflow-hidden"
+      class="border-l border-brand/50 pl-3"
       data-ui="live-work-summary"
       style={{ 'min-height': `${floor()}px` }}
     >
-      <p
-        class="text-[0.8125rem] leading-5 break-words whitespace-pre-line text-foreground/90"
-        ref={text}
+      <div
+        class="flex max-h-[5lh] flex-col justify-end overflow-hidden text-[0.8125rem] leading-5 text-foreground/90"
+        ref={view}
       >
-        {props.text}
-      </p>
+        <p class="break-words whitespace-pre-line">{props.text}</p>
+      </div>
     </div>
   )
 }
@@ -372,7 +372,7 @@ export function WorkRow(props: {
               <span class="shrink-0 rounded-full bg-brand/12 px-1.5 text-[0.6563rem] leading-4 font-medium text-brand">
                 {phase()}
               </span>
-              <Show when={!thought() && narrative()?.line} keyed>
+              <Show when={(props.open || !thought()) && narrative()?.line} keyed>
                 {(line) => (
                   <span class="min-w-0 animate-fade-in truncate text-[0.8125rem] text-foreground/90">
                     {line}
@@ -380,12 +380,8 @@ export function WorkRow(props: {
                 )}
               </Show>
             </div>
-            <Show when={thought()}>
-              {(text) => (
-                <div class="border-l border-brand/50 pb-1 pl-3">
-                  <ThinkingSummary text={text()} />
-                </div>
-              )}
+            <Show when={!props.open && props.runKey} keyed>
+              {(_run) => <ThinkingSummary text={thought()} />}
             </Show>
           </div>
         </div>

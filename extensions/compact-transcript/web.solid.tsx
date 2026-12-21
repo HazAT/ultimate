@@ -79,9 +79,10 @@ function useWorkNarrator(input: Accessor<WorkNarratorInput>) {
         const wait = createMemo(() => {
           const digest = fingerprint()
           const last = sent()
+          if (summary() && (last || settledLines.has(run))) return undefined
           if (!digest || run === noModelRunKey || last?.pending || last?.fingerprint === digest)
             return undefined
-          return last ? Math.max(0, last.startedAt + (summary() ? 15000 : 4500) - Date.now()) : 600
+          return last ? Math.max(0, last.startedAt + 4500 - Date.now()) : 600
         })
         const refresh = async () => {
           if (lifetime.signal.aborted || active() !== run) return
