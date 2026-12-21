@@ -71,7 +71,7 @@ function ThinkingSummary(props: { thoughts: readonly WorkThought[] }) {
   return (
     <div class="border-l border-brand/50 pl-3" data-ui="live-work-summary">
       <div
-        class="flex max-h-[5lh] flex-col justify-end overflow-hidden text-[0.8125rem] leading-5"
+        class="flex max-h-[5lh] flex-col justify-end overflow-hidden [mask-image:linear-gradient(to_top,black_4lh,transparent_5lh)] text-[0.8125rem] leading-5"
         ref={view}
       >
         <div class="relative" ref={lines}>
