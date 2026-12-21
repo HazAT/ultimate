@@ -10,6 +10,7 @@ export type InboxItem = {
   tag: string
   title: string
   gist?: string
+  person?: { name: string; avatar?: string }
   pane: JSX.Element
 }
 

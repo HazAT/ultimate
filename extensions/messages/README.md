@@ -142,6 +142,10 @@ shows each sent answer, skipped questions and the note from the structured reply
 `board.message` entry. With an unstructured reply it shows the text as sent. Once the board trims a card, its
 loaded `ask` call and reply remain readable, not editable.
 
+An extension marks the options another person chose through the `messages.option-marks` point (`OptionMarks`):
+`{ who, answers, avatar? }[]` for a message. A chip with `who` and their photo (or initials, without `avatar`) shows on
+each chosen option, and an answer that is no option (typed text, a rating) shows as a short line under the question.
+
 `/?conversation=<c>&message=<m>` (a notification's link) opens at that question while it is open, as
 `messages:open {conversation, message}` does.
 

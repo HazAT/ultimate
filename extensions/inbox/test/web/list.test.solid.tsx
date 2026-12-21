@@ -85,3 +85,30 @@ it('records the agent selecting the right one of two same-title questions', asyn
     },
   ])
 })
+
+it('shows who an item is from as a photo, or initials without one', async ({ onTestFinished }) => {
+  store.start()
+  onTestFinished(() => store.stop())
+  const rows: Row[] = [
+    {
+      key: 'people:a',
+      at: 1,
+      tag: 'people',
+      title: 'Ada asks',
+      person: { name: 'ada', avatar: 'https://example.test/a.png' },
+    },
+    { key: 'people:b', at: 2, tag: 'people', title: 'Tom asks', person: { name: 'tom' } },
+    { key: 'message:3', at: 3, message: 3, tag: 'question', title: 'Renew the cert' },
+  ]
+  const container = renderSolid(() => (
+    <ExtensionName value="sidebar">
+      <List head={null} phone={false} rows={rows} />
+    </ExtensionName>
+  ))
+  await settle()
+  const faces = [...container.querySelectorAll('[data-inbox-row]')].map((row) => {
+    const avatar = row.querySelector('[data-avatar]')
+    return avatar ? (avatar.querySelector('img')?.getAttribute('src') ?? avatar.textContent) : null
+  })
+  expect(faces).toEqual(['https://example.test/a.png', 'T', null])
+})

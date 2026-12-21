@@ -20,9 +20,10 @@ The Inbox: everything that waits on the user, oldest first, answered in place. I
     by 'ultimate'.
 - **Provided items**: another extension puts its own things to do on the inbox (a command to run in a terminal,
   say) by providing the `InboxItems` point (`inbox.items`) from its `web.solid.tsx`:
-  `provide(InboxItems, () => items)`, where `items` is an accessor of `{ key, at, conversation?, tag, title, gist?, pane }[]`.
+  `provide(InboxItems, () => items)`, where `items` is an accessor of `{ key, at, conversation?, tag, title, gist?, person?, pane }[]`.
   `key` is unique across providers (`shell:12`), `at` is when it started waiting, `tag` is the row's kind tag,
-  `title` is one line of inline Markdown, and `pane` is the reading pane's content below the title, its buttons
+  `title` is one line of inline Markdown, `person` (`{ name, avatar? }`) shows who the item is from as a round photo or
+  initials before the title, and `pane` is the reading pane's content below the title, its buttons
   included. A provider that throws is left out behind its inline error card.
 
 What waits on the user is every open question, provided item, notice and failure owned by the user, and the user's own
