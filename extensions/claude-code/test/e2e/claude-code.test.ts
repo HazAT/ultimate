@@ -33,7 +33,8 @@ if (process.argv.includes('status')) {
     const frame = JSON.parse(line)
     if (frame.type === 'control_request') console.log(JSON.stringify({
       type: 'control_response', response: { request_id: frame.request_id, subtype: 'success', response: {
-        models: [{ value: 'sonnet', resolvedModel: 'claude-sonnet-5', displayName: 'Sonnet discovered', description: 'Sonnet', supportsAdaptiveThinking: true, supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] }]
+        models: [{ value: 'sonnet', resolvedModel: 'claude-sonnet-5', displayName: 'Sonnet discovered', description: 'Sonnet', supportsAdaptiveThinking: true, supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
+          { value: 'opus', resolvedModel: 'claude-opus-5-6[1m]', displayName: 'Opus 5.6', description: 'Opus' }]
       } }
     }))
   }
@@ -90,6 +91,8 @@ if (process.argv.includes('status')) {
     expect(discovered.thinkingLevelMap?.off).toBeNull()
     expect(getSupportedThinkingLevels(discovered)).not.toContain('off')
     expect(clampThinkingLevel(discovered, 'off')).not.toBe('off')
+    const opusRates = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }
+    expect(runtime.getModel('claude-code', 'claude-opus-5-6')?.cost).toEqual(opusRates)
     expect(await status()).toEqual({
       available: true,
       loggedIn: false,

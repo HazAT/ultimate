@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ClassifyApi } from '../../../../extensions/classify/api.ts'
 import type { ClassifyAnswer, ClassifyService } from '../../../../extensions/classify/api.ts'
 import { parseOverlay } from '../../../../lib/agents.ts'
-import { createUltimateClaudeCodeProvider } from '../../../../extensions/claude-code/server.ts'
+import { createClaudeCodeProvider } from '@earendil-works/pi-claude-code/src/provider.ts'
 import diffScan, { loadRules, parseDiff, scanDiff, validateRange } from '../server.ts'
 import type { ReviewRule } from '../server.ts'
 
@@ -354,7 +354,7 @@ describe('diff_scan tool integration', () => {
   it('ships a valid .ultimate/agents/reviewer.md overlay adding diff_scan', async () => {
     const text = await readFile(resolve('.ultimate/agents/reviewer.md'), 'utf8')
     const runtime = await ModelRuntime.create()
-    runtime.registerNativeProvider(createUltimateClaudeCodeProvider())
+    runtime.registerNativeProvider(createClaudeCodeProvider())
     const overlay = parseOverlay(text, '.ultimate/agents/reviewer.md', runtime)
     expect(overlay.name).toBe('reviewer')
     expect(overlay.addTools).toEqual(['diff_scan'])

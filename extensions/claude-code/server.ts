@@ -17,17 +17,20 @@ import { ClaudeCodeEnv } from './api.ts'
 import type { ClaudeCodeEnvService } from './api.ts'
 import { StatusAction } from './refs.ts'
 
-export function createUltimateClaudeCodeProvider() {
-  const provider = createClaudeCodeProvider()
-  const getModels = () =>
-    provider
-      .getModels()
-      .map((model) =>
-        model.id === 'claude-sonnet-5'
-          ? { ...model, thinkingLevelMap: { ...model.thinkingLevelMap, off: null } }
-          : model,
-      )
-  return { ...provider, getModels, getAllModels: getModels }
+type ClaudeCodeProvider = ReturnType<typeof createClaudeCodeProvider>
+type ClaudeCodeModel = ReturnType<ClaudeCodeProvider['getModels']>[number]
+
+const OFFICIAL_RATES_WHERE_PI_HAS_NONE: Record<string, ClaudeCodeModel['cost'] | undefined> = {
+  'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+}
+
+function correctMetadata(model: ClaudeCodeModel): ClaudeCodeModel {
+  if (model.id === 'claude-sonnet-5')
+    return { ...model, thinkingLevelMap: { ...model.thinkingLevelMap, off: null } }
+  const cost = OFFICIAL_RATES_WHERE_PI_HAS_NONE[model.id]
+  const hasRates = Object.values(model.cost).some(Boolean)
+  return cost && !hasRates ? { ...model, cost } : model
 }
 
 type StableLifecycleFields = {
@@ -36,7 +39,7 @@ type StableLifecycleFields = {
   readonly facets: Set<symbol>
 }
 type RenameOnMeaningChangeFields = {
-  provider: ReturnType<typeof createUltimateClaudeCodeProvider>
+  provider: ClaudeCodeProvider
   sessions: Map<string, ConversationId>
 }
 type ReloadSharedProviderState = StableLifecycleFields & RenameOnMeaningChangeFields
@@ -44,7 +47,7 @@ type ReloadSharedProviderState = StableLifecycleFields & RenameOnMeaningChangeFi
 const reloadSharedFieldFactories: {
   [K in keyof ReloadSharedProviderState]: () => ReloadSharedProviderState[K]
 } = {
-  provider: () => createUltimateClaudeCodeProvider(),
+  provider: () => createClaudeCodeProvider(),
   active: () => new Set<Promise<unknown>>(),
   closing: () => false,
   facets: () => new Set<symbol>(),
@@ -134,8 +137,11 @@ export default function claudeCode(host: ExtensionHost) {
       : input.ctx
     return apiKey.check!({ ...input, ctx })
   }
+  const getModels = () => upstream.getModels().map(correctMetadata)
   const provider = {
     ...upstream,
+    getModels,
+    getAllModels: getModels,
     stream,
     streamSimple,
     auth: { ...upstream.auth, apiKey: { ...apiKey, check: checkAuthWithProjectEnv } },
