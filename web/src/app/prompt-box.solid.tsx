@@ -180,12 +180,12 @@ export function PromptBox(props: PromptBoxProps) {
   function paste(event: ClipboardEvent) {
     const target = draft()
     const pasted = takeQuotes(event.clipboardData?.getData('text/plain') ?? '')
-    if (inert() || target === bound || !pasted.quotes.length) {
+    const fromQuoteButton = pasted.quotes.length === 1 && !pasted.text
+    if (inert() || target === bound || !fromQuoteButton) {
       void attach.paste(event)
       return
     }
     event.preventDefault()
-    if (pasted.text) insertIntoDraft(target, editor, pasted.text)
     revised({ quotes: [...target.get().quotes, ...pasted.quotes] })
   }
 

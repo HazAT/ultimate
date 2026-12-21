@@ -619,16 +619,20 @@ it('keeps a pasted quote as one chip beside the typed text until it is sent', as
     'Plant garlic\nin autumn',
   )
   const editor = page.querySelector('textarea')!
-  const paste = async () => {
+  const paste = async (text = quote) => {
     const event = new Event('paste', { bubbles: true, cancelable: true })
-    Object.assign(event, { clipboardData: { getData: () => quote, items: [] } })
+    Object.assign(event, { clipboardData: { getData: () => text, items: [] } })
     editor.dispatchEvent(event)
     await settle()
     flush()
+    return event.defaultPrevented
   }
   const chips = () => page.querySelectorAll('[data-ui="quote-chip"]').length
   const type = { ref: 'Prompt for conversation #7', action: 'setValue', args: ['And onions?'] }
   const send = { ref: 'Send prompt to conversation #7', action: 'press' }
+
+  expect(await paste(`${quote}\n\nWhich bed?`)).toBe(false)
+  expect(chips()).toBe(0)
 
   await paste()
   expect([chips(), editor.value]).toEqual([1, ''])
