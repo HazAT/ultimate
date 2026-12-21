@@ -93,7 +93,7 @@ export function SentQuote(props: { quote: Quote }) {
           long() && !open() && 'line-clamp-4',
         )}
       >
-        {props.quote.body}
+        {long() && !open() ? props.quote.body.replace(/\n\s*\n/g, '\n') : props.quote.body}
       </p>
       <Show when={long()}>
         <Button

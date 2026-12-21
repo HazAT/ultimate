@@ -525,7 +525,12 @@
   & strong {
     @apply font-semibold;
   }
-  & :is(a, button.link):not([data-conversation-mention], [data-preview-link]) {
+  &
+    :is(a, button.link):not(
+      [data-conversation-mention],
+      [data-project-reference],
+      [data-preview-link]
+    ) {
     @apply font-normal wrap-anywhere text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand;
   }
   & button.link {
