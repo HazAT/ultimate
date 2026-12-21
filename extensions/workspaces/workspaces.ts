@@ -23,9 +23,11 @@ import { setup } from './setup.ts'
 import {
   addCheckout,
   clearCheckout,
+  detachCheckout,
   hasAddCommand,
   listWorktrees,
   removeCheckout as removeCheckoutWithoutForce,
+  TRASH_PREFIX,
   treeName,
   treePath,
 } from './tree.ts'
@@ -635,6 +637,11 @@ export function workspaces(host: Host) {
       if (error.code === 'ENOENT') return []
       throw error
     })
+    const trashed = names.filter((name) => name.startsWith(TRASH_PREFIX))
+    if (trashed.length)
+      host.notice(
+        `Left ${trashed.length} discarded worktree folders undeleted: ${trashed.map((name) => join(directory, name)).join(', ')}. Remove them manually.`,
+      )
     if (!names.length) return []
     const checkout = await isolatable(host.projectRoot)
     if ('reason' in checkout) return []
@@ -652,6 +659,7 @@ export function workspaces(host: Host) {
     const kept: string[] = []
     for (const name of names) {
       if (signal?.aborted) break
+      if (name.startsWith(TRASH_PREFIX)) continue
       const path = join(root, name)
       if (recordedAndLanderPaths.has(path)) continue
       await serializeSourceWrites(source, async () => {
@@ -991,24 +999,42 @@ export function workspaces(host: Host) {
     async discard(id: ConversationId, context: Context) {
       const record = await get(id, context)
       if (!record) throw new Error('Conversation has no workspace')
-      return serializeSourceWrites(record.source, async () => {
+      const trash = await serializeSourceWrites(record.source, async () => {
         const workspace = (await get(id, context))!
         await idle(id, context)
         if (workspace.state === 'preparing') throw new Error('Workspace is preparing')
+        let detached: string | undefined
         if (workspace.state !== 'removed') {
-          if (await listedBySource(workspace))
-            await removeCheckoutWithoutForce(
-              await host.projectSettings(),
+          if (await listedBySource(workspace)) {
+            const settings = await host.projectSettings()
+            detached = await detachCheckout(
+              settings,
               workspace.source,
               workspace.path,
-              treeName(workspace.branch),
+              String(id),
+              host.home,
             )
+            if (!detached)
+              await removeCheckoutWithoutForce(
+                settings,
+                workspace.source,
+                workspace.path,
+                treeName(workspace.branch),
+              )
+          }
           await host.harness().commit(async (tx) => {
             ;(await tx.doc(Workspaces, ROOT_CONVERSATION_ID)).items[String(id)].state = 'removed'
           }, context)
         }
-        return { text: `Discarded isolate; kept branch ${workspace.branch}.` }
+        return detached
       })
+      if (trash)
+        await rm(trash, { recursive: true, force: true }).catch((error: unknown) => {
+          throw new Error(`Workspace removed, but failed to delete ${trash}. Remove it manually.`, {
+            cause: error,
+          })
+        })
+      return { text: `Discarded isolate; kept branch ${record.branch}.` }
     },
   }
 }

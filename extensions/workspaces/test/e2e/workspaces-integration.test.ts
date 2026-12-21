@@ -57,6 +57,30 @@ import { Standing, Subagents } from '../../../subagents/api.ts'
 import { openers, temp, until, createTestExtensionHost } from '../../../../test/helpers.ts'
 
 /** The part of the conversations service a test stands in for; standing a lander turns its summaries off and marks it standing. */
+const trashGate = vi.hoisted(() => ({
+  gate: undefined as Promise<void> | undefined,
+  started: undefined as (() => void) | undefined,
+  paused: false,
+}))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...actual,
+    rm: async (
+      path: Parameters<typeof actual.rm>[0],
+      options?: Parameters<typeof actual.rm>[1],
+    ) => {
+      if (trashGate.gate && String(path).includes('.ultimate-trash-')) {
+        trashGate.paused = true
+        trashGate.started?.()
+        await trashGate.gate
+      }
+      return actual.rm(path, options)
+    },
+  }
+})
+
 const conversations = (service: Partial<ConversationsService>) =>
   ({ setAutomaticSummaries, setStanding, submitAfter, ...service }) as ConversationsService
 
@@ -2081,6 +2105,46 @@ it('sweep removes unrecorded clean worktrees and merged branches but keeps and r
     `unrecorded worktrees with changes: ${dirty}`,
   )
 })
+it('discard deletes a worktree outside the source write lock', async () => {
+  const f = await fixture()
+  const first = await f.create()
+  const second = await f.create()
+  await f.service.ready(first, context)
+  await f.service.ready(second, context)
+  const firstPath = (await f.service.get(first, context))!.path
+  const secondPath = (await f.service.get(second, context))!.path
+  const release = Promise.withResolvers<void>()
+  const rmStarted = Promise.withResolvers<void>()
+  trashGate.gate = release.promise
+  trashGate.started = rmStarted.resolve
+  trashGate.paused = false
+  try {
+    const discardFirst = f.service.discard(first, context)
+    await Promise.race([rmStarted.promise, discardFirst])
+    expect(trashGate.paused).toBe(true)
+    trashGate.gate = undefined
+    await f.service.discard(second, context)
+    await expect(access(secondPath)).rejects.toThrow('ENOENT')
+    release.resolve()
+    await discardFirst
+    await expect(access(firstPath)).rejects.toThrow('ENOENT')
+  } finally {
+    trashGate.gate = undefined
+    release.resolve()
+  }
+})
+
+it('sweep notices leftover trash folders without deleting them', async () => {
+  const f = await fixture()
+  const trash = join(f.home, 'worktrees', '.ultimate-trash-leftover-1')
+  await mkdir(join(f.home, 'worktrees'), { recursive: true })
+  await git(f.projectRoot, 'worktree', 'add', trash, '-b', 'ultimate/x-leftover')
+  await f.service.sweep(context)
+  expect(await git(f.projectRoot, 'worktree', 'list', '--porcelain')).toContain(trash)
+  await expect(access(trash)).resolves.toBeUndefined()
+  expect(f.notice.mock.calls.map(([message]) => message).join('\n')).toContain(trash)
+})
+
 it.concurrent('release includes transitively owned checkouts but not unrelated conversations', async () => {
   const f = await fixture()
   const parent = await f.create()
