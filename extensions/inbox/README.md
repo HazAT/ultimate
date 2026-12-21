@@ -52,11 +52,12 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
   the message's bold lead or first line, or the item's text, as plain text. Each row also shows the first question
   as the gist and how long it has waited, amber past an hour.
 - **Reading pane** for the selected item: the title with inline Markdown and working links, then the rest of the text
-  (messages' `Body`) and its forwarded images. A question also gets **Open preview** when it links one, **Open in
-  branch #id**, and the answer card itself (messages' `Answers`). An inbox item
-  gets **Done** (to-do) or **Dismiss** (notice, failure); a to-do also gets ▶ **Ask @ultimate to help** or
-  **Have @ultimate work on it**, which sends @ultimate `Help me with to-do #<id>: …` or `Work on to-do #<id>: …` and
-  opens its conversation.
+  (messages' `Body`) and its forwarded images. A question also gets **Open preview** when it links one, **Send to
+  @ultimate** (except when `@ultimate` asked it), **Open in branch #id**, and the answer card itself (messages'
+  `Answers`). An inbox item gets **Done** (to-do) or **Dismiss** (notice, failure) and **Send to @ultimate**, which
+  prefills `@ultimate`'s composer with a reference to the item, switches to `@ultimate`, and focuses the composer without
+  starting a thread; a to-do also renders any `TodoActions` providers (such as Threads' **Ask in a thread** / **Work in
+  a thread**). Items stay open until ticked, dismissed, answered, or settled.
 - **Keys** (desktop): `j`/`k` move the selection, `⇧O` opens the branch, and the answer card's own keys answer the
   shown question.
 - **Phone**: the list full width; a tap shows the item full screen with a back arrow.
