@@ -42,9 +42,9 @@ export const itemKey = (item: Item) => ('work' in item ? item.key : partKey(item
 
 const noSlots = new Map<string, ToolSlot>()
 const tuckMs = 220
-const rollMs = 260
-const wordFadeStepMs = 16
-const longestFadeStaggerMs = 400
+const rollMs = 450
+const wordFadeStepMs = 12
+const longestFadeStaggerMs = 160
 const noThoughts: readonly WorkThought[] = []
 
 type SlotStep = { key: string; step?: ActiveStep; done?: boolean }
