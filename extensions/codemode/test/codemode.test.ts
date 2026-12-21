@@ -861,6 +861,40 @@ return { failed, committed, trailing, pragma, columns, loose, rows: await tools.
   })
 })
 
+it('relabels a conversation through its metadata document, keeping its other fields', async () => {
+  const { server } = await fixture()
+  const ids = await server.harness.commit(async (tx) => {
+    const make = async (label: string) => {
+      const { id } = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+      Object.assign(await tx.doc(Metadata, id), { title: 'Trade', label, inputAt: 5, answerAt: 6 })
+      return id
+    }
+    return [await make('topic'), await make('thread')]
+  }, context)
+  const result = await run(
+    server,
+    `const ids = ${JSON.stringify(ids)};
+const out = [];
+for (const id of ids) {
+  const before = await ultimate.doc('ultimate.metadata', id);
+  if (before.label === 'topic') await tools.setDoc({ kind: 'ultimate.metadata', conversationId: id, value: { ...before, label: 'thread' } });
+  out.push({ id, before, after: await ultimate.doc('ultimate.metadata', id) });
+}
+return out;`,
+  )
+  expect(result.data.isError).toBe(false)
+  const fields = { title: 'Trade', inputAt: 5, answerAt: 6 }
+  for (const id of ids)
+    expect(await server.harness.snapshot(Metadata, id, context)).toEqual({
+      ...fields,
+      label: 'thread',
+    })
+  expect(result.value).toMatchObject([
+    { before: { ...fields, label: 'topic' }, after: { ...fields, label: 'thread' } },
+    { before: { ...fields, label: 'thread' }, after: { ...fields, label: 'thread' } },
+  ])
+})
+
 it('searches compactly by default, filters kinds, and returns whole entries with full', async () => {
   const { server } = await fixture()
   await run(server, `return 1;`, `kinds-needle ${'padding '.repeat(500)}`)

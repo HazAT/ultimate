@@ -220,7 +220,9 @@ function localReads(host: ExtensionHost, context: Context) {
 function docToken(host: ExtensionHost, kind: unknown) {
   const token =
     host.doc(kind as string) ??
-    [AgentDoc, InboxDoc, LiveDoc, UsageDoc].find((doc) => doc.definition.kind === kind)
+    [AgentDoc, InboxDoc, LiveDoc, UsageDoc, host.metadata].find(
+      (doc) => doc.definition.kind === kind,
+    )
   if (!token) throw new Error(`Unknown conversation document: ${String(kind)}`)
   return token
 }
