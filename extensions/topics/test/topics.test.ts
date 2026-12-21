@@ -113,6 +113,22 @@ it('rejects a reconcile that cites an entry that does not exist, and keeps the h
   expect((await entries(ultimate)).some((e) => e.kind === 'pi.reset')).toBe(false)
 })
 
+it('rejects a brief citing a missing entry of a conversation below #100, and keeps the history', async () => {
+  let cite = ''
+  const { ultimate, entries, say } = await fixture(() => ({
+    context: brief(cite),
+    map: [{ subject: 'Work fold', refs: [`#${ultimate}`] }],
+  }))
+  expect(ultimate).toBeLessThan(100)
+  cite = `#${ultimate}/999999`
+  await say(ultimate, 'RECONCILE now')
+  const result = (await entries(ultimate)).find((e) => e.kind === 'pi.tool-result')!
+  const message = result.model![0]
+  expect(message.role === 'toolResult' && message.isError).toBe(true)
+  expect(text(message)).toContain(`${cite} (no entry 999999 in #${ultimate}'s history)`)
+  expect((await entries(ultimate)).some((e) => e.kind === 'pi.reset')).toBe(false)
+})
+
 it('a context past the background compaction threshold gets a reconcile input instead of a summary', async () => {
   const { server, ultimate, entries, say } = await fixture(() => ({}))
   await say(ultimate, 'hello')

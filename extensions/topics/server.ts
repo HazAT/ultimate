@@ -34,7 +34,7 @@ const reconcileFull = (tokens: number) =>
 const IDLE_RECONCILE_AFTER = getCacheWarmingDelayMs(60 * 60_000)! - 5 * 60_000
 const RECONCILE_ABOVE_TOKENS = 60_000
 const REF = /^#(\d+)(?:\/(\d+))?$/
-const MENTION = /(?<![\w/#&])#(\d{3,})(?:\/(\d+))?(?![\w/])/g
+const MENTION = /(?<![\w/#&])#(?:\d+\/\d+|\d{3,})(?![\w/])/g
 
 async function ultimateOf(tx: Tx) {
   const id = (await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate
