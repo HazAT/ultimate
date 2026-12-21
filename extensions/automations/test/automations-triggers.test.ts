@@ -176,9 +176,14 @@ async function fixture({ nudge = false } = {}) {
         at: Date.now(),
       })
     }, context)
+  const standing = (name: string, id: ConversationId) =>
+    opened.harness.commit(async (tx) => {
+      ;(await tx.doc(Standing, ROOT_CONVERSATION_ID))[name] = id
+    }, context)
   return {
     root,
     host,
+    standing,
     action,
     records,
     record,
@@ -547,6 +552,7 @@ it('lists the core and registered event definitions and validates trigger inputs
 
 it('nudges with a prompt above the composer, no model message, once per crossing, cleared when context drops', async () => {
   const f = await fixture({ nudge: true })
+  await f.standing('ultimate', f.target)
   await f.harness.commit(
     (tx) =>
       configure(tx, f.target, {
@@ -604,21 +610,27 @@ it('shows a prompt automation in each subscriber instead of waking it, one per a
   expect(await shown()).toEqual([])
 })
 
-it('skips compaction-nudge on threads while still nudging regular conversations', async () => {
+it('nudges only the standing @ultimate, not a coordinator or another standing agent that can compact', async () => {
   const f = await fixture({ nudge: true })
-  const thread = await f.harness.commit(async (tx) => {
-    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
-    await configure(tx, child.id, {})
-    ;(await tx.doc(AgentDoc, child.id)).tools = ['compact']
-    ;(await tx.doc(Metadata, child.id)).label = 'thread'
-    return child.id
-  }, context)
+  const agent = () =>
+    f.harness.commit(async (tx) => {
+      const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
+      await configure(tx, child.id, {})
+      ;(await tx.doc(AgentDoc, child.id)).tools = ['compact']
+      return child.id
+    }, context)
+  const coordinator = await agent()
+  const triage = await agent()
+  await f.standing('ultimate', f.target)
+  await f.standing('triage', triage)
   const nudges = async (id: ConversationId) =>
     (await f.harness.snapshot(Prompts, id, context))?.prompts ?? []
-  await f.usage(45, thread)
-  await f.usage(45, f.target)
+  await f.usage(45, coordinator)
+  await f.usage(45, triage)
+  await f.usage(45)
   await until(async () => (await nudges(f.target)).length === 1)
-  expect(await nudges(thread)).toEqual([])
+  expect(await nudges(coordinator)).toEqual([])
+  expect(await nudges(triage)).toEqual([])
   const record = await f.record('compaction-nudge')
   expect(record.fires).toBe(1)
   expect(record.condition?.nudged).toEqual([f.target])

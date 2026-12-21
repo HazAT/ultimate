@@ -17,7 +17,7 @@ type Id = { id: string }
 export const ListAction = actionRef<null, AutomationListItem[]>('automations', 'list')
 /** Name, one trigger and subscribers → new automation. */
 export const CreateAction = actionRef<CreateArgs, Automation>('automations', 'create')
-/** Change name, trigger or subscribers (replaced whole); the built-in compaction-nudge takes `condition.of: '*'`. */
+/** Change name, trigger or subscribers (replaced whole); the built-in compaction-nudge keeps `condition.of: '@ultimate'`. */
 export const UpdateAction = actionRef<Id & Partial<CreateArgs>, Automation>('automations', 'update')
 /** Stop firing until resumed. */
 export const PauseAction = actionRef<Id, Automation>('automations', 'pause')

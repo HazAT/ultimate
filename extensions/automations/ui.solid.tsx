@@ -34,7 +34,7 @@ import {
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { StandingDoc } from '../subagents/refs.ts'
 import { armedFor, recipients } from './armed.web.ts'
-import { author, EVERY_AGENT, firedText, nudgePrompt } from './describe.shared.ts'
+import { author, firedText, NUDGE, nudgePrompt } from './describe.shared.ts'
 import {
   DeleteAction,
   ListAction,
@@ -99,7 +99,6 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
   const now = useNow(15_000)
   const standing = useStanding()
   const [failure, setFailure] = createSignal<string>()
-  const everyAgent = () => props.a.condition?.of === EVERY_AGENT
   const act = (work: Promise<unknown>) => {
     const refetch = props.refetch
     setFailure(undefined)
@@ -107,9 +106,12 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
   }
   const conversations = useConversations()
   const busy = (id: number) => conversations().find((row) => row.id === id)?.busy
-  const to = () => recipients(props.a, standing())
+  const isNudge = () => props.a.id === NUDGE
+  const to = () => recipients(isNudge() ? { subscribers: ['@ultimate'] } : props.a, standing())
   const prompt = () =>
-    everyAgent() ? nudgePrompt({ percent: props.a.condition!.above }) : props.a.prompt
+    isNudge() && props.a.condition
+      ? nudgePrompt({ percent: props.a.condition.above })
+      : props.a.prompt
   const preview = () =>
     prompt()
       ? [
@@ -154,7 +156,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
             return (
               <Section label="Fires at">
                 <label class="flex items-center gap-2 font-mono text-[0.75rem] text-muted-foreground">
-                  {everyAgent() ? 'any agent' : condition().of} context ≥
+                  {condition().of} context ≥
                   <NumberInput
                     aria-label={`Context percent for ${props.a.name}`}
                     class="w-12 text-right"
@@ -187,31 +189,22 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
           </Show>
         </Section>
         <Section label="To">
-          <Show
-            when={!everyAgent()}
-            fallback={
-              <p class="text-[0.7813rem] text-muted-foreground">
-                Every agent that can compact itself, once each time its context crosses the line.
-              </p>
-            }
-          >
-            <ul class="space-y-1" data-automation-recipients>
-              <For
-                each={to()}
-                keyed={(id) => id}
-                fallback={<li class="text-muted-foreground">nobody</li>}
-              >
-                {(id) => (
-                  <li class="flex min-w-0 items-center gap-2 text-[0.7813rem]">
-                    <ConversationRef id={id() as ConversationId} />
-                    <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
-                      {busy(id()) ? 'working' : 'idle'}
-                    </span>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
+          <ul class="space-y-1" data-automation-recipients>
+            <For
+              each={to()}
+              keyed={(id) => id}
+              fallback={<li class="text-muted-foreground">nobody</li>}
+            >
+              {(id) => (
+                <li class="flex min-w-0 items-center gap-2 text-[0.7813rem]">
+                  <ConversationRef id={id() as ConversationId} />
+                  <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
+                    {busy(id()) ? 'working' : 'idle'}
+                  </span>
+                </li>
+              )}
+            </For>
+          </ul>
         </Section>
         <Section label="Set up">
           <p class="text-[0.7813rem] text-muted-foreground">
@@ -261,7 +254,7 @@ function Details(props: { a: AutomationListItem; refetch: () => unknown; close: 
           />
           {props.a.enabled ? 'On' : 'Paused'}
         </label>
-        <Show when={!everyAgent()}>
+        <Show when={!isNudge()}>
           <Button
             data-agent-confirm={`Fires ${props.a.name} now`}
             onClick={() => act(api.action(RunAction, { id: props.a.id }))}

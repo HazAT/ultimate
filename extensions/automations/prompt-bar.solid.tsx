@@ -4,10 +4,9 @@ import { createSignal, For, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { api, cn, column, errorMessage, useConversationId, useDoc, writingAs } from '@/sdk/solid'
 import type { SolidComposerProps } from '@/sdk/solid'
+import { NUDGE } from './describe.shared.ts'
 import { DismissAction, PromptsDoc } from './refs.ts'
 import type { ShownPrompt } from './types.shared.ts'
-
-const NUDGE = 'compaction-nudge'
 
 export function PromptBar(props: { prompt: ShownPrompt; conversation: ConversationId }) {
   const [pending, setPending] = createSignal(false)

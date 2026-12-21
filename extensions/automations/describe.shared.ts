@@ -2,7 +2,7 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { describeSchedule } from './schedule.shared.ts'
 import type { Automation, Prompt } from './types.shared.ts'
 
-export const EVERY_AGENT = '*'
+export const NUDGE = 'compaction-nudge'
 export const HISTORY = 10
 
 export function describeTrigger(a: Automation): string {
@@ -15,7 +15,7 @@ export function describeTrigger(a: Automation): string {
             .join(', ')}`
         : ''
     }${a.event.once ? ', once' : ''}`
-  return `when ${a.condition!.of === EVERY_AGENT ? 'any agent' : a.condition!.of} context ≥ ${a.condition!.above}%`
+  return `when ${a.condition!.of} context ≥ ${a.condition!.above}%`
 }
 
 export const author = (a: Pick<Automation, 'id' | 'createdBy'>) =>

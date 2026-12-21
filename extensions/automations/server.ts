@@ -34,7 +34,7 @@ import { describeNext, nextAt, parseSchedule } from './schedule.shared.ts'
 import { scheduler } from './scheduler.ts'
 import { triggers } from './triggers.ts'
 import { clearPrompt, Prompts } from './prompts.ts'
-import { describeTrigger, EVERY_AGENT } from './describe.shared.ts'
+import { describeTrigger, NUDGE } from './describe.shared.ts'
 import type { Args, Automation, Definition, Subscriber, Trigger } from './types.shared.ts'
 import { STANDING } from './types.shared.ts'
 import { safeToRerun } from '../../lib/replay.ts'
@@ -73,7 +73,6 @@ const operations = [
   'delete',
 ] as const
 const SUBSCRIBERS_IN_CALL_ORDER = 'sequential'
-export const NUDGE = 'compaction-nudge'
 const DEFAULT_NUDGE_PERCENT = 40
 const HOUSEKEEPING: Definition[] = [
   { key: 'cleanup', name: 'Cleanup', schedule: 'every 14d', subscribers: ['@ultimate'] },
@@ -88,7 +87,7 @@ const HOUSEKEEPING: Definition[] = [
 const DEFAULT_NUDGE: Definition = {
   key: NUDGE,
   name: 'Compaction nudge',
-  condition: { metric: 'context', of: EVERY_AGENT, above: DEFAULT_NUDGE_PERCENT },
+  condition: { metric: 'context', of: '@ultimate', above: DEFAULT_NUDGE_PERCENT },
   subscribers: [],
 }
 const legacyCleanup = (a: Automation, ultimate: ConversationId | undefined) =>
@@ -174,14 +173,13 @@ function backend(host: ExtensionHost) {
       if (c.metric !== 'context') throw new Error('condition metric must be context')
       if (!Number.isInteger(c.above) || c.above < 1 || c.above > 99)
         throw new Error('above must be an integer from 1 to 99')
-      if (c.of === EVERY_AGENT) {
-        if (args.action !== 'update' || args.id !== NUDGE)
-          throw new Error(`of: '*' belongs to the built-in ${NUDGE}; pass "@name" or "#id"`)
-      } else {
-        const target = typeof c.of === 'string' ? await trigger.resolve(c.of) : undefined
-        if (!target || !(await host.harness().conversation(target, BACKGROUND_CONTEXT)))
-          throw new Error(`Unknown of: ${c.of}`)
-      }
+      if (args.action === 'update' && args.id === NUDGE && c.of !== '@ultimate')
+        throw new Error(
+          `The built-in ${NUDGE} watches only @ultimate; pass of: "@ultimate", or create an automation for ${c.of}`,
+        )
+      const target = typeof c.of === 'string' ? await trigger.resolve(c.of) : undefined
+      if (!target || !(await host.harness().conversation(target, BACKGROUND_CONTEXT)))
+        throw new Error(`Unknown of: ${c.of}`)
     }
     if (args.prompt !== undefined) {
       required(args.prompt.title, 'prompt.title')
@@ -415,7 +413,17 @@ function backend(host: ExtensionHost) {
     for (const def of HOUSEKEEPING)
       await host.harness().commit((tx) => ensure(tx, def), BACKGROUND_CONTEXT)
     await host.harness().commit(async (tx) => {
-      if (!(await tx.doc(Automations)).automations[NUDGE]) await ensure(tx, DEFAULT_NUDGE)
+      const nudge = (await tx.doc(Automations)).automations[NUDGE]
+      if (!nudge) await ensure(tx, DEFAULT_NUDGE)
+      const condition = nudge?.condition
+      if (!condition || condition.of === '@ultimate') return
+      const { ultimate } = await tx.doc(Standing, ROOT_CONVERSATION_ID)
+      const nudged = condition.nudged ?? []
+      for (const id of nudged) if (id !== ultimate) await clearPrompt(tx, id, NUDGE)
+      Object.assign(condition, {
+        of: '@ultimate',
+        nudged: nudged.filter((id) => id === ultimate),
+      })
     }, BACKGROUND_CONTEXT)
     if (dropped.length)
       host.notice(

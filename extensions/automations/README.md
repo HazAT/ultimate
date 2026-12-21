@@ -20,10 +20,9 @@ Exactly one per automation:
   how an agent hears when another conversation finishes: `{name: 'conversations.answered', where: {conversation: 12},
   once: true}`; it requires `where.conversation` and `once`, so an answer never wakes in a loop.
 - **Context.** `condition: {metric: 'context', of: '@name' | '#id', above: 80}` fires when the conversation's context
-  crosses `above`, then re-arms only after it drops below `above - 10`. Only the built-in `compaction-nudge` takes
-  `of: '*'`: every conversation that can call `compact` (except threads, which are skipped so they keep their fork's
-  prompt cache) gets a prompt above its composer once per crossing (below), cleared and re-armed once it drops below
-  the line, as a compaction normally makes it.
+  crosses `above`, then re-arms only after it drops below `above - 10`. The built-in `compaction-nudge`
+  watches only @ultimate's current conversation: it shows a prompt above that composer once per crossing (below),
+  cleared and re-armed once context drops below the line, as a compaction normally makes it.
 
 ## Action
 
@@ -54,8 +53,8 @@ pause; a deleted one comes back the next time its feature ensures it. At open, a
 
 - `cleanup`: every 14 days, wakes @ultimate to offer archiving old conversations (`agents/ultimate.md`).
 - `night-watch`: every 30 minutes, created paused; @ultimate resumes it when it works overnight without a goal.
-- `compaction-nudge`: any agent at 40% context, made once; its percent is edited in its dialog (`update` with
-  `condition`), pausing turns it off.
+- `compaction-nudge`: @ultimate at 40% context, made once; every other conversation relies on automatic
+  compaction. Its percent is edited in its dialog (`update` with `condition`), pausing turns it off.
 
 Goal keeps `goal-reminder-<n>` on while @ultimate's hands-off goal runs (`extensions/goal/README.md`).
 
