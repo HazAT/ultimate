@@ -1,3 +1,4 @@
+import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
@@ -6,6 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { context } from '../../../server/harness.ts'
+import { Next, NEXT_QUESTION, NextCount } from '../next.ts'
 import { fauxServer, post, sourceCopy, temp, until } from '../../../test/helpers.ts'
 
 let ultimateRoot: string
@@ -20,7 +22,10 @@ afterEach(async () => {
 const text = (message: Message) =>
   typeof message.content === 'string' ? message.content : JSON.stringify(message.content)
 
-async function fixture(reconcileArgs: () => JsonObject) {
+async function fixture(
+  reconcileArgs: () => JsonObject,
+  predict: () => ReturnType<typeof fauxAssistantMessage> = () => fauxAssistantMessage('NONE'),
+) {
   const home = await temp('ultimate-topics-')
   const project = await temp('ultimate-topics-project-')
   await mkdir(join(project, '.ultimate'), { recursive: true })
@@ -31,9 +36,14 @@ async function fixture(reconcileArgs: () => JsonObject) {
   const server = await fauxServer({ ultimateRoot, projectRoot: project, home, userHome: home })
   servers.push(server)
   const requests: Message[][] = []
+  const predictions: Message[][] = []
   const reply: FauxResponseFactory = (transcript) => {
     server.host.faux!.appendResponses([reply])
     const last = transcript.messages.findLast((m) => m.role !== 'system')!
+    if (last.role === 'user' && text(last) === NEXT_QUESTION) {
+      predictions.push([...transcript.messages])
+      return predict()
+    }
     requests.push([...transcript.messages])
     if (last.role === 'user' && text(last).includes('RECONCILE'))
       return fauxAssistantMessage([fauxToolCall('reconcile', reconcileArgs())], {
@@ -52,7 +62,7 @@ async function fixture(reconcileArgs: () => JsonObject) {
     await post(server, `/api/conversations/${to}/submit`, { text: said })
     await server.harness.waitForIdle(context)
   }
-  return { server, requests, ultimate, entries, say }
+  return { server, requests, predictions, ultimate, entries, say }
 }
 
 const brief = (cite: string) =>
@@ -119,4 +129,52 @@ it('a context past the background compaction threshold gets a reconcile input in
   const own = await entries(ultimate)
   expect(own.find((e) => e.kind === 'topics.reconcile')?.data).toMatchObject({ reason: 'full' })
   expect(own.some((e) => e.kind === 'pi.compaction')).toBe(false)
+})
+
+it('predicts the next prompt on the request the user would send next, outside the transcript, and counts it', async () => {
+  const { server, requests, predictions, ultimate, entries, say } = await fixture(
+    () => ({}),
+    () => fauxAssistantMessage('unfold the\nmarmot'),
+  )
+  await say(ultimate, 'is the fold done?')
+  const next = async () => (await server.harness.snapshot(Next, ultimate, context))?.suggestion
+  await until(async () => !!(await next()))
+  const answer = (await entries(ultimate)).find((e) => e.kind === 'pi.assistant')!
+  expect(await next()).toEqual({ after: answer.id, text: 'unfold the marmot' })
+  expect((await entries(ultimate)).filter((e) => JSON.stringify(e).includes('marmot'))).toEqual([])
+
+  await say(ultimate, 'something else')
+  const replayed = predictions[0].slice(0, -1)
+  expect(requests.at(-1)!.slice(0, replayed.length)).toEqual(replayed)
+
+  await until(async () => (await next())?.after !== answer.id)
+  const { after } = (await next())!
+  const seen = (args: JsonObject) =>
+    post(server, '/api/extensions/topics/actions/nextSeen', {
+      args: { conversation: ultimate, after, ...args },
+    })
+  await seen({})
+  await seen({ accepted: true })
+  await seen({ accepted: true })
+  expect(await server.harness.snapshot(NextCount, ROOT_CONVERSATION_ID, context)).toMatchObject({
+    asked: 2,
+    shown: 1,
+    accepted: 1,
+  })
+})
+
+it.each([
+  ['nothing is obvious', () => fauxAssistantMessage('NONE')],
+  [
+    'the prediction fails',
+    () => fauxAssistantMessage('half a', { stopReason: 'error', errorMessage: 'offline' }),
+  ],
+])('suggests nothing when %s', async (_why, predict) => {
+  const { server, ultimate, say } = await fixture(() => ({}), predict)
+  await say(ultimate, 'thanks, all done')
+  await until(
+    async () =>
+      (await server.harness.snapshot(NextCount, ROOT_CONVERSATION_ID, context))?.asked === 1,
+  )
+  expect((await server.harness.snapshot(Next, ultimate, context))?.suggestion).toBeUndefined()
 })

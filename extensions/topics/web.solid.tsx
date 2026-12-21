@@ -1,4 +1,4 @@
-import { defineWebExtension } from '@/sdk/solid'
+import { ComposerPlaceholder, defineWebExtension, provide } from '@/sdk/solid'
 import {
   ReconcileNote,
   ReconcileReset,
@@ -6,9 +6,12 @@ import {
   RetiredNote,
   SuggestionsCard,
 } from './flow.solid.tsx'
+import { AcceptNext, nextPlaceholder } from './next.solid.tsx'
 import { ReconcileEntry, SuggestionsEntry } from './refs.ts'
 
 export default defineWebExtension({
+  provides: [provide(ComposerPlaceholder, nextPlaceholder)],
+  slots: { 'composer.toolbar': { component: AcceptNext, order: 1 } },
   entries: {
     [ReconcileEntry.kind]: ReconcileNote,
     [SuggestionsEntry.kind]: SuggestionsCard,
