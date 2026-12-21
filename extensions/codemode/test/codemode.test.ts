@@ -209,6 +209,57 @@ const parsed = (text: string): unknown => {
 const shape = (calls: CallTree[]): unknown[] =>
   calls.map((call) => [call.kind, call.caller, call.name, shape(call.children)])
 
+// The pi-durable patch: scripts parsed the 50 KB the model gets of a large MCP result and failed with "Unexpected end
+// of JSON input" at about 51,200 characters.
+it("gives a script a schema-less tool's whole text up to 1 MiB, and the model 50 KB of it", async () => {
+  const { server } = await fixture()
+  server.host.registry.install(
+    defineExtension({
+      name: 'large-result',
+      tools: [
+        defineTool({
+          name: 'lookup',
+          description: 'Returns a large JSON list',
+          parameters: obj({ items: num() }),
+          execute: async ({ items }) => ({
+            output: [
+              {
+                type: 'text',
+                text: JSON.stringify(
+                  Array.from({ length: items }, (_, id) => ({ id, name: `item-${id}` })),
+                  null,
+                  1,
+                ),
+              },
+            ],
+          }),
+        }),
+      ],
+    }),
+  )
+  server.host.faux!.setResponses([
+    fauxAssistantMessage([fauxToolCall('lookup', { items: 6000 })], { stopReason: 'toolUse' }),
+    fauxAssistantMessage('Complete'),
+  ])
+  await server.root.submit({ type: 'input', content: 'Look it up' }, context)
+  await server.harness.waitForIdle(context)
+  const direct = (await server.root.context(context)).entries.findLast(
+    (item) => item.kind === 'pi.tool-result',
+  )!.model![0] as unknown as { content: { type: string; text?: string }[] }
+  expect(direct.content[0].text!.length).toBeLessThanOrEqual(50 * 1024)
+  expect(JSON.stringify(direct.content)).toContain('Output truncated')
+
+  const result = await run(
+    server,
+    `const whole = await tools.lookup({ items: 6000 })
+    const huge = await tools.lookup({ items: 40000 })
+    return { items: JSON.parse(whole).length, cut: huge.length <= 1024 * 1024 }`,
+  )
+  expect(result.output).toMatch(/^\{"items":6000,"cut":true\}\n/)
+  expect(result.text).toContain('tools.lookup: Output truncated')
+  expect(result.text.match(/tools\.lookup: Output truncated/g)).toHaveLength(1)
+})
+
 it('traces a tool a codemode script calls, and its service call, inside the codemode call', async () => {
   const { server, options } = await fixture()
   const token = `import { defineApi } from ${JSON.stringify(resolve('shared/extension-api.ts'))}
