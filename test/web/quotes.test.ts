@@ -35,3 +35,17 @@ it('links a project reference but not one in code, nor a quote’s numbers to th
   expect(more).toEqual([])
   expect(parseProject(link.href)).toEqual(source)
 })
+
+it('reads a quote pasted with Windows line endings', () => {
+  expect(takeQuotes(`${quote}\n\nafter`.replaceAll('\n', '\r\n'))).toEqual(
+    takeQuotes(`${quote}\n\nafter`),
+  )
+})
+
+it('ends a code sample only at a bare closing fence, and not at inline backticks', () => {
+  const nested = `\`\`\`md\n\`\`\`js\n${quote}\nproject:no\n\`\`\``
+  expect(takeQuotes(nested)).toEqual({ quotes: [], text: nested })
+  expect(splitMentions('```md\n```js\nproject:no\n```')).toHaveLength(1)
+  const after = takeQuotes(`\`\`\`foo\`\`\`\n${quote}\n\n${quote}`)
+  expect([after.text, after.quotes.length]).toEqual(['```foo```', 2])
+})

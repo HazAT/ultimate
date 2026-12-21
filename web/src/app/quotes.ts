@@ -1,4 +1,4 @@
-import { projectPattern, projectReference, projectText } from '../components/ai/mentions.ts'
+import { codeIn, projectPattern, projectReference, projectText } from '../components/ai/mentions.ts'
 import type { ProjectReference } from '../components/ai/mentions.ts'
 import { splitAttachments } from './attachments.ts'
 import { skillInput } from './user-text.ts'
@@ -6,7 +6,6 @@ import { skillInput } from './user-text.ts'
 export type Quote = { source: ProjectReference; by: string; body: string; text: string }
 
 const header = new RegExp(`^> Quoted from ${projectPattern.source} · (?<by>\\S.*)$`)
-const fence = /^(`{3,}|~{3,})/
 
 export function quoteText(source: ProjectReference, by: string, body: string) {
   const lines = body.split(/\r?\n/).map((line) => (line ? `> ${line}` : '>'))
@@ -21,13 +20,14 @@ export function visibleText(text: string) {
 export function splitQuotes(text: string): (string | Quote)[] {
   if (!text.includes('> Quoted from project:')) return text ? [text] : []
   const parts: (string | Quote)[] = []
-  const lines = text.split('\n')
+  const normalized = text.replaceAll('\r\n', '\n')
+  const inCode = codeIn(normalized)
+  const lines = normalized.split('\n')
   let plain: string[] = []
-  let code: string | undefined
+  let offset = 0
+  const starts = lines.map((line) => (offset += line.length + 1) - line.length - 1)
   for (let at = 0; at < lines.length; at++) {
-    const mark = fence.exec(lines[at])?.[1]
-    if (mark && (code === undefined || mark.startsWith(code))) code = code ? undefined : mark
-    const match = code ? null : header.exec(lines[at])
+    const match = inCode(starts[at]) ? null : header.exec(lines[at])
     if (!match?.groups?.conversation || !/^>( |$)/.test(lines[at + 1] ?? '')) {
       plain.push(lines[at])
       continue

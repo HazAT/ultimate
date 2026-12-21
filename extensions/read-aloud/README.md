@@ -17,8 +17,8 @@ lightly rewritten for listening.
 - **Speech settings** apply to the page's player: the voice is speech's one chosen voice (System, or a provider and
   its voice), shared with the narrator and server callers, and the speed (1.1× by default) is `ext.read-aloud.rate`.
   Click the playback speed to open the controls (`SpeechOptions`, `options.solid.tsx`).
-- **The button** sits in the hover action row of agent answers and message cards (`messageActions`), between Go back
-  and Copy reference; user messages get none. While its message plays it turns into pause.
+- **The button** sits in the hover action row of agent answers and message cards (`messageActions`), after Go back;
+  user messages get none. While its message plays it turns into pause.
 - **The rewrite** keeps the full text: every sentence and point, in order. The summary model (`summaryModel`, see
   `docs/settings.md`) only drops what does not work heard (code blocks, paths, URLs, shas, `#123` ids, Markdown and
   table marks) and turns list bullets into sentences. Without a summary model, or when its answer is cut off, empty or

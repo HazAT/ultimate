@@ -14,7 +14,12 @@ const mentionPattern = new RegExp(
   String.raw`(?<![\w/#&\x60-])${projectPattern.source}|(?<![\w/#&])#(?<id>\d{3,})(?:\/(?<at>\d+))?(?![\w/])|(?<![\w/#&-])(?:card[ \t]#?|message[ \t])(?<message>\d+)(?![\w/]|[.,]\d)`,
   'gi',
 )
-const codePattern = /^(`{3,}|~{3,})[\s\S]*?(?:^\1|$(?![\s\S]))|`[^`\n]+`/gm
+const codePattern = /^(`{3,}(?=[^`\n]*$)|~{3,})[\s\S]*?(?:^\1[`~]*[ \t]*$|$(?![\s\S]))|`[^`\n]+`/gm
+
+export function codeIn(text: string) {
+  const spans = [...text.matchAll(codePattern)]
+  return (at: number) => spans.some((span) => at >= span.index && at < span.index + span[0].length)
+}
 
 export function projectReference(groups: Record<string, string | undefined>): ProjectReference {
   const { quoted, project, machine, conversation, entry } = groups
@@ -68,9 +73,7 @@ export const isMentionHref = (href: string) =>
 export function splitMentions(text: string) {
   const parts: (string | { href: string; text: string })[] = []
   let last = 0
-  const code = [...text.matchAll(codePattern)]
-  const inCode = (at: number) =>
-    code.some((span) => at >= span.index && at < span.index + span[0].length)
+  const inCode = codeIn(text)
   for (const match of text.matchAll(mentionPattern)) {
     const [whole] = match
     const { id, at, message, quoted, project } = match.groups!
