@@ -105,8 +105,8 @@ export const Dot: CodeBlockRenderer = (props) => (
 
 ## Message actions
 
-`messageActions` contributes components to the hover action row on stored user and assistant messages, between the
-copy-message and copy-reference buttons. Each receives `{ entry, text }` (`text` is what Copy message copies), follows discovery order (then array order), and
+`messageActions` contributes components to the hover action row on stored user and assistant messages, after the
+copy-message button. Each receives `{ entry, text }` (`text` is what Copy message copies), follows discovery order (then array order), and
 runs in its own error boundary. Return `null` for messages you do not act on. Keep buttons compact and give them an
 accessible label and a tooltip.
 

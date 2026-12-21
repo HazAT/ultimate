@@ -1,4 +1,5 @@
-import type { RunningProject } from './refs.ts'
+import type { ProjectReference } from '@/sdk/solid'
+import type { ProjectAddress, RunningProject } from './refs.ts'
 
 export type Page = { hostname: string; protocol: string }
 
@@ -25,3 +26,21 @@ export const shownPort = (project: RunningProject, page: Page) =>
     : project.tailnetPort
       ? `:${project.tailnetPort}`
       : '—'
+
+export const referenced = (
+  { project, machine }: ProjectReference,
+  projects: readonly RunningProject[],
+  here: ProjectAddress,
+) => {
+  const elsewhere = machine === here.machine ? undefined : machine
+  return projects.find((item) => item.name === project && item.machine === elsewhere)
+}
+
+export function referenceHref(
+  { conversation, entry }: ProjectReference,
+  project: RunningProject,
+  page: Page,
+) {
+  const home = project.current ? '/?conversation=' : target(project, page)
+  return home && (conversation ? `${home}${conversation}&entry=${entry}` : home)
+}

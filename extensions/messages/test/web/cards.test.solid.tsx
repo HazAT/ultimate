@@ -13,7 +13,6 @@ import * as client from '../../../../web/src/sdk/client.ts'
 import { writerNow } from '../../../../web/src/sdk/writer.ts'
 import type { StreamedView } from '../../../../shared/protocol.ts'
 import { Transcript as TranscriptView } from '../../../../web/src/app/transcript.solid.tsx'
-import { MessageReference, provide } from '../../../../web/src/sdk/types.ts'
 import { Bubble } from '../../bubble.solid.tsx'
 import { MessagesDoc } from '../../refs.ts'
 import type { Message } from '../../refs.ts'
@@ -202,11 +201,6 @@ it('names each bubble of one codemode script by its board message, so an agent c
     kind: 'pi.assistant',
     model: [{ role: 'assistant', content: [], timestamp: 0 }],
   } as unknown as EntryRecord
-  await client.registry.setLoaders({
-    'extensions/codemode/web.solid.tsx': async () => ({
-      default: { provides: [provide(MessageReference, (input) => () => `#43/${input().id}`)] },
-    }),
-  })
   renderSolid(() => (
     <>
       <Bubble entry={script} from={sender} message={message} running={false} text="One" />
@@ -223,7 +217,6 @@ it('names each bubble of one codemode script by its board message, so an agent c
   await settle()
   const labels = agent.snapshot().map((entry) => entry.label)
   expect(labels.filter((label) => label?.startsWith('Copy board'))).toHaveLength(2)
-  expect(labels.filter((label) => label?.startsWith('Copy reference to board'))).toHaveLength(2)
 })
 
 it('shows agent messages in both directions as rows between work folds, apart from the handoff', async () => {

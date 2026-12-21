@@ -1,11 +1,11 @@
 import type { EntryRecord } from '@earendil-works/pi-durable'
-import { Check, Copy, Link } from '@lucide/solid'
+import { Check, Copy } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { createMemo, For, Show } from 'solid-js'
-import { formatTime, MessageReference, messageItems, useCopy, useExtensions } from '../sdk/hooks.ts'
-import { Contribution, useProvided } from '../sdk/contribution.solid.tsx'
+import { formatTime, messageItems, useCopy, useExtensions } from '../sdk/hooks.ts'
+import { Contribution } from '../sdk/contribution.solid.tsx'
 import { ContributionError } from './contribution-error.solid.tsx'
 
 export function MessageActions(props: {
@@ -19,10 +19,6 @@ export function MessageActions(props: {
   const extensions = useExtensions()
   const details = createMemo(() => messageItems(extensions(), 'messageDetails'))
   const actions = createMemo(() => messageItems(extensions(), 'messageActions'))
-  const reference = useProvided(MessageReference, () => ({
-    conversation: props.entry.conversationId,
-    id: props.entry.id,
-  }))
   const date = () => new Date(props.timestamp)
   const failed = (extension: string, error: unknown) => (
     <ContributionError error={error} extension={extension} inline />
@@ -56,16 +52,6 @@ export function MessageActions(props: {
           />
         )}
       </For>
-      <Show when={reference()}>
-        {(value) => (
-          <CopyButton
-            label={`Copy reference to ${props.name ?? `message #${props.entry.id}`}`}
-            value={value()}
-          >
-            <Link />
-          </CopyButton>
-        )}
-      </Show>
     </div>
   )
 }

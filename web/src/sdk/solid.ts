@@ -91,7 +91,6 @@ export {
   inlineCodeRenderers,
   linkRenderers,
   messageItems,
-  MessageReference,
   ParkedRuns,
   provisionsOf,
   RunStart,
@@ -230,6 +229,11 @@ export { MessageActions } from '../app/message-actions.solid.tsx'
 /** Renders any transcript entry through its registered renderers; defaults tool results from the surrounding transcript. */
 export { EntryView } from '../app/entry.solid.tsx'
 export { UserText, UserView } from '../app/user-turn.solid.tsx'
+/** A project reference (`project:name@machine`, optionally one message in it) as text, and read back from a link's href. */
+export { parseProject, projectText } from '../components/ai/mentions.ts'
+export type { ProjectReference } from '../components/ai/mentions.ts'
+/** `quoteText` is a message as a quote any composer takes as a chip; `visibleText` is what its bubble shows of a prompt. */
+export { quoteText, visibleText } from '../app/quotes.ts'
 export { useToolDuration } from '../app/tool-call.solid.tsx'
 /**
  * The values every provider gives for `point`, in discovery order. A provider that throws shows its inline error card

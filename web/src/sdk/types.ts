@@ -400,14 +400,6 @@ export const TranscriptMark = definePoint<
   { conversation: ConversationId; entry: EntryId },
   JSX.Element
 >('ultimate.transcriptMark')
-/**
- * The text another conversation can follow to read message `id` of `conversation` (`codemode` provides it); a stored
- * message offers to copy it. No copy action while nothing provides it.
- */
-export const MessageReference = definePoint<
-  { conversation: ConversationId; id: EntryId },
-  string | undefined
->('ultimate.messageReference')
 
 /**
  * Where an error card can hand its report for debugging (`subagents` provides it: into @ultimate's composer, unsent):

@@ -38,6 +38,7 @@ import {
   storedText,
 } from './drafts.ts'
 import type { Draft, DraftStore } from './drafts.ts'
+import { takeQuotes, withQuotes } from './quotes.ts'
 
 const androidImagePasteStyle: JSX.CSSProperties = {
   '-webkit-user-modify': 'read-write',
@@ -96,6 +97,7 @@ export function PromptBox(props: PromptBoxProps) {
   const text = () => value().text
   const images = () => value().images
   const files = () => value().files
+  const quotes = () => value().quotes
   const sending = () => value().sending
   const provided = useAllProvided(FileUpload, () => null)
   const allowsFiles = () => props.accepts?.files !== false
@@ -127,7 +129,11 @@ export function PromptBox(props: PromptBoxProps) {
   })
   const uploading = () => files().some((file) => !attached(file))
   const empty = () =>
-    !text().trim() && images().length === 0 && files().length === 0 && !props.ready?.()
+    !text().trim() &&
+    images().length === 0 &&
+    files().length === 0 &&
+    quotes().length === 0 &&
+    !props.ready?.()
   const inert = () => !!props.loading || !!props.disabled || sending() || attach.reading()
   const canAttach = () => allowsImages() || uploads().length > 0
 
@@ -147,7 +153,7 @@ export function PromptBox(props: PromptBoxProps) {
     const who = writerNow()
     current.set({ sending: true, error: undefined })
     const input = {
-      text: withAttachments(submitted.text.trim(), submitted.files),
+      text: withAttachments(withQuotes(submitted.text.trim(), submitted.quotes), submitted.files),
       images: submitted.images.map(({ data, mimeType }) => ({
         data,
         mimeType,
@@ -160,6 +166,7 @@ export function PromptBox(props: PromptBoxProps) {
       clearDraft(current, submitted)
       if (current.get().images === submitted.images) current.set({ images: [] })
       if (current.get().files === submitted.files) current.set({ files: [] })
+      if (current.get().quotes === submitted.quotes) current.set({ quotes: [] })
     } catch (failure) {
       if (current.key && current.get().revision === submitted.revision)
         current.set({ text: localStorage.getItem(current.key) ?? '' })
@@ -167,6 +174,18 @@ export function PromptBox(props: PromptBoxProps) {
     } finally {
       current.set({ sending: false })
     }
+  }
+
+  function paste(event: ClipboardEvent) {
+    const target = draft()
+    const pasted = takeQuotes(event.clipboardData?.getData('text/plain') ?? '')
+    if (inert() || target === bound || !pasted.quotes.length) {
+      void attach.paste(event)
+      return
+    }
+    event.preventDefault()
+    if (pasted.text) insertIntoDraft(target, editor, pasted.text)
+    revised({ quotes: [...target.get().quotes, ...pasted.quotes] })
   }
 
   function onKeyDown(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
@@ -423,7 +442,7 @@ export function PromptBox(props: PromptBoxProps) {
       disabled={!!props.disabled}
       id={props.id}
       onKeyDown={onKeyDown}
-      onPaste={(event) => void attach.paste(event)}
+      onPaste={paste}
       onValueChange={(next, details) => {
         if (setDraftText(draft(), next)) return
         details.cancel()
