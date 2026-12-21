@@ -101,6 +101,16 @@ it('reads an answered question without moving the open item or offering to act o
   expect(pane().querySelector('[data-questions-card], [data-inbox-actions], textarea')).toBeNull()
   expect(uiState.get(SELECTED)).toEqual(saved)
 
+  for (const filter of ['todo', 'all']) {
+    await agent.act({
+      steps: [{ ref: 'Show in the inbox', action: 'setValue', args: [filter] }],
+    })
+    await settle()
+    expect(pane().getAttribute('data-inbox-item')).toBe('todo:1')
+  }
+
+  await press('Read Pick a colour (#7)')
+  expect(pane().getAttribute('data-inbox-item')).toBe('7')
   events.emit('inbox:open', { key: 'todo:1' })
   await settle()
   expect(pane().getAttribute('data-inbox-item')).toBe('todo:1')

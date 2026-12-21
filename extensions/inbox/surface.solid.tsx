@@ -27,6 +27,12 @@ export function InboxSurface() {
   const item = () => past() ?? live()
   const leavePast = () => setPastKey(undefined)
   useEvent('inbox:open', leavePast)
+  createEffect(
+    () => pastKey() !== undefined && !past(),
+    (left) => {
+      if (left) leavePast()
+    },
+  )
   const rows = createMemo(() => entries().map(toRow))
   const close = () => {
     leavePast()
