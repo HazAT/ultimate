@@ -141,6 +141,7 @@ export type {
   WorkNarratorInput,
   WorkNarratorStep,
   WorkNarratorValue,
+  WorkThought,
   ComposerTarget,
   DictationSink,
   DictationTake,

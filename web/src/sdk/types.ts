@@ -329,6 +329,9 @@ export type WorkNarratorStep = {
   result?: string
 }
 
+/** One thinking summary the model gave in a work run, by its place among the run's thoughts. */
+export type WorkThought = { id: number; text: string }
+
 /** Work currently shown to a viewer, including its immediate fallback phase. */
 export type WorkNarratorInput = {
   conversationId: ConversationId
@@ -336,15 +339,20 @@ export type WorkNarratorInput = {
   working: boolean
   prompt?: string
   steps: readonly WorkNarratorStep[]
-  thinking?: string
+  /** The run's last thinking summaries, newest last; empty after a redacted one. */
+  thoughts: readonly WorkThought[]
   phase: string
 }
 
 /**
- * The viewer's last narrative line, whether a replacement is on its way, and the run's latest thinking summary as
- * prose, already scrubbed, while it works.
+ * The viewer's last narrative line, whether a replacement is on its way, and the run's last thinking summaries
+ * as prose, already scrubbed, newest last, while it works.
  */
-export type WorkNarratorValue = { line?: string; pending?: boolean; summary?: string }
+export type WorkNarratorValue = {
+  line?: string
+  pending?: boolean
+  summary?: readonly WorkThought[]
+}
 
 /** Optional live narration for a work fold; never part of the stored transcript. */
 export const WorkNarrator = definePoint<WorkNarratorInput, WorkNarratorValue | undefined>(

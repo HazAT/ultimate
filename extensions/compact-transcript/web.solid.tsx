@@ -36,7 +36,8 @@ const [lineVersion, bumpLineVersion] = createRoot(() => createSignal(0))
 
 const keyOf = ({ conversationId, runKey }: WorkNarratorInput) => `${conversationId}:${runKey}`
 
-function trigger({ runKey, steps, thinking }: WorkNarratorInput) {
+function trigger({ runKey, steps, thoughts }: WorkNarratorInput) {
+  const thinking = thoughts.at(-1)?.text
   const last = steps.at(-1)
   if (!last && (thinking?.trim().length ?? 0) < 30) return undefined
   const bucket = Math.floor((thinking?.length ?? 0) / 120)
@@ -57,8 +58,12 @@ function useWorkNarrator(input: Accessor<WorkNarratorInput>) {
   const key = createMemo(() => keyOf(input()))
   const active = createMemo(() => (visible() && input().working ? key() : undefined))
   const summary = createMemo(() => {
-    const { working, thinking } = input()
-    return visible() && working && thinking ? proseOf(thinking) || undefined : undefined
+    const { working, thoughts } = input()
+    if (!visible() || !working) return undefined
+    const prose = thoughts
+      .map(({ id, text }) => ({ id, text: proseOf(text) }))
+      .filter(({ text }) => text)
+    return prose.length ? prose : undefined
   })
   const [live, setLive] = createSignal<{ key: string; line: string }>()
   let noModelRunKey: string | undefined
@@ -89,13 +94,13 @@ function useWorkNarrator(input: Accessor<WorkNarratorInput>) {
           const digest = fingerprint()
           if (!digest) return
           const startedAt = Date.now()
-          const { conversationId, runKey, phase, prompt, steps, thinking } = input()
+          const { conversationId, runKey, phase, prompt, steps, thoughts } = input()
           const payload = sanitizeNarratorRequest({
             runKey,
             phase,
             prompt,
             steps,
-            thinking,
+            thinking: thoughts.at(-1)?.text,
             previousLine: settledLines.get(run),
           })
           const previousFingerprint = sent()?.fingerprint ?? ''
