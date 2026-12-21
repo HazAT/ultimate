@@ -131,7 +131,7 @@ export function PromptBox(props: PromptBoxProps) {
   const inert = () => !!props.loading || !!props.disabled || sending() || attach.reading()
   const canAttach = () => allowsImages() || uploads().length > 0
 
-  async function send(how?: 'followUp') {
+  async function send(how?: 'steer' | 'followUp') {
     const current = draft()
     if (
       props.loading ||
@@ -177,7 +177,7 @@ export function PromptBox(props: PromptBoxProps) {
       !props.minimal && touchKeyboard() && !event.metaKey && !event.ctrlKey
     if (touchReturnInsertsNewline) return
     event.preventDefault()
-    void send(event.altKey ? 'followUp' : undefined)
+    void send(pick(event.altKey))
   }
 
   const label = () => props.label ?? `Prompt for ${props.name}`
@@ -288,7 +288,7 @@ export function PromptBox(props: PromptBoxProps) {
         {sendButton()}
         <Show when={offersFollowUp()}>
           <DropdownMenu
-            onAction={(how) => send(how === 'followUp' ? 'followUp' : undefined)}
+            onAction={(how) => send(how === 'followUp' ? 'followUp' : 'steer')}
             controller={sendMenu}
           >
             <DropdownMenuContent
@@ -313,6 +313,9 @@ export function PromptBox(props: PromptBoxProps) {
     </>
   )
   const offersFollowUp = () => !!props.followUp && !!props.running && !minimal()
+  const followUpFirst = () => !!props.followUpFirst && offersFollowUp()
+  const pick = (alternate: boolean) =>
+    followUpFirst() ? (alternate ? 'steer' : 'followUp') : alternate ? 'followUp' : undefined
   const sendMenu = createDropdownMenuController()
   let releaseHold: (() => void) | undefined
   onCleanup(() => releaseHold?.())
@@ -327,7 +330,9 @@ export function PromptBox(props: PromptBoxProps) {
   const sendButton = () => (
     <Button
       aria-description={
-        offersFollowUp() ? 'Long-press or right-click to queue a follow-up instead' : undefined
+        offersFollowUp()
+          ? `Long-press or right-click to ${followUpFirst() ? 'steer' : 'queue a follow-up'} instead`
+          : undefined
       }
       aria-label={
         props.loading
@@ -350,7 +355,7 @@ export function PromptBox(props: PromptBoxProps) {
         attach.reading() ||
         uploading()
       }
-      onClick={() => send()}
+      onClick={() => send(pick(false))}
       size="icon"
       title={
         props.loading

@@ -76,3 +76,25 @@ it('refuses empty keys and a "shortcuts" that is not an object, writing nothing'
     expect(await settingsOf(broken)).toEqual({ shortcuts })
   }
 })
+
+it('keeps what Enter sends mid-run under "composer" in user settings, and refuses other values', async () => {
+  const context = await home({ theme: 'dark', composer: { other: 1 } })
+  expect(await actions.busyEnter(null, context)).toBe('steer')
+  expect(await actions.setBusyEnter({ value: 'followUp' }, context)).toBe('followUp')
+  expect(await actions.busyEnter(null, context)).toBe('followUp')
+  expect(await settingsOf(context)).toEqual({
+    theme: 'dark',
+    composer: { other: 1, busyEnter: 'followUp' },
+  })
+  await expect(actions.setBusyEnter({ value: 'queue' }, context)).rejects.toThrow(
+    "value must be 'steer' or 'followUp'",
+  )
+  expect(await actions.busyEnter(null, await home({ composer: { busyEnter: 'queue' } }))).toBe(
+    'steer',
+  )
+  const broken = await home({ composer: 'followUp' })
+  await expect(actions.setBusyEnter({ value: 'steer' }, broken)).rejects.toThrow(
+    '"composer" in ~/.ultimate/settings.json must be an object',
+  )
+  expect(await settingsOf(broken)).toEqual({ composer: 'followUp' })
+})

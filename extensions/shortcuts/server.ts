@@ -3,8 +3,8 @@ import type { JsonObject } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import type { ExtensionAction } from '../../server/actions.ts'
-import { ListAction, ResetAction, SetAction } from './refs.ts'
-import type { Shortcuts } from './refs.ts'
+import { BusyEnterAction, ListAction, ResetAction, SetAction, SetBusyEnterAction } from './refs.ts'
+import type { BusyEnter, Shortcuts } from './refs.ts'
 
 export const reloadOnSettings = true
 
@@ -59,6 +59,16 @@ async function change(userHome: string, modify: (map: JsonObject) => void) {
   return usable(next)
 }
 
+function composerOf(settings: JsonObject): JsonObject {
+  const value = settings.composer === undefined ? {} : settings.composer
+  if (value === null || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('"composer" in ~/.ultimate/settings.json must be an object')
+  return value
+}
+
+const busyEnterOf = (settings: JsonObject): BusyEnter =>
+  composerOf(settings).busyEnter === 'followUp' ? 'followUp' : 'steer'
+
 const commandId = (value: unknown) => {
   if (typeof value !== 'string' || !value.trim()) throw new Error('id must be a command id')
   return value.trim()
@@ -79,6 +89,18 @@ export const actions: Record<string, ExtensionAction> = {
     return change(host.userHome, (map) => {
       map[id] = keys === null ? null : keys.trim()
     })
+  }),
+  busyEnter: implementAction(BusyEnterAction, async (_args, { host }) =>
+    busyEnterOf(await readSettings(userSettingsPath(host.userHome))),
+  ),
+  setBusyEnter: implementAction(SetBusyEnterAction, async (args, { host }) => {
+    const value = (args as { value?: unknown } | null)?.value
+    if (value !== 'steer' && value !== 'followUp')
+      throw new Error("value must be 'steer' or 'followUp'")
+    await updateSettings(userSettingsPath(host.userHome), (settings) => {
+      settings.composer = { ...composerOf(settings), busyEnter: value }
+    })
+    return value
   }),
   reset: implementAction(ResetAction, async (args, { host }) => {
     const input = args as { id?: unknown } | null

@@ -35,6 +35,7 @@ export {
   refreshModels,
   replaceInComposer,
   runCommand,
+  setBusyEnter,
   setShortcuts,
   setUiState,
   showSurface,

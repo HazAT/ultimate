@@ -23,6 +23,7 @@ import {
   useConversation,
   useExtensions,
   useModels,
+  useBusyEnter,
   useStore,
   useViewport,
   writerNow,
@@ -267,6 +268,8 @@ function ComposerEditor(props: { dock?: boolean }) {
   const id = createMemo(() => conversation().id)
   const loading = createMemo(() => conversation().loading)
   const busy = createMemo(() => conversation().busy)
+  const busyEnter = useBusyEnter()
+  const queuesFirst = () => busyEnter() === 'followUp'
   const inbox = createMemo(() => conversation().inbox)
   const login = useStore((state) => state.login)
   const recallable = createMemo(() => inbox().some((item) => isUserPrompt(item, login())))
@@ -291,7 +294,7 @@ function ComposerEditor(props: { dock?: boolean }) {
   const blocked = () =>
     loading() ? undefined : blockedBy(conversation().agent, models(), viewport() === 'phone')
 
-  async function submit(typed: PromptInput, how: 'followUp' | undefined) {
+  async function submit(typed: PromptInput, how: 'steer' | 'followUp' | undefined) {
     const redirect = target()
     if (redirect) return redirected(redirect, typed)
     const conversationId = id()
@@ -397,7 +400,8 @@ function ComposerEditor(props: { dock?: boolean }) {
         hint={
           <Show when={busy() && !target()}>
             <span class="group-has-[:placeholder-shown]/keel:hidden pointer-coarse:hidden @max-md:hidden">
-              <Kbd>↵</Kbd> steer · <Kbd>{alt} ↵</Kbd> follow-up
+              <Kbd>↵</Kbd> {queuesFirst() ? 'follow-up' : 'steer'} · <Kbd>{alt} ↵</Kbd>{' '}
+              {queuesFirst() ? 'steer' : 'follow-up'}
             </span>
           </Show>
         }
@@ -410,12 +414,23 @@ function ComposerEditor(props: { dock?: boolean }) {
         placeholder={
           target()?.placeholder ??
           placeholder() ??
-          (busy() ? 'Steer the run, or queue a follow-up…' : idlePlaceholder())
+          (busy()
+            ? queuesFirst()
+              ? 'Queue a follow-up, or steer the run…'
+              : 'Steer the run, or queue a follow-up…'
+            : idlePlaceholder())
         }
         ready={target()?.ready}
         running={busy()}
         followUp={!target()}
-        sendTitle={busy() && !target() ? 'Steer (Enter) · hold to queue a follow-up' : undefined}
+        followUpFirst={queuesFirst()}
+        sendTitle={
+          busy() && !target()
+            ? queuesFirst()
+              ? 'Queue a follow-up (Enter) · hold to steer'
+              : 'Steer (Enter) · hold to queue a follow-up'
+            : undefined
+        }
         toolbar={<Slot fallback={failed} name="composer.toolbar" />}
       />
       <Show

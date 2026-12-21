@@ -228,6 +228,7 @@ const coreCommands: CommandItem[] = core.map((command) => ({
 }))
 
 export const shortcutMap = cell<ShortcutMap>({})
+export const busyEnter = cell<'steer' | 'followUp'>('steer')
 
 export function allCommands(
   records = registry.getSnapshot(),

@@ -58,7 +58,13 @@ import { Composer } from '../../web/src/app/composer.solid.tsx'
 import { Dock, StatusLine } from '../../web/src/app/shell.solid.tsx'
 import { registry, store, uiState } from '../../web/src/sdk/client.ts'
 import { Button } from '../../web/src/components/ui/button.solid.tsx'
-import { ComposerRedirect, Dictation, provide, writingAs } from '../../web/src/sdk/solid.ts'
+import {
+  ComposerRedirect,
+  Dictation,
+  provide,
+  setBusyEnter,
+  writingAs,
+} from '../../web/src/sdk/solid.ts'
 import type { ComposerTarget, SolidInboxProps } from '../../web/src/sdk/solid.ts'
 
 const faux = { provider: 'faux', id: 'faux-1', available: true }
@@ -148,6 +154,8 @@ it('steers on Enter, queues a follow-up on Alt+Enter, cancels a queued input and
   await settle()
   flush()
   const editor = container.querySelector<HTMLTextAreaElement>('#composer-input')!
+  expect(editor.placeholder).toBe('Steer the run, or queue a follow-up…')
+  expect(container.textContent).toMatch(/↵ steer · (⌥|Alt) ↵ follow-up/)
   const type = async (text: string, keys: KeyboardEventInit) => {
     await act([{ ref: 'Prompt for conversation #8', action: 'setValue', args: [text] }])
     editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...keys }))
@@ -216,6 +224,78 @@ it('queues a follow-up from a long press on send', async () => {
   flush()
   expect(submits().map(({ body, source }) => [body, source])).toEqual([
     [{ text: 'later', whenBusy: 'followUp', images: [] }, 'person'],
+  ])
+})
+
+async function enter(container: HTMLElement, id: number, text: string, keys: KeyboardEventInit) {
+  await act([{ ref: `Prompt for conversation #${id}`, action: 'setValue', args: [text] }])
+  container
+    .querySelector('#composer-input')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...keys }))
+  await settle()
+  flush()
+}
+
+it('with Enter set to queue, Enter and a click queue a follow-up, Alt+Enter and the hold menu steer', async ({
+  onTestFinished,
+}) => {
+  setBusyEnter('followUp')
+  onTestFinished(() => setBusyEnter('steer'))
+  await show(10, { 'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } } })
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  expect(container.querySelector<HTMLTextAreaElement>('#composer-input')!.placeholder).toBe(
+    'Queue a follow-up, or steer the run…',
+  )
+  expect(container.textContent).toMatch(/↵ follow-up · (⌥|Alt) ↵ steer/)
+  await enter(container, 10, 'after this', {})
+  await enter(container, 10, 'steer now', { altKey: true })
+  await act([{ ref: 'Prompt for conversation #10', action: 'setValue', args: ['clicked'] }])
+  const send = container.querySelector<HTMLButtonElement>(
+    '[aria-label="Send prompt to conversation #10"]',
+  )!
+  expect(send.title).toBe('Queue a follow-up (Enter) · hold to steer')
+  expect(send.getAttribute('aria-description')).toBe('Long-press or right-click to steer instead')
+  send.click()
+  await settle()
+  flush()
+  await act([{ ref: 'Prompt for conversation #10', action: 'setValue', args: ['held'] }])
+  container
+    .querySelector('[aria-label="Send prompt to conversation #10"]')!
+    .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  await settle()
+  flush()
+  document.querySelector<HTMLElement>('[role="menu"][data-open] [role="menuitem"]')!.click()
+  await settle()
+  flush()
+  expect(submits().map(({ body }) => body)).toEqual([
+    { text: 'after this', whenBusy: 'followUp', images: [] },
+    { text: 'steer now', whenBusy: 'steer', images: [] },
+    { text: 'clicked', whenBusy: 'followUp', images: [] },
+    { text: 'held', whenBusy: 'steer', images: [] },
+  ])
+})
+
+it('with Enter set to queue, Alt+Enter withdraws a queued steer into the new steer', async ({
+  onTestFinished,
+}) => {
+  setBusyEnter('followUp')
+  onTestFinished(() => setBusyEnter('steer'))
+  await show(11, {
+    'pi.live': { run: { taskId: 2, inputs: [], turns: 0 } },
+    'pi.inbox': { items: [{ id: 110, mode: 'steer', content: 'first steer' }] },
+  })
+  const container = renderSolid(() => <Composer />)
+  await settle()
+  flush()
+  await enter(container, 11, 'second steer', { altKey: true })
+  expect(harness.posts.map(({ path, body }) => [path, body])).toEqual([
+    ['/api/conversations/11/inbox/110/cancel', {}],
+    [
+      '/api/conversations/11/submit',
+      { text: 'first steer\nsecond steer', whenBusy: 'steer', images: [] },
+    ],
   ])
 })
 

@@ -203,6 +203,6 @@ The box inside the composer is `PromptBox` (from `@/sdk/solid`), usable on its o
 takes a `draft` key (kept through reloads), a `name` for its controls, a `placeholder`, `onSubmit(input)` (a rejection
 keeps the draft and shows the error) and `accepts` (inline `images`, uploaded `files`). It owns paste and drop,
 attachment chips, the `Dictation` control (the `dictation` extension's mic, which writes into that same box) and the
-hairline along its bottom: brand while focused, a sweep while `running`, the voice level while dictating. The composer adds steer and queue, stop, ↑ to recall queued input, the
+hairline along its bottom: brand while focused, a sweep while `running`, the voice level while dictating. The composer adds steer and queue (Enter steers while a run works and ⌥Enter queues a follow-up; Settings → Keyboard shortcuts swaps them, `composer.busyEnter` in `~/.ultimate/settings.json`), stop, ↑ to recall queued input, the
 `composer.toolbar` and `composer.status` slots.
 `switchConversation(id, { replace: true })` takes the current history entry instead of adding one, as a redirect does.
