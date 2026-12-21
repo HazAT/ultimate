@@ -15,10 +15,13 @@ import { strEnum } from '../../lib/schema.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Answered, ContextUsageDoc, ConversationsApi, Thread } from '../conversations/api.ts'
 import { Standing } from '../subagents/api.ts'
+import { Next, NextCount, nextSeen, nextTask } from './next.ts'
 import { ReconcileEntry, SuggestionsEntry } from './refs.ts'
 import type { MapLine, Suggestion } from './refs.ts'
 
 export const order = -1
+export const docs = [Next, NextCount]
+export const actions = { nextSeen }
 
 const ASK =
   'call `reconcile` with the context you want to wake up to: what this conversation is about and where it stands, the decisions that still hold and why, what is open or waiting on the user, each claim citing where it came from (`#conversation/entry`). Add the map: each subject since your last reconcile with the entries, threads and branches it involved. Add suggestions when this stretch showed something worth changing: a memory to add or fix, or a project or harness improvement (a tool to build, a prompt or harness change, a fix). Drop what is done or superseded; nothing is lost, every cited entry can be reopened raw. Then end your turn with one line.'
@@ -129,26 +132,25 @@ function idleTask(host: ExtensionHost) {
 export default function topics(host: ExtensionHost) {
   host.need(ConversationsApi)
   const Idle = idleTask(host)
+  const Predict = nextTask(host)
   host.react(
     'answered',
     [Answered],
     async (tx, { data }) => {
-      if (await reconciles(tx, data.conversation))
-        await tx.createTask(
-          Idle,
-          { entry: data.entry },
-          {
-            conversationId: data.conversation,
-            ownership: { kind: 'conversation' },
-            background: true,
-          },
-        )
+      if (!(await reconciles(tx, data.conversation))) return
+      const options = {
+        conversationId: data.conversation,
+        ownership: { kind: 'conversation' },
+        background: true,
+      } as const
+      await tx.createTask(Idle, { entry: data.entry }, options)
+      await tx.createTask(Predict, { entry: data.entry }, options)
     },
     { from: 'now' },
   )
   return defineExtension({
     name: 'topics',
-    tasks: [Idle],
+    tasks: [Idle, Predict],
     hooks: [
       hook(CompactionTask, {
         beforeCompact: async (compaction, api, ctx) => {

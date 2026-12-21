@@ -128,7 +128,7 @@ function ModeToggle() {
       >
         <MessagesSquare aria-hidden="true" class="size-3 shrink-0" />
         <span class="truncate">Start conversations in a thread</span>
-        <Kbd class="h-4 bg-transparent px-0 font-mono text-[0.625rem] text-muted-foreground/70 max-sm:hidden! pointer-coarse:hidden!">
+        <Kbd class="h-4 bg-transparent px-0 font-mono text-[0.625rem] text-muted-foreground/70 max-sm:hidden! pointer-coarse:hidden! [[data-ui=composer]:has(:placeholder-shown):has([data-claims-tab])_&]:hidden!">
           ⇥ Tab
         </Kbd>
       </Toggle>

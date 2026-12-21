@@ -1,3 +1,4 @@
+import { withIdentity } from '../../lib/context-replay.ts'
 import { conversationIdentity, parseConversationId } from '../../lib/ids.shared.ts'
 import type { ConversationId, Cursor, Tx } from '@earendil-works/pi-durable'
 import { join } from 'node:path'
@@ -391,22 +392,8 @@ export default (host: ExtensionHost) => {
           return identityNoteOncePerContextHead(api.tx, api.conversationId)
         },
         beforeRequest: async (request, api, ctx) => {
-          const { messages } = request
-          const carries = (content: string) =>
-            messages.some((message) => message.role === 'user' && message.content === content)
-          const own = conversationIdentity(api.conversationId)
           const root = (await api.snapshot(Thread, api.conversationId, ctx))?.root
-          const cacheStableIdentityPrefix =
-            root !== undefined && carries(own) ? conversationIdentity(root) : own
-          if (carries(cacheStableIdentityPrefix)) return undefined
-          const at = messages[0]?.role === 'system' ? 1 : 0
-          return {
-            messages: [
-              ...messages.slice(0, at),
-              { role: 'user', content: cacheStableIdentityPrefix, timestamp: 0 },
-              ...messages.slice(at),
-            ],
-          }
+          return { messages: withIdentity(request.messages, api.conversationId, root) }
         },
       }),
     ],

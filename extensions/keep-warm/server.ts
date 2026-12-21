@@ -1,6 +1,5 @@
 import { evaluateCacheWarming, getCacheWarmingDelayMs } from '@earendil-works/pi-ai'
-import type { Message, Model } from '@earendil-works/pi-ai'
-import { copyJson } from '@earendil-works/chord/json'
+import type { Model } from '@earendil-works/pi-ai'
 import type { Context } from '@earendil-works/chord/context'
 import {
   defineExtension,
@@ -12,10 +11,9 @@ import {
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
-import { conversationIdentity } from '../../lib/ids.shared.ts'
+import { failureOf, replayAfterAnswer, usageReceipt } from '../../lib/context-replay.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { ConversationsApi } from '../conversations/api.ts'
-import type { ResponseReceipt } from '../conversations/summary.ts'
 import { Standing } from '../subagents/api.ts'
 import { PingEvent } from './refs.ts'
 
@@ -50,39 +48,22 @@ type Checkpoint = { phase: 'wait'; renewed: number }
 const stop = { status: 'terminal', outcome: { status: 'completed', result: null } } as const
 
 async function request(host: ExtensionHost, input: Input, now: number, ctx: Context) {
-  const { conversation, answer } = input
+  const { conversation } = input
   const harness = host.harness()
   if ((await harness.snapshot(Standing, ROOT_CONVERSATION_ID, ctx))?.ultimate !== conversation)
     return undefined
   if ((await harness.snapshot(LiveDoc, conversation, ctx))?.run) return undefined
   const inputAt = (await harness.snapshot(host.metadata, conversation, ctx))?.inputAt
   if (inputAt === undefined || now - inputAt > IDLE_STOP) return undefined
-  const handle = (await harness.conversation(conversation, ctx))!
-  const agent = await handle.agent(ctx)
-  const ref = agent.model
-  const model =
-    ref && hourLong(ref.provider) && host.modelRuntime.getModel(ref.provider, ref.modelId)
-  if (!model) return undefined
-  const view = await handle.context(ctx)
-  const last = view.entries.findLast((entry) => entry.model?.[0]?.role === 'assistant')
-  const message = last?.model?.[0]
-  if (last?.id !== answer || message?.role !== 'assistant') return undefined
-  const { input: fresh, cacheRead, cacheWrite } = message.usage
-  if (
-    evaluateCacheWarming(hourPriced(model), fresh + cacheRead + cacheWrite, 'idle').action ===
-    'stop'
+  const replay = await replayAfterAnswer(host, input, ctx)
+  if (!replay || !hourLong(replay.model.provider)) return undefined
+  const { input: fresh, cacheRead, cacheWrite } = replay.answer.usage
+  const { action } = evaluateCacheWarming(
+    hourPriced(replay.model),
+    fresh + cacheRead + cacheWrite,
+    'idle',
   )
-    return undefined
-  const identity = conversationIdentity(conversation)
-  const messages: Message[] = [...view.messages]
-  if (!messages.some((m) => m.role === 'user' && m.content === identity))
-    messages.splice(messages[0]?.role === 'system' ? 1 : 0, 0, {
-      role: 'user',
-      content: identity,
-      timestamp: 0,
-    })
-  messages.push({ role: 'user', content: QUESTION, timestamp: now })
-  return { model, thinking: agent.thinkingLevel, messages }
+  return action === 'stop' ? undefined : replay
 }
 
 function warmer(host: ExtensionHost) {
@@ -98,32 +79,20 @@ function warmer(host: ExtensionHost) {
           return runtime.sleepUntil(renewed + DELAY, { phase: 'wait', renewed }, ctx)
         const ping = now < renewed + TTL && (await request(host, task.input, now, ctx))
         if (!ping) return runtime.commit(() => stop, ctx)
-        const answer = await host.modelRuntime
-          .streamSimple(
-            ping.model,
-            { messages: ping.messages },
-            {
-              ...(ping.thinking && ping.thinking !== 'off' ? { reasoning: ping.thinking } : {}),
-              signal: AbortSignal.any([AbortSignal.timeout(180_000), runtime.signal]),
-            },
-          )
-          .result()
-        const failed = answer.stopReason === 'error' || answer.stopReason === 'aborted'
+        const answer = await ping.ask(
+          QUESTION,
+          AbortSignal.any([AbortSignal.timeout(180_000), runtime.signal]),
+        )
+        const failed = failureOf(answer)
         await runtime.commit(async (tx) => {
-          await host.need(ConversationsApi).accountResponse(tx, task.input.conversation, {
-            provider: answer.provider,
-            model: answer.model,
-            usage: copyJson(answer.usage, {
-              omitUndefinedProperties: true,
-            }) as ResponseReceipt['usage'],
-            text: '',
-            stopReason: answer.stopReason,
-          })
+          await host
+            .need(ConversationsApi)
+            .accountResponse(tx, task.input.conversation, usageReceipt(answer))
           await host.emit(
             tx,
             PingEvent,
             failed
-              ? { error: answer.errorMessage ?? answer.stopReason }
+              ? { error: failed }
               : { read: answer.usage.cacheRead, written: answer.usage.cacheWrite },
           )
           if (failed) return stop

@@ -26,6 +26,20 @@ map, and how to reopen raw context (read with `ultimate.entries`, or fork a thre
 `threads` `start {source, at, text}`, about $2 of cache writes). Suggestions are placed in @ultimate's main
 conversation as a `topics.suggestions` entry without waking it.
 
+## The next prompt
+
+After each final answer of @ultimate or one of its threads, `topics.next` replays that context to the same model and
+thinking level with one more line: what will the user most likely type next? The replay (`lib/context-replay.ts`, shared
+with keep-warm) matches the next real request, so it reads the prompt cache. The exchange is not kept in the
+transcript; its usage is added to the conversation's. The model may answer that nothing is clearly next. A run that ends
+in a question card or fails asks nothing. An answer that follows a reconcile is predicted from the reconciled context
+and replaces the older suggestion.
+
+The suggestion is plain text in `topics.next` on the conversation. The empty composer shows it as its placeholder, with
+a **use suggestion** button; the button or Tab puts it in the box and never sends it. Typing hides it, a newer input or
+answer drops it, and Tab does what it did before while none shows. `topics.next-counts` on conversation 1 counts the
+predictions asked, quiet and failed, those a person was shown and accepted, and their tokens.
+
 ## UI
 
 The `pi.reset` a reconcile writes renders as a "reconciled · N subjects" divider; it opens to the map (read from the
