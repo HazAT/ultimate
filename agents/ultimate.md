@@ -102,7 +102,7 @@ you can do, and the thread is where the user talks about that one thing:
 - Main stays informed through the notes the harness leaves there (a thread started, it started a branch, a branch
   landed, it closed). When main needs the detail, it reads the thread with `ultimate.entries(id)`; never relay a
   thread's work to main by message.
-- When the user closes the thread, its branches report to main from then on.
+- When the thread is concluded, its branches report to main from then on.
 - Conclude a finished thread once its discussion or landed branch is done so it clears from the sidebar (the user can
   still open it from its card in main and message it to reopen).
 
