@@ -1,6 +1,6 @@
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
-import { createMemo } from 'solid-js'
+import { createMemo, createRoot, getOwner, onCleanup } from 'solid-js'
 import type { Accessor } from 'solid-js'
 import {
   openPanel,
@@ -80,57 +80,135 @@ export function useOpenThread() {
   }
 }
 
-export function useThreads() {
+const sameSummaries = (a: readonly ConversationSummary[], b: readonly ConversationSummary[]) =>
+  a.length === b.length && a.every((item, index) => item === b[index])
+
+const sameStringMap = <K,>(a: ReadonlyMap<K, string>, b: ReadonlyMap<K, string>) => {
+  if (a.size !== b.size) return false
+  for (const [key, value] of a) if (b.get(key) !== value) return false
+  return true
+}
+
+const sameIdSet = (a: ReadonlySet<ConversationId>, b: ReadonlySet<ConversationId>) => {
+  if (a.size !== b.size) return false
+  for (const id of a) if (!b.has(id)) return false
+  return true
+}
+
+function createShared<T>(factory: () => T): () => T {
+  let refs = 0
+  let value: T | undefined
+  let dispose: (() => void) | undefined
+  return () => {
+    if (refs === 0) {
+      createRoot((stop) => {
+        dispose = stop
+        value = factory()
+      })
+    }
+    if (getOwner()) {
+      refs++
+      onCleanup(() => {
+        if (--refs === 0) {
+          dispose?.()
+          dispose = undefined
+          value = undefined
+        }
+      })
+    }
+    return value!
+  }
+}
+
+const useSharedThreads = createShared(() => {
   const conversations = useConversations()
-  return createMemo(() => conversations().filter((item) => item.label === LABEL))
+  const threads = createMemo(() => conversations().filter((item) => item.label === LABEL), {
+    equals: sameSummaries,
+  })
+  const bySource = createMemo(() => {
+    const grouped = new Map<ConversationId, ConversationSummary[]>()
+    for (const item of threads()) {
+      const source = item.forkOf?.conversationId
+      if (source === undefined) continue
+      const list = grouped.get(source)
+      if (list) list.push(item)
+      else grouped.set(source, [item])
+    }
+    for (const list of grouped.values()) list.sort((a, b) => a.id - b.id)
+    return grouped as ReadonlyMap<ConversationId, readonly ConversationSummary[]>
+  })
+  const ids = createMemo(() => new Set(threads().map((item) => item.id)), { equals: sameIdSet })
+  return { threads, bySource, ids }
+})
+
+const useSharedBranchedFeatures = createShared(() => {
+  const conversations = useConversations()
+  const overview = useOverview()
+  return createMemo(
+    () => {
+      const rows = overview()
+      const matches: [ConversationId, number, string][] = []
+      for (const item of conversations()) {
+        const thread = item.branchOf?.conversationId
+        if (thread === undefined || item.label === LABEL) continue
+        const feature = rows[item.id]?.feature
+        if (feature) matches.push([thread, item.id, feature])
+      }
+      matches.sort((a, b) => a[1] - b[1])
+      const byThread = new Map<ConversationId, string>()
+      for (const [thread, , feature] of matches) byThread.set(thread, feature)
+      return byThread as ReadonlyMap<ConversationId, string>
+    },
+    { equals: sameStringMap },
+  )
+})
+
+export function useThreads() {
+  return useSharedThreads().threads
 }
 
 export function useThreadFeature() {
-  const conversations = useConversations()
   const overview = useOverview()
-  const branched = createMemo(() => {
-    const byThread = new Map<ConversationId, string>()
-    for (const item of conversations().toSorted((a, b) => a.id - b.id)) {
-      const thread = item.branchOf?.conversationId
-      const feature = overview()[item.id]?.feature
-      if (thread !== undefined && item.label !== LABEL && feature) byThread.set(thread, feature)
-    }
-    return byThread
-  })
+  const branched = useSharedBranchedFeatures()
   return (thread: ConversationId) => overview()[thread]?.feature ?? branched().get(thread)
 }
 
 export function threadIds() {
-  const threads = useThreads()
-  return createMemo(() => new Set(threads().map((item) => item.id)))
+  return useSharedThreads().ids
 }
+
+const emptyThreads: readonly ConversationSummary[] = []
 
 export function useThreadsOf(source: Accessor<ConversationId | undefined>) {
-  const threads = useThreads()
-  return createMemo(() =>
-    threads()
-      .filter((item) => item.forkOf?.conversationId === source())
-      .toSorted((a, b) => a.id - b.id),
-  )
-}
-
-function useComposerStarts() {
-  const transcript = useTranscript()
+  const { bySource } = useSharedThreads()
   return createMemo(() => {
-    const starts = new Set<ConversationId>()
-    for (const entry of transcript())
-      if (NoteEntry.is(entry) && entry.data.event === 'started' && entry.data.message)
-        starts.add(entry.data.thread)
-    return starts
+    const id = source()
+    return id === undefined ? emptyThreads : (bySource().get(id) ?? emptyThreads)
   })
 }
 
-function useToolOwners() {
-  const transcript = useTranscript()
-  return createMemo(() => {
+const startsCache = new WeakMap<readonly EntryRecord[], ReadonlySet<ConversationId>>()
+
+function composerStartsOf(entries: readonly EntryRecord[]) {
+  let cached = startsCache.get(entries)
+  if (!cached) {
+    const starts = new Set<ConversationId>()
+    for (const entry of entries)
+      if (NoteEntry.is(entry) && entry.data.event === 'started' && entry.data.message)
+        starts.add(entry.data.thread)
+    startsCache.set(entries, (cached = starts))
+  }
+  return cached
+}
+
+const ownersCache = new WeakMap<readonly EntryRecord[], ReadonlyMap<EntryId, EntryId>>()
+
+function toolOwnersOf(entries: readonly EntryRecord[]) {
+  let cached = ownersCache.get(entries)
+  if (!cached) {
     const calls = new Map<string, EntryId>()
     const owners = new Map<EntryId, EntryId>()
-    for (const entry of transcript()) {
+    for (const entry of entries) {
       const message = entry.model?.[0]
       if (entry.kind === 'pi.assistant' && message?.role === 'assistant') {
         for (const part of message.content)
@@ -140,8 +218,9 @@ function useToolOwners() {
         if (owner !== undefined) owners.set(entry.id, owner)
       }
     }
-    return owners
-  })
+    ownersCache.set(entries, (cached = owners))
+  }
+  return cached
 }
 
 function isInlineHost(entry: EntryRecord, compact: ReturnType<ReturnType<typeof useCompact>>) {
@@ -161,36 +240,67 @@ function isInlineHost(entry: EntryRecord, compact: ReturnType<ReturnType<typeof 
   )
 }
 
+const hostsCache = new WeakMap<
+  readonly EntryRecord[],
+  { compact: unknown; hosts: ReadonlySet<EntryId> }
+>()
+
 export function useInlineThreadHosts() {
   const transcript = useTranscript()
   const compact = useCompact()
   return createMemo(() => {
-    const hosts = new Set<EntryId>()
+    const entries = transcript()
     const folding = compact()
-    for (const entry of transcript()) if (isInlineHost(entry, folding)) hosts.add(entry.id)
+    const cached = hostsCache.get(entries)
+    if (cached && cached.compact === folding) return cached.hosts
+    const hosts = new Set<EntryId>()
+    for (const entry of entries) if (isInlineHost(entry, folding)) hosts.add(entry.id)
+    hostsCache.set(entries, { compact: folding, hosts })
     return hosts
   })
 }
 
+const byEntryCache = new WeakMap<
+  readonly EntryRecord[],
+  WeakMap<readonly ConversationSummary[], ReadonlyMap<EntryId, ConversationSummary[]>>
+>()
+
 export function useThreadsByEntry(source: Accessor<ConversationId | undefined>) {
   const threads = useThreadsOf(source)
-  const starts = useComposerStarts()
-  const owners = useToolOwners()
+  const transcript = useTranscript()
   return createMemo(() => {
-    const byEntry = new Map<EntryId, ConversationSummary[]>()
-    for (const thread of threads()) {
-      if (starts().has(thread.id)) continue
-      const at = owners().get(thread.forkOf!.at) ?? thread.forkOf!.at
-      byEntry.set(at, [...(byEntry.get(at) ?? []), thread])
+    const entries = transcript()
+    const list = threads()
+    let forEntries = byEntryCache.get(entries)
+    if (!forEntries) {
+      forEntries = new WeakMap()
+      byEntryCache.set(entries, forEntries)
     }
-    return byEntry
+    let cached = forEntries.get(list)
+    if (!cached) {
+      const starts = composerStartsOf(entries)
+      const owners = toolOwnersOf(entries)
+      const byEntry = new Map<EntryId, ConversationSummary[]>()
+      for (const thread of list) {
+        if (starts.has(thread.id)) continue
+        const at = owners.get(thread.forkOf!.at) ?? thread.forkOf!.at
+        const group = byEntry.get(at)
+        if (group) group.push(thread)
+        else byEntry.set(at, [thread])
+      }
+      forEntries.set(list, (cached = byEntry))
+    }
+    return cached
   })
 }
 
 export function useOpenThreads(source: Accessor<ConversationId | undefined>) {
   const threads = useThreadsOf(source)
   const concluded = useConcluded()
-  return createMemo(() => threads().filter((thread) => !concluded().includes(thread.id)))
+  return createMemo(() => {
+    const closed = new Set(concluded())
+    return threads().filter((thread) => !closed.has(thread.id))
+  })
 }
 
 export function useReplies(threads: Accessor<readonly ConversationSummary[]>) {
