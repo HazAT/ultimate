@@ -1,2 +1,2 @@
-/** Topics: subjects the user comes back to over weeks, each a long-lived thread of @ultimate, on a board of their own. */
+/** Reconcile: @ultimate and its threads rebuild their own context with a cited brief and a map, instead of compacting. */
 export const requires = ['threads']
