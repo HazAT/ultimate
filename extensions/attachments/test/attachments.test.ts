@@ -15,7 +15,15 @@ afterEach(async () => {
 async function context() {
   const home = await temp()
   cleanup.push(home)
-  return { host: { home }, signal: new AbortController().signal } as unknown as ActionContext
+  const resources = new Map<string, unknown>()
+  const resource = (key: string, create: () => unknown) => {
+    if (!resources.has(key)) resources.set(key, create())
+    return resources.get(key)
+  }
+  return {
+    host: { home, resource },
+    signal: new AbortController().signal,
+  } as unknown as ActionContext
 }
 
 it('stores an uploaded file under the home by its bare name and returns its path', async () => {
@@ -123,4 +131,29 @@ it('references files in the prompt as lines the transcript reads back as chips',
   expect(splitAttachments(text)).toEqual({ text: 'Summarise this', files: [file] })
   // A merged steer carries one input's lines in the middle.
   expect(splitAttachments(`${text}\nand also this`).files).toEqual([file])
+})
+
+it('accepts one of two concurrent pieces at the same offset and never appends it twice', async () => {
+  const ctx = await context()
+  const clip = Buffer.concat([Buffer.alloc(256 * 1024, 1), Buffer.alloc(256 * 1024, 2)])
+  const piece = (offset: number, end: number, id?: string) =>
+    actions.upload(
+      {
+        name: 'clip.mov',
+        size: clip.length,
+        offset,
+        data: clip.subarray(offset, end).toString('base64'),
+        ...(id ? { id } : {}),
+      },
+      ctx,
+    )
+  const first = await piece(0, 256 * 1024)
+  const results = await Promise.allSettled([
+    piece(256 * 1024, clip.length, first.id),
+    piece(256 * 1024, clip.length, first.id),
+  ])
+  expect(results.map((result) => result.status).toSorted()).toEqual(['fulfilled', 'rejected'])
+  const folder = join(ctx.host.home, 'attachments', first.id)
+  expect(await readdir(folder)).toEqual(['clip.mov'])
+  expect(Buffer.compare(await readFile(join(folder, 'clip.mov')), clip)).toBe(0)
 })
