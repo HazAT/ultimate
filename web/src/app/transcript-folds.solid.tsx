@@ -2,7 +2,16 @@ import type { ConversationId, EntryRecord, LiveState, ToolSlot } from '@earendil
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { ChevronRight } from '@lucide/solid'
 import { cn } from 'cn'
-import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  flush,
+  For,
+  onSettled,
+  Show,
+  untrack,
+} from 'solid-js'
 
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
@@ -183,18 +192,17 @@ export function WorkRow(props: {
   const phase = createMemo<string>((previous) =>
     props.working ? (summary().activeStep?.phase ?? 'Thinking') : (previous ?? summary().phase),
   )
-  const [tucking, setTucking] = createSignal(false)
   const working = createMemo(() => props.working)
+  const [settled, setSettled] = createSignal(untrack(() => !props.working))
   createEffect(working, (still, was) => {
-    if (still) {
-      setTucking(false)
+    if (still || !was || reducedMotion()) {
+      setSettled(!still)
       return undefined
     }
-    if (!was || reducedMotion()) return undefined
-    setTucking(true)
-    return deadline(tuckMs, () => setTucking(false))
+    return deadline(tuckMs, () => setSettled(true))
   })
-  const live = () => props.working || tucking()
+  const live = () => working() || !settled()
+  const tucking = () => !working() && !settled()
   const thought = createMemo<string | undefined>((previous) =>
     props.working ? narrative()?.summary : tucking() ? previous : undefined,
   )
