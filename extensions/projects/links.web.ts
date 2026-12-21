@@ -33,7 +33,7 @@ export const referenced = (
   here: ProjectAddress,
 ) => {
   const elsewhere = machine === here.machine ? undefined : machine
-  return projects.find((item) => item.name === project && item.machine === elsewhere)
+  return projects.filter((item) => item.name === project && item.machine === elsewhere)
 }
 
 export function referenceHref(
@@ -55,7 +55,8 @@ export function reach(
   const elsewhere = machine !== undefined && machine !== here.machine
   if (elsewhere && projects.some((item) => item.machine === machine && item.offline))
     return { why: 'offline' }
-  const project = referenced(reference, projects, here)
+  const [project, sameName] = referenced(reference, projects, here)
+  if (sameName) return { why: 'several projects have this name' }
   if (!project) return { why: elsewhere ? 'not found' : 'not running' }
   const href = referenceHref(reference, project, page)
   return href ? { project, href } : { why: 'not on the tailnet' }

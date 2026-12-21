@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { referenced, referenceHref } from '../links.web.ts'
+import { reach, referenced, referenceHref } from '../links.web.ts'
 
 const here = { project: 'my-app', machine: 'desk' }
 const loopback = { hostname: '127.0.0.1', protocol: 'http:' }
@@ -11,7 +11,7 @@ const projects = [
 
 it('resolves a reference only to the project and machine it names', () => {
   const url = (project: string, machine?: string) =>
-    referenced({ project, machine }, projects, here)?.url
+    referenced({ project, machine }, projects, here)[0]?.url
   expect(url('soup')).toBe('http://127.0.0.1:4748')
   expect(url('soup', 'desk')).toBe('http://127.0.0.1:4748')
   expect(url('soup', 'studio')).toBe('https://studio.example.ts.net:4747')
@@ -27,4 +27,11 @@ it('opens the quoted message in its own project', () => {
   expect(referenceHref({ project: 'soup' }, projects[1], loopback)).toBe(
     'http://127.0.0.1:4748/?conversation=',
   )
+})
+
+it('opens neither of two projects sharing a name, whose message numbers mean different things', () => {
+  const twin = { ...projects[1], url: 'http://127.0.0.1:4749' }
+  expect(
+    reach({ project: 'soup', conversation: 44, entry: 75 }, [...projects, twin], here, loopback),
+  ).toEqual({ why: 'several projects have this name' })
 })
