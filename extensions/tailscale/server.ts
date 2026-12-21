@@ -115,7 +115,12 @@ export default function tailscale(host: ExtensionHost) {
     if (status.state === 'ready') await currentAllow(false)
     return status
   })
-  const command = (args: string[]) => exec(cli, args, { timeout: 15000, maxBuffer: 1024 * 1024 })
+  const command = (args: string[]) =>
+    exec(cli, args, {
+      timeout: 15000,
+      maxBuffer: 1024 * 1024,
+      env: { ...process.env, TAILSCALE_BE_CLI: '1' },
+    })
   const parsePreserving64BitUserIds = (output: string) =>
     JSON.parse(output, (property: string, value: unknown, context?: { source?: string }) =>
       property === 'UserID' && typeof value === 'number' ? context?.source : value,

@@ -54,6 +54,7 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\\n');
 const config = JSON.parse(fs.readFileSync(${JSON.stringify(config)}, 'utf8'));
+if (config.macApp && process.env.TAILSCALE_BE_CLI !== '1' && !process.env.TERM) { console.log('The Tailscale GUI failed to start: Cannot run Tailscale GUI. Another instance is already running.'); process.exit(0); }
 if (config.error && (!config.errorOn || args.join(' ') === config.errorOn)) { console.error(config.error); process.exit(1); }
 if (args[0] === 'status') console.log(config.statusJson ?? JSON.stringify(config.node));
 else if (args.join(' ') === 'serve status --json') console.log(JSON.stringify(config.serve));
@@ -337,6 +338,19 @@ it('reports a missing DNS name on a running daemon as a metadata error', async (
   })
   expect(app.access.origins()).toEqual([])
   expect(await f.invocations()).toEqual([['status', '--json']])
+})
+// Seen on a Mac where Ultimate starts at login: without a terminal, the app's bundled binary tried to open its GUI
+// and printed that instead of status JSON.
+it('serves at login on a Mac by asking the app binary for its CLI', async () => {
+  const f = await fixture({ macApp: true })
+  vi.stubEnv('TERM', undefined)
+  vi.stubEnv('TAILSCALE_BE_CLI', undefined)
+  const app = await f.instance()
+  expect(await app.status()).toMatchObject({
+    state: 'ready',
+    url: 'https://rog.example.ts.net:4747',
+  })
+  expect(process.env.TAILSCALE_BE_CLI).toBeUndefined()
 })
 // Seen after a reboot: tailscaled reported Running before its status listed the owner's login.
 it('admits the owner once status reports the login it lacked at start', async () => {
