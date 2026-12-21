@@ -2,7 +2,16 @@ import type { ConversationId, EntryRecord, LiveState, ToolSlot } from '@earendil
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { ChevronRight } from '@lucide/solid'
 import { cn } from 'cn'
-import { createEffect, createMemo, createSignal, flush, For, Show } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  flush,
+  For,
+  onSettled,
+  Show,
+  untrack,
+} from 'solid-js'
 
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
@@ -45,7 +54,33 @@ const tuckMs = 220
 type SlotStep = { key: string; step?: ActiveStep; done?: boolean }
 type Slot = SlotStep & { previous?: SlotStep }
 
-function StepLine(props: { step?: ActiveStep; done?: boolean }) {
+function ThinkingSummary(props: { text?: string }) {
+  const [floor, setFloor] = createSignal(0)
+  let view!: HTMLDivElement
+  onSettled(() => {
+    const observer = new ResizeObserver(() =>
+      setFloor((height) => Math.max(height, view.offsetHeight)),
+    )
+    observer.observe(view)
+    return () => observer.disconnect()
+  })
+  return (
+    <div
+      class="border-l border-brand/50 pl-3"
+      data-ui="live-work-summary"
+      style={{ 'min-height': `${floor()}px` }}
+    >
+      <div
+        class="flex max-h-[5lh] flex-col justify-end overflow-hidden text-[0.8125rem] leading-5 text-foreground/90"
+        ref={view}
+      >
+        <p class="break-words whitespace-pre-line">{props.text}</p>
+      </div>
+    </div>
+  )
+}
+
+function StepLine(props: { step?: ActiveStep; done?: boolean; summarized?: boolean }) {
   const extensions = useExtensions()
   const line = createMemo(() => {
     const name = props.step?.toolCall?.name
@@ -70,7 +105,7 @@ function StepLine(props: { step?: ActiveStep; done?: boolean }) {
             when={step().kind === 'tool'}
             fallback={
               <span class="min-w-0 truncate italic">
-                {step().detail || (props.done ? 'reasoned' : 'reasoning…')}
+                {(!props.summarized && step().detail) || (props.done ? 'reasoned' : 'reasoning…')}
               </span>
             }
           >
@@ -157,18 +192,20 @@ export function WorkRow(props: {
   const phase = createMemo<string>((previous) =>
     props.working ? (summary().activeStep?.phase ?? 'Thinking') : (previous ?? summary().phase),
   )
-  const [tucking, setTucking] = createSignal(false)
   const working = createMemo(() => props.working)
+  const [settled, setSettled] = createSignal(untrack(() => !props.working))
   createEffect(working, (still, was) => {
-    if (still) {
-      setTucking(false)
+    if (still || !was || reducedMotion()) {
+      setSettled(!still)
       return undefined
     }
-    if (!was || reducedMotion()) return undefined
-    setTucking(true)
-    return deadline(tuckMs, () => setTucking(false))
+    return deadline(tuckMs, () => setSettled(true))
   })
-  const live = () => props.working || tucking()
+  const live = () => working() || !settled()
+  const tucking = () => !working() && !settled()
+  const thought = createMemo<string | undefined>((previous) =>
+    props.working ? narrative()?.summary : tucking() ? previous : undefined,
+  )
   let header!: HTMLButtonElement
   let footer!: HTMLButtonElement
   let liveLine!: HTMLDivElement
@@ -314,7 +351,7 @@ export function WorkRow(props: {
                         aria-hidden="true"
                         class="absolute inset-0 flex min-w-0 animate-step-out items-center gap-1.5 motion-reduce:hidden"
                       >
-                        <StepLine done step={previous.step} />
+                        <StepLine done step={previous.step} summarized={!!thought()} />
                       </div>
                     )}
                   </Show>
@@ -324,7 +361,7 @@ export function WorkRow(props: {
                         class="absolute inset-0 flex min-w-0 animate-step-in items-center gap-1.5"
                         data-step={key}
                       >
-                        <StepLine done={slot().done} step={slot().step} />
+                        <StepLine done={slot().done} step={slot().step} summarized={!!thought()} />
                       </div>
                     )}
                   </Show>
@@ -343,7 +380,7 @@ export function WorkRow(props: {
               <span class="shrink-0 rounded-full bg-brand/12 px-1.5 text-[0.6563rem] leading-4 font-medium text-brand">
                 {phase()}
               </span>
-              <Show when={narrative()?.line} keyed>
+              <Show when={(props.open || !thought()) && narrative()?.line} keyed>
                 {(line) => (
                   <span class="min-w-0 animate-fade-in truncate text-[0.8125rem] text-foreground/90">
                     {line}
@@ -351,6 +388,9 @@ export function WorkRow(props: {
                 )}
               </Show>
             </div>
+            <Show when={!props.open && props.runKey} keyed>
+              {(_run) => <ThinkingSummary text={thought()} />}
+            </Show>
           </div>
         </div>
       </Show>

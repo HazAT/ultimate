@@ -340,8 +340,11 @@ export type WorkNarratorInput = {
   phase: string
 }
 
-/** The viewer's last narrative line, and whether a replacement is on its way. */
-export type WorkNarratorValue = { line?: string; pending?: boolean }
+/**
+ * The viewer's last narrative line, whether a replacement is on its way, and the run's latest thinking summary as
+ * prose, already scrubbed, while it works.
+ */
+export type WorkNarratorValue = { line?: string; pending?: boolean; summary?: string }
 
 /** Optional live narration for a work fold; never part of the stored transcript. */
 export const WorkNarrator = definePoint<WorkNarratorInput, WorkNarratorValue | undefined>(

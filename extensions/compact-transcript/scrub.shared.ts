@@ -25,6 +25,11 @@ export function scrubText(text: string): string {
     .replace(OPAQUE_TOKEN, REDACTED)
 }
 
+export const proseOf = (text: string) =>
+  scrubText(text.replace(/\*\*|`|^#{1,6}\s+/gm, ''))
+    .replace(/\n\s*\n+/g, '\n')
+    .trim()
+
 const clean = (text: string) => scrubText(text).replace(/\s+/g, ' ').trim()
 const cap = (text: string | undefined, limit: number) =>
   text === undefined ? undefined : clean(text).slice(0, limit) || undefined
