@@ -55,7 +55,7 @@ Link renderers compose in discovery order, with `core` as the fallback. Return `
 code and links) into `#conversation-<id>[-<entry>]` links, and `MentionText` does the same for plain text;
 `conversations` renders those of known conversations as their feature chip, others stay text. `card <n>`,
 `card #<n>` and `message <n>` (a space or tab between) become `#message-<n>` links the same way; `inbox` renders those of messages to the user as links to the
-card, others stay text. `project:my-app@desk` and a quote's source line become `#project-…` links (`parseProject(href)` reads
+card, others stay text. `project:my-app@desk` and a quote's source line become `#project=…` links (`parseProject(href)` reads
 one back); `projects` renders them as project chips. Text inside a sent quote is never linked.
 
 ```tsx

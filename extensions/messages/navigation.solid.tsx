@@ -27,7 +27,7 @@ function fromAddress(): Target | undefined {
   const conversation = parseConversationId(Number(url.searchParams.get('conversation')))
   url.searchParams.delete(kind)
   history.replaceState(history.state, '', url)
-  if (Number.isSafeInteger(id) && Number.isSafeInteger(conversation) && conversation > 0)
+  if (Number.isSafeInteger(id) && id > 0 && Number.isSafeInteger(conversation) && conversation > 0)
     return { conversation, [kind]: id }
   return undefined
 }

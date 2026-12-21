@@ -49,3 +49,8 @@ it('ends a code sample only at a bare closing fence, and not at inline backticks
   const after = takeQuotes(`\`\`\`foo\`\`\`\n${quote}\n\n${quote}`)
   expect([after.text, after.quotes.length]).toEqual(['```foo```', 2])
 })
+
+it('reads a hand-written project link only when it is one whole reference', () => {
+  const hrefs = ['#project=%FF', '#project=100%', '#project=junk+project%3Asoup', '#project-%FF']
+  expect(hrefs.map(parseProject)).toEqual([undefined, undefined, undefined, undefined])
+})

@@ -37,11 +37,13 @@ export function projectText({ project, machine, conversation, entry }: ProjectRe
 }
 
 export const projectHref = (reference: ProjectReference) =>
-  `#project-${encodeURIComponent(projectText(reference))}`
+  `#${new URLSearchParams({ project: projectText(reference) })}`
+
+const wholeProject = new RegExp(`^${projectPattern.source}$`)
 
 export function parseProject(href: string) {
-  if (!href.startsWith('#project-')) return undefined
-  const match = projectPattern.exec(decodeURIComponent(href.slice('#project-'.length)))
+  if (!href.startsWith('#project=')) return undefined
+  const match = wholeProject.exec(new URLSearchParams(href.slice(1)).get('project')!)
   return match ? projectReference(match.groups!) : undefined
 }
 
