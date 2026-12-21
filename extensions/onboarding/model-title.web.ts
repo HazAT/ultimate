@@ -4,5 +4,6 @@ export const modelTitle = (
 ) => {
   const provider = providers.find((candidate) => candidate.id === model.provider)?.name
   const short = provider?.split(/ subscription| \(/)[0] ?? model.provider
-  return `${model.name.replace(/^Claude /, '')} · ${short}`
+  const name = model.name.replace(/^Claude /, '').replace(` (${short})`, '')
+  return `${name} · ${short}`
 }

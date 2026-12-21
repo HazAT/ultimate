@@ -77,7 +77,7 @@ export function FirstRun(props: {
   const model = createMemo(() => defaultToSave() ?? named(own()))
   const connected = () => models()?.providers.some((p) => p.status.configured)
   const opus = () =>
-    models()?.models.find((m) => m.provider === 'claude-code' && m.id === 'claude-opus-5-5')
+    models()?.models.find((m) => m.provider === 'claude-code' && m.id === 'claude-opus-5-6')
   const claudeCode = () =>
     models()?.providers.find((p) => p.id === 'claude-code' && p.status.configured)?.status.label
   const [busy, setBusy] = createSignal(false)
@@ -221,9 +221,9 @@ export function FirstRun(props: {
                   @ultimate, new conversations and branches start on it, thinking high.
                 </span>
               </Show>
-              <Show when={model()?.provider !== 'claude-code' || model()?.id !== 'claude-opus-5-5'}>
+              <Show when={model()?.provider !== 'claude-code' || model()?.id !== 'claude-opus-5-6'}>
                 <span class="mt-1 block text-xs text-muted-foreground">
-                  Recommended: Opus 5.5 through Claude Code.
+                  Recommended: Opus 5.6 through Claude Code.
                   <Show when={!opus()?.available && has('claude-code.panel')}>
                     {' '}
                     <Button

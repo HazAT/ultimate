@@ -36,7 +36,7 @@ export const BUILTIN_FAMILIES: Record<string, FamilySpec & { color: FamilyColor 
   review: { model: 'openai-codex/gpt-6-astra', thinking: 'high', color: 'violet' },
   fast: { model: 'openai-codex/gpt-6.1-sol', color: 'amber' },
   tiny: { model: 'openai-codex/gpt-6-luna', thinking: 'low', color: 'emerald' },
-  design: { model: 'claude-code/claude-opus-5-5', color: 'pink' },
+  design: { model: 'claude-code/claude-opus-5-6', color: 'pink' },
 }
 
 export const FEATURES = {
@@ -53,7 +53,7 @@ export const FEATURES = {
 } as const
 export type Feature = keyof typeof FEATURES
 
-export const RECOMMENDED_MODELS = ['claude-code/claude-opus-5-5', 'openai-codex/gpt-6-astra']
+export const RECOMMENDED_MODELS = ['claude-code/claude-opus-5-6', 'openai-codex/gpt-6-astra']
 export const RECOMMENDED_THINKING: ModelThinkingLevel = 'high'
 
 export const agentUser = (name: string) => `agent/${name}`
