@@ -15,6 +15,7 @@ import {
   section,
   ToolTask,
 } from '@earendil-works/pi-durable'
+import type { ConversationId } from '@earendil-works/pi-durable'
 import { implementAction } from '../../lib/actions.ts'
 import { hostDefault } from '../../lib/agents.ts'
 import type { ActionInput } from '../../lib/actions.ts'
@@ -162,7 +163,12 @@ export default function workspaceExtension(host: ExtensionHost) {
     doc: Workspaces,
     landingPending,
   })
-  host.implement(Release, { release: (ids, caller) => service.release(ids, caller) })
+  let scheduleRelease: ((ids: ConversationId[]) => void) | undefined
+  host.implement(Release, {
+    release: (ids) => {
+      if (ids.length) scheduleRelease?.(ids)
+    },
+  })
   if (!process.env.ULTIMATE_INSTANCE_OWNER)
     host.react(
       'restart-landed',
@@ -188,14 +194,28 @@ export default function workspaceExtension(host: ExtensionHost) {
   host.onOpen(async (opened) => {
     const releaseController = new AbortController()
     const { signal } = releaseController
-    const releasing = conversations
+    let releasing = conversations
       .concluded(context)
       .then((ids) => service.release([...ids], context, signal))
       .then(() => service.sweep(context, signal))
       .catch((error: unknown) => {
         host.notice(`Workspace release failed: ${String(error)}`)
       })
+    const schedule = (ids: ConversationId[]) => {
+      releasing = releasing
+        .then(async () => {
+          if (signal.aborted) return
+          const concluded = await conversations.concluded(context)
+          const pending = ids.filter((id) => concluded.has(id))
+          if (pending.length) await service.release(pending, context, signal)
+        })
+        .catch((error: unknown) => {
+          host.notice(`Workspace release failed: ${String(error)}`)
+        })
+    }
+    scheduleRelease = schedule
     opened.defer(async () => {
+      if (scheduleRelease === schedule) scheduleRelease = undefined
       releaseController.abort()
       await releasing
     })
