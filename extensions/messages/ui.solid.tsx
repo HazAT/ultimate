@@ -26,6 +26,11 @@ export { answered, cardKey, cardOf, CARDS_KEY } from './card-state.web.ts'
 export type { CardState } from './card-state.web.ts'
 /** The sender and timestamp header used by message-shaped cards. */
 export { BubbleHeader } from './bubble.solid.tsx'
+/**
+ * What the user replied to a settled question card, read-only: each of its `questions` with the answer or Skipped, the
+ * note, and the options behind each question. `closed` means it was dismissed; `answer` is the user's reply message.
+ */
+export { SettledAnswer } from './bubble.solid.tsx'
 export { MessageImages } from './message-images.solid.tsx'
 export { MessageExtras, WaitTimers } from './points.web.ts'
 /**

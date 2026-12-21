@@ -19,15 +19,21 @@ export async function append(tx: Tx, input: Omit<Message, 'id' | 'at'>) {
 }
 
 export function trim(messages: Message[], cap = 300) {
-  let extra = messages.length - cap
-  for (let i = 0; extra > 0 && i < messages.length;) {
-    const openMessageMustStayVisible = isOpen(messages[i]) || answerable(messages[i])
-    if (openMessageMustStayVisible) i++
-    else {
-      messages.splice(i, 1)
-      extra--
-    }
-  }
+  const extra = messages.length - cap
+  if (extra <= 0) return
+  const latestReply = new Map(
+    messages.flatMap((m) => (m.from === 'user' && m.re !== undefined ? [[m.re, m.id]] : [])),
+  )
+  const lastTouched = (m: Message) => latestReply.get(m.id) ?? m.id
+  const dropped = new Set(
+    messages
+      .filter((m) => !isOpen(m) && !answerable(m))
+      .toSorted((a, b) => lastTouched(a) - lastTouched(b) || a.id - b.id)
+      .slice(0, extra)
+      .map((m) => m.id),
+  )
+  for (let i = messages.length - 1; i >= 0; i--)
+    if (dropped.has(messages[i].id)) messages.splice(i, 1)
 }
 export const terminal = {
   status: 'terminal',

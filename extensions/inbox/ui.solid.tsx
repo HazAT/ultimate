@@ -3,14 +3,15 @@ import { createMemo } from 'solid-js'
 import { useAllProvided, ROOT, useDocOf } from '@/sdk/solid'
 import { MessagesDoc } from '../messages/refs.ts'
 import { emptyMessages } from '../messages/ui.solid.tsx'
-import { inboxItems, waitsOnUser } from './items.web.ts'
+import { closedItems, inboxItems, waitsOnUser } from './items.web.ts'
 import { InboxItems } from './points.web.ts'
 import { InboxDoc } from './refs.ts'
 
 /**
  * The inbox, oldest first: open questions, other extensions' items and the inbox's own open items. `all` holds
  * @ultimate's to-dos too, `entries` only what waits on the user; `failures` holds the inline error card of each
- * provider that throws; `loaded` turns true once the open questions have arrived.
+ * provider that throws; `loaded` turns true once the open questions have arrived; `closed` reads what the user answered,
+ * completed or dismissed, newest first.
  */
 export function Waiting() {
   const log = useDocOf(() => ROOT, MessagesDoc)
@@ -21,7 +22,8 @@ export function Waiting() {
   const all = createMemo(() => inboxItems(messages(), provided(), own()?.items))
   const entries = createMemo(() => all().filter(waitsOnUser))
   const loaded = () => log() !== undefined
-  return { all, entries, messages, failures, loaded }
+  const closed = () => closedItems(messages(), own()?.items)
+  return { all, entries, closed, failures, loaded }
 }
 /** Every provider's waiting items, merged on the inbox and its counters in waiting order. */
 export { InboxItems } from './points.web.ts'

@@ -1,11 +1,10 @@
 import { Check, ChevronRight, Inbox } from '@lucide/solid'
-import { For, Show, onSettled } from 'solid-js'
+import { Show, onSettled } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   api,
   cn,
   formatAgo,
-  formatTime,
   showSurface,
   switchConversation,
   useEvent,
@@ -13,7 +12,6 @@ import {
   useUiState,
   writingAs,
 } from '@/sdk/solid'
-import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { StandingAction } from '../subagents/refs.ts'
 import {
   FILTER,
@@ -25,7 +23,7 @@ import {
   filterFor,
   keyOf,
 } from './items.web.ts'
-import type { Anchor, Answered, Filter, Selection } from './items.web.ts'
+import type { Anchor, Filter, Selection } from './items.web.ts'
 
 const emptyWords: Record<Filter, string> = {
   all: 'Nothing waits on you',
@@ -41,7 +39,7 @@ async function backToUltimate(source: string) {
   })
 }
 
-export function Zero(props: { filter: Filter; today: readonly Answered[] }) {
+export function Zero(props: { filter: Filter }) {
   return (
     <div class="flex min-h-0 flex-1 overflow-y-auto" data-inbox-zero>
       <div class="m-auto flex w-full max-w-md flex-col items-center px-6 py-12 text-center">
@@ -55,37 +53,6 @@ export function Zero(props: { filter: Filter; today: readonly Answered[] }) {
         <Button class="mt-6" onClick={(_, { source }) => backToUltimate(source)}>
           Back to @ultimate
         </Button>
-        <Show when={props.today.length > 0}>
-          <div class="mt-10 w-full text-left">
-            <div class="section-label px-1 pb-2">Answered today · {props.today.length}</div>
-            <For each={props.today} keyed={(row) => row.id}>
-              {(row) => (
-                <div class="flex min-w-0 items-center gap-2 px-1 py-1.5">
-                  <Check class="size-3 shrink-0 text-muted-foreground/70" />
-                  <span class="max-w-44 shrink-0">
-                    <Show
-                      when={row().conversation}
-                      fallback={<span class="font-mono text-[0.6563rem]">{row().from}</span>}
-                    >
-                      {(id) => (
-                        <ConversationRef
-                          class="font-mono text-[0.6563rem] text-muted-foreground/70"
-                          id={id()}
-                        />
-                      )}
-                    </Show>
-                  </span>
-                  <span class="min-w-0 flex-1 truncate text-[0.8125rem] text-muted-foreground">
-                    {row().title}
-                  </span>
-                  <span class="shrink-0 font-mono text-[0.6875rem] text-muted-foreground/70">
-                    {formatTime(row().at)}
-                  </span>
-                </div>
-              )}
-            </For>
-          </div>
-        </Show>
       </div>
     </div>
   )

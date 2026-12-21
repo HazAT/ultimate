@@ -23,7 +23,7 @@ import {
   writingAs,
 } from '@/sdk/solid'
 import { StandingAction } from '../subagents/refs.ts'
-import type { Look } from './items.web.ts'
+import type { Look, Row } from './items.web.ts'
 import { TodoActions } from './points.web.ts'
 import { DoneAction } from './refs.ts'
 import type { Item } from './refs.ts'
@@ -72,6 +72,18 @@ export const looks: Record<Look, { icon: typeof Info; tone: string; rule: string
       word: 'to-do · @ultimate',
     },
   }
+
+export function openBranch({
+  conversation,
+  message,
+  call,
+}: Pick<Row, 'conversation' | 'message' | 'call'>) {
+  if (conversation === undefined) return
+  if (call !== undefined) events.emit('messages:open', { conversation, call })
+  else if (message !== undefined) events.emit('messages:open', { conversation, message })
+  showSurface('agent')
+  switchConversation(conversation)
+}
 
 export function LookIcon(props: { look: Look | undefined; class?: string }) {
   return (

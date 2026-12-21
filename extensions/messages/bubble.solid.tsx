@@ -94,7 +94,7 @@ export function Bubble(props: {
           {(item) => <Answers message={item()} />}
         </Show>
         <Show when={answer()?.via || (!editable() && (answer() || folded()))}>
-          <History
+          <SettledAnswer
             questions={editable() ? [] : (card()?.questions ?? [])}
             id={card()!.id}
             answer={answer()}
@@ -224,7 +224,12 @@ function Time(props: { at: number; class: string }) {
 
 type Receipt = Pick<Message, 'id' | 'at' | 'via' | 'response' | 'text'>
 
-function History(props: { id: number; answer?: Receipt; questions: Question[]; closed: boolean }) {
+export function SettledAnswer(props: {
+  id: number
+  answer?: Receipt
+  questions: Question[]
+  closed: boolean
+}) {
   const via = () => props.answer?.via
   const response = () => props.answer?.response
   const accent = accentOf('user')

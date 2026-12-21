@@ -177,7 +177,7 @@ the message is never the user's.
 ## Document, entries and events
 
 `Messages` (kind `board`) on the root: `{ messages: Message[]; next: number }`, the newest 300 (transcripts keep
-delivered inputs). `Message` is in `api.ts`: `from` and `to` are a conversation id, `'user'` or `'remote'`; `state` is
+delivered inputs); a settled question counts as recent as the user's latest reply to it, so both stay together. `Message` is in `api.ts`: `from` and `to` are a conversation id, `'user'` or `'remote'`; `state` is
 `sent`, `delivered`, `answered`, `dismissed`, `failed` or `stopped`; `closed` says why a question closed without the user.
 
 - `board.message`: `{ id, from, text, reply, delivery: 'steer' | 'followUp' | 'note', images?, remote? }`.
