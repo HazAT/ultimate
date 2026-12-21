@@ -1,11 +1,13 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import {
-  answeredToday,
+  closedItems,
+  filtered,
   inboxItems,
   keyOf,
   late,
   lead,
+  sectionOf,
   selectionAfterChange,
   shown,
   since,
@@ -111,7 +113,7 @@ it('reads a link as a key, a plain number as a message id', () => {
   expect(keyOf('')).toBeUndefined()
 })
 
-it('uses inline Markdown text for rows and answered labels, without link URLs or images', () => {
+it('uses inline Markdown text for rows, without link URLs or images', () => {
   const pr = '[PR 1784](https://example.com/pr/1784)'
   const text = `**Remove the throttle: ${pr}**\n\nBody`
   const message = ask(1, 1, { text })
@@ -124,11 +126,6 @@ it('uses inline Markdown text for rows and answered labels, without link URLs or
       item: { ...item('shell:a', 1), title: `${pr} ![image](https://example.com/image.png)` },
     }).title,
   ).toBe('PR 1784')
-  const now = Date.now()
-  expect(
-    answeredToday([{ ...message, state: 'answered' }, ask(2, now, { from: 'user', re: 1 })], now)[0]
-      .title,
-  ).toBe('Remove the throttle: PR 1784')
   expect(
     toRow({
       key: 'message:2',
@@ -189,4 +186,62 @@ it('shows a question’s gist as plain text', () => {
     questions: [{ text: '**Pick a release window**', kind: 'text' }],
   })
   expect(toRow({ key: 'message:1', at: 0, message }).gist).toBe('Pick a release window')
+})
+
+it('lists what the user closed by when, with the latest answer, and leaves out what closed itself', () => {
+  const reply = (id: number, re: number, fields: Partial<Message> = {}) =>
+    ask(id, id * 100, { from: 'user', to: 9 as ConversationId, re, text: 'As sent', ...fields })
+  const messages = [
+    ask(1, 100, { state: 'answered', text: 'See http://localhost:5173/' }),
+    ask(2, 200, { state: 'answered' }),
+    ask(3, 300, { state: 'dismissed' }),
+    ask(4, 400, { state: 'dismissed', closed: { replacedBy: 5 } }),
+    ask(5, 500, { state: 'dismissed', closed: { concluded: true } }),
+    ask(6, 600),
+    reply(11, 2),
+    reply(12, 3, { dismissed: true }),
+    reply(13, 1, { dismissed: true }),
+    reply(14, 1, {
+      response: { answers: [{ question: 'Which?', answer: ['Red', 'Blue'] }], note: 'Not green' },
+    }),
+  ]
+  const own = (id: number, kind: Item['kind'], owner: Item['owner'], done?: number): Item => ({
+    id,
+    kind,
+    owner,
+    text: `Item ${id}`,
+    at: id,
+    ...(done === undefined ? {} : { done }),
+  })
+  const closed = closedItems(messages, [
+    own(1, 'todo', 'user', 1350),
+    own(2, 'todo', 'ultimate', 1250),
+    own(3, 'notice', 'user', 1150),
+    own(4, 'failure', 'ultimate', 1050),
+    own(5, 'todo', 'user'),
+  ])
+  const keys = (filter: Parameters<typeof filtered>[1]) =>
+    filtered(closed, filter).map((entry) => `${sectionOf(entry)} ${entry.key}`)
+  expect(keys('all')).toEqual([
+    'answered message:1',
+    'completed todo:1',
+    'dismissed message:3',
+    'dismissed notice:3',
+    'answered message:2',
+  ])
+  expect(keys('question')).toEqual([
+    'answered message:1',
+    'dismissed message:3',
+    'answered message:2',
+  ])
+  expect(keys('todo')).toEqual(['completed todo:1', 'completed todo:2'])
+  const rows = closed.map(toRow)
+  expect(rows[0]).toMatchObject({
+    at: 1400,
+    tag: 'question',
+    answer: 'Red, Blue · Not green',
+    closed: 'Answered',
+  })
+  expect(rows.find((row) => row.message === 2)?.answer).toBe('As sent')
+  expect(rows.find((row) => row.message === 3)?.answer).toBeUndefined()
 })

@@ -60,8 +60,14 @@ Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos'
 - **Keys** (desktop): `j`/`k` move the selection, `⇧O` opens the branch, and the answer card's own keys answer the
   shown question.
 - **Phone**: the list full width; a tap shows the item full screen with a back arrow.
-- **Zero**: "Nothing waits on you" (or the filter's own words), the questions answered or dismissed today, and
-  **Back to @ultimate**.
+- **History**: below the open work, also when there is none, three folded sections, newest closed first: **Answered
+  questions** (each row shows the answer), **Completed to-dos** and **Dismissed items**. They follow the filter;
+  @ultimate's completed to-dos show only under To-dos, its failures nowhere. An item opens read-only in the reading
+  pane, the answer above the original message. Replaced questions and those closed with their branch are left out, and
+  provided items leave no history. The history is recent only: what the Messages log (300 messages) and the 50 done
+  items still hold. The history selection and open sections belong to the page, so reading never moves
+  `ext.board.selected`; `j`/`k` return to the open item, and `inbox:open` leaves the history.
+- **Zero**: "Nothing waits on you" (or the filter's own words) and **Back to @ultimate**.
 
 The durable UI key `ext.board.selected` holds `{ key, at, open }`. When its entry leaves, the selection moves to the
 next one by age, so a newer arrival never takes its place. `?inbox=<key>` on load, and the `inbox:open {key}` event

@@ -17,8 +17,7 @@ export const amber = 'text-amber-700 dark:text-amber-300'
 
 export type Anchor = { key: string; at: number }
 export type Selection = (Anchor & { open: boolean }) | null
-export type Entry = Anchor &
-  (
+export type Entry = Anchor & { closed?: { at: number; reply?: Message } } & (
     | { message: Message; item?: undefined; own?: undefined }
     | { item: InboxItem; message?: undefined; own?: undefined }
     | { own: Item; message?: undefined; item?: undefined }
@@ -36,8 +35,10 @@ export type Row = Anchor &
     more?: number
     message?: number
     look?: Look
+    closed?: string
+    answer?: string
+    call?: string
   }
-export type Answered = Sender & { id: number; at: number; title: string }
 
 const messageKey = (id: number) => `message:${id}`
 
@@ -71,6 +72,53 @@ export const inboxItems = (
       })),
   ].toSorted(byAge)
 
+export function closedItems(messages: readonly Message[], own: readonly Item[] = []): Entry[] {
+  const latestReply = new Map(
+    messages.flatMap((m) => (m.from === 'user' && m.re !== undefined ? [[m.re, m]] : [])),
+  )
+  return [
+    ...messages.flatMap((message) => {
+      const reply = latestReply.get(message.id)
+      const settled = message.state === 'answered' || message.state === 'dismissed'
+      return message.to === 'user' && settled && reply
+        ? [
+            {
+              key: messageKey(message.id),
+              at: message.at,
+              message,
+              closed: { at: reply.at, reply },
+            },
+          ]
+        : []
+    }),
+    ...own.flatMap((item) =>
+      item.done === undefined
+        ? []
+        : [{ key: `${item.kind}:${item.id}`, at: item.at, own: item, closed: { at: item.done } }],
+    ),
+  ].toSorted((a, b) => b.closed.at - a.closed.at || byAge(b, a))
+}
+
+export const sections = ['answered', 'completed', 'dismissed'] as const
+export type Section = (typeof sections)[number]
+export const sectionOf = (entry: Entry): Section =>
+  entry.message?.state === 'answered'
+    ? 'answered'
+    : entry.own?.kind === 'todo'
+      ? 'completed'
+      : 'dismissed'
+export const closedWords: Record<Section, string> = {
+  answered: 'Answered',
+  completed: 'Completed',
+  dismissed: 'Dismissed',
+}
+
+export function answerLine({ response, text }: Pick<Message, 'response' | 'text'>) {
+  if (!response) return text
+  const answers = response.answers.map(({ answer }) => [answer].flat().join(', '))
+  return [...answers, response.note].filter(Boolean).join(' · ')
+}
+
 export const waitsOnUser = (entry: Entry) => entry.own?.owner !== 'ultimate'
 
 export const kindOf = (entry: Entry) => (entry.message ? 'question' : entry.own?.kind)
@@ -79,7 +127,7 @@ export type Look = 'question' | 'preview' | 'notice' | 'failure' | 'todo' | 'del
 
 export const lookOf = (entry: Entry): Look | undefined =>
   entry.message
-    ? previewUrl(entry.message.text)
+    ? previewUrl(entry.message.text) && !entry.closed
       ? 'preview'
       : 'question'
     : entry.own?.kind === 'todo' && entry.own.owner === 'ultimate'
@@ -190,9 +238,7 @@ export const readerText = (title: string) => textOf(inline.parse(asOneParagraph(
 
 export const tagOf = (entry: Entry) =>
   entry.message
-    ? previewUrl(entry.message.text)
-      ? 'preview'
-      : 'question'
+    ? lookOf(entry)!
     : entry.own
       ? entry.own.kind === 'todo'
         ? entry.own.owner === 'ultimate'
@@ -215,7 +261,8 @@ export const titleOf = (entry: Entry) =>
   entry.message ? lead(entry.message.text).title : (entry.own?.text ?? entry.item!.title)
 
 export function toRow(entry: Entry): Row {
-  const { key, at, message, item } = entry
+  const { key, message, item, closed } = entry
+  const at = closed?.at ?? entry.at
   const gist = message ? message.questions?.[0]?.text : item?.gist
   return {
     key,
@@ -227,25 +274,10 @@ export function toRow(entry: Entry): Row {
     more: Math.max(0, (message?.questions?.length ?? 0) - 1),
     message: message?.id,
     look: lookOf(entry),
+    ...(closed && {
+      closed: closedWords[sectionOf(entry)],
+      call: message?.call,
+      answer: closed.reply && message?.state === 'answered' ? answerLine(closed.reply) : undefined,
+    }),
   }
-}
-
-export function answeredToday(messages: readonly Message[], now: number): Answered[] {
-  const midnight = new Date(now).setHours(0, 0, 0, 0)
-  return messages
-    .filter((m) => m.to === 'user' && (m.state === 'answered' || m.state === 'dismissed'))
-    .flatMap((m) => {
-      const reply = messages.find((r) => r.from === 'user' && r.re === m.id)
-      return reply && reply.at >= midnight
-        ? [
-            {
-              ...sender(m.from),
-              id: m.id,
-              at: reply.at,
-              title: readerText(lead(m.text).title),
-            },
-          ]
-        : []
-    })
-    .toSorted((a, b) => b.at - a.at)
 }

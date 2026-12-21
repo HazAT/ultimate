@@ -1,27 +1,19 @@
+import { Check } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { For, Show, createMemo } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
-import {
-  cn,
-  events,
-  formatAgo,
-  showSurface,
-  switchConversation,
-  useNow,
-  useShortcut,
-  useUiState,
-} from '@/sdk/solid'
+import { cn, formatAgo, useNow, useShortcut, useUiState } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
-import { LookIcon } from './item.solid.tsx'
+import { LookIcon, openBranch } from './item.solid.tsx'
 import { SELECTED, amber, late, shown, since } from './items.web.ts'
 import type { Anchor, Row, Selection } from './items.web.ts'
 
-function InboxRow(props: {
+export function InboxRow(props: {
   row: Row
   now: number
   current: boolean
-  select: (row: Anchor) => void
+  select: (row: Row) => void
 }) {
   return (
     <Button
@@ -56,18 +48,37 @@ function InboxRow(props: {
         <time
           class={cn(
             'ml-auto shrink-0 pl-2 text-[0.6875rem] tabular-nums',
-            late(props.row.look, props.row.at, props.now) && amber,
+            !props.row.closed && late(props.row.look, props.row.at, props.now) && amber,
           )}
           datetime={new Date(props.row.at).toISOString()}
-          title={since(props.row.look, props.row.at)}
+          title={
+            props.row.closed
+              ? `${props.row.closed} ${new Date(props.row.at).toLocaleString()}`
+              : since(props.row.look, props.row.at)
+          }
         >
           {formatAgo(props.row.at, props.now)}
         </time>
       </span>
-      <span class="line-clamp-2 text-[0.8125rem] leading-5 font-medium break-words whitespace-normal text-foreground">
+      <span
+        class={cn(
+          'text-[0.8125rem] leading-5 break-words whitespace-normal',
+          props.row.closed
+            ? 'line-clamp-1 text-muted-foreground'
+            : 'line-clamp-2 font-medium text-foreground',
+        )}
+      >
         {props.row.title}
       </span>
-      <Show when={props.row.gist}>
+      <Show when={props.row.answer}>
+        {(answer) => (
+          <span class="flex min-w-0 items-center gap-1.5 text-[0.75rem] font-normal text-foreground">
+            <Check aria-hidden="true" class="size-3 shrink-0 text-brand" />
+            <span class="truncate">{answer()}</span>
+          </span>
+        )}
+      </Show>
+      <Show when={!props.row.answer && props.row.gist}>
         <span class="truncate text-[0.75rem] font-normal text-muted-foreground">
           {props.row.gist}
           <Show when={props.row.more}>
@@ -81,24 +92,32 @@ function InboxRow(props: {
 
 const keyClass = 'h-4 min-w-4 rounded-[3px] px-1 font-mono text-[0.625rem]'
 
-export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.Element }) {
+export function List(props: {
+  rows: readonly Row[]
+  phone: boolean
+  head: JSX.Element
+  past?: Row
+  onSelect?: () => void
+  children?: JSX.Element
+}) {
   const now = useNow(60_000)
   const [selected, setSelected] = useUiState<Selection>(SELECTED, null)
   const current = createMemo(() => shown(props.rows, selected()))
-  const select = ({ key, at }: Anchor) => setSelected({ key, at, open: true })
+  const select = ({ key, at }: Anchor) => {
+    props.onSelect?.()
+    setSelected({ key, at, open: true })
+  }
 
   const move = (step: number) => () => {
     const row = current()
     const rows = props.rows
+    if (props.past && row) return select(row)
     const at = rows.findIndex((candidate) => candidate.key === row?.key)
     select(rows[Math.max(0, Math.min(rows.length - 1, at + step))])
   }
   const open = () => {
-    const { conversation, message } = current() ?? {}
-    if (conversation === undefined) return
-    if (message !== undefined) events.emit('messages:open', { conversation, message })
-    showSurface('agent')
-    switchConversation(conversation)
+    const row = props.past ?? current()
+    if (row) openBranch(row)
   }
   const keys = () => ({
     when: () => !props.phone && !!current(),
@@ -114,6 +133,7 @@ export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.El
   }))
   useShortcut('shift+o', open, () => ({
     ...keys(),
+    when: () => !props.phone && !!(props.past ?? current()),
     repeat: false,
     description: 'Inbox: open its conversation',
   }))
@@ -125,13 +145,14 @@ export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.El
         <For each={props.rows} keyed={(row) => row.key}>
           {(row) => (
             <InboxRow
-              current={!props.phone && row().key === current()?.key}
+              current={!props.phone && !props.past && row().key === current()?.key}
               now={now()}
               row={row()}
               select={select}
             />
           )}
         </For>
+        {props.children}
       </div>
       <Show when={!props.phone && props.rows.length > 0}>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/70 px-5 py-2 font-mono text-[0.6875rem] text-muted-foreground">
@@ -139,9 +160,11 @@ export function List(props: { rows: readonly Row[]; phone: boolean; head: JSX.El
             <Kbd class={keyClass}>j</Kbd>
             <Kbd class={keyClass}>k</Kbd> next
           </span>
-          <span class="flex items-center gap-1">
-            <Kbd class={keyClass}>⇧↵</Kbd> accept picks
-          </span>
+          <Show when={!props.past}>
+            <span class="flex items-center gap-1">
+              <Kbd class={keyClass}>⇧↵</Kbd> accept picks
+            </span>
+          </Show>
           <span class="flex items-center gap-1">
             <Kbd class={keyClass}>⇧O</Kbd> open branch
           </span>
