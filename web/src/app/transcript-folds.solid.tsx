@@ -42,7 +42,11 @@ export const itemKey = (item: Item) => ('work' in item ? item.key : partKey(item
 
 const noSlots = new Map<string, ToolSlot>()
 const tuckMs = 220
-const rollMs = 450
+const easedMove = {
+  duration: 450,
+  easing: 'cubic-bezier(0.4, 0, 0.1, 1)',
+  composite: 'add',
+} as const
 const wordFadeStepMs = 12
 const longestFadeStaggerMs = 160
 const noThoughts: readonly WorkThought[] = []
@@ -77,6 +81,7 @@ function ThinkingSummary(props: { thoughts: readonly WorkThought[] }) {
   let view!: HTMLDivElement
   let lines!: HTMLDivElement
   let newest: { line: HTMLElement; fromEnd: number } | undefined
+  let height: number | undefined
   const fromEnd = (line: HTMLElement) => lines.offsetHeight - line.offsetTop
   createEffect(
     () => props.thoughts,
@@ -85,12 +90,13 @@ function ThinkingSummary(props: { thoughts: readonly WorkThought[] }) {
       const rolled = Math.min(risen, lines.offsetHeight - view.offsetHeight)
       const line = lines.lastElementChild as HTMLElement | null
       newest = line ? { line, fromEnd: fromEnd(line) } : undefined
-      if (rolled > 0 && !reducedMotion())
-        lines.animate([{ transform: `translateY(${rolled}px)` }, { transform: 'none' }], {
-          duration: rollMs,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          composite: 'add',
-        })
+      const grown = view.offsetHeight - (height ?? view.offsetHeight)
+      height = view.offsetHeight
+      if (reducedMotion()) return
+      if (rolled > 0)
+        lines.animate([{ transform: `translateY(${rolled}px)` }, { transform: 'none' }], easedMove)
+      if (grown > 0)
+        view.animate([{ marginBottom: `${-grown}px` }, { marginBottom: '0px' }], easedMove)
     },
   )
   return (
