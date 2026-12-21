@@ -1,6 +1,6 @@
 import type { EntryId, EntryRecord, ToolSlot } from '@earendil-works/pi-durable'
 import type { AssistantMessage, ToolCall } from '@earendil-works/pi-ai'
-import type { ToolCallView, WorkNarratorStep } from '../sdk/types.ts'
+import type { ToolCallView, WorkNarratorStep, WorkThought } from '../sdk/types.ts'
 import { callsStart, toolCallView } from './model.ts'
 import type { ToolResult } from './model.ts'
 
@@ -287,7 +287,8 @@ export function summarizeWorkRun(
   let endedAt: number | undefined
   let activeTool: ActiveStep | undefined
   let activeThought: ActiveStep | undefined
-  let thinking: string | undefined
+  let thoughts: WorkThought[] = []
+  let thoughtCount = 0
   const includeTime = (start: number, end: number) => {
     if (Number.isFinite(start)) startedAt = Math.min(startedAt ?? start, start)
     if (Number.isFinite(end)) endedAt = Math.max(endedAt ?? end, end)
@@ -347,7 +348,9 @@ export function summarizeWorkRun(
       if (block.type === 'thinking' && (block.thinking.trim() || block.redacted)) {
         const id = `thought:${key}:${index}`
         recordStep(id, 'thought')
-        thinking = block.redacted ? undefined : block.thinking.trim()
+        const text = block.redacted ? undefined : block.thinking.trim()
+        thoughts = text ? [...thoughts, { id: thoughtCount, text }].slice(-5) : []
+        thoughtCount++
         if (busy && streaming) {
           activeThought = {
             id,
@@ -355,7 +358,7 @@ export function summarizeWorkRun(
             label: 'Thinking',
             phase: 'Thinking',
             status: 'streaming',
-            detail: thinking?.split('\n').at(-1)?.trim().slice(0, 120),
+            detail: text?.split('\n').at(-1)?.trim().slice(0, 120),
           }
         }
       }
@@ -407,6 +410,6 @@ export function summarizeWorkRun(
     activeStep,
     phase: activeStep?.phase ?? (latest ? workPhases[latest] : busy ? 'Thinking' : 'Working'),
     steps: [...narratorSteps.values()].slice(-5),
-    thinking,
+    thoughts,
   }
 }

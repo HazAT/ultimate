@@ -185,7 +185,12 @@ export {
   TranscriptMarks,
   WorkNarrator,
 } from './types.ts'
-export type { WorkNarratorInput, WorkNarratorStep, WorkNarratorValue } from './types.ts'
+export type {
+  WorkNarratorInput,
+  WorkNarratorStep,
+  WorkNarratorValue,
+  WorkThought,
+} from './types.ts'
 /** Whether `region` overlays the page on `viewport` (a phone's sidebar, a phone's or tablet's panel) instead of docking. */
 export { overlays } from './viewport.ts'
 /** True while the previous page's picture still covers this one after a reload. */

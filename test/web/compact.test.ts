@@ -325,7 +325,10 @@ it('summarizes live and settled work, including elapsed time, latest thought and
     elapsedMs: 1600,
     phase: 'Searching',
     activeStep: { id: search.id, status: 'streaming', kind: 'tool', detail: 'rg part' },
-    thinking: 'Plan\nCheck the references',
+    thoughts: [
+      { id: 0, text: 'Considering' },
+      { id: 1, text: 'Plan\nCheck the references' },
+    ],
     steps: [
       { name: 'read', summary: 'src/part.ts', result: 'one\ntwo', status: 'done' },
       { name: 'bash', summary: 'rg part' },
@@ -365,7 +368,7 @@ it('summarizes live and settled work, including elapsed time, latest thought and
     true,
     2000,
   )
-  expect(unclipped.thinking).toBe(longThinking)
+  expect(unclipped.thoughts).toEqual([{ id: 0, text: longThinking }])
   expect(unclipped.steps[0]).toMatchObject({ summary: longCommand, result: longOutput })
   expect(
     summarizeWorkRun(run, liveMessage([thinking('first\nLatest')]), results, new Map(), true),
@@ -380,6 +383,22 @@ it('summarizes live and settled work, including elapsed time, latest thought and
     activeStep: undefined,
     counts: [{ category: 'read' }, { category: 'thought' }],
   })
+})
+
+it('keeps the last five thoughts of a run under stable ids and drops everything before a redacted one', () => {
+  const thoughts = (...content: Parameters<typeof liveMessage>[0]) =>
+    summarizeWorkRun(undefined, liveMessage(content), new Map(), new Map(), true).thoughts
+  const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((value) => thinking(value))
+  expect(thoughts(...six).map((thought) => `${thought.id}${thought.text}`)).toEqual([
+    '1b',
+    '2c',
+    '3d',
+    '4e',
+    '5f',
+  ])
+  const redacted = { type: 'thinking', thinking: '', redacted: true }
+  expect(thoughts(...six, redacted)).toEqual([])
+  expect(thoughts(...six, redacted, thinking('after'))).toEqual([{ id: 7, text: 'after' }])
 })
 
 it('absorbs quiet entries mid-turn without splitting a work run, and passes them through outside work', () => {

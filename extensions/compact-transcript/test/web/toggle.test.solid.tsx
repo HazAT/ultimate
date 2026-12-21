@@ -270,40 +270,17 @@ it('retains the live work row from streaming thought through commit and the fina
       'pi.live': { run, generation: { message: think } },
     },
   } as unknown as StreamedView)
-  const resized = new Map<Element, () => void>()
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      notify: () => void
-      constructor(notify: () => void) {
-        this.notify = notify
-      }
-      observe(element: Element) {
-        resized.set(element, this.notify)
-      }
-      unobserve() {}
-      disconnect() {}
-    },
-  )
-  onTestFinished(() => void vi.unstubAllGlobals())
   uiState.receive({ [UI_REVISION]: 1, [enabledKey]: true, [narratorKey]: true })
   const page = renderSolid(() => <Transcript />)
   const header = () => page.querySelector<HTMLButtonElement>('[aria-label="Show work after #21"]')
   const summary = () => page.querySelector<HTMLElement>('[data-ui="live-work-summary"]')!
-  const resize = (height: number) => {
-    const view = summary().firstElementChild!
-    Object.defineProperty(view, 'offsetHeight', { configurable: true, value: height })
-    resized.get(view)!()
-    flush()
-  }
+  const lines = () => [...summary().querySelectorAll('p')].map((line) => line.textContent)
   const original = header()
   expect(original).not.toBeNull()
   expect(page.querySelector('[data-ui="live-work"]')?.textContent).toContain('Thinking')
   const reserved = summary()
-  expect(reserved.textContent).toBe('Look for the file')
-  resize(100)
-  resize(20)
-  expect(reserved.style.minHeight).toBe('100px')
+  expect(lines()).toEqual(['Look for the file'])
+  const firstLine = reserved.querySelector('p')
 
   const work = {
     ...think,
@@ -334,6 +311,18 @@ it('retains the live work row from streaming thought through commit and the fina
   expect(header()?.textContent).toContain('Working')
   expect(page.querySelector('[data-ui="live-work"]')).not.toBeNull()
   expect(page.textContent).not.toContain('thinking…')
+  for (const text of ['The file', 'The file has password=sample-secret']) {
+    stream.send('ops', [
+      [
+        's',
+        ['docs', 'pi.live', 'generation'],
+        { message: { ...think, content: [{ type: 'thinking', thinking: text }] } },
+      ],
+    ])
+    flush()
+  }
+  expect(lines()).toEqual(['Look for the file', 'The file has [redacted]'])
+  expect(reserved.querySelector('p')).toBe(firstLine)
   stream.send('ops', [
     [
       's',
@@ -344,8 +333,6 @@ it('retains the live work row from streaming thought through commit and the fina
   flush()
   expect(summary()).toBe(reserved)
   expect(reserved.textContent).toBe('')
-  resize(0)
-  expect(reserved.style.minHeight).toBe('100px')
   expect(header()?.className).toContain('after:inset-0')
   header()!.click()
   flush()
@@ -399,7 +386,11 @@ function Narration(props: { input: Accessor<WorkNarratorInput> }) {
   return (
     <>
       <span data-narration>{narrative()?.line}</span>
-      <span data-summary>{narrative()?.summary}</span>
+      <span data-summary>
+        {narrative()
+          ?.summary?.map(({ text }) => text)
+          .join('\n')}
+      </span>
     </>
   )
 }
@@ -419,6 +410,7 @@ async function narratorHarness(runKey: string, onFinished: (cleanup: () => void)
     runKey,
     phase: 'Reading',
     steps: [],
+    thoughts: [],
     prompt: 'Read the file with Bearer sample-password',
   })
   const page = renderSolid(() => (
@@ -446,6 +438,7 @@ const readStep = {
   summary: 'password=sample-secret',
 } as const
 const liveLine = 'Reading the file'
+const thought = (text: string) => [{ id: 0, text }]
 
 it('narrates meaningful live work only, sends a scrubbed digest, and keeps the settled line across remounts', async ({
   onTestFinished,
@@ -454,7 +447,7 @@ it('narrates meaningful live work only, sends a scrubbed digest, and keeps the s
   harness.action.mockResolvedValue({ ok: true, line: liveLine })
   await advance(1000)
   expect(harness.action).not.toHaveBeenCalled()
-  update({ working: true, thinking: 'Brief thought' })
+  update({ working: true, thoughts: thought('Brief thought') })
   await advance(1000)
   expect(harness.action).not.toHaveBeenCalled()
   update({ steps: [readStep] })
@@ -470,10 +463,10 @@ it('narrates meaningful live work only, sends a scrubbed digest, and keeps the s
     expect.objectContaining({ conversationId: 10, signal: expect.any(AbortSignal) }),
   )
   expect(result()).toBe(liveLine)
-  update({ thinking: 'More tokens in the same bucket' })
+  update({ thoughts: thought('More tokens in the same bucket') })
   await advance(3000)
   expect(harness.action).toHaveBeenCalledTimes(1)
-  update({ thinking: undefined, steps: [{ ...readStep, status: 'done' }] })
+  update({ thoughts: [], steps: [{ ...readStep, status: 'done' }] })
   await advance(1499)
   expect(harness.action).toHaveBeenCalledTimes(1)
   await advance(1)
@@ -556,19 +549,31 @@ it('asks once behind a thinking summary, and narrates again when the summary is 
   update({
     working: true,
     steps: [readStep],
-    thinking: '**Checking the config**\n\n\nReading `app.ts`\n**password**: hunter2',
+    thoughts: [
+      { id: 0, text: '**token**: older-secret' },
+      { id: 1, text: '**Checking the config**\n\n\nReading `app.ts`\n**password**: hunter2' },
+    ],
   })
-  expect(summary()).toBe('Checking the config\nReading app.ts\n[redacted]')
+  expect(summary()).toBe('[redacted]\nChecking the config\nReading app.ts\n[redacted]')
   await advance(600)
   expect(harness.action).toHaveBeenCalledTimes(1)
-  update({ steps: [{ ...readStep, status: 'done' }], thinking: 'A new thought. '.repeat(30) })
+  update({
+    steps: [{ ...readStep, status: 'done' }],
+    thoughts: thought('A new thought. '.repeat(30)),
+  })
   await advance(60_000)
   expect(harness.action).toHaveBeenCalledTimes(1)
-  update({ thinking: undefined })
+  update({ thoughts: [] })
   expect(summary()).toBe('')
   await advance(0)
   expect(harness.action).toHaveBeenCalledTimes(2)
-  update({ working: false, thinking: 'Settled thought' })
+  update({ thoughts: thought('Shown until it is switched off') })
+  expect(summary()).toBe('Shown until it is switched off')
+  uiState.receive({ [UI_REVISION]: 1, [narratorKey]: false })
+  flush()
+  expect(summary()).toBe('')
+  uiState.receive({ [UI_REVISION]: 1, [narratorKey]: true })
+  update({ working: false, thoughts: thought('Settled thought') })
   expect(summary()).toBe('')
   expect(result()).toBe(liveLine)
 })

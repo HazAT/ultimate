@@ -2,16 +2,7 @@ import type { ConversationId, EntryRecord, LiveState, ToolSlot } from '@earendil
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { ChevronRight } from '@lucide/solid'
 import { cn } from 'cn'
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  flush,
-  For,
-  onSettled,
-  Show,
-  untrack,
-} from 'solid-js'
+import { createEffect, createMemo, createSignal, flush, For, Show, untrack } from 'solid-js'
 
 import { Button } from '@/components/ui/button.solid.tsx'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
@@ -32,6 +23,7 @@ import {
   useNow,
   WorkNarrator,
 } from '../sdk/hooks.ts'
+import type { WorkThought } from '../sdk/hooks.ts'
 import { Contribution, useProvided } from '../sdk/contribution.solid.tsx'
 import { compactRows, partialIsWorkOnly, partKey, partsOf, summarizeWorkRun } from './compact.ts'
 import type { ActiveStep, CompactPart, WorkRun } from './compact.ts'
@@ -50,31 +42,54 @@ export const itemKey = (item: Item) => ('work' in item ? item.key : partKey(item
 
 const noSlots = new Map<string, ToolSlot>()
 const tuckMs = 220
+const rollMs = 260
+const noThoughts: readonly WorkThought[] = []
 
 type SlotStep = { key: string; step?: ActiveStep; done?: boolean }
 type Slot = SlotStep & { previous?: SlotStep }
 
-function ThinkingSummary(props: { text?: string }) {
-  const [floor, setFloor] = createSignal(0)
+function ThinkingSummary(props: { thoughts: readonly WorkThought[] }) {
   let view!: HTMLDivElement
-  onSettled(() => {
-    const observer = new ResizeObserver(() =>
-      setFloor((height) => Math.max(height, view.offsetHeight)),
-    )
-    observer.observe(view)
-    return () => observer.disconnect()
-  })
+  let lines!: HTMLDivElement
+  let newest: { line: HTMLElement; fromEnd: number } | undefined
+  const fromEnd = (line: HTMLElement) => lines.offsetHeight - line.offsetTop
+  createEffect(
+    () => props.thoughts,
+    () => {
+      const risen = newest?.line.isConnected ? fromEnd(newest.line) - newest.fromEnd : 0
+      const rolled = Math.min(risen, lines.offsetHeight - view.offsetHeight)
+      const line = lines.lastElementChild as HTMLElement | null
+      newest = line ? { line, fromEnd: fromEnd(line) } : undefined
+      if (rolled > 0 && !reducedMotion())
+        lines.animate([{ transform: `translateY(${rolled}px)` }, { transform: 'none' }], {
+          duration: rollMs,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          composite: 'add',
+        })
+    },
+  )
   return (
-    <div
-      class="border-l border-brand/50 pl-3"
-      data-ui="live-work-summary"
-      style={{ 'min-height': `${floor()}px` }}
-    >
+    <div class="border-l border-brand/50 pl-3" data-ui="live-work-summary">
       <div
-        class="flex max-h-[5lh] flex-col justify-end overflow-hidden text-[0.8125rem] leading-5 text-foreground/90"
+        class="flex max-h-[5lh] flex-col justify-end overflow-hidden text-[0.8125rem] leading-5"
         ref={view}
       >
-        <p class="break-words whitespace-pre-line">{props.text}</p>
+        <div class="relative" ref={lines}>
+          <For each={props.thoughts} keyed={(thought) => thought.id}>
+            {(thought) => (
+              <p
+                class={cn(
+                  'break-words whitespace-pre-line transition-colors duration-300',
+                  thought().id === props.thoughts.at(-1)?.id
+                    ? 'text-foreground/90'
+                    : 'text-muted-foreground/70',
+                )}
+              >
+                {thought().text}
+              </p>
+            )}
+          </For>
+        </div>
       </div>
     </div>
   )
@@ -174,7 +189,7 @@ export function WorkRow(props: {
     working: props.conversationId !== undefined && props.working,
     prompt: props.prompt,
     steps: summary().steps,
-    thinking: summary().thinking,
+    thoughts: summary().thoughts,
     phase: summary().phase,
   }))
   const slot = createMemo<Slot>((previous) => {
@@ -203,7 +218,7 @@ export function WorkRow(props: {
   })
   const live = () => working() || !settled()
   const tucking = () => !working() && !settled()
-  const thought = createMemo<string | undefined>((previous) =>
+  const thought = createMemo<readonly WorkThought[] | undefined>((previous) =>
     props.working ? narrative()?.summary : tucking() ? previous : undefined,
   )
   let header!: HTMLButtonElement
@@ -389,7 +404,7 @@ export function WorkRow(props: {
               </Show>
             </div>
             <Show when={!props.open && props.runKey} keyed>
-              {(_run) => <ThinkingSummary text={thought()} />}
+              {(_run) => <ThinkingSummary thoughts={thought() ?? noThoughts} />}
             </Show>
           </div>
         </div>
