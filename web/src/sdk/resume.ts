@@ -168,9 +168,8 @@ if ('navigation' in globalThis)
     leavingForAnotherOrigin = new URL(event.destination.url).origin !== location.origin
   })
 addEventListener('pagehide', () => {
-  if (leavingForAnotherOrigin) return
   try {
-    captureForNextPage()
+    if (!leavingForAnotherOrigin) captureForNextPage()
   } finally {
     keepPlace()
   }
