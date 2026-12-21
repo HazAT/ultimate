@@ -1122,6 +1122,17 @@ async function gatedFixture(reportGate?: { promise: Promise<void>; entered: bool
       requests.push(request)
     },
     reportGate,
+    (request) => {
+      const { role, content } = request.messages.findLast((message) => message.role !== 'system')!
+      if (role !== 'user' || typeof content !== 'string' || !content.startsWith('HELD CALL '))
+        return undefined
+      holding.add(1)
+      return parentGate.promise.then(() =>
+        fauxAssistantMessage([fauxToolCall('subagent', JSON.parse(content.slice(10)))], {
+          stopReason: 'toolUse',
+        }),
+      )
+    },
   )
   return { ...f, childGate, parentGate, holding, requests }
 }
@@ -1872,16 +1883,11 @@ describe('subagents', () => {
     await f.opened.harness.waitForIdle(context)
 
     const g = await gatedFixture()
-    await g.opened.root.submit({ type: 'input', content: 'HOLD' }, context)
-    await until(async () => g.holding.has(1))
     const start = await g.opened.root.submit(
-      {
-        type: 'input',
-        content: 'CALL {"action":"start","agent":"scout","task":"HOLD"}',
-        whenBusy: 'steer',
-      },
+      { type: 'input', content: 'HELD CALL {"action":"start","agent":"scout","task":"HOLD"}' },
       context,
     )
+    await until(async () => g.holding.has(1))
     await g.opened.root.submit(
       { type: 'input', content: 'already queued', whenBusy: 'steer' },
       context,
@@ -2900,21 +2906,18 @@ describe('subagents', () => {
       await call(opened, { action: 'start', agent: 'scout', task: 'HOLD', background: true })
       const [child] = await children(opened)
       await until(async () => holding.has(child.conversationId))
-      await opened.root.submit({ type: 'input', content: 'HOLD' }, context)
-      await until(async () => holding.has(opened.root.id))
-      // One steer is placed per boundary, so the report stays queued while the parent waits.
       await opened.root.submit(
         {
           type: 'input',
-          content: `CALL ${JSON.stringify({ action: 'wait', id: child.conversationId })}`,
-          whenBusy: 'steer',
+          content: `HELD CALL ${JSON.stringify({ action: 'wait', id: child.conversationId })}`,
         },
         context,
       )
+      await until(async () => holding.has(opened.root.id))
       childGate.release()
       await until(
         async () =>
-          (await opened.harness.snapshot(InboxDoc, opened.root.id, context))?.items.length === 2,
+          (await opened.harness.snapshot(InboxDoc, opened.root.id, context))?.items.length === 1,
       )
       parentGate.release()
       await opened.root.waitForIdle(context)

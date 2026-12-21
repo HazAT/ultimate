@@ -1,4 +1,5 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import type { Message } from '@earendil-works/pi-ai'
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -704,7 +705,7 @@ it.each([false, true])(
   },
 )
 
-it('starts one run with every follow-up queued while busy, and steers join the current run', async () => {
+it('gives the next request every queued steer, and the next run every queued follow-up', async () => {
   const home = await temp()
   const prepared = await prepareHarness({
     ultimateRoot: home,
@@ -714,31 +715,44 @@ it('starts one run with every follow-up queued while busy, and steers join the c
   })
   const gate = Promise.withResolvers<void>()
   let held = false
+  const requests: unknown[][] = []
+  const answer = (text: string) => (request: { messages: Message[] }) => {
+    requests.push(
+      request.messages.flatMap((message) => (message.role === 'user' ? [message.content] : [])),
+    )
+    return fauxAssistantMessage(text)
+  }
   prepared.faux!.setResponses([
     async () => {
       held = true
       await gate.promise
       return fauxAssistantMessage([fauxToolCall('unknown', {})], { stopReason: 'toolUse' })
     },
-    fauxAssistantMessage('first answer'),
-    fauxAssistantMessage('follow-ups answer'),
+    answer('first answer'),
+    answer('follow-ups answer'),
     // Spare answers let one-at-a-time delivery finish and fail on the transcript instead of hanging.
-    fauxAssistantMessage('extra'),
-    fauxAssistantMessage('extra'),
+    answer('extra'),
+    answer('extra'),
   ])
   const f = await prepared.open()
   try {
     const first = await f.root.submit({ type: 'input', content: 'first' }, context)
     await until(() => held)
     const queued = []
-    for (const content of ['one', 'two', 'three'])
-      queued.push(await f.root.submit({ type: 'input', content, whenBusy: 'followUp' }, context))
-    const steer = await f.root.submit(
-      { type: 'input', content: 'steer', whenBusy: 'steer' },
-      context,
-    )
+    for (const [content, whenBusy] of [
+      ['follow-up one', 'followUp'],
+      ['steer one', 'steer'],
+      ['follow-up two', 'followUp'],
+      ['steer two', 'steer'],
+      ['steer three', 'steer'],
+      ['follow-up three', 'followUp'],
+    ] as const)
+      queued.push(await f.root.submit({ type: 'input', content, whenBusy }, context))
     gate.resolve()
-    await Promise.all([first, steer, ...queued].map((submission) => submission.wait(context)))
+    await Promise.all([first, ...queued].map((submission) => submission.wait(context)))
+    const steered = ['first', 'steer one', 'steer two', 'steer three']
+    const followUps = ['follow-up one', 'follow-up two', 'follow-up three']
+    expect(requests).toEqual([steered, [...steered, ...followUps]])
     const messages = (await f.root.context(context)).messages
     expect(
       messages.flatMap((message) =>
@@ -748,7 +762,7 @@ it('starts one run with every follow-up queued while busy, and steers join the c
             ? message.content.flatMap((part) => (part.type === 'text' ? [`> ${part.text}`] : []))
             : [],
       ),
-    ).toEqual(['first', 'steer', '> first answer', 'one', 'two', 'three', '> follow-ups answer'])
+    ).toEqual([...steered, '> first answer', ...followUps, '> follow-ups answer'])
     expect(await f.harness.snapshot(InboxDoc, f.root.id, context)).toEqual({ items: [] })
   } finally {
     gate.resolve()
