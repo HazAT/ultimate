@@ -1,6 +1,7 @@
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import { afterAll, expect, it, vi } from 'vitest'
 import { context, prepareHarness } from '../server/harness.ts'
@@ -640,6 +641,51 @@ it('keeps the newest rows within the cap, drops old ones, and records nothing wh
   capped.open()
   expect(capped.reader.query().map((row) => row.name)).toEqual(['two', 'three', 'four'])
   capped.close()
+})
+
+const pragma = (database: DatabaseSync, name: string) =>
+  Object.values(database.prepare(`PRAGMA ${name}`).get()!)[0]
+
+const fill = (database: DatabaseSync, count: number) => {
+  const insert = database.prepare(
+    `INSERT INTO calls (id, trace, at, ms, caller, callee, kind, name, ok, args) VALUES (?, ?, ?, 1, 'a', 'b', 'tool', 'n', 1, ?)`,
+  )
+  database.exec('BEGIN')
+  for (let index = 0; index < count; index++)
+    insert.run(`id${index}`, `trace${index}`, Date.now() - 8 * 864e5 + index, 'x'.repeat(2000))
+  database.exec('COMMIT')
+}
+
+it('gives pruned pages back to the file, on a new database and on one created before incremental vacuum', async () => {
+  const modesAfterFirstOpen: unknown[] = []
+  for (const legacy of [false, true]) {
+    const file = join(await temp(), 'trace.sqlite')
+    const trace = callTrace(file, { rows: 1000, days: 7 })
+    if (legacy) {
+      const old = new DatabaseSync(file)
+      old.exec(`PRAGMA journal_mode = WAL;
+CREATE TABLE calls (id TEXT PRIMARY KEY, parent TEXT, trace TEXT NOT NULL, at REAL NOT NULL,
+  ms REAL NOT NULL, caller TEXT NOT NULL, callee TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+  ok INTEGER NOT NULL, error TEXT, args TEXT, result TEXT, conversation INTEGER, task INTEGER, entry INTEGER);`)
+      fill(old, 500)
+      old.close()
+    } else {
+      trace.open()
+      trace.close()
+      const seeded = new DatabaseSync(file)
+      modesAfterFirstOpen.push(pragma(seeded, 'auto_vacuum'))
+      fill(seeded, 500)
+      seeded.close()
+    }
+    trace.open()
+    trace.close()
+    const check = new DatabaseSync(file)
+    expect(pragma(check, 'auto_vacuum')).toBe(2)
+    expect(pragma(check, 'freelist_count')).toBe(0)
+    expect(pragma(check, 'page_count')).toBeLessThan(10)
+    check.close()
+  }
+  expect(modesAfterFirstOpen).toEqual([2])
 })
 
 it('queries older trace windows with since and until past newer activity', async () => {

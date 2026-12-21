@@ -165,6 +165,12 @@ export function callTrace(file: string, retention = { rows: 200_000, days: 7 }) 
         .run(retention.rows)
     } catch (error) {
       failed(error)
+      return
+    }
+    try {
+      database?.exec('PRAGMA incremental_vacuum')
+    } catch (error) {
+      console.error('Call trace compaction failed; will retry on next prune:', error)
     }
   }
   const row = (value: Record<string, unknown>): CallRow => {
@@ -305,8 +311,11 @@ export function callTrace(file: string, retention = { rows: 200_000, days: 7 }) 
       polls.clear()
       try {
         database = new DatabaseSync(file)
-        const crashSafeBatchedSchema = `PRAGMA busy_timeout = 5000;
-PRAGMA journal_mode = WAL;
+        database.exec('PRAGMA busy_timeout = 5000;')
+        const existing = database.prepare('PRAGMA page_count').get()!.page_count !== 0
+        const legacy = existing && database.prepare('PRAGMA auto_vacuum').get()!.auto_vacuum !== 2
+        if (!existing || legacy) database.exec('PRAGMA auto_vacuum = INCREMENTAL;')
+        const crashSafeBatchedSchema = `PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 CREATE TABLE IF NOT EXISTS calls (id TEXT PRIMARY KEY, parent TEXT, trace TEXT NOT NULL, at REAL NOT NULL,
   ms REAL NOT NULL, caller TEXT NOT NULL, callee TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
@@ -319,6 +328,12 @@ CREATE INDEX IF NOT EXISTS calls_at ON calls (at);`
           `INSERT OR IGNORE INTO calls (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})`,
         )
         prune()
+        if (legacy)
+          try {
+            database.exec('VACUUM')
+          } catch (error) {
+            console.error('Call trace compaction deferred; will retry on next open:', error)
+          }
         stopPruning = every(36e5, prune, { unref: true })
       } catch (error) {
         database?.close()
