@@ -9,6 +9,7 @@ import { writeJson } from '../../../lib/json-file.ts'
 import { locate } from '../../../lib/remote.ts'
 import { temp, createTestExtensionHost } from '../../../test/helpers.ts'
 import type { ActionContext } from '../../../server/actions.ts'
+import { Metadata } from '../../../server/metadata.ts'
 
 it('stops a remote read when its call is cancelled', async () => {
   let asked!: () => void
@@ -71,6 +72,7 @@ it("answers another project's read of an exported document, and refuses an unkno
   const todos = { definition: { kind: 'todos', initial: () => ({ next: 1, items: [] }) } }
   const host = createTestExtensionHost({
     doc: (kind: string) => (kind === 'todos' ? todos : undefined),
+    metadata: Metadata,
     harness: () => ({
       snapshot: async (_doc: unknown, id: number) => (id === 1 ? { next: 2, items: [1] } : null),
     }),
