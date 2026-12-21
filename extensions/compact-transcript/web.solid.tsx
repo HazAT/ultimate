@@ -26,7 +26,7 @@ import { inProcess, isAborted, keepLast } from '../../lib/errors.shared.ts'
 import { deadline } from '../../lib/timers.shared.ts'
 import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
 import { NarrateAction } from './refs.ts'
-import { sanitizeNarratorRequest } from './scrub.shared.ts'
+import { proseOf, sanitizeNarratorRequest } from './scrub.shared.ts'
 
 const enabledState = () => useExtensionUiState('enabled', true)
 const narratorState = () => useExtensionUiState('narrator', true)
@@ -56,6 +56,10 @@ function useWorkNarrator(input: Accessor<WorkNarratorInput>) {
   const visible = createMemo(() => enabled() && narrator())
   const key = createMemo(() => keyOf(input()))
   const active = createMemo(() => (visible() && input().working ? key() : undefined))
+  const summary = createMemo(() => {
+    const { working, thinking } = input()
+    return visible() && working && thinking ? proseOf(thinking) || undefined : undefined
+  })
   const [live, setLive] = createSignal<{ key: string; line: string }>()
   let noModelRunKey: string | undefined
   const owner = getOwner()
@@ -77,7 +81,7 @@ function useWorkNarrator(input: Accessor<WorkNarratorInput>) {
           const last = sent()
           if (!digest || run === noModelRunKey || last?.pending || last?.fingerprint === digest)
             return undefined
-          return last ? Math.max(0, last.startedAt + 4500 - Date.now()) : 600
+          return last ? Math.max(0, last.startedAt + (summary() ? 15000 : 4500) - Date.now()) : 600
         })
         const refresh = async () => {
           if (lifetime.signal.aborted || active() !== run) return
@@ -143,7 +147,7 @@ function useWorkNarrator(input: Accessor<WorkNarratorInput>) {
     lineVersion()
     const latest = live()
     const line = active() && latest?.key === key() ? latest.line : settledLines.get(key())
-    return line ? { line } : undefined
+    return line || summary() ? { line, summary: summary() } : undefined
   })
 }
 
@@ -171,7 +175,8 @@ function Settings() {
         <span class="flex flex-col gap-0.5">
           <span class="text-[0.7813rem]">Live work summary</span>
           <span class="text-[0.7188rem] leading-snug text-muted-foreground/80">
-            A small model writes one line about what the agent is doing while it works.
+            Shows the agent's thinking summary while it works, or a line a small model writes when
+            there is none.
           </span>
         </span>
         <Switch

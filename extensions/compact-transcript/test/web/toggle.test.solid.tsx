@@ -355,7 +355,12 @@ it('retains the live work row from streaming thought through commit and the fina
 
 function Narration(props: { input: Accessor<WorkNarratorInput> }) {
   const narrative = useProvided(WorkNarrator, () => props.input())
-  return <span data-narration>{narrative()?.line}</span>
+  return (
+    <>
+      <span data-narration>{narrative()?.line}</span>
+      <span data-summary>{narrative()?.summary}</span>
+    </>
+  )
 }
 
 async function narratorHarness(runKey: string, onFinished: (cleanup: () => void) => void) {
@@ -389,7 +394,8 @@ async function narratorHarness(runKey: string, onFinished: (cleanup: () => void)
     flush()
   }
   const result = () => page.querySelector('[data-narration]')?.textContent
-  return { advance, result, show, update }
+  const summary = () => page.querySelector('[data-summary]')?.textContent
+  return { advance, result, summary, show, update }
 }
 
 const readStep = {
@@ -427,7 +433,7 @@ it('narrates meaningful live work only, sends a scrubbed digest, and keeps the s
   await advance(3000)
   expect(harness.action).toHaveBeenCalledTimes(1)
   update({ steps: [{ ...readStep, status: 'done' }] })
-  await advance(1499)
+  await advance(11_999)
   expect(harness.action).toHaveBeenCalledTimes(1)
   await advance(1)
   expect(harness.action).toHaveBeenCalledTimes(2)
@@ -495,5 +501,33 @@ it('stops asking after no-model until the next run', async ({ onTestFinished }) 
   update({ runKey: 'work-after:75' })
   await advance(600)
   expect(harness.action).toHaveBeenCalledTimes(2)
+  expect(result()).toBe(liveLine)
+})
+
+it('shows the scrubbed thinking summary while working and spaces narration behind it', async ({
+  onTestFinished,
+}) => {
+  const { advance, result, summary, update } = await narratorHarness(
+    'work-after:76',
+    onTestFinished,
+  )
+  harness.action.mockResolvedValue({ ok: true, line: liveLine })
+  update({
+    working: true,
+    steps: [readStep],
+    thinking: '**Checking the config**\n\n\nReading `app.ts` with token=sample-secret',
+  })
+  expect(summary()).toBe('Checking the config\nReading app.ts with [redacted]')
+  await advance(600)
+  expect(harness.action).toHaveBeenCalledTimes(1)
+  update({ steps: [{ ...readStep, status: 'done' }] })
+  await advance(14_999)
+  expect(harness.action).toHaveBeenCalledTimes(1)
+  await advance(1)
+  expect(harness.action).toHaveBeenCalledTimes(2)
+  update({ thinking: undefined })
+  expect(summary()).toBe('')
+  update({ working: false, thinking: 'Settled thought' })
+  expect(summary()).toBe('')
   expect(result()).toBe(liveLine)
 })
