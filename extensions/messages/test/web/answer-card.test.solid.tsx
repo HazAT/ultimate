@@ -283,6 +283,23 @@ it('in the undo window, Enter and Escape on another control are that control’s
   expect(page.querySelector('[aria-label="Undo: answer to message 12"]')).not.toBeNull()
 })
 
+it('leaves Enter and choice keys to a focused place button inside the card', async () => {
+  const card = renderSolid(() => <MessageQuestions message={{ ...message, id: 13 }} keys={true} />)
+  const place = document.createElement('button')
+  place.type = 'button'
+  place.dataset.openPlace = 'shortcuts.open'
+  card.querySelector('[data-questions-card]')!.appendChild(place)
+  place.focus()
+  for (const key of ['Enter', 'a', '1', 'ArrowDown']) {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    place.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+  }
+  flush()
+  expect(card.querySelector('[data-selected]')).toBeNull()
+  expect(harness.actions).toEqual([])
+})
+
 it('opens the next question on Enter when recommended picks answer every question', async () => {
   const recommended: Message = {
     ...message,
