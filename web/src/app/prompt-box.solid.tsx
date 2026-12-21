@@ -38,6 +38,7 @@ import {
   storedText,
 } from './drafts.ts'
 import type { Draft, DraftStore } from './drafts.ts'
+import { DraftQuotes } from './quote.solid.tsx'
 import { takeQuotes, withQuotes } from './quotes.ts'
 
 const androidImagePasteStyle: JSX.CSSProperties = {
@@ -472,17 +473,25 @@ export function PromptBox(props: PromptBoxProps) {
     void attach.drop(event)
   }
   const chips = () => (
-    <Attached
-      disabled={inert()}
-      files={files()}
-      images={images()}
-      name={minimal() ? props.name : undefined}
-      remove={(index) => setImages((current) => current.filter((_, at) => at !== index))}
-      removeFile={(fileId) => {
-        cancelUpload(fileId)
-        setFiles((current) => current.filter((file) => file.id !== fileId))
-      }}
-    />
+    <>
+      <DraftQuotes
+        disabled={inert()}
+        name={props.name}
+        quotes={quotes()}
+        remove={(quote) => revised({ quotes: quotes().filter((other) => other !== quote) })}
+      />
+      <Attached
+        disabled={inert()}
+        files={files()}
+        images={images()}
+        name={minimal() ? props.name : undefined}
+        remove={(index) => setImages((current) => current.filter((_, at) => at !== index))}
+        removeFile={(fileId) => {
+          cancelUpload(fileId)
+          setFiles((current) => current.filter((file) => file.id !== fileId))
+        }}
+      />
+    </>
   )
 
   return (

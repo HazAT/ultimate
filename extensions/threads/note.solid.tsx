@@ -118,14 +118,14 @@ function Posted(props: {
         </div>
         <div
           class={cn(
-            'flex min-w-0 items-center gap-2 border-t border-border/50 bg-muted/25 px-3.5 py-1.5 transition-colors group-hover/thread-card:bg-muted/50',
+            'flex min-w-0 items-center gap-x-2 gap-y-1 border-t border-border/50 max-sm:flex-wrap bg-muted/25 px-3.5 py-1.5 transition-colors group-hover/thread-card:bg-muted/50',
             shown() && 'bg-muted/50',
           )}
           data-thread-replies={props.entry.id}
         >
           <Button
             aria-label={`Open thread #${props.thread}: ${label()}`}
-            class="flex h-auto min-w-0 flex-1 items-center justify-start gap-2 rounded-sm font-mono text-[0.6875rem] font-normal text-muted-foreground"
+            class="flex h-auto min-w-0 flex-1 items-center justify-start gap-2 rounded-sm max-sm:flex-auto font-mono text-[0.6875rem] font-normal text-muted-foreground"
             data-selected={shown() ? 'true' : undefined}
             data-thread={props.thread}
             data-ui="transcript-meta"
@@ -186,7 +186,7 @@ function Posted(props: {
             </Show>
           </Button>
           <MessageActions
-            class="shrink-0 flex-nowrap cursor-default"
+            class="ml-auto shrink-0 flex-nowrap cursor-default"
             entry={props.entry}
             text={props.message.text}
             timestamp={timestamp()}

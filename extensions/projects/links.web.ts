@@ -44,3 +44,19 @@ export function referenceHref(
   const home = project.current ? '/?conversation=' : target(project, page)
   return home && (conversation ? `${home}${conversation}&entry=${entry}` : home)
 }
+
+export function reach(
+  reference: ProjectReference,
+  projects: readonly RunningProject[],
+  here: ProjectAddress,
+  page: Page,
+): { project: RunningProject; href: string } | { why: string } {
+  const { machine } = reference
+  const elsewhere = machine !== undefined && machine !== here.machine
+  if (elsewhere && projects.some((item) => item.machine === machine && item.offline))
+    return { why: 'offline' }
+  const project = referenced(reference, projects, here)
+  if (!project) return { why: elsewhere ? 'not found' : 'not running' }
+  const href = referenceHref(reference, project, page)
+  return href ? { project, href } : { why: 'not on the tailnet' }
+}
