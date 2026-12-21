@@ -1,5 +1,14 @@
 import type { DraftFile, PastedImage } from './attachments.ts'
-import { storeFiles, storedFiles, storeImages, storedImages } from './draft-images.ts'
+import {
+  storeFiles,
+  storedFiles,
+  storeImages,
+  storedImages,
+  storedQuotes,
+  storeQuotes,
+} from './draft-images.ts'
+import { takeQuotes } from './quotes.ts'
+import type { Quote } from './quotes.ts'
 import { spliced } from './queued.ts'
 import {
   attached,
@@ -13,6 +22,7 @@ export type Draft = {
   text: string
   images: PastedImage[]
   files: DraftFile[]
+  quotes: readonly Quote[]
   error?: string
   sending: boolean
   revision: number
@@ -25,6 +35,7 @@ function createDraft(id: number | string | undefined) {
     text: key ? (localStorage.getItem(key) ?? '') : '',
     images: key ? storedImages(key) : [],
     files: key ? storedFiles(key) : [],
+    quotes: key ? storedQuotes(key) : [],
     sending: false,
     revision: 0,
   }
@@ -36,16 +47,17 @@ function createDraft(id: number | string | undefined) {
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
-        const { text, images, files, sending } = value
-        if (!listeners.size && !text && !images.length && !files.length && !sending)
-          draftsAndSubmissions.delete(id)
+        const { text, images, files, quotes, sending } = value
+        const attachments = images.length + files.length + quotes.length
+        if (!listeners.size && !text && !attachments && !sending) draftsAndSubmissions.delete(id)
       }
     },
     set: (change: Partial<Draft>): boolean => {
-      const { images, files } = value
+      const { images, files, quotes } = value
       value = { ...value, ...change }
       if (key && value.images !== images) storeImages(key, value.images)
       if (key && value.files !== files) storeFiles(key, value.files)
+      if (key && value.quotes !== quotes) storeQuotes(key, value.quotes)
       for (const listener of listeners) listener()
       return true
     },
@@ -62,6 +74,7 @@ export function boundDraft(
 ) {
   let local: Omit<Draft, 'text' | 'files'> & { uploading: DraftFile[] } = {
     images: [],
+    quotes: [],
     uploading: [],
     sending: false,
     revision: 0,
@@ -150,12 +163,14 @@ export function boundDraft(
 export const createLocalDraft = () => createDraft(undefined)
 
 export function restoreDraft(draft: DraftStore, text: string) {
-  const { text: rest, files: back } = splitAttachments(text)
+  const { text: words, files: back } = splitAttachments(text)
+  const { text: rest, quotes } = takeQuotes(words)
   setDraftText(draft, rest)
-  if (!back.length) return
+  if (!back.length && !quotes.length) return
   const now = draft.get()
   draft.set({
     files: [...back.map((file) => ({ ...file, id: crypto.randomUUID() })), ...now.files],
+    quotes: [...quotes, ...now.quotes],
     revision: now.revision + 1,
   })
 }
@@ -227,13 +242,14 @@ export function replaceInComposer(id: number, start: number, end: number, text: 
 
 export function composerDraft(id: number | string) {
   const draft = getDraft(id)
-  const { text, images, files } = draft.get()
+  const { text, images, files, quotes } = draft.get()
   const finished = files.filter(attached)
   return {
     text,
     images: images.map(({ data, mimeType }) => ({ data, mimeType })),
     files: files.length,
     attachments: finished.map(attachmentLine),
+    quotes: quotes.map((quote) => quote.text),
     subscribe: draft.subscribe,
     reserve: () => {
       if (draft.get().sending) return undefined
@@ -245,6 +261,7 @@ export function composerDraft(id: number | string) {
           draft.set({ text: '', revision: draft.get().revision + 1 })
         }
         if (sent && draft.get().images === images) draft.set({ images: [] })
+        if (sent && draft.get().quotes === quotes) draft.set({ quotes: [] })
         if (sent && finished.length)
           draft.set({
             files: draft.get().files.filter((file) => !finished.includes(file)),

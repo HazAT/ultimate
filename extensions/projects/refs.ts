@@ -44,5 +44,11 @@ export const ListAction = actionRef<{ local?: boolean } | null, RunningProject[]
   'list',
 )
 
+/** This project as another machine's list names it, for a reference that works from anywhere. */
+export type ProjectAddress = { project: string; machine: string }
+
+/** No arguments → this project's own address. */
+export const HereAction = actionRef<null, ProjectAddress>('projects', 'here')
+
 /** `{ pinned? }` → whether the rail stays open, shared by every instance on this machine; `pinned` sets it first. */
 export const PinAction = actionRef<{ pinned?: boolean }, { pinned: boolean }>('projects', 'pin')

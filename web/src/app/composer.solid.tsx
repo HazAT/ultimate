@@ -41,6 +41,7 @@ import {
 import { useExternal } from '../sdk/page.ts'
 import { splitAttachments } from './attachments.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
+import { takeQuotes } from './quotes.ts'
 import { getDraft, restoreDraft, storedText } from './drafts.ts'
 import { PromptBox } from './prompt-box.solid.tsx'
 import {
@@ -85,8 +86,13 @@ function inboxText(item: InboxItem): string {
   return blocks
     .flatMap((block) => {
       if (block.type !== 'text') return ['[image]']
-      const { text, files } = splitAttachments(block.text)
-      return [text, ...files.map((file) => `[${file.name}]`)].filter(Boolean)
+      const { text: words, files } = splitAttachments(block.text)
+      const { text, quotes } = takeQuotes(words)
+      return [
+        ...quotes.map((quote) => `[quote from ${quote.source.project}]`),
+        text,
+        ...files.map((file) => `[${file.name}]`),
+      ].filter(Boolean)
     })
     .join(' ')
 }

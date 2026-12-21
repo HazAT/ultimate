@@ -19,6 +19,8 @@ import { splitAttachments, uploadedAt } from './attachments.ts'
 import type { AttachedFile } from './attachments.ts'
 import { ContributionError } from './contribution-error.solid.tsx'
 import { MessageActions } from './message-actions.solid.tsx'
+import { SentQuote } from './quote.solid.tsx'
+import { splitQuotes } from './quotes.ts'
 import { skillInput, textOf } from './user-text.ts'
 
 function SkillRun(props: { name: string; location: string; body: string }) {
@@ -72,9 +74,14 @@ function SentFile(props: { file: AttachedFile; at?: number }) {
 
 export function UserText(props: { text: string; class?: string; at?: number }) {
   const parts = createMemo(() => splitAttachments(props.text))
+  const words = createMemo(() =>
+    splitQuotes(parts().text)
+      .map((part) => (typeof part === 'string' ? part.trim() : part))
+      .filter(Boolean),
+  )
   return (
     <Show
-      when={parts().files.length}
+      when={parts().files.length || words().some((part) => typeof part !== 'string')}
       fallback={
         <p class={cn('break-words whitespace-pre-wrap', props.class)}>
           <MentionText text={props.text} />
@@ -82,16 +89,22 @@ export function UserText(props: { text: string; class?: string; at?: number }) {
       }
     >
       <div class={cn('flex flex-col gap-2', props.class)}>
-        <Show when={parts().text}>
-          {(text) => (
-            <p class="break-words whitespace-pre-wrap">
-              <MentionText text={text()} />
-            </p>
-          )}
+        <For each={words()}>
+          {(part) =>
+            typeof part === 'string' ? (
+              <p class="break-words whitespace-pre-wrap">
+                <MentionText text={part} />
+              </p>
+            ) : (
+              <SentQuote quote={part} />
+            )
+          }
+        </For>
+        <Show when={parts().files.length}>
+          <div class="flex flex-wrap gap-2">
+            <For each={parts().files}>{(file) => <SentFile at={props.at} file={file} />}</For>
+          </div>
         </Show>
-        <div class="flex flex-wrap gap-2">
-          <For each={parts().files}>{(file) => <SentFile at={props.at} file={file} />}</For>
-        </div>
       </div>
     </Show>
   )

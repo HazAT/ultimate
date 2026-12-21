@@ -1,5 +1,6 @@
 import { attached } from './attachments.ts'
 import type { DraftFile, PastedImage } from './attachments.ts'
+import type { Quote } from './quotes.ts'
 
 export const maxStoredImageChars = 2_000_000
 
@@ -13,12 +14,22 @@ export function storedFiles(key: string): DraftFile[] {
   return stored ? (JSON.parse(stored) as DraftFile[]) : []
 }
 
-function keepOnlyUntilReloadWhenStorageIsFull(name: string, value: unknown[]) {
+export function storedQuotes(key: string): Quote[] {
+  const stored = localStorage.getItem(`${key}.quotes`)
+  return stored ? (JSON.parse(stored) as Quote[]) : []
+}
+
+function keepOnlyUntilReloadWhenStorageIsFull(name: string, value: readonly unknown[]) {
   try {
     localStorage.setItem(name, JSON.stringify(value))
   } catch {
     localStorage.removeItem(name)
   }
+}
+
+export function storeQuotes(key: string, quotes: readonly Quote[]) {
+  if (quotes.length) keepOnlyUntilReloadWhenStorageIsFull(`${key}.quotes`, quotes)
+  else localStorage.removeItem(`${key}.quotes`)
 }
 
 export function storeFiles(key: string, files: DraftFile[]) {

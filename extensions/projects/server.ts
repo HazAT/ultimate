@@ -5,10 +5,10 @@ import { rebuiltOnOpen, meansNone } from '../../lib/errors.shared.ts'
 import { readJson, updateJson } from '../../lib/json-file.ts'
 import { githubRepo, readGithubRepo } from '../../lib/project-identity.ts'
 import type { GithubRepo } from '../../lib/project-identity.ts'
-import { postAction, remoteMachines } from '../../lib/remote.ts'
+import { machineName, postAction, remoteMachines } from '../../lib/remote.ts'
 import { within } from '../../lib/timers.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { ListAction, PinAction } from './refs.ts'
+import { HereAction, ListAction, PinAction } from './refs.ts'
 import type { RunningProject } from './refs.ts'
 
 const REMOTE_COUNTS_TIMEOUT_MS = 1_500
@@ -256,12 +256,20 @@ export default function projects() {
   return defineExtension({ name: 'projects' })
 }
 
-export const pollActions = ['list', 'pin']
+export const pollActions = ['here', 'list', 'pin']
 
 export const actions = {
   list: implementAction(ListAction, (args, { host, signal }) =>
     list(host, signal, (args as { local?: unknown } | null)?.local === true),
   ),
+  here: implementAction(HereAction, async (_args, { host }) => {
+    const current = (await host.projects()).find((project) => project.current)
+    if (!current) throw new Error('This project is missing from the project list; restart Ultimate')
+    return {
+      project: checkoutName(current.name, current.root),
+      machine: await machineName(host),
+    }
+  }),
   pin: implementAction(PinAction, async (args, { host }) => {
     const pinned =
       args && typeof args === 'object' && !Array.isArray(args) ? args.pinned : undefined

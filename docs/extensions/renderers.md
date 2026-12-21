@@ -55,7 +55,8 @@ Link renderers compose in discovery order, with `core` as the fallback. Return `
 code and links) into `#conversation-<id>[-<entry>]` links, and `MentionText` does the same for plain text;
 `conversations` renders those of known conversations as their feature chip, others stay text. `card <n>`,
 `card #<n>` and `message <n>` (a space or tab between) become `#message-<n>` links the same way; `inbox` renders those of messages to the user as links to the
-card, others stay text.
+card, others stay text. `project:my-app@desk` and a quote's source line become `#project=…` links (`parseProject(href)` reads
+one back); `projects` renders them as project chips. Text inside a sent quote is never linked.
 
 ```tsx
 export const DocsLink: LinkRenderer = (props) => (
@@ -105,8 +106,8 @@ export const Dot: CodeBlockRenderer = (props) => (
 
 ## Message actions
 
-`messageActions` contributes components to the hover action row on stored user and assistant messages, between the
-copy-message and copy-reference buttons. Each receives `{ entry, text }` (`text` is what Copy message copies), follows discovery order (then array order), and
+`messageActions` contributes components to the hover action row on stored user and assistant messages, after the
+copy-message button. Each receives `{ entry, text }` (`text` is what Copy message copies), follows discovery order (then array order), and
 runs in its own error boundary. Return `null` for messages you do not act on. Keep buttons compact and give them an
 accessible label and a tooltip.
 
@@ -202,7 +203,7 @@ Only the shown conversation's composer takes typing shortcuts
 The box inside the composer is `PromptBox` (from `@/sdk/solid`), usable on its own wherever a person writes a prompt: it
 takes a `draft` key (kept through reloads), a `name` for its controls, a `placeholder`, `onSubmit(input)` (a rejection
 keeps the draft and shows the error) and `accepts` (inline `images`, uploaded `files`). It owns paste and drop,
-attachment chips, the `Dictation` control (the `dictation` extension's mic, which writes into that same box) and the
+attachment chips, a chip for each pasted quote (with a `draft` key; a box bound with `onValue` keeps it as text), the `Dictation` control (the `dictation` extension's mic, which writes into that same box) and the
 hairline along its bottom: brand while focused, a sweep while `running`, the voice level while dictating. The composer adds steer and queue, stop, ↑ to recall queued input, the
 `composer.toolbar` and `composer.status` slots.
 `switchConversation(id, { replace: true })` takes the current history entry instead of adding one, as a redirect does.
