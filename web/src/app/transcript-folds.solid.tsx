@@ -43,10 +43,35 @@ export const itemKey = (item: Item) => ('work' in item ? item.key : partKey(item
 const noSlots = new Map<string, ToolSlot>()
 const tuckMs = 220
 const rollMs = 260
+const wordFadeStepMs = 16
+const longestFadeStaggerMs = 400
 const noThoughts: readonly WorkThought[] = []
 
 type SlotStep = { key: string; step?: ActiveStep; done?: boolean }
 type Slot = SlotStep & { previous?: SlotStep }
+
+const wordsOf = (text: string) => text.match(/\S+\s*/g) ?? []
+
+function FadingWords(props: { text: string }) {
+  const arrival = createMemo<{ words: readonly string[]; shown: number }>((previous) => ({
+    words: wordsOf(props.text),
+    shown: previous?.words.length ?? 0,
+  }))
+  const fadeDelay = (index: number) => {
+    const { words, shown } = untrack(arrival)
+    const step = Math.min(wordFadeStepMs, longestFadeStaggerMs / (words.length - shown))
+    return `${Math.round((index - shown) * step)}ms`
+  }
+  return (
+    <For each={arrival().words} keyed={false}>
+      {(word, index) => (
+        <span class="animate-fade-in" style={{ 'animation-delay': fadeDelay(index) }}>
+          {word()}
+        </span>
+      )}
+    </For>
+  )
+}
 
 function ThinkingSummary(props: { thoughts: readonly WorkThought[] }) {
   let view!: HTMLDivElement
@@ -85,7 +110,7 @@ function ThinkingSummary(props: { thoughts: readonly WorkThought[] }) {
                     : 'text-muted-foreground/70',
                 )}
               >
-                {thought().text}
+                <FadingWords text={thought().text} />
               </p>
             )}
           </For>
