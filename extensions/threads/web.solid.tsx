@@ -36,7 +36,7 @@ import { StartEntry } from './entries.shared.ts'
 import { Kbd } from '@/components/ui/kbd.solid.tsx'
 import { Toggle } from '@/components/ui/toggle.solid.tsx'
 import { featureAccent } from '../../lib/conversation-ref.web.ts'
-import { ConcludeAction, FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
+import { FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
 import { ThreadDoc } from '../conversations/refs.ts'
 import type { Item } from '../inbox/refs.ts'
 import { TodoActions } from '../inbox/ui.solid.tsx'
@@ -207,11 +207,6 @@ function TodoThreadAction(props: {
 
 function ThreadPanel() {
   const { shown, current, open, close } = useOpenThread()
-  const conclude = async (id: ConversationId) => {
-    await api.action(ConcludeAction, { ids: [id] })
-    close(shown()!)
-    closePanel()
-  }
   return (
     <section aria-label="Thread" class="flex h-full min-h-0 flex-col bg-background">
       <Show
@@ -240,7 +235,7 @@ function ThreadPanel() {
             {(id) => (
               <ScopedConversation id={id}>
                 <PanelHeader
-                  onClose={() => conclude(id)}
+                  onClose={closePanel}
                   source={shown()!}
                   thread={id}
                   title={<ThreadTitle id={id} />}
@@ -265,7 +260,7 @@ function PanelHeader(props: {
   source: ConversationId
   thread?: ConversationId
   title: string | ReturnType<typeof ThreadTitle>
-  onClose: () => Promise<unknown> | void
+  onClose: () => void
 }) {
   const featureOf = useThreadFeature()
   const concluded = useConcluded()
@@ -307,13 +302,13 @@ function PanelHeader(props: {
         of #{props.source}
       </Button>
       <Button
-        aria-label={props.thread ? `Close thread #${props.thread}` : 'Discard new thread'}
+        aria-label={props.thread ? `Hide thread #${props.thread}` : 'Discard new thread'}
         class="ml-auto size-7 shrink-0 text-muted-foreground"
         onClick={() => props.onClose()}
         size="icon"
         title={
           props.thread
-            ? `Close: concludes the thread; its branches report to #${props.source} from then on`
+            ? 'Hide this panel; a running answer carries on'
             : 'Discard: nothing was sent'
         }
         variant="ghost"
