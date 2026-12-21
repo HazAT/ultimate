@@ -229,6 +229,30 @@ describe('resuming a reload', () => {
     })
   })
 
+  it('skips only the cover when leaving for another origin, and captures it again on the next reload', async () => {
+    const before = page()
+    let navigate = (_event: unknown) => {}
+    vi.stubGlobal('document', before.document)
+    vi.stubGlobal('sessionStorage', before.sessionStorage)
+    vi.stubGlobal('addEventListener', before.addEventListener)
+    vi.stubGlobal('location', { search: '', origin: 'http://127.0.0.1:4747' })
+    vi.stubGlobal('navigation', {
+      addEventListener: (_type: string, listener: typeof navigate) => (navigate = listener),
+    })
+    const { rendered, keepAcrossReload } = await import('../../web/src/sdk/resume.ts')
+    keepAcrossReload('draft', () => 'unfinished')
+    rendered()
+    navigate({ destination: { url: 'http://127.0.0.1:4748/' }, downloadRequest: null })
+    before.listeners.get('pagehide')!()
+    expect(before.items.get('ultimate.resume')).toBeUndefined()
+    expect(JSON.parse(before.items.get('ultimate.resume-place')!)).toMatchObject({
+      kept: { draft: 'unfinished' },
+    })
+    // Back from the back/forward cache, then a reload from the browser's button: no navigate event.
+    before.listeners.get('pagehide')!()
+    expect(before.items.get('ultimate.resume')).toBeDefined()
+  })
+
   it('starts fresh without a view, or with one stored long ago', () => {
     const none = page()
     runInNewContext(paint, none)

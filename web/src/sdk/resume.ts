@@ -165,11 +165,15 @@ export function rendered() {
 let leavingForAnotherOrigin = false
 if ('navigation' in globalThis)
   navigation.addEventListener('navigate', (event) => {
-    leavingForAnotherOrigin = new URL(event.destination.url).origin !== location.origin
+    const origin = new URL(event.destination.url).origin
+    leavingForAnotherOrigin =
+      event.downloadRequest === null && origin !== 'null' && origin !== location.origin
   })
 addEventListener('pagehide', () => {
+  const leaving = leavingForAnotherOrigin
+  leavingForAnotherOrigin = false
   try {
-    if (!leavingForAnotherOrigin) captureForNextPage()
+    if (!leaving) captureForNextPage()
   } finally {
     keepPlace()
   }
