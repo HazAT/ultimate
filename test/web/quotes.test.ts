@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest'
 import { quoteText, splitQuotes, takeQuotes, withQuotes } from '../../web/src/app/quotes.ts'
-import { parseProject, splitMentions } from '../../web/src/components/ai/mentions.ts'
+import {
+  parseProject,
+  projectHref,
+  projectText,
+  splitMentions,
+} from '../../web/src/components/ai/mentions.ts'
 
 const source = { project: 'soup-kitchen', machine: 'studio', conversation: 812, entry: 9031 }
 const body = 'First #1234\n\n> nested\n```\ncode\n```'
@@ -48,6 +53,27 @@ it('ends a code sample only at a bare closing fence, and not at inline backticks
   expect(splitMentions('```md\n```js\nproject:no\n```')).toHaveLength(1)
   const after = takeQuotes(`\`\`\`foo\`\`\`\n${quote}\n\n${quote}`)
   expect([after.text, after.quotes.length]).toEqual(['```foo```', 2])
+})
+
+it('round-trips a machine or project name with spaces', () => {
+  const links = (text: string) =>
+    splitMentions(text).flatMap((part) => (typeof part === 'string' ? [] : [part]))
+  const sources = [
+    { project: 'my-app', machine: 'Studio Mac' },
+    { project: 'my app', machine: 'Studio Mac', conversation: 7, entry: 9 },
+    { project: 'my-app', machine: 'Studio Mac', conversation: 7, entry: 9 },
+  ]
+  for (const from of sources) {
+    const [link, ...more] = links(`see ${projectText(from)}.`)
+    expect(more).toEqual([])
+    expect(link.text).toBe(projectText(from))
+    expect(parseProject(link.href)).toEqual(from)
+    expect(parseProject(projectHref(from))).toEqual(from)
+  }
+  for (const from of sources.slice(1)) {
+    const { quotes } = takeQuotes(quoteText(from, 'agent', 'hi'))
+    expect(quotes.map((one) => one.source)).toEqual([from])
+  }
 })
 
 it('reads a hand-written project link only when it is one whole reference', () => {
