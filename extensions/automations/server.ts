@@ -38,7 +38,7 @@ import { describeTrigger, NUDGE } from './describe.shared.ts'
 import type { Args, Automation, Definition, Subscriber, Trigger } from './types.shared.ts'
 import { STANDING } from './types.shared.ts'
 import { safeToRerun } from '../../lib/replay.ts'
-import { isRemovedLegacyAutomation } from '../../lib/v2-migration.ts'
+import { isRemovedLegacyAutomation } from './legacy.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
 export type { Automation } from './types.shared.ts'
 type Ledger = { next: number; automations: Record<string, Automation> }

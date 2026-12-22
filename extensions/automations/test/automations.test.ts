@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
 import { afterEach, expect, it, vi } from 'vitest'
-import { configure } from '@earendil-works/pi-durable'
+import { configure, defineTask } from '@earendil-works/pi-durable'
 import { ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { context, prepareHarness } from '../../../server/harness.ts'
@@ -548,6 +548,74 @@ it('keeps a v2 custom prompt automation across a restart while a v1 string promp
   await f.close()
   await f.open()
   expect(await ids()).toContain('A2')
+})
+
+it('drops the key-less Dream context automations of v1 and keeps one the user made', async () => {
+  const f = await fixture()
+  await f.opened.harness.commit(async (tx) => {
+    const ledger = await tx.doc(Automations)
+    for (const [id, name] of [
+      ['A1', 'Dream before compaction'],
+      ['A2', 'Dream after a pause'],
+      ['A3', 'Context alert'],
+    ])
+      ledger.automations[id] = {
+        id,
+        name,
+        enabled: true,
+        createdAt: 0,
+        updatedAt: 0,
+        subscribers: ['@ultimate'],
+        fires: 0,
+        condition: { metric: 'context', of: '@ultimate', above: 70, armed: true },
+      }
+  }, context)
+  await f.open()
+  const ids = (await f.records()).map((a) => a.id)
+  expect(ids).toContain('A3')
+  expect(ids).not.toContain('A1')
+  expect(ids).not.toContain('A2')
+  expect(f.notices[0]).toContain('A1 Dream before compaction, A2 Dream after a pause.')
+})
+
+it('delivers a pending v1 fire once and retires v1 escalations and script output', async () => {
+  const f = await fixture()
+  const to = await f.subscriber()
+  const v1 = defineTask<JsonObject, { phase: 'deliver' }, null>({
+    name: 'ultimate.automation-delivery',
+    version: 1,
+    initial: () => ({ phase: 'deliver' }),
+    phases: {},
+    abort: async () => {},
+  } as never)
+  const sub = { id: 'A5', name: 'Kept', fires: 1, enabled: true, subscribers: [to] }
+  const schedule = { kind: 'every', ms: 3_600_000 }
+  const inputs = [
+    { kind: 'fired', sub: { ...sub, schedule }, event: 1, text: 'from v1', targets: [to] },
+    { kind: 'escalated', sub: { ...sub, schedule }, event: 2, text: 'old', targets: [to] },
+    { kind: 'fired', sub: { ...sub, script: {} }, event: 3, text: 'old', targets: [to] },
+  ]
+  const ids = await f.opened.harness.commit(async (tx) => {
+    const created = []
+    for (const input of inputs)
+      created.push(
+        await tx.createTask(v1, input, {
+          ownership: { kind: 'conversation' },
+          conversationId: ROOT_CONVERSATION_ID,
+          background: true,
+        }),
+      )
+    return created
+  }, context)
+  await f.open()
+  for (const id of ids)
+    expect((await f.opened.harness.waitForTask(id, context)).state.outcome.status).toBe('completed')
+  await f.close()
+  await f.reopen()
+  await f.open()
+  expect((await f.fired(to)).map((entry) => entry.data)).toMatchObject([
+    { id: 'A5', text: 'from v1' },
+  ])
 })
 
 it('keeps compaction-nudge as an editable built-in: 40% by default, the edited percent across a restart, only ever for @ultimate', async () => {
