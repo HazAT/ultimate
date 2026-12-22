@@ -36,7 +36,7 @@ An assessment opens, after its verdict, with **No-code option:** (a prompt, sett
 
 A brief with an **Outcome** section is the user's own words: your goal's first criterion copies it, and the last criterion is his approval on a preview. Assessments and spikes in the brief are evidence for how to get there; when they disagree with Outcome, Outcome wins and you say so. When a spike came before, open its screenshots and compare your first preview with them and with his reaction.
 
-For a new experience, show the shape before the engine: the first preview card is a thin walking skeleton of what he will see and do, with fake data where needed, before you build the machinery behind it. Build the engine only after his nod on that card. Topics slice 1 built a full engine first and showed it after 1,837 lines, the wrong shape.
+For a new experience, show the shape before the engine: the first preview card is a thin walking skeleton of what he will see and do, with fake data where needed, before you build the machinery behind it. Build the engine only after his nod on that card. In a UI spike, after roughly 20 lookups stop researching and build a working example with sample data; production details wait for his nod.
 
 Before a cutover that removes or narrows a contract, inventory and migrate its configured callers in every project on this machine first.
 

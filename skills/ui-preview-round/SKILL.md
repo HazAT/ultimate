@@ -33,6 +33,7 @@ screenshots: send them with the request.
    `curl -sfo /dev/null --max-time 5 <url>`. If it fails, `instance start` again, seed it again, and post a new card with
    the working link (the tailnet https URL when there is one); say that the earlier link is dead.
 6. **Iterate**: each change is a new commit and a new round, asked again with a card as in step 5, follow-ups after
-   "change something" included; keep the same preview running.
+   "change something" included; keep the same preview running. When the user says the preview behaves oddly, repeat
+   their action on every seeded example it applies to before you explain it or suggest they did something else.
 7. **On approval**: remove anything only the preview needed, `instance stop`, run the review if it has not run, then
    `workspace submit` with the divergence and the reviewed range. Report the landing in your final answer.
