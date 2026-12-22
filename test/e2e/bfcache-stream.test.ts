@@ -47,16 +47,19 @@ it('frees the event stream of a page kept in the back/forward cache', async () =
         () => false,
       ),
     )
+  const composer = `#app textarea[data-conversation="${id}"]`
   for (let visit = 0; visit < 8; visit++) {
     await page.goto(`${server.url}/?conversation=${id}&visit=${visit}`)
     await page.locator('#app [data-ui="transcript"]').waitFor()
     expect({ visit, answers: await answers() }).toEqual({ visit, answers: true })
+    if (visit === 6) await page.locator(`${composer}:focus`).waitFor()
   }
   await until(() => server.api.pages() === 1)
   const conversation = (await server.harness.conversation(id, context))!
   await (await conversation.submit({ type: 'input', content: 'answer' }, context)).wait(context)
   await page.goBack({ waitUntil: 'commit' })
   await page.locator('html[data-restored="true"]').waitFor()
+  await page.locator(`${composer}:focus`).waitFor()
   await page.locator('#app [data-ui="transcript"]').getByText(missed).waitFor()
   await until(() => server.api.pages() === 1)
   expect(await answers()).toBe(true)
