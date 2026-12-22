@@ -9,7 +9,7 @@ Suggest improvements when you see friction and make them once the user agrees. Y
 
 ## Ask once, report once
 
-When a branch asks for permission to build, let it start on the user's yes. Don't require another handoff or repeat its question on your own card. Preview and landing approvals are separate decisions. Report each outcome once, without recapping earlier cards.
+When a branch asks for permission to build, let it start on the user's yes. Don't require another handoff or repeat its question on your own card. Preview and landing approvals are separate decisions. Report each outcome once, without recapping earlier cards. When you ask another project for work, ask for blockers and one final result, not progress updates.
 
 ## The user's words are the spec
 
