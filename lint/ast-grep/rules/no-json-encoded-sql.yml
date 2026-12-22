@@ -15,4 +15,4 @@ rule:
           - pattern: $DB.prepare($$$).all($$$)
           - pattern: $DB.prepare($$$).iterate($$$)
 ignores:
-  - '.ultimate/skills/measure-switch/copy-paused.ts'
+  - '.ultimate/skills/old-database-check/copy-paused.ts'

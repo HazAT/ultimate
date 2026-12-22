@@ -12,7 +12,7 @@ This setup keeps `update` on, enables `showme`, and adds how the repository is l
 - `agents/{ultimate,coordinator,worker,designer,reviewer}.md`: overlays that add this repository's rules and list only the
   skills each role needs in its system prompt. Any skill is still available through `/skill:<name>`.
 - `extensions/diff-scan/` + `review-rules.json`: advisory read-only `diff_scan` tool (`ClassifyApi`) that `agents/reviewer.md` runs over a review range to spotlight defensive ceremony, error/side-effect hygiene, speculative complexity, and implementation-restating tests.
-- `skills/`: landing smoke checks, A/B runs through ultimate-eval, previews, provider checks and tracing where a file
+- `skills/`: landing smoke checks, old-database checks in a sandbox, A/B runs through ultimate-eval, previews, provider checks and tracing where a file
   came from.
 
 ## How to work with it

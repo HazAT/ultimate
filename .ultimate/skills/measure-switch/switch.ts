@@ -1,4 +1,5 @@
-// Measure conversation switches in a real Chromium against a running Ultimate (a preview on a paused copy).
+// Measure conversation switches in a real Chromium against a running Ultimate; on copied data, run it inside
+// old-database-check's run.sh.
 // Usage: node switch.ts <url> <start id> <id,id,...> [--rounds 2] [--profile out.cpuprofile]
 // Round 0 switches are cold (never shown in this tab), later rounds warm. Per switch it prints one JSON line: time to
 // the stream's `view` event, `settled` (the last DOM change before 300 ms of quiet), main-thread long tasks, server

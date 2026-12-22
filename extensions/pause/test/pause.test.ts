@@ -32,6 +32,9 @@ import {
 } from '../../../test/helpers.ts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { copyPaused } from '../../../.ultimate/skills/old-database-check/copy-paused.ts'
 import { Standing } from '../../subagents/api.ts'
 
 const hosts: OpenHost[] = []
@@ -289,6 +292,44 @@ it('reopens paused: nothing starts until play', async () => {
   // Idle when paused: no note.
   const entries = (await reopened.root.context(context)).entries
   expect(entries.some((entry) => entry.kind === 'pause.note')).toBe(false)
+})
+
+// Most databases were never paused: the copy script threw on them and left an unpaused copy behind.
+it.each(['never paused', 'paused and played before'])(
+  'opens an offline copy of a database %s paused, and plays it',
+  async (history) => {
+    const source = await fixture()
+    source.prepared.faux!.setResponses([fauxAssistantMessage([fauxText('before')])])
+    const { root } = await source.open()
+    await (await root.submit({ type: 'input', content: 'go' }, context)).wait(context)
+    if (history !== 'never paused') {
+      await source.action('pause')
+      await source.action('play')
+    }
+    await source.close()
+
+    const home = await temp('ultimate-pause-copy-')
+    homes.push(home)
+    copyPaused(join(source.home, 'state.sqlite'), home)
+    const copy = await fixture(home)
+    copy.prepared.faux!.setResponses([fauxAssistantMessage([fauxText('after')])])
+    const opened = await copy.open()
+    expect((await copy.action('state')).paused).toBe(true)
+    expect((await opened.harness.inspect(context)).scheduling).toBe('paused')
+    const held = await opened.root.submit({ type: 'input', content: 'more' }, context)
+    await copy.action('play')
+    expect((await held.wait(context)).status).toBe('done')
+  },
+)
+
+it('removes an offline copy it cannot pause', async () => {
+  const home = await temp('ultimate-pause-copy-')
+  homes.push(home)
+  const source = join(home, 'other.sqlite')
+  using db = new DatabaseSync(source)
+  db.exec('CREATE TABLE other (id INTEGER)')
+  expect(() => copyPaused(source, join(home, 'copy'))).toThrow(/no such table/)
+  expect(existsSync(join(home, 'copy/state.sqlite'))).toBe(false)
 })
 
 it('leaves a note only on runs that were mid-turn, once, and none on idle conversations', async () => {
