@@ -61,7 +61,10 @@ never races its own removal; recovery finishes interrupted removals and returns 
 `ready`.
 
 On open, a background pass releases concluded conversations' checkouts, then `sweep` removes clean checkouts in
-`<home>/worktrees` that no record knows, naming the others in a notice.
+`<home>/worktrees` that no record knows, naming the others in a notice. Automatic releases (on open and after a landing)
+skip a record whose branch carries another home's hash, descendants included: a copied database never frees the
+checkouts of the home it came from. A home that moved therefore leaves its old checkouts to `discard` or an explicit
+`release`. This guards cleanup only; it does not isolate a server running on a copied database.
 
 ## Tool, actions and service
 
