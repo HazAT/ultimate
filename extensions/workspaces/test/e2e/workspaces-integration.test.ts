@@ -1,6 +1,7 @@
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { cp, mkdir, readdir, readFile, writeFile, access, realpath, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { obj } from '@earendil-works/pi-schema'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux'
@@ -2437,8 +2438,9 @@ it.concurrent('reconcile and recreate keep new work found in an interrupted remo
   expect(await readFile(join(workspace.path, 'precious.txt'), 'utf8')).toBe('keep me')
 })
 
-async function nestedFixture() {
+async function nestedFixture(worktree?: JsonObject) {
   const f = await fixture()
+  if (worktree) f.host.projectSettings = async () => ({ isolates: { worktree } })
   const parent = await f.create()
   await f.service.ready(parent, context)
   const parentWorkspace = (await f.service.get(parent, context))!
@@ -2454,6 +2456,50 @@ async function nestedFixture() {
   const childWorkspace = (await f.service.get(child, context))!
   return { f, parent, child, parentWorkspace, childWorkspace }
 }
+it.concurrent('opening a copied database frees its own concluded checkouts but not those of the home it was copied from', async () => {
+  const trees = join(await temp('ultimate-workspaces-trees-'), '{name}')
+  const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture({ path: trees })
+  const foreign = [parentWorkspace, childWorkspace]
+  const tips = [await commit(parentWorkspace.path), await commit(childWorkspace.path, 'child.txt')]
+  for (const id of [child, parent])
+    await (await f.opened.harness.conversation(id, context))!.waitForIdle(context)
+  const recordState = (state: 'ready' | 'removed') =>
+    f.opened.harness.commit(async (tx) => {
+      const { items } = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
+      for (const id of [parent, child]) items[String(id)].state = state
+    }, context)
+  const home = join(f.directory, 'copied-state')
+  await mkdir(home)
+  // The copy is from when both were concluded and removed; the original home uses them again.
+  await recordState('removed')
+  using database = new DatabaseSync(join(f.home, 'state.sqlite'), { readOnly: true })
+  database.prepare('VACUUM INTO ?').run(join(home, 'state.sqlite'))
+  await recordState('ready')
+
+  const copy = await fixture([], { directory: f.directory, projectRoot: f.projectRoot, home })
+  copy.host.projectSettings = async () => ({ isolates: { worktree: { path: trees } } })
+  const own = await copy.create()
+  await copy.service.ready(own, context)
+  const ownWorkspace = (await copy.service.get(own, context))!
+  copy.host.implement(
+    ConversationsApi,
+    conversations({ concluded: async () => new Set([parent, own]) }),
+  )
+  await copy.reopen()
+  // Releases run in order, the copy's own last; deleting its branch is the last step.
+  await until(async () => !(await git(f.projectRoot, 'branch', '--list', ownWorkspace.branch)))
+  await expect(access(ownWorkspace.path)).rejects.toThrow('ENOENT')
+  const registered = await git(f.projectRoot, 'worktree', 'list', '--porcelain')
+  for (const [index, { path, branch }] of foreign.entries())
+    expect(registered).toContain(
+      `worktree ${path}\nHEAD ${tips[index]}\nbranch refs/heads/${branch}`,
+    )
+  await access(join(parentWorkspace.path, 'change.txt'))
+  await access(join(childWorkspace.path, 'child.txt'))
+
+  expect(await copy.service.release([parent], context)).toEqual([])
+  for (const { path } of foreign) await expect(access(path)).rejects.toThrow('ENOENT')
+})
 it.concurrent('subagent land refuses the project checkout when its lander checks or pushes, and still lands into a coordinator worktree', async () => {
   const { f, parent, child, parentWorkspace, childWorkspace } = await nestedFixture()
   f.host.projectSettings = async () => ({ lander: { checks: ['true'] } })

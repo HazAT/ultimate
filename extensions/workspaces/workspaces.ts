@@ -184,6 +184,8 @@ async function registeredCheckout(
   }
 }
 export function workspaces(host: Host) {
+  const homeBranch = (id: ConversationId) =>
+    `ultimate/${createHash('sha256').update(host.home).digest('hex').slice(0, 6)}-${id}`
   const sourceWriteQueues = host.resource(
     'workspaces.land',
     () => new Map<string, Promise<unknown>>(),
@@ -205,7 +207,7 @@ export function workspaces(host: Host) {
     conclude: async (tx, id) =>
       void (await host.need(ConversationsApi).concludeIn(tx, [id], 'landing')),
     ownerIn: (tx, id) => host.need(ConversationsApi).ownerIn(tx, id),
-    release: (id, context) => release([id], context),
+    release: (id, context) => releaseOwnHome([id], context),
   })
   async function settleLanded(
     id: ConversationId,
@@ -248,7 +250,7 @@ export function workspaces(host: Host) {
         return false
       }
     }, context)
-    if (concluded) await release([id], context)
+    if (concluded) await releaseOwnHome([id], context)
   }
   type IdleReadBeforeWrites = string
   const startIdleLander = async (tx: Tx, index: WorkspaceIndex, source: IdleReadBeforeWrites) => {
@@ -563,6 +565,7 @@ export function workspaces(host: Host) {
     ids: ConversationId[],
     context: Context,
     signal?: AbortSignal,
+    skipOtherHomes = false,
   ): Promise<KeptWork[]> {
     const kept: KeptWork[] = []
     if (signal?.aborted) return kept
@@ -572,6 +575,7 @@ export function workspaces(host: Host) {
       if (signal?.aborted) break
       const record = await get(id, context)
       if (!record) continue
+      if (skipOtherHomes && record.branch !== homeBranch(id)) continue
       await serializeSourceWrites(record.source, async () => {
         if (signal?.aborted) return
         const workspace = (await get(id, context))!
@@ -629,6 +633,8 @@ export function workspaces(host: Host) {
     }
     return kept
   }
+  const releaseOwnHome = (ids: ConversationId[], context: Context, signal?: AbortSignal) =>
+    release(ids, context, signal, true)
   async function sweep(context: Context, signal?: AbortSignal) {
     const directory = join(host.home, 'worktrees')
     const names = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
@@ -929,6 +935,7 @@ export function workspaces(host: Host) {
     pending,
     progress,
     release,
+    releaseOwnHome,
     settleLanded,
     sweep,
     async create(tx: Tx, id: ConversationId, cwd: string) {
@@ -941,7 +948,7 @@ export function workspaces(host: Host) {
       const { source, target } = checkout
       const index = await tx.doc(Workspaces, ROOT_CONVERSATION_ID)
       if (index.items[String(id)]) throw new Error('Conversation already has a workspace')
-      const branch = `ultimate/${createHash('sha256').update(host.home).digest('hex').slice(0, 6)}-${id}`
+      const branch = homeBranch(id)
       let path = await treePath(await host.projectSettings(), treeName(branch))
       if (!path) {
         await mkdir(join(host.home, 'worktrees'), { recursive: true })
