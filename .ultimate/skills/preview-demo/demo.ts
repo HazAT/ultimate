@@ -1,6 +1,6 @@
 // A fresh recipe-list demo project and an untouched Ultimate preview on it. Run from the Ultimate checkout to preview:
 //   node .ultimate/skills/preview-demo/demo.ts start [--port 4797] [--model provider/id]   (also resets)
-//   node .ultimate/skills/preview-demo/demo.ts stop [--port 4797]
+//   node .ultimate/skills/preview-demo/demo.ts stop --port 4797
 //   node .ultimate/skills/preview-demo/demo.ts project                                       (only print a fresh copy)
 import { spawn, execFileSync } from 'node:child_process'
 import {
@@ -21,13 +21,13 @@ import { pace } from '../../../lib/timers.shared.ts'
 
 const { values, positionals } = parseArgs({
   options: {
-    port: { type: 'string', default: '4797' },
+    port: { type: 'string' },
     model: { type: 'string', default: 'openai-codex/gpt-6.2-sol' },
   },
   allowPositionals: true,
 })
 const fixture = join(import.meta.dirname, 'fixture')
-const port = Number(values.port)
+const port = Number(values.port ?? 4797)
 const state = join(tmpdir(), `ultimate-demo-${port}`)
 const pidFile = join(state, 'pid')
 
@@ -121,7 +121,11 @@ async function start() {
 
 const command = positionals[0]
 if (command === 'start') await start()
-else if (command === 'stop') await stop()
-else if (command === 'project')
+else if (command === 'stop') {
+  if (!values.port)
+    throw new Error('Name the demo to stop: demo.ts stop --port N (the port in its url)')
+  await stop()
+} else if (command === 'project')
   console.log(project(join(mkdtempSync(join(tmpdir(), 'ultimate-demo-project-')), 'recipes')))
-else throw new Error('Usage: demo.ts start|stop|project [--port N] [--model provider/id]')
+else
+  throw new Error('Usage: demo.ts start [--port N] [--model provider/id] | stop --port N | project')

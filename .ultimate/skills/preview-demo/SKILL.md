@@ -22,10 +22,10 @@ Run from the worktree to preview. It needs `node_modules`, so run `pnpm install`
 ```bash
 node .ultimate/skills/preview-demo/demo.ts start            # prints url, project, home, log
 node .ultimate/skills/preview-demo/demo.ts start            # reset: stops it, fresh project and home, starts again
-node .ultimate/skills/preview-demo/demo.ts stop
+node .ultimate/skills/preview-demo/demo.ts stop --port 4797  # the port in the url start printed
 ```
 
-- `--port N` (default 4797) runs several demos side by side. Each port keeps its files in `/tmp/ultimate-demo-<port>/`.
+- `--port N` runs several demos side by side. `start` defaults to 4797; `stop` always needs the port. Each port keeps its files in `/tmp/ultimate-demo-<port>/`.
 - `--model provider/id` (default `openai-codex/gpt-6.2-sol`) picks the model every agent runs on.
 - `project` only prints a fresh copy of the fixture as a git repository, to use somewhere else.
 
