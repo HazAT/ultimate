@@ -38,7 +38,7 @@ export function compactsAt(
   contextWindow: number,
   conversation?: CompactionSettings,
 ) {
-  // Pi upstream: @earendil-works/pi-durable@1.10.0 src/harness/compaction.ts — compactionPolicy's layering, unexported.
+  // Pi upstream: @earendil-works/pi-durable@1.11.0 src/harness/compaction.ts — compactionPolicy's layering, unexported.
   const key = `${model.provider}/${model.modelId}`
   const { modelOverrides, ...general } = harness
   const conversationModel = conversation?.modelOverrides?.[key]
@@ -65,7 +65,7 @@ export async function compacting(tx: Tx, id: ConversationId) {
 
 export async function admitCompaction(tx: Tx, id: ConversationId, instructions?: string) {
   if (await compacting(tx, id)) throw new Error(`#${id} is already compacting`)
-  // Pi upstream: @earendil-works/pi-durable@1.10.0 src/harness/compaction.ts — inline unexported createCompaction for atomic admission.
+  // Pi upstream: @earendil-works/pi-durable@1.11.0 src/harness/compaction.ts — inline unexported createCompaction for atomic admission.
   const created = await tx.createTask(
     CompactionTask,
     { reason: 'manual', instructions },

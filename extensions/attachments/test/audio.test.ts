@@ -1,4 +1,4 @@
-// Pi upstream: @earendil-works/pi-ai@1.10.0 dist/api/openai-responses-shared.js and dist/api/transform-messages.js — tests the patched audio conversion and downgrade. Drop when upstream supports audio input.
+// Pi upstream: @earendil-works/pi-ai@1.11.0 dist/api/openai-responses-shared.js and dist/api/transform-messages.js — tests the patched audio conversion and downgrade. Drop when upstream supports audio input.
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fauxAssistantMessage, normalizeContext } from '@earendil-works/pi-ai'

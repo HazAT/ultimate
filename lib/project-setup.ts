@@ -46,7 +46,7 @@ export function decisionRoot(projectRoot: string) {
   return basename(common) === '.git' ? realpathSync(dirname(common)) : root
 }
 
-// Pi upstream: @earendil-works/pi-coding-agent@1.10.0 src/core/trust-manager.ts — reads trust.json (path keys, boolean decisions) without ProjectTrustStore, whose getEntry takes the trust-file lock even to read. Drop when Pi reads the trust file without locking.
+// Pi upstream: @earendil-works/pi-coding-agent@1.11.0 src/core/trust-manager.ts — reads trust.json (path keys, boolean decisions) without ProjectTrustStore, whose getEntry takes the trust-file lock even to read. Drop when Pi reads the trust file without locking.
 function trustFile(file: string): Record<string, unknown> {
   let data: unknown
   try {

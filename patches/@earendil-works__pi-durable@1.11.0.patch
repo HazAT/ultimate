@@ -100,7 +100,7 @@ index a3b43df..467e15f 100644
                  firstKept,
              };
 diff --git a/dist/harness/generation.js b/dist/harness/generation.js
-index e456da6..cacfc52 100644
+index e00cad4..34b4072 100644
 --- a/dist/harness/generation.js
 +++ b/dist/harness/generation.js
 @@ -6,7 +6,7 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
@@ -109,10 +109,10 @@ index e456da6..cacfc52 100644
  import { CompactionTask, compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
 -import { applyBoundary, hasQueuedReset, prepareBoundary, withdrawQueuedInputs } from "./inbox.js";
 +import { applyBoundary, hasQueuedReset, InboxDoc, prepareBoundary, refusedInputs, withdrawQueuedInputs } from "./inbox.js";
- import { cutOffCount, cutOffTooOften, endRun, LiveDoc, PROGRESS_COMMIT, salvageable, } from "./live.js";
+ import { answerOf, cutOffCount, cutOffTooOften, endRun, LiveDoc, PROGRESS_COMMIT, salvageable, } from "./live.js";
  import { PartialChanges } from "./partial-changes.js";
  import { planSystemEntry, renderSections, replaySections } from "./prompt.js";
-@@ -293,9 +293,11 @@ export const GenerationTask = defineTask({
+@@ -300,9 +300,11 @@ export const GenerationTask = defineTask({
              const outcomes = await runtime.outcomes(tasks, context);
              const continuation = outcomes.map(yieldContinuation).find((input) => input !== undefined);
              const afterRun = await asksAfterRun(runtime, context);
@@ -125,7 +125,7 @@ index e456da6..cacfc52 100644
                  if (live.run?.taskId === runtime.taskId)
                      delete live.run.yield;
                  return concludeAnswer(tx, runtime, live, boundary, answer, continuation, afterRun);
-@@ -505,7 +507,7 @@ async function prepareFailure(tx, runtime) {
+@@ -514,7 +516,7 @@ async function prepareFailure(tx, runtime) {
      const policy = settings.afterFailedRun;
      if (policy !== "continue")
          return { policy };
@@ -134,7 +134,7 @@ index e456da6..cacfc52 100644
  }
  /**
   * End a failed run, settling its inputs with `settlement`, and do with the inputs queued behind it what
-@@ -740,14 +742,33 @@ async function answer(runtime, message, context) {
+@@ -749,14 +751,33 @@ async function answer(runtime, message, context) {
          return;
      }
      const afterRun = await asksAfterRun(runtime, context);
@@ -169,18 +169,18 @@ index e456da6..cacfc52 100644
  /**
   * Settle an answer that stands, or take its continuation: shared by `answer()` and the `yield` phase. A continuation is
   * taken only when the inbox holds no user item and no reset (`takesContinuation()`).
-@@ -886,8 +907,9 @@ async function createHookTasks(tx, runtime, prepared) {
+@@ -916,8 +937,9 @@ async function createHookTasks(tx, runtime, prepared) {
   */
- async function endAnsweredRun(runtime, answer, context) {
+ async function endAnsweredRun(runtime, fallback, context) {
      const conversationId = runtime.conversationId;
 +    await prepareInputs(runtime, context);
      await runtime.commit(async (tx) => {
 -        const boundary = await prepareBoundary(tx, conversationId, runtime.settings);
 +        const boundary = await prepareBoundary(tx, conversationId, runtime.settings, "final", runtime.now());
          const live = await tx.doc(LiveDoc, conversationId);
+         const answered = answerOf(live.run, fallback);
          const { users, first } = await applyBoundary(tx, boundary, "final", runtime.now());
-         endRun(tx, live, runtime.taskId, { status: "done", answer });
-@@ -916,9 +938,10 @@ async function endAnsweredCutOff(runtime, task, answer, context) {
+@@ -950,9 +972,10 @@ async function endAnsweredCutOff(runtime, task, fallback, context) {
   * otherwise run first. A continuation starts the turn count over.
   */
  function takesContinuation(continuation, boundary) {
@@ -194,7 +194,7 @@ index e456da6..cacfc52 100644
          !hasQueuedReset(items));
  }
  /**
-@@ -1015,11 +1038,17 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1049,11 +1072,17 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
      // Read from the phase's agent, as every agent field; a `configure()` during the round applies at its end.
      const maxTurns = (await runtime.agent(context)).maxTurns;
      const afterRun = terminate && (await asksAfterRun(runtime, context));
@@ -214,7 +214,7 @@ index e456da6..cacfc52 100644
          const now = runtime.now();
          // The run's last entry so far: the newest result, or the assistant when no result has an entry.
          let last = results.reduce((newest, id) => (id > newest ? id : newest), assistant);
-@@ -1030,7 +1059,7 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1064,7 +1093,7 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
              boundary.head = entry.id;
              last = entry.id;
          }
@@ -223,7 +223,7 @@ index e456da6..cacfc52 100644
          const held = afterRun ? holdRun(tx, live, runtime, { reason: "terminate", answer: assistant, last }) : undefined;
          if (held !== undefined)
              return held;
-@@ -1043,8 +1072,7 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1082,8 +1111,7 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
          else if (maxTurns !== undefined && turns >= maxTurns) {
              // The turn limit ends the run like a failure: `afterFailedRun` decides the queued items, and a continue resumes
              // it on the round's results. The table was read for the boundary already, before any write.
@@ -234,7 +234,7 @@ index e456da6..cacfc52 100644
                  status: "unanswered",
                  reason: "turn_limit",
 diff --git a/dist/harness/harness.js b/dist/harness/harness.js
-index 0d2d784..29dc7fb 100644
+index dcfa9a3..0a820a7 100644
 --- a/dist/harness/harness.js
 +++ b/dist/harness/harness.js
 @@ -6,7 +6,7 @@ import { ResetEntry } from "../entries.js";
@@ -246,7 +246,7 @@ index 0d2d784..29dc7fb 100644
  import { createCompaction } from "./compaction.js";
  import { readContext } from "./context.js";
  import { InboxDoc, withdrawAbortedInputs } from "./inbox.js";
-@@ -161,6 +161,44 @@ class HarnessImpl extends SessionImpl {
+@@ -178,6 +178,44 @@ class HarnessImpl extends SessionImpl {
              create: (target, createOptions, context) => this.#create(target, createOptions, context),
          };
      }
@@ -260,7 +260,7 @@ index 0d2d784..29dc7fb 100644
 +    }
 +    async prepareInput(conversationId, context) {
 +        const agent = await this.resolveAgent(conversationId, undefined, context);
-+        for (const { extension, handlers } of agentHooks(agent, "pi.generation")) {
++        for (const { extension, handlers } of agentHooks(agent.extensions, "pi.generation")) {
 +            try {
 +                await handlers.prepareInput?.({ conversationId }, context);
 +            }
@@ -281,7 +281,7 @@ index 0d2d784..29dc7fb 100644
 +        const settings = resolveSettings(this.#hostSettings());
 +        const resolve = async (id) => resolveAgent(await tx.doc(AgentDoc, id), snapshot, settings, (error, extension) => this.#report(error, { kind: "extension_error", conversationId: id, extension }, context));
 +        const ran = new Set();
-+        for (let hooks; (hooks = agentHooks(await resolve(conversationId), "pi.generation").filter(({ handlers }) => !ran.has(handlers))).length > 0;) {
++        for (let hooks; (hooks = agentHooks((await resolve(conversationId)).extensions, "pi.generation").filter(({ handlers }) => !ran.has(handlers))).length > 0;) {
 +            for (const { handlers } of hooks) {
 +                ran.add(handlers);
 +                await visit(handlers, { conversationId, tx, agent: resolve });
@@ -291,7 +291,7 @@ index 0d2d784..29dc7fb 100644
      /** Resolve a conversation's committed `pi.agent` against `snapshot`, or the current one, and the current settings. */
      async resolveAgent(id, snapshot, context) {
          const registry = snapshot ?? this.#options.registry.snapshot();
-@@ -183,6 +221,12 @@ class HarnessImpl extends SessionImpl {
+@@ -200,6 +238,12 @@ class HarnessImpl extends SessionImpl {
          this.assertUsable();
          this.#tasks.resume();
      }
@@ -305,10 +305,10 @@ index 0d2d784..29dc7fb 100644
          this.assertUsable();
          return this.#tasks.wake();
 diff --git a/dist/harness/inbox.d.ts b/dist/harness/inbox.d.ts
-index b263cfb..d284241 100644
+index 7e7d200..d9fd2b6 100644
 --- a/dist/harness/inbox.d.ts
 +++ b/dist/harness/inbox.d.ts
-@@ -26,6 +26,9 @@ export declare const InboxDoc: import("../types.ts").ConversationDocToken<InboxS
+@@ -41,6 +41,9 @@ export declare const InboxDoc: import("../types.ts").ConversationDocToken<InboxS
  export type QueueModes = Pick<Settings, "steeringMode" | "followUpMode">;
  /** What a boundary reads before the commit's first table write, and the newest head it has seen so far. */
  export type Boundary = {
@@ -318,7 +318,7 @@ index b263cfb..d284241 100644
      readonly conversationId: ConversationId;
      readonly inbox: Draft<InboxState>;
      readonly steeringMode: QueueMode;
-@@ -46,7 +49,7 @@ export type BoundaryResult = {
+@@ -61,7 +64,7 @@ export type BoundaryResult = {
   * Read what a boundary needs. Table reads must precede the commit's first table write, so callers prepare the
   * boundary at the start of their commit.
   */
@@ -327,7 +327,7 @@ index b263cfb..d284241 100644
  /**
   * Place the queued items a boundary selects (spec §6): every write, the first or all steers, and at `final` the first
   * or all follow-ups. A selected reset turns a `postTools` boundary into `final`. Writes are placed first and user
-@@ -56,6 +59,7 @@ export declare function prepareBoundary(tx: Tx, conversationId: ConversationId,
+@@ -71,6 +74,7 @@ export declare function prepareBoundary(tx: Tx, conversationId: ConversationId,
   */
  export declare function applyBoundary(tx: Tx, boundary: Boundary, at: "postTools" | "final", now: number): Promise<BoundaryResult>;
  /** Append the entry an input is placed as: `entry`'s kind and data, or `pi.user`, with the user message of `content`. */
@@ -336,7 +336,7 @@ index b263cfb..d284241 100644
  /** The kind and data of an input's entry as strict JSON, without other fields an untyped caller might pass. */
  export declare function pickInputEntry({ kind, data }: InputEntry): JsonRepresentation<InputEntry>;
 diff --git a/dist/harness/inbox.js b/dist/harness/inbox.js
-index 35d2c0b..b04728f 100644
+index 5ceb382..348d0e1 100644
 --- a/dist/harness/inbox.js
 +++ b/dist/harness/inbox.js
 @@ -1,6 +1,7 @@
@@ -344,10 +344,10 @@ index 35d2c0b..b04728f 100644
  import { defineDoc } from "../documents.js";
  import { UserEntry } from "../entries.js";
 +import { errorMessage, PlacementRefused } from "../errors.js";
- export const InboxDoc = defineDoc({
-     kind: "pi.inbox",
-     version: 1,
-@@ -14,10 +15,28 @@ export const InboxDoc = defineDoc({
+ /**
+  * `item`, a queued input a withdrawal removed (a draft of its transaction), copied out of the draft with its
+  * conversation: what outlives the transaction.
+@@ -22,10 +23,28 @@ export const InboxDoc = defineDoc({
   * Read what a boundary needs. Table reads must precede the commit's first table write, so callers prepare the
   * boundary at the start of their commit.
   */
@@ -377,7 +377,7 @@ index 35d2c0b..b04728f 100644
          conversationId,
          inbox,
          steeringMode: modes.steeringMode,
-@@ -25,25 +44,63 @@ export async function prepareBoundary(tx, conversationId, modes) {
+@@ -33,25 +52,63 @@ export async function prepareBoundary(tx, conversationId, modes) {
          head,
      };
  }
@@ -449,7 +449,7 @@ index 35d2c0b..b04728f 100644
      // `appendEntry()` copies the drafts' values; the items are removed only afterwards.
      let first;
      for (const index of writes) {
-@@ -61,6 +118,9 @@ export async function applyBoundary(tx, boundary, at, now) {
+@@ -69,6 +126,9 @@ export async function applyBoundary(tx, boundary, at, now) {
      }
      const placed = [];
      for (const index of users) {
@@ -459,7 +459,7 @@ index 35d2c0b..b04728f 100644
          const item = items[index];
          const entry = await appendInput(tx, conversationId, item.content, item.entry, now);
          tx.placeSubmission(item.id, entry.id);
-@@ -74,10 +134,11 @@ export async function applyBoundary(tx, boundary, at, now) {
+@@ -82,10 +142,11 @@ export async function applyBoundary(tx, boundary, at, now) {
  }
  /** Append the entry an input is placed as: `entry`'s kind and data, or `pi.user`, with the user message of `content`. */
  export function appendInput(tx, conversationId, content, entry, now) {
@@ -475,10 +475,10 @@ index 35d2c0b..b04728f 100644
  /** The kind and data of an input's entry as strict JSON, without other fields an untyped caller might pass. */
  export function pickInputEntry({ kind, data }) {
 diff --git a/dist/harness/scheduler.d.ts b/dist/harness/scheduler.d.ts
-index 5881fa8..62cf3cc 100644
+index 1002cde..edaf951 100644
 --- a/dist/harness/scheduler.d.ts
 +++ b/dist/harness/scheduler.d.ts
-@@ -119,6 +119,8 @@ export declare class TaskScheduler {
+@@ -123,6 +123,8 @@ export declare class TaskScheduler {
       * Idempotent; the kick does nothing once closing.
       */
      resume(): void;
@@ -488,10 +488,10 @@ index 5881fa8..62cf3cc 100644
       * Why a live task cannot run here, if it cannot: its definition is missing, too old, or failed to migrate. A running
       * task, an abort-marked one, and one holding its outcome are never blocked.
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
-index 64e6e6e..643f549 100644
+index 4abd643..5b09030 100644
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
-@@ -194,6 +194,7 @@ export class TaskScheduler {
+@@ -195,6 +195,7 @@ export class TaskScheduler {
      #cascadePending = false;
      #unsubscribeRegistry = () => { };
      #enabled = false;
@@ -499,7 +499,7 @@ index 64e6e6e..643f549 100644
      #readOnly;
      #closing = false;
      /** Aborted at the seal: cancels the cleanups an abort must not cancel (`closeSignal()`). */
-@@ -226,6 +227,14 @@ export class TaskScheduler {
+@@ -227,6 +228,14 @@ export class TaskScheduler {
          this.#context = options.context;
          this.#readOnly = options.readOnly === true;
      }
@@ -514,7 +514,7 @@ index 64e6e6e..643f549 100644
      /**
       * Load live tasks and change surviving `running` tasks back to `pending`, counting the restart. Dispatches nothing;
       * a task cut off `settings.restartLimit` times ends when it is next reserved. Read-only, it only loads them: a
-@@ -1818,6 +1827,8 @@ export class TaskScheduler {
+@@ -1824,6 +1833,8 @@ export class TaskScheduler {
                  for (const { record, woke } of plan.ready) {
                      const id = record.id;
                      const mode = record.abortRequested ? "abort" : "run";
@@ -523,7 +523,7 @@ index 64e6e6e..643f549 100644
                      // Work cut off `restartLimit` times in a row would run forever: an abort handler, or a phase of a kind that
                      // does not end itself at the limit, ends the task `faulted` instead.
                      // The settings are read only for a task that was cut off at all.
-@@ -2066,7 +2077,7 @@ export class TaskScheduler {
+@@ -2072,7 +2083,7 @@ export class TaskScheduler {
          const tasks = [];
          for (const record of this.#live.values())
              tasks.push({ record, state: this.#inspectTask(record, snapshot) });
@@ -532,7 +532,7 @@ index 64e6e6e..643f549 100644
          return { scheduling, tasks };
      }
      #inspectTask(record, snapshot) {
-@@ -2258,6 +2269,11 @@ export class TaskScheduler {
+@@ -2264,6 +2275,11 @@ export class TaskScheduler {
       * invocation continues.
       */
      #progress(tx, current, state, extension, context) {
@@ -544,7 +544,7 @@ index 64e6e6e..643f549 100644
          state.publication = this.#publications;
          state.snapshot = this.#registry.snapshot();
          const next = state.snapshot.task(current.kind);
-@@ -2585,7 +2601,7 @@ export class TaskScheduler {
+@@ -2591,7 +2607,7 @@ export class TaskScheduler {
                      if (typeof handler !== "function")
                          continue;
                      try {
@@ -624,7 +624,7 @@ index b9de656..8c3985d 100644
      const input = { ...fields, type: "input", status: "placed", entry: entry.id };
      const { id } = await tx.createSubmission(input);
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index 9851ba7..c3f19d2 100644
+index 3aef96f..d7739dd 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
 @@ -79,7 +79,7 @@ export const ToolTask = defineTask({
@@ -648,10 +648,10 @@ index 9851ba7..c3f19d2 100644
              });
              if (block !== undefined) {
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index 3f8cb4c..755eab1 100644
+index 7bc6eb0..15a2b04 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
-@@ -949,6 +949,9 @@ export interface Harness extends Session {
+@@ -989,6 +989,9 @@ export interface Harness extends Session {
       * never do.
       */
      resume(): void;
@@ -661,7 +661,7 @@ index 3f8cb4c..755eab1 100644
      /**
       * When this Session next needs a running process, from the scheduler's memory: `active` while some task can run now
       * or is running, `at` for the earliest sleep. Answers also while scheduling is paused. A host that wakes the
-@@ -1030,6 +1033,12 @@ export interface HookApi extends DocumentReader {
+@@ -1072,6 +1075,12 @@ export interface HookApi extends DocumentReader {
  export type HookResult<T> = T | undefined | Promise<T | undefined>;
  /** Hooks of the built-in generation task. */
  export interface GenerationHooks {
@@ -675,7 +675,7 @@ index 3f8cb4c..755eab1 100644
      beforeRequest(request: {
          readonly messages: readonly Message[];
 diff --git a/dist/session/session.d.ts b/dist/session/session.d.ts
-index c7843cd..8c1d002 100644
+index bae4293..41ee2d8 100644
 --- a/dist/session/session.d.ts
 +++ b/dist/session/session.d.ts
 @@ -1,7 +1,7 @@
@@ -699,7 +699,7 @@ index c7843cd..8c1d002 100644
       * Runs inside every transaction that creates or forks a conversation, after the conversation record is staged. A
       * plain Session stages nothing; a Harness stages its built-in documents.
 diff --git a/dist/session/session.js b/dist/session/session.js
-index 9167948..ad79a8d 100644
+index 4fc2e71..cc0b4f0 100644
 --- a/dist/session/session.js
 +++ b/dist/session/session.js
 @@ -2,7 +2,7 @@ import { awaitWithContext, BACKGROUND_CONTEXT, withoutAbortSignal } from "@earen
@@ -711,7 +711,7 @@ index 9167948..ad79a8d 100644
  import { identityProblem, idFromNumber } from "../ids.js";
  import { hostTimers } from "../timers.js";
  import { CachedStorage, scopeOf } from "./cached-storage.js";
-@@ -224,6 +224,8 @@ export class SessionImpl {
+@@ -225,6 +225,8 @@ export class SessionImpl {
                  if (this.#documents.get(id)?.record.id === recordId)
                      this.#dropDocument(id);
              },
@@ -720,7 +720,7 @@ index 9167948..ad79a8d 100644
              conversationCreated: (tx, record) => this.conversationCreated(tx, record),
              taskDocuments: (taskId) => this.#taskDocuments.get(taskId)?.values(),
              latestEntryId: (conversationId, context) => this.latestEntryId(conversationId, context),
-@@ -570,6 +572,13 @@ export class SessionImpl {
+@@ -572,6 +574,13 @@ export class SessionImpl {
       * listener. A plain Session drops them.
       */
      report(_error, _info = LISTENER, _context) { }
@@ -734,7 +734,7 @@ index 9167948..ad79a8d 100644
      /**
       * Runs inside every transaction that creates or forks a conversation, after the conversation record is staged. A
       * plain Session stages nothing; a Harness stages its built-in documents.
-@@ -788,9 +797,22 @@ export class SessionImpl {
+@@ -801,9 +810,22 @@ export class SessionImpl {
          };
      }
      async #runCommit(change, context, scope, withinMs, index) {
@@ -759,7 +759,7 @@ index 9167948..ad79a8d 100644
          try {
              result = await change(tx);
 diff --git a/dist/session/transaction.d.ts b/dist/session/transaction.d.ts
-index 8bdc817..86e6906 100644
+index f66ca5b..5e9f7fa 100644
 --- a/dist/session/transaction.d.ts
 +++ b/dist/session/transaction.d.ts
 @@ -50,6 +50,8 @@ export interface TransactionHost {
@@ -771,7 +771,7 @@ index 8bdc817..86e6906 100644
      /** Stage writes that belong to every newly created or forked conversation, in its creating transaction. */
      conversationCreated(tx: Transaction, record: ConversationRecord): Promise<void>;
      /** The newest entry ID visible from a conversation, known from the Session's commits. */
-@@ -114,6 +116,10 @@ export declare class Transaction implements Tx {
+@@ -127,6 +129,10 @@ export declare class Transaction implements Tx {
      forkConversation(parentConversationId: ConversationId, at: EntryId, options: {
          readonly ownership: ConversationOwnership;
      }): Promise<ConversationRecord>;
@@ -783,13 +783,13 @@ index 8bdc817..86e6906 100644
      appendEntry<D extends JsonValue>(token: Entry<D>, conversationId: ConversationId, value: TypedEntryDraft<NoInfer<D>>): Promise<TypedEntry<D>>;
      createTask<I, S extends {
 diff --git a/dist/session/transaction.js b/dist/session/transaction.js
-index 9ce3e9f..487d8f6 100644
+index 2db1ea4..defde56 100644
 --- a/dist/session/transaction.js
 +++ b/dist/session/transaction.js
-@@ -60,10 +60,15 @@ export class Transaction {
-     #documents = [];
-     /** Latest transaction-local incarnation or retirement marker at each logical address. */
+@@ -62,10 +62,15 @@ export class Transaction {
      #latestDocumentByAddress = new Map();
+     /** Values for the Session's note listeners (`note()`), in staging order; absent until the first. */
+     #notes;
 -    constructor(host, context, scope = {}) {
 +    #refusedPlacements;
 +    constructor(host, context, scope = {}, refusedPlacements = new Map()) {
@@ -803,7 +803,7 @@ index 9ce3e9f..487d8f6 100644
      }
      /** Internal: the context of the commit this transaction belongs to. */
      get context() {
-@@ -169,6 +174,12 @@ export class Transaction {
+@@ -204,6 +209,12 @@ export class Transaction {
          this.#assertOpen();
          return record;
      }
@@ -817,10 +817,10 @@ index 9ce3e9f..487d8f6 100644
          if (typeof first === "number")
              return this.#appendEntry(first, second);
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index d8435c7..76f70d8 100644
+index f054c27..37002a7 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
-@@ -223,9 +223,10 @@ export type PhaseHandler<I, P, S, R, H extends object> = (task: RunningTask<I, P
+@@ -224,9 +224,10 @@ export type PhaseHandler<I, P, S, R, H extends object> = (task: RunningTask<I, P
  export interface HookRunner<H extends object> {
      /**
       * Call `invoke` with each matching handler named `name`. An ordinary throw from `invoke` is reported and the next
@@ -833,7 +833,7 @@ index d8435c7..76f70d8 100644
  }
  /**
   * Operations of one task invocation. Every operation rejects after the invocation ends; watches acquired through it
-@@ -444,6 +445,8 @@ export type ContextEdit = {
+@@ -445,6 +446,8 @@ export type ContextEdit = {
  });
  /** Immutable transcript event with separate model-facing and application-facing payloads. */
  export type EntryRecord = {
@@ -842,7 +842,7 @@ index d8435c7..76f70d8 100644
      readonly id: EntryId;
      readonly conversationId: ConversationId;
      /** Application-defined entry discriminator. */
-@@ -939,6 +942,10 @@ export type CommitPublication = {
+@@ -940,6 +943,10 @@ export type CommitPublication = {
   * Session may freeze them (its caches and context ranges keep them), so mutating one can throw.
   */
  export interface Tx {

@@ -1,5 +1,5 @@
 diff --git a/dist/core/model-runtime.d.ts b/dist/core/model-runtime.d.ts
-index f0c364a..036b440 100644
+index b89fe5d..76b0648 100644
 --- a/dist/core/model-runtime.d.ts
 +++ b/dist/core/model-runtime.d.ts
 @@ -1,4 +1,4 @@
@@ -18,7 +18,7 @@ index f0c364a..036b440 100644
  export interface ModelRuntimeAuthOverrides extends AuthOperationOptions {
      apiKey?: string;
 diff --git a/dist/core/model-runtime.js b/dist/core/model-runtime.js
-index e10d046..3cdcbf9 100644
+index 1afb9ed..c51f1b9 100644
 --- a/dist/core/model-runtime.js
 +++ b/dist/core/model-runtime.js
 @@ -1,6 +1,7 @@
@@ -29,16 +29,16 @@ index e10d046..3cdcbf9 100644
  import { personalizeOpenRouterCatalog } from "@earendil-works/pi-ai/providers/openrouter";
  import { assertChatModel, assertClassifierInputSupported, assertClassifierModel, assertImageModel, classifierErrorResult, imageErrorResult, } from "@earendil-works/pi-ai/utils/model-operations";
  import { getAgentDir } from "../config.js";
-@@ -66,7 +67,7 @@ export class ModelRuntime {
-     providerAvailabilitySeq = new Map();
-     availabilityError;
+@@ -68,7 +69,7 @@ export class ModelRuntime {
      credentialOperations = new Map();
+     /** Aborted by dispose(), so a replaced runtime starts no new OAuth refresh. */
+     lifetime = new AbortController();
 -    constructor(credentials, config, modelsPath, modelsStore, providers, modelNetworkEnabled) {
 +    constructor(credentials, config, modelsPath, modelsStore, providers, modelNetworkEnabled, authContext) {
          this.credentials = credentials;
          this.config = config;
          this.modelsPath = modelsPath;
-@@ -74,7 +75,7 @@ export class ModelRuntime {
+@@ -76,7 +77,7 @@ export class ModelRuntime {
          this.defaultBuiltins = new Map(providers.map((provider) => [provider.id, provider]));
          for (const [providerId, provider] of this.defaultBuiltins)
              this.builtins.set(providerId, provider);
@@ -47,7 +47,7 @@ index e10d046..3cdcbf9 100644
          this.rebuildProviders();
      }
      static async create(options = {}) {
-@@ -98,7 +99,7 @@ export class ModelRuntime {
+@@ -100,7 +101,7 @@ export class ModelRuntime {
              }
              return withRemoteCatalog(provider, options.catalogBaseUrl, builtinModelDataGeneratedAt);
          });
@@ -56,7 +56,7 @@ index e10d046..3cdcbf9 100644
          runtime.configureRadiusProviders();
          runtime.rebuildProviders();
          const refreshFromNetwork = runtime.modelNetworkEnabled && options.allowModelNetwork === true;
-@@ -504,7 +505,7 @@ export class ModelRuntime {
+@@ -535,7 +536,7 @@ export class ModelRuntime {
              assertChatModel(model);
              const prepared = await this.prepareRequest(model, options);
              return prepared.provider.stream(prepared.model, transcript, prepared.options);
@@ -65,7 +65,7 @@ index e10d046..3cdcbf9 100644
      }
      complete(model, context, options) {
          return this.stream(model, context, options).result();
-@@ -534,7 +535,7 @@ export class ModelRuntime {
+@@ -565,7 +566,7 @@ export class ModelRuntime {
              assertChatModel(model);
              const prepared = await this.prepareRequest(model, options);
              return prepared.provider.streamSimple(prepared.model, transcript, prepared.options);
@@ -74,7 +74,7 @@ index e10d046..3cdcbf9 100644
      }
      completeSimple(model, context, options) {
          return this.streamSimple(model, context, options).result();
-@@ -547,7 +548,7 @@ export class ModelRuntime {
+@@ -578,7 +579,7 @@ export class ModelRuntime {
                  throw new ModelsError("provider", `Provider ${model.provider} does not support deferred responses`);
              }
              return prepared.provider.fetchDeferred(prepared.model, handle, prepared.options);

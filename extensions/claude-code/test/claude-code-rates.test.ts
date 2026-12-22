@@ -38,9 +38,16 @@ const cost = (model: Model, cacheWrite1h: number) => {
   return usage.cost.total
 }
 
-// #1552310: Pi's built-in list has neither model, so 73 calls on Opus 5.6 were recorded as $0.00.
-it('prices Opus 5.6 and Sonnet 5.6 at their list price', () => {
-  const provider = registeredOver(['claude-opus-5-6', 'claude-sonnet-5-6'].map(discovered))
+const ids = ['claude-opus-5-6', 'claude-sonnet-5-6']
+const unpriced = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+
+// #1552310: Pi 1.10.0's built-in list had neither model, so 73 calls on Opus 5.6 were recorded as $0.00. The catalog it
+// saved keeps those zero rates, and a start on a newer Pi restores it before discovery answers.
+it.each([
+  ['a fresh discovery', ids.map(discovered)],
+  ['a catalog Pi 1.10.0 saved', ids.map((id) => ({ ...discovered(id), cost: unpriced }))],
+])('prices Opus 5.6 and Sonnet 5.6 at their list price from %s', (_source, models) => {
+  const provider = registeredOver(models)
   const [opus, sonnet] = provider.getModels()
   expect(cost(opus, 181_519)).toBeCloseTo(3.7898406, 9)
   expect(cost(opus, 0)).toBeCloseTo(3.2452836, 9)
