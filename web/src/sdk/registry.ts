@@ -16,6 +16,7 @@ import type {
   DocumentContribution,
   EntryRenderer,
   InboxRenderer,
+  ImageRenderer,
   InlineCodeRenderer,
   LinkRenderer,
   PanelContribution,
@@ -139,6 +140,7 @@ const shapes: Record<keyof WebExtension, [Check, string]> = {
   composer: [isComponent, 'a composer renderer component'],
   link: [isComponent, 'a link renderer component'],
   inlineCode: [isComponent, 'an inline code renderer component'],
+  image: [isComponent, 'an image renderer component'],
   codeBlocks: [objectOf(isComponent), 'an object of code block language → component'],
   messageActions: [arrayOf(isComponent), 'an array of message action components'],
   messageDetails: [arrayOf(isComponent), 'an array of message detail components'],
@@ -512,6 +514,15 @@ export function inlineCodeRenderers(
 ): { extension: string; version: number; component: InlineCodeRenderer }[] {
   return records.flatMap((record) => {
     const component = record.extension?.inlineCode
+    return component ? [{ extension: record.name, version: record.version, component }] : []
+  })
+}
+
+export function imageRenderers(
+  records: readonly ExtensionRecord[],
+): { extension: string; version: number; component: ImageRenderer }[] {
+  return records.flatMap((record) => {
+    const component = record.extension?.image
     return component ? [{ extension: record.name, version: record.version, component }] : []
   })
 }

@@ -4,6 +4,7 @@ import { Bash, BashLine } from './bash.solid.tsx'
 import { openSettings, settingsSection } from '../settings/ui.solid.tsx'
 import { EditorSection, EditorSummary } from './editor.solid.tsx'
 import { Edit, EditLine, Read, ReadLine, Write, WriteLine } from './files.solid.tsx'
+import { ProjectImage, ProjectImageLink } from './image.solid.tsx'
 
 export default defineWebExtension({
   provides: [
@@ -24,6 +25,8 @@ export default defineWebExtension({
     },
   ],
   entries: { 'coding-tools.background-ended': BackgroundEnded },
+  image: ProjectImage,
+  link: ProjectImageLink,
   tools: { read: Read, write: Write, edit: Edit, bash: Bash },
   toolLines: {
     read: ReadLine,

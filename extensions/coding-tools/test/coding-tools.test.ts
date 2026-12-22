@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
@@ -13,7 +13,7 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux'
 import { afterEach, expect, it, vi } from 'vitest'
-import codingTools from '../server.ts'
+import codingTools, { actions } from '../server.ts'
 import { skillHints } from '../skill-hints.ts'
 import { context } from '../../../server/harness.ts'
 import type { ExtensionHost } from '../../../server/extensions.ts'
@@ -152,6 +152,31 @@ it('reads an image past the 2000 px limit shrunk to fit, keeping its aspect rati
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+it('shows a Markdown image by absolute path only from a project folder or its worktrees, as image bytes', async () => {
+  const root = await temp('ultimate-project-')
+  const home = await temp('ultimate-home-')
+  const outside = await temp('ultimate-outside-')
+  await mkdir(join(home, 'worktrees', '7'), { recursive: true })
+  const shot = png(2, 2)
+  await writeFile(join(root, 'shot.png'), shot)
+  await writeFile(join(root, 'notes.png'), 'not an image')
+  await writeFile(join(home, 'worktrees', '7', 'shot.png'), shot)
+  await writeFile(join(outside, 'secret.png'), shot)
+  await symlink(join(outside, 'secret.png'), join(root, 'link.png'))
+  const host = { projects: async () => [{ root, home }] } as unknown as ExtensionHost
+  const show = (path: string) =>
+    actions['project-image']({ path }, { host } as Parameters<(typeof actions)['cancel']>[1])
+
+  await expect(show(join(root, 'shot.png'))).resolves.toBe(
+    `data:image/png;base64,${shot.toString('base64')}`,
+  )
+  await expect(show(join(home, 'worktrees', '7', 'shot.png'))).resolves.toMatch(/^data:image\/png/)
+  for (const path of ['link.png', 'notes.png', 'missing.png'].map((name) => join(root, name)))
+    await expect(show(path)).resolves.toBeNull()
+  await expect(show(join(outside, 'secret.png'))).resolves.toBeNull()
+  await expect(show(join(root, 'notes.txt'))).rejects.toThrow('Expected { path }')
 })
 
 it('hints once per conversation about Solid files and new extension folders unless the skill was read', async () => {
