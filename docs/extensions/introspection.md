@@ -39,7 +39,7 @@ class: every extension whose actions or services take or return credentials decl
 `models` for API keys and OAuth codes, `cloud` for its join token, `push` for subscription keys, `tailscale` for its
 tailnet address and logins). Rows go to `<home>/trace.sqlite` in batches outside Pi commits, while
 the harness is open only; retention keeps 7 days and at most 200,000 rows. A trace failure is logged once and never
-fails the call. Read with `host.trace.query({ trace?, conversation?, since?, until?, limit })` (oldest first: forward
+fails the call. Read with `host.trace.query({ trace?, conversation?, since?, until?, errors?, limit })` (`errors: true` keeps failed calls only; an unknown key throws; oldest first: forward
 from `since` up to `until`, otherwise the newest `limit` before `until` or now), `host.trace.page({ before?, after?, since?, until?, kinds?, conversation?, errors?, text?, limit })` (calls by write
 position `seq`, which is finish order, for paging; the `system` extension's stream uses it),
 `host.trace.tree(traceId)` (calls nested under `children`) and `host.trace.polls()`, or codemode's
