@@ -37,6 +37,7 @@ import {
   landerSettings,
   log,
 } from './lander.ts'
+import { whileHoldingLandingLock } from './landing-lock.ts'
 import type { LandResult, SubmitResult, WorkspaceIndex, WorkspaceInfo } from './types.ts'
 import type { KeptWork } from '../conversations/types.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -715,10 +716,11 @@ export function workspaces(host: Host) {
         files: [],
       }
       if (!integrated) {
-        if (!(await contains(source, head, tip)))
-          throw new Error(
+        const targetMoved = () =>
+          new Error(
             `Target moved or diverged; update the workspace onto ${workspace.target} and verify again`,
           )
+        if (!(await contains(source, head, tip))) throw targetMoved()
         const commits = (await git(workspace.path, 'log', '--oneline', `${head}..${tip}`))
           .split('\n')
           .filter(Boolean)
@@ -736,7 +738,10 @@ export function workspaces(host: Host) {
         const needsRestart =
           (await realpath(source)) === (await realpath(host.ultimateRoot)) &&
           restartNeeded(files.map((file) => file.path))
-        await git(source, 'merge', '--ff-only', tip)
+        await whileHoldingLandingLock(source, async () => {
+          if ((await git(source, 'rev-parse', 'HEAD')) !== head) throw targetMoved()
+          await git(source, 'merge', '--ff-only', tip)
+        })
         result = {
           text: `Landed commits:\n${commits.join('\n')}\nChanged files:\n${files.map((file) => `${file.path} +${file.added} -${file.removed}`).join('\n')}${needsRestart ? '\nNeeds restart.' : ''}`,
           landed: tip,

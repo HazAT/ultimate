@@ -119,8 +119,8 @@ For each submission it:
    and writes the pass back to `workspaces.check-cache` once the checkout is verified clean and unchanged; a failed run
    keeps its output tail in the log.
    Then it looks for stale references (below) and keeps those the landing touched as warnings.
-4. Fast-forwards the target in the source checkout. If the target moved meanwhile it starts again, at most three
-   attempts.
+4. Fast-forwards the target in the source checkout under the landing lock (below). If the target moved meanwhile, also
+   when Git refused because of it, it starts again, at most three attempts; any other refusal fails the landing.
 5. With `lander.push`, pushes (never forced); a rejection integrates again once, then is reported. Landing into the
    running clone with a lockfile that differs from the installed one, it runs `pnpm install --frozen-lockfile` there
    (`lib/packages.ts`, under the clone-wide update lock), so a restart boots the landed packages whether or not the
@@ -146,6 +146,21 @@ ends before its report (say, faulted by a reload that changed the document) is r
 merge and checks, pushes `landed.sha` if the target still holds it, and reports the original landing. The extension
 restarts a missing or ended lander for every non-empty queue on open, on each reload and when a task of the previous
 code faults; a fault of the current code waits for the next submit, so a deterministic fault does not loop.
+
+### Landing lock
+
+Git writes a fast-forward's files and index before it moves the branch, so two landers fast-forwarding one checkout at
+once can leave the loser's files staged. The lander and `subagent land` therefore compare and move a branch only while
+holding a lock any program can take (`landing-lock.ts`); checks, installs and pushes run outside it.
+
+- **Path:** `ultimate-landing.lock.db` in `git rev-parse --path-format=absolute --git-common-dir`, the same file for every
+  worktree.
+- **Kind:** a SQLite `BEGIN EXCLUSIVE` transaction, ended with `ROLLBACK`; the file stays. `ultimate-landing.lock` beside
+  it names the holder's pid while Ultimate holds it.
+- **Wait:** two minutes, then the landing fails with an error naming the lock.
+
+Git commands run by hand, and self-update, don't take it and can still collide with a landing. A host killed during a
+fast-forward frees the lock while its Git child may still be finishing.
 
 ### Stale references
 
