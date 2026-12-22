@@ -12,12 +12,6 @@ import {
 import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
-import {
-  clearV2MigrationMarker,
-  formatV2MigrationTodo,
-  V2_MIGRATION_DOC_KIND,
-  type V2MigrationSummary,
-} from '../../lib/v2-migration.ts'
 import { NoticeEvent } from '../../shared/events.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { Standing } from '../subagents/api.ts'
@@ -44,11 +38,8 @@ export const Inbox = defineDoc<{ next: number; items: Item[] }>({
     items: (value.items as JsonObject[]).map((item) => ({ kind: 'todo', ...item }) as Item),
   }),
 })
-export const V2MigrationRecorded = defineDoc<{
-  recorded?: true
-  summary?: V2MigrationSummary
-}>({
-  kind: V2_MIGRATION_DOC_KIND,
+const V2MigrationRecord = defineDoc<{ recorded?: true; summary?: JsonObject }>({
+  kind: 'v2.migration',
   checkpointWhen: checkpointEvery(100),
   version: 1,
   scope: 'conversation',
@@ -74,7 +65,7 @@ const OldestFirstIdempotencyReceipts = defineDoc<{ keys: { key: string; item: It
   fork: 'initial',
   initial: () => ({ keys: [] }),
 })
-export const docs = [Inbox, V2MigrationRecorded, OldestFirstIdempotencyReceipts]
+export const docs = [Inbox, V2MigrationRecord, OldestFirstIdempotencyReceipts]
 
 const OWNERS = ['user', 'ultimate'] as const
 
@@ -216,18 +207,6 @@ const callerIsUltimate = async (tx: Tx, id: ConversationId) =>
   ((await tx.doc(Thread, id)).root ?? id)
 
 export default function inboxExtension(host: ExtensionHost) {
-  host.onOpen(async () => {
-    const summary = host.v2Migration()
-    if (!summary) return
-    await host.harness().commit(async (tx) => {
-      const state = await tx.doc(V2MigrationRecorded, ROOT_CONVERSATION_ID)
-      if (state.recorded) return
-      await add(tx, formatV2MigrationTodo(summary), 'ultimate')
-      state.recorded = true
-      state.summary = summary
-    }, context)
-    await clearV2MigrationMarker(host.home)
-  })
   host.react('notices', [NoticeEvent], (tx, { data }) => notice(tx, data.message), {
     from: 'now',
   })

@@ -68,7 +68,6 @@ export type ExtensionHost = Pick<
   | 'restart'
   | 'hold'
   | 'release'
-  | 'v2Migration'
 > & {
   access: Pick<Access, 'allow'>
   notice(message: string, options?: { untilSecretSet?: string }): void
@@ -482,7 +481,6 @@ export async function loadExtensions(
     scanSubmissions: (query, limit, cursor, caller) =>
       host.scanSubmissions(query, limit, cursor, caller),
     sql: (statements) => host.sql(statements),
-    v2Migration: () => host.v2Migration(),
     models: () => host.models(),
     skills: (cwd) => host.skills(cwd),
     restart: async (approved, options) =>
