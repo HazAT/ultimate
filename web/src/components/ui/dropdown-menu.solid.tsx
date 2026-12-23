@@ -17,6 +17,7 @@ import type { Accessor, ComponentProps } from 'solid-js'
 import { writingAs } from '../../sdk/hooks.ts'
 import { runAsItsSource } from './action-source.solid.tsx'
 import type { SourcedAction } from './action-source.solid.tsx'
+import { resolveChildren } from './children.ts'
 import { menuStyles } from './menu-styles.ts'
 
 function DropdownMenu(
@@ -117,7 +118,7 @@ function DropdownMenuRadioItem(props: ComponentProps<typeof MenuRadioItem> & { c
           <MenuItemIndicator class={menuStyles.indicator}>
             <Circle aria-hidden="true" class={menuStyles.indicatorIcon} />
           </MenuItemIndicator>
-          {typeof props.children === 'function' ? props.children(state) : props.children}
+          {resolveChildren(props.children, state)}
         </>
       )}
     </MenuRadioItem>

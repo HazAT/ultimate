@@ -71,6 +71,33 @@ it('steps through the images of one message in page order, by button and arrow k
   expect(viewer()).toBeNull()
 })
 
+it('registers one window keydown listener while open so arrow keys step once', async () => {
+  const addListener = vi.spyOn(window, 'addEventListener')
+  try {
+    renderSolid(() => (
+      <div data-entry-id="9">
+        <ToolImages
+          images={[
+            { data: 'AAAA', mimeType: 'image/png' },
+            { data: 'BBBB', mimeType: 'image/jpeg' },
+            { data: 'CCCC', mimeType: 'image/png' },
+          ]}
+        />
+      </div>
+    ))
+    await settle()
+
+    addListener.mockClear()
+    await press('Zoom Tool result image 1')
+    expect(shownSrc()).toBe('data:image/png;base64,AAAA')
+
+    const keydownListeners = addListener.mock.calls.filter(([type]) => type === 'keydown')
+    expect(keydownListeners).toHaveLength(1)
+  } finally {
+    addListener.mockRestore()
+  }
+})
+
 it('asks before opening a remote image in a new tab', async () => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   renderSolid(() => (
