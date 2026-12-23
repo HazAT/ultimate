@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { ConversationId } from '@earendil-works/pi-durable'
+import { InboxDoc, LiveDoc } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ToolExecutionApi } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
@@ -9,6 +10,7 @@ import type { createBashTool } from '@earendil-works/pi-durable/tools'
 import codingTools from '../../server.ts'
 import { sweepEarlierProcesses } from '../../background.ts'
 import { BackgroundEndedEntry } from '../../refs.ts'
+import { Subagents } from '../../../subagents/api.ts'
 import { context } from '../../../../server/harness.ts'
 import { groupAlive, groupTarget, spawnGroup, stopGroup } from '../../../../lib/process-group.ts'
 import { fauxServer, post, removeTemp, temp, until } from '../../../../test/helpers.ts'
@@ -131,6 +133,7 @@ it('stops the new group when the commit that records it fails', async () => {
     userHome: directory,
     harness: undefined as never,
     images: undefined as never,
+    implement: () => {},
     need: (() => ({ concludedIn: async () => new Set() })) as never,
     notice: () => {},
     skills: () => [],
@@ -236,4 +239,266 @@ it('tells the owner on open that a restart stopped its background group, once', 
   } finally {
     await stopGroup(pgid, { leader: leftover })
   }
+})
+
+async function installRunnerAgent() {
+  const agents = join(directory, '.ultimate', 'agents')
+  await mkdir(agents, { recursive: true })
+  await writeFile(
+    join(agents, 'runner.md'),
+    `---\nname: runner\ndescription: Test runner with bash and subagent\ntools: [bash, subagent]\nisolate: none\nsummaries: false\n---\nRun commands as instructed.\n`,
+  )
+}
+
+function scriptedRoute(server: Server) {
+  const messageText = (content: unknown): string =>
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content
+            .map((part) => (part && typeof part === 'object' && 'text' in part ? part.text : ''))
+            .join('')
+        : ''
+  const route = (ctx: { messages: { role: string; content: unknown }[] }) => {
+    server.host.faux!.appendResponses([route])
+    const last = ctx.messages.at(-1)!
+    const text = messageText(last.content)
+    if (last.role === 'user') {
+      const subagentMatch = /(?:^|\n)SUBAGENT (.+)$/m.exec(text)
+      if (subagentMatch)
+        return fauxAssistantMessage([fauxToolCall('subagent', JSON.parse(subagentMatch[1]))], {
+          stopReason: 'toolUse',
+        })
+      const bgMatch = /(?:^|\n)BG (.+)$/m.exec(text)
+      if (bgMatch)
+        return fauxAssistantMessage(
+          [fauxToolCall('bash', { command: bgMatch[1], background: true })],
+          { stopReason: 'toolUse' },
+        )
+      const fgMatch = /(?:^|\n)FG (.+)$/m.exec(text)
+      if (fgMatch)
+        return fauxAssistantMessage([fauxToolCall('bash', { command: fgMatch[1] })], {
+          stopReason: 'toolUse',
+        })
+      if (text.startsWith('Background process group '))
+        return fauxAssistantMessage('Background finished')
+      return fauxAssistantMessage(`Ack: ${text}`)
+    }
+    return fauxAssistantMessage(`Done: ${text}`)
+  }
+  server.host.faux!.setResponses([route])
+}
+
+async function pgidsOf(server: Server, conversation: ConversationId) {
+  const handle = (await server.harness.conversation(conversation, context))!
+  const view = await handle.context(context)
+  const found: number[] = []
+  for (const entry of view.entries) {
+    if (entry.kind !== 'pi.tool-result') continue
+    const result = entry.model?.[0] as { toolName?: string } | undefined
+    if (result?.toolName !== 'bash') continue
+    const match = /process group (\d+)/.exec(JSON.stringify(entry.model))
+    if (match) found.push(Number(match[1]))
+  }
+  return found
+}
+
+async function lastToolResult(server: Server, conversation: ConversationId) {
+  const handle = (await server.harness.conversation(conversation, context))!
+  const view = await handle.context(context)
+  return view.entries.findLast((entry) => entry.kind === 'pi.tool-result')?.model?.[0] as
+    | { isError?: boolean; content?: { type: string; text?: string }[] }
+    | undefined
+}
+
+async function backgroundEndedCount(server: Server, conversation: ConversationId) {
+  const handle = (await server.harness.conversation(conversation, context))!
+  const view = await handle.context(context)
+  return view.entries.filter((entry) => BackgroundEndedEntry.is(entry)).length
+}
+
+it("stopping a subagent stops its and its descendants' background groups without waking them, and a later message works again", async () => {
+  await installRunnerAgent()
+  const server = await boot()
+  scriptedRoute(server)
+  const parentId = await create(server)
+  const parent = (await server.harness.conversation(parentId, context))!
+
+  await (
+    await parent.submit(
+      {
+        type: 'input',
+        content: `SUBAGENT ${JSON.stringify({ action: 'start', agent: 'runner', task: 'BG exec sleep 300' })}`,
+      },
+      context,
+    )
+  ).wait(context)
+  const firstChildren = Object.values(
+    (await server.harness.snapshot(Subagents, parentId, context))!.agents,
+  )
+  const childId = firstChildren[0].conversationId
+
+  await (
+    await parent.submit(
+      {
+        type: 'input',
+        content: `SUBAGENT ${JSON.stringify({ action: 'start', agent: 'runner', task: 'BG exec sleep 300' })}`,
+      },
+      context,
+    )
+  ).wait(context)
+  const siblingId = Object.values(
+    (await server.harness.snapshot(Subagents, parentId, context))!.agents,
+  ).find((agent) => agent.conversationId !== childId)!.conversationId
+
+  await (
+    await parent.submit(
+      {
+        type: 'input',
+        content: `SUBAGENT ${JSON.stringify({
+          action: 'message',
+          id: childId,
+          text: `SUBAGENT ${JSON.stringify({ action: 'start', agent: 'runner', task: 'BG exec sleep 300' })}`,
+        })}`,
+      },
+      context,
+    )
+  ).wait(context)
+  const grandchildId = Object.values(
+    (await server.harness.snapshot(Subagents, childId, context))!.agents,
+  )[0].conversationId
+
+  const [childPgid] = await pgidsOf(server, childId)
+  const [grandchildPgid] = await pgidsOf(server, grandchildId)
+  const [siblingPgid] = await pgidsOf(server, siblingId)
+  started.push(childPgid, grandchildPgid, siblingPgid)
+  expect(groupAlive(childPgid)).toBe(true)
+  expect(groupAlive(grandchildPgid)).toBe(true)
+  expect(groupAlive(siblingPgid)).toBe(true)
+
+  await (
+    await parent.submit(
+      {
+        type: 'input',
+        content: `SUBAGENT ${JSON.stringify({ action: 'stop', id: childId })}`,
+      },
+      context,
+    )
+  ).wait(context)
+  expect(await lastToolResult(server, parentId)).toMatchObject({
+    isError: false,
+    content: [{ type: 'text', text: `Stopped ${childId}.` }],
+  })
+
+  expect(groupAlive(childPgid)).toBe(false)
+  expect(groupAlive(grandchildPgid)).toBe(false)
+  expect(groupAlive(siblingPgid)).toBe(true)
+  await until(async () => (await groupsOf(server, childId)).length === 0)
+  await until(async () => (await groupsOf(server, grandchildId)).length === 0)
+  const childHandle = (await server.harness.conversation(childId, context))!
+  const grandchildHandle = (await server.harness.conversation(grandchildId, context))!
+  await childHandle.waitForIdle(context)
+  await grandchildHandle.waitForIdle(context)
+  expect(await backgroundEndedCount(server, childId)).toBe(0)
+  expect(await backgroundEndedCount(server, grandchildId)).toBe(0)
+
+  const go = join(directory, 'after-stop')
+  await (
+    await parent.submit(
+      {
+        type: 'input',
+        content: `SUBAGENT ${JSON.stringify({
+          action: 'message',
+          id: childId,
+          text: `BG until [ -e '${go}' ]; do sleep 0.02; done; echo resumed-ok; exit 0`,
+        })}`,
+      },
+      context,
+    )
+  ).wait(context)
+  const nextPgids = await pgidsOf(server, childId)
+  expect(nextPgids).toHaveLength(2)
+  started.push(nextPgids[1])
+  await writeFile(go, '')
+  await until(async () => (await backgroundEndedCount(server, childId)) === 1)
+  await until(async () =>
+    JSON.stringify((await childHandle.context(context)).entries.at(-1)?.model).includes(
+      'Background finished',
+    ),
+  )
+  const childView = await childHandle.context(context)
+  const ended = childView.entries.find((entry) => BackgroundEndedEntry.is(entry))!
+  expect(ended.data).toMatchObject({ exitCode: 0, tail: 'resumed-ok' })
+})
+
+it('a background command exiting right as its subagent is stopped does not wake or keep the subagent running', async () => {
+  await installRunnerAgent()
+  const server = await boot()
+  scriptedRoute(server)
+  const parentId = await create(server)
+  const parent = (await server.harness.conversation(parentId, context))!
+  const go = join(directory, 'race-go')
+
+  await (
+    await parent.submit(
+      {
+        type: 'input',
+        content: `SUBAGENT ${JSON.stringify({
+          action: 'start',
+          agent: 'runner',
+          task: `BG until [ -e '${go}' ]; do sleep 0.02; done; exit 0`,
+        })}`,
+      },
+      context,
+    )
+  ).wait(context)
+  const childId = Object.values(
+    (await server.harness.snapshot(Subagents, parentId, context))!.agents,
+  )[0].conversationId
+  const [pgid] = await pgidsOf(server, childId)
+  started.push(pgid)
+
+  await (
+    await parent.submit(
+      {
+        type: 'input',
+        content: `SUBAGENT ${JSON.stringify({
+          action: 'message',
+          id: childId,
+          text: 'FG sleep 30',
+          background: true,
+        })}`,
+      },
+      context,
+    )
+  ).wait(context)
+  await until(
+    async () => (await server.harness.snapshot(LiveDoc, childId, context))?.run !== undefined,
+  )
+
+  await writeFile(go, '')
+  await until(async () =>
+    ((await server.harness.snapshot(InboxDoc, childId, context))?.items ?? []).some(
+      (item) => item.mode !== 'write' && item.entry?.kind === BackgroundEndedEntry.kind,
+    ),
+  )
+
+  await (
+    await parent.submit(
+      {
+        type: 'input',
+        content: `SUBAGENT ${JSON.stringify({ action: 'stop', id: childId })}`,
+      },
+      context,
+    )
+  ).wait(context)
+  expect(await lastToolResult(server, parentId)).toMatchObject({
+    isError: false,
+    content: [{ type: 'text', text: `Stopped ${childId}.` }],
+  })
+
+  expect((await server.harness.snapshot(LiveDoc, childId, context))?.run).toBeUndefined()
+  expect((await server.harness.snapshot(InboxDoc, childId, context))?.items ?? []).toEqual([])
+  await (await server.harness.conversation(childId, context))!.waitForIdle(context)
+  expect(await backgroundEndedCount(server, childId)).toBe(0)
 })

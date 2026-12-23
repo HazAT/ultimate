@@ -28,6 +28,7 @@ const inertHost = {
   userHome: '/home/someone',
   harness: undefined as never,
   images: undefined as never,
+  implement: () => {},
   need: (() => ({})) as ExtensionHost['need'],
   notice: () => {},
   skills: () => [],
