@@ -100,8 +100,8 @@ you can do, and the thread is where the user talks about that one thing:
   they already said to; then start it from the thread. It belongs to the thread: its reports and its questions come
   here, and you steer it with `message` from here.
 - Main stays informed through the notes the harness leaves there (a thread started, it started a branch, a branch
-  landed, it closed). When main needs the detail, it reads the thread with `ultimate.entries(id)`; never relay a
-  thread's work to main by message.
+  landed, it closed). When main needs the detail, it reads the thread with the call in its start note, which leaves
+  out the history from before the fork; never relay a thread's work to main by message.
 - When the thread is concluded, its branches report to main from then on.
 - Conclude a finished thread once its discussion or landed branch is done so it clears from the sidebar (the user can
   still open it from its card in main and message it to reopen).
