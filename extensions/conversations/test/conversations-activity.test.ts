@@ -7,8 +7,9 @@ import { context } from '../../../server/harness.ts'
 import { actions } from '../server.ts'
 
 it('reports own activity and spend for a conversation and its fork, including new entries', async () => {
+  const storage = new MemoryStorage()
   const harness = await Harness.open(
-    new MemoryStorage(),
+    storage,
     { models: createModels(), registry: createRegistry() },
     context,
   )
@@ -40,6 +41,13 @@ it('reports own activity and spend for a conversation and its fork, including ne
       return entry.id
     }, context)
     const fork = await root.fork(at, { ownership: { kind: 'ownerless' } }, context)
+    const scan = storage.scanEntries.bind(storage)
+    const fetched: number[] = []
+    storage.scanEntries = async (...args) => {
+      const page = await scan(...args)
+      if (args[0].conversationId === fork.id) fetched.push(...page.items.map((entry) => entry.id))
+      return page
+    }
     const read = () =>
       actions.activity({ ids: [root.id, fork.id, Number.MAX_SAFE_INTEGER] }, {
         host: { harness: () => harness },
@@ -51,7 +59,9 @@ it('reports own activity and spend for a conversation and its fork, including ne
       [fork.id]: { turns: 0, calls: 0, cost: 0 },
     })
 
-    await harness.commit(
+    expect(fetched).toEqual([])
+
+    const own = await harness.commit(
       (tx) =>
         tx.appendEntry(fork.id, {
           kind: 'pi.user',
@@ -59,10 +69,67 @@ it('reports own activity and spend for a conversation and its fork, including ne
         }),
       context,
     )
-    expect(await read()).toStrictEqual({
+    const updated = {
       [root.id]: rootStats,
       [fork.id]: { turns: 1, calls: 0, cost: 0, lastAt: 25 },
-    })
+    }
+    expect(await read()).toStrictEqual(updated)
+    expect(await read()).toStrictEqual(updated)
+    expect(fetched).toEqual([own.id])
+  } finally {
+    await harness.close(context)
+  }
+})
+
+it.each(['pages', 'conversations'])('lets cancellation run between activity %s', async (mode) => {
+  const storage = new MemoryStorage()
+  const harness = await Harness.open(
+    storage,
+    { models: createModels(), registry: createRegistry() },
+    context,
+  )
+  try {
+    const root = await harness.root(context)
+    const ids = [root.id]
+    if (mode === 'pages') {
+      await harness.commit(async (tx) => {
+        for (let i = 0; i < 600; i++) await tx.appendEntry(root.id, { kind: 'pi.user' })
+      }, context)
+    } else {
+      for (let i = 0; i < 12; i++) {
+        const child = await harness.createConversation(
+          { ownership: { kind: 'ownerless' } },
+          context,
+        )
+        ids.push(child.id)
+      }
+    }
+    const caller = new AbortController()
+    const reason = new Error('Sidebar closed')
+    const scan = storage.scanEntries.bind(storage)
+    let pages = 0
+    let fetched = 0
+    storage.scanEntries = async (...args) => {
+      if (++pages === 1) setImmediate(() => caller.abort(reason))
+      const page = await scan(...args)
+      fetched += page.items.length
+      return page
+    }
+    const read = (signal: AbortSignal) =>
+      actions.activity({ ids }, {
+        host: { harness: () => harness },
+        signal,
+      } as ActionContext)
+    await expect(read(caller.signal)).rejects.toBe(reason)
+    expect(pages).toBe(1)
+    const [result, refresh] = await Promise.all([
+      read(new AbortController().signal),
+      read(new AbortController().signal),
+    ])
+    expect(refresh).toEqual(result)
+    expect(fetched).toBe(mode === 'pages' ? 600 : 0)
+    expect(Object.keys(result)).toHaveLength(ids.length)
+    expect(result[root.id].turns).toBe(mode === 'pages' ? 600 : 0)
   } finally {
     await harness.close(context)
   }
