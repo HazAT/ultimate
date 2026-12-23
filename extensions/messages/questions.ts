@@ -1,8 +1,9 @@
 import { arr, bool, int, obj, opt, str } from '@earendil-works/pi-schema'
 import { Thread } from '../conversations/api.ts'
 import { strEnum } from '../../lib/schema.ts'
-import { defineDoc, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
+import { defineDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import type { ConversationId, Tx } from '@earendil-works/pi-durable'
+import { queuedHeadWrites } from '../../lib/context-head.ts'
 import { formatAgo } from '../../lib/format.shared.ts'
 import { openQuestion } from '../../lib/message-state.shared.ts'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -138,9 +139,7 @@ export async function openQuestionsNote(tx: Tx, conversationId: ConversationId, 
   const noted = await tx.doc(OpenQuestionsNoted, conversationId)
   const head = (await tx.latestHeadMarker(conversationId))?.id
   const sameIds = ids.length === noted.ids.length && ids.every((id, i) => id === noted.ids[i])
-  const headMovesBeforeInput = (await tx.doc(InboxDoc, conversationId)).items.some(
-    (item) => item.mode === 'write' && item.entry.head !== undefined,
-  )
+  const headMovesBeforeInput = (await queuedHeadWrites(tx, conversationId)).length > 0
   if (sameIds && head === noted.head && !headMovesBeforeInput && now - noted.at < DAY)
     return undefined
   Object.assign(noted, { ids, at: now }, head === undefined ? {} : { head })

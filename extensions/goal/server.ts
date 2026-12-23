@@ -8,11 +8,11 @@ import {
   defineTool,
   GenerationTask,
   hook,
-  InboxDoc,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
+import { queuedHeadWrites } from '../../lib/context-head.ts'
 import { imagesOf, latestImagesEntry } from '../../lib/entries.shared.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { AutomationsApi } from '../automations/api.ts'
@@ -433,9 +433,7 @@ export default function goalExtension(host: ExtensionHost) {
             (input.data as { id?: string } | undefined)?.id === goal.reminder
           const note = noteText(goal)
           const head = (await tx.latestHeadMarker(conversationId))?.id ?? 0
-          const restartBeforeInput = (await tx.doc(InboxDoc, conversationId)).items.some(
-            (item) => item.mode === 'write' && item.entry.head !== undefined,
-          )
+          const restartBeforeInput = (await queuedHeadWrites(tx, conversationId)).length > 0
           const noted = await tx.doc(Noted, conversationId)
           const inContext = noted.note === note && noted.head === head && !restartBeforeInput
           if (inContext && !reminded) return undefined

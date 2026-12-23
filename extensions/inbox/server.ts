@@ -1,5 +1,6 @@
 import { int, obj, opt, str } from '@earendil-works/pi-schema'
 import { Thread } from '../conversations/api.ts'
+import { queuedHeadWrites } from '../../lib/context-head.ts'
 import { strEnum } from '../../lib/schema.ts'
 import {
   defineDoc,
@@ -9,7 +10,7 @@ import {
   hook,
   ROOT_CONVERSATION_ID,
 } from '@earendil-works/pi-durable'
-import type { ConversationId, JsonObject, Tx } from '@earendil-works/pi-durable'
+import type { ConversationId, JsonObject, SubmissionId, Tx } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { implementAction } from '../../lib/actions.ts'
 import { NoticeEvent } from '../../shared/events.ts'
@@ -47,7 +48,13 @@ const V2MigrationRecord = defineDoc<{ recorded?: true; summary?: JsonObject }>({
   fork: 'initial',
   initial: () => ({}),
 })
-const LastOpenListCommittedWithInput = defineDoc<{ key?: string }>({
+type Told = Pick<Item, 'id' | 'text' | 'owner'>
+export const LastOpenListCommittedWithInput = defineDoc<{
+  key?: string
+  told?: Told[]
+  head?: number
+  queuedHeads?: SubmissionId[]
+}>({
   kind: 'todos.seen',
   checkpointWhen: checkpointEvery(100),
   version: 1,
@@ -145,10 +152,10 @@ export async function update(tx: Tx, id: unknown, text: unknown) {
   return copyBeyondTransaction(item)
 }
 
-const line = (item: Item) => `- ${item.id}: ${item.text}`
-export function listText(items: readonly Item[]) {
-  const open = items.filter((item) => item.kind === 'todo' && item.done === undefined)
-  if (!open.length) return undefined
+const openTodos = (items: readonly Item[]) =>
+  items.filter((item) => item.kind === 'todo' && item.done === undefined)
+const line = (item: Told) => `- ${item.id}: ${item.text}`
+export function listText(open: readonly Told[]) {
   const mine = open.filter((item) => item.owner === 'ultimate')
   const theirs = open.filter((item) => item.owner === 'user')
   return [
@@ -157,29 +164,54 @@ export function listText(items: readonly Item[]) {
   ].join('\n')
 }
 
+function noteText(open: readonly Told[], told: readonly Told[], toldInThisContext: boolean) {
+  const closed = told.filter((before) => !open.some((item) => item.id === before.id))
+  const done = closed.length ? [`Done: ${closed.map((item) => item.id).join(', ')}`] : []
+  if (!open.length) return [...done, 'No to-dos are open.'].join('\n')
+  if (!toldInThisContext || !told.length)
+    return `Open to-dos (todo tool: done when finished):\n${listText(open)}`
+  const textTold = new Map(told.map((item) => [item.id, item.text]))
+  const changed = open.filter((item) => textTold.get(item.id) !== item.text)
+  return [
+    `To-dos changed (${open.length} open; those not listed here are as before):`,
+    ...(changed.length ? [listText(changed)] : []),
+    ...done,
+  ].join('\n')
+}
+
 export async function noteFor(tx: Tx, conversationId: ConversationId, now: number) {
-  const items = (await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items
-  const text = listText(items)
-  const key = text ?? ''
+  const open = openTodos((await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items)
+  const key = listText(open)
   const seen = await tx.doc(LastOpenListCommittedWithInput, conversationId)
-  if ((seen.key ?? '') === key) return undefined
-  seen.key = key
+  const seenKey = seen.key ?? ''
+  if (!key && !seenKey) return undefined
+  const marker = await tx.latestHeadMarker(conversationId)
+  const head = marker?.id ?? 0
+  const queuedHeads = (await queuedHeadWrites(tx, conversationId))
+    .filter(({ head: start }) => typeof start !== 'number' || start >= (marker?.head ?? 0))
+    .map((write) => write.id)
+  const placedWithLastNote = await Promise.all(
+    (seen.queuedHeads ?? []).map(async (id) => (await tx.submission(id))?.entry),
+  )
+  const told = seen.told ?? []
+  const toldInThisContext =
+    !queuedHeads.length &&
+    (seen.head === head || placedWithLastNote.some((entry) => entry === head)) &&
+    listText(told) === seenKey
+  if (toldInThisContext && seenKey === key) return undefined
+  const content = noteText(open, told, toldInThisContext)
+  Object.assign(seen, {
+    key,
+    told: open.map(({ id, text, owner }) => ({ id, text, owner })),
+    head,
+    queuedHeads,
+  })
   return {
     entries: [
       {
         kind: 'todos.note',
-        data: {
-          open: items.filter((item) => item.kind === 'todo' && item.done === undefined).length,
-        },
-        model: [
-          {
-            role: 'user' as const,
-            content: text
-              ? `Open to-dos (todo tool: done when finished):\n${text}`
-              : 'No to-dos are open.',
-            timestamp: now,
-          },
-        ],
+        data: { open: open.length },
+        model: [{ role: 'user' as const, content, timestamp: now }],
       },
     ],
   }
@@ -262,7 +294,10 @@ export default function inboxExtension(host: ExtensionHost) {
               const todo = await update(tx, args.id, args.text)
               return `Updated ${todo.id}: ${todo.text}`
             }
-            return listText((await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items) ?? 'No open to-dos.'
+            return (
+              listText(openTodos((await tx.doc(Inbox, ROOT_CONVERSATION_ID)).items)) ||
+              'No open to-dos.'
+            )
           }, ctx)
           return { output: [{ type: 'text', text }] }
         },

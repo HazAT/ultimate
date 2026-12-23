@@ -35,9 +35,12 @@ failures it was told of show only under their filter.
 to @ultimate. It is deferred and named in `agents/ultimate.md`, and any other caller is refused. A coordinator that
 wants something on the list asks @ultimate. `update` rewrites an open to-do's text in place.
 
-Whenever the open to-do list has changed since @ultimate last heard it, the input that starts its next run goes in
-after a `todos.note` entry listing its open to-dos and the user's, by id (`No to-dos are open.` once the last one is
-ticked). The note is never part of the system prompt, so the prompt cache holds.
+The input that starts @ultimate's next run goes in after a `todos.note` entry when the open to-dos are news to it. Each
+context (a new conversation or thread, or what follows a compaction or reset) gets the whole list once: its open to-dos
+and the user's, by id. After that a note holds only what changed: added and reworded to-dos, `Done:` with the ids of
+closed ones, and how many are open (`No to-dos are open.` once the last one is ticked). `todos.seen` keeps, per
+conversation, the list last told and the context it was told in. The note is never part of the system prompt, so the
+prompt cache holds.
 
 Another project's @ultimate reads this inbox with codemode `ultimate.doc('todos', 1, { project })` (see
 [codemode](../codemode/README.md#other-projects)) and asks this project's @ultimate to add a to-do with

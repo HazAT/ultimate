@@ -35,6 +35,7 @@ function fakeTx() {
           )
         return docs.get(key)
       },
+      latestHeadMarker: async () => undefined,
     } as unknown as Tx,
   }
 }
@@ -125,7 +126,7 @@ it('updates an open to-do in place, refusing unknown ids, bad text and done ones
   await expect(update(tx, added.id, 'Too late')).rejects.toThrow('already done')
 })
 
-it('tells @ultimate the open list only when it changed', async () => {
+it('tells @ultimate the open list once, then only what changed', async () => {
   const { tx } = fakeTx()
   const content = async () => (await noteFor(tx, ULTIMATE, 0))?.entries[0].model[0].content
   expect(await content()).toBeUndefined()
@@ -137,12 +138,17 @@ it('tells @ultimate the open list only when it changed', async () => {
   expect(await content()).toBeUndefined()
   await update(tx, 1, 'Mine, now cheaper')
   expect(await content()).toBe(
-    "Open to-dos (todo tool: done when finished):\nYours:\n- 1: Mine, now cheaper\nThe user's:\n- 2: Theirs",
+    'To-dos changed (2 open; those not listed here are as before):\nYours:\n- 1: Mine, now cheaper',
   )
   expect(await content()).toBeUndefined()
+  await add(tx, 'Another', 'user')
   await mark(tx, 1)
+  expect(await content()).toBe(
+    "To-dos changed (2 open; those not listed here are as before):\nThe user's:\n- 3: Another\nDone: 1",
+  )
   await mark(tx, 2)
-  expect(await content()).toBe('No to-dos are open.')
+  await mark(tx, 3)
+  expect(await content()).toBe('Done: 2, 3\nNo to-dos are open.')
   expect(await content()).toBeUndefined()
 })
 
