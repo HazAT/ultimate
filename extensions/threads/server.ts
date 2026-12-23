@@ -180,7 +180,7 @@ async function note(host: ExtensionHost, tx: Tx, source: ConversationId, data: T
   const thread = `#${data.thread}${'title' in data && data.title ? ` · ${data.title}` : ''}`
   const text =
     data.event === 'started'
-      ? `Thread ${thread} started; the user talks to it there. Read it with ultimate.entries(${data.thread}).`
+      ? `Thread ${thread} started; the user talks to it there. Read its latest entries, without the history before the fork, with (await ultimate.entries(${data.thread})).filter((e) => e.id > ${(await tx.doc(Thread, data.thread)).at}).`
       : data.event === 'branched'
         ? `Thread ${thread} started branch #${data.branch}${data.title ? ` · ${data.title}` : ''}.`
         : data.event === 'landed'
