@@ -37,7 +37,7 @@ export function MessageImages(props: { conversation: ConversationId; entry: Entr
 function Thumbnails(props: { images: readonly { data: string; mimeType: string }[] }) {
   return (
     <Show when={props.images.length}>
-      <div class="flex flex-wrap gap-2 border-t border-border/60 px-3 py-2">
+      <div class="flex flex-wrap gap-2 border-t border-border/60 px-3 py-2" data-image-group="">
         <For each={props.images} keyed={false}>
           {(image, index) => <ToolImage alt={`Forwarded image ${index + 1}`} image={image()} />}
         </For>

@@ -14,6 +14,7 @@ import { writerNow } from '../../../../web/src/sdk/writer.ts'
 import type { StreamedView } from '../../../../shared/protocol.ts'
 import { Transcript as TranscriptView } from '../../../../web/src/app/transcript.solid.tsx'
 import { Bubble } from '../../bubble.solid.tsx'
+import { MessageImages } from '../../message-images.solid.tsx'
 import { MessagesDoc } from '../../refs.ts'
 import type { Message } from '../../refs.ts'
 import { MessageCall } from '../../tool-cards.solid.tsx'
@@ -106,6 +107,36 @@ it('shows a forwarded screenshot as a zoomable thumbnail from the loaded transcr
     'data:image/png;base64,AAAA',
   )
   expect(client.api.history).not.toHaveBeenCalled()
+})
+
+it('steps through the forwarded screenshots of a card outside the transcript', async () => {
+  const shots = {
+    id: imageEntry,
+    conversationId: sender,
+    kind: 'pi.tool-result',
+    model: [
+      {
+        role: 'toolResult',
+        content: ['AAAA', 'BBBB'].map((data) => ({ type: 'image', data, mimeType: 'image/png' })),
+      },
+    ],
+  } as unknown as EntryRecord
+  const transcript = createTranscriptFrame(() => [shots])
+  const view = renderSolid(() => (
+    <Transcript value={transcript.frame}>
+      <MessageImages conversation={sender} entry={imageEntry} />
+    </Transcript>
+  ))
+  expect(view.querySelector('[data-entry-id]')).toBeNull()
+  view.querySelector<HTMLButtonElement>('button[aria-label="Zoom Forwarded image 1"]')!.click()
+  await settle()
+  const next = view.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')
+  expect(next).not.toBeNull()
+  next!.click()
+  await settle()
+  expect(view.querySelector('[role="dialog"][data-open] img')?.getAttribute('src')).toBe(
+    'data:image/png;base64,BBBB',
+  )
 })
 
 it('keeps questions, options and sent responses together after the board trims them', async () => {
