@@ -18,7 +18,7 @@ export const SCRIPTS = [
 		match: /You are the project's self-improvement pass/,
 		steps: () => [
 			{ calls: [code(`return (await tools.pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Doing the pass" })).text`)] },
-			{ calls: [code(`return await tools.ultimate__branches__repository__conclude({ note: ${JSON.stringify(REPORT)} })`)] },
+			{ calls: [{ name: "ultimate__branches__repository__conclude", args: { note: REPORT } }] },
 			{ say: "Concluded with my report." },
 		],
 	},
@@ -70,7 +70,7 @@ export const SCRIPTS = [
 					think: "Everything is committed, so I hand it to the lander.",
 					calls: [
 						...(how === "note" ? [bash("sleep 8"), tell(NOTE)] : []),
-						code(`return await tools.ultimate__branches__repository__submit({ divergence: "None" })`),
+						{ name: "ultimate__branches__repository__submit", args: { divergence: "None" } },
 					],
 				},
 				{ say: "Submitted. The lander takes it from here." },
@@ -273,7 +273,7 @@ export const SCRIPTS = [
 	},
 ];
 
-const tell = (text) => code(`return await tools.ultimate__branches__repository__tell(${JSON.stringify({ text })})`);
+const tell = (text) => ({ name: "ultimate__branches__repository__tell", args: { text } });
 const NOTE =
 	"Robin said yes to the pictures, so I submit it now. Loading it changes no stored data and needs no restart.\n\nStill to do after the landing:\n\n- **Renew the sign-in** on this device before 26 December: `claude auth login`\n- Tell the project's other sessions that the greeting has a new name\n- Look once at the page on a phone: I tried it only in a headless browser";
 const compact = { calls: [{ name: "compact", args: { keep: "The greeting stays Hello." } }] };

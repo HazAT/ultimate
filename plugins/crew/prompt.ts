@@ -6,7 +6,7 @@ import { ASK } from "../ask/contract.ts";
 import { CrewToolsKind } from "./contract.ts";
 
 export const SPAWN = agentTool(SubagentToolsKind.name, "spawn");
-const TEST = agentTool(CrewToolsKind.name, "test");
+export const TEST = agentTool(CrewToolsKind.name, "test");
 const ROLE = agentTool(CrewToolsKind.name, "role");
 
 const WRITING = `How you write to people:

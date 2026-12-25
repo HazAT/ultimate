@@ -1,5 +1,6 @@
 // The agent's side: the tools on the session's repository, and what a branch's session is told in every request.
 import {
+	agentTool,
 	allow,
 	arr,
 	bool,
@@ -22,6 +23,7 @@ import {
 import { conversationKey, inputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import { chord, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import {
+	againWhen,
 	answered,
 	defineTool,
 	getThingWith,
@@ -36,6 +38,7 @@ import {
 	BranchState,
 	Cleanup,
 	ConcludeArgs,
+	isCoordinator,
 	RepositoryKind,
 	StartArgs,
 	SubmitArgs,
@@ -60,13 +63,23 @@ export default defineFacet((host, self) => {
 			"Branches: hand a change to a new session, normally in its own git worktree and branch; once it submits, the change is checked and landed, then its worktree is removed and its session archived.",
 		instructions:
 			"You hear by yourself when a branch you started landed, stopped, was concluded or could not start: never poll or wait for it. The new session knows only its prompt, so say everything it needs.",
-		tools: () => [start(), submit(), conclude(), wait(), tell(), list(), chat()],
+		tools: () => [...own(), ...others()],
 	});
 	thingHarness(self, RepositoryKind, (things) => {
 		const nearest = things.at(-1);
 		if (nearest === undefined) return {};
 		const { ref } = nearest;
+		const branch = withTicks(ref, "work")?.mine;
 		return {
+			...(isCoordinator(branch?.value ?? null) && {
+				// Under the same names, so that scripts call them as before.
+				kindTools: "withheld" as const,
+				tools: [...own().map((tool) => ({ ...tool, direct: true as const })), ...others()].map((tool) => ({
+					...tool,
+					name: agentTool(RepositoryKind.name, tool.name),
+				})),
+			}),
+			...(branch && { again: againWhen([branch], isCoordinator) }),
 			prompt: [
 				{
 					key: "branch",
@@ -80,6 +93,10 @@ export default defineFacet((host, self) => {
 		};
 	});
 });
+
+/** What a coordinator calls directly; Pi Roam's `thingTools` takes only tools for scripts, so the part gives them. */
+const own = () => [submit(), conclude(), tell()];
+const others = () => [start(), wait(), list(), chat()];
 
 /** Notes are left as the plugin's inputs are, with its name in front, but start no run. */
 function serveNotes(host: FacetHost<PiRoamPrincipal>): void {
@@ -191,15 +208,15 @@ function submit() {
 		parameters: obj(SubmitArgs),
 		structuredOutputSchema: Submitted,
 		scope: "main",
-		// As for `start`: what its card finds its landing by (`submit-card.tsx`).
+		// As for `start`: what its card finds its landing by (`submit-card.tsx`), from a script or in `details`.
 		subject: (_args, outcome) => (outcome?.structuredOutput as JsonObject | undefined) ?? {},
-		execute: async (args, api, context) =>
-			answered(
-				await chord(async (ctx) => {
-					const at = { conversation: String(api.conversationId), toolCall: api.callId };
-					return (await mine(ctx)).submit({ ...args, call: String(api.taskId), at }, ctx);
-				}, context),
-			),
+		execute: async (args, api, context) => {
+			const submitted = await chord(async (ctx) => {
+				const at = { conversation: String(api.conversationId), toolCall: api.callId };
+				return (await mine(ctx)).submit({ ...args, call: String(api.taskId), at }, ctx);
+			}, context);
+			return { ...answered(submitted), details: submitted };
+		},
 	});
 }
 
