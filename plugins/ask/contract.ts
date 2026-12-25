@@ -122,10 +122,15 @@ export const Ask = askPlugin.remote("ask", {
 	},
 });
 
+const AskInput = obj({ session: SessionId, text: str(), questions: arr(Question, { min: 1 }) });
+type AskInput = Static<typeof AskInput>;
+
 /** The question in Pi Roam's Inbox, whose rules say whom it reaches and who may answer. */
 export const AskRequest = askPlugin.request("question", {
-	version: 1,
-	input: obj({ session: SessionId, text: str(), questions: arr(Question, { min: 1 }) }),
+	version: 2, // answers with mentions
+	// Version 1 had no mentions, which may be left out: what it stored reads as it is.
+	migrate: { input: (old) => old as AskInput, answer: (old) => old as Reply },
+	input: AskInput,
 	answer: Reply,
 	answeredBy: { atLeast: participant },
 	raisedBy: "agents",
