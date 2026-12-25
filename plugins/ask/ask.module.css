@@ -869,6 +869,21 @@
 	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
 }
 
+/* The card's own head. */
+.card > .closed {
+	border: 0;
+	background: none;
+}
+
+.ask .card > .closed:focus-visible {
+	outline-offset: -2px;
+}
+
+.closed > time {
+	flex: none;
+	margin-inline-start: auto;
+}
+
 .closed > span {
 	flex: none;
 }

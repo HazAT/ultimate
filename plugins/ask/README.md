@@ -45,7 +45,7 @@ Inbox's History, also once their role is gone.
 
 The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, to? })`, called directly. It doesn't end the run, several stand side by side, and a message in the chat closes none.
 
-- **The card**, in the chat and in the Inbox, has the reason, the whole command, the machine and the folder, and what the agent will get. **Run** opens a terminal over the page and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**.
+- **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal over the page and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**.
 - **Nothing runs before somebody presses Run**, and it runs once: who presses first has it, everybody else sees who that is. If the machine's name or the folder is another one by then, nothing runs and the card shows the new one.
   If the server is cut off in the moment it starts, it never starts a second time by itself: where its terminal is gone, the card and the agent say that nobody knows how it ended.
 - **The terminal** is a program of its own on that machine. Hidden, reloaded, or with the server restarted, it goes on, and "Show terminal" in the card brings it back. It can be looked at for 10 minutes after its end.
