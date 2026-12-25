@@ -1,7 +1,7 @@
 // One request through a (fake) `claude` process: what the model code gets, which processes serve it, and what is left.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
@@ -22,6 +22,7 @@ import {
 } from "../cli/claude-cli.ts";
 import type { NativeFrame } from "../cli/native-types.ts";
 import { streamClaudeCode } from "../cli/stream.ts";
+import { prepareFrames } from "../cli/transcript.ts";
 import { TurnRelay } from "../cli/turn-relay.ts";
 import { sweepRunFolders } from "../folders.ts";
 import { eventually, Fake, runs } from "./fake.ts";
@@ -279,7 +280,7 @@ const frame = (text: string): NativeFrame => ({
 	type: "user",
 	message: { role: "user", content: [{ type: "text", text }] },
 });
-const relayed = (upstreamUrl: string, frames: NativeFrame[], how = "1") =>
+const relayed = (upstreamUrl: string, frames: NativeFrame[], how = "1", sessionId?: string) =>
 	runClaudeRequest({
 		model: "haiku",
 		systemPrompt: "You help.",
@@ -287,8 +288,98 @@ const relayed = (upstreamUrl: string, frames: NativeFrame[], how = "1") =>
 		extraBody: {},
 		frames,
 		upstreamUrl,
+		sessionId,
 		env: { ...fake.env, FAKE_CLAUDE_RELAY: how },
 	});
+const says = (response: import("node:http").ServerResponse) =>
+	response.writeHead(200, { "content-type": "text/event-stream" }).end(sse(EVENTS));
+/** The messages a request carried, without its cache marks. */
+const sent = (body: string | undefined) =>
+	JSON.parse(body!, (key, value) => (key === "cache_control" ? undefined : value)).messages;
+const messagesOf = (frames: NativeFrame[]) => frames.map(({ message: { role, content } }) => ({ role, content }));
+const answered = (content: unknown[]) =>
+	({ ...MODEL, model: MODEL.id, role: "assistant", content, stopReason: "stop", timestamp: 0 }) as unknown as Message;
+const said = (text: string) => ({ type: "text", text });
+
+describe("a history", () => {
+	const thinking = { type: "thinking", thinking: "Waiting", thinkingSignature: "c2ln" };
+	const bash = { type: "toolCall", id: "t", name: "bash", arguments: {} };
+	const result = (content: unknown[], isError: boolean) =>
+		({ role: "toolResult", toolCallId: "t", toolName: "bash", content, isError, timestamp: 0 }) as Message;
+	const image = { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" };
+	for (const [name, middle] of Object.entries({
+		"an answer that was only thinking": [answered([thinking])],
+		"two of them": [answered([thinking]), user("still there?"), answered([thinking])],
+		"an empty answer": [answered([])],
+		"an answer of blank text": [answered([thinking, said("\n")])],
+		'an answer of only "(no content)"': [answered([thinking, said("(no content)\n")])],
+		"an error result with an image": [answered([bash]), result([said("bad"), image], true), answered([said("Oh")])],
+		"a message that came while it worked": [answered([bash]), result([said("x")], false)],
+		"two messages in a row": [user("and")],
+	}))
+		it(`with ${name} goes on`, async () => {
+			const frames = prepareFrames([user("one"), ...middle, user("two"), answered([said("Yes")]), user("three")]);
+			await upstream(
+				(_at, _request, response) => says(response),
+				async (url, bodies) => {
+					const { relay } = await relayed(url, frames);
+					assert.equal(relay.rebuilt, undefined);
+					assert.deepEqual(
+						sent(bodies[0]).map(({ role }: { role: string }) => role),
+						messagesOf(frames).map(({ role }) => role),
+					);
+				},
+			);
+		});
+
+	const three = prepareFrames([user("one"), answered([said("hello")]), user("two")]);
+
+	it("the command changed in a way nobody foresaw is sent as Pi has it, and the answer says so", async () => {
+		await upstream(
+			(_at, _request, response) => says(response),
+			async (url, bodies) => {
+				for (const [how, why] of [
+					["joined", "Claude Code request has 1 user messages where Pi's history has 2"],
+					["lossy", "Claude Code request lost a text block in user message 0"],
+				] as const) {
+					const { relay } = await relayed(url, three, how, "s");
+					assert.equal(relay.rebuilt, why);
+					assert.deepEqual(sent(bodies.at(-1)), messagesOf(three));
+					assert.deepEqual(fake.running(), [], "its process isn't kept");
+				}
+				assert.equal(bodies.length, 2);
+			},
+		);
+	});
+
+	it("that a kept process changed is replayed to a new one, once", async () => {
+		await upstream(
+			(_at, _request, response) => says(response),
+			async (url, bodies) => {
+				await relayed(
+					url,
+					three.slice(0, 1).map(({ type, message }) => ({ type, message })),
+					"stale",
+					"s",
+				);
+				const before = fake.calls("turns").length;
+				const { relay } = await relayed(url, three, "stale", "s");
+				assert.equal(relay.rebuilt, undefined);
+				assert.equal(fake.calls("turns").length, before + 1);
+				assert.deepEqual(sent(bodies[1]), messagesOf(three));
+				assert.equal(bodies.length, 2);
+			},
+		);
+	});
+
+	it("the command asks about before it has all of it isn't sent, and the error says what to do", async () => {
+		await upstream(
+			() => assert.fail("it was sent"),
+			async (url) =>
+				assert.rejects(relayed(url, three, "early"), /update the claude command.*or choose another model/),
+		);
+	});
+});
 
 describe("the relay between the command and Anthropic", () => {
 	const delays = TurnRelay.transportRetryDelaysMs;
@@ -312,11 +403,24 @@ describe("the relay between the command and Anthropic", () => {
 		);
 	});
 
-	it("sends nothing that doesn't line up with Pi's history, and says so", async () => {
-		await upstream(
-			() => assert.fail("it was sent"),
-			async (url) => assert.rejects(relayed(url, [frame("hi")], "lossy"), /request rewrite failed/),
-		);
+	it("treats a request as it was set when the request came in, not when its body was there", async () => {
+		const relay = new TurnRelay("http://127.0.0.1:9");
+		const url = await relay.start();
+		try {
+			relay.beginTurn(undefined, () => {
+				throw new Error("too early");
+			});
+			const asking = request(`${url}/v1/messages`, { method: "POST" });
+			const status = new Promise((resolve) => asking.on("response", (response) => resolve(response.statusCode)));
+			asking.write("{");
+			await eventually("the request", () => relay.used);
+			relay.transformRequest = () => assert.fail("it was sent");
+			asking.end("}");
+			assert.equal(await status, 502);
+			assert.match(relay.failure ?? "", /too early/);
+		} finally {
+			await relay.close();
+		}
 	});
 
 	it("an answer cut off is an error Pi tries again", async () => {
