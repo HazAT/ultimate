@@ -176,6 +176,7 @@ export {
   DictationShortcut,
   EmptyTranscript,
   ErrorReport,
+  ExtensionDetails,
   FileUpload,
   FirstRunSetup,
   ParkedRuns,

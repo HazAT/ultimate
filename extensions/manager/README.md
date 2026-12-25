@@ -9,8 +9,7 @@ usually committed, so a personal toggle never lands there by default. A core-tie
 reads `core`: the server keeps the core tier enabled whatever the settings say. Failures show on the row; the list
 follows system info. Clicking a row opens it in place (open rows are kept in UI state): its tools with their
 description's first line, contract summary, what it provides, needs and wants, actions, documents, events, web
-contributions, secrets, prompt sections and hooks, and its folder. Empty groups share one dim line. Another extension
-adds to an open row through the `ExtensionDetails` point (`ui.solid.tsx`); `mcp` lists its servers there.
+contributions, secrets, prompt sections and hooks, and its folder. Empty groups share one dim line. Another extension adds to an open row through the `ExtensionDetails` point (`@/sdk/solid` or `ui.solid.tsx`); `mcp` lists its servers there.
 
 The extension is core tier: it is the only way to turn an extension back on, and it holds the project decision.
 
