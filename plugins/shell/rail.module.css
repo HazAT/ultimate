@@ -196,7 +196,11 @@
 	translate: 0 0.5rem;
 }
 
-/* Pi Roam's one Archive, below the projects. */
+/* Pi Roam's one Archive, below the projects: half a cell parts it from them. */
+.rail [data-coding-archive] {
+	margin-block-start: calc(0.5 * var(--u-cell));
+}
+
 .rail [data-coding-archive-fold] {
 	column-gap: 0.75rem;
 	min-block-size: var(--one-line);
