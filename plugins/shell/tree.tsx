@@ -7,15 +7,24 @@ import { type CodingRailSection, type RailModel, RailRowView } from "@earendil-w
 import { type CSSProperties, useContext, useMemo } from "react";
 import { StandingKind } from "../agent/contract.ts";
 import { type BranchId, RepositoryKind } from "../branches/contract.ts";
+import { type Elsewhere, isAway, OnMachine, useElsewhere } from "../branches/contract.web.ts";
 import { GoalsKind } from "../goals/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { Ended, Sessions } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
-import { AskingNow, Count, HeadNow, MinuteNow, TestingNow, UnreadOf } from "./marks.tsx";
+import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { byNeed, foldedOf, helpersOf } from "./order.ts";
 import { useOwnNames } from "./own-names.ts";
-import { type Global, type Ours, type ThingRow, useShownPins, useSubagents, type WorkspaceRow } from "./projects.ts";
+import {
+	type Global,
+	type Ours,
+	type ThingRow,
+	useMachinesOf,
+	useShownPins,
+	useSubagents,
+	type WorkspaceRow,
+} from "./projects.ts";
 import styles from "./rail.module.css";
 import { Repo } from "./repo.tsx";
 import { Coordinator, endedAt, type Item, Lander, Standing, Stuck, useStandingModel, Word } from "./rows.tsx";
@@ -102,6 +111,31 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 			return each === undefined ? [] : [[workspace, each] as const];
 		}),
 	);
+
+	const { at, others: hasOthers } = useElsewhere(row.workspace);
+	// Only with another machine is there anything to ask.
+	const alone = useMachinesOf(hasOthers ? [...(standing ? [standing] : []), ...others.values()] : NOBODY);
+	const machines = useMemo(
+		() => ({
+			at: (id: string) => {
+				const machine = at(id);
+				return machine && { ...machine, away: branches.some((each) => each.machineId === id && isAway(each)) };
+			},
+			others: hasOthers,
+			of: new Map([
+				...alone,
+				...branches.map(({ session, machineId }) => [session as WorkspaceId, machineId] as const),
+			]),
+		}),
+		[at, hasOthers, alone, branches],
+	);
+	/** Those work of this project runs on now, helpers' own aside, which only an open project asks for. */
+	const used = new Map<string, Elsewhere>();
+	for (const id of [...atWork.map(({ branch }) => branch.machineId), ...alone.values()]) {
+		const machine = machines.at(id);
+		if (machine !== undefined) used.set(id, machine);
+	}
+	const runsOn = [...used].sort(([, a], [, b]) => a.name.localeCompare(b.name));
 
 	// Oldest first, so that a new tab comes last. A pinned one has its tab, too.
 	const tabs = branches.toReversed().flatMap((branch): Tab[] => {
@@ -208,75 +242,89 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 	const things = useProjectThings(model, row, standing?.name, goal);
 	return (
 		<AskingNow value={asking}>
-			{ultimate === null ? null : <Gone branches={branches} place={row.workspace} ultimate={ultimate} />}
-			<section
-				className={styles.project}
-				data-ultimate-project={row.workspace}
-				style={{ "--hue": hue } as CSSProperties}
-			>
-				<div className={styles.projectRow}>
-					<HeadNow value={head}>
-						<RailRowView model={headModel} row={row} />
-					</HeadNow>
-					{open && github !== null ? <Repo {...github} /> : null}
-					{open || !hasStuck ? null : (
-						<p className={`${styles.below} ${tree.foldedLine}`}>
-							<Stuck count={hidden} />
-						</p>
-					)}
-				</div>
-				{!open ? null : level === undefined ? (
-					answer.kind === "failed" ? (
-						<ErrorLine text={answer.error} />
-					) : answer.kind === "unavailable" ? (
-						<ErrorLine text={answer.why ?? t("notAvailable")} />
-					) : null
-				) : (
-					<>
-						<div
-							className={tree.tree}
-							data-bare={
-								lander === undefined && line.length + landed.length + concluded.length === 0 ? "" : undefined
-							}
-						>
-							{standing === undefined ? null : (
-								<div>
-									<Standing model={standingModel} row={standing} stuck={stuck} />
-									{helpersAt(standing)}
-								</div>
-							)}
-							{line.length === 0 ? null : (
-								<ul aria-label={t("line")} className={tree.line}>
-									{branchRows(line)}
-								</ul>
-							)}
-							{lander === undefined ? null : (
-								<div>
-									<Lander handed={handed} landed={itemsOf(ended("landed"))[0]} model={rowModel} row={lander} />
-									{landing.length === 0 ? null : (
-										<ul aria-label={t("handed")} className={tree.line}>
-											{branchRows(landing)}
-										</ul>
-									)}
-								</div>
-							)}
-							<Ended items={landed} model={rowModel} part={group("landed")} title={t("landedTitle")} />
-							<Ended items={concluded} model={rowModel} part={group("concluded")} title={t("concludedTitle")} />
-						</div>
-						<Sessions
-							model={rowModel}
-							part={group("sessions")}
-							project={row.workspace}
-							rows={shown.others.flatMap((session) => others.get(session) ?? [])}
-						/>
-						{Places === undefined || (model.thingsShown === "none" && level.places.length === 0) ? null : (
-							<div className={styles.tree}>
-								<Places model={things} root={row.workspace} />
+			<MachinesNow value={machines}>
+				{ultimate === null ? null : <Gone branches={branches} place={row.workspace} ultimate={ultimate} />}
+				<section
+					className={styles.project}
+					data-ultimate-project={row.workspace}
+					style={{ "--hue": hue } as CSSProperties}
+				>
+					<div className={styles.projectRow}>
+						<HeadNow value={head}>
+							<RailRowView model={headModel} row={row} />
+						</HeadNow>
+						{runsOn.length > 0 || (open ? github !== null : hasStuck) ? (
+							<div className={open ? styles.under : `${styles.under} ${tree.foldedLine}`}>
+								{open ? github && <Repo {...github} /> : hasStuck && <Stuck count={hidden} />}
+								{runsOn.map(([id, machine]) => (
+									<OnMachine key={id} machine={machine} whole={!open && runsOn.length === 1} />
+								))}
 							</div>
-						)}
-					</>
-				)}
-			</section>
+						) : null}
+					</div>
+					{!open ? null : level === undefined ? (
+						answer.kind === "failed" ? (
+							<ErrorLine text={answer.error} />
+						) : answer.kind === "unavailable" ? (
+							<ErrorLine text={answer.why ?? t("notAvailable")} />
+						) : null
+					) : (
+						<>
+							<div
+								className={tree.tree}
+								data-bare={
+									lander === undefined && line.length + landed.length + concluded.length === 0 ? "" : undefined
+								}
+							>
+								{standing === undefined ? null : (
+									<div>
+										<Standing model={standingModel} row={standing} stuck={stuck} />
+										{helpersAt(standing)}
+									</div>
+								)}
+								{line.length === 0 ? null : (
+									<ul aria-label={t("line")} className={tree.line}>
+										{branchRows(line)}
+									</ul>
+								)}
+								{lander === undefined ? null : (
+									<div>
+										<Lander
+											handed={handed}
+											landed={itemsOf(ended("landed"))[0]}
+											model={rowModel}
+											row={lander}
+										/>
+										{landing.length === 0 ? null : (
+											<ul aria-label={t("handed")} className={tree.line}>
+												{branchRows(landing)}
+											</ul>
+										)}
+									</div>
+								)}
+								<Ended items={landed} model={rowModel} part={group("landed")} title={t("landedTitle")} />
+								<Ended
+									items={concluded}
+									model={rowModel}
+									part={group("concluded")}
+									title={t("concludedTitle")}
+								/>
+							</div>
+							<Sessions
+								model={rowModel}
+								part={group("sessions")}
+								project={row.workspace}
+								rows={shown.others.flatMap((session) => others.get(session) ?? [])}
+							/>
+							{Places === undefined || (model.thingsShown === "none" && level.places.length === 0) ? null : (
+								<div className={styles.tree}>
+									<Places model={things} root={row.workspace} />
+								</div>
+							)}
+						</>
+					)}
+				</section>
+			</MachinesNow>
 		</AskingNow>
 	);
 }

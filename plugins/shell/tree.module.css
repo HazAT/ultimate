@@ -278,6 +278,11 @@
 	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
 }
 
+/* The session's own name needs the row more. */
+.end [data-ultimate-machine] {
+	max-inline-size: 6rem;
+}
+
 /* The project's things: rows of one line as those above them. */
 [data-coding-level] :has(> [data-coding-thing]) {
 	grid-template-columns: var(--mark) minmax(0, 1fr) auto;

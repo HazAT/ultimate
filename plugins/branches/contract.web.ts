@@ -1,6 +1,7 @@
-// For other plugins' pages: how a branch is named and coloured wherever it shows, who started it, whose session one is, what a
-// branch asks an owner, and which sessions of branches a reader may open.
+// For other plugins' pages: how a branch is named and coloured wherever it shows, on which machine work runs, who started it,
+// whose session one is, what a branch asks an owner, and which sessions of branches a reader may open.
 export { CoordinatorSign, hueClass, Label, Sign, TiledLabel } from "./label.tsx";
+export { type Elsewhere, isAway, type Machines, OnMachine, useElsewhere } from "./on-machine.tsx";
 export { LandingApproval, StoppedRequest } from "./request.ts";
 export { SessionsNow } from "./sidebar.ts";
 export { Starter, UltimateSign, useIsUltimate, Wordmark } from "./starter.tsx";

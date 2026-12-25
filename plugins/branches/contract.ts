@@ -142,6 +142,8 @@ export const Branch = obj({
 	worktree: str(),
 	/** The name of the other machine its worktree, a clone there, is on; empty: This device. Told as the worktree is. */
 	machine: str(),
+	/** That machine's id, for everyone: Pi Roam's list of machines has its name for who may see it. Empty: This device. */
+	machineId: str(),
 	/** The session whose agent started it; empty for a reader who may not open that one. */
 	startedBy: SessionId,
 	state: BranchState,
@@ -300,7 +302,7 @@ export type RepositoryInput = Static<typeof RepositoryInput>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 10, // `tell`
+	version: 11, // a branch's machine by its id
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.

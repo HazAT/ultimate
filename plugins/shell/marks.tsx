@@ -3,7 +3,7 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { createContext, type ReactNode, useContext } from "react";
-import { hueClass } from "../branches/contract.web.ts";
+import { hueClass, type Machines } from "../branches/contract.web.ts";
 import { Branch, Merge } from "../shared/icons.tsx";
 import { messages } from "./messages.ts";
 import type { Global, OurBranch, Ours } from "./projects.ts";
@@ -16,6 +16,16 @@ export const UnreadOf = createContext<Unreads>(new Map());
 export const TestingNow = createContext<Testing>({});
 /** The time, a minute at a time. */
 export const MinuteNow = createContext(0);
+/** The machines of the project it is drawn in, and which one each of its sessions that are no branches works on, by its id. */
+export const MachinesNow = createContext<Machines & { readonly of: ReadonlyMap<WorkspaceId, string> }>({
+	at: () => undefined,
+	others: false,
+	of: new Map(),
+});
+export const useMachineOf = (session: WorkspaceId) => {
+	const { at, of } = useContext(MachinesNow);
+	return at(of.get(session) ?? "");
+};
 /** The projects whose lander lands something now. */
 export const LandingAt = createContext<ReadonlySet<WorkspaceId>>(new Set());
 /** What we know of a session beyond its row: that it is @ultimate, or its branch. */
