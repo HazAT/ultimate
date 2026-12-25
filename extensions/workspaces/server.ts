@@ -48,6 +48,18 @@ function readRepo(key: string) {
   if (!repo) githubReposOncePerProcess.set(key, (repo = readGithubRepo(key)))
   return repo
 }
+const githubKeysOncePerProcess = new Map<string, Promise<string | undefined>>()
+function repoKey(projectRoot: string) {
+  let key = githubKeysOncePerProcess.get(projectRoot)
+  if (!key) {
+    key = githubRepo(projectRoot).then((resolved) => {
+      if (!resolved) githubKeysOncePerProcess.delete(projectRoot)
+      return resolved
+    })
+    githubKeysOncePerProcess.set(projectRoot, key)
+  }
+  return key
+}
 
 const services = new WeakMap<ExtensionHost, ReturnType<typeof workspaces>>()
 function serviceFor(host: ExtensionHost) {
@@ -68,10 +80,10 @@ function workspaceId(args: ActionInput<{ id: number }>) {
 export const actions = {
   github: implementAction(
     GithubAction,
-    async (_args, { host }) => (await githubRepo(host.projectRoot)) ?? null,
+    async (_args, { host }) => (await repoKey(host.projectRoot)) ?? null,
   ),
   repo: implementAction(RepoAction, async (_args, { host }) => {
-    const key = await githubRepo(host.projectRoot)
+    const key = await repoKey(host.projectRoot)
     return key ? readRepo(key) : null
   }),
   landings: implementAction(LandingsAction, (args, { host }) => {
