@@ -3,6 +3,7 @@
 import {
 	and,
 	arr,
+	bool,
 	type ColumnsOf,
 	EpochMs,
 	epochNow,
@@ -92,6 +93,24 @@ const Homes = specialistsPlugin.table("homes", { version: 1, columns: HOME, key:
 const Home = obj(HOME);
 export type Home = Static<typeof Home>;
 
+/** Whose an uncommitted file in a specialist's folders is: the chat whose tool changed it last, and how it was then. */
+const Claims = specialistsPlugin.table("claims", {
+	version: 1,
+	columns: {
+		project: WorkspaceId,
+		path: str(),
+		/** Empty: two chats' tools ran while it changed, so nobody's. */
+		session: SessionId,
+		changed: int(),
+		/** 1: the tool named this very file. */
+		exact: int(),
+	},
+	key: ["project", "path"],
+	indexes: { by_session: ["session"] },
+});
+const NOBODY = "" as SessionId;
+const Claim = obj({ path: str(), session: SessionId, changed: int() });
+
 export const SpecialistsStore = specialistsPlugin.local("store", {
 	version: 1,
 	params: {},
@@ -107,6 +126,19 @@ export const SpecialistsStore = specialistsPlugin.local("store", {
 		add: method(Chat),
 		remember: method(obj({ ...ID, ops: arr(unknown()) }), obj({ done: str() })),
 		memories: method(obj({ ...ID, slugs: arr(str()) }), arr(Memory)),
+		/** Whose the uncommitted files of `project` are. */
+		claims: method(obj({ project: WorkspaceId }), arr(Claim)),
+		/** Says that a tool of `session` made `files` what they are; `exact`: it named that one file. */
+		claim: method(
+			obj({
+				project: WorkspaceId,
+				session: SessionId,
+				exact: bool(),
+				files: arr(obj({ path: str(), changed: int() })),
+			}),
+		),
+		/** They are committed. */
+		settle: method(obj({ project: WorkspaceId, paths: arr(str()) })),
 		home: method(Home),
 		/** The thing was deleted: what they remember goes with it. Chats keep what they are. */
 		empty: method(obj({ thing: SpecialistsId })),
@@ -124,6 +156,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const chats = self.table(Chats);
 		const memories = self.table(Memories);
 		const homes = self.table(Homes);
+		const claims = self.table(Claims);
 		const memoriesOf = async (tx: Tx, one: Static<typeof One>): Promise<Map<string, Memory>> => {
 			const found = new Map<string, Memory>();
 			for await (const row of tx.rows(memories, bySlug(one))) found.set(row.slug, memoryOf(row));
@@ -192,6 +225,33 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					async (tx) => [...(await memoriesOf(tx, one)).values()].filter(({ slug }) => slugs.includes(slug)),
 					ctx,
 				),
+			claims: ({ project }, ctx) =>
+				self.tx(async (tx) => {
+					const found: Static<typeof Claim>[] = [];
+					for await (const { path, session, changed } of tx.rows(
+						claims,
+						query(Claims).where((row) => eq(row.project, project)),
+					))
+						found.push({ path, session, changed });
+					return found;
+				}, ctx),
+			claim: ({ project, session, exact, files }, ctx) =>
+				self.tx(async (tx) => {
+					const before = await Promise.all(files.map(({ path }) => tx.get(claims, { project, path })));
+					for (const [at, { path, changed }] of files.entries()) {
+						const now = before[at];
+						const isTaken = now !== undefined && now.changed === changed && now.session !== session;
+						if (isTaken && !exact && now.exact === 1) continue;
+						const whose = isTaken && !exact ? NOBODY : session;
+						tx.put(claims, { project, path, changed, session: whose, exact: exact ? 1 : 0 });
+					}
+					return null;
+				}, ctx),
+			settle: ({ project, paths }, ctx) =>
+				self.tx(async (tx) => {
+					for (const path of paths) tx.delete(claims, { project, path });
+					return null;
+				}, ctx),
 			home: (row, ctx) =>
 				self.tx(async (tx) => {
 					tx.put(homes, row);
@@ -208,6 +268,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			forget: ({ workspace }, ctx) =>
 				self.tx(async (tx) => {
 					tx.delete(chats, { session: workspace as string as SessionId });
+					tx.deleteWhere(claims, (row) => eq(row.session, workspace as string as SessionId));
+					tx.deleteWhere(claims, (row) => eq(row.project, workspace));
 					tx.deleteWhere(chats, (row) => eq(row.project, workspace));
 					tx.deleteWhere(memories, (row) => eq(row.project, workspace));
 					tx.deleteWhere(specialists, (row) => eq(row.project, workspace));

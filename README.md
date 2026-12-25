@@ -113,7 +113,7 @@ Each one can be switched off on Pi Roam's Plugins page. Chats and the other plug
 
 ### Ultimate's core and what needs it
 
-Together these make Ultimate. On the Plugins page they carry its U. Switch the core off, and Pi Roam offers to switch the eleven others off with it. Goals also needs automations, from the second table.
+Together these make Ultimate. On the Plugins page they carry its U. Switch the core off, and Pi Roam offers to switch the twelve others off with it. Goals also needs automations, from the second table.
 
 | Plugin | What it does | Without it |
 | --- | --- | --- |
@@ -122,6 +122,7 @@ Together these make Ultimate. On the Plugins page they carry its U. Switch the c
 | [crew](plugins/crew/README.md) | Helpers such as a reviewer or a tester, long tests in the background, rules on what agents may reach | These are gone, **and with them the rules that keep @ultimate from editing files and Ultimate from acting without an owner** |
 | [functions](plugins/functions/README.md) | Small prompts for a cheap model: a plain line for a command, a short name for a session, and your project's own. On from the start, with a small model through Radius or OpenAI Codex where connected, else of your chats' provider and company | Commands stand there as they are written, and a session is called by its first message |
 | [goals](plugins/goals/README.md) | One goal per project with criteria and a report, also while you are away | No goals |
+| [specialists](plugins/specialists/README.md) | Agents that use what was built in a project, each for one kind of work, with its own skills, tools and memory | No rows for them; their chats are ordinary sessions |
 | [setup](plugins/setup/README.md) | The first page, and @ultimate for each new project | New projects are set up by hand |
 | [loader](plugins/loader/README.md) | Only for those who work on Ultimate with Ultimate: loads a change once it landed | You load it yourself, on the Plugins page |
 | [shell](plugins/shell/README.md) | The sidebar, the tabs, colours and type | Pi Roam's own look |

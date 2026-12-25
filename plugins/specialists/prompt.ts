@@ -21,7 +21,7 @@ You are the master of what was built in this project for that work, and you use 
 	}
 
 <your_work>
-${text}
+${text.replace(/<(\/(?:your_work|specialist)\b)/gi, "&lt;$1")}
 </your_work>
 
 How you work here:

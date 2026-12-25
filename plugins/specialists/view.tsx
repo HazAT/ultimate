@@ -135,7 +135,7 @@ function Memories({ id, memory, edit }: Pick<Can, "memory" | "edit"> & { readonl
 	const all = useWatch(memory?.memories);
 	if (memory === undefined || all === null) return <p className={styles.quiet}>{t("memoryRole")}</p>;
 	if (all === undefined) return null;
-	const index = all[id] ?? [];
+	const index = Object.hasOwn(all, id) ? all[id]! : [];
 	if (index.length === 0) return <p className={styles.quiet}>{t("empty")}</p>;
 	return (
 		<MemoryIndex

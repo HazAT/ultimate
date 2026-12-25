@@ -1,5 +1,6 @@
 // The server side: who sees the specialists and what they remember, a chat made from one, and what a chat's agent may do here:
 // remember, ask @ultimate for something, commit its own files. Every right is looked up at the call, from the link's own caller.
+import { relative, resolve } from "node:path";
 import {
 	type Caller,
 	type Ctx,
@@ -22,9 +23,9 @@ import { makeWorkspace, OneThing, ServerRuntime, Things, thingServer } from "@ea
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { isStanding, type MainModel, MainModels, ultimateAt } from "../agent/contract.server.ts";
-import type { MemoryLine } from "../agent/contract.ts";
-import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
+import { type MainModel, MainModels, ultimateAt, ultimateIn } from "../agent/contract.server.ts";
+import type { Memory, MemoryLine } from "../agent/contract.ts";
+import { type OpenFile, OpenSessions, OwnCommits } from "../branches/contract.server.ts";
 import { send } from "../shared/deliver.ts";
 import { type Mine, type Specialist, type SpecialistId, SpecialistsKind, Wish, type WishData } from "./contract.ts";
 import { serveFollowing } from "./follow.ts";
@@ -83,11 +84,12 @@ export default defineFacet((host, self) => {
 				if (caller.kind !== "agent") return constant(null);
 				const { session } = caller;
 				return self.derive([homes, chats, known], ([{ rows: places }, { rows: all }, { rows }]): Mine | null => {
-					const home = places.find((each) => each.thing === thing);
-					const chat = all.find((each) => each.session === session && each.project === home?.project);
+					// Also where somebody moved it to another project: it stays what it is, held to its own folders.
+					const chat = all.find((each) => each.session === session);
 					const own = chat && rows.find((each) => each.project === chat.project && each.id === chat.id);
-					if (home === undefined || !own?.is) return null;
-					return { id: own.id, is: own.is, gone: own.gone === 1, folder: home.folder };
+					if (!own?.is) return null;
+					const home = places.find((each) => each.project === own.project);
+					return { id: own.id, is: own.is, gone: own.gone === 1, folder: home?.folder ?? "" };
 				});
 			};
 			return {
@@ -116,9 +118,10 @@ export default defineFacet((host, self) => {
 					return self.derive([homes, lines], ([{ rows: places }, { rows }]) => {
 						const project = places.find((each) => each.thing === thing)?.project;
 						if (workspace !== project) return null;
-						const of: Record<string, MemoryLine[]> = {};
-						for (const { project: at, id, line } of rows) if (at === project) of[id] = [...(of[id] ?? []), line];
-						return of;
+						const of = new Map<string, MemoryLine[]>();
+						for (const { project: at, id, line } of rows)
+							if (at === project) of.set(id, [...(of.get(id) ?? []), line]);
+						return Object.fromEntries(of);
 					});
 				},
 				mine,
@@ -129,7 +132,11 @@ export default defineFacet((host, self) => {
 				text: ({ id }, ctx) =>
 					byPerson(ctx, async (_person, project, root) => (await knownAt(project, id, root)).is?.text ?? ""),
 				readMemories: ({ id, slugs }, ctx) =>
-					byPerson(ctx, (_person, project, root) => store.memories({ project, id, slugs }, root)),
+					byPerson(ctx, async (person, project, root) => {
+						const all = await store.memories({ project, id, slugs }, root);
+						const opens = await root.get(OpenSessions, { caller: callerKeyOf({ kind: "person", person }) });
+						return all.map((each) => sourced(each, opens.sessions.value));
+					}),
 				forget: ({ id, slug }, ctx) =>
 					byPerson(ctx, async (_person, project, root) => {
 						await store.remember({ project, id, ops: [{ op: "delete", slug }] }, root);
@@ -138,13 +145,16 @@ export default defineFacet((host, self) => {
 				recall: ({ id, slugs }, ctx) =>
 					acting(ctx, async (project, root) => {
 						const isOwn = (await chatOf(caller, project, root))?.id === id;
-						const isUltimate = caller.kind === "agent" && (await isStanding(caller.session, runtime.value, root));
+						const isUltimate = caller.kind === "agent" && caller.session === (await ultimateIn(project, root));
 						if (!isOwn && !isUltimate)
 							throw refused("only its own chats and @ultimate read what a specialist remembers");
 						const lines = (await store.lines.all.page({}, ALL, root)).items;
 						return {
 							index: lines.flatMap((row) => (row.project === project && row.id === id ? [row.line] : [])),
-							memories: await store.memories({ project, id, slugs }, root),
+							// Who reads what an agent says may not open the chat where it was learned.
+							memories: (await store.memories({ project, id, slugs }, root)).map((each) =>
+								sourced(each, caller.kind === "agent" ? [caller.session] : []),
+							),
 						};
 					}),
 				remember: ({ ops }, ctx) =>
@@ -171,17 +181,43 @@ export default defineFacet((host, self) => {
 					}),
 				open: (_args, ctx) =>
 					byChat(ctx, async (chat, root) => {
-						const { writes } = await ownFiles(chat, root);
-						return (await root.get(OwnCommits, { workspace: chat.project })).open(
-							{ folders: writes, since: chat.at },
-							root,
+						const { open, claimed } = await filesOf(chat, root);
+						return open.map(({ path, changed }) => ({ path, mine: claimed.get(path) === changed }));
+					}),
+				gone: (_args, ctx) =>
+					byChat(ctx, async (chat, root) =>
+						(await filesOf(chat, root)).open.flatMap(({ path, changed }) => (changed === 0 ? [path] : [])),
+					),
+				claim: ({ since, path, gone }, ctx) =>
+					byChat(ctx, async ({ project, session, ...chat }, root) => {
+						const { open } = await filesOf({ project, session, ...chat }, root);
+						const files = open.filter((each) =>
+							path !== undefined
+								? each.path === path
+								: each.changed === 0
+									? !gone.includes(each.path)
+									: each.changed >= since,
 						);
+						if (files.length > 0)
+							await store.claim({ project, session, exact: path !== undefined, files: files.map(plain) }, root);
+						return null;
 					}),
 				commit: ({ files, message }, ctx) =>
 					byChat(ctx, async (chat, root) => {
-						const { writes } = await ownFiles(chat, root);
+						const { writes, folder, open, claimed } = await filesOf(chat, root);
+						const paths = [...new Set(files.map((file) => relative(folder, resolve(folder, file))))];
+						for (const path of paths) {
+							const now = open.find((each) => each.path === path);
+							if (now !== undefined && claimed.get(path) !== now.changed)
+								throw refused(
+									`${path} was not made or changed last by a tool of this chat, so it counts as somebody else's: leave it to them. If it is yours all the same, as from a command that went on in the background, \`touch\` it and try again`,
+								);
+						}
+						const named = paths.map((path) => ({ path, changed: claimed.get(path) ?? 0 }));
 						const commits = await root.get(OwnCommits, { workspace: chat.project });
-						return commits.commit({ folders: writes, files, since: chat.at, message }, root);
+						const { commit } = await commits.commit({ folders: writes, files: named, message }, root);
+						await store.settle({ project: chat.project, paths }, root);
+						return { commit, files: paths };
 					}),
 			};
 		},
@@ -228,6 +264,24 @@ async function ownFiles({ project, id, session }: Chat, root: Root) {
 	const device = (await root.get(OneThing, { kind: ThisDevice.name })).thing.value;
 	checkMachine(device, agents, await machineAnswer(await root.get(Things, {}), session, device, agents, root));
 	return is;
+}
+
+const plain = ({ path, changed }: OpenFile) => ({ path, changed });
+
+/** `memory`, with where it was learned only if that is one of `sessions`: another one may be Private. */
+const sourced = ({ source, ...memory }: Memory, sessions: readonly SessionId[]): Memory =>
+	source !== undefined && sessions.includes(source.session) ? { ...memory, source } : memory;
+
+/** What isn't committed in the folders of `chat`, and how the files it claimed were then. */
+async function filesOf(chat: Chat, root: Root) {
+	const { writes } = await ownFiles(chat, root);
+	const commits = await root.get(OwnCommits, { workspace: chat.project });
+	const folder = await commits.folder({}, root);
+	if (folder === null) throw refused("this project has no repository now");
+	const open = await commits.open({ folders: writes }, root);
+	const claims = await (await root.get(SpecialistsStore, {})).claims({ project: chat.project }, root);
+	const own = claims.filter(({ session }) => session === chat.session);
+	return { writes, folder, open, claimed: new Map(own.map(({ path, changed }) => [path, changed])) };
 }
 
 /** Whether `workspace` is there and not archived. */

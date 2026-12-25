@@ -60,6 +60,9 @@ const HELPERS_OWN = [
 
 type Text = string | undefined | Promise<string | undefined>;
 
+/** How far the time a file was changed may lie behind the clock, in ms. */
+const CLOCK_MS = 20;
+
 /** How long the server may take, in ms. */
 const LOAD_MS = 10_000;
 
@@ -89,6 +92,8 @@ export default defineFacet((host) => {
 				| undefined;
 			return standing !== undefined && withTicks(standing.ref, "read")?.session.value === session;
 		};
+		/** The tools under way that may change files, by their tasks. */
+		const calls = new Map<number, { readonly since: number; readonly gone: string[] }>();
 		const isSubagent = (conversation: Parameters<typeof conversationKey>[0]) => {
 			const now = settings.value;
 			return now?.known === true && now.conversations.get(conversationKey(conversation))?.name !== undefined;
@@ -197,6 +202,25 @@ export default defineFacet((host) => {
 				],
 				hooks: [
 					hook(ToolTask, {
+						// What a tool of this chat changed in its folders is this chat's to commit.
+						afterTool: async ({ name, arguments: args }, _result, api, context) => {
+							const now = mine();
+							const at = calls.get(Number(api.taskId));
+							calls.delete(Number(api.taskId));
+							if (!now || now.is.writes.length === 0) return undefined;
+							const path =
+								name === "write" || name === "edit"
+									? await ownPath(args, api.conversationId, now, context)
+									: undefined;
+							if (path === undefined && at === undefined) return undefined;
+							try {
+								await workOf(thing())?.claim({ since: 0, gone: [], ...at, ...(path && { path }) }, context);
+							} catch (error) {
+								context.abortSignal?.throwIfAborted();
+								reportError("specialists: whose files these are; the chat can't commit them", error, context);
+							}
+							return undefined;
+						},
 						// Its threads and helpers too, whatever they were given.
 						beforeTool: async ({ name, arguments: args }, api, context) => {
 							const now = mine() ?? (await unknownYet(api.conversationId, context));
@@ -208,11 +232,11 @@ export default defineFacet((host) => {
 							const names = namesOf(now.is);
 							if (!isGiven(names, name) && !(HELPERS_OWN.includes(name) && isSubagent(api.conversationId)))
 								return { block: `${name} is none of the tools ${now.is.name} has: its file names them.` };
-							if (name !== "write" && name !== "edit") return undefined;
-							const env = await environmentOf(api.conversationId, context);
-							const path = (args as { readonly path?: unknown }).path;
-							if (env !== undefined && typeof path === "string" && (await isOwn(env, path, now, context)))
+							if (name !== "write" && name !== "edit") {
+								if (changes(now, name)) calls.set(Number(api.taskId), await begun(context));
 								return undefined;
+							}
+							if ((await ownPath(args, api.conversationId, now, context)) !== undefined) return undefined;
 							const { writes } = now.is;
 							return {
 								block: `${name} is refused there: ${now.is.name} ${
@@ -227,12 +251,37 @@ export default defineFacet((host) => {
 			}),
 		]);
 
+		/** Whether tool `name` can change files in the folders of `now` without naming them. */
+		const changes = ({ is }: Mine, name: string) =>
+			is.writes.length > 0 && isGiven([...is.files, ...is.tools], name) && name !== "read";
+		/** How things stand as a tool begins, for `claim` once it ended. */
+		const begun = async (context: Context) => {
+			const since = (Date.now() - CLOCK_MS) * 1000;
+			const gone = await workOf(thing())
+				?.gone({}, context)
+				.catch(() => undefined);
+			return { since, gone: gone ?? [] };
+		};
+		/** The file `args` of `write` or `edit` name, from the repository's top; `undefined`: it is in no folder of `now`. */
+		const ownPath = async (
+			args: unknown,
+			id: Parameters<typeof conversationKey>[0],
+			now: Mine,
+			context: Context,
+		): Promise<string | undefined> => {
+			const env = await environmentOf(id, context);
+			const { path } = args as { readonly path?: unknown };
+			return env === undefined || typeof path !== "string" ? undefined : pathOf(env, path, now, context);
+		};
+
 		/** Of a chat nobody has said anything of yet: `null` where it never was a specialist's, `undefined` where it was. */
 		const unknownYet = async (id: Parameters<typeof conversationKey>[0], context: Context) => {
 			if (last === null) return null;
-			const conversation = await harness.value?.durable.conversation(id, context);
-			const tools = (await conversation?.commit((tx) => tx.doc(AgentDoc, id), context))?.tools;
-			// Its tools were narrowed once, and that stays with it.
+			// The tools of its main conversation were narrowed once, and that stays with it.
+			const known = settings.value;
+			const main = known?.known === true ? conversationId(known.main) : id;
+			const conversation = await harness.value?.durable.conversation(main, context);
+			const tools = (await conversation?.commit((tx) => tx.doc(AgentDoc, main), context))?.tools;
 			if (Array.isArray(tools) && tools.includes(ASK_ULTIMATE)) return undefined;
 			if (held.value && thing() === undefined) last = null;
 			return null;
@@ -270,16 +319,19 @@ export default defineFacet((host) => {
 	});
 });
 
-/** Whether `path`, as a file tool takes it in `env`, is in one of the folders of `now`, by no link that leads elsewhere. */
-async function isOwn(env: ExecutionEnv, path: string, { folder, is }: Mine, context: Context): Promise<boolean> {
-	if (folder === "") return false;
+/** `path`, as a file tool takes it in `env`, from the repository's top; `undefined`: it is not in a folder of `now`, or by a link. */
+async function pathOf(
+	env: ExecutionEnv,
+	path: string,
+	{ folder, is }: Mine,
+	context: Context,
+): Promise<string | undefined> {
+	const top = folder === "" ? undefined : await realOf(env, folder, context);
 	const full = await realOf(env, path, context);
-	if (full === undefined) return false;
-	for (const own of is.writes) {
-		const root = await realOf(env, `${folder}/${own}`, context);
-		if (root !== undefined && full.startsWith(`${root}/`)) return true;
-	}
-	return false;
+	if (top === undefined || !full?.startsWith(`${top}/`)) return undefined;
+	const from = full.slice(top.length + 1);
+	// Where the links lead, compared with the folders as the file names them: one that is a link itself is none of its own.
+	return is.writes.some((own) => from.startsWith(`${own}/`)) ? from : undefined;
 }
 
 /** The full path of `path`, links followed as far as it is there already; `undefined`: it can't be said. */

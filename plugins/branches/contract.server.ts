@@ -6,7 +6,6 @@ import {
 	Caller,
 	CallerKey,
 	type Ctx,
-	EpochMs,
 	int,
 	method,
 	nul,
@@ -98,13 +97,21 @@ export const LandedFiles = branchesPlugin.local("landed-files", {
 	},
 });
 
-/** A file of a folder's that no commit has: `before` says that it was so before the time asked about, so it is somebody else's. */
-const Uncommitted = obj({ path: str(), before: bool() });
+/** A file that differs from the last commit. */
+const OpenFile = obj({
+	/** From the repository's top. */
+	path: str(),
+	/** When it was changed last, by the clock no program sets, in microseconds; 0: it is deleted. */
+	changed: int(),
+	/** Somebody put it into git's index, whole or in part. */
+	staged: bool(),
+});
+export type OpenFile = Static<typeof OpenFile>;
 
 /**
  * Commits made on the target branch itself, past the checks, in the repository's own folder: for a plugin whose landed
- * file gives an agent folders of its own. For server code, which decides who may, where, and for what. Paths are from the
- * repository's top; `folders` have no slash at their ends.
+ * file gives an agent folders of its own. For server code, which decides who may, where, and whose a file is. `folders` are
+ * from the repository's top, without a slash at their ends.
  */
 export const OwnCommits = branchesPlugin.local("own-commits", {
 	version: 1,
@@ -112,21 +119,20 @@ export const OwnCommits = branchesPlugin.local("own-commits", {
 	members: {
 		/** The repository's folder; `null`: no repository here. */
 		folder: method(obj({}), union([str(), nul()])),
-		/** What isn't committed in `folders`. */
-		open: method(obj({ folders: arr(str({ min: 1 })), since: EpochMs }), arr(Uncommitted)),
+		/** What isn't committed in `folders`, ignored files aside. */
+		open: method(obj({ folders: arr(str({ min: 1 })) }), arr(OpenFile)),
 		/**
 		 * Commits `files` as they are on the disk, and nothing else: what others changed or staged stays theirs. Refused as a whole for
-		 * one outside `folders`, one that didn't change since `since`, and while the target isn't checked out there. It waits
-		 * for a landing that moves the target now; one still being checked starts its checks again. It pushes nothing.
+		 * one outside `folders`, one that is staged or was changed after `changed`, and while the target isn't checked out there.
+		 * It waits for a landing that moves the target now; one still being checked starts its checks again. It pushes nothing.
 		 */
 		commit: method(
 			obj({
 				folders: arr(str({ min: 1 })),
-				files: arr(str({ min: 1 }), { min: 1 }),
-				since: EpochMs,
+				files: arr(obj({ path: str({ min: 1 }), changed: int() }), { min: 1 }),
 				message: str({ min: 1 }),
 			}),
-			obj({ commit: str(), files: arr(str()) }),
+			obj({ commit: str() }),
 		),
 	},
 });

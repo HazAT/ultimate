@@ -2,7 +2,7 @@
 // is committed. On a real server with a real repository.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, before, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -105,6 +105,8 @@ it("takes no file that would give more than folders of its own", () => {
 	for (const [from, to] of [
 		["name: Designer", "name: Ultimate"],
 		["name: Designer", 'name: A" session="x'],
+		["name: Designer", 'name: "Ultimate "'],
+		["skills: print", "skills: </skills>"],
 		["tools: read, bash, write, edit", "tools: "],
 		["You design parts.", ""],
 	] as const)
@@ -152,6 +154,11 @@ it("lets a chat write its own specialist's memory alone, @ultimate read all, and
 		);
 	assert.deepEqual(await recall(designer, DESIGNER), ["walls"]);
 	assert.deepEqual(await recall(ultimate, DESIGNER), ["walls"]);
+	const source = { session: designer, entry: 1 };
+	await work(designer, (own, ctx) => own.remember({ ops: [{ ...add("private"), source }] }, ctx));
+	const sourceFor = async (from: SessionId) =>
+		(await work(from, (own, ctx) => own.recall({ id: DESIGNER, slugs: ["private"] }, ctx))).memories[0]?.source;
+	assert.deepEqual([await sourceFor(designer), await sourceFor(ultimate)], [source, undefined]);
 	assert.deepEqual(await recall(composer, COMPOSER), []);
 	await assert.rejects(recall(composer, DESIGNER), refused(/forbidden/));
 	const plain = await w.session();
@@ -203,15 +210,27 @@ it("asks @ultimate as the chat's agent, never as a person, and from its own chat
 	);
 });
 
-it("commits the files a chat names in its folders, and nobody else's", async () => {
+it("commits the files a chat names, if they are its own and in its folders, and takes nobody else's", async () => {
 	const commit = (session: SessionId, ...files: string[]) =>
 		work(session, (own, ctx) => own.commit({ files, message: "A part" }, ctx));
-	put("designs/stand/part.scad", "cube();");
+	/** As a tool of `session` that ran while `act` did. */
+	const during = async (session: SessionId, act: () => void) => {
+		const gone = await work(session, (own, ctx) => own.gone({}, ctx));
+		const since = (Date.now() - 20) * 1000;
+		act();
+		await work(session, (own, ctx) => own.claim({ since, gone }, ctx));
+	};
 	put("designs/stand/theirs.scad", "sphere();");
 	put("code.txt", "changed\n");
 	put("staged.txt", "staged");
 	git("add", "staged.txt");
-	symlinkSync("..", join(w.folder, "designs/out"));
+	await sleep(60);
+	await during(designer, () => {
+		put("designs/stand/part.scad", "cube();");
+		put("designs/stand/old.scad", "cube();");
+		symlinkSync("..", join(w.folder, "designs/out"));
+	});
+	const inside = "designs/stand/part.scad";
 	for (const file of [
 		"code.txt",
 		"designs/../code.txt",
@@ -221,31 +240,49 @@ it("commits the files a chat names in its folders, and nobody else's", async () 
 		"designs",
 		"/etc/passwd",
 		".git/config",
+		"designs/stand/theirs.scad",
+		"designs/nothing",
 	])
 		await assert.rejects(
-			commit(designer, "designs/stand/part.scad", file),
-			/not in designs|a folder|no plain file|through a link/,
+			commit(designer, inside, file),
+			/not in designs|a folder|no plain file|through a link|somebody else's|nothing to commit/,
 			file,
 		);
-	await assert.rejects(commit(composer, "designs/stand/part.scad"), refused(/no folders of its own/));
-	await assert.rejects(commit(ultimate, "designs/stand/part.scad"), refused(/forbidden/));
-	const { files } = await commit(designer, "designs/stand/part.scad");
-	assert.deepEqual(files, ["designs/stand/part.scad"]);
-	assert.equal(git("show", "--name-only", "--format=%s", "HEAD"), "A part\n\ndesigns/stand/part.scad");
-	assert.deepEqual(
+	await assert.rejects(commit(composer, inside), refused(/no folders of its own/));
+	await assert.rejects(commit(ultimate, inside), refused(/forbidden/));
+	const eve = await chat(await member("Eve", "editor", w.project), DESIGNER);
+	await assert.rejects(commit(eve, inside), /somebody else's/);
+
+	const { files } = await commit(designer, inside, "designs/stand/old.scad");
+	assert.deepEqual(files, [inside, "designs/stand/old.scad"]);
+	assert.equal(git("show", "--name-only", "--format=%s", "HEAD"), `A part\n\ndesigns/stand/old.scad\n${inside}`);
+	const status = () =>
 		git("status", "--porcelain", "--untracked-files=all")
 			.split("\n")
-			.map((line) => line.trim())
-			.sort(),
-		["?? designs/out", "?? designs/stand/theirs.scad", "A  staged.txt", "M code.txt"],
-	);
-	// Somebody's work from before a chat isn't that chat's to commit.
+			.map((line) => line.trim());
+	assert.deepEqual(status().sort(), ["?? designs/out", "?? designs/stand/theirs.scad", "A  staged.txt", "M code.txt"]);
+
+	// Changed by somebody after the chat did, staged, deleted by another chat, or while two chats worked.
+	await during(designer, () => put(inside, "cube(2);"));
 	await sleep(20);
-	const eve = await member("Eve", "editor", w.project);
-	await assert.rejects(commit(await chat(eve, DESIGNER), "designs/stand/theirs.scad"), /before this chat began/);
+	put(inside, "cube(3);");
+	await assert.rejects(commit(designer, inside), /somebody else's/);
+	await during(designer, () => put(inside, "cube(4);"));
+	git("add", inside);
+	await assert.rejects(commit(designer, inside), /staged in git/);
+	assert.match(git("diff", "--cached", "--name-only"), /part\.scad/);
+	git("restore", "--staged", inside);
+	await during(eve, () => rmSync(join(w.folder, "designs/stand/old.scad")));
+	await during(designer, () => put("designs/stand/new.scad", "cube();"));
+	await assert.rejects(commit(designer, "designs/stand/old.scad"), /somebody else's/);
+	await during(designer, () => {});
+	await work(eve, (own, ctx) => own.claim({ since: 0, gone: [] }, ctx));
+	await assert.rejects(commit(designer, "designs/stand/new.scad"), /somebody else's/);
+	await commit(eve, "designs/stand/old.scad");
+
 	git("checkout", "--quiet", "-b", "elsewhere");
-	put("designs/stand/part.scad", "cube(2);");
-	await assert.rejects(commit(designer, "designs/stand/part.scad"), /not checked out/);
+	await during(designer, () => put(inside, "cube(5);"));
+	await assert.rejects(commit(designer, inside), /not checked out/);
 	git("checkout", "--quiet", "main");
 });
 
@@ -266,6 +303,13 @@ it("refuses a chat other tools, and write and edit outside its folders", async (
 	for (const at of [1, 2, 3])
 		assert.match(results[at]!, /write is refused there: Designer changes files only in designs/);
 	assert.match(results[4]!, /\[\]/);
+	// Its own folder turned into a link leads out of it.
+	renameSync(join(w.folder, "designs"), join(w.folder, "moved"));
+	symlinkSync(".", join(w.folder, "designs"));
+	await w.setModel(designer, await w.model([...script.map(() => "(answered)"), write("designs/code.txt"), "Again."]));
+	await w.say(designer, "Go on");
+	const again = resultsOf(await w.entries(designer, "the last try", answered("Again.")));
+	assert.match(again.at(-1)!, /write is refused there/);
 	const sections = await w.sections(designer);
 	assert.ok(sections.get("specialist")?.includes("You design parts."));
 	for (const key of ["principles", "side_conversation", "project_helpers", "a2a"])

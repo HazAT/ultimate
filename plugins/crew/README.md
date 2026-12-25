@@ -32,7 +32,7 @@ the box. Its agent is told the same. It knows the project's rules and memory, no
 - **Who reads it:** everyone who can open @ultimate's chat, also when the session is Private; the card says so. The session's name isn't sent. Its id is, and the page shows the name only to who may open the session.
 - **Files are asked, not enforced:** the agent is told to try things in a scratch folder, to give lasting changes to a branch or @ultimate, and to change the project's own folder only when somebody says so there. `write` and `edit` work.
   Changes there that aren't committed stop a landing that touches the same files, and have `ultimate.loader` wait.
-- **Sessions of branches, @ultimate's own, and projects without @ultimate** get none of this. Without a repository its agent isn't told of branches.
+- **Sessions of branches, chats with a [specialist](../specialists/README.md), @ultimate's own, and projects without @ultimate** get none of this. Without a repository its agent isn't told of branches.
 - **The tool,** `draft_for_ultimate`, goes with the crew tools where those are switched off.
 
 ## Helpers
@@ -135,7 +135,7 @@ In this project a query without an index is a P1.
 
 ## The Agents page
 
-Each project with @ultimate has a row "Agents" in the sidebar: @ultimate, coordinator (the agent of a branch), the five helpers and the project's own, each with what it is for, its tools and,
+Each project with @ultimate has a row "Agents" in the sidebar: @ultimate, coordinator (the agent of a branch), its specialists, each the way to its own page, the five helpers and the project's own, each with what it is for, its tools and,
 for helpers, its model. Everybody who sees the project sees that; the prompts are for Editors and up. A helper's role also stands in its first message, which everyone
 who may open its tab can read.
 

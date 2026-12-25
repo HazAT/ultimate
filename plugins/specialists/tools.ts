@@ -121,8 +121,8 @@ export function commitFiles(specialists: SpecialistsId, writes: readonly string[
 		scope: "main",
 		description:
 			`Commits files of yours in ${writes.join(", ")} to the project, past its checks. Without \`files\` it commits nothing and lists what isn't committed there; ` +
-			"`before` marks what was so before this chat, which is somebody else's. Name only files you made or changed in this chat, one by one, those you deleted too: others work in " +
-			"the same folder, and theirs stay as they are. Commit when a piece is worth keeping, not after each step: a landing under way starts its checks again. " +
+			"those marked as not yours were made or changed last by somebody else. Name the files one by one, those you deleted too: others work in " +
+			"the same folder, and what isn't yours is refused. Commit when a piece is worth keeping, not after each step: a landing under way starts its checks again. " +
 			"The message stays for good and may be public: what changed, no names of people, private words or secrets. It isn't pushed by itself: the project's next landing takes it along.",
 		parameters: obj({
 			files: opt(described(arr(FileName, { min: 1, max: 500 }), "Paths from the repository's top")),
@@ -133,7 +133,7 @@ export function commitFiles(specialists: SpecialistsId, writes: readonly string[
 				const work = await getThingWith(SpecialistsKind, specialists, "work", ctx);
 				if (files === undefined) {
 					const open = await work.open({}, ctx);
-					const lines = open.map(({ path, before }) => `- ${path}${before ? " (before)" : ""}`);
+					const lines = open.map(({ path, mine }) => `- ${path}${mine ? "" : " (not yours)"}`);
 					return text(
 						lines.length === 0 ? "Everything there is committed." : `Not committed:\n${lines.join("\n")}`,
 					);

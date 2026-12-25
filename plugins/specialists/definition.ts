@@ -27,7 +27,12 @@ const listOf = (value: string | undefined) => [
 		(value ?? "")
 			.replace(/^\[(.*)\]$/, "$1")
 			.split(",")
-			.map((each) => each.trim().replace(/^(["'])(.*)\1$/, "$2"))
+			.map((each) =>
+				each
+					.trim()
+					.replace(/^(["'])(.*)\1$/, "$2")
+					.trim(),
+			)
 			.filter((each) => each !== ""),
 	),
 ];
@@ -36,9 +41,14 @@ function read(id: string, content: string): Definition {
 	checkName(id);
 	const { fields, text } = split(content, FIELDS);
 	if (text === "") throw new Fault("It has no text.", "Sie enthält keinen Text.");
-	const name = fields.get("name") ?? `${id[0]!.toUpperCase()}${id.slice(1).replaceAll("-", " ")}`;
+	const name = (fields.get("name") ?? `${id[0]!.toUpperCase()}${id.slice(1).replaceAll("-", " ")}`).trim();
 	// It stands in what agents are told and above its messages, where @ultimate's name is taken.
-	if (name.length > NAME || /[<>@"\p{C}\p{Zl}\p{Zp}]/u.test(name) || /^(?:ultimate|lander)$/i.test(name))
+	if (
+		name === "" ||
+		name.length > NAME ||
+		/[<>@"\p{C}\p{Zl}\p{Zp}]/u.test(name) ||
+		/^(?:ultimate|lander)$/i.test(name)
+	)
 		throw new Fault(
 			`Its name may have ${NAME} characters, none of them <, >, @ or a quote, and it isn't Ultimate or Lander.`,
 			`Ihr Name darf ${NAME} Zeichen haben, darunter kein <, >, @ oder Anführungszeichen, und nicht Ultimate oder Lander sein.`,
@@ -66,6 +76,11 @@ function read(id: string, content: string): Definition {
 			`Sie braucht Werkzeuge (tools): ${FILES.join(", ")} und Werkzeuggruppen mit dem Namen, den Agenten sehen, etwa mcp__blender.`,
 		);
 	const skills = listOf(fields.get("skills"));
+	if (skills.some((skill) => skill.length > 64 || /[<>`\p{C}]/u.test(skill)))
+		throw new Fault(
+			"Its skills are names of skills, 64 characters at most.",
+			"Ihre Skills sind Namen von Skills, höchstens 64 Zeichen lang.",
+		);
 	const writes = listOf(fields.get("writes")).map((folder) => folder.replace(/^\.\/|\/+$/g, ""));
 	if (writes.some((folder) => !isFolder(folder)))
 		throw new Fault(
@@ -89,4 +104,4 @@ function read(id: string, content: string): Definition {
 const isFolder = (folder: string) =>
 	folder !== "" &&
 	folder.split("/").every((part) => part !== "" && !part.startsWith(".")) &&
-	!/[\\\p{C}]/u.test(folder);
+	!/[\\<>`\p{C}\p{Zl}\p{Zp}]/u.test(folder);

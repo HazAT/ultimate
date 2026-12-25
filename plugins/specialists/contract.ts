@@ -6,11 +6,13 @@ import {
 	bool,
 	editor,
 	type IdOf,
+	int,
 	map,
 	method,
 	nul,
 	obj,
 	oneOf,
+	opt,
 	participant,
 	SessionId,
 	type Static,
@@ -142,8 +144,15 @@ export const SpecialistsKind = specialistsPlugin.thing("specialists", {
 		remember: method(obj({ ops: Ops }), obj({ done: str() })),
 		/** Asks the project's @ultimate for something. `call` names the tool call: the same one again asks once. */
 		wish: method(obj({ text: str({ min: 1, max: WISH_MAX }), call: str({ min: 1, max: 200 }) })),
-		/** What isn't committed in its folders; `before`: since before this chat, so somebody else's. */
-		open: method(obj({}), arr(obj({ path: str(), before: bool() }))),
+		/** What isn't committed in its folders, and whether this chat made it so. */
+		open: method(obj({}), arr(obj({ path: str(), mine: bool() }))),
+		/** Which files there are deleted, before a tool runs. */
+		gone: method(obj({}), arr(str())),
+		/**
+		 * A tool of the chat ran from `since` on (microseconds): what changed there meanwhile is this chat's, but for what another chat claimed. `path`:
+		 * the one file it wrote; `gone`: what was deleted before.
+		 */
+		claim: method(obj({ since: int(), path: opt(str()), gone: arr(str()) })),
 		commit: method(
 			obj({ files: arr(FileName, { min: 1, max: 500 }), message: Message }),
 			obj({ commit: str(), files: arr(str()) }),
@@ -168,7 +177,7 @@ export const SpecialistsKind = specialistsPlugin.thing("specialists", {
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["read", "mine", "recall", "remember", "wish", "open", "commit"],
+			gives: ["read", "mine", "recall", "remember", "wish", "open", "gone", "claim", "commit"],
 			atLeast: participant,
 		},
 	},
