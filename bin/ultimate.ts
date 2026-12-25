@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { fork, spawn } from 'node:child_process'
+import { fork, spawn, spawnSync } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdir, realpath } from 'node:fs/promises'
@@ -21,6 +21,8 @@ import { loopbackAuthority, proxied } from '../server/request-security.ts'
 import { isCoreReport } from '../server/supervisor-protocol.ts'
 import type { CoreReport } from '../server/supervisor-protocol.ts'
 import { dashboard } from './dashboard.ts'
+import { windowCommand } from '../lib/window-browser.ts'
+import type { WindowShortcut } from '../lib/window-browser.ts'
 
 const ultimateRoot = resolvePath(fileURLToPath(new URL('..', import.meta.url)))
 const usage = `Usage: ultimate [dir] [--port N] [--no-open]
@@ -55,17 +57,49 @@ if (values.help) {
 if (positionals.length > 1) usageError('Expected at most one project directory')
 const opening = !values['no-open'] && process.env.ULTIMATE_NO_OPEN !== '1'
 const available = (name: string) =>
-  process.env.PATH?.split(':').some((path) => existsSync(join(path, name)))
-function installedChromeApp(app: string) {
-  const apps = join(homedir(), 'Applications/Chrome Apps.localized')
+  process.env.PATH?.split(':').some((path) => existsSync(join(path, name))) ?? false
+function defaultBrowser() {
+  const plist = join(
+    homedir(),
+    'Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist',
+  )
+  const convert = spawnSync('plutil', ['-convert', 'json', '-o', '-', plist], { encoding: 'utf8' })
+  if (convert.status !== 0) return undefined
+  let handlers: {
+    LSHandlerURLScheme?: string
+    LSHandlerRoleAll?: string
+    LSHandlerRoleViewer?: string
+  }[]
+  try {
+    handlers = JSON.parse(convert.stdout).LSHandlers
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(handlers)) return undefined
+  return ['https', 'http']
+    .map((scheme) => {
+      const handler = handlers.find((entry) => entry?.LSHandlerURLScheme === scheme)
+      return handler?.LSHandlerRoleAll ?? handler?.LSHandlerRoleViewer
+    })
+    .find((bundleId) => bundleId)
+}
+function installedWebApps(): WindowShortcut[] | undefined {
+  const apps = join(homedir(), 'Applications')
   const value = (text: string, key: string) =>
     text.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`))?.[1]
   try {
-    const plist = readdirSync(apps)
-      .filter((bundle) => bundle.endsWith('.app'))
-      .map((bundle) => readFileSync(join(apps, bundle, 'Contents/Info.plist'), 'utf8'))
-      .find((text) => value(text, 'CrAppModeShortcutURL')?.startsWith(`${app}/`))
-    return plist && value(plist, 'CrAppModeShortcutID')
+    return readdirSync(apps, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name.endsWith(' Apps.localized'))
+      .flatMap(({ name }) =>
+        readdirSync(join(apps, name))
+          .filter((bundle) => bundle.endsWith('.app'))
+          .map((bundle) => readFileSync(join(apps, name, bundle, 'Contents/Info.plist'), 'utf8'))
+          .map((text) => ({
+            folder: name,
+            url: value(text, 'CrAppModeShortcutURL'),
+            id: value(text, 'CrAppModeShortcutID'),
+          })),
+      )
   } catch {
     return undefined
   }
@@ -73,32 +107,16 @@ function installedChromeApp(app: string) {
 function openWindow(port: number) {
   const app = `http://ultimate.localhost:${port}`
   const tab = `http://127.0.0.1:${port}`
-  let command = process.platform === 'darwin' ? 'open' : 'xdg-open'
-  let args = [tab]
-  if (process.platform === 'darwin') {
-    if (existsSync('/Applications/Google Chrome.app')) {
-      const id = installedChromeApp(app)
-      args = ['-na', 'Google Chrome', '--args', id ? `--app-id=${id}` : `--app=${app}`]
-    }
-  } else if (available('omarchy-launch-webapp')) {
-    command = 'omarchy-launch-webapp'
-    args = [app]
-  } else {
-    const browser = [
-      'google-chrome-stable',
-      'google-chrome',
-      'chromium',
-      'chromium-browser',
-      'brave',
-      'brave-browser',
-      'microsoft-edge',
-      'vivaldi',
-    ].find(available)
-    if (browser) {
-      command = browser
-      args = [`--app=${app}`]
-    }
-  }
+  const mac = process.platform === 'darwin'
+  const { command, args } = windowCommand({
+    platform: process.platform,
+    appUrl: app,
+    tabUrl: tab,
+    defaultBrowser: mac ? defaultBrowser() : undefined,
+    appInstalled: (name) => existsSync(join('/Applications', name)),
+    executable: available,
+    webApps: (mac ? installedWebApps() : undefined) ?? [],
+  })
   const opener = spawn(command, args, { detached: true, stdio: 'ignore' })
   opener.on('error', (error) => console.error(`Cannot open ${tab}: ${error.message}`))
   opener.unref()

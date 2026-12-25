@@ -192,10 +192,12 @@ Supervisor changes require a **manual stop and restart with `pnpm start`**; a co
 ### In your project
 
 `ultimate [dir] [--port N] [--no-open]` starts Ultimate for a project (default: the current directory) and opens it
-as its own chromeless window in a Chrome-family browser (`http://ultimate.localhost:<port>`), or a tab when there is
-none. On macOS, when that origin is installed as a Chrome app, the window opens as that app, with its own Dock and ⌘-Tab
-entry. Running it again for a running project opens another window instead. Ultimate's own source stays in the clone;
-the tools and the conversation work in your project.
+as its own chromeless window in the browser you use for links (`http://ultimate.localhost:<port>`), or a tab in it when
+that browser cannot open app windows. On macOS the window opens in your default http(s) browser when it is Brave,
+Google Chrome, Microsoft Edge, Vivaldi or Chromium, and otherwise in Google Chrome when that is installed; when the
+origin is installed as an app of that browser, the window opens as that app, with its own Dock and ⌘-Tab entry. Links
+from the UI open in that same browser. Running it again for a running project opens another window instead. Ultimate's
+own source stays in the clone; the tools and the conversation work in your project.
 
 - **`.ultimate/` in your project** tailors it: `extensions/`, `agents/`, `skills/`, and an optional `settings.json`
   (`defaultSurface` picks the surface to open). Ultimate also reads your personal `~/.ultimate/` the same way. Lookup
