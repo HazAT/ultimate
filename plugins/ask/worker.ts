@@ -18,7 +18,13 @@ import {
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey, INPUT_ENTRY, inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
+import {
+	conversationKey,
+	INPUT_ENTRY,
+	inputAuthor,
+	inputMentions,
+	saidParts,
+} from "@earendil-works/pi-roam/v1/harness";
 import {
 	type AfterToolsDecision,
 	chord,
@@ -198,12 +204,17 @@ export default defineFacet((host) => {
 						// stays in the chat (`Notes`); a reminder is for this request alone.
 						beforeRequest: async ({ messages }, api, context) => {
 							if (isSubagent(api.conversationId)) return undefined;
-							const said: { person: PersonId; text: string }[] = [];
+							const said: { person: PersonId; text: string; mentions: boolean }[] = [];
 							let wrote = false;
 							for (const entry of (await api.entries({}, LOOKED, undefined, context)).items) {
 								if (entry.model?.[0]?.role === "assistant") break;
 								const author = entry.kind === INPUT_ENTRY ? inputAuthor(entry) : undefined;
-								if (author?.kind === "person") said.push({ person: author.person, text: wordsOf(entry) });
+								if (author?.kind === "person")
+									said.push({
+										person: author.person,
+										text: wordsOf(entry),
+										mentions: inputMentions(entry).length > 0,
+									});
 								if (author?.kind === "agent") wrote = true;
 							}
 							if (!wrote && said.length === 0) return undefined;

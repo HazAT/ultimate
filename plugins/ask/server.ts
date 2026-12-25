@@ -139,11 +139,12 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 					}, ctx),
 				wrote: ({ conversation, said }, ctx) =>
 					runtime.value.host.root(async (root) => {
-						const given = await store.answers(
-							{ session, conversation, texts: said.map(({ text }) => text) },
-							root,
+						const given = said.some(({ mentions }) => mentions)
+							? await store.answers({ session, conversation }, root)
+							: [];
+						const people = said.flatMap(({ person, text, mentions }) =>
+							mentions && given.some((one) => one.person === person && one.text === text) ? [] : [person],
 						);
-						const people = said.flatMap(({ person, text }) => (given.includes(text) ? [] : [person]));
 						const answers = said.length - people.length;
 						const open = await store.open({ session, conversation }, root);
 						if (open.length === 0) return { closed: [], open: [], answers };

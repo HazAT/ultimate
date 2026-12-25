@@ -83,7 +83,7 @@ server, not in the page. A command is Pi Roam's request too, but who was first i
 A file goes up through Pi Roam's own upload parts (`uploads.tsx`), so by the rights and into the folder of the asking session's message box, from the Inbox too; whoever can't upload there has no paper clip. In the draft and the answer it is a mention:
 `@name` in the words, and beside them what it names (`said.ts`). Pi Roam's `Composer` isn't used: it hands its text to nobody before it is sent. The fields stand on Elanor's, which that one is made of (`field.tsx`, `mention-list.tsx`).
 An answer that mentions something goes to the agent as a message of whoever answered (`answer.ts`), so it stands in the chat as one, not as the quiet line other answers leave: only there Pi Roam reads mentions for the agent, and keeps what it
-read from the chat's other readers.
+read from the chat's other readers. As with any message, a Stop before a busy agent has taken it gives its words back to their writer's message box.
 
 ## Limits
 

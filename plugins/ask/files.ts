@@ -152,6 +152,8 @@ function cardFiles(ask: AskId) {
 		unsent: () => unsent,
 		/** Whether files can go up from here, as far as is known. */
 		takes: () => offer()?.kind !== "none",
+		/** Whether a file of `field` hasn't arrived, on its way or failed. */
+		holds: (field: string) => underWay([field]).length > 0,
 		/** Whether one of the fields `used` still waits for a file. */
 		busy: (used: readonly string[]) => underWay(used).some(({ failed }) => failed === undefined),
 		failed: (used: readonly string[]): readonly Failed[] =>
@@ -209,6 +211,16 @@ function cardFiles(ask: AskId) {
 			startAll();
 			changed();
 			return added.map(({ chip }) => chip);
+		},
+		/** Empties `field`, its uploads ended. */
+		clear: (field: string) => {
+			for (const [id, upload] of uploads) {
+				if (upload.field !== field) continue;
+				upload.abort?.abort();
+				uploads.delete(id);
+			}
+			fields.delete(field);
+			changed();
 		},
 		retry: () => {
 			for (const upload of uploads.values()) upload.failed = undefined;

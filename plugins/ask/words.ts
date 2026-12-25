@@ -37,10 +37,14 @@ export function answeredWords(
 	questions: readonly Question[],
 ): Said {
 	const mentions: Mention[] = [];
-	// Each mention is a mark while the words are made: their places are read from there, never by looking for a name.
+	// Each mention is a mark while the words are made: their places are read from there, never by looking for a name. The
+	// mark is longer than any the words have themselves.
+	const all = JSON.stringify([state, text, questions]);
+	let mark = "\uE000";
+	while (all.includes(mark)) mark += "\uE000";
 	const marked = (said: Said) =>
 		partsOf(said)
-			.map((part) => (typeof part === "string" ? part : `${MARK}${mentions.push(part) - 1}${MARK}`))
+			.map((part) => (typeof part === "string" ? part : `${mark}${mentions.push(part) - 1}${mark}`))
 			.join("");
 	const { answers, note, noteMentions } = state.reply;
 	const reply: Reply = {
@@ -55,7 +59,7 @@ export function answeredWords(
 	if (mentions.length === 0) return { text: words };
 	const placed: Mention[] = [];
 	let said = "";
-	for (const [index, part] of words.split(new RegExp(`${MARK}(\\d+)${MARK}`)).entries()) {
+	for (const [index, part] of words.split(new RegExp(`${mark}(\\d+)${mark}`)).entries()) {
 		const mention = index % 2 === 1 ? mentions[Number(part)] : undefined;
 		const at = said.length;
 		said += mention === undefined ? part : `@${mention.label}`;
@@ -63,8 +67,6 @@ export function answeredWords(
 	}
 	return { text: said, mentions: placed };
 }
-/** Of Unicode's private use: nobody types it. */
-const MARK = "\uE000";
 
 /** Tells the agent that its question closed without an answer on its card. */
 export function closedText({ how, name, gist }: Pick<ClosedData, "name" | "gist"> & { readonly how: string }): string {

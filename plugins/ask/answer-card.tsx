@@ -186,8 +186,9 @@ export function AnswerCard({
 		else if (key === "ArrowUp") go(current - 1);
 		// Shift: "/" on many keyboards, the German one among them.
 		else if (key === "/") note.current?.focus();
-		else if (key === "Escape" && labelsOf(shown, draft.picks[current]).length > 0) {
+		else if (key === "Escape" && (labelsOf(shown, draft.picks[current]).length > 0 || files.holds(String(current)))) {
 			clearTimeout(advance.current);
+			files.clear(String(current));
 			change((now) => withPick(now, current, () => ({ chosen: [] })));
 		} else return false;
 		return true;

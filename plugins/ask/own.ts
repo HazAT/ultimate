@@ -1,5 +1,17 @@
 // What only this plugin's server and worker share.
-import { arr, int, method, obj, opt, PersonId, Server, Session, SessionId, str } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	int,
+	method,
+	obj,
+	opt,
+	PersonId,
+	Server,
+	Session,
+	SessionId,
+	str,
+} from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AskId, Picture } from "./contract.ts";
 import { askPlugin } from "./plugin.ts";
@@ -31,7 +43,7 @@ export const Asks = askPlugin.remote("asks", {
 		 * @ultimate's. An answer with mentions looks like a message: `answers` of them were one, and close nothing. Answers what the agent has to know: those `closed` now, in its words, and those still `open`.
 		 */
 		wrote: method(
-			obj({ conversation: ConversationKey, said: arr(obj({ person: PersonId, text: str() })) }),
+			obj({ conversation: ConversationKey, said: arr(obj({ person: PersonId, text: str(), mentions: bool() })) }),
 			obj({ closed: arr(str()), open: arr(obj({ ask: AskId, gist: str() })), answers: int({ min: 0 }) }),
 		),
 	},

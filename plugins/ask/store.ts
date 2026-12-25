@@ -228,8 +228,11 @@ export const AskStore = askPlugin.local("store", {
 		),
 		/** The open questions of a conversation. */
 		open: method(obj({ session: SessionId, conversation: ConversationKey }), arr(obj({ ask: AskId, asked: Asked }))),
-		/** Those of `texts` that are answers its agent got as a message (`answer.ts`). */
-		answers: method(obj({ session: SessionId, conversation: ConversationKey, texts: arr(str()) }), arr(str())),
+		/** The answers an agent got as a message (`answer.ts`): whose, and in which words. */
+		answers: method(
+			obj({ session: SessionId, conversation: ConversationKey }),
+			arr(obj({ person: PersonId, text: str() })),
+		),
 		/** `person` wrote to the agent instead of answering. */
 		talked: method(obj({ ...Mine, name: str() })),
 		keep: method(obj({ ...Mine, draft: Draft })),
@@ -503,18 +506,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					async (tx) => (await openOf(tx, session, conversation)).map(({ ask, asked }) => ({ ask, asked })),
 					ctx,
 				),
-			answers: ({ session, conversation, texts }, ctx) =>
+			answers: ({ session, conversation }, ctx) =>
 				self.tx(async (tx) => {
-					const given = new Set<string>();
+					const given: { person: PersonId; text: string }[] = [];
 					for await (const { asked, state } of tx.rows(
 						asks,
 						query(Asks).where((each) => eq(each.session, session)),
 					))
 						if (state.kind === "answered" && asked.conversation === conversation) {
 							const { text, mentions } = answeredWords(state, asked.text, asked.questions);
-							if (mentions !== undefined) given.add(text);
+							if (mentions !== undefined) given.push({ person: state.person, text });
 						}
-					return texts.filter((text) => given.has(text));
+					return given;
 				}, ctx),
 			talked: ({ ask, person, name }, ctx) =>
 				self.tx(async (tx) => {
