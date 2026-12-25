@@ -8,26 +8,14 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import {
-	BACKGROUND_CONTEXT as context,
-	until,
-	Workspace,
-	withTicks,
-} from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
-import { chromium } from "playwright-core";
-import { CACHE, CHROMIUM, connect, ORIGIN, ownerToken, STATE } from "./owner.mjs";
 import { namedPi } from "./named-pi.mjs";
-import { mainFeed, modelChoice, prompt, summarize, withDeadline } from "./session.mjs";
 
 const { values: args } = parseArgs({
 	options: {
 		prompt: { type: "string" },
 		session: { type: "string" },
 		project: { type: "string", default: "roam-e2e" },
-		folder: { type: "string", default: join(CACHE, "scratch") },
+		folder: { type: "string" },
 		model: { type: "string" },
 		thinking: { type: "string", default: "low" },
 		timeout: { type: "string", default: "300" },
@@ -43,6 +31,13 @@ if (args.help) {
 	process.exit(0);
 }
 namedPi();
+const { BACKGROUND_CONTEXT: context, until, Workspace, withTicks } = await import("@earendil-works/pi-roam/v1");
+const { Project } = await import("@earendil-works/pi-roam/v1/coding");
+const { SessionWorkspace } = await import("@earendil-works/pi-roam/v1/sessions");
+const { MyPreferences } = await import("@earendil-works/pi-roam/v1/preferences");
+const { chromium } = await import("playwright-core");
+const { CACHE, CHROMIUM, connect, ORIGIN, ownerToken, STATE } = await import("./owner.mjs");
+const { mainFeed, modelChoice, prompt, summarize, withDeadline } = await import("./session.mjs");
 const timeoutMs = Number(args.timeout) * 1000;
 const deadline = Date.now() + timeoutMs;
 const log = (line) => console.error(`roam-e2e: ${line}`);
@@ -79,7 +74,7 @@ async function main() {
 		const result = await host.root(async (ctx) => {
 			let session = args.session;
 			if (session === undefined) {
-				const workspace = await withDeadline(project(ctx, args.project, args.folder), "the project", deadline);
+				const workspace = await withDeadline(project(ctx, args.project, args.folder ?? join(CACHE, "scratch")), "the project", deadline);
 				const projectRef = await ctx.get(Workspace, { workspace });
 				const name = `e2e ${new Date().toISOString()}`;
 				const input = args.model === undefined ? {} : { model: await modelChoice(ctx, workspace, args.model, args.thinking) };
