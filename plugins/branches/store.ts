@@ -36,9 +36,11 @@ import { type Landed, type Landing, landAll } from "./landing.ts";
 import { logEnd, loggedIn, loggedOf, newLog, outputsOf } from "./log.ts";
 import {
 	againText,
+	asideId,
 	concludedText,
 	keptText,
 	landedText,
+	newsKindOf,
 	noteText,
 	notLandedText,
 	notStartedText,
@@ -211,17 +213,23 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					return reportError(`branches: sending the target for ${id}`, error, ctx);
 				}
 		};
-		/** Tells whoever started a branch, in the thread it was started in if it was one. */
+		/**
+		 * Tells whoever started a branch, in the thread it was started in if it was one. The main chat then gets the same as a
+		 * note, but for what the thread has to settle: @ultimate's `<now>` says that.
+		 */
 		const tellStarter = (
 			tx: Tx,
 			{ startedBy: session, conversation }: Pick<BranchRow, "startedBy" | "conversation">,
 			report: Pick<Report, "id" | "text">,
-		) =>
+		) => {
 			tell(tx, {
 				session,
 				...(conversation && { conversation: conversation as ConversationKey }),
 				...report,
 			});
+			if (conversation !== "" && !["stopped", "kept"].includes(newsKindOf(report)))
+				tell(tx, { session, id: asideId(report.id), text: report.text });
+		};
 
 		/** In `tx`: gives branch `row`, which has none yet, a colour; answers its label: `asked`, unless another open one has that. */
 		const labelled = async (tx: Tx, row: Pick<BranchRow, "branch" | "repository" | "title">, asked: string) => {

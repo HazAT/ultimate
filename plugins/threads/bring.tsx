@@ -1,4 +1,5 @@
-// Sending something from a thread to the main chat, and how it looks there.
+// Sending something from a thread to the main chat, how it looks there, and the notes its agent leaves.
+import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, Text, TextArea } from "@earendil-works/elanor-react";
 import { uuidv7 } from "@earendil-works/pi-roam/v1";
 import {
@@ -9,11 +10,13 @@ import {
 	useMessages,
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
-import type { EntryRendererProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import type { EntryRendererProps, ItemCall, ToolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import { EventCard, eventLink } from "../shared/event-card.tsx";
-import { Out, Talk } from "../shared/icons.tsx";
-import { type BroughtData, NOTE_MAX, type Thread, type Threads } from "./contract.ts";
+import { firstWords } from "../shared/first-words.ts";
+import { guarded, saying } from "../shared/guard.tsx";
+import { Note, Out, Talk } from "../shared/icons.tsx";
+import { type BroughtData, NOTE_MAX, type NoteData, type Thread, type Threads } from "./contract.ts";
 import { BringNote, useOpenThreads } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./threads.module.css";
@@ -82,25 +85,11 @@ export function BringSheet({
 /** A message sent from a thread, in the main chat: its source first, which opens the thread. */
 export function BroughtMessage({ entry }: EntryRendererProps<BroughtData>) {
 	const { t } = useMessages(messages);
-	const open = useOpenThreads();
 	const { conversation, title, note, answer } = entry.data;
 	const quoted = <div className={styles.quoted}>{answer}</div>;
 	return (
 		<EventCard
-			action={
-				open === undefined ? null : (
-					<button
-						aria-label={t("openThread")}
-						className={eventLink}
-						data-threads-source=""
-						onClick={() => open(conversation)}
-						type="button"
-					>
-						<Out />
-						<span>{t("openThread")}</span>
-					</button>
-				)
-			}
+			action={<OpenThread conversation={conversation} />}
 			data={{ "data-threads-brought": conversation }}
 			Icon={Talk}
 			lead={note === "" ? { text: answer, full: quoted } : { text: note }}
@@ -110,6 +99,65 @@ export function BroughtMessage({ entry }: EntryRendererProps<BroughtData>) {
 		>
 			{note === "" || answer === "" ? null : quoted}
 		</EventCard>
+	);
+}
+
+function OpenThread({ conversation }: Pick<NoteData, "conversation">) {
+	const { t } = useMessages(messages);
+	const open = useOpenThreads();
+	if (open === undefined) return null;
+	return (
+		<button
+			aria-label={t("openThread")}
+			className={eventLink}
+			data-threads-source=""
+			onClick={() => open(conversation)}
+			type="button"
+		>
+			<Out />
+			<span>{t("openThread")}</span>
+		</button>
+	);
+}
+
+/** What a thread's agent left the main chat, there: as a branch's note looks. */
+export function LeftNote({ entry }: EntryRendererProps<NoteData>) {
+	const { t } = useMessages(messages);
+	const { conversation, title, text } = entry.data;
+	return (
+		<EventCard
+			action={<OpenThread conversation={conversation} />}
+			data={{ "data-threads-left": conversation }}
+			Icon={Note}
+			lead={noteLead(text)}
+			meta={title || t("untitled")}
+			state={t("noteFrom")}
+			tone="neutral"
+		/>
+	);
+}
+
+const noteLead = (text: string) => ({ text, line: firstWords(text), full: <Markdown text={text} /> });
+
+/** The same in the thread, in place of the call that left it. */
+export const noteCard: ToolCard = {
+	describe: () => ({ kind: "agent", verb: messages.message("noteLeft") }),
+	standalone: true,
+	item: guarded("a note left from a thread", NoteItem, saying(messages.message("broken"))),
+};
+
+function NoteItem({ call }: { readonly call: ItemCall }) {
+	const { t } = useMessages(messages);
+	const given = call.subject ?? (call.args.kind === "object" ? call.args.value : undefined);
+	const text = typeof given === "object" && given !== null && "text" in given ? String(given.text) : "";
+	return (
+		<EventCard
+			data={{ "data-threads-note-left": "" }}
+			Icon={Note}
+			lead={noteLead(text)}
+			state={t("noteLeft")}
+			tone="neutral"
+		/>
 	);
 }
 
