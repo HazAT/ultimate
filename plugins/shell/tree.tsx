@@ -7,7 +7,7 @@ import { type CodingRailSection, type RailModel, RailRowView } from "@earendil-w
 import { type CSSProperties, useContext, useMemo } from "react";
 import { StandingKind } from "../agent/contract.ts";
 import { type BranchId, RepositoryKind } from "../branches/contract.ts";
-import { type Elsewhere, OnMachine, useElsewhere } from "../branches/contract.web.ts";
+import { type Elsewhere, isAway, OnMachine, useElsewhere } from "../branches/contract.web.ts";
 import { GoalsKind } from "../goals/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { Ended, Sessions } from "./groups.tsx";
@@ -117,7 +117,10 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 	const alone = useMachinesOf(hasOthers ? [...(standing ? [standing] : []), ...others.values()] : NOBODY);
 	const machines = useMemo(
 		() => ({
-			at,
+			at: (id: string) => {
+				const machine = at(id);
+				return machine && { ...machine, away: branches.some((each) => each.machineId === id && isAway(each)) };
+			},
 			others: hasOthers,
 			of: new Map([
 				...alone,
@@ -129,7 +132,7 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 	/** Those work of this project runs on now, helpers' own aside, which only an open project asks for. */
 	const used = new Map<string, Elsewhere>();
 	for (const id of [...atWork.map(({ branch }) => branch.machineId), ...alone.values()]) {
-		const machine = at(id);
+		const machine = machines.at(id);
 		if (machine !== undefined) used.set(id, machine);
 	}
 	const runsOn = [...used.values()].sort((a, b) => a.name.localeCompare(b.name));

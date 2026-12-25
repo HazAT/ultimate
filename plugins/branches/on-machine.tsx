@@ -1,5 +1,6 @@
-// That work runs on another machine than this Pi's own: a sign and the machine's name, the same wherever it shows. Name and
-// status come from Pi Roam's list of the machines this reader may see; nothing connects to one for it.
+// That work runs on another machine than this Pi's own: a sign and the machine's name, the same wherever it shows. The name
+// comes from Pi Roam's list of the machines this reader may see. That list's status is no help: it keeps the answer of the
+// server's own first connection, while each session has one of its own.
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { useMessages, useThings } from "@earendil-works/pi-roam/v1/web";
@@ -14,11 +15,10 @@ const Away = lucide("M17 17H4a2 2 0 0 1-2-2V5c0-1.5 1-2 1-2m19 12V5a2 2 0 0 0-2-
 
 /** Another machine, as this reader may know it. */
 export type Elsewhere = {
-	readonly id: string;
 	/** In the page's language where the reader may not see it, or it was removed. */
 	readonly name: string;
-	/** The last try to reach it, whoever made it, failed. */
-	readonly away: boolean;
+	/** A branch waits to start there, as it does not answer now. */
+	readonly away?: boolean;
 };
 
 export type Machines = {
@@ -41,9 +41,9 @@ export function useElsewhere(place: WorkspaceId): Machines {
 		const at: Machines["at"] = (id) => {
 			if (id === "" || rows === undefined || !known || id === device) return undefined;
 			const row = rows.find(({ machine }) => machine === id);
-			if (row !== undefined) return { id, name: row.name, away: row.status === "unavailable" };
+			if (row !== undefined) return { name: row.name };
 			// Without This device in sight it may be that one.
-			return device === undefined ? undefined : { id, name: other, away: false };
+			return device === undefined ? undefined : { name: other };
 		};
 		return { at, others: rows?.some(({ machine }) => at(machine) !== undefined) === true };
 	}, [rows, known, device, other]);
@@ -51,7 +51,7 @@ export function useElsewhere(place: WorkspaceId): Machines {
 
 type OnMachineProps = {
 	readonly machines: readonly Elsewhere[];
-	/** Says in words that one did not answer, where no line below does. */
+	/** Says in words that one does not answer, where no line below does. */
 	readonly whole?: boolean;
 };
 
@@ -76,8 +76,6 @@ export function OnMachine({ machines, whole = false }: OnMachineProps) {
 	);
 }
 
-/** That `machine` did not answer, in words, for the line below; `undefined` while nothing says so. */
-export function useAway(machine: Elsewhere | undefined): string | undefined {
-	const { t } = useMessages(messages);
-	return machine?.away ? t("notReached", machine.name) : undefined;
-}
+/** Whether a branch waits to start on a machine that does not answer, which is tried every few seconds. */
+export const isAway = ({ state, problem }: { readonly state: string; readonly problem: string }) =>
+	state === "starting" && problem !== "";

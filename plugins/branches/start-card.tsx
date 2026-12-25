@@ -12,7 +12,7 @@ import { Label } from "./label.tsx";
 import { messages } from "./messages.ts";
 import styles from "./news-card.module.css";
 import { BranchLink } from "./news-card.tsx";
-import { OnMachine, useElsewhere } from "./on-machine.tsx";
+import { isAway, OnMachine, useElsewhere } from "./on-machine.tsx";
 import { useRepository } from "./use-branch.ts";
 
 /** The text `field` of a call's stored arguments or answer, which may be anything. */
@@ -76,7 +76,7 @@ function Item({ call }: { readonly call: ItemCall }) {
 								? t("stateWaitsFor", branch.other)
 								: t(WORDS[branch.state])}
 						</span>
-						{machine && <OnMachine machines={[machine]} />}
+						{machine && <OnMachine machines={[{ ...machine, away: isAway(branch) }]} />}
 					</>
 				)
 			}
