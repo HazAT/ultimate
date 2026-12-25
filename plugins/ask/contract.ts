@@ -26,6 +26,7 @@ import { firstSentence } from "../shared/first-words.ts";
 import { messages } from "./messages.ts";
 import { askPlugin } from "./plugin.ts";
 import { checkReply, Question, Reply } from "./questions.ts";
+import { Mentions } from "./said.ts";
 
 /** The tool, offered to the model by this name. */
 export const ASK = "ask";
@@ -81,12 +82,14 @@ export type AskView = Static<typeof AskView>;
 const Pick = obj({
 	chosen: arr(int({ min: 0, max: 30 }), { max: 31 }),
 	text: opt(str({ max: 20_000 })),
+	mentions: opt(Mentions),
 	other: opt(bool()),
 });
 /** What somebody picked and typed and hasn't sent, one pick per question; `null`: untouched. */
 export const Draft = obj({
 	picks: arr(union([Pick, nul()]), { max: 50 }),
 	note: str({ max: 20_000 }),
+	noteMentions: opt(Mentions),
 	current: int({ min: 0 }),
 	/** When it was last changed, by that device's clock: the later one of two counts. */
 	at: opt(int({ min: 0 })),
@@ -98,7 +101,7 @@ export const UNDO_MS = 3_000;
 
 /** A question of session `session`, for everybody who may read its chat. */
 export const Ask = askPlugin.remote("ask", {
-	version: 1,
+	version: 2, // typed words with mentions
 	params: { session: SessionId, ask: AskId },
 	hostAddress: () => Server(),
 	admission: obj({}),

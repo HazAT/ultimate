@@ -2,10 +2,11 @@
 // as soon as it can be, for their other devices. Of the two, the words typed last count.
 import { nullable } from "@earendil-works/pi-roam/v1";
 import { type Held, plugin, slotOf, useAction, useHost, usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { Focused } from "../shared/keep-focus.ts";
 import { cardOf } from "./card-state.ts";
 import { type Ask, type AskId, type AskView, Draft } from "./contract.ts";
+import { useFiles } from "./files.ts";
 
 export type HeldAsk = Held<typeof Ask, readonly ["view", "mine"]>;
 
@@ -69,15 +70,20 @@ export function useUnsent(ask: AskId, held: HeldAsk, { questions }: AskView) {
 	const [here] = usePageSlot(Drafts, ask);
 	const { overlap } = useAction(held);
 	const draft = later(here, held.data.mine?.draft ?? null);
+	const { drop } = useFiles(ask);
 	const typed = [...(draft?.picks ?? []).map((pick) => pick?.text ?? ""), draft?.note ?? ""];
 	return {
 		words: typed.filter((text) => text.trim() !== "").join("\n\n"),
 		discard: () => {
 			const now = Math.max(Date.now(), at(draft) + 1);
+			drop();
 			handle.set({ picks: questions.map(() => null), note: "", current: 0, at: now });
 			void overlap((ctx) => held.plain.discard({ at: now }, ctx));
 		},
 		/** Their answer took them along. */
-		clear: handle.remove,
+		clear: useCallback(() => {
+			drop();
+			handle.remove();
+		}, [drop, handle]),
 	};
 }

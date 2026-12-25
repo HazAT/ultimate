@@ -51,7 +51,7 @@ import { AnswerEntry, AskId, AskState, Draft, gist, Picture, UNDO_MS } from "./c
 import { Notes } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
 import { checkReply, Question, Reply } from "./questions.ts";
-import { answeredText, closedText } from "./words.ts";
+import { answeredWords, closedText } from "./words.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -65,6 +65,12 @@ const Asked = obj({
 });
 
 const Someone = { person: PersonId, name: str() };
+/** An answer as stored before it had mentions: never to be changed. */
+const WordsV1 = str({ min: 1, max: 20_000 });
+const ReplyV1 = obj({
+	answers: arr(obj({ question: str(), answer: union([WordsV1, arr(WordsV1, { min: 1, max: 21 })]) }), { max: 50 }),
+	note: opt(WordsV1),
+});
 /** How a question stood in version 1 of the table, as stored then: never to be changed. */
 const StateV1 = union([
 	obj({ kind: lit("open") }),
@@ -72,7 +78,7 @@ const StateV1 = union([
 		kind: lit("answered"),
 		at: EpochMs,
 		...Someone,
-		reply: Reply,
+		reply: ReplyV1,
 		after: opt(oneOf("replaced", "dismissed", "expired")),
 	}),
 	obj({ kind: lit("dismissed"), at: EpochMs, ...Someone }),
@@ -93,9 +99,34 @@ const AsksV1 = askPlugin.table("asks", {
 	key: ["ask"],
 	indexes: { by_session: ["session", "ask"] },
 });
+/** How a question stood in version 2, as stored then: never to be changed. */
+const StateV2 = union([
+	obj({ kind: lit("open") }),
+	obj({
+		kind: lit("answered"),
+		at: EpochMs,
+		...Someone,
+		reply: ReplyV1,
+		after: opt(oneOf("replaced", "talked", "dismissed", "expired")),
+	}),
+	obj({ kind: lit("dismissed"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("replaced"), at: EpochMs }),
+	obj({ kind: lit("talked"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("expired"), at: EpochMs }),
+	obj({ kind: lit("closed"), at: EpochMs }),
+]);
 /** Version 2: a question somebody wrote in the chat about ("talked"). */
-const Asks = evolveTable(AsksV1, (t) =>
-	t.json("state", json(AskState, { version: 2, migrate: (old) => old as AskState })),
+export const AsksV2 = evolveTable(AsksV1, (t) =>
+	t.json("state", json(StateV2, { version: 2, migrate: (old) => old as Static<typeof StateV2> })),
+);
+const Asks = evolveTable(AsksV2, (t) =>
+	t.json(
+		"state",
+		json(AskState, {
+			version: 3, // an answer with mentions
+			migrate: (old) => old as AskState,
+		}),
+	),
 );
 type Row = RowOf<ColumnsOf<typeof Asks>>;
 
@@ -117,15 +148,42 @@ export const DraftsV1 = askPlugin.table("drafts", {
 		person: PersonId,
 		draft: json(union([DraftV1, nul()]), { version: 1 }),
 		/** The answer on its way; `null`: none. */
-		reply: json(union([Reply, nul()]), { version: 1 }),
+		reply: json(union([ReplyV1, nul()]), { version: 1 }),
 		/** When it is sent; `NO_TIME`: nothing is on its way. */
 		sendsAt: EpochMs,
 	},
 	key: ["ask", "person"],
 });
+/** A draft in version 2, as stored then: never to be changed. */
+const DraftV2 = obj({
+	picks: arr(union([PickV1, nul()]), { max: 50 }),
+	note: str({ max: 20_000 }),
+	current: int({ min: 0 }),
+	at: opt(int({ min: 0 })),
+});
 /** Version 2: when a draft was last changed. */
-const Drafts = evolveTable(DraftsV1, (t) =>
-	t.json("draft", json(union([Draft, nul()]), { version: 2, migrate: (old) => old as Draft | null })),
+export const DraftsV2 = evolveTable(DraftsV1, (t) =>
+	t.json(
+		"draft",
+		json(union([DraftV2, nul()]), { version: 2, migrate: (old) => old as Static<typeof DraftV2> | null }),
+	),
+);
+const Drafts = evolveTable(DraftsV2, (t) =>
+	t
+		.json(
+			"draft",
+			json(union([Draft, nul()]), {
+				version: 3, // typed words with mentions
+				migrate: (old) => old as Draft | null,
+			}),
+		)
+		.json(
+			"reply",
+			json(union([Reply, nul()]), {
+				version: 2, // an answer with mentions
+				migrate: (old) => old as Reply | null,
+			}),
+		),
 );
 
 const One = { ask: AskId };
@@ -170,6 +228,8 @@ export const AskStore = askPlugin.local("store", {
 		),
 		/** The open questions of a conversation. */
 		open: method(obj({ session: SessionId, conversation: ConversationKey }), arr(obj({ ask: AskId, asked: Asked }))),
+		/** Those of `texts` that are answers its agent got as a message (`answer.ts`). */
+		answers: method(obj({ session: SessionId, conversation: ConversationKey, texts: arr(str()) }), arr(str())),
 		/** `person` wrote to the agent instead of answering. */
 		talked: method(obj({ ...Mine, name: str() })),
 		keep: method(obj({ ...Mine, draft: Draft })),
@@ -288,7 +348,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			if (state.kind === "answered") {
 				const { person, name, reply } = state;
 				const entry = { kind: AnswerEntry.kind, data: { ask, reply, questions } };
-				const words = answeredText(state, text, questions);
+				const { text: words, mentions = [] } = answeredWords(state, text, questions);
 				const report = {
 					session,
 					conversation,
@@ -297,7 +357,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					entry,
 					whenBusy: "steer" as const,
 				};
-				return deliver({ ...report, archived: "wait" }, { kind: "person", person, name }, root);
+				const by = { kind: "person" as const, person, name };
+				if (mentions.length === 0) return deliver({ ...report, archived: "wait" }, by, root);
+				return deliver({ ...report, archived: "wait" }, by, root, async ({ conversation, id, text }, at) => {
+					const answer = { person, name, id, text, mentions };
+					await (await at.get(Notes, { session })).answer(
+						conversation === undefined ? answer : { ...answer, conversation },
+						at,
+					);
+				});
 			}
 			if (state.kind !== "dismissed" && state.kind !== "talked" && state.kind !== "expired") return;
 			const [place] = await (await root.get(Things, {})).archivedOf({ workspaces: [session] }, root);
@@ -435,6 +503,19 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					async (tx) => (await openOf(tx, session, conversation)).map(({ ask, asked }) => ({ ask, asked })),
 					ctx,
 				),
+			answers: ({ session, conversation, texts }, ctx) =>
+				self.tx(async (tx) => {
+					const given = new Set<string>();
+					for await (const { asked, state } of tx.rows(
+						asks,
+						query(Asks).where((each) => eq(each.session, session)),
+					))
+						if (state.kind === "answered" && asked.conversation === conversation) {
+							const { text, mentions } = answeredWords(state, asked.text, asked.questions);
+							if (mentions !== undefined) given.add(text);
+						}
+					return texts.filter((text) => given.has(text));
+				}, ctx),
 			talked: ({ ask, person, name }, ctx) =>
 				self.tx(async (tx) => {
 					if ((await tx.get(asks, { ask }))?.state.kind !== "open") return null;

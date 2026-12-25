@@ -39,6 +39,7 @@ import { CallTodo, InboxTodo, TodoEnd, TodoTitle } from "./todo-card.tsx";
 import { Hand } from "./todo-icons.tsx";
 import { todoMessages } from "./todo-messages.ts";
 import { ShownTerminal } from "./todo-shown.tsx";
+import { WaitingAnswers } from "./uploads.tsx";
 import "./vendor/xterm.css";
 
 const broken = saying(messages.message("broken"));
@@ -81,6 +82,7 @@ export default defineFacet((_host, self) => {
 		running: () => ({ kind: "tool", verb: todoMessages.message("looking") }),
 	});
 	pageHold(self, guarded("a terminal", ShownTerminal));
+	pageHold(self, guarded("an answer waiting for its files", WaitingAnswers));
 	entryRenderer(self, TodoEndEntry, guarded("the end of a to-do", TodoEnd, broken));
 	entryRenderer(self, AnswerEntry, guarded("an answer", Answered, broken));
 	entryRenderer(self, ClosedEntry, guarded("a closed question", Closed, broken));

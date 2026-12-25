@@ -1,7 +1,8 @@
 // What the agent reads (English: prompts are never translated).
 import type { AskState, ClosedData } from "./contract.ts";
 import { gist } from "./contract.ts";
-import { type Question, replyLines } from "./questions.ts";
+import { type Question, type Reply, replyLines } from "./questions.ts";
+import { type Mention, partsOf, type Said } from "./said.ts";
 
 const AFTER = {
 	replaced: "an earlier question of yours, which a newer one replaced",
@@ -11,7 +12,7 @@ const AFTER = {
 } as const;
 
 /** Tells the agent who answered its question, and what. */
-export function answeredText(
+function answeredText(
 	{ name, reply, after }: Extract<AskState, { kind: "answered" }>,
 	text: string,
 	questions: readonly Question[],
@@ -28,6 +29,42 @@ export function answeredText(
 			: [];
 	return `${did}:\n${[...replyLines(reply, questions), ...left].join("\n\n")}`;
 }
+
+/** What `answeredText` says, with the mentions of the answer where they stand in it; none: left out. */
+export function answeredWords(
+	state: Extract<AskState, { kind: "answered" }>,
+	text: string,
+	questions: readonly Question[],
+): Said {
+	const mentions: Mention[] = [];
+	// Each mention is a mark while the words are made: their places are read from there, never by looking for a name.
+	const marked = (said: Said) =>
+		partsOf(said)
+			.map((part) => (typeof part === "string" ? part : `${MARK}${mentions.push(part) - 1}${MARK}`))
+			.join("");
+	const { answers, note, noteMentions } = state.reply;
+	const reply: Reply = {
+		answers: answers.map(({ question, answer, mentions }) => {
+			if (mentions === undefined) return { question, answer };
+			if (!Array.isArray(answer)) return { question, answer: marked({ text: answer, mentions }) };
+			return { question, answer: [...answer.slice(0, -1), marked({ text: answer.at(-1)!, mentions })] };
+		}),
+		...(note === undefined ? {} : { note: marked({ text: note, mentions: noteMentions }) }),
+	};
+	const words = answeredText({ ...state, reply }, text, questions);
+	if (mentions.length === 0) return { text: words };
+	const placed: Mention[] = [];
+	let said = "";
+	for (const [index, part] of words.split(new RegExp(`${MARK}(\\d+)${MARK}`)).entries()) {
+		const mention = index % 2 === 1 ? mentions[Number(part)] : undefined;
+		const at = said.length;
+		said += mention === undefined ? part : `@${mention.label}`;
+		if (mention !== undefined) placed.push({ ...mention, at, end: said.length });
+	}
+	return { text: said, mentions: placed };
+}
+/** Of Unicode's private use: nobody types it. */
+const MARK = "\uE000";
 
 /** Tells the agent that its question closed without an answer on its card. */
 export function closedText({ how, name, gist }: Pick<ClosedData, "name" | "gist"> & { readonly how: string }): string {

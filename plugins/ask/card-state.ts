@@ -2,6 +2,7 @@
 // ours, and the card shows them in the reader's language.
 import type { Draft } from "./contract.ts";
 import type { Question, Reply } from "./questions.ts";
+import { type Said, trimmed } from "./said.ts";
 
 export type Pick = NonNullable<Draft["picks"][number]>;
 export type Choice = {
@@ -83,21 +84,56 @@ export function pressed(question: Question, pick: Pick, at: number): Pick {
 	return { ...pick, chosen: chosen.sort((a, b) => a - b) };
 }
 
+const typedOf = ({ text = "", mentions }: Pick) => trimmed({ text, mentions });
+
 /** What `pick` answers: every label of a multi, else one; empty: nothing. */
 export function labelsOf(question: Question, pick: Pick | null | undefined): string[] {
 	if (!pick) return [];
-	const typed = pick.text?.trim() ?? "";
+	const typed = typedOf(pick).text;
 	if (question.kind === "text" || (question.kind !== "multi" && pick.other)) return typed === "" ? [] : [typed];
 	const list = choicesOf(question);
 	const labels = pick.chosen.flatMap((at) => (list[at] && !list[at].custom ? [list[at].label] : []));
 	return question.kind === "multi" && pick.other && typed !== "" ? [...labels, typed] : labels;
 }
 
-export function replyOf(questions: readonly Question[], { picks, note }: Draft): Reply {
+/** `draft` with the words that each field of the page holds now; `said`: `undefined` for a field it doesn't know. */
+export const withTyped = (draft: Draft, said: (field: string) => Said | undefined): Draft => {
+	const note = said("note");
+	return {
+		...draft,
+		...(note && { note: note.text, noteMentions: note.mentions }),
+		picks: draft.picks.map((pick, at) => (pick === null ? null : { ...pick, ...said(String(at)) })),
+	};
+};
+
+/** Whether its answer has words typed. */
+const types = ({ kind }: Question, pick: Pick | null | undefined) => kind === "text" || pick?.other === true;
+
+/** The names of the fields whose words `draft` answers with. */
+export const fieldsIn = (questions: readonly Question[], { picks }: Draft): string[] => [
+	"note",
+	...questions.flatMap((question, at) => (types(question, picks[at]) ? [String(at)] : [])),
+];
+
+export function replyOf(questions: readonly Question[], { picks, note, noteMentions }: Draft): Reply {
 	const answers = questions.flatMap((question, at) => {
 		const labels = labelsOf(question, picks[at]);
 		if (labels.length === 0) return [];
-		return [{ question: question.text, answer: question.kind === "multi" ? labels : labels[0]! }];
+		const pick = picks[at];
+		const typed = pick && types(question, pick) ? typedOf(pick) : undefined;
+		const mentions = typed?.text === "" ? undefined : typed?.mentions;
+		return [
+			{
+				question: question.text,
+				answer: question.kind === "multi" ? labels : labels[0]!,
+				...(mentions === undefined ? {} : { mentions }),
+			},
+		];
 	});
-	return { answers, ...(note.trim() === "" ? {} : { note: note.trim() }) };
+	const said = trimmed({ text: note, mentions: noteMentions });
+	return {
+		answers,
+		...(said.text === "" ? {} : { note: said.text }),
+		...(said.mentions === undefined ? {} : { noteMentions: said.mentions }),
+	};
 }
