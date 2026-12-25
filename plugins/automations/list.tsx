@@ -1,5 +1,5 @@
 // The list of a project's automations: a row each with its switch, and a sheet with the rest.
-import { Stack } from "@earendil-works/elanor-react";
+import { Stack, Switch } from "@earendil-works/elanor-react";
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import {
 	ActionRow,
@@ -10,7 +10,6 @@ import {
 	RowList,
 	RowNote,
 	RowSheet,
-	SwitchRow,
 	type ThingViewProps,
 	useAction,
 	useLinks,
@@ -18,11 +17,14 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitledPage } from "@earendil-works/pi-roam/v1/web/things";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { unmarked } from "../shared/first-words.ts";
 import { Broken, Guard } from "../shared/guard.tsx";
 import type { Actor, AutomationId, By, Schedule, ScheduleKind, Shown } from "./contract.ts";
+import styles from "./list.module.css";
+import { LookKeys, LookRows, LookRuns } from "./look-sheet.tsx";
 import { messages } from "./messages.ts";
+import { LastLine, timeIn } from "./runs-list.tsx";
 import { intervalOf } from "./schedule.ts";
 import "./list.css";
 
@@ -46,11 +48,11 @@ function List({ held }: Pick<Props, "held">) {
 			{automations.length === 0 ? (
 				<RowNote data={{ "data-automations-none": "" }}>{t("empty")}</RowNote>
 			) : (
-				<RowList>
+				<ul className={styles.list}>
 					{automations.map((row) => (
 						<AutomationRow held={held} key={row.automation} onOpen={setOpened} row={row} />
 					))}
-				</RowList>
+				</ul>
 			)}
 			{shown === undefined ? null : (
 				<AutomationSheet held={held} key={shown.automation} onClose={() => setOpened(undefined)} row={shown} />
@@ -59,7 +61,7 @@ function List({ held }: Pick<Props, "held">) {
 	);
 }
 
-/** One automation: a press on its switch pauses or resumes it. */
+/** One automation: a press opens it, its switch pauses or resumes it. */
 function AutomationRow({
 	held,
 	row,
@@ -68,33 +70,42 @@ function AutomationRow({
 	const { t } = useMessages(messages);
 	const words = useWords();
 	const action = useAction(held);
-	const { automation, state, session, sessionName } = row;
-	const name = row.bar ? t("nudgeName") : unmarked(row.name);
+	const id = useId();
+	const { automation, state, session, sessionName, look } = row;
 	const write = held.can.write;
 	const on = state === "on";
 	const may = write !== undefined && state !== "done" && (on ? row.mayRemove : row.mayUse);
 	const next = row.bar ? "bySelfNext" : "next";
 	const now = on ? (row.nextAt === null ? t("waiting") : t(next, words.time(row.nextAt))) : words.state(row);
 	return (
-		<>
-			<SwitchRow
+		<li className={styles.row} data-automations-state={state}>
+			<button
+				className={styles.open}
+				data-automations-more={automation}
+				onClick={() => onOpen(automation)}
+				type="button"
+			>
+				<span className={styles.name} id={id}>
+					{row.bar ? t("nudgeName") : unmarked(row.name)}
+				</span>
+				<span className={styles.facts}>
+					{[words.schedule(row.schedule), now, unmarked(sessionName) || session].join(" · ")}
+				</span>
+				{look?.last ? <LastLine failures={look.failures} last={look.last} time={words.time(look.last.at)} /> : null}
+			</button>
+			<Switch.Root
+				aria-labelledby={id}
 				checked={on}
-				data={{ "data-automations-row": automation, "data-automations-state": state }}
-				description={[words.schedule(row.schedule), now, unmarked(sessionName) || session].join(" · ")}
+				data-automations-row={automation}
 				disabled={!may || action.pending}
-				label={<span style={WHOLE}>{name}</span>}
-				more={{
-					label: t("actions", name),
-					onChoose: () => onOpen(automation),
-					data: { "data-automations-more": automation },
-				}}
-				// Without it Pi Roam dims the whole row, which everybody may read.
-				onChange={(next) => {
+				onCheckedChange={(next) => {
 					if (may) void action.run((ctx) => (next ? write.resume : write.pause)({ automation }, ctx));
 				}}
-			/>
+			>
+				<Switch.Thumb />
+			</Switch.Root>
 			<ErrorLine text={action.error} />
-		</>
+		</li>
 	);
 }
 
@@ -108,13 +119,13 @@ function AutomationSheet({
 	const links = useLinks();
 	const action = useAction(held);
 	const [asking, setAsking] = useState(false);
-	const { automation, schedule, session, madeBy, setBy } = row;
+	const { automation, schedule, session, madeBy, setBy, look } = row;
 	const write = held.can.write;
 	const made = words.by(madeBy);
 	const set = words.by(setBy);
 	return (
 		<RowSheet
-			data={{ "data-automations-sheet": automation }}
+			data={{ "data-automations-sheet": automation, ...(look === null ? {} : { "data-automations-looks": "" }) }}
 			Icon={HistoryIcon}
 			line={words.schedule(schedule)}
 			onClose={onClose}
@@ -122,8 +133,11 @@ function AutomationSheet({
 		>
 			{({ close }) => (
 				<Stack align="stretch" gap="xxSmall">
+					{look === null ? null : <LookKeys held={held} look={look} onRemove={() => setAsking(true)} row={row} />}
 					<RowList>
-						{row.bar ? (
+						{look !== null ? (
+							<LookRows held={held} look={look} row={row} />
+						) : row.bar ? (
 							<RowNote>{t("nudgeAbout")}</RowNote>
 						) : (
 							<ValueRow description={<span style={MESSAGE}>{row.text}</span>} label={t("message")} />
@@ -160,13 +174,15 @@ function AutomationSheet({
 								value={row.nextAt === null ? words.state(row) : words.time(row.nextAt)}
 							/>
 						)}
-						<ValueRow
-							label={t(row.bar ? "nudgeSent" : "sent")}
-							value={row.sentAt === null ? t("never") : words.time(row.sentAt)}
-						/>
+						{look !== null ? null : (
+							<ValueRow
+								label={t(row.bar ? "nudgeSent" : "sent")}
+								value={row.sentAt === null ? t("never") : words.time(row.sentAt)}
+							/>
+						)}
 						<ValueRow data={{ "data-automations-by": "" }} description={made} label={t("madeBy")} />
 						{set === made ? null : <ValueRow description={set} label={t("setBy")} />}
-						{write === undefined || !row.mayUse || row.bar ? null : (
+						{write === undefined || !row.mayUse || row.bar || look !== null ? null : (
 							<ActionRow
 								data={{ "data-automations-run": automation }}
 								disabled={action.pending}
@@ -175,7 +191,7 @@ function AutomationSheet({
 								plain
 							/>
 						)}
-						{write === undefined || !row.mayRemove || row.bar ? null : (
+						{write === undefined || !row.mayRemove || row.bar || look !== null ? null : (
 							<ActionRow
 								danger
 								data={{ "data-automations-delete": automation }}
@@ -184,6 +200,7 @@ function AutomationSheet({
 							/>
 						)}
 					</RowList>
+					{look === null ? null : <LookRuns held={held} look={look} row={row} />}
 					<ErrorLine text={action.error} />
 					{asking && write !== undefined ? (
 						<ConfirmSheet
@@ -193,7 +210,7 @@ function AutomationSheet({
 								await write.remove({ automation }, ctx);
 								close();
 							}}
-							text={t("removeText")}
+							text={t(look === null ? "removeText" : "removeLook")}
 							title={t("removeTitle")}
 						/>
 					) : null}
@@ -206,22 +223,13 @@ function AutomationSheet({
 /** The percentages offered; an agent may set another. */
 const ABOVE = [20, 30, 40, 50, 60, 70, 80];
 
-/** A long name goes on in a second line: its end may be what tells two apart. */
-const WHOLE = { overflowWrap: "anywhere", whiteSpace: "normal" } as const;
-
 /** A long message scrolls in its row, so the sheet's acts stay in reach. */
 const MESSAGE = { display: "block", maxHeight: "10rem", overflowY: "auto", whiteSpace: "pre-wrap" } as const;
 
 /** An automation's parts in the reader's language. */
 function useWords() {
 	const { t, locale } = useMessages(messages);
-	const time = (at: EpochMs) => {
-		const today = new Date(at).toDateString() === new Date().toDateString();
-		return new Intl.DateTimeFormat(
-			locale,
-			today ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" },
-		).format(at);
-	};
+	const time = (at: EpochMs) => timeIn(locale, at);
 	const actor = (who: Actor): string => {
 		if (who.kind === "person") return who.name;
 		return who.asker === null ? t("agentOf", who.name) : t("agentFor", who.name, who.asker.name);

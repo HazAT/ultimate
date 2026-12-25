@@ -10,9 +10,17 @@ import {
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
 import { People } from "@earendil-works/pi-roam/v1/server";
-import { type Actor, AUTOMATIONS_MAX, type Automation, type AutomationId, type ScheduleId } from "./contract.ts";
+import {
+	type Actor,
+	AUTOMATIONS_MAX,
+	type Automation,
+	type AutomationId,
+	type By,
+	type LookInput,
+	type ScheduleId,
+} from "./contract.ts";
 import { listFor, nameOf } from "./lists.ts";
-import { mayManage, maySee, mayWatch, mayWrite, type Party } from "./rights.ts";
+import { mayLook, mayManage, maySee, mayWatch, mayWrite, type Party } from "./rights.ts";
 import { nextOf, type Schedule, ScheduleError } from "./schedule.ts";
 import { unnamed } from "./setter.ts";
 import { AutomationsStore } from "./store.ts";
@@ -23,9 +31,23 @@ type AskedFor = { readonly asker?: PersonId };
 const refused = (why: string) => forbidden(`automations: ${why}`);
 const wrong = (why: string) => invalid("args", `automations: ${why}`);
 
+function jsonIn(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		throw wrong("`seen` has to be what the script printed as seen, as JSON");
+	}
+}
+
 /** Why the one that shows a bar isn't sent, timed or deleted. */
 const ONLY_A_BAR =
 	"this one offers to compact when the context gets full, and has no time of its own: change its `context`, or pause it";
+
+/** Why a script wasn't taken. */
+const NO_SCRIPT =
+	"a script runs by itself on This device, so only an agent that runs commands there sets, changes or resumes one, and only in a run that a person asked for. Tell the people here so; one of them can ask for it in a message";
+/** The kinds of time a script can be looked at. */
+const CLOCKS = ["once", "every", "cron"];
 
 /** The methods of list `list` for `caller`. */
 export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<PiRoamPrincipal>, "root">) {
@@ -60,6 +82,16 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 	const writer = async (party: Party, session: SessionId, root: Ctx<PiRoamPrincipal>) => {
 		if (!(await mayWrite(host(), party, session, root))) throw refused(`you may not write to session ${session}`);
 	};
+	/** Refuses a script of `by` for `session`, which they may not have run. */
+	const looker = async (by: By, session: SessionId, root: Ctx<PiRoamPrincipal>) => {
+		if (!(await mayLook(by, session, root))) throw refused(NO_SCRIPT);
+	};
+	const timed = (schedule: Schedule) => {
+		if (!CLOCKS.includes(schedule.kind))
+			throw wrong(
+				"a script looks at a time, at an interval or by a cron line, not when a session answers or fills up",
+			);
+	};
 	const mine = async (automation: AutomationId, party: Party, root: Ctx<PiRoamPrincipal>) => {
 		const store = await root.get(AutomationsStore, {});
 		const found = await store.one({ automation }, root);
@@ -67,6 +99,14 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 		if (found === null || !(await mayManage(party, found.automation, root)))
 			throw refused(`${automation} is no automation you may change here: its maker and the session's Editors may`);
 		return { store, found: found.automation };
+	};
+	/** The store, for somebody who may see `automation`. */
+	const seen = async (automation: AutomationId, party: Party, root: Ctx<PiRoamPrincipal>) => {
+		const store = await root.get(AutomationsStore, {});
+		const found = await store.one({ automation }, root);
+		if (found === null || !(await maySee(party, found.automation, root)))
+			throw refused(`${automation} is no automation you may see here`);
+		return store;
 	};
 	const there = (automation: Automation | null): Automation => {
 		if (automation === null) throw wrong("this automation was deleted meanwhile");
@@ -86,7 +126,12 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				return seen.map((row) => ({ ...row, madeBy: unnamed(row.madeBy), setBy: unnamed(row.setBy) }));
 			}),
 		create: (
-			{ call, asker, ...made }: Required<Texts> & AskedFor & { session: SessionId; call: string },
+			{
+				call,
+				asker,
+				look,
+				...made
+			}: Required<Texts> & AskedFor & { session: SessionId; call: string; look?: LookInput },
 			ctx: Ctx<PiRoamPrincipal>,
 		) =>
 			asServer(ctx, async (root) => {
@@ -100,12 +145,25 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				// A session tells how full it is only where its project has a list.
 				if (made.schedule.kind === "context") await listFor(made.session, true, root);
 				const [by, sessionName] = [await actorOf(party, root), await nameOf(made.session, root)];
-				const automation = await store.make({ ...made, list, key, sessionName, by }, root);
+				if (look !== undefined) {
+					timed(made.schedule);
+					// People have an agent make one: nobody types a script on the page.
+					if (party.kind !== "agent") throw refused(NO_SCRIPT);
+					await looker(by, made.session, root);
+				}
+				const looks = look === undefined ? {} : { look };
+				const automation = await store.make({ ...made, ...looks, list, key, sessionName, by }, root);
 				if (automation === null) throw wrong("this list is full: delete some first");
 				return automation;
 			}),
 		update: (
-			{ automation, asker, ...texts }: Texts & AskedFor & { automation: AutomationId },
+			{
+				automation,
+				asker,
+				look,
+				startOver,
+				...texts
+			}: Texts & AskedFor & { automation: AutomationId; look?: LookInput | null; startOver?: boolean },
 			ctx: Ctx<PiRoamPrincipal>,
 		) =>
 			asServer(ctx, async (root) => {
@@ -118,7 +176,19 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				// From now on it waits on the caller's right.
 				else if (found.schedule.kind !== "once") await checked(party, found.schedule, root);
 				if (schedule?.kind === "context") await listFor(found.session, true, root);
-				return there(await store.update({ automation, ...texts, by: await actorOf(party, root) }, root));
+				const by = await actorOf(party, root);
+				if (look === null ? false : look !== undefined || found.look !== null) {
+					timed(schedule ?? found.schedule);
+					if (look !== undefined && party.kind !== "agent") throw refused(NO_SCRIPT);
+					// From now on it runs for the caller, whatever they change.
+					await looker(by, found.session, root);
+				}
+				if (look !== undefined && found.bar) throw wrong(ONLY_A_BAR);
+				const looks = {
+					...(look === undefined ? {} : { look }),
+					...(startOver === undefined ? {} : { startOver }),
+				};
+				return there(await store.update({ automation, ...texts, ...looks, by }, root));
 			}),
 		pause: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => {
@@ -132,7 +202,9 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				await writer(party, found.session, root);
 				if (found.state === "done") throw wrong("it is done: give it a new time instead");
 				if (found.schedule.kind !== "once") await checked(party, found.schedule, root);
-				return there(await store.resume({ automation, by: await actorOf(party, root) }, root));
+				const by = await actorOf(party, root);
+				if (found.look !== null) await looker(by, found.session, root);
+				return there(await store.resume({ automation, by }, root));
 			}),
 		run: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => {
@@ -147,6 +219,28 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				const { store, found } = await mine(automation, partyFor(asked), root);
 				if (found.bar) throw wrong(ONLY_A_BAR);
 				return store.remove({ automation }, root);
+			}),
+		runs: (
+			{ automation, before, ...asked }: { automation: AutomationId; before?: number } & AskedFor,
+			ctx: Ctx<PiRoamPrincipal>,
+		) =>
+			asServer(ctx, async (root) => {
+				const store = await seen(automation, partyFor(asked), root);
+				return store.runs({ automation, ...(before === undefined ? {} : { before }) }, root);
+			}),
+		script: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
+			asServer(ctx, async (root) => (await seen(automation, partyFor(asked), root)).script({ automation }, root)),
+		attempt: (
+			{ session, look, seen: given = "", asker }: { session: SessionId; look: LookInput; seen?: string } & AskedFor,
+			ctx: Ctx<PiRoamPrincipal>,
+		) =>
+			asServer(ctx, async (root) => {
+				const party = partyFor(asker === undefined ? {} : { asker });
+				if (party.kind !== "agent") throw refused(NO_SCRIPT);
+				await writer(party, session, root);
+				await looker(await actorOf(party, root), session, root);
+				const known = given === "" ? "" : JSON.stringify(jsonIn(given));
+				return (await root.get(AutomationsStore, {})).attempt({ session, look, seen: known }, root);
 			}),
 	};
 }

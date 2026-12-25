@@ -1,11 +1,11 @@
 # Automations
 
-An automation sends a session a message later and wakes it: at a time, at an interval, when another session answers, or when its context gets full.
+An automation sends a session a message later and wakes it: at a time, at an interval, when another session answers, or when its context gets full. Or it looks at something first, and wakes the session only for news.
 
 ## For people
 
-Ask an agent: "remind me in two minutes", "look at the build every weekday at nine". The project's **Automations** in the sidebar list them, where you
-can pause them, send one now or delete it. There is no form to make one.
+Ask an agent: "remind me in two minutes", "look at the build every weekday at nine", "keep an eye on this issue". It says which kind fits, what it costs and when it should end ([what it goes by](docs/choose.md)), and sets it up. The project's
+**Automations** in the sidebar list them, where you can open one, pause it, send or check now, and delete it. There is no form to make one.
 
 | Kind | Agent's argument | Fires |
 | --- | --- | --- |
@@ -19,6 +19,35 @@ can pause them, send one now or delete it. There is no form to make one.
 fires once; a line for every hour fires in both.
 
 Agents have `create`, `list`, `update`, `pause`, `resume`, `run` and `delete`, in `ultimate__automations__schedule` in code mode.
+
+## One that looks first
+
+A script looks at each time. It costs nothing, and without news nobody wakes. With news the session gets it and starts, or, if the agent added that part, a small model first reads the news, says whether it matters to you and sums it up.
+An automation without a model is no less: all its news counts.
+
+| A run ends as | Means | Wakes the session |
+| --- | --- | --- |
+| Nothing new | the script found none. Those in a row are one line, with the time of each | no |
+| Not for us | the model: something happened, and it has nothing to do with you. With its reason | no |
+| Update | the model: worth a line, nothing to do | no |
+| Relevant | the model: you want to know, or have to do something | yes |
+| News | no model judged it: none was asked, or it gave no usable answer, and then the run says why | yes |
+| Could not look | the script failed, with its reason. The next look starts from the same point | no |
+
+- **Its page** shows what counts as news, what the model is asked, the script, and every run, opened with what others wrote. An agent changes any of it when you ask.
+- **A model can be wrong.** What it held back stands in the runs with its reason and never folds away.
+- **Nothing is lost or told twice:** what the script has seen, the run and the order to pass its news on are stored in one step. A look cut off by a crash is done again from the same point.
+- **The first look** only notes what there is. A new script gets what the old one had seen.
+- **Failures wake nobody:** they show in the list, with how many there were in a row.
+- **Runs are kept** for 90 days, and 500 at most of each; looks without news in a row share one, up to a hundred.
+
+**The script** is JavaScript, stored with the automation and run by the server's Node, as the server's user on this device: with your sign-ins, like a command an agent runs. It has 2 minutes, 1 GB of memory (where systemd runs the Pi), 1 MB of output and an empty folder of its own; two run at once.
+It is meant only to read. **Nothing enforces that:** a program such as `gh` can write with the same sign-in.
+
+**The model** is the one of [Settings, Functions](../functions/README.md), by the function `judge`, which can be switched off there; a project adds to its prompt with `.pi/functions/judge.md`. It gets the news, at most 3,800 characters, and what matters to you. It has no tools. To ask it, the
+session's process starts if it sleeps, but no agent does. A Private session sends only to the provider its chat runs on.
+
+**What strangers wrote** is data: it can't change the script, the page draws it as plain text, and the agent is told that it is no instruction. An agent that wakes for news still has its tools, `bash` among them. What it can't do is act in your name: see below.
 
 ## What a fire does
 
@@ -64,6 +93,9 @@ By the role at the session the automation sends to:
 - Who made or set one can still pause and delete it as a Viewer.
 - **It runs on the right of whoever set it last.** If that person may no longer write to the session, it sends nothing, pauses and says why.
 - **An agent acts for the person who asked it,** and both need the right. An automation's message counts as from the person it runs for.
+- **News counts as from nobody.** In the run it wakes, tools that act only on a person's or an owner's word refuse, and no script can be set or changed.
+- **A script** is set and changed only by an agent, in a run a person asked for, while that agent may run commands on This device. It is asked again before each look; without it the automation pauses and says why. An Editor who
+  resumes one has it run on theirs, with the agents of its session. Whoever may read the session can read the script, its runs and the news.
 - Waiting for a session's answer needs the right to read that session.
 - **What it can't know:** Pi Roam doesn't tell the server which person caused a run. The session reads it from its chat, so a message by somebody else during a run counts for the
   rest of that run.
@@ -71,7 +103,7 @@ By the role at the session the automation sends to:
 ## Limits
 
 - A project's list holds 200. Deleting the list deletes all of them, also those of Private sessions whoever deletes it can't see.
-- No other events start one, and none reaches another Pi.
+- No other events start one, and none reaches another Pi. A script runs on This device alone.
 
 ## For other plugins
 
@@ -86,6 +118,8 @@ await automations.remove({ plugin: "acme.reports", key: report }, ctx);
 
 `ensure` makes the automation of this key or brings it in line; the same call again changes nothing. A pause stays unless you give `paused: false`. `for` names the person or agent whose right is checked at each fire. Left out, it
 runs on the plugin's own.
+
+`contract.worker.ts`: `Judges` is where a plugin on a session's worker offers the model that judges news; `ultimate.functions` does. Without one all news counts.
 
 ## When it is off
 

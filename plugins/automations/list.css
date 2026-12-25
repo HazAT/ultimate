@@ -4,3 +4,10 @@
 	overflow-wrap: anywhere;
 	white-space: normal;
 }
+
+/* One that looks has its runs in there: room for a line of words. */
+@media (width >= 48rem) {
+	[data-automations-looks] {
+		inline-size: min(40rem, 100%);
+	}
+}

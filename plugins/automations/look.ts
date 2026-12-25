@@ -1,0 +1,110 @@
+// One look: the automation's script, run by the server's own Node in a folder and a memory limit of its own, and what it
+// answered. It gets `{ seen }` as JSON on its stdin, `null` the first time, and prints `{ seen, news }`. What it prints
+// and what it says of its failure may be an outsider's words.
+import { mkdir, open, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { endLeftover, runCommand } from "../shared/command.ts";
+import type { News } from "./contract.ts";
+
+/** How long a script may take, in ms. */
+export const LIMIT = 2 * 60_000;
+const MEMORY = 2 ** 30;
+/** The most it may print, and keep as what it has seen, in bytes and characters. */
+const PRINTED = 1_000_000;
+const SEEN = 100_000;
+/** The most news of one look, and the characters of each. */
+const NEWS = 20;
+const TITLE = 300;
+const TEXT = 2_000;
+const URL_LENGTH = 2_000;
+/** Of a failure's words, from the end, where a program says why. */
+const WHY = 600;
+
+export type Looked =
+	| { readonly ok: true; readonly seen: string; readonly news: News[]; readonly more: number }
+	| { readonly ok: false; readonly why: string };
+
+/** Runs `script` in `folder`, which is this look's alone and gone afterwards. Rejects only when `signal` stops it. */
+export async function runScript(script: string, seen: string, folder: string, signal: AbortSignal): Promise<Looked> {
+	const pidFile = `${folder}.pid`;
+	// What a crash left.
+	await endLeftover(pidFile);
+	await rm(folder, { recursive: true, force: true });
+	try {
+		await mkdir(folder, { recursive: true, mode: 0o700 });
+		await writeFile(join(folder, "look.mjs"), script);
+		await writeFile(join(folder, "in.json"), `{"seen":${seen === "" ? "null" : seen}}`);
+		// `head` ends a script that prints without end.
+		const command = `set -o pipefail; ${quoted(process.execPath)} look.mjs <in.json | head -c ${PRINTED + 1} >out.json`;
+		const ran = await runCommand(command, { cwd: folder, pidFile, signal, limits: { total: LIMIT }, memory: MEMORY });
+		const said = await printed(join(folder, "out.json"));
+		if (said.length > PRINTED) return failed(`it printed more than ${PRINTED / 1_000_000} MB`);
+		if (!ran.ok) return failed([ran.reason, whyIn(ran.output.replaceAll(folder, "."))].filter(Boolean).join(": "));
+		return answerIn(said.toString("utf8"));
+	} catch (error) {
+		signal.throwIfAborted();
+		return failed(`it could not run: ${error instanceof Error ? error.message : String(error)}`);
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+}
+
+const failed = (why: string): Looked => ({ ok: false, why });
+const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
+
+/** What a program said of its failure: a thrown error's own words without Node's stack, else the last it printed. */
+function whyIn(said: string): string {
+	const thrown = /^(?:\w*Error\b|\w+ \[Error\]).*(?:\n(?!\s+at ).+)*/m.exec(said)?.[0];
+	return thrown === undefined ? said.slice(-WHY).trim() : cut(thrown, WHY);
+}
+
+/** At most one byte more than allowed, also where the script wrote the file itself. */
+async function printed(path: string): Promise<Buffer> {
+	const file = await open(path, "r");
+	try {
+		const { buffer, bytesRead } = await file.read(Buffer.alloc(PRINTED + 1), 0, PRINTED + 1, 0);
+		return buffer.subarray(0, bytesRead);
+	} finally {
+		await file.close();
+	}
+}
+
+/** What a script printed, as far as it has the right form; any other is a failure, so that nothing is taken for seen. */
+export function answerIn(said: string): Looked {
+	let answer: unknown;
+	try {
+		answer = JSON.parse(said);
+	} catch {
+		return failed(said.trim() === "" ? "it printed nothing" : `it printed no JSON: ${said.trim().slice(0, 200)}`);
+	}
+	if (!isObject(answer) || answer.seen === undefined || answer.seen === null || !Array.isArray(answer.news))
+		return failed("it has to print { seen, news }: what it has seen now, and a list");
+	const seen = JSON.stringify(answer.seen);
+	if (seen.length > SEEN) return failed(`what it has seen is longer than ${SEEN} characters: keep ids or times alone`);
+	const news: News[] = [];
+	for (const one of answer.news.slice(0, NEWS)) {
+		if (!isObject(one) || typeof one.title !== "string" || one.title.trim() === "")
+			return failed("each of its news needs a title");
+		news.push({
+			title: cut(one.title.replace(/\s+/g, " "), TITLE),
+			text: typeof one.text === "string" ? cut(one.text, TEXT) : "",
+			url: typeof one.url === "string" ? pageAt(one.url) : "",
+			asks: one.asks === true,
+		});
+	}
+	return { ok: true, seen, news, more: Math.max(0, answer.news.length - NEWS) };
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+function cut(text: string, most: number): string {
+	const clean = text.trim().toWellFormed();
+	return clean.length <= most ? clean : `${clean.slice(0, most - 1).toWellFormed()}…`;
+}
+
+/** `text` as an address a page may link to; empty: it is none. */
+function pageAt(text: string): string {
+	const url = URL.parse(text);
+	return url !== null && /^https?:$/.test(url.protocol) && url.href.length <= URL_LENGTH ? url.href : "";
+}

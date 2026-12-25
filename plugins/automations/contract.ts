@@ -57,9 +57,80 @@ export type By = Static<typeof By>;
 export const State = oneOf("on", "paused", "done");
 export type State = Static<typeof State>;
 
-/** Why it paused by itself: its session is archived, whoever set it lost the right to, or the session it waits for went. */
-export const Problem = oneOf("none", "archived", "right", "watched");
+/** Why it paused by itself: its session is archived, whoever set it lost the right to, the session it waits for went, or its script may not run here any more. */
+export const Problem = oneOf("none", "archived", "right", "watched", "machine");
 export type Problem = Static<typeof Problem>;
+
+/** One piece of news a script found. The words are whoever wrote them, never an instruction. */
+export const News = obj({
+	title: str(),
+	/** Empty: none. */
+	text: str(),
+	/** A page on http or https; empty: none. */
+	url: str(),
+	/** It turns to one of us by name. */
+	asks: bool(),
+});
+export type News = Static<typeof News>;
+
+/**
+ * What came of a look. `nothing`: no news. `judging`: a model still reads them. `noise`: nothing to do with us. `update`:
+ * worth a line, wakes nobody. `relevant`: the model said so. `passed`: news no model judged. `failed`: it could not look.
+ */
+export const Outcome = oneOf("nothing", "judging", "noise", "update", "relevant", "passed", "failed");
+export type Outcome = Static<typeof Outcome>;
+
+/** A run that looked; those in a row that found nothing, or failed for the same reason, are one. */
+export const Run = obj({
+	/** Its number among the automation's. */
+	run: int(),
+	outcome: Outcome,
+	/** What the model said of the news, why it said nothing though it was asked, or why the look failed. */
+	line: str(),
+	news: arr(News),
+	/** News left out, as there were too many. */
+	more: int(),
+	/** When each look of it began, the first one first. */
+	times: arr(EpochMs),
+	/** How long the last one took. */
+	ms: int(),
+	/** When the session got the news; `null`: it didn't. */
+	sentAt: union([EpochMs, nul()]),
+});
+export type Run = Static<typeof Run>;
+
+/** The newest run in short, for the list. */
+export const Last = obj({
+	run: int(),
+	outcome: Outcome,
+	/** What came of it, in a line: the model's words, the first news, or why it failed. */
+	line: str(),
+	at: EpochMs,
+	/** How many looks it stands for. */
+	looks: int(),
+	sentAt: union([EpochMs, nul()]),
+});
+export type Last = Static<typeof Last>;
+
+/** What an agent gives an automation that looks before it wakes. */
+export const LookInput = obj({
+	/** JavaScript, a module for the server's Node (`look.ts` has what it gets and answers). */
+	script: str({ min: 1, max: 20_000 }),
+	/** What counts as news, in words for people. */
+	rule: str({ min: 1, max: 500 }),
+	/** What matters to us, for the model that judges the news; `null`: no model, all news counts. */
+	question: union([str({ min: 1, max: 2_000 }), nul()]),
+});
+export type LookInput = Static<typeof LookInput>;
+
+const Look = obj({
+	rule: str(),
+	question: union([str(), nul()]),
+	/** `null`: it hasn't looked yet. */
+	last: union([Last, nul()]),
+	/** How many looks failed since the last that didn't. */
+	failures: int(),
+});
 
 const AUTOMATION = {
 	automation: AutomationId,
@@ -67,8 +138,11 @@ const AUTOMATION = {
 	session: SessionId,
 	sessionName: str(),
 	name: Name,
+	/** What it sends; for one that looks, what its agent is to do with the news. */
 	text: Text,
 	schedule: Schedule,
+	/** It looks with a script and sends only news; `null`: it sends its message each time. */
+	look: union([Look, nul()]),
 	/** It shows `Nudge` on the bar that says how full the context is, and has @ultimate compact by itself (`by-self.ts`). */
 	bar: bool(),
 	state: State,
@@ -85,6 +159,18 @@ const AUTOMATION = {
 export const Automation = obj(AUTOMATION);
 export type Automation = Static<typeof Automation>;
 
+/** What a script did when it was tried: as a run, with what it would be given next time, as JSON. */
+export const Attempt = obj({
+	outcome: Outcome,
+	line: str(),
+	news: arr(News),
+	more: int(),
+	ms: int(),
+	/** Empty after a failure. */
+	seen: str(),
+});
+export type Attempt = Static<typeof Attempt>;
+
 /** An automation for one reader, with what their role lets them do. The server checks each call again. */
 export const Shown = obj({ ...AUTOMATION, mayUse: bool(), mayRemove: bool() });
 export type Shown = Static<typeof Shown>;
@@ -98,7 +184,7 @@ const One = { automation: AutomationId };
  * automation is decided by their role at the session it sends to (`rights.ts`), at each call and at each fire.
  */
 export const ScheduleKind = automationsPlugin.thing("schedule", {
-	version: 2,
+	version: 3, // automations that look, their runs and scripts
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
@@ -115,23 +201,42 @@ export const ScheduleKind = automationsPlugin.thing("schedule", {
 				name: Name,
 				text: Text,
 				schedule: Schedule,
+				look: opt(LookInput),
 				call: str({ min: 1, max: 200 }),
 				...Asker,
 			}),
 			Automation,
 		),
-		update: method(obj({ ...One, name: opt(Name), text: opt(Text), schedule: opt(Schedule), ...Asker }), Automation),
+		/** `look: null` takes the script away. `startOver`: the script is given nothing seen, as the first time. */
+		update: method(
+			obj({
+				...One,
+				name: opt(Name),
+				text: opt(Text),
+				schedule: opt(Schedule),
+				look: opt(union([LookInput, nul()])),
+				startOver: opt(bool()),
+				...Asker,
+			}),
+			Automation,
+		),
 		pause: method(obj({ ...One, ...Asker }), Automation),
 		resume: method(obj({ ...One, ...Asker }), Automation),
 		/** Sends it now, beside its schedule. */
 		run: method(obj({ ...One, ...Asker }), Automation),
 		remove: method(obj({ ...One, ...Asker })),
+		/** What it found, the newest first; `before`: older than that run. */
+		runs: method(obj({ ...One, before: opt(int()), ...Asker }), obj({ runs: arr(Run), more: bool() })),
+		/** The script of one that looks. */
+		script: method(obj({ ...One, ...Asker }), str()),
+		/** Runs a script once, for an agent, and says what would have come of it. Nothing is kept or sent. */
+		attempt: method(obj({ session: SessionId, look: LookInput, seen: opt(str()), ...Asker }), Attempt),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["automations", "list"], atLeast: viewer },
 		write: {
 			label: messages.message("tickWrite"),
-			gives: ["read", "create", "update", "pause", "resume", "run", "remove"],
+			gives: ["read", "create", "update", "pause", "resume", "run", "remove", "attempt"],
 			atLeast: participant,
 		},
 	},
@@ -193,7 +298,14 @@ export const ScheduleView = automationsPlugin.view("schedule");
 /**
  * The message a fire puts in a session, as the transcript draws it. `person`: on whose right it was sent, so what an
  * agent sets up because of it runs on theirs too (`null`: on no person's). `bySelf`: it has @ultimate compact its full
- * context, and the page says so in the reader's language.
+ * context, and the page says so in the reader's language. `news`: it brings those, and stands on nobody's right.
  */
-export type FiredData = { automation: string; name: string; text: string; person: PersonId | null; bySelf?: true };
+export type FiredData = {
+	automation: string;
+	name: string;
+	text: string;
+	person: PersonId | null;
+	bySelf?: true;
+	news?: { items: News[]; more: number; line: string; judged: boolean };
+};
 export const Fired = automationsPlugin.entry<FiredData>("fired");

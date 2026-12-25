@@ -42,6 +42,18 @@ export const SCRIPTS = [
 		match: /SCRIPT (\[[\s\S]*\])/,
 		steps: ([, json]) => JSON.parse(json),
 	},
+	{
+		name: "news of an automation",
+		about: "what the function `judge` is asked: thanks are nothing to us, a confirmation is an update, all else is relevant; SILENT gives no answer",
+		match: /^<input>\n(\[\{"title":[\s\S]*)\n<\/input>$/,
+		steps: ([, news]) => {
+			const [{ title }] = JSON.parse(news);
+			if (news.includes("SILENT")) return [{ fail: 400 }];
+			if (/thank|\+1/i.test(news)) return [{ say: `nothing: ${title}, which only says thanks and changes nothing for us.` }];
+			if (/confirm/i.test(news)) return [{ say: `update: ${title}, and sees the same problem. Nobody has to do anything.` }];
+			return [{ say: `relevant: ${title}. It bears on what we wait for, so somebody should look.` }];
+		},
+	},
 	...BUSY,
 	{
 		name: "START ok|note|break|ask|work|fail <title>",

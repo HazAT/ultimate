@@ -6,11 +6,12 @@ import { ContextHint } from "../context/contract.web.ts";
 import { EventCard } from "../shared/event-card.tsx";
 import { unmarked } from "../shared/first-words.ts";
 import { guarded, saying } from "../shared/guard.tsx";
-import { Timer } from "../shared/icons.tsx";
+import { Flag, Timer } from "../shared/icons.tsx";
 import { Fired, type FiredData, ScheduleKind, ScheduleView } from "./contract.ts";
 import { AutomationsList } from "./list.tsx";
 import { messages } from "./messages.ts";
 import { Nudged } from "./nudge.tsx";
+import { Piece } from "./runs-list.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, ScheduleKind, {
@@ -33,7 +34,27 @@ export default defineFacet((_host, self) => {
 
 function FiredMessage({ entry }: EntryRendererProps<FiredData>) {
 	const { t } = useMessages(messages);
-	const { automation, name, text, bySelf } = entry.data;
+	const { automation, name, text, bySelf, news } = entry.data;
+	if (news !== undefined) {
+		const { items, more, line, judged } = news;
+		return (
+			<EventCard
+				data={{ "data-automations-fired": automation, "data-automations-news": "" }}
+				Icon={Flag}
+				lead={{ text: judged && line !== "" ? line : items.map(({ title }) => title).join(" · ") }}
+				state={t("foundNews")}
+				title={unmarked(name)}
+				tone="link"
+			>
+				{items.map((one, at) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: a message never changes.
+					<Piece key={at} news={one} />
+				))}
+				{more === 0 ? null : <p>{t("moreNews", more)}</p>}
+				{judged || line === "" ? null : <p>{t("unjudged", line)}</p>}
+			</EventCard>
+		);
+	}
 	return (
 		<EventCard
 			data={{ "data-automations-fired": automation }}

@@ -14,7 +14,9 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
-import { SessionAccess } from "@earendil-works/pi-roam/v1/server";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { OneThing, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
+import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
 import type { Actor, Automation, By } from "./contract.ts";
 
 /** Someone a right is asked for: an `Actor` without the names. */
@@ -154,6 +156,22 @@ export async function stillMay(
 	const party = partyOf(actor);
 	return (
 		(await mayWrite(host, party, session, root)) && (watched === null || (await mayWatch(host, party, watched, root)))
+	);
+}
+
+/**
+ * Whether an automation of `by` for `session` may run its script on This device now: whoever set it has an agent there
+ * that runs commands on it, the agent that set it or, for a person, the session's. An agent nobody asked never may.
+ */
+export async function mayLook(by: By, session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	if (by.kind === "plugin" || (by.kind === "agent" && by.asker === null)) return false;
+	const agent = { kind: "agent", session: by.kind === "agent" ? by.session : session } as const;
+	const device = (await root.get(OneThing, { kind: ThisDevice.name })).thing.value;
+	return unlessRefused(
+		(async () => {
+			const answer = await machineAnswer(await root.get(Things, {}), agent.session, device, agent, root);
+			return machineAvailable(agent, answer);
+		})(),
 	);
 }
 
