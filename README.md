@@ -8,6 +8,11 @@
 > change things as I go, fundamental ones included, without migration paths or regard for anyone building on top.
 > Whether that works for you is your call. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+**Using Pi Roam?** Ultimate also exists as a set of plugins for
+[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam), on the branch
+[`roam`](https://github.com/HazAT/ultimate/tree/roam). It is the same way of working, built anew: one lasting
+conversation per project that hands work to other agents. This page is about the app, which doesn't need it.
+
 A coding agent you specialize for the project you work on. Start it in your repository and it is Pi's coding agent in a
 web UI. Then build what this project needs into it, such as custom tools, panels, subagents, skills, or whole screens,
 and keep them in the project's `.ultimate/` folder. Everyone who works on the project boots the same specialized agent,
