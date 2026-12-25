@@ -117,7 +117,7 @@ export const SCRIPTS = [
 	},
 	{
 		name: "STEPS <count>",
-		about: "thinks and runs a command in turn, that many times, about 4 s each: to look at a run at work, folded or opened",
+		about: "thinks and runs a command in turn, that many times, about 2 s each: to look at a run at work, folded or opened",
 		match: /\bSTEPS (\d+)/,
 		steps: ([, count]) => [
 			...Array.from({ length: Number(count) }, (_, at) => ({
