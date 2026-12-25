@@ -80,7 +80,7 @@ What a call costs is in the figures of the chat it was made for.
 
 ## For other plugins
 
-`contract.server.ts`: `FirstModel` is how `ultimate.setup` sets the first model; it changes nothing a person chose. `contract.worker.ts`: `Functions` calls one from a session's worker. In a `beforeRequest` hook its answer can still join the request that answers a new message; set a time limit of your own there. For a `classify` with choices,
+`contract.server.ts`: `FirstModel` is how `ultimate.setup` sets the first model; it changes nothing a person chose; `mask` blanks secrets. `contract.worker.ts`: `Functions` calls one from a session's worker. In a `beforeRequest` hook its answer can still join the request that answers a new message; set a time limit of your own there. For a `classify` with choices,
 `choices` adds more to those in its file. `contract.web.ts`: `useLine` is a command's line.
 
 ## Limits
