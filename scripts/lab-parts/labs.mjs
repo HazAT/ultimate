@@ -1,9 +1,9 @@
 // The labs on this machine: each is a folder in /tmp and a systemd user service of the same name.
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { roamSource, useClient } from "../named-pi.mjs";
 
 export const WORKTREE = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
 const PREFIX = "ultimate-lab-";
@@ -67,11 +67,12 @@ export function remember(lab, facts) {
 	return Object.assign(lab, facts);
 }
 
-/** Runs what `owner.mjs` and the scripts on it read against `lab`'s Pi; call it before importing them. */
+/** Runs what `owner.mjs` and the scripts on it read against `lab`'s Pi, with that Pi's own client; call it before importing them. */
 export function useLab(lab) {
 	const env = labEnv(lab);
 	// The browser's profile goes into the lab's folder too, and away with it.
 	Object.assign(process.env, env, { TMPDIR: join(lab.dir, "tmp") });
+	useClient();
 }
 export const labEnv = (lab) => ({
 	LAB: lab.id,
@@ -106,7 +107,7 @@ export function makeLab(hours, fresh = false) {
 	for (const script of ["cleanup.sh", "remote-cleanup.sh"]) copyFileSync(join(PARTS, script), join(dir, script));
 	chmodSync(join(dir, "cleanup.sh"), 0o700);
 	writeFileSync(join(dir, "bin/claude"), `#!/bin/sh\nexec "${process.execPath}" "${join(PLUGINS, "claude-code/test/fake-claude.mjs")}" "$@"\n`, { mode: 0o700 });
-	return remember({ id, dir }, { worktree: WORKTREE, source: process.env.ROAM_SOURCE ?? join(homedir(), "Projects/pi"), startedAt: new Date().toISOString(), hours, fresh });
+	return remember({ id, dir }, { worktree: WORKTREE, source: roamSource(), startedAt: new Date().toISOString(), hours, fresh });
 }
 
 /** Starts a lab's service: the scripted model and the Pi's server. Its end, however it comes, runs `cleanup.sh`. */

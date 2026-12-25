@@ -47,20 +47,27 @@ Inbox's History, also once their role is gone.
 
 ## What people do themselves
 
-The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, to? })`, called directly. It doesn't end the run, several stand side by side, and a message in the chat closes none.
+The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, message?, chat?, to? })`, called directly. It doesn't end the run, several stand side by side, and a message in the chat closes none.
 
 - **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal over the page and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**.
 - **Nothing runs before somebody presses Run**, and it runs once: who presses first has it, everybody else sees who that is. If the machine's name or the folder is another one by then, nothing runs and the card shows the new one.
   If the server is cut off in the moment it starts, it never starts a second time by itself: where its terminal is gone, the card and the agent say that nobody knows how it ended.
 - **The terminal** is a program of its own on that machine. Hidden, reloaded, or with the server restarted, it goes on, and "Show terminal" in the card brings it back. It can be looked at for 10 minutes after its end.
   On a phone a line to type in stands below it, hidden as a password field until its eye is pressed, with the keys a phone lacks. The last web address it shows is a link.
-- **The agent hears how it ended** in a message that wakes it, once: the exit code and how long it took, ended halfway, done, dismissed, nobody in 90 days. Taken back with `withdraw`, it hears nothing; a command somebody runs already goes on. Archiving the session ends it.
+- **A message for another chat** (`message`, `chat`) shows whole in the card, with that chat's name. **Put in chat** opens the chat with the text in its message box, below what somebody had typed there; pressed again it adds no second copy.
+  Nothing is sent by that press: whoever sends it there, as it is or changed, says it in their own name, so it counts as their words, also where an owner's own message is asked for.
+  `chat` is `@ultimate` (the project's), `global` (the one above all projects) or a session's id. A to-do has a command or a message, not both: each is done with a press of its own.
+- **It ends by itself once the message arrived:** that chat's agent took up a message of somebody who was asked, with the whole text in it, or changed with two thirds of the words the same. The agent hears that it was sent and whether it was changed, not how.
+  Changed more than that, or said to the people there and not to the agent, it stays open until **Done**.
+- **Who may write in both chats** is asked, nobody else; `to` with somebody who may not is refused, in the same words whether that chat is closed to them, archived or not there. Where they lose that right later, the card says so and names no chat. Those who only read the card
+  aren't told the chat's name; a session's id that the agent gave stands in its call, as with every tool.
+- **The agent hears how it ended** in a message that wakes it, once: the exit code and how long it took, ended halfway, done, sent, dismissed, nobody in 90 days. Taken back with `withdraw`, it hears nothing; a command somebody runs already goes on. Archiving the session ends it.
 - **The agent can look** with `look_at_to_do({ request })`: whether it waits, runs or how it ended; of a running command since when, for how long it showed nothing new, and what its terminal shows, a full-screen program's screen too (the last 8,000 characters).
   Whether a program waits for input nobody can say for sure: the agent sees its last line and how long it is quiet. What it asked for and hasn't ended is named to it again with each message somebody writes.
 - **`sees`** says what the agent gets of a command. `output`, when left out: all that the terminal shows, while it runs and the end of it with the ending; what the agent reads stands in the chat for all its readers. `ending`: how it ended alone, for a command that shows a secret itself, as a
   token or a sign-in code. Keys go to nobody but the program: what somebody types is seen only where the program shows it, so a password at a hidden prompt isn't.
 - **A terminal an agent opened itself** with Pi Roam's `pi__terminals__tools__open` is another thing: its end wakes nobody, and as its command is typed into a shell that stays, Pi Roam knows no exit code of it.
-- **Characters that don't show** are refused in a command, a folder and a machine's name: what people read is what runs.
+- **Characters that don't show** are refused in a command, a folder, a machine's name and a message: what people read is what runs, or is sent.
 - **Another machine** has to be one of the session's. One that isn't is reached with an `ssh -t` command. Not on Windows, nor where a machine keeps no terminals (Pi Roam's daemon does that).
 
 | | Sees the card and how it ended | Done, Dismiss | Run | Reads and types in the terminal |
@@ -91,6 +98,7 @@ read from the chat's other readers. As with any message, a Stop before a busy ag
 - The card's fields take no dictation, no prompt templates, and don't mark a mention the agent may not read: the agent says so.
 - Taking a file out, dismissing the card or somebody else's answer deletes nothing: a file that had arrived stays in the session's uploads folder, as with a message never sent.
 - Every card has at least one question.
+- A message for another chat is noticed only where Questions are on in that chat; else **Done** ends it. It waits in the message box of the device it was put in on.
 
 ## When it is off
 

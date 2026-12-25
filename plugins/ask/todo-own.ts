@@ -7,9 +7,12 @@ import { Sees, TodoId } from "./todo.ts";
 /** The longest command: a longer one belongs into a file, which people can read in peace. */
 export const COMMAND_MAX = 4_000;
 
+/** The chats an agent names in words: its project's @ultimate, and the one above all projects. */
+export const CHATS = { project: "@ultimate", global: "global" } as const;
+
 /** What session `session` asks people to do, for its own worker. */
 export const Todos = askPlugin.remote("todos", {
-	version: 1,
+	version: 2, // a message for another chat, and what people said
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -22,6 +25,8 @@ export const Todos = askPlugin.remote("todos", {
 				title: str(),
 				why: str(),
 				run: opt(obj({ command: str(), machine: ThingId, folder: str(), sees: Sees })),
+				/** `chat`: a session's id, or one of `CHATS`. */
+				message: opt(obj({ text: str(), chat: str() })),
 				to: opt(arr(PersonId)),
 			}),
 			/** `to`: whom it was sent to, by name; `where`: the machine's name. */
@@ -29,6 +34,8 @@ export const Todos = askPlugin.remote("todos", {
 		),
 		/** What `conversation` asked for and hasn't ended; `by`: who runs it now, if anybody. */
 		open: method(obj({ conversation: ConversationKey }), arr(obj({ todo: TodoId, title: str(), by: str() }))),
+		/** People said this in this session: ends what they were asked to say here. */
+		said: method(obj({ said: arr(obj({ person: PersonId, text: str() })) })),
 		/** How one of this session's stands, in the agent's words, with its terminal where the agent gets that. */
 		look: method(obj({ todo: TodoId }), obj({ text: str() })),
 	},

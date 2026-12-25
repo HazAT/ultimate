@@ -15,8 +15,8 @@ import {
 import { conversationKey, type Location } from "@earendil-works/pi-roam/v1/harness";
 import { chord, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
-import { ASK_TO_DO, LOOK_AT_TO_DO, Sees, TodoId } from "./todo.ts";
-import { COMMAND_MAX, Todos } from "./todo-own.ts";
+import { ASK_TO_DO, LOOK_AT_TO_DO, MESSAGE_MAX, Sees, TodoId } from "./todo.ts";
+import { CHATS, COMMAND_MAX, Todos } from "./todo-own.ts";
 
 type Where = (
 	conversation: ToolExecutionApi["conversationId"],
@@ -31,8 +31,9 @@ export const todoTool = (session: SessionId, where: Where) =>
 		callers: ["model"],
 		description:
 			"Asks people to do something you can't: type a password, sign in, run a command as themselves, look at something in " +
-			"the room. It waits in their Inbox until it is done. With `command`, one press there opens a terminal of their own " +
-			"and runs it, on a phone too; nothing runs before. Your run goes on: do what doesn't depend on it, then end your " +
+			"the room, say something in another chat. It waits in their Inbox until it is done. With `command`, one press there " +
+			"opens a terminal of their own and runs it, on a phone too; nothing runs before. With `message` and `chat`, one press " +
+			"opens that chat with the text in its message box, and they send it as their own words: never give them words to copy. Your run goes on: do what doesn't depend on it, then end your " +
 			"turn. How it ended wakes you, with the exit code and the end of what it showed. Never ask people whether they are done: " +
 			`look with \`${LOOK_AT_TO_DO}\`. For a decision or an approval use \`ask\`. Never put a secret into ` +
 			"any of this, and never ask people to write one into the chat: they type it into the terminal.",
@@ -61,14 +62,33 @@ export const todoTool = (session: SessionId, where: Where) =>
 			),
 			folder: opt(described(str({ min: 1, max: 4096 }), "Where it runs, a full path. Left out: where you work.")),
 			machine: opt(described(str<ThingId>({ min: 1 }), "Another machine of this session, by its id.")),
+			message: opt(
+				described(
+					str({ min: 1, max: MESSAGE_MAX }),
+					"What they are to say in `chat`, in their voice. They read all of it first and may change it. Not beside a `command`.",
+				),
+			),
+			chat: opt(
+				described(
+					str({ min: 1, max: 100 }),
+					`With \`message\`: "${CHATS.project}" (this project's), "${CHATS.global}" (Ultimate, above all projects) or another session's id.`,
+				),
+			),
 			to: opt(described(arr(PersonId, { min: 1 }), "The people it is for. Left out: everybody this session asks.")),
 		}),
 		// The server knows the call, and answers what it asked for.
 		replay: "safe",
-		execute: async ({ title, why, command, sees, folder, machine, to }, api, context) => {
+		execute: async ({ title, why, command, sees, folder, machine, message, chat, to }, api, context) => {
 			if (title.trim() === "" || why.trim() === "") throw invalid("args", "ask: title or why is empty");
 			if (command === undefined && (sees ?? folder ?? machine) !== undefined)
 				throw invalid("args", "ask: sees, folder and machine go with a command");
+			if ((message === undefined) !== (chat === undefined))
+				throw invalid("args", "ask: message and chat go together");
+			if (command !== undefined && message !== undefined)
+				throw invalid(
+					"args",
+					"ask: a command or a message, not both: each is done with a press of its own. Ask twice",
+				);
 			const place = async () => {
 				if (machine !== undefined && folder !== undefined) return { machine, folder };
 				const here = await where(api.conversationId, context);
@@ -83,6 +103,7 @@ export const todoTool = (session: SessionId, where: Where) =>
 				title: title.trim(),
 				why,
 				...(run === undefined ? {} : { run }),
+				...(message === undefined || chat === undefined ? {} : { message: { text: message.trim(), chat } }),
 				...(to === undefined ? {} : { to }),
 			};
 			const asked = await chord(async (ctx) => (await ctx.get(Todos, { session })).ask(given, ctx), context);

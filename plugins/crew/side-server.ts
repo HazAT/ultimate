@@ -11,7 +11,6 @@ import {
 	eq,
 	type FacetHost,
 	forbidden,
-	idOf,
 	invalid,
 	type JobHandle,
 	method,
@@ -23,12 +22,10 @@ import {
 	SessionId,
 	type Static,
 	str,
-	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
-import { StandingKind } from "../agent/contract.ts";
+import { ultimateAt } from "../agent/contract.server.ts";
 import { deliver } from "../shared/deliver.ts";
-import { nearest } from "../shared/things.ts";
 import { messages } from "./messages.ts";
 import { crewPlugin } from "./plugin.ts";
 import { HandedOver, Handoffs, handedText } from "./side.ts";
@@ -140,7 +137,7 @@ export function serveSide(host: FacetHost<PiRoamPrincipal>): void {
 					const { person, name } = principal;
 					if (text.trim() === "") throw invalid("args", "crew: nothing to hand off");
 					return runtime.value.host.root(async (root) => {
-						const to = await ultimateFor(session, root);
+						const to = await ultimateAt(session, runtime.value, root);
 						if (to === undefined || to === session) throw refused("handOffNoUltimate");
 						for (const at of [session, to])
 							if (!(await mayWrite(person, at, root))) throw refused("handOffNoWrite");
@@ -163,13 +160,4 @@ export function serveSide(host: FacetHost<PiRoamPrincipal>): void {
 async function mayWrite(person: PersonId, session: SessionId, root: Root): Promise<boolean> {
 	const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
 	return access.answer.value?.ticks.includes("send") === true;
-}
-
-/** The session of the @ultimate in effect at `session`. */
-async function ultimateFor(session: SessionId, root: Root): Promise<SessionId | undefined> {
-	const row = await nearest(session, StandingKind.name, "", root);
-	const thing = row && idOf(StandingKind, row);
-	if (row === undefined || thing === undefined) return undefined;
-	const standing = await root.get(StandingKind.contract, { workspace: row.from ?? session, thing });
-	return withTicks(standing, "read")?.session.value ?? undefined;
 }

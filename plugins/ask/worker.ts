@@ -223,6 +223,15 @@ export default defineFacet((host) => {
 								async (ctx) => (await ctx.get(Asks, { session })).wrote({ conversation, said }, ctx),
 								withAbortSignal(AbortSignal.timeout(WROTE_MS), context),
 							);
+							if (said.length > 0)
+								await chord(
+									async (ctx) =>
+										(await ctx.get(Todos, { session })).said(
+											{ said: said.map(({ person, text }) => ({ person, text })) },
+											ctx,
+										),
+									withAbortSignal(AbortSignal.timeout(WROTE_MS), context),
+								);
 							if (!wrote && answers === said.length) return undefined;
 							const todos = await chord(
 								async (ctx) => (await ctx.get(Todos, { session })).open({ conversation }, ctx),

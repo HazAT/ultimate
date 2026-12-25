@@ -16,19 +16,22 @@ import { replacement, replaceParts } from "../shared/replace-parts.tsx";
 import { START } from "./home-link.ts";
 import mark from "./mark.svg?url";
 import { messages } from "./messages.ts";
+import { PageTitle } from "./page-title.ts";
 import { shellPlugin } from "./plugin.ts";
-import { Zoom } from "./preferences.ts";
+import { OnTop, Zoom } from "./preferences.ts";
 import { UltimateRail } from "./rail.tsx";
 import { OurScreenTitle } from "./screen-title.tsx";
 import { StartApp } from "./start.tsx";
+import { switchOf } from "./switch.tsx";
 import { OurStrip, OurTabBar } from "./tabs.tsx";
 import { OurTitleBar } from "./title-bar.tsx";
 import { WorkingDot } from "./working-dot.tsx";
-import { PageZoom, ZoomRow } from "./zoom.tsx";
+import { PageZoom } from "./zoom.tsx";
 
 export default defineFacet((host, self) => {
-	// The browser tab. Pi Roam serves both in the page's head and never writes them again, so once is enough.
+	// The browser tab. Pi Roam serves its name and icon in the page's head and never writes them again.
 	document.title = "Ultimate";
+	pageHold(self, guarded("the browser tab's name", PageTitle));
 	document.querySelector('link[rel="icon"]')?.setAttribute("href", mark);
 	pageHold(self, guarded("the page's zoom", PageZoom));
 	replaceParts(host, shellPlugin.id("parts"), [
@@ -48,12 +51,19 @@ export default defineFacet((host, self) => {
 		chrome: "app",
 	});
 	preferenceView(self, {
+		preference: OnTop,
+		title: messages.message("onTop"),
+		description: messages.message("onTopHint"),
+		group: chrome.message("appearance"),
+		component: guarded("the switch for the project on top", switchOf(OnTop)),
+	});
+	preferenceView(self, {
 		preference: Zoom,
 		title: messages.message("zoom"),
 		description: messages.message("zoomHint"),
 		// Beside the theme: groups of one name are one.
 		group: chrome.message("appearance"),
-		component: guarded("the zoom's switch", ZoomRow),
+		component: guarded("the zoom's switch", switchOf(Zoom)),
 	});
 	self.contribute(Translations, messages.translations);
 });

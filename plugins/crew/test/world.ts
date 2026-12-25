@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -36,11 +37,13 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { StandingKind } from "../../agent/contract.ts";
+import { Prompt } from "../../test/prompt-probe/contract.ts";
 import { repositoryCopy } from "../../test/repository.ts";
 import { type TestEnd, TestResult } from "../contract.ts";
 import { Tests } from "../own.ts";
 
 type RoamCtx = Ctx<PiRoamPrincipal>;
+const PROMPT = fileURLToPath(new URL("../../test/prompt-probe", import.meta.url));
 
 export class World {
 	server!: TestServer;
@@ -56,7 +59,7 @@ export class World {
 		this.#copy = await repositoryCopy({ setup });
 		edit(this.#copy.dir);
 		const { dir } = this.#copy;
-		if (!switches) return this.use(await testServer({ plugins: [dir, TEST_MODEL_PROVIDER] }, context));
+		if (!switches) return this.use(await testServer({ plugins: [dir, PROMPT, TEST_MODEL_PROVIDER] }, context));
 		// The server requires the plugins it is given to test, but not those a person put into the Pi's folder.
 		const dataDir = join(dirname(dir), "data");
 		mkdirSync(join(dataDir, "plugins"), { recursive: true });
@@ -169,6 +172,12 @@ export class World {
 		});
 	}
 
+	/** The sections of `session`'s prompt now, by their key. */
+	async sections(session: SessionId): Promise<ReadonlyMap<string, string>> {
+		const said = await this.asServer(async (ctx) => (await ctx.get(Prompt, { session })).sections({}, ctx));
+		return new Map(said.map(({ key, text }) => [key, text]));
+	}
+
 	/** How `session`'s test runs ended so far, once there are `count`. */
 	async ends(session: SessionId, count = 1): Promise<TestEnd[]> {
 		const found = (entries: readonly EntryRecord[]) => entries.filter(({ kind }) => kind === TestResult.kind);
@@ -195,17 +204,6 @@ export class World {
 
 /** A script's answer that runs `code` in code mode. */
 export const code = (source: string) => callAnswer("codemode", { code: source });
-
-/** The prompt sections in effect after `entries`. */
-export function sectionsOf(entries: readonly EntryRecord[]): ReadonlyMap<string, string> {
-	const sections = new Map<string, string>();
-	for (const message of entries.flatMap(({ model }) => model ?? []))
-		if (message.role === "system")
-			for (const [key, value] of Object.entries(message.sections ?? {}))
-				if (value === null) sections.delete(key);
-				else sections.set(key, value);
-	return sections;
-}
 
 /** The text of every tool result in `entries`. */
 export function resultsOf(entries: readonly EntryRecord[]): string[] {

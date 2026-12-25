@@ -104,5 +104,6 @@ async function offeredModel(
 const sentWith = ({ off }: Settings) => [
 	...(off.includes("explain") ? [] : ["longer commands and scripts, as they start"]),
 	...(off.includes("name") ? [] : ["the first message of a session a person starts"]),
+	...(off.includes("judge") ? [] : ["the news of automations that have a model judge it"]),
 	"what an agent gives a function it calls",
 ];

@@ -7,9 +7,9 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
-import { openGate } from "./gate.mjs";
 import { endOf } from "./labs.mjs";
 import { answerModel, modelsJson } from "./model.mjs";
+import { useClient } from "../named-pi.mjs";
 
 const [dir, bin] = process.argv.slice(2);
 /** `pi-roam`'s exit code when it asks to be started again. */
@@ -69,6 +69,9 @@ const signInLink = async () => {
 	await start();
 	return /https?:\/\/\S+/.exec((await promisify(execFile)(process.execPath, [...SOURCE, bin, "--dir", join(dir, "pi")], { timeout: 60_000 })).stdout)[0];
 };
+process.env.ROAM_SOURCE = lab().source;
+useClient();
+const { openGate } = await import("./gate.mjs");
 let gate;
 
 // Asked again and again by the clock on the wall: a timer stands still while the machine sleeps.

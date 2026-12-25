@@ -114,8 +114,8 @@ export type CommandGroup = {
 	readonly leave: () => void;
 };
 
-/** Moves `pid`, which hasn't started its command yet, into a group of its own; `undefined`: it stays where it is. */
-export async function limitCommand(pid: number): Promise<CommandGroup | undefined> {
+/** Moves `pid`, which hasn't started its command yet, into a group of its own of `limit` bytes; `undefined`: it stays where it is. */
+export async function limitCommand(pid: number, limit = LIMIT): Promise<CommandGroup | undefined> {
 	if (homeOf() === undefined) return undefined;
 	// The group and its count of ended processes go with its last process: this one stays until the count is read, and ends
 	// with the server.
@@ -124,7 +124,7 @@ export async function limitCommand(pid: number): Promise<CommandGroup | undefine
 	holder.stdin.on("error", () => {});
 	const leave = () => void holder.stdin.end();
 	const kept = holder.pid;
-	const scope = { name: nameOf(pid), about: "Ultimate: a command", limit: LIMIT, divided: false };
+	const scope = { name: nameOf(pid), about: "Ultimate: a command", limit, divided: false };
 	if (kept === undefined || !(await move({ ...scope, pids: [pid, kept] }))) {
 		leave();
 		return undefined;
