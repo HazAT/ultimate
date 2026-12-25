@@ -7,7 +7,13 @@ import { store, uiAgent } from './sdk/client.ts'
 
 store.start()
 addEventListener('pagehide', (event) => {
-  if (event.persisted) store.stop()
+  if (!event.persisted) return
+  const focused = document.activeElement
+  if (focused instanceof HTMLElement && focused.matches('input, textarea, [contenteditable]')) {
+    focused.blur()
+    addEventListener('pageshow', () => focused.focus({ preventScroll: true }), { once: true })
+  }
+  store.stop()
 })
 addEventListener('pageshow', (event) => {
   if (event.persisted) store.start()
