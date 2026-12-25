@@ -38,15 +38,19 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* The repository a project works in, below its name. */
-.repo {
+/* Below a project's name: the repository it works in, how many are stuck in a folded one, the other machines its work runs on. */
+.under {
 	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
 	padding-inline: var(--text) var(--rail-row-end);
 	padding-block-end: var(--pad);
 }
 
 /* Over the name's link, which covers the band. */
-.repo a {
+.repo {
 	position: relative;
 	z-index: 1;
 	display: flex;
@@ -60,11 +64,11 @@
 	white-space: nowrap;
 }
 
-.repo a:hover {
+.repo:hover {
 	color: var(--semantic-color-text-primary);
 }
 
-.repo a:focus-visible {
+.repo:focus-visible {
 	outline: 1px solid var(--semantic-color-focus-ring);
 	outline-offset: 2px;
 }
@@ -168,13 +172,13 @@
 	grid-template-columns: var(--mark) minmax(0, 1fr) auto;
 }
 
-.projectRow:has(.repo) > :first-child {
+.projectRow:has(.under) > :first-child {
 	min-block-size: calc(2 * var(--u-cell) - var(--fact) - var(--pad));
 	padding-block-start: 0.25rem;
 }
 
 /* ⋯ is taller than the line it stands in. */
-.projectRow:has(.repo) :is([data-coding-more], [data-coding-fold]) {
+.projectRow:has(.under) :is([data-coding-more], [data-coding-fold]) {
 	margin-block: -0.125rem;
 }
 
@@ -192,7 +196,7 @@
 }
 
 /* In the middle of both lines. */
-.projectRow:has(.repo) .swatch {
+.projectRow:has(.under) .swatch {
 	translate: 0 0.5rem;
 }
 
@@ -841,12 +845,12 @@
 		min-block-size: calc(2 * var(--u-cell));
 	}
 
-	.projectRow:has(.repo) > :first-child {
+	.projectRow:has(.under) > :first-child {
 		min-block-size: calc(2.5 * var(--u-cell) - var(--fact) - var(--pad));
 	}
 
 	/* A finger's room, from the project's name to @ultimate's row. */
-	.repo a::after {
+	.repo::after {
 		content: "";
 		position: absolute;
 		inset: -0.25rem -0.5rem -0.5rem;

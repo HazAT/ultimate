@@ -14,7 +14,8 @@ import {
 import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useContext, useMemo, useState } from "react";
-import { AskingNow, Count, MinuteNow, TestingNow, UnreadEnd, UnreadOf } from "./marks.tsx";
+import { OnMachine, useAway } from "../branches/contract.web.ts";
+import { AskingNow, Count, MinuteNow, TestingNow, UnreadEnd, UnreadOf, useMachineOf } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { WorkspaceRow } from "./projects.ts";
@@ -82,22 +83,27 @@ function OneLine({ row, model }: { readonly row: WorkspaceRow; readonly model: R
 		[model],
 	);
 	const state = stateOf(row, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
+	const away = useAway(useMachineOf(row.workspace));
 	return (
 		<div className={`${styles.entry} ${styles.oneLine}`} data-ultimate-row="session" data-ultimate-state={state}>
 			<RailRowView model={own} row={row} />
 			<Wanted row={row} state={state} />
+			{away === undefined ? null : <p className={styles.why}>{away}</p>}
 			<Reasons row={row} />
 		</div>
 	);
 }
 
-const RowEnd = ({ row }: { readonly row: RailRow }) =>
-	row.kind === "workspace" ? (
+function RowEnd({ row }: { readonly row: RailRow }) {
+	const machine = useMachineOf(row.workspace);
+	return row.kind === "workspace" ? (
 		<span className={tree.end}>
+			{machine && <OnMachine machines={[machine]} />}
 			<Touched row={row} />
 			<UnreadEnd row={row} />
 		</span>
 	) : null;
+}
 
 /** Opens the start screen of a session in `place`. */
 export const startSession = (place: WorkspaceId) => navigate(homePath(["~new", place], CodingApp));

@@ -5,12 +5,22 @@ import { type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/codi
 import { reasonOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useContext, useMemo } from "react";
 import type { Step } from "../branches/contract.ts";
-import { Label, useStopReason } from "../branches/contract.web.ts";
+import { Label, OnMachine, useAway, useStopReason } from "../branches/contract.web.ts";
 import { Elapsed } from "../shared/elapsed.tsx";
 import { unmarked } from "../shared/first-words.ts";
 import { Check } from "../shared/icons.tsx";
 import { useMarked, useReadTo } from "../unread/contract.web.ts";
-import { AskingNow, BranchTile, LanderTile, LandingAt, MinuteNow, TestingNow, UnreadOf } from "./marks.tsx";
+import {
+	AskingNow,
+	BranchTile,
+	LanderTile,
+	LandingAt,
+	MachinesNow,
+	MinuteNow,
+	TestingNow,
+	UnreadOf,
+	useMachineOf,
+} from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { OurBranch, Ours, ThingRow, WorkspaceRow } from "./projects.ts";
@@ -129,6 +139,8 @@ type StandingProps = { readonly row: WorkspaceRow; readonly model: RailModel; re
 export function Standing({ row, model, stuck }: StandingProps) {
 	const asking = useContext(AskingNow);
 	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
+	const machine = useMachineOf(row.workspace);
+	const away = useAway(machine);
 	const wanted = useWanted(row, state);
 	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
 	const { shown, still } = useStill(wanted);
@@ -147,9 +159,11 @@ export function Standing({ row, model, stuck }: StandingProps) {
 						</span>
 					)}
 					<Stuck count={stuck} />
+					{machine && <OnMachine machines={[machine]} />}
 					<Since row={row} state={state} />
 				</p>
 				{stuck === 0 || shown === undefined ? null : <p className={styles.why}>{shown}</p>}
+				{away === undefined ? null : <p className={styles.why}>{away}</p>}
 				<Reasons row={row} />
 			</div>
 		</div>
@@ -165,6 +179,8 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const name = row?.name ?? branch.title;
 	const kept = branch.cleanup.state === "kept";
 	const ended = !isFinished(branch.state) ? undefined : branch.state === "landed" ? "landed" : "concluded";
+	const machine = useContext(MachinesNow).at(branch.machineId);
+	const away = useAway(ended === undefined ? machine : undefined);
 	/** Why it stopped, else why it could not start, else why its session's run failed. */
 	const whyStuck = () => {
 		if (branch.stopped) return stopReason(branch.stopped.reason);
@@ -181,7 +197,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 				? (branch.other ?? t("anotherBranch"))
 				: state === "stuck"
 					? whyStuck()
-					: wanted,
+					: (wanted ?? away),
 		state === "stuck" || state === "waits",
 	);
 	return (
@@ -204,6 +220,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 					<Label {...branch} />
 					{kept && said === ended ? null : <Word state={said} />}
 					{kept ? <span className={styles.state}>{t("kept")}</span> : null}
+					{machine && <OnMachine machines={[ended === undefined ? machine : { ...machine, away: false }]} />}
 				</span>
 				{state === "landing" ? null : row === undefined || ended !== undefined ? (
 					<TimeAgo at={endedAt(item)} className={styles.age} />

@@ -12,6 +12,7 @@ import { Label } from "./label.tsx";
 import { messages } from "./messages.ts";
 import styles from "./news-card.module.css";
 import { BranchLink } from "./news-card.tsx";
+import { OnMachine, useElsewhere } from "./on-machine.tsx";
 import { useRepository } from "./use-branch.ts";
 
 /** The text `field` of a call's stored arguments or answer, which may be anything. */
@@ -60,6 +61,7 @@ const WORDS = {
 function Item({ call }: { readonly call: ItemCall }) {
 	const { t } = useMessages(messages);
 	const branch = useBranch(call.session, textIn(call.subject, "branch") ?? textIn(call.details, "branch"));
+	const machine = useElsewhere(call.session).at(branch?.machineId ?? "");
 	return (
 		<EventCard
 			action={branch?.session ? <BranchLink session={branch.session} /> : null}
@@ -74,6 +76,7 @@ function Item({ call }: { readonly call: ItemCall }) {
 								? t("stateWaitsFor", branch.other)
 								: t(WORDS[branch.state])}
 						</span>
+						{machine && <OnMachine machines={[machine]} />}
 					</>
 				)
 			}

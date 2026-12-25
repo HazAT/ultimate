@@ -63,6 +63,7 @@ const SESSION = ["session"] as const;
 const BRANCHES = ["github", "branches", "queue"] as const;
 const WAITS = ["waits"] as const;
 const SUBAGENTS = ["subagents"] as const;
+const LOCATION = ["location"] as const;
 
 /** Our projects right below the rail's root, in the rail's order. */
 export function useOurs(model: RailModel): { readonly ours: readonly Ours[]; readonly loading: boolean } {
@@ -252,4 +253,20 @@ export function useSubagents(sessions: readonly Pick<WorkspaceRow, "workspace">[
 		[things, agents],
 	);
 	return { of, loading: loading || agents.some(isLoading) };
+}
+
+/** The machine each of `sessions` works on, by its id; none for one whose agent this person can't read. */
+export function useMachinesOf(sessions: readonly Pick<WorkspaceRow, "workspace">[]): ReadonlyMap<WorkspaceId, string> {
+	const { things } = useThingsOf(sessions, AgentKind);
+	const agents = useHeldEach(AgentKind.contract, things, LOCATION);
+	return useMemo(
+		() =>
+			new Map(
+				agents.flatMap((agent, at) => {
+					const machine = agent.kind === "ready" ? agent.held.data.location?.machine : undefined;
+					return machine === undefined || !things[at] ? [] : [[things[at].workspace, machine]];
+				}),
+			),
+		[things, agents],
+	);
 }

@@ -2,8 +2,9 @@
 import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
 import { KeyboardArrowDownIcon, useLinks, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useState } from "react";
-import { Dot } from "./marks.tsx";
+import { useContext, useState } from "react";
+import { OnMachine } from "../branches/contract.web.ts";
+import { Dot, MachinesNow } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { doingOf, QUIET } from "./order.ts";
 import { shellPlugin } from "./plugin.ts";
@@ -102,7 +103,10 @@ type HelperProps = { readonly of: WorkspaceRow; readonly row: SubagentRow; reado
 function Helper({ of, row, now }: HelperProps) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const { name, conversation, run, lastActivityAt } = row;
+	const { name, conversation, run, lastActivityAt, location } = row;
+	const { at, of: machineOf } = useContext(MachinesNow);
+	// Where its session works its row says.
+	const machine = location?.machine === machineOf.get(of.workspace) ? undefined : at(location?.machine ?? "");
 	const doing = doingOf(row);
 	const quiet = doing === "working" && now - lastActivityAt >= QUIET * 60_000;
 	const step = run.kind === "busy" ? run.work?.step : undefined;
@@ -128,6 +132,7 @@ function Helper({ of, row, now }: HelperProps) {
 					<Dot state={markOfHelper(row)} />
 				</span>
 				<span className={tree.helperName}>{name}</span>
+				{machine && <OnMachine machines={[machine]} />}
 				<span className={tree.step}>{what}</span>
 				{quiet || doing === "failed" ? (
 					<span className={styles.age}>
