@@ -7,6 +7,7 @@ import { Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type OpenConversation, useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChangesKey } from "../branches/contract.web.ts";
 import { useTask } from "../crew/contract.web.ts";
 import { Chevron } from "../shared/icons.tsx";
 import { SubagentList } from "./list.tsx";
@@ -17,7 +18,17 @@ import styles from "./subagents.module.css";
 
 const SUBAGENTS = ["subagents"] as const;
 
+/** On a phone the key to a coordinator's changes stands at its end. */
 export function SubagentsLine({ session }: { readonly session: SessionId }) {
+	return (
+		<div className={styles.both}>
+			<Subagents session={session} />
+			<ChangesKey at="box" session={session} />
+		</div>
+	);
+}
+
+function Subagents({ session }: { readonly session: SessionId }) {
 	const hold = useSessionAgent(session, SUBAGENTS);
 	const open = useOpenConversation();
 	if (hold.kind !== "ready" || open === undefined) return null;

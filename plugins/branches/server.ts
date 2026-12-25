@@ -53,6 +53,7 @@ import { LandingApproval, StoppedRequest } from "./request.ts";
 import { Seen, serveSight } from "./sight.ts";
 import { serveStore } from "./store.ts";
 import { BranchesStore } from "./stored.ts";
+import { serveTargetChanges } from "./target-changes.ts";
 import { serveTold } from "./told.ts";
 
 const DEFAULTS = { target: "main", checks: [], setup: [], isolate: true, worktrees: "", prefix: PREFIX, push: "" };
@@ -80,6 +81,7 @@ export default defineFacet((host, self) => {
 	servePreview(host);
 	serveLanded(host);
 	serveLines(host);
+	serveTargetChanges(host);
 	self.contribute(BusyWork, async (ctx) => (await ctx.get(BranchesStore, {})).busy({}, ctx));
 	thingServer(host, RepositoryKind, {
 		implement: ({ thing: repository, workspace, caller, granted, self }) => {

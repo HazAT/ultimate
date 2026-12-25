@@ -90,6 +90,17 @@ rights of the server's user. A branch that needed a yes once needs one for good.
 - A no goes back to the branch in the owner's words. No answer within a week counts as a no.
 - Other submissions don't wait for it.
 
+## Its changes, beside its chat
+
+While a coordinator has changed something, a key stands at the top right of its chat, on a phone above the message box: `+120 −14`, or the number of files where no lines changed, as after a rename. It opens and closes Pi Roam's
+Changes pane beside the chat. It isn't there while nothing has changed, in a branch without isolation, once the worktree is gone, or for somebody who may not read it. `ultimate.subagents` draws it, as that one stands around the chat.
+
+- **What they are compared with:** the target branch, from where the branch last had it, with what isn't committed. Pi Roam alone takes the remote's default branch, and counts what others landed once the target is merged in.
+- **On top of the pane,** in every session that has it, stands what kind of change it is: Code, Tests, Markdown and Patches, by the files' paths, each with its files and lines. A kind unfolds to its files, by folder; a file's press
+  has the pane below show its diff. A new folder of 100 files and more, which Pi Roam lists as one, is counted by itself.
+- **Read** when the chat is opened, when a run ends, and every 30 seconds while the agent works and the page is in sight: some git commands on the branch's machine. The pane below reads at the end of a run or with Refresh.
+- **Limits:** the pane opens on what isn't committed, if there is any; Branch in it shows all, and so does a file's press. One commit that merges the target shows all that came with it. After a landing the lander's log has the numbers.
+
 ## When a branch stops
 
 A branch has stopped when its session works no more and nothing of it is on the way to the target.
