@@ -1599,6 +1599,16 @@ it.concurrent('fails once on a failing check in a group without rerunning and em
   expect(runs(submissions[0])).toEqual(['echo PASSING_SUMMARY passed', 'echo run passed'])
   for (const event of checks) expect(event.data.ms).toEqual(expect.any(Number))
 })
+it.concurrent('lands a submission as its own commit when git is configured with merge.ff=false', async () => {
+  const f = await lander({})
+  await git(f.projectRoot, 'config', 'merge.ff', 'false')
+  const id = await f.create()
+  await f.service.ready(id, context)
+  const tip = await commit((await f.service.get(id, context))!.path)
+  await f.service.submit(id, 'None', context)
+  expect((await submitted(f, id))[0]).toContain('landed as')
+  expect(await git(f.projectRoot, 'rev-parse', 'main')).toBe(tip)
+})
 it.concurrent('fast-forwards the worktree that has the target checked out, past unrelated dirty files but not over overlapping ones', async () => {
   const f = await lander({})
   const id = await f.create()
