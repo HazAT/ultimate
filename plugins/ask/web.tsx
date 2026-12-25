@@ -2,7 +2,14 @@
 // the tool's switch in Settings.
 import { defineFacet, type JsonObject, type Static, Translations } from "@earendil-works/pi-roam/v1";
 import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
-import { CheckRow, ForumIcon, type RequestFormProps, requestForm, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	CheckRow,
+	ForumIcon,
+	pageHold,
+	type RequestFormProps,
+	requestForm,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
 	type EntryRendererProps,
@@ -27,11 +34,17 @@ import {
 import { Back } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import { useLabels } from "./question.tsx";
+import { ASK_TO_DO, DoRequest, LOOK_AT_TO_DO, RunRequest, TodoEndEntry } from "./todo.ts";
+import { CallTodo, InboxTodo, TodoEnd, TodoTitle } from "./todo-card.tsx";
+import { Hand } from "./todo-icons.tsx";
+import { todoMessages } from "./todo-messages.ts";
+import { ShownTerminal } from "./todo-shown.tsx";
+import "./vendor/xterm.css";
 
 const broken = saying(messages.message("broken"));
 
 export default defineFacet((_host, self) => {
-	self.contribute(Translations, messages.translations);
+	self.contribute(Translations, [...messages.translations, ...todoMessages.translations]);
 	switchesPage(self, AskToolsKind, {
 		title: messages.message("kindTitle"),
 		icon: ForumIcon,
@@ -53,6 +66,22 @@ export default defineFacet((_host, self) => {
 		description: AskTitle,
 		keepDraft: true,
 	});
+	const todo = { icon: Hand, description: TodoTitle } as const;
+	const inboxTodo = guarded("a to-do in the Inbox", InboxTodo, broken);
+	requestForm(self, RunRequest, inboxTodo, { ...todo, title: todoMessages.message("runTitle") });
+	requestForm(self, DoRequest, inboxTodo, { ...todo, title: todoMessages.message("doTitle") });
+	toolCard(self, ASK_TO_DO, {
+		describe: () => ({ kind: "tool", verb: todoMessages.message("asked") }),
+		running: () => ({ kind: "tool", verb: todoMessages.message("asking") }),
+		standalone: true,
+		item: guarded("a to-do", CallTodo, broken),
+	});
+	toolCard(self, LOOK_AT_TO_DO, {
+		describe: () => ({ kind: "tool", verb: todoMessages.message("looked") }),
+		running: () => ({ kind: "tool", verb: todoMessages.message("looking") }),
+	});
+	pageHold(self, guarded("a terminal", ShownTerminal));
+	entryRenderer(self, TodoEndEntry, guarded("the end of a to-do", TodoEnd, broken));
 	entryRenderer(self, AnswerEntry, guarded("an answer", Answered, broken));
 	entryRenderer(self, ClosedEntry, guarded("a closed question", Closed, broken));
 });
