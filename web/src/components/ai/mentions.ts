@@ -8,7 +8,7 @@ export type ProjectReference = {
 }
 
 export const projectPattern =
-  /project:(?:"(?<quoted>[^"\n]+)"|(?<project>[\w.-]*\w))(?:@(?<machine>[\w.-]*\w))?(?: · conversation #(?<conversation>\d+) · message #(?<entry>\d+))?/
+  /project:(?:"(?<quoted>[^"\n]+)"|(?<project>[\w.-]*\w))(?:@(?:"(?<quotedMachine>[^"\n]+)"|(?<machine>[\w.-]*\w)))?(?: · conversation #(?<conversation>\d+) · message #(?<entry>\d+))?/
 
 const mentionPattern = new RegExp(
   String.raw`(?<![\w/#&\x60-])${projectPattern.source}|(?<![\w/#&])#(?<id>\d{3,})(?:\/(?<at>\d+))?(?![\w/])|(?<![\w/#&-])(?:card[ \t]#?|message[ \t])(?<message>\d+)(?![\w/]|[.,]\d)`,
@@ -22,17 +22,18 @@ export function codeIn(text: string) {
 }
 
 export function projectReference(groups: Record<string, string | undefined>): ProjectReference {
-  const { quoted, project, machine, conversation, entry } = groups
+  const { quoted, project, quotedMachine, machine, conversation, entry } = groups
+  const machineName = quotedMachine ?? machine
   return {
     project: (quoted ?? project)!,
-    ...(machine && { machine }),
+    ...(machineName && { machine: machineName }),
     ...(conversation && { conversation: Number(conversation), entry: Number(entry) }),
   }
 }
 
 export function projectText({ project, machine, conversation, entry }: ProjectReference) {
   const name = /^[\w.-]*\w$/.test(project) ? project : `"${project}"`
-  const at = machine ? `@${machine}` : ''
+  const at = machine ? `@${/^[\w.-]*\w$/.test(machine) ? machine : `"${machine}"`}` : ''
   return `project:${name}${at}${conversation ? ` · conversation #${conversation} · message #${entry}` : ''}`
 }
 
