@@ -10,6 +10,7 @@ import { Check } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import type { Question } from "./questions.ts";
 import type { Said } from "./said.ts";
+import { Sign } from "./sign.tsx";
 
 /** What an agent wrote inside the card: Markdown in the card's own size. */
 export const Words = ({ text }: { readonly text: string }) => (
@@ -80,7 +81,7 @@ export function QuestionItem(props: {
 					tabIndex={current ? -1 : 0}
 					type="button"
 				>
-					{words.length > 0 && !current ? <Check /> : number}
+					{words.length > 0 && !current ? <Check /> : <Sign>{number}</Sign>}
 				</button>
 				<div className={styles.text}>{current ? <Words text={question.text} /> : asked}</div>
 				{!current && words.length > 0 ? (
@@ -138,6 +139,10 @@ function Options(props: {
 	const { t } = useMessages(messages);
 	const labelOf = useLabels();
 	const id = useId();
+	const markOf = (at: number) => {
+		const key = hints ? keyOf(question, at) : undefined;
+		return key === undefined ? null : <Sign>{key}</Sign>;
+	};
 	/** The option last looked at, whose preview shows. */
 	const [active, setActive] = useState<number>();
 	const multi = question.kind === "multi";
@@ -180,7 +185,7 @@ function Options(props: {
 								onFocus={look}
 								type="button"
 							>
-								<span aria-hidden="true">{chosen ? <Check /> : hints ? keyOf(question, at) : null}</span>
+								<span aria-hidden="true">{chosen ? <Check /> : markOf(at)}</span>
 							</button>
 							<div className={styles.said}>
 								<div className={styles.label}>
@@ -250,7 +255,7 @@ function Scale(props: {
 						style={{ transitionDelay: at <= value ? `${at * 20}ms` : undefined }}
 						type="button"
 					>
-						{label}
+						<Sign>{label}</Sign>
 					</button>
 				))}
 			</div>
