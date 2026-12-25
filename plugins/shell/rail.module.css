@@ -449,6 +449,16 @@
 	gap: 0.375rem;
 }
 
+/* The word that a session rests, and the dot of something new to read, in a row of one line. */
+.newsEnd {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.375rem;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
 /* The end of a project's name's line: what there is for whoever looks, then how many agents work. A press there is the name's link's. */
 .headEnd {
 	display: flex;
