@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+// Makes the patch set of the Pi Roam that pi.dev's installer brings today: the files `upstream/`'s patches change in it, finished, with
+// the checksum of each before and after. `ultimate` puts them into a copy of exactly that build, so nothing is compiled there.
+// It builds that commit twice in a clone of its own, and stops unless the build without patches is what pi.dev ships, file by file.
+// Into dist/patches/<build>, which `scripts/release` carries along. Needs Node 26.15.1 with npm, git, tar, 3 GB in ~/.cache; about 2 minutes.
+// usage: scripts/patches [--check [<folder>]]   (--check: only says whether today's build has a set of these patches there)
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { contents, digest, patchesDigest } from "./install/builds.mjs";
+
+const CHANNEL = "https://dl.earendil.com/pi-roam/stable";
+const SOURCE = "https://github.com/earendil-works/pi";
+/** Their changes to Pi Roam's docs and tests stay out: they fit fewer versions, and nothing runs them. */
+const LEFT_OUT = ["apps/roam/docs/*", "packages/*/docs/*", "*/test/*", "*/README.md"];
+
+/** Run in Pi Roam's source: the folders of the npm packages in the bundles that the patches change. */
+const BUNDLED = `
+import { bundleOptions } from "./apps/roam/scripts/build-release.ts";
+import { build } from "esbuild";
+const entryPoints = { main: "src/bin.ts", worker: "src/worker.ts" };
+const found = new Set();
+for (const [name, entry] of Object.entries(entryPoints)) {
+	const { metafile } = await build({ ...bundleOptions("/nowhere"), write: false, entryPoints: { [name]: entry } });
+	const [, output] = Object.entries(metafile.outputs).find(([path]) => path.endsWith("/" + name + ".js"));
+	for (const input of Object.keys(output.inputs)) {
+		const at = /^.*node_modules\\/(?:@[^/]+\\/)?[^/]+/.exec(input);
+		if (at) found.add(new URL(at[0], "file://" + process.cwd() + "/apps/roam/").pathname);
+	}
+}
+console.log([...found].sort().join("\\n"));
+`;
+
+const root = resolve(import.meta.dirname, "..");
+const upstream = join(root, "upstream");
+const stop = (why) => {
+	console.error(`patches: ${why}`);
+	process.exit(1);
+};
+const [check, folder = join(root, "dist", "patches"), ...rest] = process.argv.slice(2);
+if (rest.length > 0 || (check ?? "--check") !== "--check") stop("usage: scripts/patches [--check [<folder>]]");
+const files = readdirSync(upstream).filter((name) => name.endsWith(".patch"));
+// The order they fit one another in is that of the rows in the first table there.
+const listed = [...new Set([...readFileSync(join(upstream, "README.md"), "utf8").matchAll(/^\| \[([\w-]+\.patch)\]\(/gm)].map(([, name]) => name))];
+if (files.sort().join() !== [...listed].sort().join()) stop("the patches in upstream/ and the rows of the first table in its README.md aren't the same ones.");
+const patches = patchesDigest(upstream);
+
+const manifest = await (await fetch(`${CHANNEL}/manifest.json`)).json();
+if (manifest.format !== 2) stop(`pi.dev's manifest has format ${manifest.format}, this script knows 2`);
+const { build, sha } = manifest;
+const set = join(resolve(folder), build);
+if (existsSync(join(set, "set.json")) && JSON.parse(readFileSync(join(set, "set.json"), "utf8")).patches === patches) {
+	console.log(`${set} is there already, of these patches.`);
+	process.exit();
+}
+if (check) stop(`pi.dev's build ${build} has no set of these patches here. Make it: scripts/patches`);
+
+const work = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "ultimate-roam", "patches");
+rmSync(work, { recursive: true, force: true });
+mkdirSync(join(work, "tmp"), { recursive: true });
+const run = (cwd, command, ...args) => execFileSync(command, args, { cwd, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, TMPDIR: join(work, "tmp") } });
+const say = (line) => console.log(line);
+
+say(`Fetching pi.dev's build ${build} and its source, ${sha.slice(0, 10)}…`);
+const { file, sha256 } = manifest.pieces["pi-roam"];
+const bytes = Buffer.from(await (await fetch(`${CHANNEL}/files/${file}`)).arrayBuffer());
+if (createHash("sha256").update(bytes).digest("hex") !== sha256) stop(`${file} is not the file the manifest names`);
+writeFileSync(join(work, file), bytes);
+const shipped = join(work, "shipped");
+mkdirSync(shipped);
+run(work, "tar", "-xzf", file, "-C", shipped);
+const source = join(work, "source");
+mkdirSync(source);
+run(source, "git", "init", "--quiet");
+run(source, "git", "fetch", "--quiet", "--depth", "1", SOURCE, sha);
+run(source, "git", "checkout", "--quiet", "FETCH_HEAD");
+run(source, "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--silent");
+// The models' prices of the day it was built, which its source doesn't hold.
+cpSync(join(shipped, "node_modules/@earendil-works/pi-ai/dist/providers/data"), join(source, "packages/ai/src/providers/data"), { recursive: true });
+// Its release wants every system's daemon there; they are no part of what is compared or patched.
+for (const { system, name } of Object.keys(manifest.pieces.piEnv).map((system) => ({ system, name: system.startsWith("windows-") ? "pi-env.exe" : "pi-env" }))) {
+	const daemon = join(source, "packages/env/bin", `pi-env-${system}`, name);
+	mkdirSync(dirname(daemon), { recursive: true });
+	writeFileSync(daemon, "none\n");
+	chmodSync(daemon, 0o755);
+}
+
+/** Builds the source as it is, laid out as pi.dev ships it. */
+function built(name) {
+	const out = join(work, name);
+	run(source, "npm", "run", "--silent", "release:roam:local", "--", "--out", out, "--skip-test");
+	mkdirSync(join(out, "install/bin"));
+	copyFileSync(join(source, "apps/roam/scripts/pi-roam-launcher.sh"), join(out, "install/bin/pi-roam"));
+	return contents(join(out, "install"));
+}
+/** Files by path that aren't the same in both. */
+const differing = (before, after) => [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path)).sort();
+/** What npm leaves in an install and pi.dev takes out, and what it puts in for all systems. */
+const elsewhere = /(^|\/)\.bin\/|^package(-lock)?\.json$|^node_modules\/(\.package-lock\.json$|@esbuild\/|@earendil-works\/pi-env\/bin(\/|$))/;
+const kept = (tree) => new Map([...tree].filter(([path]) => !elsewhere.test(path)));
+
+const original = contents(shipped);
+say("Building it without patches…");
+const plain = differing(kept(original), kept(built("plain")));
+if (plain.length > 0) stop(`the build without patches is not what pi.dev ships, so no set is made. ${plain.length} files differ:\n  ${plain.slice(0, 20).join("\n  ")}`);
+say("The same as pi.dev's, file by file. Building it with the patches…");
+for (const patch of listed) run(source, "git", "apply", ...LEFT_OUT.map((path) => `--exclude=${path}`), join(upstream, patch));
+const patched = kept(built("patched"));
+
+const changed = differing(kept(original), patched);
+const after = new Map(original);
+const part = `${set}.part`;
+rmSync(part, { recursive: true, force: true });
+for (const path of changed) {
+	if (!patched.has(path)) {
+		after.delete(path);
+		continue;
+	}
+	after.set(path, patched.get(path));
+	mkdirSync(dirname(join(part, "files", path)), { recursive: true });
+	copyFileSync(join(work, "patched/install", path), join(part, "files", path));
+}
+const entry = (path) => [path, { before: original.get(path) ?? null, after: after.get(path) ?? null }];
+const made = { build, sha, patches, before: digest(original), after: digest(after), files: Object.fromEntries(changed.map(entry)) };
+writeFileSync(join(part, "set.json"), `${JSON.stringify(made, null, "\t")}\n`);
+// They are files of Pi Roam, two of them bundled with packages of others: the licences go with them.
+const bundled = execFileSync(process.execPath, ["--input-type=module", "-e", BUNDLED], { cwd: source, encoding: "utf8" }).trim().split("\n");
+const licence = (at) => {
+	const name = readdirSync(at).find((name) => /^licen[cs]e/i.test(name));
+	if (name === undefined) stop(`${at} has no licence to hand on`);
+	return readFileSync(join(at, name), "utf8").trim();
+};
+writeFileSync(join(part, "LICENSE"), [`Pi Roam (${SOURCE}), changed by the patches of Ultimate:\n\n${licence(source)}`, ...bundled.map((at) => `${at.split("node_modules/").at(-1)}, in its bundles:\n\n${licence(at)}`), ""].join("\n\n---\n\n"));
+rmSync(set, { recursive: true, force: true });
+renameSync(part, set);
+rmSync(work, { recursive: true, force: true });
+say(`${set}: ${changed.length} files of build ${build}, by ${listed.length} patches. Look at them in a browser before you release them.`);

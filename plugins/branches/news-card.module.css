@@ -1,0 +1,40 @@
+/* What stands in a branch's section (`../shared/event-card.tsx`). */
+.quiet,
+.label {
+	color: var(--semantic-color-text-secondary);
+}
+
+.fact {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	--semantic-color-text-primary: var(--semantic-color-text-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.label {
+	flex: none;
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.words {
+	min-inline-size: 0;
+}
+
+.state[data-state="landed"] {
+	color: var(--semantic-color-text-positive);
+}
+
+.state:is([data-state="failed"], [data-state="stopped"]) {
+	color: var(--semantic-color-text-negative);
+}
+
+.state:is([data-state="working"], [data-state="submitted"], [data-state="landing"]) {
+	color: var(--semantic-color-text-link);
+}
+
+/* A section's own paragraphs stand without a gap; those of a report need one. */
+.words :is(p, ul, ol, pre, div) + p {
+	margin-block-start: 0.625rem;
+}

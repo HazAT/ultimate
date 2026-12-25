@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.agent",
+	"version": "0.3.2",
+	"title": "Ultimate core",
+	"description": "@ultimate: a project's one standing session, with project memory that outlives compactions and restarts.",
+	"icon": "neurology"
+}

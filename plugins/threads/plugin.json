@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.threads",
+	"version": "0.2.0",
+	"title": "Threads",
+	"description": "Take one answer further in a conversation of its own beside the main chat, and send back only what you choose.",
+	"icon": "forum",
+	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
+}

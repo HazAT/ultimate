@@ -1,0 +1,71 @@
+/* A landing's steps: rows of `section-card.tsx`, each with its state's sign. */
+.steps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1.25rem;
+}
+
+.step:first-child > :first-child,
+.step:first-child > :first-child > button {
+	border-block-start: 0;
+}
+
+.name {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.sign {
+	--sign: var(--semantic-color-text-positive);
+	display: flex;
+	color: var(--sign);
+}
+
+.step[data-lander-step="running"] {
+	--semantic-color-text-primary: var(--semantic-color-text-link);
+	color: var(--semantic-color-text-link);
+}
+
+.step[data-lander-step="running"] .sign {
+	--sign: var(--semantic-color-text-link);
+}
+
+.step[data-lander-step="failed"] .sign {
+	--sign: var(--semantic-color-text-negative);
+}
+
+.step[data-lander-step="waiting"] {
+	--semantic-color-text-primary: var(--semantic-color-text-secondary);
+}
+
+.step[data-lander-step="waiting"] .sign {
+	--sign: var(--semantic-color-text-secondary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.step[data-lander-step="running"] .sign {
+		animation: turn 1.2s linear infinite;
+	}
+}
+
+@keyframes turn {
+	to {
+		rotate: 360deg;
+	}
+}
+
+.said {
+	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
+	padding: 0.625rem 0.75rem;
+}
+
+@media (width < 48rem) {
+	.steps {
+		font-size: var(--semantic-typography-ui-tertiary-font-size);
+	}
+}

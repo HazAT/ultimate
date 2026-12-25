@@ -1,0 +1,116 @@
+/* The threads' tab and sheet, and what a thread sent into the main chat. Elanor's tokens only. */
+
+.pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+	contain: size;
+}
+
+/* The transcript scrolls its own rows, so a sheet's body must have a height. */
+.inSheet {
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+}
+
+.conversation {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+}
+
+.head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.headText {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.headText > * {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.title {
+	font: var(--semantic-typography-ui-label);
+}
+
+.muted,
+.model,
+.when {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* The footer hangs its first control out by the room around a picker's words. */
+.model {
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.closed {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* Pi Roam's composer knows no model for a fork and warns that none is chosen. The footer says which one it runs on. */
+.composer [data-composer-state] {
+	display: none;
+}
+
+.chip {
+	max-inline-size: 16rem;
+}
+
+.bring {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.words {
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.quoted {
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.bring .quoted {
+	max-block-size: 30dvh;
+	overflow: auto;
+}
+
+.end {
+	align-self: end;
+}

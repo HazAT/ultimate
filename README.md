@@ -1,0 +1,162 @@
+# Ultimate for Pi Roam
+
+> **You are on the branch `roam`.** The [main page of this repository](https://github.com/HazAT/ultimate) is the Ultimate app, a coding agent with a web page of its own. This branch is
+> the same way of working, one lasting conversation that hands work to other agents, built anew as plugins for Pi Roam. Neither needs the other, and
+> installing this changes nothing in the app.
+
+Ultimate is a way to work with several coding agents at once without losing the overview. Each of your projects gets one lasting conversation, called
+**@ultimate**. You tell it what you want. It plans, hands the work to other agents, checks what comes back and remembers what you decided.
+
+Each piece of work is done by an agent of its own, in its own copy of the repository. When it is finished, it *lands*: the change is merged, your project's own checks
+run on the result, and only if they pass does your branch move forward. A sidebar shows who works, who is stuck and who waits for you.
+
+It is a set of plugins for [Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam), a server you run on your own machine. Pi Roam runs
+the agents, connects them to a model such as Claude or GPT, and gives you the page in your browser. Ultimate adds the lasting conversation, the landing and the
+overview. You can invite others to a project and give them a role.
+
+**This is early.** Everything is version 0.x and changes often. Its maker works with it on Linux, and the installer was tried on that one machine only. Nobody has tried it on a
+Mac or on an ARM machine yet, nor on a machine that isn't the maker's. Please [say so](CONTRIBUTING.md) when something breaks.
+
+## What it looks like
+
+These pictures show a made-up project with scripted answers, on a Pi Roam as the installer leaves it.
+
+![A project's conversation. One change has landed, two more were just started. The sidebar lists the agents at work, and one of them has a question.](pictures/chat.png)
+
+An agent asks when a decision is yours, and says what it would pick:
+
+![A card with two questions, the agent's own pick already chosen, a field for a note, and the buttons Dismiss and Send.](pictures/question.png)
+
+On a phone the same sidebar tells you who needs you:
+
+<img src="pictures/phone.png" width="300" alt="The sidebar on a phone: a project with three agents, one marked with a number because it asks something.">
+
+## Install
+
+You need a Mac or a Linux machine with git 2.36 or newer, access to a model (a login of the `claude` command, or an account or key with
+another provider), and Pi Roam 1.10 or a later 1.x, from its own installer or from npm. If Pi Roam isn't there yet:
+
+```sh
+curl -fsSL https://pi.dev/roam/install.sh | sh
+```
+
+**Know what you allow.** Agents run commands on your machine as you, without a sandbox: they can reach what you can. Ultimate's code gets full access to your Pi Roam. Besides
+the @ultimate of each project there is one agent above all projects, called just **Ultimate**, which helps you run Pi Roam and may change all its settings. If that is too much for your
+machine, use another one or a virtual machine.
+
+Then run this on the same machine:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HazAT/ultimate/roam-release/ultimate | sh
+```
+
+It installs Ultimate's plugins and prints a link that signs you in.
+
+**It also has Pi Roam run from a changed copy.** A few things Ultimate does need [patches to Pi Roam](upstream/README.md). If yours came from pi.dev, the command makes a copy of it (about 300 MB),
+puts our finished files in, checks that the copy starts, and only then restarts Pi Roam from it. Your own Pi Roam stays beside it as it was. **The copy is used by every Pi you start with `pi-roam`,**
+from its next restart on, not only by the one you put Ultimate on. To leave the patches out, put `-s -- --without-patches` after `sh`;
+ones that are there already go with `undo --patches`, below.
+
+**To go back:** `~/.local/share/ultimate-roam/ultimate/ultimate undo` takes off Ultimate and the patches, `undo --patches` only the patches. Your chats stay, and so does the Claude Code plugin if it was on, as chats may use its models; the command says how to remove it. More on this, and on updates, is in
+[scripts/install/README.md](scripts/install/README.md).
+
+### Only some of the plugins
+
+Nine plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, aloud, dictation, Claude Code and reader mode. To add only them to a Pi Roam, run this on its machine:
+
+```sh
+pi-roam plugin install git:github.com/HazAT/ultimate@roam
+```
+
+It brings all nine; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
+
+## First steps
+
+1. **Open the link and choose a model provider.** If the `claude` command is on that machine and logged in, one press has the agents answer through that login. You pay
+   the provider for what the agents use, and several at once use more. Ultimate shows the cost at list prices but sets no limit.
+2. **Press "New project" and pick the folder of a git repository** with at least one commit. The project gets its @ultimate by itself.
+3. **Add your checks,** the commands that must pass, such as your tests. Until there are some, changes land untested. Press "Add checks" in the empty chat, or ask @ultimate which commands fit. You enter them
+   in the project's Settings, under Repository.
+4. **Tell @ultimate what you want done.** Agents appear in the sidebar as it starts them. You can open each one, read along and write to it.
+
+Changes land on the branch that was checked out when you made the project, in your own folder too. If a file you changed there is in the way, the landing is refused and your file stays as it is. If a check
+fails or a merge conflicts, the agent gets the reason and tries again. Nothing is pushed unless you name a remote in the same Settings. Each landing is one merge commit, so `git revert -m 1 <commit>` takes it back.
+
+## What goes to a small model
+
+**From the start, a second, small model reads along.** It gets each longer command or script an agent runs, without its output, and the first message of a session you start, if it is longer than 36 characters. It writes a plain line for the
+command and a short name for the session. Passwords, keys and text inside commands are cut out as far as they can be told, which is never certain.
+
+- **Where it goes:** through Radius if you connected it, else through OpenAI Codex if you connected that, **even if your chats run elsewhere**, as with Claude Code. With neither, it is a small model of the provider and
+  company that new sessions start with, and where none fits, nothing is sent. Setup chooses it once, for the whole Pi: a chat you move to another provider still sends there.
+- **A Private session** sends only to the provider its own chat runs on.
+- **To turn it off:** Pi Roam's Settings, Functions, "No model". A project that has settings of its own for this needs the same there. You can also choose another model, or switch off only one of the two. [What exactly is sent](plugins/functions/README.md#what-is-sent-and-to-whom).
+
+## The plugins
+
+Each one can be switched off on Pi Roam's Plugins page. Chats and the other plugins keep working.
+
+### Ultimate's core and what needs it
+
+Together these make Ultimate. On the Plugins page they carry its U. Switch the core off, and Pi Roam offers to switch the eleven others off with it. Goals also needs automations, from the second table.
+
+| Plugin | What it does | Without it |
+| --- | --- | --- |
+| [agent](plugins/agent/README.md) | **Ultimate core:** @ultimate, its memory, and Ultimate above all projects | @ultimate is an ordinary chat without a memory |
+| [branches](plugins/branches/README.md) | Gives each piece of work its own agent and copy of the repository; merges, checks and lands it | No work can be started or landed this way; what exists stays |
+| [crew](plugins/crew/README.md) | Helpers such as a reviewer or a tester, long tests in the background, rules on what agents may reach | These are gone, **and with them the rules that keep @ultimate from editing files and Ultimate from acting without an owner** |
+| [functions](plugins/functions/README.md) | Small prompts for a cheap model: a plain line for a command, a short name for a session, and your project's own. On from the start, with a small model through Radius or OpenAI Codex where connected, else of your chats' provider and company | Commands stand there as they are written, and a session is called by its first message |
+| [goals](plugins/goals/README.md) | One goal per project with criteria and a report, also while you are away | No goals |
+| [setup](plugins/setup/README.md) | The first page, and @ultimate for each new project | New projects are set up by hand |
+| [loader](plugins/loader/README.md) | Only for those who work on Ultimate with Ultimate: loads a change once it landed | You load it yourself, on the Plugins page |
+| [shell](plugins/shell/README.md) | The sidebar, the tabs, colours and type | Pi Roam's own look |
+| [transcript](plugins/transcript/README.md) | How a chat looks: runs, tool calls, messages between agents | Pi Roam's own look |
+| [subagents](plugins/subagents/README.md) | How helpers look: a line above the message box, a list, and who they are on top of their tab | Pi Roam's own look |
+| [unread](plugins/unread/README.md) | Marks answers that are meant for you, and shows where new ones begin | Only questions are counted |
+| [bar](plugins/bar/README.md) | A line at the bottom: agents at work, tokens, cost | No line |
+
+### Independent plugins
+
+They work on any Pi Roam, also with the core switched off.
+
+| Plugin | What it does | Without it |
+| --- | --- | --- |
+| [ask](plugins/ask/README.md) | Question cards with several questions, the agent's pick, pictures and undo | Pi Roam's own question |
+| [automations](plugins/automations/README.md) | Wakes an agent later, on a schedule or once another one answered | Nothing is sent, and goals get no reminder |
+| [threads](plugins/threads/README.md) | Takes one answer further in a side conversation | No side conversations |
+| [context](plugins/context/README.md) | How full a chat's context is and what it cost | Pi Roam's own figures |
+| [sounds](plugins/sounds/README.md) | Soft tones for questions, answers and landings; off until you switch them on | Silence |
+| [aloud](plugins/aloud/README.md) | Reads an answer with a voice of your device | No button |
+| [dictation](plugins/dictation/README.md) | A microphone in the message box; speech goes to OpenAI if you have a key there, else to your browser's own recognition | No button |
+| [claude-code](plugins/claude-code/README.md) | Claude's models through the `claude` command on your machine, with that command's own login | No Claude Code to choose; sessions that use it need another model |
+| [reader](plugins/reader/README.md) | On a phone, a button that hides everything but the conversation | No button |
+
+## Limits
+
+- **An update of Pi Roam takes the patches away without a word.** Run Ultimate's command again: it brings them back, or says that there are none for the new version yet. We make them for one version of
+  pi.dev's Pi Roam at a time, so that can take some days.
+- **A Pi Roam from npm gets no patches yet,** and the Mac app always starts its own Pi Roam without them. Ultimate runs there all the same, but without the patches:
+  - What an agent did for an answer opens in a pane at the side, as in Pi Roam, instead of unfolding in the chat.
+  - Your own messages don't say how full the context was, and nothing above an answer says which agent is speaking.
+  - The instructions an agent works by are sent, unshown, to the browser of everyone who may read its chat. They include one line for each thing @ultimate remembered.
+  - Loading plugins while agents work can cut off a tool call or end a run.
+  - Text you typed can be lost in a few cases, such as sending without a connection.
+- **Landing is an agreement, not a wall.** An agent that runs commands on your machine could write to your branch directly, past the checks.
+- **A command that uses too much memory is ended, not the whole Pi, but only on Linux with systemd.** The commands of one session together may use 40 % of the machine's memory, at least 4 GB; so may each
+  check, setup command and background test. Several at that size at once can still fill the machine. On a Mac there is no limit, nor for a Pi Roam started over SSH or in a container
+  ([details](plugins/crew/README.md#memory)).
+- **While you work alone, changes land without asking you.** Once somebody who is no owner has a role, each new one waits for the yes of an owner. You are the owner of the Pi Roam you installed.
+- Pi Roam's page opens only on the machine it runs on, until you set up its remote access for your phone or other computers.
+- The page is in English and German. Agents get their instructions in English.
+- An update of Pi Roam can break parts of the look. You then mostly see Pi Roam's own.
+
+## Work on it
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to check a change and try it on a throwaway Pi Roam, and [scripts/README.md](scripts/README.md) explains the tools for that.
+[AGENTS.md](AGENTS.md) has the rules agents work by here.
+
+Something is broken or unclear? [Open an issue](https://github.com/HazAT/ultimate/issues) and say that it is about Pi Roam, as the app's issues are there too.
+
+## Licence
+
+[MIT](LICENSE). What the plugins contain of others is in [plugins/NOTICES.md](plugins/NOTICES.md).

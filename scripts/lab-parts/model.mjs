@@ -1,0 +1,415 @@
+// The scripted model behind an OpenAI-compatible endpoint: no provider, no cost. The newest message that names a script
+// picks it; how many answers followed that message is the step. Each step is
+// { think, say, calls, fail, body, cut, pace, needs, usage }: `fail` is a status, `body` what the provider then says as text.
+import { appendFileSync, readFileSync } from "node:fs";
+import { BUSY, usageIn } from "./busy-script.mjs";
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const textOf = (content) => (typeof content === "string" ? content : (content ?? []).map((part) => part.text ?? "").join("\n"));
+const code = (source) => ({ name: "codemode", args: { code: source } });
+const bash = (command) => ({ name: "bash", args: { command } });
+
+/** What the message must match, and the answers it gives, in order. `lab help model` prints the names and `about`. */
+export const SCRIPTS = [
+	{
+		name: "the pass",
+		// First: its task quotes what people wrote, the words of other scripts too.
+		about: "what that coordinator does: concludes with a report",
+		match: /You are the project's self-improvement pass/,
+		steps: () => [
+			{ calls: [code(`return (await tools.pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Doing the pass" })).text`)] },
+			{ calls: [code(`return await tools.ultimate__branches__repository__conclude({ note: ${JSON.stringify(REPORT)} })`)] },
+			{ say: "Concluded with my report." },
+		],
+	},
+	{
+		name: "SCRIPT <json>",
+		about: "the steps themselves, as a JSON array: for a flow that needs an answer of its own",
+		match: /SCRIPT (\[[\s\S]*\])/,
+		steps: ([, json]) => JSON.parse(json),
+	},
+	...BUSY,
+	{
+		name: "START ok|note|break|ask|work|fail <title>",
+		about: "to @ultimate: starts a branch that lands, leaves two notes and lands, breaks the check, asks, keeps working, or whose run fails until it is told to go on",
+		match: /START (ok|note|break|ask|work|fail) (.+)/,
+		steps: ([, how, title]) => [
+			{
+				think: `The owner wants "${title}". That is a change of its own, so I hand it to a branch.`,
+				calls: [
+					code(
+						`return await tools.ultimate__branches__repository__start(${JSON.stringify({ title, topic: "Lab", prompt: `TASK ${how} ${title}` })})`,
+					),
+				],
+			},
+			{ say: `I started a branch for **${title}**. I'll tell you when it landed.` },
+		],
+	},
+	{
+		name: "TASK ok|note|break|ask|work|fail <title>",
+		about: "what START gives the branch",
+		match: /TASK (ok|note|break|ask|work|fail) (.+)/,
+		steps: ([, how, title]) => {
+			if (how === "fail") return [{ fail: 400 }];
+			if (how === "work") return [{ think: "This one takes a while.", calls: [bash("sleep 600")] }, { say: "Done waiting." }];
+			if (how === "ask") return ask();
+			const change =
+				how === "break"
+					? `echo 'throw new Error("the greeting lost its name")' > check.mjs`
+					: `echo ${quote(title)} > ${title.toLowerCase().replace(/\W+/g, "-")}.md`;
+			return [
+				{
+					think: "First I look at what is there.",
+					calls: [bash("ls && cat check.mjs"), ...(how === "note" ? [tell("The greeting is used in two more places, so I change those too.")] : [])],
+				},
+				{
+					think: "I make the change and commit it on this branch.",
+					calls: [bash(`${change} && git add -A && git commit -qm ${quote(title)} && git log --oneline | head -3`)],
+				},
+				{
+					think: "Everything is committed, so I hand it to the lander.",
+					calls: [
+						...(how === "note" ? [bash("sleep 8"), tell(NOTE)] : []),
+						code(`return await tools.ultimate__branches__repository__submit({ divergence: "None" })`),
+					],
+				},
+				{ say: "Submitted. The lander takes it from here." },
+			];
+		},
+	},
+	{
+		name: "ASK",
+		about: "asks a question with two choices and waits for the answer",
+		match: /\bASK\b/,
+		steps: () => ask(),
+	},
+	{
+		name: "QUESTIONS",
+		about: "asks one of every kind in one card, with its picks and a preview",
+		match: /\bQUESTIONS\b/,
+		steps: () => [{ calls: [{ name: "ask", args: EVERY_KIND }] }, { say: "Thank you, I go on with that." }],
+	},
+	{
+		name: "WORK",
+		about: "reads files, runs a passing and a failing command, answers with a table and code",
+		match: /\bWORK\b/,
+		steps: () => [
+			{ think: "I read the greeting first, because the check imports it.", calls: [{ name: "read", args: { path: "greet.mjs" } }] },
+			{ think: "Now I run the check once, before anything changes.", calls: [bash("node check.mjs")] },
+			{ say: "One input the check leaves out:", calls: [bash("echo 'Hello undefined'; exit 3")] },
+			{
+				think: "Called without a name the greeting says undefined.",
+				say: 'The check passes, but `greet()` answers **Hello undefined**.\n\n| input | answer |\n| --- | --- |\n| `Ann` | Hello Ann |\n| none | Hello undefined |\n\n```js\nexport const greet = (name = "there") => `Hello ${name}`;\n```',
+			},
+		],
+	},
+	{
+		name: "SLOW",
+		about: "thinks and answers slowly, about 10 s, to look at a run while it streams",
+		match: /\bSLOW\b/,
+		steps: () => [
+			{
+				pace: 120,
+				think: "I take my time here, so that you can look at the page while I am still thinking about it all.",
+				say: Array.from({ length: 12 }, (_, at) => `Line ${at + 1} of the slow answer.`).join("\n\n"),
+			},
+		],
+	},
+	{
+		name: "MARK <reason>",
+		about: "works for 8 s, time to go elsewhere, then marks its answer as meant for people",
+		match: /\bMARK (.+)/,
+		steps: ([, reason]) => [
+			{ think: "This takes a moment.", calls: [bash("sleep 8")] },
+			{ think: "They have to know this.", calls: [{ name: "mark_for_people", args: { reason: reason.slice(0, 80) } }] },
+			{ say: `**${reason}**\n\nThis is the answer that was marked. Its number goes once you have seen the end of it.` },
+		],
+	},
+	{
+		name: "FAIL",
+		about: "the provider refuses the request",
+		match: /\bFAIL\b/,
+		steps: () => [{ fail: 400 }],
+	},
+	{
+		name: "CUT",
+		about: "the provider's connection breaks in the middle of the answer, once; the retry answers",
+		match: /\bCUT\b/,
+		steps: () => [{ say: "The second try got through.", cut: "This answer stops in the" }],
+	},
+	{
+		name: "MACHINE <name> <folder> <command>",
+		about: "moves the session to that SSH machine (`Lab container`, `Lab remote`) and runs the command there",
+		match: /MACHINE (Lab \w+) (\/\S*) (.+)/,
+		steps: ([, name, folder, command]) => [
+			{
+				think: "The command belongs on the other machine, so I move there first.",
+				calls: [
+					code(
+						`const hosts = await tools.pi__things__workspace__things({ kind: "pi__ssh__host" }); const host = hosts.find((each) => each.name === ${JSON.stringify(name)}); if (host === undefined) return "no such machine here"; await tools.pi__sessions__session__configure({ location: { machine: host.thing, folder: ${JSON.stringify(folder)} } }); return "moved to " + host.name`,
+					),
+				],
+			},
+			{ needs: "moved to", calls: [bash(command)] },
+			{ say: "That ran on the other machine." },
+		],
+	},
+	{
+		name: "LONG",
+		about: "reads a lot: four times, and a chat is long enough to be compacted",
+		match: /\bLONG\b/,
+		steps: () => [{ think: "I read the whole log.", calls: [bash("seq 1 30000 | tail -c 45000")] }, { say: "I read the log. Nothing in it stands out." }],
+	},
+	{
+		name: "FILL <percent>",
+		about: "answers, and says that the context is this full: @ultimate's hint about it comes at 40",
+		match: /FILL (\d+)/,
+		steps: ([, percent]) => [{ say: `The context is ${percent}% full now.`, usage: usageOf(Number(percent) * 2000) }],
+	},
+	{
+		name: "Compact now.",
+		about: "what the second button of that hint sends: compacts, and says that it is back",
+		match: /^Compact now\.$/m,
+		steps: () => [compact],
+	},
+	{
+		name: "Run a self-improvement pass, then compact.",
+		about: "what the first button of that hint sends: starts the coordinator, then compacts",
+		match: /Run a self-improvement pass, then compact\./,
+		steps: () => [
+			{
+				think: "First the steps, as my instructions say.",
+				calls: [code(`return (await tools.pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Starting a pass" })).text`)],
+			},
+			// The script of that doc as it stands.
+			{ needs: "WRONG", calls: [code(PASS)] },
+			{ ...compact, say: "The self-improvement pass has started." },
+		],
+	},
+	{
+		name: "back",
+		about: "what @ultimate hears after a compaction",
+		match: /Your conversation was compacted|Nothing was compacted|Compacting failed/,
+		steps: ([said]) => [{ say: said.startsWith("Your") ? "I'm back. Nothing is open here." : `${said}.` }],
+	},
+	{
+		name: "PASS <words>",
+		about: "to the global Ultimate: passes the words on to the first project, whose @ultimate has a branch land them and says so once",
+		match: /\bPASS (.+)/,
+		steps: ([, words]) => [
+			{
+				think: "That is work on a project, so its @ultimate gets it, in the owner's own words.",
+				calls: [
+					code(
+						`const [, session] = /Its @ultimate: session (\\S+)/.exec(await tools.overview({})) ?? []; return await tools.pi__agent_to_agent__messages__send({ session, message: ${JSON.stringify(`Robin said: "${words}"\n\nPASSED ON: ${words}`)} })`,
+					),
+				],
+			},
+			{ say: "I passed that on to the project's @ultimate in your words. I'll tell you when it is done." },
+		],
+	},
+	{
+		name: "PASSED ON: <words>",
+		about: "what PASS gives the project's @ultimate",
+		match: /PASSED ON: (.+)/,
+		steps: ([, words]) => [
+			{ calls: [code(`return await tools.ultimate__branches__repository__start(${JSON.stringify({ title: words, topic: "Lab", prompt: `TASK ok ${words}` })})`)] },
+			{ say: `Ultimate passed this on from Robin. I started a branch for **${words}**.` },
+		],
+	},
+	{
+		name: "DONE: <words>",
+		about: "what comes back to the global Ultimate",
+		match: /DONE: (.+)/,
+		steps: ([, words]) => [{ say: `**${words}** is done and on main.` }],
+	},
+	{
+		name: "STAND",
+		about: "to the global Ultimate: looks at all of this Pi and says how it stands",
+		match: /\bSTAND\b/,
+		steps: () => [
+			{ think: "I look instead of remembering.", calls: [{ name: "overview", args: {} }] },
+			{ say: "That is how it stands: open the line above to read it. (The answers here are scripted, a real model would sum it up.)" },
+		],
+	},
+	{
+		name: "RESTART",
+		about: "to the global Ultimate: looks at what runs, says it, then restarts the Pi",
+		match: /\bRESTART\b/,
+		steps: () => [
+			{ calls: [{ name: "overview", args: {} }] },
+			{ say: "Nobody works right now, so a restart cuts nothing off. I do it now.", calls: [code("return await tools.pi__control__plugins__restart({})")] },
+			{ say: "The Pi runs again." },
+		],
+	},
+	{
+		name: "news",
+		about: "what the lander tells a session",
+		match: /did not land on|landed on|could not start|stopped before a landing|asked you to go on/,
+		// Once, to the global Ultimate whose words the last task was.
+		steps: (_match, before) => {
+			// Not a note on how things stand, which has no sender.
+			const asked = before.findLast(({ role, content }) => role === "user" && /^<sender kind="(?:person|agent)"/.test(textOf(content)));
+			const [, session, words] = /<sender kind="agent" session="([^"]+)"[\s\S]*PASSED ON: (.+)/.exec(textOf(asked?.content)) ?? [];
+			if (session === undefined) return [{ say: "Noted." }];
+			return [
+				{ calls: [code(`return await tools.pi__agent_to_agent__messages__send(${JSON.stringify({ session, message: `DONE: ${words}` })})`)] },
+				{ say: "It landed, and I told Ultimate." },
+			];
+		},
+	},
+];
+
+const tell = (text) => code(`return await tools.ultimate__branches__repository__tell(${JSON.stringify({ text })})`);
+const NOTE =
+	"Robin said yes to the pictures, so I submit it now. Loading it changes no stored data and needs no restart.\n\nStill to do after the landing:\n\n- **Renew the sign-in** on this device before 26 December: `claude auth login`\n- Tell the project's other sessions that the greeting has a new name\n- Look once at the page on a phone: I tried it only in a headless browser";
+const compact = { calls: [{ name: "compact", args: { keep: "The greeting stays Hello." } }] };
+const DOC = readFileSync(new URL("../../plugins/agent/docs/self-improve.md", import.meta.url), "utf8");
+const PASS = /```js\n([\s\S]*?)```/.exec(DOC)[1].replace("- …", "- The greeting lost its name twice.");
+const REPORT = "One thing went wrong twice: the greeting lost its name.\n\nDecisions:\n1. **greeting-check:** (a) check it; (b) skip.\n\nMy picks: 1a.";
+
+const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+const ask = () => [
+	{
+		think: "The task leaves the wording open, so I ask instead of guessing.",
+		calls: [
+			{
+				name: "ask",
+				args: {
+					text: "The task leaves the wording open.",
+					questions: [{ text: "Which greeting should it use?", kind: "choice", options: [{ label: "Hello", recommended: true }, { label: "Good morning" }] }],
+				},
+			},
+		],
+	},
+	{ say: "Thank you, I use that." },
+];
+
+const usageOf = (tokens) => ({ prompt_tokens: tokens - 60, completion_tokens: 60, total_tokens: tokens });
+const SUMMARY = "## Goal\nKeep the greeting right.\n\n## Key Decisions\n- **Greeting**: it stays Hello.\n\n## Next Steps\n1. Nothing is open.";
+const greeting = (word) => `\`\`\`js\nexport const greet = (name) => \`${word} \${name}\`;\n\`\`\``;
+const EVERY_KIND = {
+	text: "The greeting is ready. A few things are open before I go on, and **one opinion** I would like.",
+	questions: [
+		{
+			text: "Which greeting should it use?",
+			kind: "choice",
+			ref: "1",
+			options: [
+				{ label: "Hello", key: "a", detail: "Short, and what the check expects today.", recommended: true, preview: `${greeting("Hello")}\n\nNothing else changes.` },
+				{ label: "Good morning", key: "b", detail: "Friendlier, wrong in the evening.", preview: `${greeting("Good morning")}\n\nThe check changes too.` },
+			],
+		},
+		{
+			text: "What goes along with it?",
+			kind: "multi",
+			ref: "2",
+			options: [
+				{ label: "A test", key: "a", recommended: true },
+				{ label: "A line in the README", key: "b" },
+				{ label: "The German greeting", key: "c", detail: "Guten Tag" },
+			],
+		},
+		{ text: "Release it today?", kind: "confirm", ref: "3" },
+		{ text: "How sure are you about the wording?", kind: "scale", ref: "4", scale: { min: 1, max: 5, low: "a guess", high: "certain" } },
+		{ text: "What should the release be called?", kind: "text", ref: "5", placeholder: "A short name…" },
+	],
+};
+
+/** The answer to `messages`: the newest user message that names a script, at the step the answers since then give. */
+export function stepFor(messages) {
+	for (let at = messages.length - 1; at >= 0; at--) {
+		if (messages[at].role !== "user") continue;
+		const said = textOf(messages[at].content);
+		const script = SCRIPTS.find(({ match }) => match.test(said));
+		if (script === undefined) continue;
+		const step = messages.slice(at).filter(({ role }) => role === "assistant").length;
+		const answer = script.steps(script.match.exec(said), messages.slice(0, at))[step] ?? { say: "Understood." };
+		const missing = answer.needs !== undefined && !textOf(messages.at(-1).content).includes(answer.needs);
+		if (!Array.isArray(answer.calls ?? []) || (answer.calls ?? []).some((call) => typeof call?.name !== "string"))
+			throw new Error('"calls" is a list of { name, args }');
+		return missing ? { say: `I stop here: the last step did not say "${answer.needs}".` } : answer;
+	}
+	return { say: "Hello from the scripted model." };
+}
+
+/** The requests whose answer was cut: the same one again, the retry, is answered. */
+const cutAlready = new Set();
+
+export async function answerModel(request, response, log) {
+	let body = "";
+	for await (const chunk of request) body += chunk;
+	if (request.method !== "POST") return response.end("{}");
+	const { messages, model } = JSON.parse(body);
+	const summarizes = textOf(messages[0]?.content).includes("context summarization assistant");
+	const last = messages.at(-1);
+	appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), role: last.role, text: textOf(last.content).slice(-2000) })}\n`, { mode: 0o600 });
+	let step;
+	try {
+		step = summarizes ? { say: SUMMARY, pace: 60 } : stepFor(messages);
+	} catch (error) {
+		step = { say: `The script in this message is broken: ${error.message}` };
+	}
+	const { think = "", say = "", calls = [], fail, body: refusal, cut, pace = 8, usage } = step;
+	if (fail !== undefined)
+		return response
+			.writeHead(fail, { "content-type": "application/json" })
+			.end(refusal ?? JSON.stringify({ error: { message: "The scripted model refuses this request.", type: "scripted" } }));
+	response.writeHead(200, { "content-type": "text/event-stream" });
+	const chunk = (rest) =>
+		response.write(`data: ${JSON.stringify({ id: "scripted", object: "chat.completion.chunk", created: 1, model, ...rest })}\n\n`);
+	const send = (delta, finish = null) => chunk({ choices: [{ index: 0, delta, finish_reason: finish }] });
+	const stream = async (words, field) => {
+		for (const word of words.match(/\S+\s*/g) ?? []) {
+			if (response.destroyed) return;
+			send({ [field]: word });
+			await sleep(pace);
+		}
+	};
+	send({ role: "assistant" });
+	const key = JSON.stringify(messages.findLast(({ role }) => role === "user"));
+	if (cut !== undefined && !cutAlready.delete(key)) {
+		cutAlready.add(key);
+		await stream(cut, "content");
+		return response.destroy();
+	}
+	await stream(think, "reasoning_content");
+	await stream(say, "content");
+	for (const [index, { name, args }] of calls.entries())
+		send({ tool_calls: [{ index, id: `call_${Date.now().toString(36)}${index}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
+	send({}, calls.length > 0 ? "tool_calls" : "stop");
+	chunk({ choices: [], usage: usage ?? usageIn(model, messages, summarizes) ?? { prompt_tokens: 900, completion_tokens: 60, total_tokens: 960 } });
+	response.end("data: [DONE]\n\n");
+}
+
+/** Pi Roam's models.json for the scripted model on `port`. */
+export const modelsJson = (port) => ({
+	providers: {
+		scripted: {
+			name: "Scripted",
+			baseUrl: `http://127.0.0.1:${port}/v1`,
+			api: "openai-completions",
+			apiKey: "none",
+			models: [
+				{
+					id: "scripted",
+					name: "Scripted",
+					reasoning: true,
+					input: ["text", "image"],
+					contextWindow: 200000,
+					maxTokens: 8000,
+					cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+				},
+				{
+					id: "big",
+					name: "Scripted Big",
+					reasoning: true,
+					input: ["text", "image"],
+					contextWindow: 1000000,
+					maxTokens: 8000,
+					cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+				},
+			],
+		},
+	},
+});

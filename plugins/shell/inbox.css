@@ -1,0 +1,212 @@
+/* Pi Roam's Inbox as Ultimate's cards, and what opens from it, by Pi Roam's own attributes and the ends of its class names:
+ * once one of them is gone, only that part looks like Pi Roam's again. */
+[data-coding-inbox-list] > ul {
+	display: grid;
+	/* Not as wide as its longest title. */
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.5rem;
+	border: 0;
+}
+
+:root li[data-coding-inbox-item] {
+	padding: 0.625rem 0.75rem;
+	border: 1px solid var(--u-line);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--u-card) 60%, transparent);
+	transition:
+		background-color 150ms,
+		border-color 150ms;
+
+	&:has([aria-current="true"]) {
+		border-color: color-mix(in oklab, var(--u-brand) 50%, transparent);
+		background: color-mix(in oklab, var(--u-brand) 10%, transparent);
+	}
+
+	/* The press reaches across the card, over its frame. */
+	& [data-coding-inbox-row] {
+		gap: 0.125rem;
+		min-block-size: 0;
+
+		&::after {
+			inset: -1px;
+			border-radius: var(--semantic-dimension-radius-small);
+		}
+	}
+
+	& [class*="_inbox_summary"] {
+		font: 500 var(--semantic-typography-ui-secondary-font-size) / 1.45 var(--semantic-font-family-ui);
+	}
+
+	& [class*="_inbox_secondary"] {
+		font: var(--semantic-typography-ui-secondary-font-size) / 1.45 var(--semantic-font-family-ui);
+	}
+
+	/* Long words start folded; the sheet has them whole. */
+	& :is([class*="_inbox_summary"], [class*="_inbox_secondary"]) {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+	}
+}
+
+@media (hover: hover) {
+	:root li[data-coding-inbox-item]:not(:has([aria-current="true"])):hover {
+		border-color: var(--u-input);
+		background: var(--u-card);
+	}
+}
+
+/* Who asks: one quiet line in the code face, its sign in the colour of what it is. */
+:root :is([data-coding-inbox-item], [data-coding-inbox-detail]) {
+	& [class*="_inbox_source"] {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0;
+		font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+	}
+
+	& [data-coding-inbox-icon] {
+		flex: none;
+		margin: 0;
+		padding: 0;
+		background: none;
+		color: var(--u-brand);
+	}
+
+	&:has([data-ultimate-tone="negative"]) [data-coding-inbox-icon] {
+		color: var(--u-error);
+	}
+
+	& [data-coding-inbox-icon] > svg {
+		inline-size: 0.875rem;
+		block-size: 0.875rem;
+	}
+
+	& :is([class*="_inbox_sourceText"], [class*="_inbox_path"], [class*="_inbox_person"], time) {
+		min-inline-size: 0;
+		font: inherit;
+	}
+
+	& [class*="_inbox_path"] {
+		flex: none;
+		max-inline-size: 50%;
+	}
+}
+
+:root [data-coding-inbox-item] {
+	& [class*="_inbox_rowHeader"] {
+		padding: 0;
+		font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+
+		& > * {
+			grid-row: 1;
+		}
+	}
+
+	& [class*="_inbox_actions"] {
+		font: inherit;
+	}
+
+	& [class*="_inbox_actions"]:has([class*="_inbox_more"]) {
+		margin-block: -0.625rem;
+	}
+
+	/* How a closed one ended, square as all that isn't a number. */
+	& [data-coding-inbox-row] > :last-child:not(:first-child, [class*="_inbox_"]) {
+		margin-block-start: 0.25rem;
+	}
+}
+
+/* How many wait, as everywhere in Ultimate. */
+:root [data-coding-inbox-count] {
+	box-sizing: border-box;
+	min-inline-size: 1rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	margin: 0;
+	padding-inline: 0.25rem;
+	background: oklch(0.828 0.189 84.429);
+	color: oklch(0.27 0.06 60);
+	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-code);
+}
+
+:root :is([data-coding-inbox-item], [data-coding-inbox-detail]) [class*="chip-module_root"] {
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+/* The opened request. A question of ours says its title itself, as the start of its text. */
+:root [data-coding-inbox-detail] {
+	& header h2 {
+		font: 600 var(--semantic-typography-prose-primary-font-size) / 1.45 var(--semantic-font-family-ui);
+	}
+
+	/* The way to its session goes below its name, whole. */
+	& [class*="_inbox_source"]:has(> [class*="_inbox_path"]) {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.125rem 0.5rem;
+	}
+
+	& [class*="_inbox_path"] {
+		grid-column: 2;
+		max-inline-size: none;
+	}
+
+	/* On a phone a button, whose room for a finger reaches over the lines around it. */
+	& [class*="_inbox_path"] a {
+		position: relative;
+		display: inline;
+		padding: 0;
+		font: inherit;
+
+		&::before {
+			position: absolute;
+			inset: -0.8rem -0.5rem;
+			content: "";
+		}
+	}
+
+	&:has([data-ask-away]) header {
+		& > * {
+			gap: 0;
+		}
+
+		& output {
+			margin-block-start: 0.5rem;
+		}
+
+		& h2 {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+	}
+}
+
+:root [data-coding-inbox] [class*="_rows_heading"] {
+	padding-block-start: 1rem;
+}
+
+@media (width < 48rem) {
+	/* Their scrollbar stands at the edge, as an open sheet's does. */
+	:root [class*="_coding_splitScreen"],
+	:root [class*="_coding_splitScreen"] > [class*="_coding_hosted"] {
+		--hosted-gutter: var(--semantic-dimension-space-padding-x-large);
+	}
+
+	/* The arrows stand beside the handle instead of below it. */
+	:root [data-sheet-frame="drawer"]:has([data-coding-inbox-detail]) > :has([class*="_inbox_navigation"]) {
+		margin-block-start: -1rem;
+		inline-size: fit-content;
+	}
+
+	:root [data-coding-inbox-detail] {
+		& button[data-hierarchy]:not([data-icon-button]) {
+			min-block-size: 2.75rem;
+			padding-inline: 1rem;
+		}
+	}
+}

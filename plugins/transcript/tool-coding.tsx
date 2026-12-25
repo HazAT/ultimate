@@ -1,0 +1,392 @@
+// The cards of commands and of files that are read, written and edited.
+import { codeLanguage, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { FileLinks, useFileLink } from "@earendil-works/pi-roam/v1/web/files";
+import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
+import type { ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
+import { Fragment, use, useMemo } from "react";
+import { type CommandStep, type ReadCommand, readCommand } from "../shared/command-words.ts";
+import { about, tokensIn } from "../shared/figures.ts";
+import { Out } from "../shared/icons.tsx";
+import { type DiffRow, editRows, patchRows } from "./diff-rows.ts";
+import { messages } from "./messages.ts";
+import styles from "./tool-call.module.css";
+import { Cap, FilePen, FilePlus, FileText, Terminal } from "./tool-icons.tsx";
+import {
+	AroundCall,
+	argsOf,
+	Changes,
+	Code,
+	Diagnostics,
+	isRunning,
+	type Look,
+	NoOutput,
+	Output,
+	Printed,
+	REACHABLE,
+	Section,
+	Shell,
+	Shimmer,
+	textArg,
+	textOf,
+	useFollow,
+} from "./tool-parts.tsx";
+import { Pictures } from "./tool-pictures.tsx";
+
+type Of = { readonly call: ToolCall };
+
+const JOINED = { "&&": "&&", "||": "||", ";": "·" } as const;
+
+/** A command's words: a single one as it is, several as their programs. */
+export function CommandTitle({ command }: { readonly command: string }) {
+	const read = useMemo(() => readCommand(command), [command]);
+	const { steps, rest } = read;
+	const plain = steps.length === 1 && steps[0]!.programs.length <= 1 && steps[0]!.heredocs.length === 0;
+	const line = rest.trim().split("\n")[0]!;
+	if (plain || steps.every(({ programs }) => programs.length === 0))
+		return <span className={styles.strong}>{line}</span>;
+	const runs: { step: CommandStep; count: number }[] = [];
+	for (const step of steps) {
+		const before = runs.at(-1);
+		if (before !== undefined && before.step.programs.join() === step.programs.join() && step.operator !== "||")
+			before.count++;
+		else runs.push({ step, count: 1 });
+	}
+	return runs.map(({ step, count }, index) => (
+		// biome-ignore lint/suspicious/noArrayIndexKey: the steps of one command, in its order.
+		<Fragment key={index}>
+			{index === 0 ? null : <span className={styles.joint}> {JOINED[step.operator ?? ";"]} </span>}
+			{step.programs.map((program, at) => {
+				const [name, ...sub] = program.split(" ");
+				return (
+					// biome-ignore lint/suspicious/noArrayIndexKey: as above.
+					<Fragment key={at}>
+						{at === 0 ? null : <span className={styles.pipe}> → </span>}
+						<span className={styles.strong}>{name}</span>
+						{sub.length === 0 ? null : ` ${sub.join(" ")}`}
+					</Fragment>
+				);
+			})}
+			{writtenTo(step)}
+			{count === 1 ? null : <span className={styles.faint}> ×{count}</span>}
+		</Fragment>
+	));
+}
+
+function writtenTo({ heredocs }: CommandStep): string {
+	const file = heredocs.find(({ file }) => file !== undefined && !file.startsWith("heredoc."))?.file;
+	return file === undefined ? "" : ` > ${file.split("/").at(-1)}`;
+}
+
+/** The whole command, step by step. */
+export function CommandSteps({ command }: { readonly command: string }) {
+	const read = useMemo(() => readCommand(command), [command]);
+	return (
+		<Section>
+			{read.whole ? (
+				allSteps(read).map((step, index) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: the steps of one command, in its order.
+					<div className={styles.step} key={index}>
+						<span className={styles.operator}>{index === 0 ? "$" : (step.operator ?? "&&")}</span>
+						<div>
+							<Shell code={step.text} />
+							{step.heredocs.map(({ body, closing, file }) => (
+								<div className={styles.heredoc} key={closing + body}>
+									<Code code={body} language={file && codeLanguage(file)} />
+									<span className={styles.faint}>{closing}</span>
+								</div>
+							))}
+						</div>
+					</div>
+				))
+			) : (
+				<div className={styles.step}>
+					<span className={styles.operator}>$</span>
+					<Shell code={command} />
+				</div>
+			)}
+		</Section>
+	);
+}
+
+const allSteps = ({ lead, steps }: ReadCommand) => [...lead, ...steps];
+
+/** How a command ended when not well; `code` is the exit code in Durable's words, also as a script keeps them. */
+function useEnding(call: ToolCall): string | undefined {
+	const { t } = useMessages(messages);
+	if (call.status === "cancelled" || call.status === "interrupted") return t(`tool_${call.status}`);
+	if (call.status !== "error") return undefined;
+	const said = [...call.diagnostics.map(({ message }) => message), call.output].join("\n");
+	const code = /^Command exited with code (\d+)$/m.exec(said)?.[1];
+	if (code !== undefined) return `exit ${code}`;
+	if (/^Command timed out\b/m.test(said)) return t("toolTimeout");
+	return /^Command aborted\b/m.test(said) ? t("tool_cancelled") : t("tool_error");
+}
+
+const BASH: Look = {
+	sign: Terminal,
+	name: "$",
+	Title: ({ call }) => <CommandTitle command={textArg(call, "command")} />,
+	Meta: function BashMeta({ call }) {
+		const command = textArg(call, "command");
+		const directory = useMemo(() => readCommand(command).directory, [command]);
+		const shown = useShortPath(directory ?? "", call);
+		const ending = useEnding(call);
+		return (
+			<>
+				{directory === undefined || directory === "." ? null : (
+					<span className={styles.folder} title={directory}>
+						{shown}
+					</span>
+				)}
+				{ending === undefined ? null : (
+					<span className={styles.ending} data-tone={call.status === "error" ? "error" : "warning"}>
+						{ending}
+					</span>
+				)}
+			</>
+		);
+	},
+	Body: function BashBody({ call }) {
+		const running = isRunning(call.status);
+		const follow = useFollow(running, call.output);
+		return (
+			<>
+				<CommandSteps command={textArg(call, "command")} />
+				<CutNote call={call} />
+				{call.output !== "" || call.status === "running" ? (
+					<pre {...follow} className={styles.terminal} {...REACHABLE}>
+						<Printed text={call.output} />
+						{running ? <span aria-hidden="true" className={styles.caret} /> : null}
+					</pre>
+				) : (
+					<NoOutput call={call} />
+				)}
+				<Diagnostics call={call} />
+			</>
+		);
+	},
+};
+
+/** Says that a script keeps only the start of long arguments. */
+export function CutNote({ call }: Of) {
+	const { t } = useMessages(messages);
+	return call.args.kind === "cut" ? <Section tone="faint">{t("toolCut")}</Section> : null;
+}
+
+/** The file a call names: what the tool worked on where a script kept that, else its argument. */
+const pathOf = (call: ToolCall) => textOf(call.subject?.path) || textArg(call, "path");
+
+/** `path` from the folder the conversation works in, else from its home. */
+function useShortPath(path: string, { session }: ToolCall): string {
+	const at = useConversationLocation(session, use(AroundCall).conversation);
+	const folder = at.kind === "ready" ? at.chosen?.folder.replace(/\/$/, "") : undefined;
+	if (folder === undefined) return path;
+	if (path.startsWith(`${folder}/`)) return path.slice(folder.length + 1);
+	const home = /^\/(?:home|Users)\/[^/]+(?=\/|$)/.exec(folder)?.[0];
+	return home !== undefined && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
+}
+
+function FileTitle({ call }: Of) {
+	const { t } = useMessages(messages);
+	const path = pathOf(call);
+	const shown = useShortPath(path, call);
+	return path === "" ? (
+		isRunning(call.status) ? (
+			<Shimmer>{t("toolWriting")}</Shimmer>
+		) : null
+	) : (
+		<span title={path}>{shown}</span>
+	);
+}
+
+/** Opens the file beside the conversation, where the reader may see it; it asks nothing before it is pressed. */
+function openFile(lineOf?: (call: ToolCall) => number | undefined) {
+	return function OpenFile({ call }: Of) {
+		const path = pathOf(call);
+		return path === "" || call.status === "pending" ? null : (
+			<FileLinks session={call.session}>
+				<FileButton line={lineOf?.(call)} path={path} />
+			</FileLinks>
+		);
+	};
+}
+
+function FileButton({ path, line }: { readonly path: string; readonly line: number | undefined }) {
+	const { t } = useMessages(messages);
+	const open = useFileLink(path);
+	if (open === undefined) return null;
+	const words = t("openFile", path.split("/").at(-1)!);
+	return (
+		<button
+			aria-label={words}
+			className={styles.action}
+			onClick={(event) => open(line, event.currentTarget)}
+			title={words}
+			type="button"
+		>
+			<Out />
+		</button>
+	);
+}
+
+const numberArg = (call: ToolCall, name: string) => {
+	const value = argsOf(call)[name];
+	return typeof value === "number" ? value : undefined;
+};
+const lineCount = (text: string) => (text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0));
+const failed = ({ status }: ToolCall) => status === "error";
+
+const skillOf = (path: string) => (path.endsWith("/SKILL.md") ? path.split("/").at(-2) || undefined : undefined);
+
+const READ: Look = {
+	sign: FileText,
+	name: "read",
+	Title: function ReadTitle({ call }) {
+		const from = numberArg(call, "offset");
+		const limit = numberArg(call, "limit");
+		const first = from ?? 1;
+		return (
+			<>
+				<FileTitle call={call} />
+				{from === undefined && limit === undefined ? null : (
+					<span className={styles.faint}>
+						:{first}
+						{limit === undefined ? "+" : `-${first + limit - 1}`}
+					</span>
+				)}
+			</>
+		);
+	},
+	Meta: function ReadMeta({ call }) {
+		const { t } = useMessages(messages);
+		const count = call.status === "done" && call.images.length === 0 ? lineCount(call.output) : 0;
+		return count === 0 ? null : <span>{t("lines", count)}</span>;
+	},
+	Action: openFile((call) => numberArg(call, "offset")),
+	Body: function ReadBody({ call }) {
+		const path = pathOf(call);
+		return (
+			<>
+				{failed(call) ? (
+					call.output === "" ? null : (
+						<Output call={call} />
+					)
+				) : call.images.length > 0 ? (
+					<Pictures call={call} name={path.split("/").at(-1)!} />
+				) : call.output === "" ? (
+					<NoOutput call={call} />
+				) : (
+					<Code code={call.output} language={codeLanguage(path)} start={numberArg(call, "offset") ?? 1} />
+				)}
+				<Diagnostics call={call} />
+			</>
+		);
+	},
+};
+
+const SKILL: Look = {
+	...READ,
+	sign: Cap,
+	name: "skill",
+	Title: ({ call }) => (
+		<>
+			<span className={styles.brand}>{skillOf(pathOf(call))}</span>
+			<span className={styles.faint}>
+				{" · "}
+				<FileTitle call={call} />
+			</span>
+		</>
+	),
+};
+
+const WRITE: Look = {
+	sign: FilePlus,
+	name: "write",
+	Title: FileTitle,
+	Meta: function WriteMeta({ call }) {
+		const { t, locale } = useMessages(messages);
+		const content = textOf(argsOf(call).content);
+		if (content === "") return null;
+		const lines = t("lines", lineCount(content));
+		if (call.status === "pending") return <span>{lines}</span>;
+		return (
+			<span>
+				<span className={styles.lines}>{lines} · </span>
+				{t("tokens", about(tokensIn(content.length), locale))}
+			</span>
+		);
+	},
+	Action: openFile(),
+	Body: ({ call }) => {
+		const content = textArg(call, "content");
+		return (
+			<>
+				{content === "" ? null : (
+					<Code code={content} language={codeLanguage(pathOf(call))} writing={call.status === "pending"} />
+				)}
+				<CutNote call={call} />
+				{failed(call) && call.output !== "" ? <Output call={call} /> : null}
+				<Diagnostics call={call} />
+			</>
+		);
+	},
+};
+
+function rowsOf(call: ToolCall): readonly DiffRow[] {
+	const { details } = call;
+	const patch =
+		typeof details === "object" && details !== null && !Array.isArray(details) ? textOf(details.patch) : "";
+	const args = argsOf(call);
+	return patch === "" ? editRows(args.edits ?? args) : patchRows(patch);
+}
+const useRows = (call: ToolCall) => {
+	const { details, args } = call;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a call is made anew with every change, these only with theirs.
+	return useMemo(() => rowsOf(call), [details, args]);
+};
+
+const EDIT: Look = {
+	sign: FilePen,
+	name: "edit",
+	Title: FileTitle,
+	Meta: function EditMeta({ call }) {
+		const rows = useRows(call);
+		const count = (type: DiffRow["type"]) => rows.filter((row) => row.type === type).length;
+		return rows.length === 0 || call.status === "pending" ? null : (
+			<span>
+				<span className={styles.added}>+{count("add")}</span>{" "}
+				<span className={styles.removed}>−{count("del")}</span>
+			</span>
+		);
+	},
+	Action: openFile((call) => {
+		const first = rowsOf(call).find(({ type }) => type === "add" || type === "del");
+		return first?.new ?? first?.old;
+	}),
+	Body: function EditBody({ call }) {
+		const rows = useRows(call);
+		return (
+			<>
+				<Changes rows={rows} writing={call.status === "pending"} />
+				<CutNote call={call} />
+				{failed(call) && call.output !== "" ? <Output call={call} /> : null}
+				<Diagnostics call={call} />
+			</>
+		);
+	},
+};
+
+export function codingLook(call: ToolCall): Look | undefined {
+	switch (call.name) {
+		case "bash":
+			return BASH;
+		case "read":
+			return skillOf(pathOf(call)) === undefined ? READ : SKILL;
+		case "write":
+			return WRITE;
+		case "edit":
+			return EDIT;
+		default:
+			return undefined;
+	}
+}

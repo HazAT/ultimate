@@ -1,0 +1,106 @@
+/* Pi Roam's share button inside the message box (share-place.tsx). */
+.place,
+.line {
+	display: contents;
+}
+
+/* At the end of the free room, so that the microphone and Send stay where they are when names come and go. */
+[data-composer-field] :is([data-composer-attach], [data-composer-chat-mode]) {
+	order: -4;
+}
+
+/* The keyboard goes through the row as it is seen. */
+[data-composer-field] > :has(> * > .place) {
+	/* biome-ignore lint/correctness/noUnknownProperty: newer than the list it knows. */
+	reading-flow: flex-visual;
+}
+
+.home {
+	display: flex;
+	min-inline-size: 0;
+}
+
+.home:empty {
+	display: none;
+}
+
+/* The signs of other plugins, between the share button and the microphone. Reader mode stands last; one that comes and
+ * goes takes the order -2, and so stands before it. */
+.signs {
+	display: contents;
+}
+
+:where(.signs) > * {
+	flex: none;
+	order: -1;
+}
+
+/* On the smallest phones they make room for a dictation's own buttons. */
+@container (inline-size < 21rem) {
+	:has(> * > [data-dictation="taking"], > * > * > [data-dictation="taking"]) .signs {
+		display: none;
+	}
+}
+
+.place > .home {
+	order: -3;
+	/* Before everything else in the row a long name gives way. */
+	flex: 0 1000 auto;
+}
+
+.place > .home > [data-coding-here][data-coding-here] {
+	--chip-fill: transparent;
+	--share-padding: var(--semantic-dimension-space-padding-small);
+
+	position: relative;
+	flex: 0 1 auto;
+	justify-content: center;
+	/* As large as the microphone beside it. */
+	min-inline-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--semantic-dimension-size-medium);
+	max-inline-size: 100%;
+	margin-inline: 0;
+	padding-block: 0;
+}
+
+/* The first name gives way, so that the count of the others stays, and none of it runs into the sign. */
+.place > .home [data-coding-here-part] {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The plain sign, in the colour of the signs beside it. */
+.place > .home > [data-coding-here-share] > [data-coding-here-glyph][data-coding-here-glyph] {
+	color: var(--semantic-color-icon-primary);
+}
+
+@media (pointer: coarse) {
+	.place > .home > [data-coding-here][data-coding-here]::after {
+		position: absolute;
+		inset-block: calc((2.75rem - 100%) / -2);
+		inset-inline: 0;
+		inline-size: auto;
+		content: "";
+	}
+}
+
+@media (hover: hover) {
+	.place > .home > [data-coding-here][data-coding-here]:hover {
+		--chip-fill: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* On its line, for who has no message box: beside the helpers a long name takes half of it at most, as in Pi Roam. */
+:has([data-subagents-bar]) ~ .line > .home {
+	max-inline-size: max(50%, 11rem);
+}
+
+/* Without the button Pi Roam hides the line, and what the agents were given beyond their rights with it. */
+:has(> [data-coding-elevated]):has(> .line):not(:has([data-coding-here], [data-subagents-bar])) {
+	display: flex;
+
+	&::before {
+		display: none;
+	}
+}

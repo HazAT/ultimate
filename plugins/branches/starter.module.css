@@ -1,0 +1,41 @@
+/* A session's starter: @ultimate's tile and name, or a session's name. */
+.starter {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+}
+
+.starter > :last-child {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tile {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--semantic-color-text-link) 14%, transparent);
+	color: var(--semantic-color-text-link);
+	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-ui);
+}
+
+.big {
+	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-ui);
+}
+
+/* The sidebar's stands on Pi Roam's own row, so it has these values again (`shell/rail.module.css`). */
+.wordmark {
+	color: var(--semantic-color-text-link);
+	font-family: var(--semantic-font-family-ui);
+	font-weight: 600;
+	letter-spacing: 0.2em;
+}

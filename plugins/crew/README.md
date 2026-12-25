@@ -1,0 +1,170 @@
+# Crew
+
+How agents work in a project that has @ultimate (`ultimate.agent`): shared principles, helpers with a role, long tests in the background, and rules on
+which sessions of other projects an agent may reach.
+
+## What it does
+
+- **Principles.** Each main conversation of such a project is told how work is done there and how to write to people. Subagents don't get that; a
+  role tells them what they are part of. The rules for changing files go to everyone but @ultimate, which changes none.
+- **The guard.** `write` and `edit` are refused to @ultimate and its helpers, since changes go through branches. `bash` can still write: there only the
+  prompt speaks against it, with one exception: repairing the Pi itself while no branch can land. While
+  it can't be found out whether a session is @ultimate's, both tools are refused.
+- **A helper's tools.** A subagent started without a list of `tools` gets `read`, `write`, `edit` and `bash`, not all its starter has. `tools: null` gives
+  it all of them. A fork keeps its starter's.
+- **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
+  - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent.
+  - `cancel({ run? })` ends one run of the session, or all.
+  - `role({ role, task })` prepares a helper for Pi Roam's `spawn`.
+
+## Helpers
+
+| Role | For | Tools | Answers |
+| --- | --- | --- | --- |
+| `reviewer` | reading a range of commits for faults | `read`, `bash` | findings as data; the call waits |
+| `tester` | trying something in a running app | `read`, `bash`, `write` | a verdict as data; the call waits |
+| `scout` | answering a question about the code | `read`, `bash` | text; the call waits |
+| `worker` | making one commit | `read`, `bash`, `write`, `edit` | a message when done |
+| `designer` | making one commit on how something looks | `read`, `bash`, `write`, `edit` | a message when done |
+
+```ts
+return await tools.pi__subagents__tools__spawn({
+	name: "review-1",
+	...(await tools.ultimate__crew__tools__role({ role: "reviewer", task: "Review d121672..04b0ca1. …" })),
+});
+// { result: { findings: [{ file, line, severity, why }], blocked: "" } }
+```
+
+That the reviewer and the scout change nothing is asked of them, not enforced: they have `bash`.
+
+## Model families
+
+Which model and thinking level Ultimate, the coordinators and each kind of helper run on: **review** (reviewer), **fast** (worker, tester), **tiny** (scout) and
+**design** (designer). It is one setting for the whole Pi, "Model families" in its Settings, also behind "Their models" on the Agents page. As shipped all are empty.
+
+- **Ultimate** is one long session, so a change moves the sessions that are there, from their next answer on; one above all projects goes by the whole Pi's. New ones start on it.
+  A model somebody picks in the chat stays until the setting changes. Empty, each keeps the model it has, and a new one takes the place's Session defaults.
+  Another model reads a long chat without the prompt cache once, so that answer costs more.
+- **Coordinators** start on theirs, whoever starts them; those at work keep what they have. Empty, they take the model of whoever starts them.
+
+- **What wins for a helper:** a model the agent names for that one helper, which it does only when a person asks, then the family's, then the model of whoever starts it.
+- **A project can have its own** with "Override here". They replace all six: one left empty there is empty, whatever the whole Pi has.
+- **A change counts from the next helper on.**
+- **A model that isn't offered** starts nothing. The agent, or the person who makes an @ultimate, is told which one it is. An @ultimate that is there stays on its model until the one set is
+  offered; the Agents page says "not available" meanwhile.
+- **Who may set it:** Editors of the whole Pi for all of it, Editors of a project for that one. Agents can't.
+- Another company's model reads your code too.
+
+First values can come from the Pi's own `pi.json`. They fill only what has no model; `ultimate` and `coordinator` are names there too. What somebody emptied stays empty until the value in the file changes:
+
+```json
+{ "kinds": { "ultimate.crew.families": { "value": { "tiny": { "provider": "<the provider's id>", "model": "<the model's id>", "thinking": "medium" } } } } }
+```
+
+## A project's own agents
+
+A project can have helpers of its own, and add to the five above: one file each in `.pi/agents/` of its repository. Ask @ultimate for one, or
+write the file yourself. It lands like any change and counts from then on.
+
+A new helper, `.pi/agents/migration-reviewer.md`:
+
+```md
+---
+description: Reviews changes to stored data. Can older versions still read it?
+tools: read, bash
+family: review
+---
+You review changes to what this project stores. Read the range in your task, then every place that reads the same data.
+End with `safe` or `not safe`, and why.
+```
+
+An addition to a shipped one, `.pi/agents/reviewer.md`:
+
+```md
+---
+description: Block only on concrete problems, never on style.
+---
+In this project a query without an index is a P1.
+```
+
+- **The file's name is the helper's:** small letters, digits and dashes, a letter first, at most 40. `name:` may repeat it.
+- **`description`:** one line, at most 200 characters, without `<` or `>`. People read it on the Agents page, and agents pick by it. An addition may leave it out.
+- **`tools`:** one or more of `read`, `bash`, `write`, `edit`. Whoever starts the helper can add more for a task. It never gets one they lack themselves.
+- **`family`:** the model family it starts on, `review`, `fast`, `tiny` or `design` ("Model families"). Left out, it runs on its starter's model.
+- **The rest is what it is told,** after the sentence every helper gets and before its task.
+- **A shipped helper's name only adds:** its own text comes first, and its tools, its family and the form of its answer stay. `ultimate` and `coordinator`
+  take no additions; what they should know belongs in `AGENTS.md`.
+- **Limits:** the first 20 files by name, 20,000 bytes each. No other fields, so no `model:`, and no values over several lines.
+- **A file with a fault** is used for nothing, and the Agents page says what is wrong with it. A shipped helper then works as shipped.
+- **Only what landed counts.** The server reads the newest commit of the target branch at each start of a helper, so a branch can't use its own changed
+  agent before it landed. Who can land a change decides what these agents are told, as with `AGENTS.md`.
+- **Agents learn of them** from a line each in their prompt. That list stays as first shown until the context is made anew; `role` knows a new one at once.
+
+## The Agents page
+
+Each project with @ultimate has a row "Agents" in the sidebar: @ultimate, coordinator (the agent of a branch), the five helpers and the project's own, each with what it is for, its tools and,
+for helpers, its model. Everybody who sees the project sees that; the prompts are for Editors and up. A helper's role also stands in its first message, which everyone
+who may open its tab can read.
+
+## Tests in the background
+
+- `test` may run only where the session's agents have Work on the machine, and on This device only. Elsewhere it says to use `bash`.
+- The agent's turn ends meanwhile. The result comes as a message to the conversation that started it: exit code, duration, the end of the output, the log file.
+- It is stopped at its time limit, 30 minutes unless given, 4 hours at most, and counts as failed then.
+- **A restart of the Pi, or a reload of this plugin, ends it.** It isn't started again; the agent is told that it neither passed nor failed.
+- Logs are in `~/.local/share/ultimate-crew/tests/`, 50 MB each at most, for 14 days.
+- A process that leaves the command's process group (`setsid`) outlives the time limit, a cancel and a restart.
+- Subagents have no `test`: their last answer is their report, so they can't end a turn to wait.
+
+## Memory
+
+A command that grows without end is ended alone; the Pi and the other sessions go on. This holds for every session of the Pi, also outside Ultimate's projects.
+
+- **The limit** is 40 % of the machine's memory in whole GB, at least 4, and 2 GB of swap besides. All commands of one session share one, its helpers' and dev servers left running too. Each background test, check and
+  setup command of a landing, and npm install of the loader has its own.
+- **At the limit** the system ends the largest process there, often a few more. The agent is told so below what its call answered; for a test or a check it is the last line of the output.
+- **How:** the session's process moves itself into a systemd scope of its own, `ultimate-memory-….scope`, with its commands in a part that has the limit. The process itself may use 1 GB more. Pi Roam's shell and the commands
+  stay as they are. `systemctl --user list-units 'ultimate-memory-*'` shows the scopes; they go with their last process, or when the Pi's own unit is stopped.
+- **Where it doesn't work** everything starts without a limit, and nothing says so: on a Mac, without systemd 253 or newer and its `busctl`, and for a Pi that doesn't run under the user's systemd, as one started over SSH
+  or in a container. On any Linux the kernel is still told to end a command rather than the Pi's server when the whole machine runs out; a very large server can be picked all the same.
+- **Not covered:** terminals people open, commands on other machines, and what puts itself in a scope of its own, as Chromium may. Several sessions near their limit at once can still fill the machine.
+- A Pi that an agent starts from its shell stays within that session's limit.
+
+## Other projects' sessions
+
+In Pi Roam a session may by default read, message and stop every other session of the Pi, whoever asks. In a project with @ultimate it goes by what the
+run answers:
+
+| The run answers | A session of another project |
+| --- | --- |
+| messages of one person | what that person may do there at that moment |
+| messages of several people | nothing |
+| an automation, a branch's report, a helper, another session's agent | nothing |
+
+- A person's answer to a question counts as their message. A message from another project's session may be answered, once.
+- Sessions of the same project aren't affected. `list` leaves out sessions of other projects the person may not open.
+- If the server can't be asked, the call is refused.
+
+**What stays open:** a right taken away doesn't stop a call already running. What an agent brings back stands in a chat that others may read. And `bash` on This device runs as the server's user, who can read every project's sessions
+from disk. Whoever may write to an agent with `bash` there can get at them; only taking that machine from the agents prevents it.
+
+## The global Ultimate
+
+The one session above all projects (`ultimate.agent`) is Admin of the whole Pi, so the server decides about each of its tool calls, its subagents' too:
+
+| The run answers | It may |
+| --- | --- |
+| an owner's message, or their answer to a question | everything; what is on the list below only if that owner made it |
+| an automation set by an owner | everything but the list, and no new automation |
+| only reports, or other sessions' messages | go on, but turn only to sessions it wrote to before, stop none, and set up no automation |
+| also somebody who is no owner | use no tool at all |
+
+**The list, which needs a message of the owner who made it:** removing a place or a thing for good; moving one; roles, groups, invites and what is Private or shared; removing a
+plugin or switching one off; MCP servers, mcp.json files and each MCP tool that isn't plainly a lookup; a model provider's configuration; the Pi's public address; a port made public.
+
+The server doesn't see whether the message asked for exactly this, and `bash` on This device gets around all of it. There only the prompt holds.
+
+## When it is off
+
+No principles, roles, model families (each @ultimate keeps its model, coordinators take their starter's), own agents of a project, background tests, memory limit for sessions or Agents page; helpers get all their starter's tools. **The guard on @ultimate and both sections above are gone too:** Pi Roam's own
+rules hold, and the global Ultimate is an Admin without limits.

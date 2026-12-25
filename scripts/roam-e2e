@@ -1,0 +1,164 @@
+#!/usr/bin/env -S node --disable-warning=ExperimentalWarning
+// roam-e2e: proves a plugin end to end in the dev Pi. Signs in as the owner (a cached sign-in, a fresh owner link only
+// once it stopped working), opens or makes a session, sends it a prompt over Pi Roam's own API (the Chord link the
+// page uses, signed in with the same token), waits until its agent is idle, and prints JSON: the session, the final
+// answer, every tool call with its arguments and result, and a screenshot of the session's page.
+// Usage and options: scripts/README.md. Needs Node 26.15.1 and `npm install` in scripts/.
+
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import {
+	BACKGROUND_CONTEXT as context,
+	until,
+	Workspace,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
+import { chromium } from "playwright-core";
+import { CACHE, CHROMIUM, connect, ORIGIN, ownerToken, STATE } from "./owner.mjs";
+import { mainFeed, modelChoice, prompt, summarize, withDeadline } from "./session.mjs";
+
+const { values: args } = parseArgs({
+	options: {
+		prompt: { type: "string" },
+		session: { type: "string" },
+		project: { type: "string", default: "roam-e2e" },
+		folder: { type: "string", default: join(CACHE, "scratch") },
+		model: { type: "string" },
+		thinking: { type: "string", default: "low" },
+		timeout: { type: "string", default: "300" },
+		screenshot: { type: "string" },
+		record: { type: "string" },
+		detail: { type: "string" },
+		wake: { type: "string" },
+		help: { type: "boolean", short: "h" },
+	},
+});
+if (args.help) {
+	console.log("roam-e2e --prompt <text> [--model <provider>/<model>] [--thinking low] [--session <id>] [--project roam-e2e] [--folder <dir>] [--timeout 300] [--screenshot <png>] [--record <webm>] [--detail 2,3,4] [--wake <entry kind>]");
+	process.exit(0);
+}
+const timeoutMs = Number(args.timeout) * 1000;
+const deadline = Date.now() + timeoutMs;
+const log = (line) => console.error(`roam-e2e: ${line}`);
+// Transcript detail levels (`pi.transcript.detail`): the run streams at the first, a screenshot is taken at each.
+const details = args.detail === undefined ? [] : args.detail.split(",").map(Number);
+if (details.some((level) => ![1, 2, 3, 4].includes(level))) throw new Error("--detail takes levels 1 to 4, e.g. 2,3,4");
+
+/** Sets the owner's transcript detail level, for all of their pages; the level it was. */
+async function setDetail(ctx, level) {
+	const preference = await ctx.get(MyPreferences, { key: "pi.transcript.detail" });
+	const { value } = await until(preference.current, (current) => current !== undefined && current !== null, ctx);
+	await preference.set({ version: 1, value: level }, ctx);
+	return value;
+}
+
+/** The project `name` right below Pi (made in `folder` on This device when there is none); its id. */
+async function project(ctx, name, folder) {
+	const pi = await ctx.get(Workspace, { workspace: "" });
+	const children = await until(pi.children, (rows) => rows !== undefined && rows !== null, ctx);
+	const found = children.rows.find((row) => row.kind === Project.name && row.name === name);
+	if (found !== undefined) return found.workspace;
+	await mkdir(folder, { recursive: true });
+	log(`making project "${name}" in ${folder}`);
+	return (await pi.makeWorkspace({ kind: Project.name, name, input: { folder } }, ctx)).workspace;
+}
+
+async function main() {
+	if (args.prompt === undefined) throw new Error("--prompt is required (see --help)");
+	const browser = await chromium.launch({ executablePath: CHROMIUM, headless: true });
+	let recording;
+	let detailBefore;
+	try {
+		const host = await withDeadline(connect(await ownerToken(browser)), "the link to the Pi", deadline);
+		const result = await host.root(async (ctx) => {
+			let session = args.session;
+			if (session === undefined) {
+				const workspace = await withDeadline(project(ctx, args.project, args.folder), "the project", deadline);
+				const projectRef = await ctx.get(Workspace, { workspace });
+				const name = `e2e ${new Date().toISOString()}`;
+				const input = args.model === undefined ? {} : { model: await modelChoice(ctx, workspace, args.model, args.thinking) };
+				({ workspace: session } = await projectRef.makeWorkspace({ kind: SessionWorkspace.name, name, input }, ctx));
+				log(`made session ${session}`);
+			}
+			const { agent, feed, main } = await withDeadline(mainFeed(ctx, session), "the session's agent", deadline);
+			if (args.session !== undefined && args.model !== undefined) {
+				const configure = withTicks(agent, "configure");
+				if (configure === undefined) throw new Error("the owner may not set this session's model");
+				const model = await modelChoice(ctx, session, args.model, args.thinking);
+				await configure.setModel({ conversation: main, model }, ctx);
+			}
+			if (details.length > 0) detailBefore = await setDetail(ctx, details[0]);
+			if (args.record !== undefined) {
+				// The page watches the run from before the prompt is sent: a video of it as it streams.
+				recording = await browser.newContext({
+					storageState: STATE,
+					viewport: { width: 1280, height: 800 },
+					recordVideo: { dir: join(CACHE, "videos"), size: { width: 1280, height: 800 } },
+				});
+				const page = await recording.newPage();
+				await page.goto(`${ORIGIN}/at/w/${session}`);
+				await page.waitForTimeout(3000);
+			}
+			return { session, ...(await prompt(ctx, { agent, feed, main }, args.prompt, deadline, args.wake)) };
+		}, context);
+		let video;
+		if (recording !== undefined) {
+			const page = recording.pages()[0];
+			await page.waitForTimeout(3000);
+			const raw = page.video();
+			await recording.close();
+			video = args.record;
+			await raw.saveAs(video);
+			await raw.delete();
+		}
+		const screenshot = args.screenshot ?? join(CACHE, `e2e-${result.session}.png`);
+		const shoot = async (path) => {
+			const page = await browser.newPage({ storageState: STATE, viewport: { width: 1440, height: 900 } });
+			await page.goto(`${ORIGIN}/at/w/${result.session}`);
+			await page.waitForTimeout(4000);
+			await page.screenshot({ path });
+			await page.close();
+		};
+		const screenshots = {};
+		if (details.length === 0) await shoot(screenshot);
+		for (const level of details) {
+			await host.root((ctx) => setDetail(ctx, level), context);
+			screenshots[level] = screenshot.replace(/(\.png)?$/, `-detail${level}.png`);
+			await shoot(screenshots[level]);
+		}
+		if (detailBefore !== undefined) await host.root((ctx) => setDetail(ctx, detailBefore), context);
+		const { answer, toolCalls, errors } = summarize(result.entries);
+		console.log(
+			JSON.stringify(
+				{
+					session: result.session,
+					url: `${ORIGIN}/at/w/${result.session}`,
+					run: result.run,
+					answer,
+					toolCalls,
+					errors,
+					entryKinds: result.entries.map((entry) => entry.kind),
+					...(details.length === 0 ? { screenshot } : { screenshots }),
+					...(video === undefined ? {} : { video }),
+				},
+				null,
+				2,
+			),
+		);
+		return result.run?.kind === "idle" ? 0 : 1;
+	} finally {
+		await browser.close();
+	}
+}
+
+main().then(
+	(code) => process.exit(code),
+	(error) => {
+		log(error?.stack ?? String(error));
+		process.exit(2);
+	},
+);

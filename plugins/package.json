@@ -1,0 +1,64 @@
+{
+	"name": "ultimate-roam-plugins",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"chord": {
+		"plugins": [
+			"agent",
+			"aloud",
+			"ask",
+			"automations",
+			"bar",
+			"branches",
+			"claude-code",
+			"context",
+			"crew",
+			"dictation",
+			"functions",
+			"goals",
+			"loader",
+			"reader",
+			"setup",
+			"shell",
+			"sounds",
+			"subagents",
+			"threads",
+			"transcript",
+			"unread"
+		]
+	},
+	"exports": {
+		"./agent/contract": "./agent/contract.ts",
+		"./automations/contract": "./automations/contract.ts",
+		"./automations/contract.server": "./automations/contract.server.ts",
+		"./bar/contract.web": "./bar/contract.web.ts",
+		"./branches/contract": "./branches/contract.ts",
+		"./claude-code/contract": "./claude-code/contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.11.0",
+		"@testing-library/dom": "10.4.2",
+		"@testing-library/user-event": "14.6.14",
+		"@types/node": "22.19.19",
+		"jsdom": "31.0.1",
+		"typescript": "7.1.1-rc"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "npm run --silent test:server && npm run --silent test:page",
+		"test:server": "PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=${CHROMIUM_BIN:-/usr/bin/chromium} node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts --test --test-timeout=120000 \"${PLUGINS:-*}/test/*.test.ts\"",
+		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"${PLUGINS:-*}/test/*.test.tsx\""
+	},
+	"dependencies": {
+		"unbash": "5.1.0"
+	}
+}

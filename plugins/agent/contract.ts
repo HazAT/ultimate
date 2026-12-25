@@ -1,0 +1,208 @@
+// @ultimate as other code sees it (`ultimate.agent.standing`): the project's standing session and its memory. Data
+// only: no server and no React import, so our own UI can load it.
+
+import {
+	admin,
+	arr,
+	EpochMs,
+	editor,
+	type IdOf,
+	int,
+	method,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	participant,
+	Server,
+	SessionId,
+	type Static,
+	str,
+	union,
+	unknown,
+	viewer,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { messages } from "./messages.ts";
+import { agentPlugin } from "./plugin.ts";
+
+export const MemoryKind = oneOf("decision", "fact", "lesson", "archive");
+export type MemoryKind = Static<typeof MemoryKind>;
+
+/** Where a memory comes from: an entry of a session's transcript. */
+export const MemorySource = obj({ session: SessionId, entry: int({ min: 1 }) });
+export type MemorySource = Static<typeof MemorySource>;
+
+/** A memory's line in the index. */
+export const MemoryLine = obj({ slug: str(), kind: MemoryKind, line: str(), updated: EpochMs });
+export type MemoryLine = Static<typeof MemoryLine>;
+
+/** A whole memory. */
+export const Memory = obj({
+	slug: str(),
+	kind: MemoryKind,
+	line: str(),
+	updated: EpochMs,
+	body: str(),
+	source: opt(MemorySource),
+});
+export type Memory = Static<typeof Memory>;
+
+/** One change of a `remember` batch, as `memory.ts` checks it. */
+export type MemoryOp =
+	| {
+			readonly op: "add";
+			readonly slug: string;
+			readonly kind: MemoryKind;
+			readonly line: string;
+			readonly body: string;
+			readonly source?: MemorySource;
+	  }
+	| {
+			readonly op: "update";
+			readonly slug: string;
+			readonly kind?: MemoryKind;
+			readonly line?: string;
+			readonly body?: string;
+			readonly source?: MemorySource;
+	  }
+	| { readonly op: "delete"; readonly slug: string };
+
+const STATE = {
+	/** The standing session; `null` while it is being made or after it was removed (`open` makes the next one). */
+	session: union([SessionId, nul()]),
+	/** The memory index, by slug; `null` for a person who holds the thing anywhere but at its place. */
+	index: union([arr(MemoryLine), nul()]),
+};
+const METHODS = {
+	/** The standing session, made first when there is none (an owner's call). */
+	open: method(obj({}), obj({ session: SessionId })),
+	/** The memories of `slugs` in full, by slug; an unknown slug is left out. A person asks at the thing's place. */
+	readMemories: method(obj({ slugs: arr(str(), { max: 150 }) }), arr(Memory)),
+	/**
+	 * Applies a batch of `MemoryOp`s, whole or not at all; the standing session's agents only. The ops are checked one
+	 * by one on the server (`unknown()`), so a refusal names the op and what is wrong with it.
+	 */
+	remember: method(obj({ ops: arr(unknown(), { min: 1 }) }), obj({ done: str() })),
+	/** Deletes a memory for good, as a person at the thing's place. */
+	forget: method(obj({ slug: str() })),
+};
+
+/** @ultimate in a project: at most one per project (`override`: one per place, the nearest applies). */
+export const StandingKind = agentPlugin.thing("standing", {
+	version: 2,
+	// The owner flag is no rung: the server's `making` asks for it.
+	make: { atLeast: admin, for: "people" },
+	override: true,
+	state: STATE,
+	methods: METHODS,
+	ticks: {
+		read: { label: messages.message("tickRead"), gives: ["session"], atLeast: viewer },
+		// A guest of one session is Participant on things from above too: the server also asks where a person holds it.
+		memory: { label: messages.message("tickMemory"), gives: ["index", "readMemories"], atLeast: participant },
+		use: { label: messages.message("tickUse"), for: "people", gives: ["read", "open"], atLeast: participant },
+		edit: { label: messages.message("tickEdit"), for: "people", gives: ["memory", "forget"], atLeast: editor },
+		write: {
+			label: messages.message("tickWrite"),
+			for: "agents",
+			gives: ["read", "memory", "remember"],
+			atLeast: participant,
+		},
+	},
+});
+
+/**
+ * The global @ultimate: one, right at Global. A kind of its own, since a `StandingKind` there would be the @ultimate of
+ * every project without one. Every tick wants Admin, which below Global only its own session's agents have, and the
+ * server gives owners and that session alone anything.
+ */
+export const GlobalKind = agentPlugin.thing("global", {
+	version: 1,
+	make: { atLeast: admin, for: "people" },
+	override: true,
+	state: STATE,
+	methods: METHODS,
+	ticks: {
+		read: { label: messages.message("tickRead"), gives: ["session"], atLeast: admin },
+		memory: { label: messages.message("tickGlobalMemory"), gives: ["index", "readMemories"], atLeast: admin },
+		use: { label: messages.message("tickUse"), for: "people", gives: ["read", "open"], atLeast: admin },
+		edit: { label: messages.message("tickEdit"), for: "people", gives: ["memory", "forget"], atLeast: admin },
+		write: {
+			label: messages.message("tickWriteGlobal"),
+			for: "agents",
+			gives: ["read", "memory", "remember"],
+			atLeast: admin,
+		},
+	},
+});
+
+/** An @ultimate's thing, a project's or the global one. */
+export type StandingId = IdOf<typeof StandingKind>;
+export const StandingId = str<StandingId>();
+
+/**
+ * What an agent is told as a run of its starts, where it changed since it was told last: the state of things for
+ * @ultimate, the memory's changes for every session (`note.ts`). It starts no run and is nobody's message: the page
+ * draws nothing for it.
+ */
+export type Note = {
+	/** What is true; empty: not told. */
+	readonly now: string;
+	/** The memory's lines added or changed since, and the slugs deleted. */
+	readonly changed: string[];
+	readonly gone: string[];
+};
+export const NoteEntry = agentPlugin.entry<Note>("note");
+
+/** What wakes @ultimate once a compaction it started has ended: with a summary, or without one. */
+export type BackData = { readonly compacted: boolean };
+export const BackEntry = agentPlugin.entry<BackData>("back");
+
+/** The global @ultimate's tool that calls `ProjectSetup`. */
+export const SET_UP_PROJECT = "set_up_project";
+
+export const ProjectWanted = {
+	folder: str({ min: 1, max: 4_096 }),
+	/** The address to clone from into `folder`. */
+	repository: str({ min: 1, max: 2_000 }),
+	name: str({ min: 1, max: 200 }),
+};
+
+/** What became of it, for the agent to tell the owner. */
+export const ProjectReady = obj({
+	project: WorkspaceId,
+	name: str(),
+	folder: str(),
+	/** The session of its @ultimate; `null`: it has none yet. */
+	ultimate: union([SessionId, nul()]),
+	/** What was done, and what was there already, in sentences. */
+	done: arr(str()),
+	/** What it doesn't have, and why. */
+	missing: arr(str()),
+});
+export type ProjectReady = Static<typeof ProjectReady>;
+
+/**
+ * For the worker of `session`, which has to be the global @ultimate's: a project an owner asked for there. Whoever knows how
+ * serves it (`ultimate.setup`, which finds out who asked); without that the tool fails.
+ */
+export const ProjectSetup = agentPlugin.remote("project-setup", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/** Has a project in `folder`, set up in the name of the one owner whose message the run of tool call `task` answers. */
+		setUp: method(
+			obj({
+				conversation: ConversationKey,
+				task: int(),
+				folder: ProjectWanted.folder,
+				repository: opt(ProjectWanted.repository),
+				name: opt(ProjectWanted.name),
+			}),
+			ProjectReady,
+		),
+	},
+});

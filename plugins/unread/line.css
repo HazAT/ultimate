@@ -1,0 +1,4 @@
+/* The colour of the line above what is new (`line.tsx`). */
+:root {
+	--ultimate-new: light-dark(oklch(0.555 0.163 48.998), oklch(0.828 0.189 84.429));
+}

@@ -1,0 +1,640 @@
+/* Subagents: the line above the message box, their list and the head of a tab. A coordinator's tile and lines, in grey:
+ * colour is only in what a state says. Elanor's tokens, so that it holds without `ultimate.shell` too. */
+.line {
+	min-inline-size: 0;
+	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+}
+
+/* Reader mode's button floats over the line's end. It makes room for itself only where Share stands beside the line. */
+:has(> [data-ultimate-reader-controls="shell"]) :not(:has(~ [data-coding-here])) > .line {
+	padding-inline-end: calc(var(--semantic-dimension-size-medium) + 2 * var(--semantic-dimension-space-gap-small));
+}
+
+.tile {
+	--dot: color-mix(in oklab, var(--semantic-color-text-secondary) 60%, var(--semantic-color-background-canvas));
+
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--semantic-color-text-secondary) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--semantic-color-text-secondary) 25%, transparent);
+	color: var(--semantic-color-text-secondary);
+}
+
+.tile svg {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}
+
+.tile::after {
+	position: absolute;
+	inset-block-end: -0.125rem;
+	inset-inline-end: -0.125rem;
+	inline-size: 0.4375rem;
+	block-size: 0.4375rem;
+	border-radius: 0.125rem;
+	outline: 2px solid var(--behind, var(--semantic-color-background-canvas));
+	background: var(--dot);
+	content: "";
+}
+
+.tile:is([data-state="working"], [data-state="starting"]) {
+	--dot: var(--semantic-color-text-link);
+}
+
+.tile[data-state="failed"] {
+	--dot: var(--semantic-color-text-negative);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.tile:is([data-state="working"], [data-state="starting"])::after {
+		animation: pulse 1.2s ease-in-out infinite;
+	}
+}
+
+@keyframes pulse {
+	50% {
+		background: color-mix(in oklab, var(--dot) 35%, var(--behind, var(--semantic-color-background-canvas)));
+	}
+}
+
+.name {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: 500 var(--semantic-typography-ui-secondary-font-size) / 1.25rem var(--semantic-font-family-ui);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.role,
+.standing,
+.count,
+.time,
+.model,
+.what,
+.about {
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.role {
+	flex: none;
+}
+
+.role::first-letter,
+.role > span::first-letter {
+	text-transform: uppercase;
+}
+
+.standing {
+	flex: none;
+}
+
+:is(.standing, .count)[data-state="working"] {
+	color: var(--semantic-color-text-link);
+}
+
+:is(.standing, .count, .what)[data-state="failed"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.standing .time {
+	color: inherit;
+}
+
+/* The line. */
+.button {
+	--behind: var(--fill);
+	--fill: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-secondary) 40%,
+		var(--semantic-color-background-canvas)
+	);
+
+	position: relative;
+	display: flex;
+	box-sizing: border-box;
+	align-items: center;
+	inline-size: fit-content;
+	max-inline-size: 100%;
+	/* What the chat keeps free for it. */
+	block-size: var(--semantic-dimension-size-small);
+	margin: 0;
+	padding: 0 0.5rem 0 0.25rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--fill);
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+.button:hover,
+.button[data-popup-open] {
+	--fill: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-secondary) 80%,
+		var(--semantic-color-background-canvas)
+	);
+}
+
+.button .tile {
+	margin-inline-end: 0.5rem;
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+}
+
+.button .tile svg {
+	inline-size: 0.6875rem;
+	block-size: 0.6875rem;
+}
+
+.button > svg {
+	flex: none;
+	margin-inline-start: 0.5rem;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	rotate: -90deg;
+	transition: rotate var(--semantic-transition-feedback);
+}
+
+.button[data-popup-open] > svg {
+	rotate: 90deg;
+}
+
+.button .standing {
+	display: contents;
+}
+
+.button :is(.role, .count) > span,
+.button .word {
+	padding-inline-start: 0.5rem;
+}
+
+.button .word + .time {
+	padding-inline-start: 1ch;
+}
+
+.button .count ~ .count > span::before,
+.button .standing ~ .count > span::before {
+	margin-inline-end: 0.5rem;
+	color: var(--semantic-color-text-secondary);
+	content: "·" / "";
+}
+
+/* Where the line is short, these go whole, one after the other, before the name loses a letter: how many are done, how
+ * many failed, the role, the word "Working" (its colour and its time stay). What doesn't fit wraps out of sight; the
+ * pixel is for rounding. */
+.button .count:not([data-state="working"]),
+.button .role,
+.button .standing[data-state="working"] .word {
+	display: flex;
+	flex: 0 var(--yields) auto;
+	flex-wrap: wrap;
+	min-inline-size: 0;
+	block-size: 1.25rem;
+	overflow: hidden;
+}
+
+.button .count:not([data-state="working"])::before,
+.button .role::before,
+.button .standing[data-state="working"] .word::before {
+	block-size: 100%;
+	margin-inline-end: -1px;
+	content: "";
+}
+
+.button .count[data-state="done"] {
+	--yields: 1e16;
+}
+
+.button .count[data-state="failed"] {
+	--yields: 1e12;
+}
+
+.button .role {
+	--yields: 1e8;
+}
+
+.button .word {
+	--yields: 1e4;
+}
+
+.button .count[data-state="working"],
+.button .time {
+	flex: none;
+}
+
+:is(.button, .open, .fold, .back):focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -1px;
+}
+
+/* The list: over the chat, as wide as the message box, as far above the line as that is above the box. */
+.place {
+	--gap: var(--semantic-dimension-space-gap-small);
+
+	padding-block-end: var(--gap);
+}
+
+.popup {
+	--behind: var(--semantic-color-background-surface);
+
+	gap: 0.5rem;
+	inline-size: max(11rem, var(--anchor-width));
+	max-inline-size: var(--available-width);
+	max-block-size: min(calc(var(--available-height) - var(--gap)), 30rem);
+	padding: 0.625rem 0.375rem 0.375rem;
+	overflow: hidden;
+}
+
+.title {
+	flex: none;
+	padding-inline: 0.5rem;
+	font: 500 var(--semantic-typography-ui-secondary-font-size) / 1.25rem var(--semantic-font-family-ui);
+}
+
+.list {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 0.5rem;
+	min-block-size: 0;
+}
+
+.list:focus {
+	outline: none;
+}
+
+.groups {
+	container: rows / inline-size;
+	flex: 0 1 auto;
+	min-block-size: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.groups > * + * {
+	margin-block-start: 0.5rem;
+}
+
+.group,
+.fold {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-block-size: 1.5rem;
+	padding-inline: 0.5rem;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-code);
+}
+
+.group {
+	justify-content: space-between;
+}
+
+.number {
+	margin-inline-start: 0.25rem;
+	opacity: 0.75;
+}
+
+.group > button {
+	margin-inline-end: calc(-1 * var(--semantic-dimension-space-control-padding-inline-x-small));
+	color: inherit;
+	font: inherit;
+}
+
+.group > button:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.open {
+	display: flex;
+	flex: 1;
+	align-items: start;
+	gap: 0.625rem;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0.3125rem 0.5rem;
+	border: 0;
+	border-radius: inherit;
+	background: none;
+	color: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.row:hover {
+	--behind: var(--semantic-color-background-fill-secondary);
+
+	background: var(--behind);
+}
+
+.row .tile {
+	margin-block-start: 0.0625rem;
+}
+
+.words {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.head {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	min-inline-size: 0;
+}
+
+.model {
+	flex: 0 1 auto;
+	min-inline-size: 3rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.fork svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	vertical-align: middle;
+}
+
+.what {
+	display: block;
+	overflow: hidden;
+	min-block-size: 1lh;
+	text-overflow: ellipsis;
+}
+
+.open > .time {
+	flex: none;
+	min-inline-size: 2rem;
+	text-align: end;
+}
+
+.fold {
+	inline-size: 100%;
+	margin-block-end: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	cursor: pointer;
+}
+
+.fold:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.fold svg {
+	transition: rotate var(--semantic-transition-feedback);
+}
+
+.fold[data-panel-open] svg {
+	rotate: 90deg;
+}
+
+.empty {
+	margin: 0;
+	padding: 0.375rem 0.5rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Archive stands in the time's place while a pointer or the keyboard is on the row; on touch always, after it. */
+@media (hover: hover) {
+	.act {
+		position: absolute;
+		inset-block-start: 50%;
+		inset-inline-end: 0.375rem;
+		translate: 0 -50%;
+		opacity: 0;
+	}
+
+	.row:not(:hover, :has(:focus-visible)) .act {
+		pointer-events: none;
+	}
+
+	.row:is(:hover, :has(:focus-visible)) .act {
+		opacity: 1;
+	}
+
+	.row:is(:hover, :has(:focus-visible)):has(.act) .open > .time {
+		visibility: hidden;
+	}
+}
+
+/* On a phone the name has the row's width and is whole; the rest stands below it. */
+@container rows (inline-size < 28rem) {
+	.open {
+		flex-wrap: wrap;
+		gap: 0 0.5rem;
+		padding-inline-start: 2.375rem;
+	}
+
+	.row .tile {
+		position: absolute;
+		inset-block-start: 0.375rem;
+		inset-inline-start: 0.5rem;
+		margin: 0;
+	}
+
+	.words,
+	.head {
+		display: contents;
+	}
+
+	.row .name {
+		flex: 0 0 100%;
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	.what {
+		flex: 1 1 0;
+		min-inline-size: 4rem;
+	}
+
+	.open > .time {
+		margin-inline-start: auto;
+	}
+
+	/* A model leaves no room beside it: the time ends its line, and what the helper does has the next. */
+	.open:has(.model) .what {
+		flex-basis: 100%;
+		order: 1;
+	}
+
+	/* In the time's place, below the name. */
+	@media (hover: hover) {
+		.act {
+			inset-block: auto 0;
+			translate: none;
+		}
+	}
+}
+
+/* The head of a tab. */
+.card {
+	--behind: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-secondary) 20%,
+		var(--semantic-color-background-canvas)
+	);
+
+	box-sizing: border-box;
+	max-block-size: 45svh;
+	margin-block-start: 0.75rem;
+	overflow-y: auto;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--behind);
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-code);
+}
+
+.who {
+	display: flex;
+	align-items: start;
+	gap: 0.625rem;
+	padding: 0.5rem 0.75rem;
+}
+
+.who .tile {
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	margin-block-start: 0.125rem;
+}
+
+/* The name is whole here too; its role and how it stands go below it where they don't fit beside it. */
+.who .head {
+	flex-wrap: wrap;
+	row-gap: 0;
+}
+
+.who .name {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.stands {
+	display: flex;
+	flex: 1 0 auto;
+	gap: 0.5rem;
+}
+
+.stands .standing {
+	margin-inline-start: auto;
+}
+
+/* The dot before each part is cut off where that begins a line. */
+.about {
+	display: flex;
+	flex-wrap: wrap;
+	margin-inline-start: -1rem;
+	clip-path: inset(-0.25rem 0 -0.25rem 1rem);
+	white-space: normal;
+}
+
+.about > *::before {
+	display: inline-block;
+	flex: none;
+	inline-size: 1rem;
+	content: "·" / "";
+	text-align: center;
+}
+
+.starter {
+	display: inline-flex;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	white-space: pre;
+}
+
+.back {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.back > svg {
+	flex: none;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}
+
+.back:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+/* In line with the rows that open. */
+.later > * {
+	padding-inline-start: 2.125rem;
+}
+
+.text {
+	--semantic-typography-prose-primary-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-prose-primary-font-size: var(--semantic-typography-ui-secondary-font-size);
+	--semantic-typography-prose-primary-line-height: 1.625;
+	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
+
+	padding: 0.625rem 0.75rem;
+	color: var(--semantic-color-text-primary);
+	font: 400 var(--semantic-typography-ui-secondary-font-size) / 1.625 var(--semantic-font-family-ui);
+	overflow-wrap: anywhere;
+}
+
+[data-failed] button {
+	color: var(--semantic-color-text-negative);
+}
+
+@media (pointer: coarse) {
+	.button::after,
+	.back::after {
+		position: absolute;
+		inset-block: calc((2.75rem - 100%) / -2);
+		inset-inline: 0;
+		content: "";
+	}
+
+	.open {
+		align-items: center;
+		min-block-size: 2.75rem;
+	}
+
+	.fold {
+		min-block-size: 2.75rem;
+	}
+}

@@ -1,0 +1,9 @@
+/* Pi Roam's card of a started subagent: the way to its tab as small and quiet as the one on its report. */
+[data-subagent-card] [data-subagent-card-open]:not(:hover) {
+	color: var(--semantic-color-text-secondary);
+}
+
+[data-subagent-card] [data-subagent-card-open] svg {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}

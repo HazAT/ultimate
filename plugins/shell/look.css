@@ -1,0 +1,181 @@
+/* Ultimate's colours, type, radii and lines on Elanor's design tokens, for every part of the page. `light-dark` follows
+ * the scheme Pi Roam sets on the page's root: the person's own choice, else the device's. The three roots win over
+ * the brand's rules for a chosen theme whatever the order of the style sheets. */
+@font-face {
+	font-family: "Inter Variable";
+	font-weight: 100 900;
+	font-display: swap;
+	src: url("./fonts/inter-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+	font-family: "JetBrains Mono Variable";
+	font-weight: 100 800;
+	font-display: swap;
+	src: url("./fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+}
+
+:root:root:root {
+	--u-background: light-dark(oklch(0.985 0.002 270), oklch(0.178 0.003 270));
+	--u-foreground: light-dark(oklch(0.22 0.006 270), oklch(0.87 0.004 270));
+	--u-card: light-dark(oklch(0.97 0.003 270), oklch(0.2 0.004 270));
+	--u-popover: light-dark(oklch(0.995 0.001 270), oklch(0.205 0.004 270));
+	--u-secondary: light-dark(oklch(0.94 0.004 270), oklch(0.235 0.005 270));
+	--u-muted: light-dark(oklch(0.5 0.012 270), oklch(0.64 0.01 270));
+	--u-faint: light-dark(oklch(0.54 0.012 270), oklch(0.6 0.01 270));
+	--u-accent: light-dark(oklch(0.93 0.005 270), oklch(0.255 0.006 270));
+	--u-line: light-dark(oklch(0.9 0.005 270), oklch(0.275 0.005 270));
+	--u-input: light-dark(oklch(0.86 0.006 270), oklch(0.3 0.006 270));
+	--u-brand: light-dark(oklch(0.52 0.18 300), oklch(0.75 0.13 300));
+	--u-success: light-dark(oklch(0.51 0.13 155), oklch(0.76 0.14 155));
+	--u-warning: light-dark(oklch(0.55 0.13 70), oklch(0.82 0.13 80));
+	--u-error: light-dark(oklch(0.56 0.19 25), oklch(0.7 0.17 25));
+	--u-amber: light-dark(oklch(0.555 0.163 48.998), oklch(0.879 0.169 91.605));
+	--u-diff-add: light-dark(oklch(0.46 0.13 160), oklch(0.78 0.14 160));
+	--u-diff-del: light-dark(oklch(0.5 0.18 25), oklch(0.72 0.16 25));
+	--u-terminal: light-dark(oklch(0.955 0.003 270), oklch(0.155 0.003 270));
+	--u-sidebar: light-dark(oklch(0.965 0.003 270), oklch(0.165 0.003 270));
+
+	--semantic-font-family-ui: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+	--semantic-font-family-prose: var(--semantic-font-family-ui);
+	--semantic-font-family-code: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+	--semantic-color-background-canvas: var(--u-background);
+	--semantic-color-background-surface: var(--u-popover);
+	--semantic-color-background-fill-secondary: var(--u-secondary);
+	--semantic-color-background-fill-secondary-hover: var(--u-accent);
+	--semantic-color-background-fill-secondary-active: var(--u-input);
+	--semantic-color-background-fill-ghost-neutral-hover: color-mix(in oklab, var(--u-accent) 60%, transparent);
+	--semantic-color-background-fill-ghost-neutral-active: var(--u-accent);
+	--semantic-color-border-primary: light-dark(oklch(0.62 0.012 270), oklch(0.52 0.01 270));
+	--semantic-color-border-secondary: var(--u-line);
+	--semantic-color-border-edge: var(--u-line);
+
+	--semantic-color-text-primary: var(--u-foreground);
+	--semantic-color-text-secondary: var(--u-muted);
+	--semantic-color-text-link: var(--u-brand);
+	--semantic-color-text-information: var(--u-brand);
+	--semantic-color-text-positive: var(--u-success);
+	--semantic-color-text-negative: var(--u-error);
+	--semantic-color-text-warning: var(--u-warning);
+
+	--semantic-color-background-fill-primary: light-dark(oklch(0.52 0.18 300), oklch(0.55 0.17 300));
+	--semantic-color-background-fill-primary-hover: light-dark(oklch(0.48 0.18 300), oklch(0.52 0.17 300));
+	--semantic-color-background-fill-primary-active: light-dark(oklch(0.44 0.18 300), oklch(0.49 0.17 300));
+	--semantic-color-background-fill-primary-information: var(--semantic-color-background-fill-primary);
+	--semantic-color-background-fill-selected: var(--u-brand);
+	--semantic-color-background-fill-selected-hover: color-mix(in oklab, var(--u-brand) 90%, var(--u-foreground));
+	--semantic-color-background-fill-selected-active: color-mix(in oklab, var(--u-brand) 80%, var(--u-foreground));
+	--semantic-color-background-fill-ghost-hover: color-mix(in oklab, var(--u-brand) 8%, transparent);
+	--semantic-color-background-fill-ghost-active: color-mix(in oklab, var(--u-brand) 14%, transparent);
+	--semantic-color-background-fill-secondary-information: color-mix(in oklab, var(--u-brand) 10%, var(--u-background));
+	--semantic-color-background-fill-secondary-positive: color-mix(in oklab, var(--u-success) 10%, var(--u-background));
+	--semantic-color-background-fill-secondary-negative: color-mix(in oklab, var(--u-error) 10%, var(--u-background));
+	--semantic-color-background-fill-secondary-warning: color-mix(in oklab, var(--u-warning) 10%, var(--u-background));
+	--semantic-color-text-on-secondary-fill: var(--u-foreground);
+	--semantic-color-text-on-secondary-fill-information: var(--u-brand);
+	--semantic-color-text-on-secondary-fill-positive: var(--u-success);
+	--semantic-color-text-on-secondary-fill-negative: var(--u-error);
+	--semantic-color-text-on-secondary-fill-warning: var(--u-warning);
+	--semantic-color-border-information: var(--u-brand);
+	--semantic-color-focus-ring: light-dark(oklch(0.55 0.17 300), oklch(0.74 0.13 300));
+	--semantic-color-focus-halo: light-dark(oklch(0.55 0.17 300 / 0.55), oklch(0.74 0.13 300 / 0.5));
+
+	/* The measure: rows, tabs and columns are whole numbers of it. */
+	--u-cell: 1.5rem;
+
+	/* One corner for every box, half of it for a mark. Nothing is round but a radio button, whose shape says "one of these". */
+	--semantic-dimension-radius-small: 0.25rem;
+	--semantic-dimension-radius-medium: 0.25rem;
+	--semantic-dimension-radius-large: 0.25rem;
+	--semantic-dimension-radius-full: 0.25rem;
+	--semantic-dimension-size-max-width-content-medium: 43rem;
+
+	/* Five sizes: facts, the interface, reading, titles, and code between the first two. */
+	--semantic-typography-ui-tertiary-font-size: 0.6875rem;
+	--semantic-typography-ui-tertiary-font-weight: 400;
+	--semantic-typography-ui-primary-font-size: 0.8125rem;
+	--semantic-typography-ui-label-font-size: 0.8125rem;
+	--semantic-typography-ui-secondary-font-size: 0.8125rem;
+	--semantic-typography-prose-secondary-font-size: 0.8125rem;
+	--semantic-typography-prose-primary-font-size: 0.9375rem;
+	--semantic-typography-prose-primary-line-height: 1.6;
+	/* Every title, whatever its level. */
+	--semantic-typography-heading-app-1-font-size: 1.125rem;
+	--semantic-typography-heading-app-2-font-size: 1.125rem;
+	--semantic-typography-heading-app-3-font-size: 1.125rem;
+	--semantic-typography-heading-app-4-font-size: 1.125rem;
+	--semantic-typography-heading-app-5-font-size: 1.125rem;
+	--semantic-typography-heading-app-6-font-size: 1.125rem;
+	--semantic-typography-code-primary-font-size: 0.75rem;
+	--semantic-typography-code-primary-line-height: 1.6;
+	--semantic-typography-code-secondary-font-size: 0.75rem;
+	--semantic-typography-code-secondary-line-height: 1.6;
+}
+
+@media (width < 48rem) {
+	:root:root:root {
+		--semantic-typography-ui-tertiary-font-size: 0.75rem;
+		--semantic-typography-ui-primary-font-size: 0.875rem;
+		--semantic-typography-ui-label-font-size: 0.875rem;
+		--semantic-typography-ui-secondary-font-size: 0.875rem;
+	}
+}
+
+[role="radio"] {
+	--semantic-dimension-radius-full: 50%;
+}
+
+[data-person-initial],
+[data-coding-inbox-badge] {
+	border-radius: 0.125rem;
+}
+
+/* The width a sidebar has until the person drags it (Pi Roam then sets it on the element). */
+[data-coding-sidebar] {
+	--rail-width: 18rem;
+}
+
+/* Its foot: two cells, as a row of two lines. */
+[data-coding-sidebar] {
+	padding-block-end: 0.75rem;
+
+	& [data-coding-rail-foot] {
+		--foot-start: 0.75rem;
+
+		padding-block-start: 0.6875rem;
+		padding-inline-end: 0.625rem;
+	}
+}
+
+[data-coding-sidebar],
+[data-coding-drawer-kept] {
+	background: var(--u-sidebar);
+}
+
+[data-coding-rail-scroll] > :has([data-ultimate-rail]) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-block-size: 100%;
+}
+
+/* Every scrollbar: a thin thumb without a track. The width isn't inherited, so each element gets it, but for one whose own
+ * scrollbar Elanor draws; `:where` lets every rule of a part's own win. */
+:root {
+	scrollbar-color: color-mix(in oklab, var(--u-muted) 45%, transparent) transparent;
+}
+
+:where(:not(.base-ui-disable-scrollbar, [data-native-scrollbar-hidden])) {
+	scrollbar-width: thin;
+}
+
+/* Behind an open sheet only the sheet's own shows; the room it takes on a desktop stays. */
+:root:has([data-sheet-frame], [data-things-drawer-handle])
+	body
+	> :not(:has([data-sheet-frame], [data-things-drawer-handle])) {
+	scrollbar-color: transparent transparent;
+}
+
+::selection {
+	background: color-mix(in oklab, var(--u-brand) 32%, transparent);
+}

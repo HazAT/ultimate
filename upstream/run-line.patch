@@ -1,0 +1,628 @@
+From 2ad010467fab42dfaae23ea1ca0e1c12ca9b6f1b Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Wed, 23 Dec 2026 01:58:38 +0100
+Subject: [PATCH] feat(pi-roam): a run's line as a component token (RunLine)
+
+A run of the agent's work is drawn by ActivityRow, which no plugin can replace: a plugin that wants its steps unfolded in the chat, or live counts in the line, had to replace the whole Transcript.
+
+RunLine stands around the built-in line, as WorkingMark and the other parts do. A replacement gets the run to follow (its steps so far, each call as its card gets it, live, and its times), a ref for its element, which the transcript's read mark and waiting line need, and the built-in line as children to fall back on. The built-in component returns its children, so nothing changes without a plugin, and the run is only read when a replacement asks.
+---
+ apps/roam/docs/sessions.md                    |   3 +-
+ apps/roam/docs/target-api.md                  |   2 +-
+ apps/roam/docs/ui-extension-points.md         |   1 +
+ apps/roam/plugins/transcript/README.md        |   3 +-
+ apps/roam/plugins/transcript/contract.web.ts  |  39 +++++
+ .../plugins/transcript/rows/activity-row.tsx  |  40 ++---
+ .../roam/plugins/transcript/rows/row-view.tsx |  11 +-
+ apps/roam/plugins/transcript/rows/run-row.tsx |  44 +++++
+ apps/roam/plugins/transcript/run-source.ts    | 160 ++++++++++++++++++
+ apps/roam/plugins/transcript/run-times.ts     |  27 +++
+ .../plugins/transcript/streaming-steps.ts     |   2 +-
+ .../transcript/test/run-source.test.ts        |  82 +++++++++
+ apps/roam/plugins/transcript/web.tsx          |   3 +
+ 13 files changed, 377 insertions(+), 40 deletions(-)
+ create mode 100644 apps/roam/plugins/transcript/rows/run-row.tsx
+ create mode 100644 apps/roam/plugins/transcript/run-source.ts
+ create mode 100644 apps/roam/plugins/transcript/run-times.ts
+ create mode 100644 apps/roam/plugins/transcript/test/run-source.test.ts
+
+diff --git a/apps/roam/docs/sessions.md b/apps/roam/docs/sessions.md
+index cb03b57476..7edf5dba02 100644
+--- a/apps/roam/docs/sessions.md
++++ b/apps/roam/docs/sessions.md
+@@ -357,7 +357,8 @@ open or close) at the step in front, the run named by its first step (`stepId`),
+ row's key, which follows the row before it; the line keeps its pressed look while its area's view shows its run
+ (`steps-shown.ts`, a page slot per session in which each steps view keeps its own entry with its area's key,
+ `SessionSide.area`, so closing one view leaves another's line pressed and two areas showing different runs each press
+-only their own line; a line reads only whether its own run shows in its area). The view finds the run in the rows it
++only their own line; a line reads only whether its own run shows in its area). Each line stands in the `RunLine` token
++(`rows/run-row.tsx`), so a plugin draws a run its own way from `run-source.ts`; the built-in line reads nothing of it. The view finds the run in the rows it
+ builds as the transcript does, from the same model (`ConversationModels`), with the streaming answer's steps while the run goes on
+ (`streaming-steps.ts`); a run the loaded entries don't hold shows what to press, while the feed loads, without Read
+ or when it failed the view says that instead (`conversation-hold.ts`, the transcript's and the composer's hold too). What a turn's calls made for the reader
+diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
+index 9287ae980c..c7ed752c57 100644
+--- a/apps/roam/docs/target-api.md
++++ b/apps/roam/docs/target-api.md
+@@ -226,7 +226,7 @@ The contracts' names (each described in its section):
+ | terminals | `messages`, `TerminalId` |  |  | `TerminalsPane` |
+ | things | `messages` |  |  | `PublicAddressPart`, `PublicAddressParts`, `PublicAddressPartsAt`, `QrCode`, `SharePart`, `SharePartProps`, `ShareParts`, `SharePartsAt` |
+ | tools | `CODING_TOOLS`, `CodingTool`, `CodingToolsId`, `CodingToolsKind`, `Disabled`, `messages` |  |  |  |
+-| transcript | `messages`, `SessionView` |  |  | `AnswerFoot`, `AnswerFootProps`, `ArrivedCall`, `Attach`, `AttachDrop`, `AttachDropProps`, `AttacherProps`, `AttachReport`, `AttachResult`, `CallStatus`, `CardArgs`, `CardCall`, `Composer`, `ComposerButtonProps`, `ComposerFooterView`, `ComposerFooterViewProps`, `ComposerHandle`, `ComposerPart`, `composerPart`, `ComposerParts`, `ComposerProps`, `ComposerSegment`, `entryRenderer`, `EntryRendererEntry`, `EntryRendererProps`, `EntryRenderers`, `HandOver`, `Label`, `MessageMention`, `MessageMentionProps`, `MessageSender`, `NestedCall`, `OpenConversation`, `OpenConversationProvider`, `PathChip`, `PathChipProps`, `preHoldSessionComposer`, `Quote`, `SenderLine`, `SenderLineProps`, `SessionComposer`, `SessionComposerHandle`, `SessionComposerProps`, `SessionPart`, `SessionPartProps`, `SessionParts`, `SessionSide`, `SessionSideProvider`, `ShownImage`, `SideOpenOptions`, `SideOpens`, `sidePart`, `SidePartProps`, `SidePlacement`, `SideTabNameProps`, `TextItem`, `TextSourceProps`, `ThingItem`, `ThingItemProps`, `ToolCall`, `ToolCard`, `toolCard`, `ToolCardEntry`, `ToolCards`, `ToolDiagnostic`, `Transcript`, `TranscriptProps`, `UploadFailure`, `useMarkRead`, `useOpenConversation`, `useSessionSide`, `WorkingMark`, `WorkingMarkProps` |
++| transcript | `messages`, `SessionView` |  |  | `AnswerFoot`, `AnswerFootProps`, `ArrivedCall`, `Attach`, `AttachDrop`, `AttachDropProps`, `AttacherProps`, `AttachReport`, `AttachResult`, `CallStatus`, `CardArgs`, `CardCall`, `Composer`, `ComposerButtonProps`, `ComposerFooterView`, `ComposerFooterViewProps`, `ComposerHandle`, `ComposerPart`, `composerPart`, `ComposerParts`, `ComposerProps`, `ComposerSegment`, `entryRenderer`, `EntryRendererEntry`, `EntryRendererProps`, `EntryRenderers`, `HandOver`, `Label`, `MessageMention`, `MessageMentionProps`, `MessageSender`, `NestedCall`, `OpenConversation`, `OpenConversationProvider`, `PathChip`, `PathChipProps`, `preHoldSessionComposer`, `Quote`, `Run`, `RunLine`, `RunLineProps`, `RunSource`, `RunStep`, `SenderLine`, `SenderLineProps`, `SessionComposer`, `SessionComposerHandle`, `SessionComposerProps`, `SessionPart`, `SessionPartProps`, `SessionParts`, `SessionSide`, `SessionSideProvider`, `ShownImage`, `SideOpenOptions`, `SideOpens`, `sidePart`, `SidePartProps`, `SidePlacement`, `SideTabNameProps`, `TextItem`, `TextSourceProps`, `ThingItem`, `ThingItemProps`, `ToolCall`, `ToolCard`, `toolCard`, `ToolCardEntry`, `ToolCards`, `ToolDiagnostic`, `Transcript`, `TranscriptProps`, `UploadFailure`, `useMarkRead`, `useOpenConversation`, `useSessionSide`, `WorkingMark`, `WorkingMarkProps` |
+ 
+ **Host packages.** Besides the API's entry points, a facet imports the packages its kind's process hands it (`KINDS` in
+ `apps/roam/src/app.ts`), one instance each; its build leaves them out. Server and worker facets get the API alone. A web
+diff --git a/apps/roam/docs/ui-extension-points.md b/apps/roam/docs/ui-extension-points.md
+index 70022c9139..73569dbf32 100644
+--- a/apps/roam/docs/ui-extension-points.md
++++ b/apps/roam/docs/ui-extension-points.md
+@@ -133,6 +133,7 @@ Rules: [page.md](page.md) "Phone and desktop" (panes); target-api §21 "The pane
+ | `TranscriptEntryLink { session, conversation, entry, children }` | One provider serves the whole page. Replace Coding's default with `componentOf(TranscriptEntryLink, MyLink, { replaces: true })`. Return `children(href)` synchronously for every visible committed entry, using the IDs without fetching data. Callers check `useComponent(TranscriptEntryLink)` before offering actions that require links. | token |
+ | `entryRenderer(self, Entry, Render)` (`EntryRenderers`) | how another plugin's entry kind draws in a transcript | registry |
+ | `toolCard(self, tool, card)` (`ToolCards`) | a tool call's card | registry |
++| `RunLine { session, conversation, run, root, children }` | a run of the agent's work between two texts: `run` (`subscribe`, `get`: its steps so far, live, each call as its card gets it, and its times); `root` goes on the outermost element drawn; `children` is the built-in line, which opens the steps view | token |
+ | `SessionParts`: `{ slot: "header", part, component }`, `sidePart({ token, title, icon, component, … })` | an item of a session frame's header; a view of a session's area ("+" menu, `useSessionSide().open`) | registry |
+ | `composerPart(self, part)` (`ComposerParts`) | the composer's parts by `slot`: `controls` (beside Send), `footer` (the row below the field), `below` (chips under the frame), `suggestions` (a trigger's list: mentions or text), `attach` (how files attach) | registry |
+ | `useSessionSide()`, `useOpenConversation()` | the session's area around the caller (open a view); open a subagent's conversation | hook |
+diff --git a/apps/roam/plugins/transcript/README.md b/apps/roam/plugins/transcript/README.md
+index 9eb5f83cf2..507f4b156a 100644
+--- a/apps/roam/plugins/transcript/README.md
++++ b/apps/roam/plugins/transcript/README.md
+@@ -16,7 +16,8 @@ their own entries and tool cards.
+ - **Page parts** other plugins place and may swap (`/v1/web/transcript`): `Transcript` (the rows), `SessionComposer`
+   (the composer wired to a conversation; its footer row `ComposerFooterView`: the pickers, where it works, the figures),
+   `AnswerFoot` (the row under a finished answer: Copy, Quote, its time), `Composer` (the field alone),
+-  `TranscriptColumn`, `TranscriptDock`, `AttachDrop`, `SenderLine`, `WorkingMark`; the extension points `toolCard`,
++  `TranscriptColumn`, `TranscriptDock`, `AttachDrop`, `SenderLine`, `WorkingMark`,
++  `RunLine` (a run's line, given the run to draw another way); the extension points `toolCard`,
+   `entryRenderer`, `composerPart` (`ComposerParts`: buttons, completions, attachments) and `SessionParts` (a session
+   frame's header items and side entries).
+ - **Links to committed entries** (`TranscriptEntryLink`, `/v1/web/transcript`). An app provides the component
+diff --git a/apps/roam/plugins/transcript/contract.web.ts b/apps/roam/plugins/transcript/contract.web.ts
+index 26ba64d068..6c9b372059 100644
+--- a/apps/roam/plugins/transcript/contract.web.ts
++++ b/apps/roam/plugins/transcript/contract.web.ts
+@@ -424,6 +424,45 @@ export type WorkingMarkProps = { readonly working: boolean; readonly className?:
+  */
+ export const WorkingMark = transcriptWeb.component<WorkingMarkProps>("working-mark");
+ 
++/**
++ * One step of a run, by an id that stays as it is committed: a call as its card gets it, live while it runs; a thought or
++ * (at detail 1) a note as its words. `streaming`: it is still being written (a call: its arguments).
++ */
++export type RunStep =
++	| { readonly kind: "call"; readonly id: string; readonly call: ToolCall; readonly streaming: boolean }
++	| { readonly kind: "thought" | "note"; readonly id: string; readonly text: string; readonly streaming: boolean };
++
++/**
++ * A run of the agent's work between two texts: whether the agent works on it now, its steps so far in order (a step's
++ * object stays while nothing of it changes), when its first began and its last ended (none before its first step).
++ */
++export type Run = {
++	readonly working: boolean;
++	readonly steps: readonly RunStep[];
++	readonly startedAt: number | undefined;
++	readonly endedAt: number | undefined;
++};
++
++/** A run to follow, as `useSyncExternalStore(run.subscribe, run.get)` takes it: at most one change per frame. */
++export type RunSource = { subscribe(listener: () => void): () => void; get(): Run };
++
++/** What `RunLine` is placed with. */
++export type RunLineProps = {
++	readonly session: SessionId;
++	readonly conversation: ConversationKey;
++	readonly run: RunSource;
++	/** For the outermost element drawn in place of `children`: the transcript marks answers read by it. */
++	readonly root: Ref<HTMLElement>;
++	/** The built-in line, which opens the steps view. */
++	readonly children: ReactNode;
++};
++
++/**
++ * A run's line in the transcript. Built in, it is its `children`; a plugin that draws runs its own way (its steps
++ * unfolded in place, say) replaces it and draws `run`, or `children` where it has nothing of its own to show.
++ */
++export const RunLine = transcriptWeb.component<RunLineProps>("run-line");
++
+ /** What `SenderLine` is placed with, in a `Message.Bubble` before its pictures and text. */
+ export type SenderLineProps = { readonly sender: MessageSender };
+ 
+diff --git a/apps/roam/plugins/transcript/rows/activity-row.tsx b/apps/roam/plugins/transcript/rows/activity-row.tsx
+index 5388652809..bbac680399 100644
+--- a/apps/roam/plugins/transcript/rows/activity-row.tsx
++++ b/apps/roam/plugins/transcript/rows/activity-row.tsx
+@@ -11,7 +11,6 @@ import {
+ 	type AssistantMessage,
+ 	BuildIcon,
+ 	ChevronRightIcon,
+-	type EntryRecord,
+ 	useMessages,
+ 	useMessageText,
+ 	useRegistry,
+@@ -34,6 +33,7 @@ import { type CallStatus, type CardCall, type ToolCard, type ToolCardEntry, Tool
+ import type { LiveStore } from "../live-store.ts";
+ import { messages } from "../messages.ts";
+ import { type CallRef, type RunState, type Step, stepId } from "../rows.ts";
++import { endOf, entryOf, startOf } from "../run-times.ts";
+ import { useOpenSteps } from "../steps-sheet.tsx";
+ import { useRunShown } from "../steps-shown.ts";
+ import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "../streaming-steps.ts";
+@@ -45,6 +45,15 @@ import { WorkingMarkView } from "./working-mark.tsx";
+ /** No steps: the run's line before anything of it is committed. */
+ export const NO_STEPS: readonly Step[] = [];
+ 
++/** What a run's line is of: its row (`RowView`). */
++export type ActivityRowProps = {
++	readonly line: string;
++	readonly steps: readonly Step[];
++	readonly state: RunState;
++	readonly after: boolean;
++	readonly answeredAt: EpochMs | undefined;
++};
++
+ /**
+  * The line of a run of `steps` where it stands (`state`, see `RunState`): while not settled it also shows the streaming
+  * answer's steps (those after its text with `after`, else those before it). `answeredAt`: the run ends in an answer of
+@@ -53,13 +62,7 @@ export const NO_STEPS: readonly Step[] = [];
+  * summary), with a chevron saying it goes somewhere and its pressed look while the view shows this run; elsewhere it
+  * only turns. `line`: its row's key.
+  */
+-export function ActivityRow(props: {
+-	readonly line: string;
+-	readonly steps: readonly Step[];
+-	readonly state: RunState;
+-	readonly after: boolean;
+-	readonly answeredAt: EpochMs | undefined;
+-}) {
++export function ActivityRow(props: ActivityRowProps) {
+ 	const { t } = useMessages(messages);
+ 	const text = useMessageText();
+ 	const cards = useRegistry(ToolCards);
+@@ -380,27 +383,6 @@ function StreamingThought({ at }: { readonly at: number }) {
+ 	return thoughtWords(answerOf(answer as unknown as AssistantMessage).thinking);
+ }
+ 
+-/** The entry `step` came from: its call's answer (or its result, when only that is loaded), or its thought's. */
+-function entryOf(step: Step): EntryRecord {
+-	return step.kind === "call" ? step.call.entry : step.entry;
+-}
+-
+-/** When the run began: its first step's answer, else the streaming answer's start; none before either. */
+-function startOf(steps: readonly Step[], streaming: readonly StreamingStep[]): number | undefined {
+-	const first = steps[0];
+-	return first !== undefined ? entryTime(entryOf(first)) : streaming[0]?.at;
+-}
+-
+-/** When the run ended: the newest of its steps' times, a call's result's and the streaming answer's included. */
+-function endOf(steps: readonly Step[], streaming: readonly StreamingStep[]): number {
+-	let end = streaming.reduce((newest, step) => Math.max(newest, step.at), 0);
+-	for (const step of steps) {
+-		end = Math.max(end, entryTime(entryOf(step)));
+-		if (step.kind === "call" && step.call.result !== undefined) end = Math.max(end, entryTime(step.call.result));
+-	}
+-	return end;
+-}
+-
+ /**
+  * The run's time: counting while it goes on (written into the element each second: no render), its total after. From
+  * its start (`from`, else when the line came), to `to`.
+diff --git a/apps/roam/plugins/transcript/rows/row-view.tsx b/apps/roam/plugins/transcript/rows/row-view.tsx
+index e3d862f7a2..c6d3811b9c 100644
+--- a/apps/roam/plugins/transcript/rows/row-view.tsx
++++ b/apps/roam/plugins/transcript/rows/row-view.tsx
+@@ -4,7 +4,7 @@
+ 
+ import { memo } from "react";
+ import type { AnyRow } from "../rows.ts";
+-import { ActivityRow, NO_STEPS } from "./activity-row.tsx";
++import { NO_STEPS } from "./activity-row.tsx";
+ import { AnswerRow } from "./answer-row.tsx";
+ import { CallRow } from "./call-row.tsx";
+ import { EdgeRow, GapRow } from "./edge-row.tsx";
+@@ -14,6 +14,7 @@ import { FailedRow, QueuedRow, RunFailedRow } from "./live-rows.tsx";
+ import { MarkerRow } from "./marker-row.tsx";
+ import { LiveNestedRow, NestedRow } from "./nested-row.tsx";
+ import { ResultsRow } from "./results-row.tsx";
++import { RunRow } from "./run-row.tsx";
+ import { StepRow } from "./step-row.tsx";
+ import { ThoughtRow } from "./thought-row.tsx";
+ import { UserRow } from "./user-row.tsx";
+@@ -37,13 +38,9 @@ export const RowView = memo(function RowView({
+ 		case "streaming":
+ 			return <AnswerRow row={row} />;
+ 		case "activity":
+-			return (
+-				<ActivityRow line={row.key} steps={row.steps} state={row.state} after={false} answeredAt={row.answeredAt} />
+-			);
++			return <RunRow line={row.key} steps={row.steps} state={row.state} after={false} answeredAt={row.answeredAt} />;
+ 		case "working":
+-			return (
+-				<ActivityRow line={row.key} steps={NO_STEPS} state={row.state} after={row.after} answeredAt={undefined} />
+-			);
++			return <RunRow line={row.key} steps={NO_STEPS} state={row.state} after={row.after} answeredAt={undefined} />;
+ 		case "call":
+ 			return <CallRow call={row.call} />;
+ 		case "step":
+diff --git a/apps/roam/plugins/transcript/rows/run-row.tsx b/apps/roam/plugins/transcript/rows/run-row.tsx
+new file mode 100644
+index 0000000000..8ec5e12798
+--- /dev/null
++++ b/apps/roam/plugins/transcript/rows/run-row.tsx
+@@ -0,0 +1,44 @@
++// A run's row: the `RunLine` component around the built-in line (`ActivityRow`), with the run for one that replaces it.
++
++import { type ReactNode, useCallback, useMemo, useState } from "react";
++import { RunLine, type RunLineProps } from "../contract.web.ts";
++import { RunStepCache, runSource } from "../run-source.ts";
++import { useTranscript } from "../transcript-context.ts";
++import { ActivityRow, type ActivityRowProps } from "./activity-row.tsx";
++
++/** The run's line of `props`, built in or a plugin's. */
++export function RunRow(props: ActivityRowProps) {
++	const { model, session, conversation, shown, waiting } = useTranscript();
++	const { line, steps, state, after, answeredAt } = props;
++	const [kept] = useState(() => new RunStepCache());
++	const run = useMemo(
++		() => runSource(model.live, { session, steps, state, after }, kept),
++		[model.live, session, steps, state, after, kept],
++	);
++	const waits = state === "going" && steps.length === 0;
++	// What the built-in line does with its own element: an answer of only thinking counts as read once it was on screen,
++	// and an answer may take the place of a line that waits.
++	const root = useCallback(
++		(element: HTMLElement | null) => {
++			if (element === null) return undefined;
++			const stops = [
++				...(answeredAt === undefined ? [] : [shown.watch(element, answeredAt)]),
++				...(waits ? [waiting.show(line, element)] : []),
++			];
++			return () => {
++				for (const stop of stops) stop();
++			};
++		},
++		[shown, waiting, answeredAt, waits, line],
++	);
++	return (
++		<RunLine session={session} conversation={conversation} run={run} root={root}>
++			<ActivityRow {...props} />
++		</RunLine>
++	);
++}
++
++/** The built-in `RunLine`: the line it is given. */
++export function BuiltInRunLine({ children }: RunLineProps): ReactNode {
++	return children;
++}
+diff --git a/apps/roam/plugins/transcript/run-source.ts b/apps/roam/plugins/transcript/run-source.ts
+new file mode 100644
+index 0000000000..4a48db6bfa
+--- /dev/null
++++ b/apps/roam/plugins/transcript/run-source.ts
+@@ -0,0 +1,160 @@
++// A run as its line's component gets it (`RunLine`): its steps as plain values, and as they change.
++// Nothing here is read or followed until a component asks, so the built-in line, which follows the live slices itself,
++// pays nothing for it. A step's object stays the same until something of that step changes.
++
++import type { SessionId } from "@earendil-works/pi-roam/v1";
++import type { AssistantMessage } from "@earendil-works/pi-roam/v1/web";
++import { callStatus, toolCallOf } from "./cards.ts";
++import { answerOf, entryTime } from "./content.ts";
++import type { CallStatus, Run, RunSource, RunStep } from "./contract.web.ts";
++import type { LiveNestedSlot, LiveSlices, LiveSlot, LiveStore } from "./live-store.ts";
++import { type CallRef, type RunState, type Step, stepId } from "./rows.ts";
++import { endOf, startOf } from "./run-times.ts";
++import { type StreamingStep, streamingCallPart, streamingId, streamingStepsOf } from "./streaming-steps.ts";
++
++/** A call's step as last made, with what it was made of. */
++type KeptCall = {
++	readonly slot: LiveSlot | undefined;
++	readonly nested: readonly LiveNestedSlot[] | undefined;
++	readonly status: CallStatus;
++	readonly step: RunStep;
++};
++
++/** A run's steps as last made, for the life of its line: by call, by thought or note, and the streaming ones by id. */
++export class RunStepCache {
++	readonly calls = new WeakMap<CallRef, KeptCall>();
++	readonly texts = new WeakMap<Step, RunStep>();
++	streaming: ReadonlyMap<string, { readonly of: unknown; readonly step: RunStep }> = new Map();
++}
++
++/** What a run's line stands for: its row (see `ActivityRow`) in `session`. */
++export type RunPlace = {
++	readonly session: SessionId;
++	readonly steps: readonly Step[];
++	readonly state: RunState;
++	readonly after: boolean;
++};
++
++/** The run at `place`, read from `live` when asked; `kept` holds its steps while its line shows. */
++export function runSource(live: LiveStore, place: RunPlace, kept: RunStepCache): RunSource {
++	const { steps, state, after } = place;
++	const open = steps.flatMap((step) => (step.kind === "call" && step.call.result === undefined ? [step.call] : []));
++	const committedAt = new Set(steps.map((step) => entryTime(step.kind === "call" ? step.call.entry : step.entry)));
++	let last: Run | undefined;
++	return {
++		subscribe(listener) {
++			const stops = state === "settled" ? [] : [live.subscribe("answer", listener)];
++			if (open.length > 0) stops.push(live.subscribe("busy", listener));
++			for (const { toolCall } of open)
++				stops.push(live.subscribe(`slot:${toolCall}`, listener), live.subscribe(`nested:${toolCall}`, listener));
++			return () => {
++				for (const stop of stops) stop();
++			};
++		},
++		get() {
++			const answer = state === "settled" ? undefined : live.get("answer");
++			const streaming = streamingStepsOf(answer, after, committedAt);
++			const next = [
++				...steps.map((step) => committedStep(live, step, place.session, kept)),
++				...streamingSteps(answer, streaming, place.session, kept),
++			];
++			if (
++				last !== undefined &&
++				last.steps.length === next.length &&
++				next.every((step, i) => step === last!.steps[i])
++			)
++				return last;
++			last = {
++				working: state === "going",
++				steps: next,
++				startedAt: startOf(steps, streaming),
++				endedAt: next.length === 0 ? undefined : endOf(steps, streaming),
++			};
++			return last;
++		},
++	};
++}
++
++/** Committed step `step`: a call from its result or its live slots, a thought's or a note's words. */
++function committedStep(live: LiveStore, step: Step, session: SessionId, kept: RunStepCache): RunStep {
++	if (step.kind !== "call") {
++		let made = kept.texts.get(step);
++		if (made === undefined) {
++			const { thinking, text } = answerOf(step.entry.model![0] as AssistantMessage);
++			made = {
++				kind: step.kind,
++				id: stepId(step),
++				text: step.kind === "thought" ? thinking : text,
++				streaming: false,
++			};
++			kept.texts.set(step, made);
++		}
++		return made;
++	}
++	const { call } = step;
++	const settled = call.result !== undefined;
++	const slot = settled ? undefined : live.get(`slot:${call.toolCall}`);
++	const nested = settled ? undefined : live.get(`nested:${call.toolCall}`);
++	const status = callStatus(call, slot, live.get("busy"));
++	const before = kept.calls.get(call);
++	if (before !== undefined && before.slot === slot && before.nested === nested && before.status === status)
++		return before.step;
++	const made: RunStep = {
++		kind: "call",
++		id: call.toolCall,
++		call: toolCallOf(call, slot, nested, status, session),
++		streaming: false,
++	};
++	kept.calls.set(call, { slot, nested, status, step: made });
++	return made;
++}
++
++/** The streaming answer's steps, each kept while its own part of the answer is. */
++function streamingSteps(
++	answer: LiveSlices["answer"],
++	streaming: readonly StreamingStep[],
++	session: SessionId,
++	kept: RunStepCache,
++): readonly RunStep[] {
++	const made = new Map<string, { readonly of: unknown; readonly step: RunStep }>();
++	for (const step of streaming) {
++		const id = streamingId(step);
++		const before = kept.streaming.get(id);
++		if (step.kind === "call") {
++			const part = streamingCallPart(answer, step.at, step.toolCall);
++			if (part === undefined) continue;
++			made.set(
++				id,
++				before?.of === part
++					? before
++					: {
++							of: part,
++							step: {
++								kind: "call",
++								id,
++								streaming: true,
++								call: {
++									name: part.name,
++									args: { kind: "object", value: part.arguments },
++									status: "pending",
++									session,
++									toolCall: id,
++									output: "",
++									images: [],
++									diagnostics: [],
++								},
++							},
++						},
++			);
++			continue;
++		}
++		const { thinking } = answerOf(answer as unknown as AssistantMessage);
++		const same = before?.of === thinking && before.step.streaming === step.streaming;
++		made.set(
++			id,
++			same ? before : { of: thinking, step: { kind: "thought", id, text: thinking, streaming: step.streaming } },
++		);
++	}
++	kept.streaming = made;
++	return [...made.values()].map((each) => each.step);
++}
+diff --git a/apps/roam/plugins/transcript/run-times.ts b/apps/roam/plugins/transcript/run-times.ts
+new file mode 100644
+index 0000000000..8495a7c0a8
+--- /dev/null
++++ b/apps/roam/plugins/transcript/run-times.ts
+@@ -0,0 +1,27 @@
++// When a run began and ended, from its steps.
++
++import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
++import { entryTime } from "./content.ts";
++import type { Step } from "./rows.ts";
++import type { StreamingStep } from "./streaming-steps.ts";
++
++/** The entry `step` came from: its call's answer (or its result, when only that is loaded), or its thought's. */
++export function entryOf(step: Step): EntryRecord {
++	return step.kind === "call" ? step.call.entry : step.entry;
++}
++
++/** When the run began: its first step's answer, else the streaming answer's start; none before either. */
++export function startOf(steps: readonly Step[], streaming: readonly StreamingStep[]): number | undefined {
++	const first = steps[0];
++	return first !== undefined ? entryTime(entryOf(first)) : streaming[0]?.at;
++}
++
++/** When the run ended: the newest of its steps' times, a call's result's and the streaming answer's included. */
++export function endOf(steps: readonly Step[], streaming: readonly StreamingStep[]): number {
++	let end = streaming.reduce((newest, step) => Math.max(newest, step.at), 0);
++	for (const step of steps) {
++		end = Math.max(end, entryTime(entryOf(step)));
++		if (step.kind === "call" && step.call.result !== undefined) end = Math.max(end, entryTime(step.call.result));
++	}
++	return end;
++}
+diff --git a/apps/roam/plugins/transcript/streaming-steps.ts b/apps/roam/plugins/transcript/streaming-steps.ts
+index 1d05c85aad..108cccf592 100644
+--- a/apps/roam/plugins/transcript/streaming-steps.ts
++++ b/apps/roam/plugins/transcript/streaming-steps.ts
+@@ -41,7 +41,7 @@ export function useStreamingSteps(
+  * `answer`'s steps: its thinking (one thought, streaming while its last part is thinking) before its text, its calls on
+  * the side of its text `after` names (before it when it has none yet).
+  */
+-function streamingStepsOf(
++export function streamingStepsOf(
+ 	answer: LiveSlices["answer"],
+ 	after: boolean,
+ 	committedAt: ReadonlySet<number>,
+diff --git a/apps/roam/plugins/transcript/test/run-source.test.ts b/apps/roam/plugins/transcript/test/run-source.test.ts
+new file mode 100644
+index 0000000000..eaacbefbed
+--- /dev/null
++++ b/apps/roam/plugins/transcript/test/run-source.test.ts
+@@ -0,0 +1,82 @@
++// A run as a plugin's `RunLine` gets it (`run-source.ts`): live, the steps that did not change as they were.
++
++import assert from "node:assert/strict";
++import { describe, it } from "node:test";
++import { ids } from "@earendil-works/pi-roam/v1/testing";
++import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
++import { LiveStore } from "../live-store.ts";
++import type { CallRef, Step } from "../rows.ts";
++import { RunStepCache, runSource } from "../run-source.ts";
++
++function entry(id: number, kind: string, model: object): EntryRecord {
++	return { id, conversationId: 1, kind, createdAt: id, model: [model] } as unknown as EntryRecord;
++}
++
++function callStep(at: number, done: boolean): Step {
++	const call: CallRef = {
++		kind: "call",
++		toolCall: `call${at}`,
++		name: "bash",
++		args: { command: `echo ${at}` },
++		entry: entry(2 * at + 1, "pi.assistant", { role: "assistant", timestamp: 100 * at + 1, content: [] }),
++		result: done
++			? entry(2 * at + 2, "pi.tool-result", {
++					role: "toolResult",
++					timestamp: 100 * at + 50,
++					content: [{ type: "text", text: "ok" }],
++					isError: false,
++				})
++			: undefined,
++	};
++	return { kind: "call", call };
++}
++
++const session = ids.session("session");
++
++describe("a run as `RunLine` gets it", () => {
++	it("follows a running call's output and the streaming answer, and keeps every step that didn't change", () => {
++		let flush = () => {};
++		const live = new LiveStore((next) => {
++			flush = next;
++			return () => {};
++		});
++		const slot = (output: string) => ({ callId: "call1", name: "bash", status: "running", output });
++		const docs = (output: string, thinking: string) => ({
++			"pi.live": {
++				run: { taskId: 1, inputs: [], turns: 1 },
++				tools: [slot(output)],
++				generation: { attempt: 1, message: { timestamp: 500, content: [{ type: "thinking", thinking }] } },
++			},
++		});
++		live.set(docs("a", "Hm"));
++		flush();
++		const steps = [callStep(0, true), callStep(1, false)];
++		const source = runSource(live, { session, steps, state: "going", after: false }, new RunStepCache());
++		let heard = 0;
++		const stop = source.subscribe(() => heard++);
++		const first = source.get();
++		assert.equal(source.get(), first, "the same run while nothing changes");
++		assert.deepEqual([first.working, first.startedAt], [true, 1]);
++		assert.deepEqual(
++			first.steps.map((step) => (step.kind === "call" ? `${step.call.status} ${step.call.output}` : step.text)),
++			["done ok", "running a", "Hm"],
++		);
++		live.set(docs("ab", "Hm, so"));
++		flush();
++		const next = source.get();
++		assert.ok(heard > 0);
++		assert.equal(next.steps[0], first.steps[0], "the settled call's step stays");
++		assert.deepEqual(
++			next.steps.slice(1).map((step) => (step.kind === "call" ? step.call.output : step.text)),
++			["ab", "Hm, so"],
++		);
++		stop();
++	});
++
++	it("a settled run follows nothing and ends with its last result", () => {
++		const live = new LiveStore(() => () => {});
++		const steps = [callStep(0, true), callStep(1, true)];
++		const run = runSource(live, { session, steps, state: "settled", after: false }, new RunStepCache()).get();
++		assert.deepEqual([run.working, run.startedAt, run.endedAt], [false, 1, 150]);
++	});
++});
+diff --git a/apps/roam/plugins/transcript/web.tsx b/apps/roam/plugins/transcript/web.tsx
+index 9cd01a2d34..7d4068e84f 100644
+--- a/apps/roam/plugins/transcript/web.tsx
++++ b/apps/roam/plugins/transcript/web.tsx
+@@ -37,6 +37,7 @@ import {
+ 	EntryRenderers,
+ 	MessageMention,
+ 	PathChip,
++	RunLine,
+ 	SenderLine,
+ 	SessionCommands,
+ 	SessionComposer,
+@@ -68,6 +69,7 @@ import { MessageSenderLine } from "./message-sender.tsx";
+ import { messages } from "./messages.ts";
+ import { requestEntries } from "./request-entries.tsx";
+ import { AnswerFootImpl } from "./rows/answer-foot.tsx";
++import { BuiltInRunLine } from "./rows/run-row.tsx";
+ import { WorkingMarkView } from "./rows/working-mark.tsx";
+ import { ScriptDetail } from "./script-detail.tsx";
+ import { SessionCommandsView } from "./session-commands.tsx";
+@@ -102,6 +104,7 @@ export default defineFacet((host, self) => {
+ 		componentOf(TranscriptColumn, InColumn),
+ 		componentOf(TranscriptDock, TranscriptDockView),
+ 		componentOf(SenderLine, MessageSenderLine),
++		componentOf(RunLine, BuiltInRunLine),
+ 		componentOf(WorkingMark, WorkingMarkView),
+ 		componentOf(AttachDrop, AttachDropZone),
+ 		componentOf(SessionCommands, SessionCommandsView),
+-- 
+2.56.1
+

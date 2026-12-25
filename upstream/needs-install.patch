@@ -1,0 +1,300 @@
+From 6339626266c0c7eece2e6268ec9821d9d6367b50 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Wed, 23 Dec 2026 08:48:22 +0100
+Subject: [PATCH] fix(pi-roam): "needs install" goes once the packages are
+ there
+
+A plugin was marked for an install when any byte of its package.json changed, until an install of Chord's own, which nothing in Pi Roam starts for a plugin run from a folder. After `npm ci`, or an edit of a script, the Plugins page offered an Apply that changed nothing until the next start.
+
+The mark now counts only while the plugin lacks packages: its dependencies differ from its lockfile's, or one the lockfile names isn't in node_modules in that version. It is looked at with every change of the plugins and after every apply.
+---
+ apps/roam/docs/plugins.md                     |  4 +-
+ .../plugins/control/installed-packages.ts     | 66 +++++++++++++++++++
+ apps/roam/plugins/control/plugin-states.ts    | 22 +++++--
+ apps/roam/plugins/control/plugins-object.ts   |  8 ++-
+ apps/roam/plugins/control/test/mutations.ts   |  2 +-
+ .../control/test/plugin-states.test.ts        | 36 ++++++++++
+ 6 files changed, 127 insertions(+), 11 deletions(-)
+ create mode 100644 apps/roam/plugins/control/installed-packages.ts
+
+diff --git a/apps/roam/docs/plugins.md b/apps/roam/docs/plugins.md
+index 62f9da4868..068f0a00ff 100644
+--- a/apps/roam/docs/plugins.md
++++ b/apps/roam/docs/plugins.md
+@@ -150,7 +150,9 @@ acme-tools/                          apps/roam/plugins/      (the root is one re
+ - **Dependencies** are those of the nearest `package.json` at or above the plugin's facet files inside its repository:
+   the repository's in A to D (one install for all its plugins), a workspace's own in E (`lint` its own, `format` the
+   top's; installed once at the workspace top). A plugin with no `package.json` above it has none. The Plugins tab says
+-  "needs install" for every plugin using a `package.json` that changed; one install of it serves them all.
++  "needs install" for every plugin using a `package.json` that changed since the start, until the packages
++  its `dependencies` need are all in `node_modules` as `package-lock.json` names them: a changed script never shows it,
++  and after `npm ci` the next Apply takes it away. One install serves them all.
+ - **A plugin repository's `package.json`** lists `@earendil-works/pi-roam` as a peer and a dev dependency (types and tests;
+   the running Pi's instance is the one the plugin gets), never in `dependencies`; nor React, React DOM, Elanor or
+   the other host packages (target §2, "Host packages"). Its `name` plays no role in Pi Roam. Its `tsconfig.json` extends
+diff --git a/apps/roam/plugins/control/installed-packages.ts b/apps/roam/plugins/control/installed-packages.ts
+new file mode 100644
+index 0000000000..17bb1f41a5
+--- /dev/null
++++ b/apps/roam/plugins/control/installed-packages.ts
+@@ -0,0 +1,66 @@
++// Whether a plugin's npm packages are installed as its `package.json` asks. Chord marks a plugin for an install when any
++// byte of its `package.json` changed, and takes the mark back only after an install of its own. `npm ci` in the folder, by
++// a person or a tool, or an edit of a script there, leaves the mark until the next start: the lockfile and the folders in
++// `node_modules` say whether anything is missing. (npm's record there, `.package-lock.json`, doesn't: `npm install
++// --package-lock-only` writes it too.) Only what a build can bundle counts, `dependencies` and what they bring, as an
++// install of Chord's leaves out the others.
++
++import { existsSync, readFileSync } from "node:fs";
++import { dirname, join, relative, sep } from "node:path";
++import { isDeepStrictEqual } from "node:util";
++
++/** A `package.json`, or a package's entry in npm's lockfile, as far as it is read. */
++type Package = Partial<
++	Record<"version" | "dependencies" | "dev" | "optional" | "devOptional" | "peer" | "link", unknown>
++>;
++
++/** The packages in a lockfile by their folder. */
++type Locked = Readonly<Record<string, Package>>;
++
++/**
++ * A question for one reading of the plugins: whether the plugin in a folder lacks packages. Each lockfile is read once.
++ * What can't be told (no lockfile, one that can't be read) counts as lacking. A change of `overrides` alone isn't seen
++ * before npm wrote the lockfile anew.
++ */
++export function lackingPackages(): (dir: string) => boolean {
++	const installed = new Map<string, Locked | undefined>();
++	return (dir) => {
++		const own = nearest(dir, "package.json");
++		const top = own && nearest(own, "package-lock.json");
++		if (own === undefined || top === undefined) return true;
++		if (!installed.has(top)) installed.set(top, installedIn(top));
++		const asked = installed.get(top)?.[relative(top, own).split(sep).join("/")];
++		const manifest = parsed<Package>(join(own, "package.json"));
++		return asked === undefined || !isDeepStrictEqual(manifest?.dependencies ?? {}, asked.dependencies ?? {});
++	};
++}
++
++/** The nearest folder at or above `dir` that has `file`. */
++function nearest(dir: string, file: string): string | undefined {
++	for (let at = dir; ; at = dirname(at)) {
++		if (existsSync(join(at, file))) return at;
++		if (at === dirname(at)) return undefined;
++	}
++}
++
++/** The packages `top`'s lockfile names, all it needs in its folders; `undefined`: one is missing or another version. */
++function installedIn(top: string): Locked | undefined {
++	const locked = parsed<{ readonly packages?: Locked }>(join(top, "package-lock.json"))?.packages;
++	if (locked === undefined) return undefined;
++	for (const [path, { version, dev, optional, devOptional, peer, link }] of Object.entries(locked)) {
++		// The others are the repository's own packages.
++		if (!/(^|\/)node_modules\//.test(path) || dev || optional || devOptional || peer) continue;
++		const there = parsed<Package>(join(top, path, "package.json"));
++		if (there === undefined || (!link && there.version !== version)) return undefined;
++	}
++	return locked;
++}
++
++/** The JSON object at `path` (a trust boundary: npm's or a person's file); `undefined`: none that can be read. */
++function parsed<T>(path: string): T | undefined {
++	try {
++		return (JSON.parse(readFileSync(path, "utf8")) as T | null) ?? undefined;
++	} catch {
++		return undefined;
++	}
++}
+diff --git a/apps/roam/plugins/control/plugin-states.ts b/apps/roam/plugins/control/plugin-states.ts
+index d1bcc72ce8..82f89ecf88 100644
+--- a/apps/roam/plugins/control/plugin-states.ts
++++ b/apps/roam/plugins/control/plugin-states.ts
+@@ -30,6 +30,7 @@ import type {
+ 	PluginState,
+ 	PluginsStatus,
+ } from "./contract.ts";
++import { lackingPackages } from "./installed-packages.ts";
+ 
+ /**
+  * What a row's state is worked out from: the marks, each running host's failures, which folder each kind runs, what
+@@ -85,6 +86,7 @@ export function entryRows(rows: readonly PluginRow[], inputs: EntryInputs): Plug
+ type Lookups = {
+ 	readonly dirty: ReadonlySet<string>;
+ 	readonly install: ReadonlySet<string>;
++	readonly lacking: (dir: string) => boolean;
+ 	readonly failing: ReadonlySet<PluginPath>;
+ 	readonly recorded: ReadonlySet<string>;
+ 	readonly switches: ReadonlyMap<PluginName, PluginSwitch>;
+@@ -99,6 +101,7 @@ function lookupsOf(inputs: EntryInputs): Lookups {
+ 	return {
+ 		dirty: new Set(inputs.marks.dirty),
+ 		install: new Set(inputs.marks.install),
++		lacking: lackingPackages(),
+ 		failing: failingPlugins(inputs.failures),
+ 		recorded,
+ 		switches: new Map(inputs.projection.map(({ plugin, switch: current }) => [plugin, current] as const)),
+@@ -138,7 +141,8 @@ function stateOf(row: PluginRow, inputs: EntryInputs, lookups: Lookups): PluginE
+ 				(repository) => row.plugin === repository || row.plugin.startsWith(`${repository}/`),
+ 			);
+ 			if (owed === "on" || published) return ON_PENDING;
+-			return stateIn(row.plugin, lookups.install, lookups.dirty, lookups.failing);
++			const install = lookups.install.has(row.plugin) && lookups.lacking(row.dir);
++			return stateIn(row.plugin, install, lookups.dirty, lookups.failing);
+ 		}
+ 	}
+ }
+@@ -187,16 +191,16 @@ export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<P
+ }
+ 
+ /**
+- * Plugin `plugin`'s state, the first that applies: needs install (`install`); failed (`failing`, from `failingPlugins`),
+- * `changedSince` when it is also dirty; changed (`dirty`); loaded.
++ * Plugin `plugin`'s state, the first that applies: needs install (`install`: marked for it, and lacking packages);
++ * failed (`failing`, from `failingPlugins`), `changedSince` when it is also dirty; changed (`dirty`); loaded.
+  */
+ function stateIn(
+ 	plugin: PluginPath,
+-	install: ReadonlySet<string>,
++	install: boolean,
+ 	dirty: ReadonlySet<string>,
+ 	failing: ReadonlySet<PluginPath>,
+ ): PluginState {
+-	if (install.has(plugin)) return NEEDS_INSTALL;
++	if (install) return NEEDS_INSTALL;
+ 	const changed = dirty.has(plugin);
+ 	if (failing.has(plugin)) return changed ? FAILED_CHANGED : FAILED;
+ 	return changed ? CHANGED : LOADED;
+@@ -254,17 +258,21 @@ export function toApplyOf(rows: readonly PluginRow[], marks: PluginMarks, owed:
+ 
+ /**
+  * The changes an Apply would take now, over every row: each plugin changed or needing install (its Chord name, by the
+- * marks: a failed build Chord keeps changed among them), each plugin a committed change still owes (its row's Chord
++ * marks, the install's only while it lacks packages: a failed build Chord keeps changed among them), each plugin a committed change still owes (its row's Chord
+  * name; by its name when no row shows it), and each owed repository (its rows' Chord names; the repository itself when
+  * no row is under it: a source published and never installed). Each counted once, with every reason it has.
+  */
+ export function applyChangesOf(rows: readonly PluginRow[], marks: PluginMarks, owed: OwedState): ApplyChange[] {
+ 	const nameOf = new Map<string, PluginName>();
+ 	const byName = new Map<string, PluginRow>();
++	const lacking = lackingPackages();
++	// Marked for an install, and their packages are all there: an Apply has nothing to do for them.
++	const installed = new Set<string>();
+ 	for (const row of rows)
+ 		if (row.verdict.kind === "chosen" && row.manifest !== null) {
+ 			byName.set(row.manifest.name, row);
+ 			nameOf.set(row.plugin, row.manifest.name);
++			if (marks.install.includes(row.plugin) && !lacking(row.dir)) installed.add(row.plugin);
+ 		}
+ 	// Each change by its key (a Chord name, `name:` an owed name, `repository:` a repository), in the order first met.
+ 	const changes = new Map<string, ApplyChange>();
+@@ -276,7 +284,7 @@ export function applyChangesOf(rows: readonly PluginRow[], marks: PluginMarks, o
+ 	const folder = (plugin: PluginPath, why: ApplyWhy) =>
+ 		add(plugin, { kind: "plugin", plugin, name: nameOf.get(plugin) ?? null, why: [why] }, why);
+ 	for (const plugin of marks.dirty) folder(plugin, "files");
+-	for (const plugin of marks.install) folder(plugin, "install");
++	for (const plugin of marks.install) if (!installed.has(plugin)) folder(plugin, "install");
+ 	for (const [name, on] of Object.entries(owed.plugins)) {
+ 		const row = byName.get(name);
+ 		if (row !== undefined) folder(row.plugin, on);
+diff --git a/apps/roam/plugins/control/plugins-object.ts b/apps/roam/plugins/control/plugins-object.ts
+index cd8a22745a..efa7226c3f 100644
+--- a/apps/roam/plugins/control/plugins-object.ts
++++ b/apps/roam/plugins/control/plugins-object.ts
+@@ -79,6 +79,8 @@ export function servePluginsObject(host: FacetHost<PiRoamPrincipal>): void {
+ 						view().applied,
+ 						view().owed,
+ 						view().projection,
++						// Packages may have been installed since: an apply looks again.
++						view().lastApply,
+ 					] as const,
+ 					([rows, marks, failures, applied, owed, projection]) =>
+ 						entryRows(rows.plugins, { marks, failures, applied, owed, projection }),
+@@ -117,7 +119,9 @@ export function servePluginsObject(host: FacetHost<PiRoamPrincipal>): void {
+ 			self.onLive(async () => view().recordBases());
+ 			const plugins = self.list("plugins", lists.plugins, { first: PLUGIN_ROWS_WINDOW });
+ 			// Over every row, never only the window a page loaded.
+-			const toApply = self.derive([discovery, marks, owed], ([rows, given, debts]) =>
++			const lastApply = self.follow((observer, ctx) => view().lastApply(observer, ctx));
++			// With the last apply: packages may have been installed since, and an apply looks again.
++			const toApply = self.derive([discovery, marks, owed, lastApply], ([rows, given, debts]) =>
+ 				toApplyOf(rows.plugins, given, debts),
+ 			);
+ 			return {
+@@ -133,7 +137,7 @@ export function servePluginsObject(host: FacetHost<PiRoamPrincipal>): void {
+ 				// Whole: at most 20 a plugin.
+ 				pageErrors: self.list("page-errors", lists.pageErrors).value,
+ 				marks,
+-				lastApply: self.follow((observer, ctx) => view().lastApply(observer, ctx)),
++				lastApply,
+ 				supervised: constant(runtime.value.supervised),
+ 				policy,
+ 				apply: async (_args, ctx) => ({ seq: (await runtime.value.apply(ctx)).record.seq }),
+diff --git a/apps/roam/plugins/control/test/mutations.ts b/apps/roam/plugins/control/test/mutations.ts
+index dd0705a2ff..49fc35ebbf 100644
+--- a/apps/roam/plugins/control/test/mutations.ts
++++ b/apps/roam/plugins/control/test/mutations.ts
+@@ -73,7 +73,7 @@ const MUTATIONS: readonly Mutation[] = [
+ 	{
+ 		rule: "the chip: a plugin changed and needing install counts once",
+ 		file: `plugins/control/plugin-states.ts`,
+-		find: 'for (const plugin of marks.install) folder(plugin, "install");',
++		find: 'for (const plugin of marks.install) if (!installed.has(plugin)) folder(plugin, "install");',
+ 		replace:
+ 			'for (const plugin of marks.install) changes.set("install:" + plugin, { kind: "plugin", plugin, name: null, why: ["install"] });',
+ 		tests: [`plugins/control/test/plugin-states.test.ts`],
+diff --git a/apps/roam/plugins/control/test/plugin-states.test.ts b/apps/roam/plugins/control/test/plugin-states.test.ts
+index 6b9e6fa5af..a09764f407 100644
+--- a/apps/roam/plugins/control/test/plugin-states.test.ts
++++ b/apps/roam/plugins/control/test/plugin-states.test.ts
+@@ -7,6 +7,9 @@
+ // device policy over plugins changed, plugins changed or needing install (each once), else none.
+ 
+ import assert from "node:assert/strict";
++import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
+ import { describe, it } from "node:test";
+ import type {
+ 	HostFailures,
+@@ -218,6 +221,39 @@ describe("the chip's status", () => {
+ 		]);
+ 		assert.equal(toApplyOf(rows, marks, owed), changes.length);
+ 	});
++
++	it("lists a plugin marked for an install only while it lacks packages", () => {
++		const root = mkdtempSync(join(tmpdir(), "lacking-packages-"));
++		const write = (path: string, value: object) => writeFileSync(join(root, path), JSON.stringify(value));
++		const dependencies = { left: "^1.0.0" };
++		const rows = [folder("a", root, { kind: "chosen" })];
++		const marks = { ...MARKS, install: [ids.pluginPath("a")] };
++		const counted = () => toApplyOf(rows, marks, { plugins: {}, repositories: [] });
++		try {
++			mkdirSync(join(root, "a"));
++			mkdirSync(join(root, "node_modules", "left"), { recursive: true });
++			write("package.json", { dependencies });
++			assert.equal(counted(), 1, "no lockfile");
++			const packages = {
++				"node_modules/left": { version: "1.0.0" },
++				"node_modules/lint": { version: "1.0.0", dev: true },
++			};
++			write("package-lock.json", { packages: { "": { dependencies }, ...packages } });
++			// What `npm install --package-lock-only` leaves.
++			write("node_modules/.package-lock.json", { packages });
++			assert.equal(counted(), 1, "nothing installed");
++			write("node_modules/left/package.json", { version: "0.9.0" });
++			assert.equal(counted(), 1, "another version installed");
++			write("node_modules/left/package.json", { version: "1.0.0" });
++			assert.equal(counted(), 0, "installed");
++			write("package.json", { dependencies, scripts: { test: "node --test" } });
++			assert.equal(counted(), 0, "only a script changed");
++			write("package.json", { dependencies: { ...dependencies, right: "^1.0.0" } });
++			assert.equal(counted(), 1, "one more asked for, the lockfile not made anew");
++		} finally {
++			rmSync(root, { recursive: true });
++		}
++	});
+ });
+ 
+ /** Folder `plugin` of root `root`, judged `verdict`, its manifest naming `acme.<plugin>` with `warnings`. */
+-- 
+2.56.1
+

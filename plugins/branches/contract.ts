@@ -1,0 +1,391 @@
+// The plugin's contract: a project's repository, its branches and its landing queue. Data only, for any host.
+import {
+	admin,
+	arr,
+	type Brand,
+	bool,
+	described,
+	EpochMs,
+	editor,
+	type IdOf,
+	int,
+	listOf,
+	lit,
+	method,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	participant,
+	SessionId,
+	type Static,
+	str,
+	TypedPath,
+	union,
+	viewer,
+	whileFollowed,
+} from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { messages } from "./messages.ts";
+import { branchesPlugin } from "./plugin.ts";
+
+export type BranchId = Brand<string, "ultimate.branches.branch">;
+export const BranchId = str<BranchId>();
+
+export type SubmissionId = Brand<string, "ultimate.branches.submission">;
+export const SubmissionId = str<SubmissionId>();
+
+const Command = str({ min: 1, max: 4_000 });
+/** Shell commands, run in order. */
+const Commands = arr(Command, { max: 50 });
+const BranchName = str({ min: 1, max: 200 });
+const Minutes = int({ min: 1, max: 600 });
+
+/** How long a check may run where its owner set no limit, in minutes. */
+export const CHECK_MINUTES = 30;
+/** How branches' git branches start where the owner set nothing. */
+export const PREFIX = "ultimate/";
+
+/** A check as set: a command alone gets `CHECK_MINUTES`. */
+export const CheckInput = union([Command, obj({ command: Command, minutes: opt(Minutes) })]);
+export type CheckInput = Static<typeof CheckInput>;
+export const Check = obj({ command: str(), minutes: int() });
+export type Check = Static<typeof Check>;
+
+/** All a landing's commit says of a branch whose session is closed to somebody. */
+export const unnamedLanding = (target: string) => `Merge a branch into ${target}`;
+
+/** What the owner set. A change of `isolate`, `worktrees` or `prefix` is for branches started from then on. */
+export const RepositorySettings = obj({
+	/** The repository on This device. */
+	folder: str(),
+	/** The branch landings go to. */
+	target: str(),
+	checks: arr(Check),
+	/** Run in each new worktree, a branch's and the lander's, before anything else happens in it. */
+	setup: arr(str()),
+	/** Whether each branch works in a git worktree of its own; if not, in `folder` itself, with nothing to land. */
+	isolate: bool(),
+	/** The folder new worktrees go to; empty: the plugin's own. */
+	worktrees: str(),
+	/** What the git branches' names start with. */
+	prefix: str(),
+	/** The remote the target is pushed to after each landing, never forced; empty: none. */
+	push: str(),
+});
+export type RepositorySettings = Static<typeof RepositorySettings>;
+
+/**
+ * `starting` until its session has its task; `failed` when it could not start or its last submission did not land;
+ * `closed` once it was concluded, or its session deleted, without landing.
+ */
+export const BranchState = oneOf("starting", "working", "submitted", "landing", "landed", "failed", "closed");
+export type BranchState = Static<typeof BranchState>;
+
+/** What became of the push after a landing: `none` where none was asked for, `failed` with git's words. */
+const Pushed = obj({ state: oneOf("none", "pushed", "failed"), reason: str() });
+
+/**
+ * How a branch's last settled submission ended: `reason` is empty for a landing, `landed` for a failure.
+ */
+export const Outcome = obj({
+	submission: SubmissionId,
+	outcome: oneOf("landed", "failed"),
+	reason: str(),
+	landed: str(),
+	at: EpochMs,
+	push: Pushed,
+});
+export type Outcome = Static<typeof Outcome>;
+
+/**
+ * What becomes of a finished branch's worktree, git branch and session: `waiting` until its session is idle,
+ * `removing`, `done` (worktree and git branch removed, session archived), or `kept`. `none` while it isn't finished.
+ */
+export const Cleanup = obj({
+	state: oneOf("none", "waiting", "removing", "done", "kept"),
+	/** Why it is kept, or that its machine is out of reach; empty otherwise. */
+	reason: str(),
+	/** Names exactly the work `reason` tells of: what `discard` takes. Empty where there is nothing to discard. */
+	work: str(),
+});
+export type Cleanup = Static<typeof Cleanup>;
+
+/** That a branch's session works no more, with nothing of it on the way to the target. */
+export const Stopped = obj({
+	/** Its run failed; a person stopped it; or it ended its turn and left it there. */
+	kind: oneOf("failed", "aborted", "idle"),
+	/** In words, without anything its session says. */
+	reason: str(),
+	at: EpochMs,
+});
+export type Stopped = Static<typeof Stopped>;
+
+/** A branch's own colour (`labels.ts` gives it). */
+export const BranchHue = oneOf("sky", "orange", "teal", "pink", "lime", "indigo", "sand", "plum");
+export type BranchHue = Static<typeof BranchHue>;
+
+export const Branch = obj({
+	branch: BranchId,
+	/** Its session, once made. */
+	session: union([SessionId, nul()]),
+	title: str(),
+	/** Its label: no other open branch of the repository has it. One finished before labels has what its starter named, or nothing. */
+	topic: str(),
+	/** `null`: finished before branches had colours. */
+	hue: union([BranchHue, nul()]),
+	/**
+	 * Its git branch and worktree; both empty for one that works in the repository's own folder. The worktree is empty
+	 * for everyone without `edit` too, and reasons leave out paths, commands and what they printed.
+	 */
+	gitBranch: str(),
+	worktree: str(),
+	/** The name of the other machine its worktree, a clone there, is on; empty: This device. Told as the worktree is. */
+	machine: str(),
+	/** The session whose agent started it; empty for a reader who may not open that one. */
+	startedBy: SessionId,
+	state: BranchState,
+	/** Why it could not start; empty otherwise. */
+	problem: str(),
+	/** `null` while it works, waits for a person or the lander, or is finished. */
+	stopped: union([Stopped, nul()]),
+	/** The branch it said it waits for, or its starter did; empty for a reader who may not see that one, `null`: none. */
+	waitsFor: union([BranchId, nul()]),
+	last: union([Outcome, nul()]),
+	cleanup: Cleanup,
+	startedAt: EpochMs,
+	changedAt: EpochMs,
+});
+export type Branch = Static<typeof Branch>;
+
+/** One thing the lander does for a submission, in the order it does them; those to come are there from the start. */
+export const Step = obj({
+	/** `move`: the target goes to the merge. */
+	kind: oneOf("prepare", "setup", "merge", "check", "move", "push"),
+	/** What a setup or a check runs; for `edit` only. */
+	command: str(),
+	state: oneOf("waiting", "running", "passed", "failed"),
+	/** When it began and how long it took, in ms; 0 before that. */
+	at: EpochMs,
+	took: int(),
+});
+export type Step = Static<typeof Step>;
+
+/** A repository on GitHub: `owner/name`, and who may see it there; empty: unknown. */
+export const GithubRepository = obj({ name: str(), visibility: oneOf("public", "private", "internal", "") });
+export type GithubRepository = Static<typeof GithubRepository>;
+
+/** A submission not settled yet. */
+export const QueueItem = obj({
+	submission: SubmissionId,
+	branch: BranchId,
+	commit: str(),
+	divergence: str(),
+	/** `waiting`: for an owner's approval, holding up nobody else. */
+	state: oneOf("queued", "waiting", "landing"),
+	/** What happens with it now, in words; empty while queued. Which command a check runs is for `edit` only. */
+	step: str(),
+	/** While it lands: all steps of this try. */
+	steps: arr(Step),
+	/** How often the lander began with it: again when the target moved on or the server restarted. */
+	tries: int(),
+	submittedAt: EpochMs,
+});
+export type QueueItem = Static<typeof QueueItem>;
+
+/** What the lander did with a submission. Reasons, as those of `Outcome`, are shorter without `edit`. */
+export const Logged = obj({
+	submission: SubmissionId,
+	branch: BranchId,
+	commit: str(),
+	target: str(),
+	submittedAt: EpochMs,
+	/** When the lander took it first; 0: it never did. */
+	startedAt: EpochMs,
+	/** 0 while it lands. */
+	endedAt: EpochMs,
+	/** `withdrawn`: a newer commit took its place, or its branch was concluded. */
+	outcome: oneOf("landing", "landed", "failed", "withdrawn"),
+	reason: str(),
+	landed: str(),
+	push: Pushed,
+	tries: int(),
+	steps: arr(Step),
+});
+export type Logged = Static<typeof Logged>;
+
+/** A landing in full, read when somebody opens it. */
+export const LandingRecord = obj({
+	/** `null` for one from before the log. */
+	logged: union([Logged, nul()]),
+	divergence: str(),
+	/** What it brought to the target, read from git: the newest commits, how many there are, and the lines. */
+	commits: arr(obj({ sha: str(), subject: str() })),
+	count: int(),
+	files: int(),
+	added: int(),
+	removed: int(),
+	/** The end of what each command printed, for `edit` only; `step` is its place in `steps`, -1 where that isn't known. */
+	outputs: arr(obj({ step: int(), text: str() })),
+});
+export type LandingRecord = Static<typeof LandingRecord>;
+
+/** The step of a submission that waits for an owner. */
+export const WAITING = "waiting for an owner's approval";
+
+/** The most characters of a label: about what a sidebar's row holds beside a state and an age. */
+export const LABEL_LENGTH = 24;
+/** The most characters of the title an agent gives a new branch: what a sidebar's row shows whole. Older ones are longer. */
+export const TITLE_LENGTH = 36;
+
+/** Identifies one tool call, so that the same call again changes nothing. */
+const Call = str({ min: 1, max: 200 });
+
+export const StartArgs = {
+	/** The tool `start` takes fewer: `TITLE_LENGTH`. */
+	title: str({ min: 1, max: 120 }),
+	topic: opt(
+		described(
+			str({ min: 1, max: LABEL_LENGTH }),
+			"Its label, two or three words people know it by in the sidebar, on its tab and on cards: 'Sidebar tiles', not 'Sidebar'. Different from every open branch's (`list` has them as `topic`); one that is taken or left out is replaced by the title's first words.",
+		),
+	),
+	prompt: str({ min: 1, max: 100_000 }),
+	machine: opt(
+		described(
+			str({ min: 1, max: 200 }),
+			"Another machine it should work on, by name or id (your workspace's things of kind pi__environments__machine). Leave it out unless you were asked to: the default is this Pi's own device.",
+		),
+	),
+};
+export const SubmitArgs = { divergence: str({ min: 1, max: 10_000 }) };
+/** Ends a branch that won't land: `branch` is left out for the calling session's own. */
+export const ConcludeArgs = { branch: opt(BranchId), note: str({ min: 1, max: 10_000 }) };
+/** What a branch's session has to say to whoever started it. */
+export const TellArgs = { text: str({ min: 1, max: 10_000 }) };
+/** Says that a branch waits for branch `for`: `branch` is left out for the calling session's own. */
+export const WaitArgs = { branch: opt(BranchId), for: BranchId };
+/** Whether it waits now; if not, `reason` says what became of the other one already. */
+export const Waits = obj({ waiting: bool(), reason: str() });
+export type Waits = Static<typeof Waits>;
+export const Submitted = obj({
+	submission: SubmissionId,
+	commit: str(),
+	target: str(),
+	/** Whether an owner has to agree first, as things stood at the call. */
+	approval: bool(),
+});
+export type Submitted = Static<typeof Submitted>;
+
+/** The settings an owner may give, at the make and later. */
+const SETTINGS = {
+	target: opt(BranchName),
+	checks: opt(arr(CheckInput, { max: 50 })),
+	setup: opt(Commands),
+	isolate: opt(bool()),
+	/** A full path; empty: the plugin's own folder. */
+	worktrees: opt(union([lit(""), TypedPath])),
+	prefix: opt(str({ max: 100 })),
+	push: opt(str({ max: 200 })),
+};
+/** What a new repository starts from; `folder` has no default. */
+export const RepositoryInput = obj({ folder: TypedPath, ...SETTINGS });
+export type RepositoryInput = Static<typeof RepositoryInput>;
+
+/**
+ * A project's repository with its branches: one per project, and a project below may have its own instead. Its
+ * commands run on This device and a discard deletes files there, so making, configuring and discarding also ask for the
+ * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
+ */
+export const RepositoryKind = branchesPlugin.thing("repository", {
+	version: 10, // `tell`
+	make: { atLeast: admin, for: "people" },
+	placeAtLeast: admin,
+	// One per place.
+	override: true,
+	state: {
+		/** For `edit` only: it names the folder and the commands. */
+		settings: RepositorySettings,
+		/** The branch landings go to. */
+		target: str(),
+		/** Where its `origin` is on GitHub; `null`: nowhere there, or not looked at yet. */
+		github: whileFollowed(union([GithubRepository, nul()])),
+		/** Those whose session the reader may open, newest first; an agent also gets its own and those it started. */
+		branches: listOf(Branch),
+		/** In landing order, of the same branches; one that waits for an owner lets the others pass. */
+		queue: listOf(QueueItem),
+		/** What the lander did with those settled, of the same branches, newest first; the oldest are dropped. */
+		log: listOf(Logged),
+		/** The calling session's own branch; `null` for a session that is none. */
+		mine: union([Branch, nul()]),
+	},
+	methods: {
+		/**
+		 * Starts a branch for the calling session. Answers it as `starting`; what becomes of it is told in `conversation`,
+		 * the session's main one when left out.
+		 */
+		start: method(
+			obj({ ...StartArgs, call: Call, askedBy: opt(str({ max: 200 })), conversation: opt(ConversationKey) }),
+			Branch,
+		),
+		/**
+		 * Queues the calling branch's committed work for landing. While an earlier commit still waits for an owner, the
+		 * new one takes its place. `at` is the calling tool call: where an owner's request shows its card.
+		 */
+		submit: method(
+			obj({ ...SubmitArgs, call: Call, at: opt(obj({ conversation: str(), toolCall: str({ min: 1 }) })) }),
+			Submitted,
+		),
+		/**
+		 * Ends a branch that won't land, or has a finished one looked at again: it is cleaned up once its session is
+		 * idle, or kept with the reason. An agent names its own branch or one its session started.
+		 */
+		conclude: method(obj(ConcludeArgs), Branch),
+		/**
+		 * A branch at rest waits for another one, so it did not stop. Its session hears once that one landed, stopped, was
+		 * concluded or could not start. An agent names its own branch or one its session started, and one it may see.
+		 */
+		wait: method(obj(WaitArgs), Waits),
+		/** Leaves whoever started the calling branch a note, in the conversation it was started in, without waking it. */
+		tell: method(obj({ ...TellArgs, call: Call })),
+		/** A landing in full, of a branch the caller may see. */
+		record: method(obj({ submission: SubmissionId }), LandingRecord),
+		/** Throws a kept branch's work away for good: `work` is its `cleanup.work`, refused once that changed. */
+		discard: method(obj({ branch: BranchId, work: str({ min: 1, max: 200 }) }), Branch),
+		/** Changes the fields given. The folder stays: its branches live in that repository. */
+		configure: method(obj(SETTINGS)),
+	},
+	ticks: {
+		read: {
+			label: messages.message("tickRead"),
+			gives: ["target", "github", "branches", "queue", "log", "record"],
+			atLeast: viewer,
+		},
+		work: {
+			label: messages.message("tickWork"),
+			for: "agents",
+			gives: ["read", "mine", "start", "submit", "conclude", "wait", "tell"],
+			atLeast: participant,
+		},
+		edit: {
+			label: messages.message("tickEdit"),
+			for: "people",
+			gives: ["read", "settings", "configure"],
+			atLeast: admin,
+		},
+		// It archives a session, which asks for the same rung.
+		finish: {
+			label: messages.message("tickFinish"),
+			for: "people",
+			gives: ["read", "conclude", "discard"],
+			atLeast: editor,
+		},
+	},
+	input: RepositoryInput,
+});
+
+export type RepositoryId = IdOf<typeof RepositoryKind>;
+export const RepositoryId = str<RepositoryId>();
+
+/** The lander's page: what it does and what it did. */
+export const LanderView = branchesPlugin.view("lander");

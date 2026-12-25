@@ -1,0 +1,125 @@
+/*
+ * What reader mode hides, and where its buttons stand. The rule names no part of the shell: it hides whatever stands beside
+ * the way down to the conversation (`marks.ts`), a plugin's parts too. Where there is no conversation nothing is marked, so
+ * the shell shows. Elanor's tokens only.
+ *
+ * A part that holds a warning or an error stays: a message that couldn't be sent brings the message box back.
+ */
+:root:is([data-ultimate-reader="all"], [data-ultimate-reader="text"])
+	[data-ultimate-reader-way]
+	> :not([data-ultimate-reader-way], [data-ultimate-reader-kept], [data-ultimate-reader-controls], [data-transcript]) {
+	display: none;
+}
+
+:root:is([data-ultimate-reader="all"], [data-ultimate-reader="text"]) {
+	/* Read here: a part that keeps the window's foot for itself may take the room from the frame. */
+	--ultimate-reader-foot: calc(
+		var(--semantic-dimension-space-padding-small) +
+		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+	);
+}
+
+/* The whole window, also where a plugin's bar at the foot made the frame shorter. */
+:root:is([data-ultimate-reader="all"], [data-ultimate-reader="text"]) [data-frame][data-ultimate-reader-way] {
+	--frame-block-size: 100dvh;
+	block-size: 100dvh;
+}
+
+:root:is([data-ultimate-reader="all"], [data-ultimate-reader="text"]) [data-transcript] {
+	/* Clear of a phone's status bar and of the controls an app's window keeps at its top. */
+	padding-block-start: max(
+		var(--safe-area-inset-top, env(safe-area-inset-top, 0px)),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
+	/* The list's own room for what stands over its lower edge: its last row ends above the buttons. */
+	--transcript-dock-overlap: calc(
+		var(--semantic-dimension-size-medium) +
+		var(--semantic-dimension-space-padding-small) +
+		var(--ultimate-reader-foot)
+	);
+}
+
+/* The message box, back with an error: clear of the buttons over it. */
+:root:is([data-ultimate-reader="all"], [data-ultimate-reader="text"]) [data-main-foot] {
+	padding-block-end: calc(var(--semantic-dimension-size-medium) + 2 * var(--ultimate-reader-foot));
+}
+
+/* The agent's settled steps: a run going on stays in sight, drawn by Pi Roam or by Ultimate. */
+:root[data-ultimate-reader="text"]
+	[data-transcript]
+	[data-row-key^="act:"]:not(:has([data-transcript-working], [data-ultimate-run="working"])) {
+	display: none;
+}
+
+[data-ultimate-reader-controls] {
+	position: fixed;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+[data-ultimate-reader-controls="reading"] {
+	inset-inline: 0;
+	inset-block-end: 0;
+	justify-content: flex-end;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large)
+		var(--ultimate-reader-foot);
+	pointer-events: none;
+}
+
+[data-ultimate-reader-controls="reading"] > * {
+	pointer-events: auto;
+}
+
+[data-ultimate-reader-controls="reading"] > output {
+	margin-inline-end: auto;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* The text fades out behind the buttons, as it does above the message box. */
+[data-ultimate-reader-controls="reading"]::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: calc(-1 * var(--semantic-dimension-space-padding-xxx-large)) 0 0;
+	background-color: var(--semantic-color-background-canvas);
+	mask-image: linear-gradient(transparent, rgb(0 0 0 / 0.55) 40%, #000 70%);
+	pointer-events: none;
+}
+
+/*
+ * The way in where no message box has a place for it: on the line above the message box that the list keeps clear.
+ * Share makes room beside it there; where that line shows nothing, the message box does.
+ */
+[data-ultimate-reader-controls="shell"] {
+	inset-inline-end: var(--semantic-dimension-space-padding-large);
+	inset-block-end: 9rem;
+}
+
+:root[data-ultimate-reader="shell"] [data-coding-here] {
+	margin-inline-start: calc(var(--semantic-dimension-size-medium) + var(--semantic-dimension-space-gap-small));
+}
+
+:root[data-ultimate-reader="shell"] [data-ultimate-reader-bare] {
+	margin-block-start: calc(var(--semantic-dimension-size-medium) + var(--semantic-dimension-space-gap-small));
+}
+
+@supports (inset-block-end: anchor(--ultimate-reader-dock top)) {
+	[data-main-foot] {
+		anchor-name: --ultimate-reader-dock;
+	}
+
+	[data-coding-here] {
+		anchor-name: --ultimate-reader-share;
+	}
+
+	[data-ultimate-reader-controls="shell"] {
+		inset-block-end: calc(anchor(--ultimate-reader-dock top, 9rem) + var(--semantic-dimension-space-gap-x-small));
+		inset-inline-end: calc(
+			anchor(--ultimate-reader-share start, var(--semantic-dimension-space-padding-large)) +
+			var(--semantic-dimension-space-gap-small)
+		);
+	}
+}

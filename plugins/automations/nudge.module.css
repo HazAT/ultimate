@@ -1,0 +1,30 @@
+/* What the hint about a full context says, before the context's figures. Elanor's tokens only. */
+.card {
+	margin-block-end: 0.75rem;
+	padding-block-end: 0.75rem;
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	font-family: var(--semantic-font-family-ui);
+}
+
+.title {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+}
+
+.words {
+	margin: 0;
+	padding-block: 0.25rem 0.5rem;
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.6;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.375rem;
+}
+
+.later.later {
+	color: var(--semantic-color-text-secondary);
+}

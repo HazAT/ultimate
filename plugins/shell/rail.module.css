@@ -1,0 +1,831 @@
+/* The sidebar's look on Elanor's tokens (`--u-*`: look.css). It is 12 cells wide, and every row a whole number of
+ * cells high: one line of text takes one, two lines two. One cell in stands every mark, and the tree's line runs down there;
+ * two cells in all text starts. Flat areas from edge to edge, parted by
+ * hairlines. A row is Pi Roam's own line (`.entry > :first-child`) and ours below it. */
+.rail {
+	--one-line: var(--u-cell);
+	--title: 1.125rem;
+	--fact: 1rem;
+	--pad: 0.4375rem;
+	--mark: 1.4375rem;
+	--text: calc(2 * var(--u-cell));
+	--rail-inset: 0;
+	--rail-text: var(--text);
+	/* What is centred in a mark's column stands on the line. */
+	--rail-row-start: 0.8125rem;
+	--rail-row-end: 0.75rem;
+
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	min-block-size: 100%;
+}
+
+.rail :is(ul, [data-coding-level]) {
+	gap: 0;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+}
+
+.section:empty {
+	display: none;
+}
+
+.sectionTitle {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The repository a project works in, below its name. */
+.repo {
+	display: flex;
+	padding-inline: var(--text) var(--rail-row-end);
+	padding-block-end: var(--pad);
+}
+
+/* Over the name's link, which covers the band. */
+.repo a {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.repo a:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.repo a:focus-visible {
+	outline: 1px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+.repo svg {
+	flex: none;
+	inline-size: 0.6875rem;
+	block-size: 0.6875rem;
+}
+
+.repoName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.header {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	gap: 0;
+	background: var(--u-sidebar);
+}
+
+.header [data-icon-start] {
+	justify-content: flex-start;
+	min-block-size: calc(1.5 * var(--u-cell));
+	gap: 0.75rem;
+	border-radius: 0;
+	padding-inline: var(--rail-row-start);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+:is(.header [data-icon-start], .add) svg {
+	color: var(--semantic-color-icon-secondary);
+}
+
+.top {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	padding-inline-end: calc(var(--rail-row-end) - 0.375rem);
+}
+
+.search > * {
+	inline-size: 100%;
+}
+
+/* A project is an area of its own: its name on a band in its own colour (`--hue`: hues.ts), then its rows. */
+.project,
+.global {
+	border-block-start: 1px solid var(--u-line);
+	margin-block-end: -1px;
+	border-block-end: 1px solid var(--u-line);
+}
+
+.project {
+	--band: light-dark(oklch(0.945 0.018 var(--hue)), oklch(0.205 0.022 var(--hue)));
+	--band-hover: light-dark(oklch(0.92 0.032 var(--hue)), oklch(0.245 0.035 var(--hue)));
+	--band-active: light-dark(oklch(0.9 0.045 var(--hue)), oklch(0.28 0.05 var(--hue)));
+	--band-text: light-dark(oklch(0.45 0.012 270), oklch(0.74 0.01 270));
+
+	display: flex;
+	flex-direction: column;
+}
+
+/* Its name's band is all a folded one is. The band is what lights up and what a click opens. */
+.projectRow {
+	position: relative;
+	background: var(--band);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.projectRow {
+		transition: background-color var(--semantic-transition-feedback);
+	}
+}
+
+/* Lit, its quiet words need a little more. */
+@media (hover: hover) {
+	.projectRow:hover {
+		--semantic-color-text-secondary: var(--band-text);
+		background: var(--band-hover);
+	}
+}
+
+.projectRow:has([data-active], [data-coding-row]:active) {
+	--semantic-color-text-secondary: var(--band-text);
+	background: var(--band-active);
+}
+
+/* One line and a half; with the repository two cells. */
+.projectRow > :first-child {
+	position: static;
+	column-gap: 0.75rem;
+	min-block-size: calc(1.5 * var(--u-cell));
+	padding-inline-start: var(--rail-row-start);
+}
+
+.projectRow > :first-child:is(*, :has(> *)) {
+	grid-template-columns: var(--mark) minmax(0, 1fr) auto;
+}
+
+.projectRow:has(.repo) > :first-child {
+	min-block-size: calc(2 * var(--u-cell) - var(--fact) - var(--pad));
+	padding-block-start: 0.25rem;
+}
+
+/* ⋯ is taller than the line it stands in. */
+.projectRow:has(.repo) :is([data-coding-more], [data-coding-fold]) {
+	margin-block: -0.125rem;
+}
+
+.projectRow [data-coding-row-name] {
+	color: var(--semantic-color-text-primary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	font-weight: 600;
+}
+
+/* A piece of the line, as long as a tile is high. */
+.swatch {
+	inline-size: 0.1875rem;
+	block-size: 1.3125rem;
+	background: light-dark(oklch(0.6 0.13 var(--hue)), oklch(0.72 0.12 var(--hue)));
+}
+
+/* In the middle of both lines. */
+.projectRow:has(.repo) .swatch {
+	translate: 0 0.5rem;
+}
+
+/* Pi Roam's one Archive, below the projects. */
+.rail [data-coding-archive-fold] {
+	column-gap: 0.75rem;
+	min-block-size: var(--one-line);
+	border-radius: 0;
+	grid-template-columns: var(--mark) minmax(0, 1fr) auto;
+}
+
+/* Pi Roam's link covers its line; with the line unplaced it covers the whole row, and so do hover and selection. */
+.entry {
+	position: relative;
+	box-sizing: border-box;
+	/* Whole cells, whatever a row has to say. */
+	block-size: calc-size(auto, round(up, size - 0.375rem, var(--u-cell)));
+	padding-block: var(--pad);
+}
+
+.entry > :first-child {
+	position: static;
+	min-block-size: var(--title);
+	column-gap: 0;
+	padding-inline-start: var(--rail-row-start);
+}
+
+/* As specific as it takes: Pi Roam fills its line on hover, we fill the row or the band. */
+.rail :is(.entry, .projectRow) > :first-child:first-child {
+	background: none;
+}
+
+/* ⋯ is taller than the line it stands in. */
+.entry [data-coding-more] {
+	margin-block: -0.25rem;
+}
+
+/* In a row of two lines it takes no room from the title: with a pointer it shows in the age's place, */
+@media (hover: hover) and (width >= 48rem) {
+	.rail .entry:not(.oneLine) > :first-child [data-coding-more] {
+		position: absolute;
+		inset-block-start: calc(var(--pad) + var(--title) - 0.125rem);
+		inset-inline-end: var(--rail-row-end);
+		margin-block: 0;
+	}
+
+	/* and the number, whose place it takes in Pi Roam's rows, stays. */
+	.rail .entry:not(.oneLine) > :first-child:first-child :has(> .count) {
+		opacity: 1;
+	}
+}
+
+/* without one it stands at the title's end, over the age, and a finger has both lines. */
+@media (hover: none), (width < 48rem) {
+	.rail .entry:not(.oneLine) > :first-child [data-coding-more] {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-end: 0;
+		box-sizing: border-box;
+		inline-size: 3rem;
+		block-size: 2.75rem;
+		margin: 0;
+		padding-block-end: calc(2.75rem - 2 * var(--pad) - var(--title));
+	}
+
+	/* 8 px before its dots, as in a row of one line. */
+	.entry:not(.oneLine) > :first-child {
+		padding-inline-end: 2.625rem;
+	}
+}
+
+/* On a phone ⋯ is wide enough to reach under what stands before it. */
+@media (width < 48rem) {
+	.rail :is(.oneLine, .projectRow) [data-coding-more] {
+		margin-inline-start: -0.625rem;
+	}
+}
+
+/* Every mark in the same column, whatever its size. */
+.entry > :first-child:has([data-state]) {
+	grid-template-columns: calc(var(--mark) + 0.75rem) minmax(0, 1fr) auto;
+}
+
+.entry > :first-child > :last-child:has(.count, .age) {
+	margin-inline-start: 0.5rem;
+}
+
+.entry > :first-child > :has([data-state]):not([data-coding-row], :has(button)) {
+	justify-self: start;
+	inline-size: var(--mark);
+	block-size: var(--title);
+}
+
+.entry [data-coding-row] {
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 85%, transparent);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: var(--title);
+}
+
+.entry [data-coding-row][data-active] {
+	color: var(--semantic-color-text-primary);
+	font-weight: 400;
+}
+
+.entry:has([data-active]) {
+	--u-faint: var(--semantic-color-text-secondary);
+	background: var(--u-accent);
+}
+
+@media (hover: hover) {
+	.entry:not(:has([data-active])):hover {
+		background: color-mix(in oklab, var(--u-accent) 60%, transparent);
+	}
+}
+
+:is(.entry, .projectRow):has([data-coding-row]:focus-visible) {
+	outline: 1px solid var(--semantic-color-focus-ring);
+	outline-offset: -1px;
+}
+
+:is(.entry, .projectRow):has([data-coding-row]:focus-visible) > :first-child {
+	outline: none;
+}
+
+.below,
+.why {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
+.below {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	padding-inline: var(--rail-text) var(--rail-row-end);
+}
+
+/* A label and its state stay together: the age goes where there is no room for it. Of the two a plain state gives way first, a
+ * filled one never does. */
+.said {
+	display: flex;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.below:has(.said) {
+	box-sizing: border-box;
+	flex-wrap: wrap;
+	block-size: var(--fact);
+	overflow: hidden;
+}
+
+.why {
+	overflow: hidden;
+	margin-block-start: 0.125rem;
+	line-height: 0.875rem;
+	padding-inline: var(--rail-text) var(--rail-row-end);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* What it asks, or why it is stuck, is worth a second line. */
+:is([data-ultimate-state="stuck"], [data-ultimate-state="waits"]) .why {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.state {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.said > .state {
+	flex: 0 1000 auto;
+}
+
+.state:is([data-state="landing"], [data-state="submitted"]) {
+	color: var(--semantic-color-text-positive);
+}
+
+.state:is([data-state="working"], [data-state="testing"]) {
+	color: var(--u-brand);
+}
+
+/* A person has to find it. */
+.state.state[data-state="stuck"] {
+	flex: none;
+	padding-inline: 0.375rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	font-weight: 600;
+}
+
+.state[data-state="stuck"] {
+	background: light-dark(oklch(0.55 0.2 25), oklch(0.7 0.17 25));
+	color: light-dark(oklch(0.99 0.01 25), oklch(0.2 0.05 25));
+}
+
+/* How much is unread for whoever looks. */
+.count {
+	display: inline-block;
+	flex: none;
+	vertical-align: top;
+	box-sizing: border-box;
+	min-inline-size: 1rem;
+	padding-inline: 0.25rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: oklch(0.828 0.189 84.429);
+	color: oklch(0.27 0.06 60);
+	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.lineEnd {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+}
+
+/* The end of a project's name's line: how much is unread, then how many agents work. A press there is the name's link's. */
+.headEnd {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	pointer-events: none;
+}
+
+/* Room for two digits, whoever works: nothing moves when the number comes. */
+.working {
+	min-inline-size: 1.5rem;
+}
+
+.working > span {
+	--u-brand: light-dark(oklch(0.48 0.18 300), oklch(0.75 0.13 300));
+
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.25rem;
+	color: var(--u-brand);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+}
+
+/* With a pointer ⋯ takes the place of the agents alone. */
+@media (hover: hover) and (width >= 48rem) {
+	.rail .projectRow > :first-child:first-child :has(> .headEnd) {
+		opacity: 1;
+	}
+
+	.projectRow > :first-child:is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open])) .working {
+		opacity: 0;
+	}
+}
+
+/* The sum of all, on Pi Roam's button that opens the sidebar on a phone. */
+:root[style*="--ultimate-count"] [data-coding-rail-open] {
+	position: relative;
+}
+
+:root[style*="--ultimate-count"] [data-coding-rail-open]::after {
+	position: absolute;
+	inset-block-start: 0.125rem;
+	inset-inline-end: 0;
+	box-sizing: border-box;
+	min-inline-size: 1rem;
+	padding-inline: 0.25rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: oklch(0.828 0.189 84.429);
+	color: oklch(0.27 0.06 60);
+	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	content: var(--ultimate-count);
+	pointer-events: none;
+}
+
+[data-ultimate-state="waits"] .why,
+.reason .why {
+	color: var(--semantic-color-text-primary);
+}
+
+.reason {
+	display: flex;
+	align-items: flex-start;
+	padding-inline-end: var(--rail-row-end);
+}
+
+.reason .why {
+	display: -webkit-box;
+	flex: 1;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+/* Over the row's link, which covers the row. */
+.read {
+	all: unset;
+	position: relative;
+	z-index: 1;
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+.read:hover {
+	background: color-mix(in oklab, currentcolor 15%, transparent);
+	color: var(--semantic-color-text-primary);
+}
+
+.read:focus-visible {
+	outline: 1px solid var(--semantic-color-focus-ring);
+}
+
+.read svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.reason[data-read] .read {
+	visibility: hidden;
+}
+
+@media (pointer: coarse) {
+	/* Right below the row's own ⋯, down to the row's edge. */
+	.reason {
+		align-items: center;
+		padding-inline-end: 0;
+	}
+
+	.reason .why {
+		padding-inline-end: 0;
+	}
+
+	.read {
+		align-self: stretch;
+		inline-size: 3rem;
+		block-size: auto;
+		min-block-size: 2.25rem;
+		margin-block-end: calc(-1 * var(--pad));
+	}
+
+	.read svg {
+		inline-size: 1.125rem;
+		block-size: 1.125rem;
+	}
+}
+
+.age {
+	flex: none;
+	margin-inline-start: auto;
+	color: var(--u-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+/* ⋯ shows in its place. */
+@media (hover: hover) and (width >= 48rem) {
+	.entry:not(.oneLine)
+		> :first-child:is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open]))
+		+ .below
+		.age {
+		opacity: 0;
+	}
+}
+
+.dot,
+.presence,
+.workingDot::before {
+	--dot: color-mix(in oklab, var(--semantic-color-text-secondary) 40%, transparent);
+}
+
+.dot,
+.presence,
+.workingDot::before {
+	display: block;
+	inline-size: 0.4375rem;
+	block-size: 0.4375rem;
+	border-radius: 0.125rem;
+	background: var(--dot);
+}
+
+:is(.dot, .presence):is([data-state="landing"], [data-state="submitted"], [data-state="landed"]) {
+	--dot: var(--semantic-color-text-positive);
+}
+
+:is(.dot, .presence):is(
+		[data-state="working"],
+		[data-state="testing"],
+		[data-state="unread"],
+		[data-state="starting"]
+	) {
+	--dot: var(--u-brand);
+}
+
+:is(.dot, .presence):is([data-state="failed"], [data-state="stuck"]) {
+	--dot: var(--semantic-color-text-negative);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:is(.dot, .presence):is([data-state="working"], [data-state="testing"], [data-state="starting"]),
+	.workingDot[data-working]::before {
+		animation: pulse 1.2s ease-in-out infinite;
+	}
+}
+
+/* Its colour alone: the line must not show through. */
+@keyframes pulse {
+	50% {
+		background: color-mix(in oklab, var(--dot) 50%, var(--row, var(--u-sidebar)));
+	}
+}
+
+/* Without the pulse a ring says "working", a full dot "new answer". */
+@media (prefers-reduced-motion: reduce) {
+	:is(.dot, .presence):is([data-state="working"], [data-state="testing"], [data-state="starting"]) {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px var(--dot);
+	}
+}
+
+.workingDot {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+}
+
+.workingDot::before {
+	content: "";
+}
+
+.workingDot[data-working]::before {
+	--dot: var(--u-brand);
+}
+
+/* @ultimate: the wordmark stands before its name. */
+.standing .below {
+	/* The age goes where the counts leave no room for it. */
+	flex-wrap: wrap;
+	box-sizing: border-box;
+	block-size: var(--fact);
+	overflow: hidden;
+}
+
+/* The mark of a session a person started, in the colour of what it does. */
+.node {
+	inline-size: 0.5625rem;
+	block-size: 0.5625rem;
+}
+
+:is(.node, .presence):is(
+		[data-state="idle"],
+		[data-state="waits"],
+		[data-state="waitsFor"],
+		[data-state="concluded"],
+		[data-state="asked"]
+	) {
+	--dot: color-mix(in oklab, var(--semantic-color-text-secondary) 60%, var(--u-sidebar));
+}
+
+/* Who works on the project has a tile: @ultimate, each coordinator in its label's colour, and the lander in the colour of
+ * what lands. */
+.tile {
+	--tile: var(--u-brand);
+
+	position: relative;
+	/* Over the tree's line. */
+	z-index: 2;
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.3125rem;
+	block-size: 1.3125rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--tile) 14%, var(--row, var(--u-sidebar)));
+	color: light-dark(color-mix(in oklab, var(--tile) 85%, black), var(--tile));
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / 1 var(--semantic-font-family-ui);
+}
+
+.landerTile {
+	--tile: var(--semantic-color-text-positive);
+}
+
+.branchTile {
+	--tile: var(--hue-text);
+}
+
+/* It spans both lines, in a row that is no taller for it. */
+.entry > :first-child > :has(.tile) {
+	align-items: flex-start;
+}
+
+:is(.entry, .still) .tile {
+	inset-block-start: 0.375rem;
+}
+
+.still > .tile {
+	align-self: start;
+	justify-self: center;
+	margin-block-end: -0.75rem;
+}
+
+.presence {
+	position: absolute;
+	inset-block-end: -0.125rem;
+	inset-inline-end: -0.125rem;
+	outline: 2px solid var(--row, var(--u-sidebar));
+}
+
+.standing [data-coding-row-name] {
+	color: var(--u-faint);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--title) var(--semantic-font-family-code);
+}
+
+.lander [data-coding-row-name] {
+	color: var(--semantic-color-text-primary);
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
+}
+
+/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: before @ultimate's name, and the name of the one above all projects. */
+.standing:not(.lander) [data-coding-row-name]::before,
+.global .standing [data-coding-row-name] {
+	color: var(--u-brand);
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+}
+
+.standing:not(.lander) [data-coding-row-name]::before {
+	content: "ULTIMATE" / "";
+	margin-inline-end: 0.375rem;
+	line-height: 1;
+}
+
+.global .standing [data-coding-row-name]::before {
+	content: none;
+}
+
+/* The one above all projects: a full tile. */
+.global .tile {
+	background: var(--u-brand);
+	color: var(--u-background);
+}
+
+.oneLine {
+	align-content: center;
+	min-block-size: var(--one-line);
+	padding-block: 0;
+}
+
+.stillName {
+	overflow: hidden;
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 85%, transparent);
+	font: 400 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.entry.oneLine [data-coding-row] {
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 85%, transparent);
+}
+
+.still {
+	display: grid;
+	grid-template-columns: var(--mark) minmax(0, 1fr);
+	align-items: center;
+	column-gap: 0.75rem;
+	padding: var(--pad) var(--rail-row-end) var(--pad) var(--rail-row-start);
+}
+
+.still :is(.below, .why) {
+	grid-column: 2;
+	padding-inline: 0;
+}
+
+/* The rail's own Archive covers this project too: the one its built-in tree brings stays away. */
+.tree [data-coding-archive],
+/* Its sessions stand above. */
+	.tree > :first-child
+	> [data-coding-empty-note] {
+	display: none;
+}
+
+/* A finger's room: a row of one line takes two cells too. Ages end below the last dot of ⋯. */
+@media (width < 48rem) {
+	.rail {
+		--one-line: calc(2 * var(--u-cell));
+		--title: 1.25rem;
+		--pad: 0.375rem;
+		--rail-row-end: 1rem;
+	}
+
+	.header [data-icon-start],
+	.add {
+		min-block-size: calc(2 * var(--u-cell));
+	}
+
+	.add {
+		min-inline-size: 2.75rem;
+	}
+
+	.projectRow > :first-child {
+		min-block-size: calc(2 * var(--u-cell));
+	}
+
+	.projectRow:has(.repo) > :first-child {
+		min-block-size: calc(2.5 * var(--u-cell) - var(--fact) - var(--pad));
+	}
+
+	/* A finger's room, from the project's name to @ultimate's row. */
+	.repo a::after {
+		content: "";
+		position: absolute;
+		inset: -0.25rem -0.5rem -0.5rem;
+	}
+}

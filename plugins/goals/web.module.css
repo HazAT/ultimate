@@ -1,0 +1,162 @@
+/* A goal on the page. Elanor's tokens only. */
+
+.card {
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-large);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+/* As far in as the page's rows. */
+.inset {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.actions {
+	justify-content: flex-end;
+}
+
+.outcome,
+.label,
+.picked {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.outcome[data-goals-outcome="met"] {
+	color: var(--semantic-color-text-positive);
+}
+
+.outcome[data-goals-outcome="blocked"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.state[data-goals-state="waiting"] {
+	color: var(--semantic-color-text-warning);
+}
+
+/* The switch's words start where the others do: its row brings the same room again. */
+.inset .handsOff {
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-small));
+}
+
+/* Markdown in the page's own type: its colour and weight are those of whoever holds it. */
+.words {
+	--semantic-typography-prose-primary-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-prose-primary-font-size: var(--semantic-typography-ui-primary-font-size);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+}
+
+.words:is(.label, .picked) {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.words.quiet {
+	--semantic-color-text-primary: var(--semantic-color-text-secondary);
+}
+
+.words > *,
+.words :is(p, ul, ol, blockquote) {
+	max-inline-size: none;
+	font-size: inherit;
+	font-weight: inherit;
+	line-height: inherit;
+}
+
+.words[data-cut] {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
+
+.more {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.more:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.quiet,
+.state,
+.decisions summary {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.decisions summary {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	cursor: pointer;
+}
+
+.decisions summary::-webkit-details-marker {
+	display: none;
+}
+
+.decisions[open] summary > svg {
+	rotate: 90deg;
+}
+
+/* A finger's room, which moves nothing. */
+@media (pointer: coarse) {
+	:is(.decisions summary, .more) {
+		position: relative;
+	}
+
+	:is(.decisions summary, .more)::after {
+		position: absolute;
+		inset: -0.75rem 0;
+		content: "";
+	}
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+.decisions .list {
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.criterion {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.mark {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.25em;
+	block-size: 1.25em;
+	margin-block-start: 0.1em;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-icon-secondary);
+	border-radius: 0.125rem;
+}
+
+.criterion[data-goals-criterion="met"] .mark {
+	border-color: transparent;
+	color: var(--semantic-color-text-positive);
+}
+
+.criterion[data-goals-criterion="blocked"] .mark {
+	border-color: transparent;
+	color: var(--semantic-color-text-negative);
+}

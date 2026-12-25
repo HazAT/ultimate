@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.automations",
+	"version": "0.2.0",
+	"title": "Automations",
+	"description": "Sends a session a message at a time, at an interval, by a cron line or when a session answers, and wakes it.",
+	"icon": "history",
+	"requires": ["pi.sessions", "pi.agent-to-agent"]
+}

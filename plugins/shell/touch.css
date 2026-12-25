@@ -1,0 +1,99 @@
+/* What a press feels like. A button that does something is a key: it stands on an edge of its own colour and goes down on it.
+ * A quiet one, an icon, a row, a tab, only gives way a pixel. */
+:root:root:root {
+	--u-key: 2px;
+	--u-key-light: light-dark(rgb(255 255 255 / 0.35), rgb(255 255 255 / 0.16));
+	--u-key-edge: light-dark(oklch(0.82 0.008 270), oklch(0.33 0.007 270));
+	--u-key-foot: light-dark(oklch(0.72 0.01 270), oklch(0.13 0.004 270));
+	--u-hatch: repeating-linear-gradient(135deg, currentcolor 0 1px, transparent 1px 3px);
+}
+
+/* Two fingers don't zoom the page: zoomed by a hair it slides under every finger, with scrollbars. The picture viewer zooms by
+ * itself, and who needs it for the page too allows it in their settings (`zoom.tsx`). */
+:root:not([data-ultimate-zoom]) {
+	touch-action: pan-x pan-y;
+}
+
+/* What one opens or picks stands the same way: put `data-ultimate-key` on it. */
+:root [data-ultimate-key] {
+	position: relative;
+	margin-block-end: var(--u-key);
+	box-shadow: 0 var(--u-key) 0 var(--u-key-edge);
+	transition:
+		translate 90ms ease-out,
+		box-shadow 90ms ease-out,
+		background-color 150ms,
+		border-color 150ms;
+
+	&::after {
+		position: absolute;
+		z-index: -1;
+		inset: calc(-1 * var(--u-key)) 0;
+		content: "";
+	}
+
+	&:is(:active, [data-chosen], [aria-pressed="true"]):not(:disabled) {
+		translate: 0 var(--u-key);
+		box-shadow: none;
+	}
+
+	&:active {
+		transition-duration: 0ms;
+	}
+}
+
+:root
+	[class*="button-module_root"]:is([data-hierarchy="primary"], [data-hierarchy="secondary"]):not([data-icon-button]) {
+	--foot: var(--u-key-foot);
+
+	position: relative;
+	margin-block-end: var(--u-key);
+	box-shadow:
+		inset 0 0 0 1px var(--edge, var(--u-key-edge)),
+		inset 0 1px 0 var(--u-key-light),
+		0 var(--u-key) 0 var(--foot);
+	transition:
+		translate 90ms ease-out,
+		box-shadow 90ms ease-out;
+
+	/* Down, it still takes the press where it stood. */
+	&::after {
+		position: absolute;
+		inset: calc(-1 * var(--u-key)) 0;
+		content: "";
+	}
+
+	&:active:not([data-disabled]) {
+		translate: 0 var(--u-key);
+		box-shadow:
+			inset 0 0 0 1px var(--edge, var(--u-key-edge)),
+			inset 0 1px 0 transparent,
+			0 0 0 var(--foot);
+		transition-duration: 0ms;
+	}
+
+	&[data-disabled] {
+		translate: 0 var(--u-key);
+		box-shadow: inset 0 0 0 1px var(--edge, var(--u-key-edge));
+	}
+}
+
+:root [class*="button-module_root"][data-hierarchy="primary"]:not([data-icon-button]) {
+	--edge: transparent;
+	--foot: color-mix(in oklab, var(--button-fill) 60%, black);
+}
+
+:root [class*="button-module_root"][data-hierarchy="secondary"]:not([data-icon-button]) {
+	--button-fill: var(--u-popover);
+	--button-fill-hover: var(--u-accent);
+	--button-fill-active: var(--u-secondary);
+}
+
+/* A switch's knob is a key too, and slides. */
+:root [class*="switch-module_thumb"] {
+	box-shadow: 0 1px 0 rgb(0 0 0 / 0.45);
+}
+
+:root [data-icon-button]:active:not([data-disabled]) > svg {
+	translate: 0 1px;
+}

@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Makes the commit people install Ultimate from: the plugins as HEAD has them, without tests, with their packages
+# beside them (Pi Roam's own installer brings no npm), the command, and the patch sets for Pi Roam (`scripts/patches`) of dist/patches
+# and of the release before, as far as they are of today's patches. It hangs on the branch `$branch` of <remote>, which it
+# has nothing else in common with. Prints the commit; --push puts it on that branch. A release is the owner's decision.
+# usage: scripts/release [--push] [<remote or path of a repository>]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+branch=roam-release
+push=
+if [ "${1:-}" = --push ]; then push=1; shift; fi
+to=${1:-origin}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export GIT_INDEX_FILE="$work/index"
+tree="$work/tree"
+mkdir "$tree"
+
+git archive HEAD plugins | tar x -C "$tree"
+rm -rf "$tree"/plugins/{test,*/test,package-lock.json,tsconfig.json,biome.json}
+git show HEAD:scripts/install/ultimate >"$tree/ultimate"
+for part in ultimate builds patches; do git show "HEAD:scripts/install/$part.mjs" >"$tree/$part.mjs"; done
+chmod +x "$tree/ultimate"
+git show HEAD:scripts/install/README.md >"$tree/README.md"
+
+. scripts/packages.sh
+packages plugins
+node - "$tree/plugins/package.json" <<'JS'
+const { cpSync, readFileSync, writeFileSync } = require("node:fs");
+const [, , file] = process.argv;
+const { devDependencies, overrides, scripts, ...kept } = JSON.parse(readFileSync(file, "utf8"));
+writeFileSync(file, `${JSON.stringify(kept, null, "\t")}\n`);
+for (const name of Object.keys(kept.dependencies ?? {})) {
+	const { dependencies = {} } = JSON.parse(readFileSync(`plugins/node_modules/${name}/package.json`, "utf8"));
+	if (Object.keys(dependencies).length > 0) throw new Error(`${name} has packages of its own: this script copies only what plugins/package.json names`);
+	cpSync(`plugins/node_modules/${name}`, file.replace(/package\.json$/, `node_modules/${name}`), { recursive: true });
+}
+JS
+
+parent=$(git ls-remote "$to" "refs/heads/$branch" | cut -f1)
+[ -z "$parent" ] || git fetch --quiet "$to" "$parent"
+mkdir "$tree/patches" "$work/before"
+if [ -n "$parent" ] && [ -n "$(git ls-tree "$parent" patches)" ]; then git archive "$parent" patches | tar x -C "$work/before"; fi
+mkdir "$work/upstream"
+git archive HEAD upstream | tar x -C "$work"
+node --input-type=module - "$work/upstream" "$tree/patches" "$work/before/patches" dist/patches <<'JS'
+import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+const { patchesDigest } = await import(resolve("scripts/install/builds.mjs"));
+const [, , upstream, to, ...from] = process.argv;
+const today = patchesDigest(upstream);
+for (const folder of from)
+	for (const build of existsSync(folder) ? readdirSync(folder) : []) {
+		const set = `${folder}/${build}/set.json`;
+		if (!existsSync(set)) continue;
+		if (JSON.parse(readFileSync(set, "utf8")).patches === today) cpSync(`${folder}/${build}`, `${to}/${build}`, { recursive: true });
+		else console.error(`release: the set for build ${build} is of older patches and stays out`);
+	}
+JS
+node scripts/patches --check "$tree/patches" >&2 || echo "release: whoever installs today's Pi Roam gets Ultimate without patches." >&2
+
+# What must not leave this machine, by whoever writes it next.
+. scripts/traces.sh
+if ! traces "$tree" >&2; then
+	echo "release: the lines above name a person, a machine, a home folder or a session. Nothing was made." >&2
+	exit 1
+fi
+# After that look: it names the holder.
+git show HEAD:LICENSE >"$tree/LICENSE"
+
+repository=$(git rev-parse --absolute-git-dir)
+# By force: the copied packages are ignored by the plugins' own .gitignore.
+(cd "$tree" && git --git-dir="$repository" --work-tree=. add --all --force .)
+id=$(git write-tree)
+if [ -n "$parent" ] && [ "$(git rev-parse "$parent^{tree}")" = "$id" ]; then echo "$parent is that already"; exit; fi
+commit=$(git commit-tree "$id" ${parent:+-p "$parent"} -m "Ultimate as of $(git rev-parse --short HEAD)")
+echo "$commit"
+[ -z "$push" ] || git push --quiet "$to" "$commit:refs/heads/$branch"

@@ -1,0 +1,190 @@
+# The scripts
+
+## lab: a throwaway Pi to try a change on
+
+`scripts/lab` starts a Pi Roam of its own with your worktree's plugins, four signed-in people, a project with a git repository and @ultimate, and a model that follows a script. It
+costs nothing, several run side by side, and everything stays on this machine until `lab preview` opens an address. What it needs is in [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+```sh
+scripts/lab up                      # about 25 s; prints the places: home (`/`), project, chat, ultimate
+scripts/lab look busy               # pictures on desktop and phone, light and dark: read the "sheet" picture
+scripts/lab check                   # the main flows as a table, about 2.5 minutes; exit 1 when one fails
+scripts/lab apply                   # after an edit in plugins/
+scripts/lab down                    # ends it and removes everything
+```
+
+- `lab up --fresh` is a Pi as right after the install, before anybody chose a model.
+- A lab ends by itself after 2 hours (`up --hours 6` for longer, at most 12; a preview keeps it longer).
+- `lab help` lists all commands, `lab help look` the steps, `lab help model` what the model answers to.
+- JSON goes to stdout, progress to stderr. Exit code: 0 good, 1 what you tried failed, 2 the command could not run.
+
+### Look
+
+```sh
+# One page, sent to once and then looked at in all four variants
+scripts/lab look chat --first 'prompt WORK please' --first 'wait Hello undefined'
+# Two people on one page: what one does, the other sees without a reload
+scripts/lab look new --as Owner,Viewer --size desktop --theme dark --video \
+  --step 'Owner: prompt SLOW please' --step 'Viewer: wait Line 1 of' --step 'shot live' --step 'wait Line 12'
+# A long chat as in real use, in German, at three widths: fails where something is too wide, and reads a box
+scripts/lab look busy --size phone,320x568,desktop --lang de-DE --step fits --step 'measure [data-composer-footer]'
+# What a person must not see
+scripts/lab look chat --as Viewer --step 'never [data-composer-send]'
+# The connection breaks and comes back
+scripts/lab look chat --size desktop --step cut --step 'shot offline' --step back --expect ERR_INTERNET_DISCONNECTED
+# The server dies and starts again
+scripts/lab look chat --size desktop --step 'fault kill-server' --step 'shot offline' --step 'fault start-server' \
+  --step 'gone Offline' --expect net::ERR_ --expect 'WebSocket connection'
+```
+
+- **Exit code 1** when a step failed, a plugin of ours fails in the Pi, or the console, the network or the Pi's server reported an error you didn't name
+  with `--expect '<words of it>'`. All of them are in `errors`.
+- **`busy` is the place to show a visible change in:** a long chat with long model names, hundreds of millions of tokens, German prices, long titles, helpers, news, a question and failures, all made up
+  (`lab-parts/busy-script.mjs`). The first command that names it makes it, in about a minute; it is a project of its own, so the other places stay as they are.
+- **`phone` is 360 x 614** at 3 pixels per CSS pixel, what a page gets on a real one between the browser's bars. `--size` also takes any `<width>x<height>`; narrower than 768 it is a phone, with touch.
+  `--lang de-DE` is the browser's language, which numbers and prices follow.
+- **`measure` and `fits` instead of a script of your own.** `measure <…>` puts an element's box, its text size and what in it is too wide into `measured`. `fits <…>` fails on the last: cut off without "…",
+  past the edge of its box or the window, or a word broken in the middle. Code, tables and tabs may scroll sideways. It sees widths only: what overlaps or looks wrong, the pictures show.
+- **At most three `look` and `check` run at once** on a machine, across all worktrees; a fourth waits and says so. One that ends or is killed frees its place. Previews never wait.
+- **Look at the pictures yourself.** `sheet` shows all variants at once; `pictures` are the single ones in full size. One
+  marked "still changing" was taken after 6 s although the page kept moving, as while an answer streams.
+- **No sleeps.** `wait` takes what a person sees: a button's name, a label, a text, or a CSS selector. It gives up after 20 s.
+- **`never` and `gone` pass for a misspelt name too.** Show once that `wait` with the same words finds it for somebody who
+  does see it: `--as Owner --step 'wait [data-composer-send]'`, then `--as Viewer --step 'never [data-composer-send]'`.
+- `prompt` writes to the agent, `say` to the people in the session. By hand this matters: whoever opens a session while
+  somebody else is in it starts in Pi Roam's chat mode, and the agent doesn't answer.
+- People: Owner, Editor, Participant, Viewer. The guests joined the project through Pi Roam's own invite.
+- `scripts/lab down` removes the pictures too; `--out <folder>` keeps them.
+
+### Preview: let the owner try it
+
+```sh
+scripts/lab preview chat --title 'What changed'   # a link to that place, for 24 hours (--hours, at most 36)
+```
+
+This is for a Pi whose machine is in a [Tailscale](https://tailscale.com) network. The `link` leads through the maintainer's Pi and says there when the preview has ended; on any other
+machine take `url`, the lab's own address. One button signs the visitor in as the lab's owner. Run again it keeps the address and starts the hours anew. `lab down` ends both.
+
+- **Who gets in:** a device signed in to Tailscale as the owner of this machine, asked for every connection. Everyone else in that network is refused, tagged devices too, and so
+  are other users and containers on this machine. It never listens on the internet or the local network.
+- **What a visitor can do:** all that your user can on this machine, since a lab's agents have bash and aren't walled off. Tailscale SSH may give the same devices a shell already
+  (`SSHPolicy` in `tailscale debug netmap`); if it doesn't in your network, don't use previews.
+- **Nothing is left behind:** the lab's own process listens (`lab-parts/gate.mjs`), so no entry outlives it.
+
+### The scripted model
+
+The words in a message choose the answer: `WORK` reads and runs commands, `ASK` asks a question, `QUESTIONS` one of every kind in one card, `SLOW` streams for 10 s,
+`FAIL` and `CUT` break, `START ok <title>` has @ultimate start a branch that lands, `START fail <title>` one whose run fails. `SCRIPT <json>` plays your own steps:
+
+```sh
+scripts/lab prompt new 'SCRIPT [{"think":"Hm.","calls":[{"name":"bash","args":{"command":"ls"}}]},{"say":"Done."}]'
+```
+
+A step's `usage` is what the model reports, as OpenAI's API writes it (`{"prompt_tokens":147000,"completion_tokens":1000,"total_tokens":148000}`): for a nearly full context.
+
+It proves the plugin and the page, never how a real model behaves. A lab has no provider's sign-in, and must not get one.
+
+**Landing waits for the owner's yes** while somebody who is no owner has a role in the Pi. `lab guests off`
+takes the guests' roles away, so that branches started from then on land by themselves; `lab guests on` gives them back.
+
+The `claude` command of a lab is a stand-in too (`plugins/claude-code/test/fake-claude.mjs`): it needs no login and costs nothing.
+
+### Faults and machines
+
+- `lab fault kill-server`, `start-server`, `kill-worker <session>`: a crash (SIGKILL). The server stays down until you
+  start it. As a step: `--step 'fault kill-server'`. `cut` and `back` are steps only: they belong to one page.
+- `lab machine` adds an SSH machine to the project: an Alpine container of this lab (rootless podman, its own filesystem).
+  `lab machine remote` adds the Debian machine that `~/.config/ultimate-roam/lab-host.json` names, with a folder for this lab
+  that `lab down` removes. It has no internet: copy in what a test needs. Only labs may use that account: the last one there
+  also removes Pi Roam's daemon, uploads and terminals. A machine out of reach at `lab down` keeps the folder; the next lab
+  there removes it after two days. Both print the machine's `name` and `folder`:
+  `lab prompt new 'MACHINE Lab container /home/lab uname -a'` lets an agent work there.
+- `lab log` is the server's log, `lab log model` what the model was asked. `lab run roam-e2e --model scripted/scripted --prompt hi`
+  runs another script of this folder against the lab's Pi.
+
+### Add your flow to the check
+
+A file in `lab-parts/flows/`, found by its name (`lab check roles` runs one):
+
+```js
+export default {
+	about: "a Viewer sees the goal the owner set",
+	expect: [], // words of errors that belong to the flow
+	run: async (t) => {
+		// Return words to have the flow skipped, as when a plugin isn't in this checkout.
+		const scene = await t.open({ place: "new", people: ["Owner", "Viewer"] }); // also size: "phone", theme: "dark"
+		await scene.run("Owner: click New goal"); // the steps of `lab look`
+		await scene.run("Viewer: wait Ship it");
+	},
+};
+```
+
+`t.ask(session, text, { by: "Participant" })` sends a prompt, the owner's without `by`, and returns the run, the answer and the tool calls; `t.session()` makes a session.
+A lab is checked again and again, so `wait` may find what an earlier run left. Work in a new session (`t.session()`,
+`place: "new"`), or put a word of this run (a time stamp) into what you wait for. Words of your own prompt are on the page too.
+
+Break what the flow protects once, and see it go red, before you commit it.
+
+### How it is built
+
+`lab up` starts one systemd user service per lab (`ultimate-lab-<id>`, its folder `/tmp/ultimate-lab-<id>` is the Pi's HOME
+too). `lab-parts/keeper.mjs` is its main process: it serves the scripted model, opens the preview's address, ends the lab in time and runs the server from
+`~/Projects/pi` (or `ROAM_SOURCE`). However the service ends, systemd runs `cleanup.sh`, which removes the container, the
+folder on the remote machine and the lab's folder. The container's supervisor and network run in a systemd scope of their own
+(`ultimate-lab-<id>-machine-<pid>`), so a restart of the service that ran `lab machine` leaves them alone; the scope ends with the
+container. Sign-ins are 0600 files in that folder and are never printed.
+
+## The other scripts
+
+- `check.sh`: which plugin may use which, types and lint of all of `plugins/` (it installs their packages if they are missing or old), then the core tests of the plugins a change touches and of those
+  that use them. The lander runs it. `core-tests.mjs` picks the tests by what differs from `roam`: none for docs, all for `plugins/shared`, `package.json` or anything it can't work
+  out. `check.sh --all` runs all of them. Only one test run goes on at a time on a machine; another one waits and says so.
+  A run that still goes on after 12 minutes (`TEST_MINUTES`; waiting doesn't count) hangs: `time-limit.mjs` ends it with all it started and names the test files that were still running.
+- **A single test file** needs no lock. In `plugins/`: `node --import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts --test --test-timeout=120000
+  crew/test/<file>.test.ts`. Those that open a page also want `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN=/usr/bin/chromium`.
+  Tests on a page's stand-ins end in `.test.tsx` and run apart from the others: `PLUGINS=reader npm run test:page`.
+
+These work with a Pi that runs from a checkout, the maintainer's unless `ROAM_PI` (its name), `ROAM_ORIGIN` (its address) and `ROAM_SOURCE` (the checkout) name another:
+
+- `roam-e2e`: sends an agent a prompt and prints what it called and answered (below).
+- `ultimate-project --name <name> --folder <repository> [--target main] [--check <command>]… [--minutes 30] [--setup <command>]… [--push <remote>] [--model <provider>/<model>]`: makes a project
+  with its repository and @ultimate, as the owner. `--status <project name>` prints its session, memory, branches and queue as JSON.
+- `public-address <host[:port]>`: adds a host name to the Pi's Public address.
+- `owner.mjs`, `session.mjs`, `project.mjs`, `contracts.mjs`, `scratch.mjs`: parts these scripts and the lab share.
+
+## install, release: how people get Ultimate
+
+`install/ultimate` is the one command, `install/ultimate.mjs` what it does once it is on the machine, [install/README.md](install/README.md) how to use it.
+`install/patches.mjs` makes the patched copy of Pi Roam and goes back; its test runs with every `check.sh`.
+
+`patches` makes the set of finished files for the Pi Roam that pi.dev brings today, from `upstream/`, into `dist/patches/<build>` (about 2 minutes). Run it before a release: `release` takes along the sets there and
+those of the release before, as far as they are of today's patches, and says if today's Pi Roam has none.
+
+`release` makes the commit they come from: the plugins without their tests, with their npm packages beside them, and the licence. It refuses where a name, a home folder or a session's id is left (`traces.sh`). The commit goes on the branch
+`roam-release`, which shares nothing with `roam`; only `--push` changes that branch, and a release is the owner's decision. What landed reaches an installed Pi only with the next release and the next run of the command there.
+
+To try both without GitHub: `scripts/release --push file:///tmp/release.git` (a bare repository), then
+`ULTIMATE_FROM=file:///tmp/release.git scripts/install/ultimate` with a `HOME` of its own.
+
+## roam-e2e
+
+```sh
+(cd scripts && npm install)          # once: Pi Roam's client and playwright-core
+scripts/roam-e2e --model <provider>/<model> --prompt 'run `echo hi` with bash and tell me the output'
+scripts/roam-e2e --session <id> --prompt 'and now?'   # the same session again
+```
+
+It prints JSON on stdout: the `session` and its `url`, how the `run` ended, the `answer`, the `toolCalls` with their results, `errors` and the path of a `screenshot`. Exit code: 0 when the run
+ended idle, 1 when it failed, stopped or timed out, 2 when the script itself failed. It opens a browser without a window.
+
+| Option | What it does |
+| --- | --- |
+| `--model`, `--thinking` | the session's model by its provider's name, and its thinking level (`low`). A new session needs one, unless its project names one |
+| `--session <id>` | goes on in that session; else a new one is made |
+| `--project`, `--folder` | where a new one is made: the project `roam-e2e`, in a scratch folder |
+| `--timeout <s>` | how long the whole run may take: 300 |
+| `--wake <entry kind>` | also waits until an input of that kind woke the agent and it answered, such as `ultimate.crew.test-result` |
+| `--screenshot <png>`, `--record <webm>` | where the picture goes; a recording of the page, which needs Playwright's ffmpeg |
+| `--detail 2,3,4` | one picture per level of detail of the transcript; sets the owner's level back afterwards |
+
+The owner's sign-in is cached in a file only you can read and used again while the server takes it. After that the script has `pi-roam` make a fresh owner link, which ends the one before. It is never printed.

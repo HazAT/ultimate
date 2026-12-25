@@ -1,0 +1,282 @@
+/* Ultimate's Home: one column of quiet sections, in Ultimate's colours where `ultimate.shell` sets them. */
+.home {
+	--brand: var(--u-brand, var(--semantic-color-text-link));
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+	inline-size: min(48rem, 100%);
+	min-block-size: 100%;
+	margin-inline: auto;
+	padding: 3rem 1.5rem;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.home :is(h1, h2, p) {
+	margin: 0;
+}
+
+.home h1 {
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-heading-app-6-font-size);
+	font-weight: 600;
+	letter-spacing: -0.012em;
+	line-height: 1.5rem;
+}
+
+.home h2 {
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-prose-primary-font-size);
+	font-weight: 600;
+	line-height: 1.375rem;
+}
+
+.mark {
+	inline-size: 3rem;
+	block-size: 3rem;
+}
+
+.hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.5rem;
+	text-align: center;
+}
+
+.hero p {
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-prose-primary-font-size);
+	line-height: 1.5rem;
+}
+
+.welcome {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.welcome .mark {
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+}
+
+.first {
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+	inline-size: min(28rem, 100%);
+	margin-inline: auto;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: 0.625rem;
+	min-inline-size: 0;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.25rem;
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 0.625rem;
+	padding: 0.75rem;
+	border: 1px solid color-mix(in oklab, var(--brand) 40%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--brand) 8%, transparent);
+	line-height: 1.375rem;
+}
+
+.card code {
+	align-self: start;
+	padding: 0.25rem 0.5rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-code-secondary-font-size);
+	user-select: all;
+}
+
+/* Pi Roam's choice of a provider in the one look, by its own attributes: flat, without its colours, glow and sizes. The
+ * two it puts first are keys, the others stay rows. The three roots win over its rules for each state. */
+:root:root:root .first [data-home-providers] {
+	& > [data-provider] {
+		border: 1px solid var(--semantic-color-border-secondary);
+		border-radius: var(--semantic-dimension-radius-small);
+		background: var(--semantic-color-background-surface);
+		box-shadow: none;
+		transition: none;
+
+		&::before,
+		&::after {
+			content: none;
+		}
+
+		&:has(> button) {
+			margin-block-end: var(--u-key, 0);
+			box-shadow: 0 var(--u-key, 0) 0 var(--u-key-edge, transparent);
+		}
+
+		&:has(> button:active:enabled) {
+			translate: 0 var(--u-key, 0);
+			box-shadow: none;
+		}
+
+		&:has(> button:focus-visible) {
+			outline: 2px solid var(--semantic-color-focus-ring);
+			outline-offset: 1px;
+		}
+	}
+
+	& :is([data-provider], li) > :first-child :is(span, button) {
+		font-size: var(--semantic-typography-ui-secondary-font-size);
+	}
+}
+
+@media (hover: hover) {
+	:root:root:root .first [data-home-providers] > [data-provider]:has(> button:enabled:hover) {
+		background: var(--semantic-color-background-fill-secondary);
+	}
+}
+
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin-block-start: 0.25rem;
+}
+
+.tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+	gap: 0.75rem;
+}
+
+.tile {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+	min-inline-size: 0;
+	min-block-size: 4.5rem;
+	padding: 0.75rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.tile:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
+.tile:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.tile[data-tile="ultimate"] {
+	border-color: color-mix(in oklab, var(--brand) 45%, transparent);
+	background: color-mix(in oklab, var(--brand) 9%, transparent);
+}
+
+@media (hover: hover) {
+	.tile:hover:enabled {
+		background: var(--semantic-color-background-fill-secondary);
+	}
+
+	.tile[data-tile="ultimate"]:hover:enabled {
+		background: color-mix(in oklab, var(--brand) 15%, transparent);
+	}
+}
+
+.sign {
+	display: grid;
+	place-items: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	margin-block-end: 0.5rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	font-weight: 600;
+}
+
+[data-tile="ultimate"] .sign {
+	background: color-mix(in oklab, var(--brand) 22%, transparent);
+	color: var(--brand);
+}
+
+.sign svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.title {
+	overflow: hidden;
+	font-weight: 600;
+	line-height: 1.375rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.line {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+
+	& > button {
+		flex: none;
+	}
+}
+
+@media (width < 48rem) {
+	.home {
+		padding: 1.5rem 0.75rem 3rem;
+	}
+
+	.tiles {
+		grid-template-columns: 1fr;
+	}
+
+	.tile {
+		min-block-size: 0;
+	}
+
+	.tile:has(> .sign) {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		column-gap: 0.75rem;
+	}
+
+	.tile > .sign {
+		grid-row: 1 / 3;
+		align-self: center;
+		margin: 0;
+	}
+
+	/* A finger's size. */
+	.home :is(.acts, .line) button {
+		min-block-size: 2.75rem;
+	}
+
+	.acts button[data-hierarchy]:not([data-hierarchy="tertiary"]) {
+		padding-inline: 0.625rem;
+	}
+
+	.line {
+		justify-content: space-between;
+	}
+}

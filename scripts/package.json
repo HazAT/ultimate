@@ -1,0 +1,9 @@
+{
+	"name": "ultimate-roam-scripts",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@earendil-works/pi-roam": "1.11.0",
+		"playwright-core": "1.66.1"
+	}
+}

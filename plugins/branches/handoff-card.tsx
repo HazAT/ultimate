@@ -1,0 +1,390 @@
+// A branch's task at the top of its session: where the session comes from, then what its agent started with. A size nobody
+// knows is left out. Who sees which part is decided on the server: who started the branch by `sight.ts`, the prompt by `start-prompt.ts`, the memory by
+// `ultimate.agent`.
+import { Markdown } from "@earendil-works/elanor-markdown/react";
+import type { PluginName, SessionId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	type AssistantMessage,
+	BuildIcon,
+	CallSplitIcon,
+	type ConversationView,
+	DescriptionIcon,
+	type EntryRecord,
+	ErrorLine,
+	NeurologyIcon,
+	OpenInNewIcon,
+	type Target,
+	useAction,
+	useHeld,
+	useLinks,
+	useLocate,
+	useMessages,
+	useThing,
+	useWatch,
+} from "@earendil-works/pi-roam/v1/web";
+import { usePluginInfo } from "@earendil-works/pi-roam/v1/web/kit";
+import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import type { EntryRendererProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { StandingKind } from "../agent/contract.ts";
+import { about, short, tokensIn } from "../shared/figures.ts";
+import { MailIcon } from "../shared/icons.tsx";
+import { fillInPlace } from "../shared/in-place.ts";
+import { type Prompt, shownSections } from "../shared/prompt.ts";
+import { Section, SectionCard, SectionHead } from "../shared/section-card.tsx";
+import type { Branch } from "./contract.ts";
+import styles from "./handoff-card.module.css";
+import { TiledLabel } from "./label.tsx";
+import { messages } from "./messages.ts";
+import type { BranchNews } from "./news.ts";
+import { type ScriptTools, StartPrompt } from "./start-prompt.ts";
+import { Blank, Starter, useStanding } from "./starter.tsx";
+import { useBranchOf } from "./use-branch.ts";
+
+type Props = EntryRendererProps<BranchNews> & { readonly task: string };
+
+export function HandoffCard({ task, committed, session, conversation }: Props) {
+	const { t } = useMessages(messages);
+	const own = useBranchOf(session, session);
+	const branch = own === "loading" ? undefined : own;
+	const first = useFirstAnswer(session, conversation, committed?.id);
+	const at = committed?.model?.[0]?.timestamp;
+	return (
+		<div className={styles.handoff} data-ultimate-handoff="">
+			{own === undefined ? null : (
+				<ForkLine>{own === "loading" ? <Blank /> : <From branch={own} session={session} />}</ForkLine>
+			)}
+			<SectionCard className={styles.card}>
+				<SectionHead>
+					<span className={styles.sign}>
+						<MailIcon />
+					</span>
+					<span className={styles.title}>{t("handoff")}</span>
+					{branch === undefined ? null : (
+						<span className={styles.by}>
+							· {t("startedBy")} <Starter big session={session} startedBy={branch.startedBy} />
+						</span>
+					)}
+					{/* On a phone the line above has the time alone. */}
+					{at === undefined ? null : (
+						<span className={branch === undefined ? undefined : styles.wide}>· {t("when", at)}</span>
+					)}
+					{branch === undefined || branch.startedBy === "" ? null : (
+						<Way label={t("source")} target={{ kind: "workspace", workspace: branch.startedBy }} />
+					)}
+				</SectionHead>
+				<SystemPrompt answered={typeof first === "object"} conversation={conversation} session={session} />
+				<Memory session={session} />
+				<Section
+					detail={`· ${t("inFull")}`}
+					end={<Tokens count={tokensIn(task.length)} />}
+					Icon={MailIcon}
+					label={t("brief")}
+				>
+					<div className={styles.brief}>
+						<Markdown text={task} />
+					</div>
+				</Section>
+				<div className={styles.foot}>
+					<ContextAtStart first={first} session={session} />
+				</div>
+			</SectionCard>
+		</div>
+	);
+}
+
+/** An estimated size: the same text has the same one in the details of the context (`ultimate.context`). */
+function Tokens({ count }: { readonly count: number }) {
+	const { t, locale } = useMessages(messages);
+	return t("tokens", about(count, locale));
+}
+
+/** The line above the card. */
+const ForkLine = ({ children }: { readonly children: ReactNode }) => (
+	<div className={styles.fork} data-ultimate-fork="">
+		{children}
+	</div>
+);
+
+function From({ branch, session }: { readonly branch: Branch; readonly session: SessionId }) {
+	const { t } = useMessages(messages);
+	return (
+		<>
+			{branch.topic === "" ? (
+				<span className={styles.sign}>
+					<CallSplitIcon />
+				</span>
+			) : (
+				// On a phone its tab, right above, says it.
+				<span className={styles.wide}>
+					<TiledLabel {...branch} />
+				</span>
+			)}
+			<span className={styles.from}>
+				{t("forkedFrom")} <Starter session={session} startedBy={branch.startedBy} />
+			</span>
+			<span>· {t("when", branch.startedAt)}</span>
+			<span className={styles.wide}>· {t("startsFresh")}</span>
+		</>
+	);
+}
+
+/** A link, for a reader who may open what it leads to. */
+function Way({ label, target }: { readonly label: string; readonly target: Target }) {
+	const links = useLinks();
+	if (useLocate(target).kind !== "ready") return null;
+	return (
+		<a aria-label={label} className={styles.way} href={links.href(target)}>
+			<OpenInNewIcon />
+			<span>{label}</span>
+		</a>
+	);
+}
+
+const INDEX = ["index"] as const;
+
+/** Read at the project: the memory's own rule for people. */
+function Memory({ session }: { readonly session: SessionId }) {
+	const { t } = useMessages(messages);
+	const { loading, thing, project } = useStanding(session);
+	const hold = useThing(StandingKind, project, thing, INDEX);
+	if (loading || (thing !== undefined && hold.kind === "loading")) return <Section label={<Blank />} />;
+	const index = hold.kind === "ready" ? hold.held.data.index : null;
+	if (index === null || thing === undefined) return null;
+	return (
+		<Section
+			detail={
+				<>
+					· {t("memories", index.length)}
+					<span className={styles.wide}> · {t("memoryTool")}</span>
+				</>
+			}
+			end={<Way label={t("open")} target={{ kind: "thing", workspace: project, thing }} />}
+			Icon={NeurologyIcon}
+			label={t("projectMemory")}
+		/>
+	);
+}
+
+const NOTHING = [] as const;
+type Conversing = { readonly session: SessionId; readonly conversation: ConversationKey };
+
+function SystemPrompt({ session, conversation, answered }: Conversing & { readonly answered: boolean }) {
+	const { t } = useMessages(messages);
+	const hold = useHeld(StartPrompt, { session }, NOTHING);
+	const prompt = hold.kind === "ready" ? hold.held.can.configure : undefined;
+	const { overlap } = useAction(prompt);
+	const [size, setSize] = useState<{ readonly sections: number; readonly tools: number } | null>(null);
+	useEffect(() => {
+		// It is written at the first request.
+		if (prompt === undefined || !answered) return;
+		let shown = true;
+		void overlap((ctx) => prompt.size({ conversation }, ctx)).then((answer) => {
+			if (shown && answer.kind === "done") setSize(answer.value);
+		});
+		return () => {
+			shown = false;
+		};
+	}, [prompt, conversation, answered, overlap]);
+	if (hold.kind === "loading")
+		return (
+			<>
+				<Section label={<Blank />} />
+				<Section label={<Blank />} />
+			</>
+		);
+	if (prompt === undefined) return null;
+	const rows = [
+		{ of: "sections", label: "systemPrompt", detail: "systemPromptParts", Icon: DescriptionIcon },
+		{ of: "tools", label: "tools", detail: "toolsParts", Icon: BuildIcon },
+	] as const;
+	return rows.map(({ of, label, detail, Icon }) => (
+		<Section
+			detail={<span className={styles.wide}>· {t(detail)}</span>}
+			end={size === null ? undefined : <Tokens count={size[of]} />}
+			Icon={Icon}
+			key={of}
+			label={t(label)}
+		>
+			<Parts conversation={conversation} key={String(answered)} of={of} prompt={prompt} />
+		</Section>
+	));
+}
+
+type Reading = Extract<ReturnType<typeof useHeld<typeof StartPrompt>>, { kind: "ready" }>["held"]["can"]["configure"];
+
+type PartsProps = {
+	readonly prompt: NonNullable<Reading>;
+	readonly conversation: ConversationKey;
+	readonly of: "sections" | "tools";
+};
+
+function Parts({ prompt, conversation, of }: PartsProps) {
+	const { t } = useMessages(messages);
+	const { overlap, error } = useAction(prompt);
+	const [read, setRead] = useState<Prompt | null>();
+	const [scripts, setScripts] = useState<readonly ScriptTools[]>([]);
+	const inside = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		let shown = true;
+		const fill = (change: () => void) => fillInPlace(inside.current, change);
+		void overlap((ctx) => prompt.read({ conversation }, ctx)).then((answer) => {
+			if (shown && answer.kind === "done") fill(() => setRead(answer.value));
+		});
+		if (of === "tools")
+			void overlap((ctx) => prompt.scripts({ conversation }, ctx)).then((answer) => {
+				if (shown && answer.kind === "done") fill(() => setScripts(answer.value));
+			});
+		return () => {
+			shown = false;
+		};
+	}, [prompt, conversation, of, overlap]);
+	if (error !== undefined) return <ErrorLine text={error} />;
+	if (!read)
+		return (
+			<div className={styles.group} ref={inside}>
+				{t(read === null ? "promptLater" : "loading")}
+			</div>
+		);
+	return (
+		<div ref={inside}>
+			{of === "tools" ? (
+				<>
+					<div className={styles.group}>{t("toolsDirect", read.tools.length)}</div>
+					{read.tools.map(({ name, hint, text, tokens }) => (
+						<Section detail={hint} end={<Tokens count={tokens} />} key={name} label={name}>
+							<pre className={styles.text}>{text}</pre>
+						</Section>
+					))}
+					<InScripts groups={scripts} />
+				</>
+			) : (
+				shownSections(read.sections).map(({ part, label, where }) => (
+					<Section
+						detail={where === "" ? undefined : `· ${where}`}
+						end={<Tokens count={part.tokens} />}
+						key={part.name}
+						label={label}
+					>
+						<pre className={styles.text}>{part.text}</pre>
+					</Section>
+				))
+			)}
+		</div>
+	);
+}
+
+/** The tools of scripts, by the plugin they are from, under the title the Plugins page has for it. */
+function InScripts({ groups }: { readonly groups: readonly ScriptTools[] }) {
+	const { t } = useMessages(messages);
+	const plugins = usePluginInfo(groups.flatMap(({ plugin }) => (plugin === "" ? [] : [plugin as PluginName])));
+	if (groups.length === 0) return null;
+	const named = groups
+		.map((group) => ({ ...group, title: plugins?.get(group.plugin as PluginName)?.title ?? group.name }))
+		.sort((a, b) => a.title.localeCompare(b.title));
+	return (
+		<>
+			<div className={styles.group}>
+				{t(
+					"toolsInScripts",
+					groups.reduce((sum, { tools }) => sum + tools.length, 0),
+				)}
+			</div>
+			{named.map(({ name, plugin, title, tools }) =>
+				plugins === undefined ? (
+					<Section key={name} label={<Blank />} />
+				) : (
+					<Section
+						detail={tools.map((tool) => tool.name).join(", ")}
+						end={tools.length}
+						key={name}
+						label={plugin === "" ? t("mcpServer", title) : title}
+					>
+						<div className={styles.nested}>
+							{tools.map((tool) => (
+								<Section detail={tool.hint} key={tool.name} label={tool.name}>
+									<pre className={styles.text}>{tool.text}</pre>
+								</Section>
+							))}
+						</div>
+					</Section>
+				),
+			)}
+		</>
+	);
+}
+
+const promptOf = ({ usage }: AssistantMessage) => usage.input + usage.cacheRead + usage.cacheWrite;
+
+/** The first answer among `entries` whose provider counted its prompt. */
+function measured(entries: readonly EntryRecord[]): AssistantMessage | undefined {
+	for (const { model } of entries)
+		for (const message of model ?? []) if (message.role === "assistant" && promptOf(message) > 0) return message;
+	return undefined;
+}
+
+/** How many entries from the task on the first answer is looked for. */
+const LOOKED = 50;
+
+/**
+ * The first answer after the task `entry`, with the provider's own count of what it was sent; `waiting` before there is
+ * one, none where it isn't found.
+ */
+function useFirstAnswer(
+	session: SessionId,
+	conversation: ConversationKey,
+	entry: EntryRecord["id"] | undefined,
+): AssistantMessage | "loading" | "waiting" | undefined {
+	const hold = useHeld(AgentConversation, { session, conversation }, NOTHING);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	const { overlap } = useAction(read);
+	const [first, setFirst] = useState<AssistantMessage | "loading" | undefined>("loading");
+	// The view moves with every word: followed only until there is an answer.
+	const view = useWatch(first === "loading" ? read?.view : undefined) as ConversationView | null | undefined;
+	const answered = view != null && measured(view.entries) !== undefined;
+	useEffect(() => {
+		if (read === undefined || entry === undefined || !answered) return;
+		let shown = true;
+		void overlap((ctx) => read.entries({ minEntry: entry, order: "ascending", limit: LOOKED }, ctx)).then(
+			(answer) => {
+				// Durable's entries, as the transcript's own.
+				if (shown && answer.kind === "done") setFirst(measured(answer.value.items as EntryRecord[]));
+			},
+		);
+		return () => {
+			shown = false;
+		};
+	}, [read, entry, answered, overlap]);
+	return first === "loading" && view != null && !answered ? "waiting" : first;
+}
+
+function ContextAtStart(props: { readonly first: ReturnType<typeof useFirstAnswer>; readonly session: SessionId }) {
+	const { first, session } = props;
+	const { t, locale } = useMessages(messages);
+	const models = useSessionModels(session, "own");
+	if (first === undefined) return null;
+	if (typeof first === "string")
+		return <Section detail={first === "waiting" ? t("contextLater") : null} label={t("contextAtStart")} />;
+	// The answer names its model, not which provider here it came through: left out where those differ.
+	const windows = new Set(
+		(models.kind === "ready" ? models.rows : [])
+			.flatMap((row) => row.models)
+			.filter(({ model }) => model === first.model)
+			.map(({ contextWindow }) => contextWindow),
+	);
+	const [window] = windows.size === 1 ? windows : [];
+	const size = window === undefined ? undefined : short(window, locale);
+	return (
+		<Section
+			detail={
+				<>
+					{t("contextTokens", short(promptOf(first), locale), size)}
+					<span className={styles.wide}> · {t("contextCounted")}</span>
+				</>
+			}
+			label={t("contextAtStart")}
+		/>
+	);
+}

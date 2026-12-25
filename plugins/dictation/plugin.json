@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.dictation",
+	"version": "0.1.0",
+	"title": "Dictation",
+	"description": "A microphone in the message box: tap, speak, tap, and the words stand at the cursor, unsent.",
+	"icon": "keyboard",
+	"requires": ["pi.transcript", "pi.providers"]
+}

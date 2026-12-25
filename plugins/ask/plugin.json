@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.ask",
+	"version": "0.1.0",
+	"title": "Questions",
+	"description": "An agent asks people with an answer card: several questions at once, its own pick, pictures, a note, and a moment to undo. Everyone who reads the chat sees who answered what.",
+	"icon": "forum",
+	"requires": ["pi.sessions"]
+}

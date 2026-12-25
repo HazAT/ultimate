@@ -1,0 +1,196 @@
+// The words of a branch's chat: what people and agents wrote in its session's main conversation, and what its agent asked
+// people; no tool call, no output, no picture. Pi Roam gives nobody an archived session, on purpose, so the cleanup keeps
+// them as it archives one (`cleanup.ts`), never a Private one's. Nobody can ask later whether an archived session is
+// Private, and it can only become so once restored: so what was kept counts for that one archiving, known by its time.
+// Who may read it is decided at each read (`told.ts`).
+import {
+	ArchivedList,
+	type Ctx,
+	EpochMs,
+	epochOf,
+	type FacetHost,
+	method,
+	nul,
+	obj,
+	type PiRoamPrincipal,
+	SessionId,
+	union,
+	until,
+	uuidv7,
+	Workspace,
+	WorkspaceId,
+	withAbortSignal,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { type ConversationKey, inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
+import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
+import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { type AskedCard, cardText } from "../ask/contract.server.ts";
+import { ASK } from "../ask/contract.ts";
+import { mainOf } from "../shared/agents.ts";
+import type { Said } from "./own.ts";
+import { branchesPlugin } from "./plugin.ts";
+
+/** The most entries one read answers. */
+const PAGE = 100;
+/** How long a session may take to give them all, in ms: one that doesn't answer holds up no cleanup. */
+const READ_MS = 60_000;
+
+/** What was said in live session `session` so far, oldest first; `undefined` while it is Private. */
+export async function chatOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>): Promise<Said[] | undefined> {
+	const place = await ctx.get(Workspace, { workspace: session });
+	const conversation = await mainOf(session, ctx);
+	const entries = conversation === undefined ? [] : await entriesOf(session, conversation, ctx);
+	// Looked at last: it may have changed meanwhile. The server is present everywhere, so not to be is no answer.
+	const info = place.info.value;
+	return !info.present || info.private ? undefined : saidIn(entries);
+}
+
+/** Every entry of a live session's conversation, oldest first. */
+async function entriesOf(session: SessionId, conversation: ConversationKey, ctx: Ctx<PiRoamPrincipal>) {
+	const reading = withAbortSignal(AbortSignal.timeout(READ_MS), ctx);
+	const held = await ctx.get(AgentConversation, { session, conversation });
+	const entries: EntryRecord[] = [];
+	try {
+		for (let before: { maxEntry?: EntryRecord["id"] } | undefined = {}; before !== undefined; ) {
+			const page = await withTicks(held, "read")!.entries({ ...before, limit: PAGE }, reading);
+			// The feed sends Durable's shapes as `unknown()`.
+			const items = page.items as EntryRecord[];
+			entries.unshift(...items);
+			const oldest = items[0]?.id;
+			before = page.more && oldest !== undefined ? { maxEntry: (oldest - 1) as EntryRecord["id"] } : undefined;
+		}
+		return entries;
+	} finally {
+		// Not held until the session is archived: its worker would log that as a failure.
+		held.release();
+	}
+}
+
+/** Where archived session `session` below `place` would come back, and when it was archived; `null`: not archived there. */
+export const ArchivedNow = branchesPlugin.local("archived-now", {
+	version: 1,
+	params: {},
+	members: {
+		find: method(
+			obj({ place: WorkspaceId, session: SessionId }),
+			union([obj({ parent: WorkspaceId, archivedAt: EpochMs }), nul()]),
+		),
+	},
+});
+
+export function serveChats(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(ArchivedNow, (_params, self) => {
+		const runtime = self.registry(ServerRuntime);
+		return {
+			find: async ({ place, session }, ctx) => {
+				// Pi Roam answers this list to people and agents alone: asked as the machine's owner, whom nothing is hidden from.
+				const person = await (await ctx.get(Things, {})).owner({}, ctx);
+				return runtime.value.host.root(async (root) => rowOf(place, session, root), ctx, {
+					principal: { kind: "person", person, name: "" },
+				});
+			},
+		};
+	});
+}
+
+async function rowOf(place: WorkspaceId, session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
+	// A screen of its own: the list's window is one per screen.
+	const { list, more } = await ctx.get(ArchivedList, { workspace: place, screen: uuidv7() });
+	const watch = await list.watch(ctx);
+	try {
+		// `watch` only keeps the list followed: its value stays the first page.
+		for (let { rows, moreAfter } = watch.value; ; ) {
+			const found = rows.find(({ workspace }) => workspace === session);
+			if (found !== undefined) return { parent: found.parent, archivedAt: found.archivedAt };
+			if (!moreAfter) return null;
+			await more(ctx);
+			const had = rows.length;
+			({ rows, moreAfter } = await until(list, (now) => now.rows.length > had || !now.moreAfter, ctx));
+		}
+	} finally {
+		await watch.stop();
+	}
+}
+
+/** What was said in `entries`, oldest first. */
+function saidIn(entries: readonly EntryRecord[]): Said[] {
+	const questions = questionsIn(entries);
+	const cards = cardsIn(entries);
+	let at = 0;
+	return entries.flatMap((entry) => {
+		const { id, kind, model } = entry;
+		at = model?.[0]?.timestamp ?? at;
+		const say = (who: string, text: string): Said[] =>
+			text.trim() === "" ? [] : [{ entry: id, at: epochOf(at), who, text: text.trim() }];
+		if (kind === ChatEntry.kind) {
+			const { author, said, sentAt } = entry.data as ChatData;
+			at = sentAt;
+			return say(`${author.name}, to the people there`, said);
+		}
+		if (kind === "pi.things.request")
+			return say("agent, asking people", questions.get((entry.data as { toolCall: string }).toolCall) ?? "");
+		if (kind === "pi.things.reply") {
+			const { answer, status } = entry.data as { answer?: { text: string }; status: string };
+			return say("answer to its question", answer?.text ?? status);
+		}
+		const message = model?.[0];
+		// Its answer tells that the card was shown: a refused one never was.
+		if (message?.role === "toolResult" && message.toolName === ASK && !message.isError) {
+			const card = cards.get(message.toolCallId);
+			return card === undefined ? [] : say("agent, asking people", card);
+		}
+		const author = inputAuthor(entry);
+		if (author !== undefined && message?.role === "user")
+			return say(
+				author.name,
+				typeof message.content === "string" ? message.content : wordsOf(saidParts(message.content, entry)),
+			);
+		return message?.role === "assistant" ? say("agent", wordsOf(message.content)) : [];
+	});
+}
+
+const wordsOf = (parts: readonly { readonly type: string; readonly text?: string }[]) =>
+	parts.map(({ type, text }) => (type === "text" ? text : type === "image" ? "[picture]" : "")).join("");
+
+/** The cards the agent asked people with in `entries` (`ultimate.ask`), by the call. No script can ask so, so none is cut. */
+function cardsIn(entries: readonly EntryRecord[]): ReadonlyMap<string, string> {
+	const cards = new Map<string, string>();
+	const wordsOfCard = (args: unknown) => {
+		try {
+			return cardText(args as AskedCard);
+		} catch {
+			// Written in a way nobody thought of: as it is, so that it never costs the whole chat.
+			return JSON.stringify(args);
+		}
+	};
+	for (const message of entries.flatMap(({ model }) => model ?? []))
+		if (message.role === "assistant")
+			for (const part of message.content)
+				if (part.type === "toolCall" && part.name === ASK) cards.set(part.id, wordsOfCard(part.arguments));
+	return cards;
+}
+
+/**
+ * What the agent asked people in `entries` with Pi Roam's own question, by the call that asked, a script's too
+ * (`<call>/c<n>`), cut where Pi Roam cut it.
+ */
+function questionsIn(entries: readonly EntryRecord[]): ReadonlyMap<string, string> {
+	const questions = new Map<string, string>();
+	const look = (call: string, args: unknown) => {
+		const text = typeof args === "string" ? args : JSON.stringify(args ?? null);
+		const [, asked, end] = /"question":\s*"((?:[^"\\]|\\.)*)("?)/.exec(text) ?? [];
+		if (asked === undefined) return;
+		const words = asked.replace(/\\n/g, "\n").replace(/\\(["\\/])/g, "$1");
+		questions.set(call, end === "" ? `${words} [cut: no more of this question is kept]` : words);
+	};
+	for (const message of entries.flatMap(({ model }) => model ?? [])) {
+		if (message.role === "assistant")
+			for (const part of message.content) if (part.type === "toolCall") look(part.id, part.arguments);
+		if (message.role !== "toolResult") continue;
+		const { calls = [] } = (message.details ?? {}) as { calls?: { id: number; args: unknown }[] };
+		for (const { id, args } of calls) look(`${message.toolCallId}/c${id}`, args);
+	}
+	return questions;
+}

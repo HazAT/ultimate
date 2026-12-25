@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate-test-box",
+	"version": "0.0.0",
+	"title": "Box",
+	"description": "The tests' other machine.",
+	"requires": ["pi.environments"]
+}

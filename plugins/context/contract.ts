@@ -1,0 +1,81 @@
+// What a conversation's context and cost are, measured on the session's worker, where the conversation itself is: no
+// earlier message has to be loaded on the page for it.
+import {
+	arr,
+	bool,
+	int,
+	method,
+	nul,
+	num,
+	obj,
+	Session,
+	SessionId,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { Prompt } from "../shared/prompt.ts";
+import { contextPlugin } from "./plugin.ts";
+
+/** Tokens by kind, and their cost in dollars at list prices. */
+export const Spent = obj({ input: int(), output: int(), cacheRead: int(), cacheWrite: int(), cost: num() });
+export type Spent = Static<typeof Spent>;
+
+export const Now = obj({
+	/** The context's tokens; `about`: estimated, as nothing was answered since it began anew. `null`: not known. */
+	size: union([obj({ tokens: int(), about: bool() }), nul()]),
+	model: union([obj({ provider: str(), model: str(), thinking: str() }), nul()]),
+	/** The newest answer's own request. */
+	last: union([Spent, nul()]),
+	/** `plan`: that provider's login is a subscription, so the cost is no bill. */
+	models: arr(obj({ provider: str(), model: str(), plan: bool(), spent: Spent })),
+	tools: arr(obj({ name: str(), spent: Spent })),
+	/** The session's model providers: their things, their types, and whether they run on a subscription. */
+	logins: arr(obj({ thing: str(), type: str(), plan: bool() })),
+});
+export type Now = Static<typeof Now>;
+
+/** What one stored message says of the context and the cost. Models by the ledger's key (`modelsOf`). */
+export const Message = obj({
+	/** The model that answered: for a person's message, that of the answer after it. */
+	model: str(),
+	/** The context's tokens: after an answer, itself included; for a person's message, those it was sent into. */
+	size: union([int(), nul()]),
+	/** An answer's own request. */
+	answer: union([obj({ thinking: str(), spent: Spent, took: union([int(), nul()]) }), nul()]),
+	/**
+	 * What an answer's turn came to with it: everything since the last message to the agent. `took` in milliseconds,
+	 * with the waits for tools and people (`null`: the answer was cut off, nobody knows when). What it cost can't be told
+	 * whole with `cut` answers, which ended before they reported anything, or `compacted`, as no message has a summary's cost.
+	 */
+	turn: union([
+		obj({
+			answers: int(),
+			took: union([int(), nul()]),
+			cut: int(),
+			compacted: bool(),
+			models: arr(obj({ key: str(), spent: Spent })),
+			tools: arr(obj({ name: str(), spent: Spent })),
+		}),
+		nul(),
+	]),
+});
+export type Message = Static<typeof Message>;
+
+export const Measured = contextPlugin.remote("measured", {
+	version: 1,
+	params: { session: SessionId, conversation: ConversationKey },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	/** `null`: no such conversation. */
+	state: { now: union([Now, nul()]) },
+	methods: {
+		/** `null`: no answer, and no message one followed. A stored message never changes, but an answer may follow it. */
+		message: method(obj({ entry: int({ min: 1 }) }), union([Message, nul()])),
+		/** The prompt the context holds now. It has the agent's instructions and files: Configure, as Pi Roam's Session Info. */
+		prompt: method(obj({}), Prompt),
+	},
+	// Named as the session's agent thing names its ticks: `admitBySessionAccess` grants what the caller has there.
+	ticks: { read: { gives: ["now", "message"] }, configure: { gives: ["prompt"] } },
+});

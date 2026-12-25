@@ -1,0 +1,52 @@
+/* A limit's row among Pi Roam's own rows: their inset, type and line below, with a bar under the names. Elanor's tokens. */
+
+.row {
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.meter {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) max-content;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+}
+
+.value,
+.reset {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.value[data-reached] {
+	color: var(--semantic-color-text-negative);
+}
+
+.track {
+	grid-column: 1 / -1;
+	block-size: 0.375rem;
+	border-radius: 0.125rem;
+	/* What is left is hatched, as in Ultimate's other limits. */
+	background: var(--u-hatch, var(--semantic-color-background-fill-secondary));
+	color: var(--semantic-color-text-secondary);
+}
+
+.row[data-standing="warning"] .track {
+	color: var(--semantic-color-text-warning);
+}
+
+.row[data-standing="reached"] .track {
+	color: var(--semantic-color-text-negative);
+}
+
+.fill {
+	border-radius: inherit;
+	background: currentcolor;
+	opacity: 0.7;
+}
+
+.reset {
+	grid-column: 1 / -1;
+}

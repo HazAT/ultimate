@@ -1,0 +1,23 @@
+#!/usr/bin/env -S node --disable-warning=ExperimentalWarning
+// public-address <host[:port]>: adds a host name to the dev Pi's Public address, as its owner (headless).
+import { BACKGROUND_CONTEXT as context, idOf, ThingsList, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { PublicAddressKind } from "@earendil-works/pi-roam/v1/public-address";
+import { chromium } from "playwright-core";
+import { CHROMIUM, connect, ownerToken } from "./owner.mjs";
+
+const [name] = process.argv.slice(2);
+if (name === undefined) throw new Error("usage: public-address <host[:port]>");
+const browser = await chromium.launch({ executablePath: CHROMIUM, headless: true });
+try {
+	const host = await connect(await ownerToken(browser));
+	await host.root(async (ctx) => {
+		const things = await ctx.get(ThingsList, { workspace: "", kind: PublicAddressKind.name, from: "" });
+		const [row] = (await until(things.list, (list) => list.rows.length > 0, ctx)).rows;
+		const thing = await ctx.get(PublicAddressKind.contract, { workspace: "", thing: idOf(PublicAddressKind, row) });
+		await withTicks(thing, "edit").change({ add: [name] }, ctx);
+	}, context);
+	console.log(`added ${name}`);
+} finally {
+	await browser.close();
+}
+process.exit(0);

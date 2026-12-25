@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.subagents",
+	"version": "0.1.0",
+	"title": "Subagents",
+	"description": "How subagents look: the line above the message box, their list, and a head in each one's tab that says its role, its task, how it stands and what it reported.",
+	"icon": "smart_toy",
+	"requires": ["pi.sessions", "pi.subagents", "pi.transcript", "ultimate.agent"]
+}

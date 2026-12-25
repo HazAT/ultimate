@@ -1,0 +1,114 @@
+// Who is speaking, above each turn of an agent: its tile, its name in its colour, its role. As the sidebar and the tabs name it.
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
+import { useHeld, useMessages, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import type { ReactNode } from "react";
+import {
+	CoordinatorSign,
+	Label,
+	Sign,
+	UltimateSign,
+	useBranchOf,
+	useIsUltimate,
+	Wordmark,
+} from "../branches/contract.web.ts";
+import { signOf, useTask } from "../crew/contract.web.ts";
+import { unmarked } from "../shared/first-words.ts";
+import { Threads } from "../threads/contract.ts";
+import { messages } from "./messages.ts";
+import styles from "./speaker.module.css";
+import type { TurnHeadProps } from "./turn-head-part.ts";
+
+const AGENTS = ["main", "subagents", "archivedSubagents"] as const;
+const THREADS = ["threads"] as const;
+
+export function Speaker({ session, conversation, after }: TurnHeadProps) {
+	const { t } = useMessages(messages);
+	const agent = useSessionAgent(session, AGENTS);
+	const threads = useHeld(Threads, { session }, THREADS);
+	if (agent.kind === "loading") return <Unknown />;
+	if (agent.kind !== "ready") return null;
+	const { main, subagents, archivedSubagents } = agent.held.data;
+	// A fork's history up to its first own entry, which its key names, is the main agent's.
+	if (conversation === main || after === undefined || after < Number(conversation)) return <Main session={session} />;
+	const helper = [...subagents.rows, ...archivedSubagents.rows].find((row) => row.conversation === conversation);
+	if (helper !== undefined) return <Helper helper={helper} session={session} />;
+	if (threads.kind === "loading") return <Unknown />;
+	const isThread =
+		threads.kind === "ready" && threads.held.data.threads.some((each) => each.conversation === conversation);
+	return isThread ? <Main role={t("thread")} session={session} /> : null;
+}
+
+const INFO = ["info"] as const;
+
+/** The session's own agent. `role`: what it is here, in place of what it is in its project. */
+function Main({ session, role }: { readonly session: SessionId; readonly role?: string }) {
+	const { t } = useMessages(messages);
+	const isUltimate = useIsUltimate(session);
+	const branch = useBranchOf(session, session);
+	const hold = useWorkspace(session, INFO);
+	if (isUltimate === true)
+		return (
+			<Line kind="ultimate" name="Ultimate" role={role} sign={<UltimateSign />}>
+				<span className={styles.name}>
+					<Wordmark />
+				</span>
+			</Line>
+		);
+	if (isUltimate === "loading" || branch === "loading" || hold.kind === "loading") return <Unknown />;
+	const title = hold.kind === "ready" ? unmarked(hold.held.data.info.name) : "";
+	if (branch !== undefined)
+		return (
+			<Line
+				kind="coordinator"
+				name={branch.topic || title}
+				role={role ?? t("coordinator")}
+				sign={<CoordinatorSign hue={branch.hue} />}
+			>
+				{branch.topic === "" ? undefined : <Label {...branch} />}
+			</Line>
+		);
+	return title === "" ? null : <Line kind="session" name={title} role={role} />;
+}
+
+function Helper({ session, helper }: { readonly session: SessionId; readonly helper: SubagentRow }) {
+	const task = useTask({ session, conversation: helper.conversation });
+	const role = task?.role;
+	const RoleSign = signOf(role);
+	return (
+		<Line
+			kind="helper"
+			name={helper.name}
+			role={role === helper.name ? undefined : role}
+			// Empty until its role is known: a sign that changes catches the eye.
+			sign={<Sign>{task === undefined ? null : <RoleSign />}</Sign>}
+		/>
+	);
+}
+
+/** Keeps the line's place until it is known who speaks, so that no wrong name shows and nothing moves. */
+const Unknown = () => <div className={styles.line} data-ultimate-speaker="" />;
+
+type LineProps = {
+	readonly kind: "ultimate" | "coordinator" | "helper" | "session";
+	readonly sign?: ReactNode;
+	readonly name: string;
+	readonly role: string | undefined;
+	/** In place of the name: a branch's label, Ultimate's wordmark. */
+	readonly children?: ReactNode;
+};
+
+function Line({ kind, sign, name, role, children }: LineProps) {
+	return (
+		<div className={styles.line} data-ultimate-speaker={kind}>
+			{sign}
+			{children ?? (
+				<span className={styles.name} title={name}>
+					{name}
+				</span>
+			)}
+			{role === undefined ? null : <span className={styles.role}>{role}</span>}
+		</div>
+	);
+}

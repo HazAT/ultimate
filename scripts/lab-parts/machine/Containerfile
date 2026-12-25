@@ -1,0 +1,4 @@
+# The lab's SSH machine: another filesystem with sshd, git and bash. The key that may sign in comes in $KEY.
+FROM docker.io/library/alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+RUN apk add --no-cache openssh-server git bash && adduser -D -s /bin/bash lab && sed -i 's/^lab:!/lab:*/' /etc/shadow
+CMD ["sh", "-c", "mkdir -p /home/lab/.ssh && echo \"$KEY\" >/home/lab/.ssh/authorized_keys && chown -R lab /home/lab/.ssh && ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key && exec /usr/sbin/sshd -D -e -o HostKey=/etc/ssh/ssh_host_ed25519_key -o PasswordAuthentication=no -o PerSourcePenalties=no"]

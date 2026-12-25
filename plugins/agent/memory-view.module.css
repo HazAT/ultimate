@@ -1,0 +1,169 @@
+/* The memory: kinds under a thin rule with a dot of their colour, a memory's name and age in the code face
+ * over its line. */
+.view {
+	--ultimate-note-width: 100%;
+	--search-field-ring-room: 0;
+	/* As far in as the page's head. */
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.view:empty {
+	display: none;
+}
+
+.view p {
+	margin: 0;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+.kind {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	margin: 1.25rem 0 0;
+	padding-block-end: 0.375rem;
+	border-block-end: 1px solid color-mix(in oklab, var(--semantic-color-border-secondary) 60%, transparent);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 500;
+}
+
+.kind::before {
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	border-radius: 0.125rem;
+	background: color-mix(in oklab, var(--semantic-color-text-secondary) 60%, transparent);
+	content: "";
+}
+
+.kind[data-kind="decision"]::before {
+	background: var(--semantic-color-text-link);
+}
+
+.kind[data-kind="lesson"]::before {
+	background: var(--semantic-color-text-warning);
+}
+
+.kind[data-kind="archive"]::before {
+	background: color-mix(in oklab, var(--semantic-color-text-secondary) 30%, transparent);
+}
+
+.count {
+	opacity: 0.6;
+}
+
+.list {
+	margin: 0 -0.5rem;
+	padding: 0.25rem 0 0;
+	list-style: none;
+}
+
+.line {
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.line:hover {
+	background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 40%, transparent);
+}
+
+.row {
+	display: flex;
+	align-items: start;
+}
+
+.trigger {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.125rem;
+	min-inline-size: 0;
+	padding: 0.375rem 0.5rem;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.trigger:focus-visible {
+	outline: 1px solid var(--semantic-color-focus-ring);
+}
+
+.meta {
+	display: flex;
+	gap: 0.5rem;
+	justify-content: space-between;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1rem;
+}
+
+.meta > :last-child {
+	flex: none;
+}
+
+.slug {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.words {
+	line-height: 1.375;
+	overflow-wrap: anywhere;
+}
+
+.clamped {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.forget {
+	flex: none;
+	margin: 0.25rem 0.25rem 0 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* A finger's room, up to the row's edge. */
+@media (pointer: coarse) {
+	.forget {
+		inline-size: 2.75rem;
+		block-size: 2.75rem;
+		margin: 0;
+	}
+}
+
+@media (hover: hover) {
+	.line:not(:hover, :focus-within) .forget:not([data-popup-open]) {
+		opacity: 0;
+	}
+}
+
+.body {
+	--semantic-typography-prose-primary-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-prose-primary-font-size: var(--semantic-typography-ui-secondary-font-size);
+	--semantic-color-text-primary: var(--semantic-color-text-secondary);
+	padding: 0 0.5rem 0.75rem;
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+}
+
+.source {
+	padding-block-start: 0.375rem;
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.source a {
+	color: var(--semantic-color-text-link);
+}

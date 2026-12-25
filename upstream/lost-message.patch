@@ -1,0 +1,101 @@
+From c2c841c3a2a1cb61e65faaeabe1bbe191c6f0782 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Wed, 23 Dec 2026 15:38:47 +0100
+Subject: [PATCH] fix(chord): a delta with a field left undefined is sent
+
+diffRevisions() weighs a batch by estimating the size of its values, and threw on a field left `undefined` ("Cannot convert undefined or null to object"), an optional field for instance. The update was dropped (`delivery_failed`), so whoever was connected kept a state without it. In Pi Roam a load that added a kind of thing was lost that way; the next change of that kind then addressed an entry these sessions did not have, which closed their link, and a tool call under way was interrupted.
+
+`undefined` now costs what `null` does. Only the estimate changes: what is sent stays the same.
+---
+ packages/chord/src/delta/diff.ts        |  9 +++++----
+ packages/chord/test/delta-diff.test.ts  | 18 ++++++++++++++++++
+ packages/chord/test/state/batch.test.ts |  9 +++++++--
+ 3 files changed, 30 insertions(+), 6 deletions(-)
+
+diff --git a/packages/chord/src/delta/diff.ts b/packages/chord/src/delta/diff.ts
+index e6643bd6e0..706072ec87 100644
+--- a/packages/chord/src/delta/diff.ts
++++ b/packages/chord/src/delta/diff.ts
+@@ -492,20 +492,21 @@ const diffValue = (before: JsonValue, after: JsonValue, path: Path, operations:
+ 	emitSet(path, after, operations);
+ };
+ 
+-const jsonCost = (value: JsonValue): number => {
+-	if (value === null) return 4;
++const jsonCost = (value: JsonValue | undefined): number => {
++	// An optional field may be left `undefined`: this only estimates a size, so it costs what `null` does.
++	if (value === null || value === undefined) return 4;
+ 	if (typeof value === "string") return value.length + 2;
+ 	if (typeof value === "number") return String(value).length;
+ 	if (typeof value === "boolean") return value ? 4 : 5;
+ 	if (Array.isArray(value)) {
+ 		let cost = 2;
+-		for (let index = 0; index < value.length; index++) cost += jsonCost(value[index]!) + (index === 0 ? 0 : 1);
++		for (let index = 0; index < value.length; index++) cost += jsonCost(value[index]) + (index === 0 ? 0 : 1);
+ 		return cost;
+ 	}
+ 	let cost = 2;
+ 	let index = 0;
+ 	for (const key of Object.keys(value)) {
+-		cost += key.length + 3 + jsonCost(value[key]!) + (index++ === 0 ? 0 : 1);
++		cost += key.length + 3 + jsonCost(value[key]) + (index++ === 0 ? 0 : 1);
+ 	}
+ 	return cost;
+ };
+diff --git a/packages/chord/test/delta-diff.test.ts b/packages/chord/test/delta-diff.test.ts
+index 2c749c9bc6..12c79e0b53 100644
+--- a/packages/chord/test/delta-diff.test.ts
++++ b/packages/chord/test/delta-diff.test.ts
+@@ -34,6 +34,24 @@ describe("immutable revision diff", () => {
+ 		]);
+ 	});
+ 
++	it("takes a field left undefined, in a small batch and in one weighed against a snapshot", () => {
++		const small = diffRevisions({ rows: [] }, { rows: [{ id: "a", note: undefined }] } as unknown as JsonValue);
++		expect(small).toEqual([["p", ["rows"], 0, 0, [{ id: "a" }]]]);
++		// Past 65,536 characters the whole value's cost is estimated too.
++		const text = "x".repeat(70_000);
++		const large = diffRevisions({ keep: text, text: "" }, {
++			keep: text,
++			text,
++			note: undefined,
++		} as unknown as JsonValue);
++		expect(JSON.stringify(large)).toBe(
++			JSON.stringify([
++				["a", ["text"], text],
++				["s", ["note"], undefined],
++			]),
++		);
++	});
++
+ 	it("represents array insertion, removal, and shift with splices", () => {
+ 		const a = { id: "a" };
+ 		const b = { id: "b" };
+diff --git a/packages/chord/test/state/batch.test.ts b/packages/chord/test/state/batch.test.ts
+index 10fca47676..9c899d4dd5 100644
+--- a/packages/chord/test/state/batch.test.ts
++++ b/packages/chord/test/state/batch.test.ts
+@@ -104,13 +104,18 @@ describe("delivery", () => {
+ 			params: {},
+ 			members: { bad: obj({ a: int() }), other: obj({ n: int() }), set: method(int()) },
+ 		});
++		const unreadable = {
++			get a(): number {
++				throw new Error("unreadable");
++			},
++		};
+ 		const { host, errors } = await loaded((h) =>
+ 			h.serve(Two, (_, self) => {
+ 				const num = self.document(Num);
+ 				const other = self.document(Other);
+ 				return {
+-					// `undefined` is no JSON: diffing it throws.
+-					bad: self.derive([num], ([v]) => (v.n === 0 ? { a: 0 } : ({ a: undefined } as never))),
++					// Diffing a value that can't be read throws.
++					bad: self.derive([num], ([v]) => (v.n === 0 ? { a: 0 } : unreadable)),
+ 					other,
+ 					set: async (n, ctx) => {
+ 						// `num` is adopted first, so the derive's delivery comes before `other`'s.
+-- 
+2.56.1
+

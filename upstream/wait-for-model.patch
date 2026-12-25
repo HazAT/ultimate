@@ -1,0 +1,420 @@
+From 59046fd4f6b8420300d32d4fea16b7fa0652e558 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Wed, 23 Dec 2026 15:38:59 +0100
+Subject: [PATCH] fix(durable): a run waits for a model that is gone for a
+ moment
+
+A host that reloads a provider's code has none of its models for some milliseconds. A generation or compaction that looked its model up just then ended at once with `no_model`, and the conversation stood still until somebody wrote again.
+
+The phase now looks again every 50 ms for up to 5 seconds, and an abort or close ends the wait. When the model is back the phase starts over with a new registry snapshot instead of going on: the tools and hooks of the same plugins may have been gone as well, and the model would have been asked without them. Starting over is no progress, so a task that keeps being cut off still ends at `restartLimit`. A model that stays away fails with `no_model` as before, 5 seconds later; a conversation without a model still fails at once.
+---
+ packages/durable/docs/spec.md                 | 25 +++++++----
+ packages/durable/src/harness/compaction.ts    | 10 +++--
+ packages/durable/src/harness/generation.ts    | 13 +++---
+ packages/durable/src/harness/provider.ts      | 44 +++++++++++++++++++
+ packages/durable/src/harness/scheduler.ts     | 11 ++++-
+ .../durable/test/harness-compaction.test.ts   | 15 ++++++-
+ .../durable/test/harness-generation.test.ts   | 39 +++++++++++++++-
+ .../test/harness-restart-failure.test.ts      | 33 +++++++++++++-
+ 8 files changed, 166 insertions(+), 24 deletions(-)
+
+diff --git a/packages/durable/docs/spec.md b/packages/durable/docs/spec.md
+index 67d230fab0..4c51626c88 100644
+--- a/packages/durable/docs/spec.md
++++ b/packages/durable/docs/spec.md
+@@ -2603,7 +2603,8 @@ after joining the invocations it stopped, close writes those tasks back as
+ reset leaves `running` records. A state the task commits
+ itself that differs from its current one, compared without `wake` (a new
+ checkpoint, a wait, a sleep, an outcome), is progress and removes the count; the
+-same checkpoint committed again, memos, and document writes are not. Parked
++same checkpoint committed again, memos, and document writes are not, nor is a
++built-in phase that starts over once its model is back (section 8.3). Parked
+ tasks hold no invocation and accrue no restarts. Work that deterministically exhausts memory
+ or CPU before its next checkpoint thus shows as a growing count, and once
+ `restarts` reaches `settings.restartLimit` (default 5; `Infinity` never ends a
+@@ -5747,8 +5748,13 @@ phases.
+ The run's inputs live in `pi.live.run`, not in the task input.
+ 
+ - `prepare` runs section 7.4 with the phase's agent resolution and resolves
+-  the settings once. When the agent has no model or `models.getModel()` does
+-  not know it, the task fails with `no_model`. When it resumes with `overflow`
++  the settings once. When the agent has no model, the task fails with
++  `no_model`. When `models.getModel()` does not know it, as while a host
++  reloads the provider's code, the phase looks again every 50 ms for up to 5
++  seconds. If the model comes back, the task sleeps until now and runs the
++  phase again from its start, with a new registry snapshot, since tools or hooks
++  may have left with the model; otherwise it fails with `no_model`. An abort or
++  close ends the wait. When it resumes with `overflow`
+   and its compaction did not complete with an `entryId`, the run fails with
+   `model_error` and the overflow text as detail. When the committed model
+   context does not end in a user message or tool results, system messages
+@@ -5791,9 +5797,9 @@ The run's inputs live in `pi.live.run`, not in the task input.
+   attempt's result is classified, because it governs the next attempt (section
+   7.1).
+ - `request` and `poll` resolve the checkpoint's model through
+-  `models.getModel()`; an unknown model fails the task with `no_model`, like
+-  `prepare`. `request` converts a leftover partial (below) before it resolves
+-  the model.
++  `models.getModel()`; an unknown model is waited for and then fails the task
++  with `no_model`, as in `prepare`. `request` converts a leftover partial
++  (below) before it resolves the model.
+ - `request` first converts a committed partial left in `pi.live` by an
+   interrupted attempt into an aborted `pi.assistant` entry, and sets
+   `pi.live.generation` to the attempt with a deferred commit (section 4.1), which
+@@ -5887,7 +5893,7 @@ The run's inputs live in `pi.live.run`, not in the task input.
+ - `poll` runs once due and calls `models.fetchDeferred()`; run before `pollAt`,
+   it sleeps again. A still deferred result sleeps until a strictly later
+   `pollAt`; any other result is classified as above. A model gone after reopen
+-  fails `no_model` once the poll is due.
++  fails `no_model` once the poll is due and the wait for it is over.
+ - `finish` asks the `afterRun` hooks with its `run` (section 7.2) and checks
+   each requested task off the line, as for every task a hook requests
+   (`afterTools`, `onYield`, `afterRun`): its kind must be an installed task that is
+@@ -6300,8 +6306,9 @@ Phases:
+ 
+ - `select` takes the phase's agent resolution, resolves the settings once, and
+   captures the committed context. When the agent has no model or
+-  `models.getModel()` does not know it,
+-  the task fails with `no_model`. With nothing to compact it completes with
++  `models.getModel()` does not know it, also after the wait of a generation's
++  `prepare` (section 8.3), the task fails with `no_model`; `summarize` resolves
++  its model the same way. With nothing to compact it completes with
+   `{}`. Otherwise the `beforeCompact` hooks (section 7.2) run with the
+   summarized entries and messages; the first decision wins. `{ kind: "decline" }` completes
+   with `{}`, and `{ kind: "summary", summary }` is placed as below in the same commit. Without a
+diff --git a/packages/durable/src/harness/compaction.ts b/packages/durable/src/harness/compaction.ts
+index ba37975036..2f83996cbc 100644
+--- a/packages/durable/src/harness/compaction.ts
++++ b/packages/durable/src/harness/compaction.ts
+@@ -26,7 +26,7 @@ import {
+ 	type LiveState,
+ 	removeCompactionStatus,
+ } from "./live.ts";
+-import { ensureProviderSessionId } from "./provider.ts";
++import { ensureProviderSessionId, restartWithModel } from "./provider.ts";
+ import { admitSubmission } from "./submissions.ts";
+ import type {
+ 	CompactionHooks,
+@@ -125,7 +125,7 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint,
+ 			const settings = runtime.settings;
+ 			const ref = agent.model;
+ 			const model = ref === undefined ? undefined : runtime.models.getModel(ref.provider, ref.modelId);
+-			if (ref === undefined || model === undefined) return failNoModel(runtime, ref, context);
++			if (ref === undefined || model === undefined) return noModel(runtime, ref, context);
+ 			const policy = compactionPolicy(settings, ref, agent.compaction);
+ 			const view = await runtime.context(conversationId, context);
+ 			const cut = selectCut(view, policy.keepRecentTokens);
+@@ -167,7 +167,7 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint,
+ 			const { phase: _, ...request } = task.state.checkpoint;
+ 			const { model: ref, thinkingLevel, streamOptions, maxTokens, tail, firstKept, attempt } = request;
+ 			const model = runtime.models.getModel(ref.provider, ref.modelId);
+-			if (model === undefined) return failNoModel(runtime, ref, context);
++			if (model === undefined) return noModel(runtime, ref, context);
+ 			// The context at `tail` is immutable, so this is the range `select` chose.
+ 			const view = await runtime.context(runtime.conversationId, context, { at: tail });
+ 			const cut = view.entries.findIndex((entry) => entry.id === firstKept);
+@@ -513,7 +513,9 @@ async function failCutOff(runtime: Runtime, task: { readonly restarts?: number }
+ 	}, context);
+ }
+ 
+-async function failNoModel(runtime: Runtime, ref: ModelRef | undefined, context: Context): Promise<void> {
++/** Start the phase over once the model is back, or fail with `no_model`. */
++async function noModel(runtime: Runtime, ref: ModelRef | undefined, context: Context): Promise<void> {
++	if (ref !== undefined && (await restartWithModel(runtime, ref, context))) return;
+ 	const message =
+ 		ref === undefined ? "No model is configured" : `Model ${ref.provider}/${ref.modelId} is not available`;
+ 	await runtime.commit(async (tx) => {
+diff --git a/packages/durable/src/harness/generation.ts b/packages/durable/src/harness/generation.ts
+index 12c24eca68..1d568b1835 100644
+--- a/packages/durable/src/harness/generation.ts
++++ b/packages/durable/src/harness/generation.ts
+@@ -47,7 +47,7 @@ import {
+ } from "./live.ts";
+ import { PartialChanges, type PartialMessage } from "./partial-changes.ts";
+ import { planSystemEntry, renderSections, replaySections } from "./prompt.ts";
+-import { ensureProviderSessionId } from "./provider.ts";
++import { ensureProviderSessionId, restartWithModel } from "./provider.ts";
+ import { conversationTail } from "./run-ends.ts";
+ import { endedByCrashes } from "./scheduler.ts";
+ import { appendToolResult, harnessError, ToolTask, type ToolTaskResult } from "./tool.ts";
+@@ -208,7 +208,7 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint,
+ 			const settings = runtime.settings;
+ 			const { model, thinkingLevel } = agent;
+ 			const resolved = model === undefined ? undefined : runtime.models.getModel(model.provider, model.modelId);
+-			if (model === undefined || resolved === undefined) return failNoModel(runtime, model, context);
++			if (model === undefined || resolved === undefined) return noModel(runtime, model, context);
+ 			const { attempt, compacted, overflow, threshold: blocked } = task.state.checkpoint;
+ 			if (compacted !== undefined && overflow !== undefined) {
+ 				const [outcome] = await runtime.outcomes([compacted], context);
+@@ -308,7 +308,7 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint,
+ 				PROGRESS_COMMIT,
+ 			);
+ 			const model = runtime.models.getModel(ref.provider, ref.modelId);
+-			if (model === undefined) return failNoModel(runtime, ref, context);
++			if (model === undefined) return noModel(runtime, ref, context);
+ 			const view = await runtime.context(conversationId, context, { at: cutoff });
+ 			let messages = view.messages;
+ 			await runtime.hooks.each("beforeRequest", async (hook) => {
+@@ -357,7 +357,7 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint,
+ 			if (task.restarts !== undefined) return interrupted(runtime, task.state.checkpoint, context);
+ 			if (pollAt > runtime.now()) return runtime.sleepUntil(pollAt, task.state.checkpoint, context);
+ 			const model = runtime.models.getModel(ref.provider, ref.modelId);
+-			if (model === undefined) return failNoModel(runtime, ref, context);
++			if (model === undefined) return noModel(runtime, ref, context);
+ 			const message = await runtime.models.fetchDeferred(model, handle, {
+ 				signal: runtime.signal,
+ 				telemetry: context.telemetry,
+@@ -678,8 +678,9 @@ async function cancelDeferred(
+ 	}
+ }
+ 
+-/** Settle the run's inputs `unanswered` with `no_model` and fail. */
+-async function failNoModel(runtime: Runtime, ref: ModelRef | undefined, context: Context): Promise<void> {
++/** Start the phase over once the model is back, or settle the run's inputs `unanswered` with `no_model` and fail. */
++async function noModel(runtime: Runtime, ref: ModelRef | undefined, context: Context): Promise<void> {
++	if (ref !== undefined && (await restartWithModel(runtime, ref, context))) return;
+ 	const message =
+ 		ref === undefined ? "No model is configured" : `Model ${ref.provider}/${ref.modelId} is not available`;
+ 	await runtime.commit(async (tx) => {
+diff --git a/packages/durable/src/harness/provider.ts b/packages/durable/src/harness/provider.ts
+index 40b70833ab..2787c5f48a 100644
+--- a/packages/durable/src/harness/provider.ts
++++ b/packages/durable/src/harness/provider.ts
+@@ -2,6 +2,8 @@ import type { Context } from "@earendil-works/chord/context";
+ import { uuidv7 } from "@earendil-works/pi-ai/utils/uuid";
+ import { defineDoc } from "../documents.ts";
+ import type { TaskRuntime } from "../types.ts";
++import { startingOver } from "./scheduler.ts";
++import type { ModelRef } from "./types.ts";
+ 
+ /** Stable provider-facing identity of one conversation. */
+ export type ProviderState = {
+@@ -42,3 +44,45 @@ export async function ensureProviderSessionId<I, S, R, H extends object>(
+ 	providerSessionsByRuntime.get(runtime)!.add(sessionId);
+ 	return sessionId;
+ }
++
++/** How long a phase waits for a model the host does not offer, and how often it looks. */
++const WAIT_MS = 5_000;
++const POLL_MS = 50;
++
++/**
++ * Wait for a model the host does not offer: a host that reloads a provider's code has none of its models meanwhile.
++ * When the model comes back, commit the phase's restart and return true; false when it stays away. The phase starts over
++ * instead of going on, because what it has resolved, such as the agent's tools, may be missing for the same reason.
++ */
++export async function restartWithModel<I, S extends { phase: string }, R, H extends object>(
++	runtime: TaskRuntime<I, S, R, H>,
++	ref: ModelRef,
++	context: Context,
++): Promise<boolean> {
++	for (let waited = 0; runtime.models.getModel(ref.provider, ref.modelId) === undefined; waited += POLL_MS) {
++		if (waited >= WAIT_MS) return false;
++		await pause(runtime);
++		// An abort mark or close: the abort invocation or the reopened task handles the committed state.
++		runtime.signal.throwIfAborted();
++	}
++	// A sleep that is due at once: the task's next invocation takes a new registry snapshot.
++	await runtime.commit(
++		(_tx, current) =>
++			startingOver({ status: "sleeping", checkpoint: current.state.checkpoint, until: runtime.now() } as const),
++		context,
++	);
++	return true;
++}
++
++/** Resolve after `POLL_MS`, or as soon as the invocation is aborted. */
++function pause(runtime: Pick<TaskRuntime<never, never, never, never>, "setTimer" | "signal">): Promise<void> {
++	return new Promise((resolve) => {
++		const done = (): void => {
++			disarm();
++			runtime.signal.removeEventListener("abort", done);
++			resolve();
++		};
++		const disarm = runtime.setTimer(done, POLL_MS);
++		runtime.signal.addEventListener("abort", done, { once: true });
++	});
++}
+diff --git a/packages/durable/src/harness/scheduler.ts b/packages/durable/src/harness/scheduler.ts
+index 12364cd0ad..cf75d2e5c9 100644
+--- a/packages/durable/src/harness/scheduler.ts
++++ b/packages/durable/src/harness/scheduler.ts
+@@ -2611,7 +2611,7 @@ export class TaskScheduler {
+ 		const { wake: _wake, ...was } = current.state;
+ 		const same = jsonEqual(was as unknown as JsonValue, next as unknown as JsonValue);
+ 		const state = same ? current.state : next;
+-		tx.setTask(withState(same ? current : progressed(current), state));
++		tx.setTask(withState(same || startedOver.has(next) ? current : progressed(current), state));
+ 	}
+ 
+ 	/**
+@@ -3215,6 +3215,15 @@ export function endedByCrashes<T extends object>(state: T, message: string): T {
+ 	return state;
+ }
+ 
++/** States a built-in task commits to run its phase again from the start: no progress, so its restart count stays. */
++const startedOver = new WeakSet<object>();
++
++/** `state`, marked as starting the phase over instead of progress. */
++export function startingOver<T extends object>(state: T): T {
++	startedOver.add(state);
++	return state;
++}
++
+ function interruptionOf(error: TaskOutcomeError): "restart_limit" | "interrupted" | undefined {
+ 	const detail = error.detail;
+ 	// Stored JSON: an error's detail may be any value.
+diff --git a/packages/durable/test/harness-compaction.test.ts b/packages/durable/test/harness-compaction.test.ts
+index 79ac3638ce..65e3671c75 100644
+--- a/packages/durable/test/harness-compaction.test.ts
++++ b/packages/durable/test/harness-compaction.test.ts
+@@ -37,7 +37,7 @@ import {
+ 	UsageDoc,
+ } from "@earendil-works/pi-durable";
+ import { obj } from "@earendil-works/pi-schema";
+-import { afterEach, describe, expect, it } from "vitest";
++import { afterEach, describe, expect, it, vi } from "vitest";
+ import { selectCut, serializeConversation } from "../src/harness/compaction.ts";
+ import { orderToolResults } from "../src/harness/context.ts";
+ import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
+@@ -831,6 +831,19 @@ describe("compaction outcomes", () => {
+ 		await chat.harness.close(context);
+ 	});
+ 
++	it("waits for a model that is gone for a moment", async () => {
++		const chat = await open();
++		await history(chat);
++		chat.faux.summaries.push(summary());
++		const asked = vi.spyOn(chat.setup.models, "getModel").mockReturnValue(undefined);
++		const id = await chat.root.compact(undefined, context);
++		await waitFor(() => asked.mock.calls.length > 1);
++		asked.mockRestore();
++		expect(await result(chat, id)).toMatchObject({ status: "completed" });
++		expect(await kinds(chat.root)).toContain("pi.compaction");
++		await chat.harness.close(context);
++	});
++
+ 	/** Input tokens a compaction added to the ledger. */
+ 	async function compactionInput(chat: Chat, run: () => Promise<unknown>): Promise<number> {
+ 		const input = async () =>
+diff --git a/packages/durable/test/harness-generation.test.ts b/packages/durable/test/harness-generation.test.ts
+index af0653db61..771a851c6c 100644
+--- a/packages/durable/test/harness-generation.test.ts
++++ b/packages/durable/test/harness-generation.test.ts
+@@ -7,6 +7,7 @@ import {
+ 	type SimpleStreamOptions,
+ 	type SystemMessage,
+ } from "@earendil-works/pi-ai";
++import { getCurrentTools } from "@earendil-works/pi-ai/utils/transcript";
+ import {
+ 	AssistantEntry,
+ 	type Conversation,
+@@ -25,11 +26,11 @@ import {
+ 	UserEntry,
+ 	wrapSection,
+ } from "@earendil-works/pi-durable";
+-import { describe, expect, it } from "vitest";
++import { describe, expect, it, vi } from "vitest";
+ import { resolveSettings } from "../src/harness/agent.ts";
+ import type { SessionImpl } from "../src/session/session.ts";
+ import { allEntries, type ChatSetup, chatSetup, openChat, textOf, unanswered, waitFor } from "./chat-support.ts";
+-import { addSection } from "./harness-support.ts";
++import { addSection, addTool, tool } from "./harness-support.ts";
+ import { ControlledStorage, context, followCommits } from "./session-support.ts";
+ 
+ const ERROR_503 = fauxAssistantMessage([], { stopReason: "error", errorMessage: "503 Service Unavailable" });
+@@ -200,6 +201,40 @@ describe("generation", () => {
+ 		await harness.close(context);
+ 	});
+ 
++	it("waits for a model that is gone for a moment and prepares again with the tools that left with it", async () => {
++		const setup = chatSetup();
++		let tools: string[] = [];
++		setup.faux.setResponses([
++			(transcript) => {
++				tools = getCurrentTools(transcript.messages).map(({ name }) => name);
++				return fauxAssistantMessage("hello");
++			},
++		]);
++		const { harness, root } = await openChat(new MemoryStorage(), setup);
++		const asked = vi.spyOn(setup.models, "getModel").mockReturnValue(undefined);
++		const submission = await root.submit({ type: "input", content: "hi" }, context);
++		// The generation runs with a registry without the tool, and found no model.
++		await waitFor(() => asked.mock.calls.length > 1);
++		addTool(setup.registry, tool("read"));
++		asked.mockRestore();
++		expect((await submission.wait(context)).status).toBe("done");
++		expect(tools).toEqual(["read"]);
++		await harness.close(context);
++	});
++
++	it("stops at once while it waits for its model", async () => {
++		const setup = chatSetup();
++		const { harness, root } = await openChat(new MemoryStorage(), setup);
++		const asked = vi.spyOn(setup.models, "getModel").mockReturnValue(undefined);
++		const submission = await root.submit({ type: "input", content: "hi" }, context);
++		await waitFor(() => asked.mock.calls.length > 1);
++		const started = performance.now();
++		await root.abort(context);
++		expect(performance.now() - started).toBeLessThan(2_000);
++		expect(await submission.status(context)).toMatchObject({ status: "unanswered", reason: "aborted" });
++		await harness.close(context);
++	});
++
+ 	it("retries a retryable error after a durable backoff and then answers", async () => {
+ 		const setup = chatSetup();
+ 		addSection(setup.registry, "preamble", () => "p", { tag: false });
+diff --git a/packages/durable/test/harness-restart-failure.test.ts b/packages/durable/test/harness-restart-failure.test.ts
+index 6bc74d25b8..9c21593f02 100644
+--- a/packages/durable/test/harness-restart-failure.test.ts
++++ b/packages/durable/test/harness-restart-failure.test.ts
+@@ -28,7 +28,7 @@ import {
+ 	type TaskId,
+ } from "@earendil-works/pi-durable";
+ import { obj } from "@earendil-works/pi-schema";
+-import { afterEach, describe, expect, it } from "vitest";
++import { afterEach, describe, expect, it, vi } from "vitest";
+ import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
+ import { commitWrites } from "../src/testing/commit-writes.ts";
+ import { allEntries, type ChatSetup, chatSetup, openChat, textOf, unanswered, waitFor } from "./chat-support.ts";
+@@ -365,6 +365,37 @@ describe("a generation interrupted while the model answers (#11139)", () => {
+ 		);
+ 		await opened.harness.close(context);
+ 	});
++
++	it("counts on when the phase starts over because its model was gone for a moment", async () => {
++		const path = await sqlitePath();
++		const setup = chatSetup();
++		setup.settings.restartLimit = 2;
++		let renders = 0;
++		addSection(setup.registry, "preamble", async (_input, ctx) => {
++			renders++;
++			return aborted(ctx.abortSignal!);
++		});
++		let opened = await open(path, setup);
++		opened.harness.resume();
++		const id = (await opened.root.submit({ type: "input", content: "hi" }, context)).id;
++		await waitFor(() => renders === 1);
++		opened.kill();
++
++		// Reopened while the model is missing; the phase then starts over and is cut off again.
++		const asked = vi.spyOn(setup.models, "getModel").mockReturnValue(undefined);
++		opened = await open(path, setup);
++		opened.harness.resume();
++		await waitFor(() => asked.mock.calls.length > 1);
++		asked.mockRestore();
++		await waitFor(() => renders === 2);
++		opened.kill();
++
++		opened = await open(path, setup);
++		opened.harness.resume();
++		expect(await settled(opened.harness, id)).toMatchObject({ status: "unanswered", reason: "restart_limit" });
++		expect(renders).toBe(2);
++		await opened.harness.close(context);
++	});
+ });
+ 
+ describe("other tasks cut off restartLimit times in a row (#11139)", () => {
+-- 
+2.56.1
+

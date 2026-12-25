@@ -1,0 +1,66 @@
+// For other plugins' server code: which sessions somebody may open, what files landed, what a coordinator is, and the note one
+// leaves.
+import {
+	arr,
+	CallerKey,
+	type Ctx,
+	int,
+	method,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	type PiRoamPrincipal,
+	SessionId,
+	type Static,
+	str,
+	union,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { branchesPlugin } from "./plugin.ts";
+
+export { NoteEntry } from "./news.ts";
+export { COORDINATOR, COORDINATOR_PURPOSE } from "./prompt.ts";
+
+/** The sessions caller `caller` may open now, live: those they are present in, and the archived ones they could restore. */
+export const OpenSessions = branchesPlugin.local("open-sessions", {
+	version: 1,
+	params: { caller: CallerKey },
+	members: { sessions: arr(SessionId) },
+});
+
+/** Whether something is under way that wakes `session` again, so that a branch's session at rest did not stop. */
+export type Wakes = (session: SessionId, ctx: Ctx<PiRoamPrincipal>) => Promise<boolean>;
+
+export const WakesLater = branchesPlugin.registry<Wakes, readonly Wakes[]>("wakes-later", { version: 1 });
+
+/** Why a file has no text here: it is no plain file, too large, or no text. */
+const LandedFile = obj({ name: str(), text: str(), why: oneOf("", "kind", "size", "text") });
+export type LandedFile = Static<typeof LandedFile>;
+
+const FilesAsked = obj({
+	/** From the repository's top, without a slash at its end. */
+	folder: str({ min: 1 }),
+	suffix: str(),
+	max: int({ min: 1 }),
+	bytes: int({ min: 1 }),
+	/** The commit the caller read last. */
+	known: opt(str()),
+});
+export type FilesAsked = Static<typeof FilesAsked>;
+
+/**
+ * Files of the repository in effect at `workspace`, as its target branch has them: never a worktree's, nor what somebody
+ * has not committed. For server code, which decides who gets them; an error names the repository's folder.
+ */
+export const LandedFiles = branchesPlugin.local("landed-files", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	members: {
+		/** `null`: no repository there. `files` is `null` while the branch is still at `known`; `more`: how many are left out. */
+		read: method(
+			FilesAsked,
+			union([nul(), obj({ commit: str(), files: union([arr(LandedFile), nul()]), more: int() })]),
+		),
+	},
+});

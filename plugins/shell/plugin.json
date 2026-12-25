@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.shell",
+	"version": "0.8.0",
+	"title": "Ultimate look",
+	"description": "Ultimate's sidebar, colours and type in Pi Roam's own page: @ultimate, everybody working for it and their helpers as one tree, then the other sessions.",
+	"icon": "dock_to_right",
+	"requires": ["pi.coding", "pi.preferences", "pi.transcript", "ultimate.agent"]
+}

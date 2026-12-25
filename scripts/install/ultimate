@@ -1,0 +1,58 @@
+#!/bin/sh
+# Turns a Pi Roam on this machine into Ultimate, updates it, or takes it off again:
+# ultimate [--without-patches] [--pi <name>], ultimate undo [--patches] [--pi <name>]
+# It needs git and an installed Pi Roam, of its own installer or of npm; no npm. It fetches the plugins into a folder of its
+# own and leaves the rest to `ultimate.mjs` there. In a function, so that a download cut off runs nothing.
+set -eu
+
+fail() {
+	printf 'ultimate: %s\n' "$1" >&2
+	exit 1
+}
+
+fetch() {
+	GIT_TERMINAL_PROMPT=0 git "$@"
+}
+
+main() {
+	from=${ULTIMATE_FROM:-https://github.com/HazAT/ultimate.git}
+	branch=${ULTIMATE_BRANCH:-roam-release}
+	folder=${XDG_DATA_HOME:-$HOME/.local/share}/ultimate-roam
+
+	[ "$(uname -s)" = Linux ] || [ "$(uname -s)" = Darwin ] || fail "it runs on Linux and macOS."
+	command -v git >/dev/null 2>&1 || fail "git is missing. Install git, then run this again."
+	pi=$(command -v pi-roam || true)
+	# Where Pi Roam's own installer puts it, before the shell was started anew.
+	[ -n "$pi" ] || [ ! -x "$HOME/.local/bin/pi-roam" ] || pi=$HOME/.local/bin/pi-roam
+	[ -n "$pi" ] || fail "Pi Roam is missing. Install it, then run this again:
+  curl -fsSL https://pi.dev/roam/install.sh | sh"
+
+	# The Node Pi Roam's own installer brings, else the one npm runs with.
+	at=$pi
+	while [ -L "$at" ]; do
+		to=$(readlink "$at")
+		case $to in /*) at=$to ;; *) at=$(dirname "$at")/$to ;; esac
+	done
+	node=$(CDPATH='' cd -P "$(dirname "$at")/.." && pwd)/node/bin/node
+	[ -x "$node" ] || node=$(command -v node || true)
+	[ -n "$node" ] || fail "Node is missing, which Pi Roam from npm runs on. Install Node 26.15.1 or newer, then run this again."
+
+	if [ "${1:-}" != undo ] || [ ! -e "$folder/ultimate/ultimate.mjs" ]; then
+		mkdir -p "$folder"
+		if [ -e "$folder/ultimate/.git" ]; then
+			[ -z "$(git -C "$folder/ultimate" status --porcelain)" ] ||
+				fail "$folder/ultimate has changes of yours. Keep them elsewhere, then run this again."
+			fetch -C "$folder/ultimate" pull --quiet --ff-only ||
+				fail "the newest Ultimate could not be fetched. What is installed goes on as it is."
+		else
+			# One cut off leaves nothing half there.
+			rm -rf "$folder/ultimate.new"
+			fetch clone --quiet --depth 1 --branch "$branch" "$from" "$folder/ultimate.new" ||
+				fail "Ultimate could not be fetched from $from. Is this machine online?"
+			mv "$folder/ultimate.new" "$folder/ultimate"
+		fi
+	fi
+	PI_ROAM=$pi exec "$node" "$folder/ultimate/ultimate.mjs" "$@" </dev/null
+}
+
+main "$@"

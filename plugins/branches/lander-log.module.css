@@ -1,0 +1,272 @@
+/* The lander's page. Elanor's tokens only. */
+.heading {
+	margin: 1.25rem 0 0.5rem;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 500;
+}
+
+.now {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+/* What somebody named, in a card of the system's words. */
+.named {
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* How it stands has a line of its own below a long title. */
+.now header > span > :last-child::before {
+	content: none;
+}
+
+.steps {
+	margin: -0.625rem -0.75rem;
+}
+
+.log {
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	overflow: hidden;
+}
+
+.landing {
+	--tone: var(--semantic-color-text-secondary);
+}
+
+.landing[data-tone="positive"] {
+	--tone: var(--semantic-color-text-positive);
+}
+
+.landing[data-tone="negative"] {
+	--tone: var(--semantic-color-text-negative);
+}
+
+.landing[data-tone="warning"] {
+	--tone: var(--semantic-color-text-warning);
+}
+
+.landing + .landing {
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+
+/* Two lines: what, and how it ended. */
+.head {
+	all: unset;
+	box-sizing: border-box;
+	display: grid;
+	grid-template-columns: 0.875rem minmax(0, 1fr) auto;
+	column-gap: 0.625rem;
+	align-items: center;
+	inline-size: 100%;
+	padding: 0.5rem 0.75rem;
+	cursor: pointer;
+}
+
+.head:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.head:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.head > svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	color: var(--tone);
+}
+
+.name,
+.facts {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Its mark and its name. */
+.title {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-inline-size: 0;
+}
+
+.label {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.375rem;
+	min-inline-size: 0;
+}
+
+.name {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.second,
+.end {
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+}
+
+/* In a row of its own, so that long numbers take nothing from the title. */
+.second {
+	position: relative;
+	display: flex;
+	grid-column: 2 / -1;
+	gap: 0.75rem;
+	white-space: nowrap;
+}
+
+.facts {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+/* Wide enough for most, so that the numbers before it stand below each other. */
+.took {
+	min-inline-size: 7ch;
+	text-align: end;
+}
+
+/* As a diff's lines in the transcript. */
+.added {
+	color: var(--u-diff-add, var(--semantic-color-text-positive));
+}
+
+.removed {
+	color: var(--u-diff-del, var(--semantic-color-text-negative));
+}
+
+.hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.end {
+	text-align: end;
+}
+
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: 0.625rem;
+	padding: 0.25rem 0.75rem 0.75rem 2.25rem;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.panel p {
+	margin: 0;
+}
+
+.framed {
+	overflow: hidden;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.reason {
+	white-space: pre-wrap;
+}
+
+.quiet,
+.commits {
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-code);
+}
+
+.steps > .quiet {
+	padding: 0.4375rem 0.75rem;
+}
+
+.commits {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.commits code {
+	color: var(--semantic-color-text-link);
+	font: inherit;
+}
+
+@media (width < 48rem) {
+	/* The mark stands beside the age, the name below it as wide as the row, or in its place where there is none. */
+	.head {
+		row-gap: 0.125rem;
+	}
+
+	.title {
+		display: contents;
+	}
+
+	.label + .name {
+		grid-row: 2;
+		grid-column: 2 / -1;
+	}
+
+	.end {
+		grid-row: 1;
+		grid-column: 3;
+	}
+
+	.name {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	/* Only what doesn't fit goes to a line of its own: "pushed" and "push failed" are never cut to the same letters. */
+	.second {
+		flex-wrap: wrap;
+		row-gap: 0;
+	}
+
+	.facts {
+		flex: 1 0 auto;
+		max-inline-size: 100%;
+	}
+
+	/* Why it failed is what one looks for. */
+	.landing:not([data-lander-landing="landed"]) .second {
+		flex-wrap: nowrap;
+		align-items: end;
+	}
+
+	.landing:not([data-lander-landing="landed"]) .facts {
+		display: -webkit-box;
+		flex: 1;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	.took {
+		min-inline-size: 0;
+	}
+
+	.panel {
+		padding-inline-start: 0.75rem;
+	}
+
+	.second,
+	.end,
+	.panel :is(.quiet, .commits),
+	.steps > .quiet {
+		font-size: var(--semantic-typography-ui-tertiary-font-size);
+	}
+}

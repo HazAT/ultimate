@@ -1,0 +1,517 @@
+/* The figures under the message box and what they open. Elanor's tokens only, so that it holds without `ultimate.shell` too. */
+
+/* Pi Roam's own figures go while ours are there, and only then: an error of ours takes `.row` away and shows them again. */
+[data-composer-footer]:has(.row) [data-composer-figures] {
+	display: none;
+}
+
+/* What stood beside them loses the text it was lined up with. */
+[data-composer-footer]:has(.row) :has(> [data-composer-figures]) {
+	position: relative;
+	inset-inline-start: var(--context-unused, 0);
+	order: -1;
+	align-items: center;
+	align-self: center;
+}
+
+/* Filled from its end and upwards: when all of it doesn't fit, the figures and the place where the chat works stay
+ * together at the end of the last line, and the pickers go above them. */
+[data-composer-footer]:has([data-composer-figures]):has(.row) {
+	flex-flow: row-reverse wrap-reverse;
+	align-items: center;
+}
+
+[data-composer-footer]:has(.row) > :not(.row, :has(> [data-composer-figures])) {
+	margin-inline-end: auto;
+}
+
+/* At the row's end, after Pi Roam's place where the chat works. It asks for the room of what always stays, and takes
+ * what is left up to all of its figures. */
+.row {
+	display: flex;
+	flex: 1 1 0;
+	order: -2;
+	min-inline-size: min-content;
+	max-inline-size: max-content;
+	align-items: center;
+	gap: 0.125rem;
+	min-block-size: 1.5rem;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.5;
+}
+
+.figure {
+	position: relative;
+	isolation: isolate;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	padding: 0.125rem 0.375rem;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-variant-numeric: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+/* The counts take the room the cost leaves, down to none. */
+.figure[data-context-figure="usage"] {
+	--figure-start: var(--context-unused, 0);
+
+	display: inline-grid;
+	grid-auto-columns: max-content;
+	grid-auto-flow: column;
+	grid-template-columns: minmax(0, max-content);
+}
+
+/* A count that doesn't fit wraps out of the one line shown, the last first, so none is cut. */
+.counts {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 0 0.375rem;
+	block-size: 1lh;
+	overflow: hidden;
+}
+
+/* The first of a line stays on it even without room: that is this one, as tall as the line. */
+.counts::before {
+	content: "";
+	block-size: 1lh;
+	margin-inline-end: -0.375rem;
+}
+
+/* The target as tall as a control's. */
+.figure::after {
+	content: "";
+	position: absolute;
+	inset-block: -0.5rem;
+	inset-inline: 0;
+}
+
+/* Its fill and focus ring begin where its text does, not at the room no count fits into. */
+.figure::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	inset-inline-start: var(--figure-start, 0);
+	border-radius: inherit;
+}
+
+@media (hover: hover) {
+	.figure:hover::before {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.figure[data-popup-open]::before {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.figure:focus-visible {
+	outline: none;
+}
+
+.figure:focus-visible::before {
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.figure[data-level="warning"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.figure[data-level="error"] {
+	color: var(--semantic-color-text-negative);
+}
+
+/* Another plugin has something to offer here (`contract.web.ts`): Ultimate's colour, and a faint fill that a warning's
+ * colour doesn't take away. */
+.figure[data-hint]:not([data-level]) {
+	color: var(--semantic-color-text-link);
+}
+
+.figure[data-hint]::before {
+	background: color-mix(in oklab, var(--semantic-color-text-link) 14%, transparent);
+}
+
+.figure[data-hint]:is(:hover, [data-popup-open])::before {
+	background: color-mix(in oklab, var(--semantic-color-text-link) 24%, transparent);
+}
+
+.cost {
+	color: var(--semantic-color-text-primary);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font-weight: normal;
+}
+
+.track {
+	inline-size: 2rem;
+	block-size: 0.375rem;
+	overflow: hidden;
+	border-radius: 0.125rem;
+	background: var(--u-hatch, var(--semantic-color-background-fill-secondary));
+}
+
+.fill {
+	display: block;
+	block-size: 100%;
+	border-radius: inherit;
+	background: currentcolor;
+	opacity: 0.7;
+}
+
+/* A phone keeps only the bar with its percentage; the rest is in what a press opens. */
+@container (inline-size <= 28rem) {
+	.figure[data-context-figure="usage"] {
+		display: none;
+	}
+}
+
+/* With a phone's keyboard up Pi Roam hides the row but for parts such as this one, which are pressed while writing. */
+@media (pointer: coarse) and (not (any-pointer: fine)) {
+	[data-keyboard-up]:has([data-composer-field]:focus-within) [data-composer-footer]:has(.row) {
+		display: none;
+	}
+}
+
+.tip {
+	max-inline-size: min(34rem, calc(100vw - 2rem));
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+}
+
+.popup {
+	box-sizing: border-box;
+	inline-size: min(34rem, calc(100vw - 1rem));
+	max-inline-size: none;
+	max-block-size: min(70dvh, var(--available-height, 70dvh));
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.6;
+}
+
+.popup:focus {
+	outline: none;
+}
+
+.title {
+	margin: 0 0 0.5rem;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	font-weight: 600;
+}
+
+.facts {
+	display: grid;
+	gap: 0.125rem 0.75rem;
+	grid-template-columns: auto 1fr;
+	margin: 0;
+}
+
+.facts > div {
+	display: contents;
+}
+
+.facts dd {
+	min-inline-size: 0;
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: break-word;
+}
+
+.heading {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	margin: 0.75rem 0 0.25rem;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	font-weight: 600;
+}
+
+.sum {
+	margin-inline-start: auto;
+	font-weight: normal;
+}
+
+.usage {
+	display: grid;
+	gap: 0.125rem 0.75rem;
+	grid-template-columns: 1fr auto auto;
+}
+
+.usage > div {
+	display: contents;
+}
+
+.usage > div > :first-child {
+	min-inline-size: 0;
+	overflow-wrap: break-word;
+}
+
+.usage > div > :not(:first-child) {
+	text-align: end;
+	white-space: nowrap;
+}
+
+/* A phone has no room for three columns: the counts go below the name and its cost. */
+@media (width < 48rem) {
+	.usage {
+		grid-template-columns: none;
+		row-gap: 0.5rem;
+	}
+
+	.usage > div {
+		display: grid;
+		column-gap: 0.75rem;
+		grid-template-columns: 1fr auto;
+		color: var(--semantic-color-text-primary);
+	}
+
+	.usage > div > :nth-child(2) {
+		grid-area: 2 / 1 / auto / -1;
+		color: var(--semantic-color-text-secondary);
+		text-align: start;
+	}
+}
+
+.total {
+	color: var(--semantic-color-text-primary);
+}
+
+.note {
+	margin: 0.375rem 0 0;
+	font-family: var(--semantic-font-family-ui);
+}
+
+.part {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	inline-size: 100%;
+	min-block-size: 1.5rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.part:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.part:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.part > svg {
+	flex: none;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	transition: rotate var(--semantic-transition-feedback);
+}
+
+.part[data-panel-open] > svg {
+	rotate: 90deg;
+}
+
+.name {
+	flex: none;
+	inline-size: 10rem;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.hint {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.text {
+	max-block-size: 20rem;
+	margin: 0.25rem 0;
+	padding: 0.5rem;
+	overflow: auto;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	font: inherit;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+@media (pointer: coarse) {
+	.part {
+		min-block-size: 2.75rem;
+	}
+}
+
+@media (max-width: 40rem) {
+	.name {
+		flex: 1;
+		min-inline-size: 0;
+		overflow-wrap: break-word;
+		white-space: normal;
+	}
+
+	.hint {
+		display: none;
+	}
+}
+
+/* The figures on a message: with a mouse only while it is on the message; always where nothing hovers. */
+.figure[data-context-figure="message"] {
+	gap: 0;
+	/* After the threads started there, which must not stand apart from the time while these are out of sight. */
+	order: 1;
+	min-inline-size: 0;
+	/* Its fill, drawn behind it, stays above what it stands on. */
+	isolation: isolate;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.5;
+}
+
+@media (hover: hover) {
+	.figure[data-context-figure="message"]:not(:focus-visible, [data-popup-open]) {
+		opacity: 0;
+		transition: opacity var(--semantic-transition-fade-content-duration);
+	}
+
+	:is([data-transcript-answer], [data-transcript-user]):hover .figure[data-context-figure="message"] {
+		opacity: 1;
+	}
+}
+
+.messagePart {
+	flex: none;
+}
+
+/* Where all of it is too much, the model's name gives way. */
+.messagePart[data-context-part="model"] {
+	flex: 0 1 auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.messagePart + .messagePart::before {
+	content: " · ";
+	white-space: pre;
+}
+
+/* Where they always show, they stand below the buttons. With a mouse they stay in line, as a line of
+ * their own would be an empty one most of the time; only beside a thread's chip there can be too little room. */
+[data-transcript-answer-foot]:has(> .figure) {
+	flex-wrap: wrap;
+
+	& > .figure {
+		max-inline-size: 100%;
+	}
+}
+
+@media (hover: hover) {
+	[data-transcript-answer-foot]:has(> .figure):not(:has(> [data-threads-here])) {
+		flex-wrap: nowrap;
+	}
+
+	/* After the model's name, the turn's time gives way. */
+	.messagePart[data-context-part="model"] {
+		flex-shrink: 1000;
+	}
+
+	.messagePart[data-context-part="turn"] {
+		flex-shrink: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+}
+
+/* A phone: one row. The time gives way last, after the word beside the share and some of the room between the buttons;
+ * the threads started there have a line of their own. */
+@media (width < 48rem) {
+	[data-transcript-answer-foot]:has(> .figure) {
+		display: grid;
+		grid-template-columns: max-content minmax(0, max-content) minmax(max-content, 1fr);
+
+		& > :not(:first-child, time, .figure) {
+			grid-column: 1 / -1;
+			justify-self: start;
+		}
+
+		& > time {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		& > .figure {
+			justify-self: start;
+			order: 0;
+			/* Its text lines up with the row, its fill reaches out. */
+			margin-inline: -0.375rem;
+		}
+	}
+
+	[data-transcript-answer-foot]:has(> .figure[data-tight]) {
+		--action-gap: 0.25rem;
+	}
+
+	.figure[data-tight] .word {
+		display: none;
+	}
+}
+
+.word {
+	white-space: pre;
+}
+
+/* What a helper, another agent or a plugin sent: the answer right below says the same, so where the figure would always show
+ * there is none. */
+@media (hover: none) {
+	[data-transcript-user]:not([data-transcript-user="own"], [data-transcript-user="person"]) > .messageFoot {
+		display: none;
+	}
+}
+
+/* In the room below a message, which is no higher with it. */
+.messageFoot {
+	grid-column: 1 / -1;
+	display: flex;
+	justify-content: flex-start;
+	block-size: 1.25rem;
+	margin-block-end: -1.25rem;
+}
+
+[data-transcript-user="own"] > .messageFoot {
+	justify-content: flex-end;
+}
+
+.said {
+	margin: 0;
+}

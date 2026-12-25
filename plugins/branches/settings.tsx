@@ -1,0 +1,347 @@
+// The repository's settings on Pi Roam's page: one draft for the make form (New here, Override here) and the Settings
+// face, saved as a whole since git checks the fields together; and the finished branches kept for their work.
+import { Button, Stack, TextArea } from "@earendil-works/elanor-react";
+import type { ThingId } from "@earendil-works/pi-roam/v1";
+import {
+	ActionRow,
+	CallSplitIcon,
+	DeleteIcon,
+	ErrorLine,
+	InputRow,
+	type MakeProps,
+	RowHeading,
+	RowList,
+	RowNote,
+	RowSheet,
+	SwitchRow,
+	TextRow,
+	type ThingSettingsProps,
+	useAction,
+	useMakeState,
+	useMessages,
+	useOverriddenStart,
+	useWatch,
+	ValueRow,
+} from "@earendil-works/pi-roam/v1/web";
+import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
+import { useState } from "react";
+import {
+	type Branch,
+	type BranchId,
+	CHECK_MINUTES,
+	PREFIX,
+	type RepositoryInput,
+	RepositoryKind,
+	type RepositorySettings,
+} from "./contract.ts";
+import { messages } from "./messages.ts";
+
+export const SETTINGS_READ = ["target", "branches"] as const;
+const START_READ = ["settings"] as const;
+
+/** The settings as typed: numbers and lists as text. */
+type Draft = Omit<RepositorySettings, "checks" | "setup"> & {
+	readonly checks: readonly { readonly command: string; readonly minutes: string }[];
+	readonly setup: string;
+};
+
+const draftOf = ({ checks, setup, ...settings }: RepositorySettings): Draft => ({
+	...settings,
+	checks: checks.map(({ command, minutes }) => ({ command, minutes: String(minutes) })),
+	setup: setup.join("\n"),
+});
+
+const FIRST: Draft = {
+	folder: "",
+	target: "main",
+	checks: [],
+	setup: "",
+	isolate: true,
+	worktrees: "",
+	prefix: PREFIX,
+	push: "",
+};
+
+/** What the server takes; `undefined` while a check's limit is none. */
+function inputOf({ checks, setup, ...draft }: Draft): RepositoryInput | undefined {
+	const set = checks
+		.filter(({ command }) => command.trim() !== "")
+		.map(({ command, minutes }) => ({ command, minutes: Number(minutes) }));
+	if (set.some(({ minutes }) => !Number.isInteger(minutes) || minutes < 1 || minutes > 600)) return undefined;
+	return {
+		...draft,
+		folder: draft.folder.trim(),
+		target: draft.target.trim(),
+		worktrees: draft.worktrees.trim(),
+		prefix: draft.prefix.trim(),
+		push: draft.push.trim(),
+		checks: set,
+		setup: setup.split("\n").filter((line) => line.trim() !== ""),
+	};
+}
+
+/** The make form, starting from the repository it overrides, else in the folder new sessions here start in. */
+export function RepositoryMake({ overrides, ...props }: MakeProps<RepositoryInput>) {
+	return overrides === undefined ? <FromDefaults {...props} /> : <FromThing {...props} thing={overrides} />;
+}
+
+function FromThing({ thing, ...props }: MakeProps<RepositoryInput> & { readonly thing: ThingId }) {
+	const { start } = useOverriddenStart(
+		RepositoryKind,
+		props.workspace,
+		thing,
+		START_READ,
+		({ settings }) => draftOf(settings),
+		FIRST,
+	);
+	return start === undefined ? null : <MakeForm {...props} start={start} />;
+}
+
+function FromDefaults(props: MakeProps<RepositoryInput>) {
+	const nearest = useNearestDefaults(props.workspace);
+	if (nearest.kind === "loading") return null;
+	const location = nearest.kind === "ready" ? nearest.defaults?.location : null;
+	const folder = location?.kind === "folder" ? location.location.folder : "";
+	return <MakeForm {...props} start={{ ...FIRST, folder }} />;
+}
+
+function MakeForm({ blocked, onState, start }: MakeProps<RepositoryInput> & { readonly start: Draft }) {
+	const { t } = useMessages(messages);
+	const [draft, setDraft] = useState(start);
+	useMakeState(onState, () => {
+		if (draft.folder.trim() === "") return { kind: "missing", line: t("folderMissing") };
+		const input = inputOf(draft);
+		return input === undefined ? { kind: "missing", line: t("minutesWrong") } : { kind: "ready", input };
+	}, [draft, t]);
+	return (
+		<div data-branches-make="">
+			<RowList>
+				<InputRow
+					data={{ "data-branches-field": "folder" }}
+					description={t("folderLine")}
+					label={t("folder")}
+					onChange={(folder) => setDraft({ ...draft, folder })}
+					value={draft.folder}
+				/>
+			</RowList>
+			<Fields draft={draft} onChange={blocked ? undefined : setDraft} />
+		</div>
+	);
+}
+
+export function RepositorySettingsPart({
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof RepositoryKind, typeof SETTINGS_READ>) {
+	const { t } = useMessages(messages);
+	const { target, branches } = held.data;
+	// Given with Configure only; the face then shows the target and the kept branches.
+	const settings = useWatch(held.can.edit?.settings);
+	const edit = readOnly ? undefined : held.can.edit;
+	const finish = readOnly ? undefined : held.can.finish;
+	const saving = useAction(held);
+	// None: the fields follow the settings as they are now.
+	const [draft, setDraft] = useState<Draft>();
+	const input = draft === undefined ? undefined : inputOf(draft);
+	const save = async () => {
+		if (edit === undefined || input === undefined) return;
+		const { folder: _folder, ...changes } = input;
+		const saved = await saving.run((ctx) => edit.configure(changes, ctx));
+		if (saved.kind === "done") setDraft((now) => (now === draft ? undefined : now));
+	};
+	return (
+		<Stack align="stretch" data-branches-settings="" gap="xxSmall">
+			<RowList>
+				{held.can.edit === undefined ? <ValueRow label={t("target")} value={target} /> : null}
+				{settings === undefined ? null : <ValueRow label={t("folder")} value={settings.folder} />}
+			</RowList>
+			{settings === undefined ? null : (
+				<Fields draft={draft ?? draftOf(settings)} onChange={edit === undefined ? undefined : setDraft} />
+			)}
+			{edit === undefined ? null : (
+				<Stack align="end">
+					<Button data-branches-save="" disabled={input === undefined} onClick={save} pending={saving.pending}>
+						{t("save")}
+					</Button>
+				</Stack>
+			)}
+			<ErrorLine text={draft !== undefined && input === undefined ? t("minutesWrong") : saving.error} />
+			<Kept
+				branches={branches.rows.filter(({ cleanup }) => cleanup.state === "kept")}
+				onDiscard={
+					finish === undefined
+						? undefined
+						: ({ branch, cleanup }) => saving.run((ctx) => finish.discard({ branch, work: cleanup.work }, ctx))
+				}
+			/>
+		</Stack>
+	);
+}
+
+/** Every setting but the folder; read only without `onChange`. */
+function Fields({ draft, onChange }: { readonly draft: Draft; readonly onChange?: (draft: Draft) => void }) {
+	const { t } = useMessages(messages);
+	const text = (field: "target" | "worktrees" | "prefix" | "push", placeholder?: string, description?: string) =>
+		onChange === undefined ? (
+			<ValueRow label={t(field)} value={draft[field] || placeholder} />
+		) : (
+			<InputRow
+				data={{ "data-branches-field": field }}
+				description={description}
+				label={t(field)}
+				onChange={(value) => onChange({ ...draft, [field]: value })}
+				placeholder={placeholder}
+				value={draft[field]}
+			/>
+		);
+	return (
+		<>
+			<RowList>
+				<SwitchRow
+					checked={draft.isolate}
+					data={{ "data-branches-field": "isolate" }}
+					description={t("isolateLine")}
+					label={t("isolate")}
+					onChange={onChange === undefined ? undefined : (isolate) => onChange({ ...draft, isolate })}
+				/>
+				{draft.isolate ? (
+					<>
+						{text("target", undefined, t("targetLine"))}
+						{text("worktrees", t("worktreesDefault"))}
+						{text("prefix")}
+						{text("push", t("pushNone"), t("pushLine"))}
+					</>
+				) : null}
+			</RowList>
+			{draft.isolate ? (
+				<>
+					<RowHeading>{t("checks")}</RowHeading>
+					<RowNote>{t("checksLine")}</RowNote>
+					<Checks checks={draft.checks} onChange={onChange && ((checks) => onChange({ ...draft, checks }))} />
+					<RowHeading>{t("setup")}</RowHeading>
+					<RowNote>{t("setupLine")}</RowNote>
+					<TextArea
+						aria-label={t("setup")}
+						data-branches-field="setup"
+						monospace
+						onValueChange={(setup: string) => onChange?.({ ...draft, setup })}
+						readOnly={onChange === undefined}
+						rows={3}
+						spellCheck={false}
+						value={draft.setup}
+					/>
+				</>
+			) : null}
+		</>
+	);
+}
+
+/** A row per check with its limit, and an empty one that adds the next; one emptied goes at the save. */
+function Checks({
+	checks,
+	onChange,
+}: {
+	readonly checks: Draft["checks"];
+	readonly onChange: ((checks: Draft["checks"]) => void) | undefined;
+}) {
+	const { t } = useMessages(messages);
+	if (onChange === undefined)
+		return (
+			<RowList>
+				{checks.map(({ command, minutes }, at) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: a check is its place in the order.
+					<ValueRow key={at} label={command} value={`${minutes} min`} />
+				))}
+			</RowList>
+		);
+	const rows = [...checks, { command: "", minutes: String(CHECK_MINUTES) }];
+	const set = (at: number, change: Partial<Draft["checks"][number]>) =>
+		onChange(
+			rows.map((row, i) => (i === at ? { ...row, ...change } : row)).slice(0, Math.max(checks.length, at + 1)),
+		);
+	return (
+		<RowList>
+			{/* biome-ignore-start lint/suspicious/noArrayIndexKey: a check is its place in the order. */}
+			{rows.flatMap(({ command, minutes }, at) => [
+				<InputRow
+					data={{ "data-branches-check": String(at) }}
+					key={`command-${at}`}
+					label={t("check", at + 1)}
+					onChange={(value) => set(at, { command: value })}
+					placeholder={t("addCheck")}
+					value={command}
+				/>,
+				...(at < checks.length
+					? [
+							<InputRow
+								data={{ "data-branches-minutes": String(at) }}
+								key={`minutes-${at}`}
+								label={t("minutes")}
+								onChange={(value) => set(at, { minutes: value })}
+								value={minutes}
+							/>,
+						]
+					: []),
+			])}
+			{/* biome-ignore-end lint/suspicious/noArrayIndexKey: a check is its place in the order. */}
+		</RowList>
+	);
+}
+
+/** Each kept branch; pressed, it says why and offers to discard exactly the work named there. */
+function Kept({
+	branches,
+	onDiscard,
+}: {
+	readonly branches: readonly Branch[];
+	readonly onDiscard: ((branch: Branch) => unknown) | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const [open, setOpen] = useState<BranchId>();
+	const shown = branches.find(({ branch }) => branch === open);
+	if (branches.length === 0) return null;
+	return (
+		<>
+			<RowHeading>{t("kept")}</RowHeading>
+			<RowNote>{t("keptLine")}</RowNote>
+			<RowList>
+				{branches.map(({ branch, title, cleanup }) => (
+					<ValueRow
+						data={{ "data-branches-kept": branch }}
+						description={cleanup.reason.split("\n")[0]}
+						key={branch}
+						label={title}
+						onChoose={() => setOpen(branch)}
+						value=""
+					/>
+				))}
+			</RowList>
+			{shown === undefined ? null : (
+				<RowSheet
+					Icon={CallSplitIcon}
+					line={shown.gitBranch}
+					onClose={() => setOpen(undefined)}
+					title={shown.title}
+				>
+					{({ close }) => (
+						<RowList>
+							<TextRow empty="" text={shown.cleanup.reason} whole />
+							{onDiscard === undefined || shown.cleanup.work === "" ? null : (
+								<ActionRow
+									danger
+									data={{ "data-branches-discard": shown.branch }}
+									Icon={DeleteIcon}
+									label={t("discard")}
+									onChoose={() => {
+										onDiscard(shown);
+										close();
+									}}
+								/>
+							)}
+						</RowList>
+					)}
+				</RowSheet>
+			)}
+		</>
+	);
+}

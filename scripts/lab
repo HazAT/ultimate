@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# lab <command>: a throwaway Pi of this worktree's plugins, with people, a project, a scripted model and faults.
+# `lab help` lists the commands; README.md says which to use first.
+set -euo pipefail
+export PATH="$HOME/.local/share/mise/installs/node/26.15.1/bin:$PATH"
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+. "$here/packages.sh"
+case "${1:-help}" in help | --help | -h | list | down) ;; *) packages "$here" ;; esac
+case "${1:-help}" in up | apply) packages "$here/../plugins" ;; esac
+exec node --disable-warning=ExperimentalWarning "$here/lab-parts/main.mjs" "$@"

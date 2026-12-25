@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+.env*
+.ultimate/*
+!.ultimate/settings.json
+!.ultimate/README.md
+!.ultimate/agents/
+!.ultimate/extensions/
