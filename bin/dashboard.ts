@@ -74,7 +74,7 @@ export function dashboard(logPath: string, output: NodeJS.WriteStream = process.
       core = child
       log('info', 'supervisor', value)
     },
-    report(message: Exclude<CoreReport, { type: 'teardown' }>) {
+    report(message: Exclude<CoreReport, { type: 'teardown' | 'pages' }>) {
       if (message.type === 'log') log(message.level, message.source, message.text)
       else if (message.type === 'web') {
         web = message.state
