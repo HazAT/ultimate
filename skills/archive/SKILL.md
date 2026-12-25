@@ -73,9 +73,10 @@ Each archived feature has two parts:
    found this feature's own `archive` memory. Only @ultimate writes memory: any other agent sends it the slug, line
    and entry to remember and waits for its confirmation before step 7.
 7. **Conclude** the branch: `tools.action({extension: 'conversations', action: 'conclude', args: {ids: [<id>]}})`.
-   The result's `kept` names the checkouts it left in place (uncommitted or unlanded work, a busy or kept
-   descendant); report those as they are. Its unmerged branch stays; the archive ref keeps the commit after the branch is gone.
-8. Tell the user in one line: what was archived, the memory and the ref, and any checkout Conclude kept.
+   Worktree release runs in the background; checkouts with uncommitted or unlanded work stay in place, and the unmerged
+   branch stays while the archive ref keeps the commit after it is gone. Check `workspaces/pending` first when you want
+   to report checkouts with work at risk.
+8. Tell the user in one line: what was archived, the memory and the ref, and any checkout kept in place.
 
 ## Looking an archived feature up
 
