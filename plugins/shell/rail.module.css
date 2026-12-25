@@ -408,6 +408,11 @@
 	color: var(--u-brand);
 }
 
+/* What a test runs is cut before its time goes. */
+.below:has(.state[data-state="testing"]) {
+	flex-wrap: nowrap;
+}
+
 /* A person has to find it. */
 .state.state[data-state="stuck"] {
 	flex: none;

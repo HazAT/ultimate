@@ -15,11 +15,20 @@ import { messages } from "./messages.ts";
 import { Role, Standing, Tile } from "./parts.tsx";
 import { atWork, stateOf } from "./standing.ts";
 import styles from "./subagents.module.css";
+import { Underway } from "./underway.tsx";
 
 const SUBAGENTS = ["subagents"] as const;
 
+/** In every chat's dock, also a reader's without a message box: what else runs for the chat stands below it. */
+export const SubagentsDock = ({ session }: { readonly session: SessionId }) => (
+	<>
+		<SubagentsLine session={session} />
+		<Underway session={session} />
+	</>
+);
+
 /** On a phone the key to a coordinator's changes stands at its end. */
-export function SubagentsLine({ session }: { readonly session: SessionId }) {
+function SubagentsLine({ session }: { readonly session: SessionId }) {
 	return (
 		<div className={styles.both}>
 			<Subagents session={session} />

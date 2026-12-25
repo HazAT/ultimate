@@ -1,11 +1,12 @@
 // The rows of @ultimate, a coordinator and the lander: Pi Roam's row, and below it a line of ours that says how it stands.
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { NeurologyIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { reasonOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useContext, useMemo } from "react";
 import type { Step } from "../branches/contract.ts";
 import { isAway, Label, OnMachine, useStopReason } from "../branches/contract.web.ts";
+import { useRunningTests } from "../crew/contract.web.ts";
 import { Elapsed } from "../shared/elapsed.tsx";
 import { unmarked } from "../shared/first-words.ts";
 import { Check } from "../shared/icons.tsx";
@@ -146,7 +147,7 @@ export function Standing({ row, model, stuck }: StandingProps) {
 	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
 	const { shown, still } = useStill(wanted);
 	const asks = stuck === 0 ? (shown ?? wanted) : undefined;
-	const title = useInWords()(useContext(UnreadOf).get(row.workspace), state);
+	const title = useRowTitle(row, state);
 	return (
 		<div className={styles.standing}>
 			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state} title={title}>
@@ -170,13 +171,13 @@ export function Standing({ row, model, stuck }: StandingProps) {
 	);
 }
 
-/** A coordinator, at work or finished: below its row its label, state and age, then why it is stuck, what it asks, what it waits for or how far its landing is. */
+/** A coordinator, at work or finished: below its row its label, state and age, then why it is stuck, what it asks, what it waits for, what it tests or how far its landing is. */
 export function Coordinator({ item, model }: { readonly item: Item; readonly model: RailModel }) {
 	const { branch, row, state } = item;
 	const wanted = useWanted(row, state);
 	const { t } = useMessages(messages);
 	const stopReason = useStopReason();
-	const title = useInWords()(useContext(UnreadOf).get(row?.workspace as WorkspaceId), state);
+	const title = useRowTitle(row, state);
 	const name = row?.name ?? branch.title;
 	const machine = useContext(MachinesNow).at(branch.machineId);
 	const machineSays = machine && <OnMachine machine={machine} whole={isAway(branch)} />;
@@ -187,6 +188,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 		const reason = row?.presence.kind === "present" ? reasonOf(row.presence) : undefined;
 		return reason && t("failedBy", reason);
 	};
+	const tested = useTested(row, state);
 	const why = useSameHeight(
 		state === "landing"
 			? undefined
@@ -194,7 +196,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 				? (branch.other ?? t("anotherBranch"))
 				: state === "stuck"
 					? whyStuck()
-					: wanted,
+					: (tested ?? wanted),
 		state === "stuck" || state === "waits",
 	);
 	return (
@@ -301,6 +303,17 @@ export function Reasons({ row }: { readonly row: WorkspaceRow | undefined }) {
 	);
 }
 
+/** What the oldest test of `row`'s session runs while it rests on that; none for who may not read its chat. */
+function useTested(row: WorkspaceRow | undefined, state: State): string | undefined {
+	return useRunningTests(state === "testing" && row ? sessionOf(row.workspace) : undefined)[0]?.command;
+}
+
+/** The hover text of a whole row: what is unread or waits there, and the command of its test. */
+export function useRowTitle(row: WorkspaceRow | undefined, state: State): string | undefined {
+	const unread = useInWords()(useContext(UnreadOf).get(row?.workspace as WorkspaceId), state);
+	return [unread, useTested(row, state)].filter(Boolean).join("\n") || undefined;
+}
+
 type WordProps = {
 	readonly state: State;
 	readonly row?: WorkspaceRow | undefined;
@@ -313,12 +326,15 @@ export function Word({ state, row, branch }: WordProps) {
 	const forYou = useContext(UnreadOf).get(row?.workspace as WorkspaceId);
 	const isNew = isUnread(state, forYou);
 	const says = isNew ? restOf(branch) : state;
+	const command = useTested(row, state);
+	// A coordinator's label leaves no room for it: it stands below.
+	const inLine = branch === undefined && command !== undefined;
 	const kept = branch?.cleanup.state === "kept";
 	return (
 		<>
 			{says === "waits" || (kept && says === restOf(branch)) ? null : (
 				<span className={styles.state} data-state={says}>
-					{t(says)}
+					{inLine ? `${t(says)}: ${command}` : t(says)}
 				</span>
 			)}
 			{kept ? <span className={styles.state}>{t("kept")}</span> : null}

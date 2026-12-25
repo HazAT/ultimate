@@ -15,22 +15,12 @@ import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-ro
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useContext, useMemo, useState } from "react";
 import { OnMachine } from "../branches/contract.web.ts";
-import {
-	AskingNow,
-	Folded,
-	MinuteNow,
-	NewsEnd,
-	TestingNow,
-	UnreadEnd,
-	UnreadOf,
-	useInWords,
-	useMachineOf,
-} from "./marks.tsx";
+import { AskingNow, Folded, MinuteNow, NewsEnd, TestingNow, UnreadEnd, UnreadOf, useMachineOf } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
-import { Coordinator, endedAt, type Item, Reasons, Touched, Wanted } from "./rows.tsx";
+import { Coordinator, endedAt, type Item, Reasons, Touched, useRowTitle, Wanted } from "./rows.tsx";
 import { forYouIn, stateOf } from "./states.ts";
 import tree from "./tree.module.css";
 
@@ -93,7 +83,7 @@ function OneLine({ row, model }: { readonly row: WorkspaceRow; readonly model: R
 		[model],
 	);
 	const state = stateOf(row, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
-	const title = useInWords()(useContext(UnreadOf).get(row.workspace), state);
+	const title = useRowTitle(row, state);
 	return (
 		<div
 			className={`${styles.entry} ${styles.oneLine}`}

@@ -142,6 +142,10 @@ who may open its tab can read.
 
 - `test` may run only where the session's agents have Work on the machine, and on This device only. Elsewhere it says to use `bash`.
 - The agent's turn ends meanwhile. The result comes as a message to the conversation that started it: exit code, duration, the end of the output, the log file.
+- **While it runs, its chat says so,** in a card above the message box, for everybody who may read the chat: the command and for how long already, several at once each in a row. Unfolded it shows the whole
+  command, the last 4,000 characters of the output as they come, and the limit. The result takes its place in the chat. The sidebar names the command too. The card is drawn by `ultimate.subagents`.
+- **Stop** in that card is for who may stop the session's agent: Participants and up. The agent is told who stopped it, and that it neither passed nor failed. When the agent itself cancels a run, no message comes.
+- **An output is shown as it was printed,** without a terminal's codes. A secret in it is not masked, neither while the test runs nor in the result.
 - It is stopped at its time limit, 30 minutes unless given, 4 hours at most, and counts as failed then.
 - **A restart of the Pi, or a reload of this plugin, ends it.** It isn't started again; the agent is told that it neither passed nor failed.
 - Logs are in `~/.local/share/ultimate-crew/tests/`, 50 MB each at most, for 14 days.
