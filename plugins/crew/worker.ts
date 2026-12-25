@@ -9,6 +9,7 @@ import {
 	contribute,
 	defineFacet,
 	forbidden,
+	type KindName,
 	type PiRoamPrincipal,
 	type Reference,
 	reportError,
@@ -60,16 +61,19 @@ import {
 	PRINCIPLES,
 	REFUSED,
 	SPAWN,
+	sideText,
 	TEST,
 	UNKNOWN_PROJECT,
 } from "./prompt.ts";
 import { LIST, targetsOf } from "./reaching.ts";
 import { EDIT } from "./roles.ts";
+import { draftForUltimate } from "./side-tool.ts";
 import { standingOf } from "./standing.ts";
 import { crewTools, setFamilies } from "./tools.ts";
 
 const PRINCIPLES_KEY = "principles";
 const OWN_KEY = "project_helpers";
+const SIDE_KEY = "side_conversation";
 
 /** How long to wait for the server's list, and for an @ultimate it lists to be held, in ms. */
 const LOAD_MS = 10_000;
@@ -104,24 +108,33 @@ export default defineFacet((host) => {
 		const held = part.registry(HeldThings);
 		const settings = part.registry(SessionSettings);
 		const harness = part.registry(SessionHarness);
+		// The entry, which is a new one when only its grant changed.
+		const repository = () => nearestOf(held.value, RepositoryKind);
+		/** The branch this session is, `null` for none; `undefined` while no repository is held that could say it. */
+		const branchHere = () => {
+			const at = repository();
+			return at && withTicks(at.ref, "work")?.mine.value;
+		};
 
 		/** Whether `conversation` is a subagent's. */
 		const isSubagent = (conversation: Parameters<typeof conversationKey>[0]) => {
 			const now = settings.value;
 			return now?.known === true && now.conversations.get(conversationKey(conversation))?.name !== undefined;
 		};
+		/** Whether the server lists a thing of `kind` in effect here. */
+		const listed = (kind: KindName) =>
+			runtime.host.root(
+				async (ctx) => {
+					const things = await ctx.get(ThingsList, { workspace: session, kind, from: "" });
+					const found = await things.list.watch(ctx);
+					await found.stop();
+					return found.value.rows.some((row) => !row.hidden);
+				},
+				withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT),
+			);
 		const standing = standingOf(session, {
 			held: () => ultimateOf(held.value)?.session.value,
-			listed: () =>
-				runtime.host.root(
-					async (ctx) => {
-						const things = await ctx.get(ThingsList, { workspace: session, kind: StandingKind.name, from: "" });
-						const listed = await things.list.watch(ctx);
-						await listed.stop();
-						return listed.value.rows.some((row) => !row.hidden);
-					},
-					withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT),
-				),
+			listed: () => listed(StandingKind.name),
 			loaded: async () => {
 				const context = withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT);
 				await until(held, (holding) => ultimateOf(holding) !== undefined, context).catch(() => {});
@@ -180,11 +193,31 @@ export default defineFacet((host) => {
 			}
 		});
 
+		/** What a side conversation is told; a branch's session has its own text from `ultimate.branches`. */
+		const side = section(SIDE_KEY, async ({ conversationId, shown }, context) => {
+			if (isSubagent(conversationId)) return undefined;
+			const now = await standing();
+			if (now === undefined) return shownText(shown, SIDE_KEY);
+			if (now !== "member") return undefined;
+			try {
+				if (repository() === undefined) {
+					if (!(await listed(RepositoryKind.name))) return sideText(false);
+					// Listed but not held yet: until it is, nobody knows whether this is a branch's session.
+					const bounded = withAbortSignal(AbortSignal.timeout(LOAD_MS), context);
+					await until(held, () => repository() !== undefined, bounded);
+				}
+				return branchHere() === null ? sideText(true) : undefined;
+			} catch {
+				context.abortSignal?.throwIfAborted();
+				return shownText(shown, SIDE_KEY);
+			}
+		});
+
 		part.contribute(HarnessPlugins, [
 			memoryWords(),
 			defineExtension({
 				name: crewPlugin.id("way-of-working"),
-				sections: [principles, helpers],
+				sections: [principles, side, helpers],
 				hooks: [
 					hook(ToolTask, {
 						// Its subagents too: the change would skip the lander all the same.
@@ -238,8 +271,6 @@ export default defineFacet((host) => {
 
 		// As Pi Roam's `switchedTools` gives them, which takes no direct ones: a coordinator calls `test` itself.
 		const tools = crewTools(session, async (conversation, context) => harness.value?.location(conversation, context));
-		// The entry, which is a new one when only its grant changed.
-		const repository = () => nearestOf(held.value, RepositoryKind);
 		thingHarness(part, CrewToolsKind, (things) => {
 			const nearest = things.at(-1);
 			const use = nearest && withTicks(nearest.ref, "use");
@@ -248,19 +279,29 @@ export default defineFacet((host) => {
 			const mine = at && withTicks(at.ref, "work")?.mine;
 			const off = use.disabled.value;
 			const isDirect = isCoordinator(mine?.value ?? null);
+			const ultimate = ultimateOf(held.value)?.session;
+			const isSide = () => {
+				const at = ultimateOf(held.value)?.session.value;
+				return typeof at === "string" && at !== session && !branchHere();
+			};
 			return {
 				...(off.includes("manage") && { kindTools: "withheld" as const }),
 				again: againAll(
 					againWhen([use.disabled], (now) => now.join()),
 					againWhen([held], repository),
 					...(mine ? [againWhen([mine], isCoordinator)] : []),
+					againWhen([held], isSide),
+					...(ultimate ? [againWhen([ultimate], isSide)] : []),
 				),
-				tools: tools
-					.filter(({ name }) => !off.some((verb) => name === agentTool(CrewToolsKind.name, verb)))
-					.map((tool) => {
-						const given = switched(tool, nearest, () => nearestOf(held.value, CrewToolsKind)?.thing);
-						return isDirect && tool.name === TEST ? { ...given, direct: true as const } : given;
-					}),
+				tools: [
+					...(isSide() ? [draftForUltimate()] : []),
+					...tools
+						.filter(({ name }) => !off.some((verb) => name === agentTool(CrewToolsKind.name, verb)))
+						.map((tool) => {
+							const given = switched(tool, nearest, () => nearestOf(held.value, CrewToolsKind)?.thing);
+							return isDirect && tool.name === TEST ? { ...given, direct: true as const } : given;
+						}),
+				],
 			};
 		});
 		switchesTools(part, CrewToolsKind, {

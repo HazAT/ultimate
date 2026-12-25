@@ -4,6 +4,7 @@ import { CheckRow, CodeText, GroupIcon, thingPage, useMessages } from "@earendil
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
 	type CardCall,
+	composerPart,
 	type EntryRendererProps,
 	entryRenderer,
 	type Label,
@@ -18,6 +19,9 @@ import { CREW_SWITCHES, CrewToolsKind, type TestEnd, TestResult } from "./contra
 import { FamiliesKind } from "./families.ts";
 import { FamiliesMake, FamiliesSettings } from "./families-view.tsx";
 import { messages } from "./messages.ts";
+import { crewPlugin } from "./plugin.ts";
+import { DRAFT, HandedOver } from "./side.ts";
+import { draftCard, HandedOverCard, HandOff, PlainHandedOver, SideStart } from "./side-view.tsx";
 import { duration } from "./words.ts";
 
 const FAMILY = ["family", "own"] as const;
@@ -56,6 +60,18 @@ export default defineFacet((_host, self) => {
 		hiddenLine: messages.message("familiesHidden"),
 	});
 	toolCard(self, agentTool(CrewToolsKind.name, "test"), { describe });
+	composerPart(self, {
+		slot: "below",
+		part: crewPlugin.id("side-start"),
+		component: guarded("what a new session is for", SideStart),
+	});
+	composerPart(self, {
+		slot: "footer",
+		part: crewPlugin.id("hand-off"),
+		component: guarded("the key that hands off to @ultimate", HandOff),
+	});
+	toolCard(self, DRAFT, draftCard);
+	entryRenderer(self, HandedOver, guarded("a handoff to @ultimate", HandedOverCard, PlainHandedOver));
 	entryRenderer(self, TestResult, guarded("a test run's end", TestEnded, broken));
 });
 
