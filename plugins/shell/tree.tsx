@@ -4,7 +4,7 @@
 import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import { type CodingRailSection, type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
-import { type CSSProperties, useContext, useMemo } from "react";
+import { type CSSProperties, memo, useContext, useMemo } from "react";
 import { StandingKind } from "../agent/contract.ts";
 import { type BranchId, RepositoryKind } from "../branches/contract.ts";
 import { type Elsewhere, isAway, OnMachine, useElsewhere } from "../branches/contract.web.ts";
@@ -54,9 +54,12 @@ type BlockProps = {
 	readonly model: RailModel;
 	readonly own: RailModel;
 	readonly Places: CodingRailSection["component"] | undefined;
+	/** Whether the page is in it. */
+	readonly here: boolean;
 };
 
-export function ProjectBlock({ project, model, own: rowModel, Places }: BlockProps) {
+/** Memoized: a session that says something new draws only its own project again. */
+export const ProjectBlock = memo(function ProjectBlock({ project, model, own: rowModel, Places, here }: BlockProps) {
 	const { t } = useMessages(messages);
 	const { row, hue, ultimate, memory, github, branches, lander, goal } = project;
 	const open = model.state.useOpening(row.workspace) !== "folded";
@@ -162,7 +165,13 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 		row.workspace,
 		ultimate === null || lead === undefined
 			? undefined
-			: { ultimate, state: stateOf(lead, asking, testing, now), forYou: forYouIn(unreads, [ultimate]), tabs },
+			: {
+					ultimate,
+					project: { name: row.name, hue },
+					state: stateOf(lead, asking, testing, now),
+					forYou: forYouIn(unreads, [ultimate]),
+					tabs,
+				},
 	);
 
 	const subagents = useSubagents(open ? workers : NOBODY);
@@ -248,6 +257,7 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 				{ultimate === null ? null : <Gone branches={branches} place={row.workspace} ultimate={ultimate} />}
 				<section
 					className={styles.project}
+					data-ultimate-here={here ? "" : undefined}
 					data-ultimate-project={row.workspace}
 					style={{ "--hue": hue } as CSSProperties}
 				>
@@ -329,7 +339,7 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 			</MachinesNow>
 		</AskingNow>
 	);
-}
+});
 /** `row` with its name as words: agents write Markdown into names, and a row shows them as they are. */
 const plainly = (row: WorkspaceRow): WorkspaceRow => {
 	const name = unmarked(row.name);

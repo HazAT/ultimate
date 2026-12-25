@@ -1,7 +1,7 @@
-// Whether two fingers zoom the page (`touch.css` says why not), and the switch in a person's own settings that allows it.
+// Whether two fingers zoom the page (`touch.css` says why not): a person's own settings allow it.
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
-import { ErrorLine, SwitchRow, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
-import { type PreferenceControlProps, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
+import { useHeld } from "@earendil-works/pi-roam/v1/web";
+import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useEffect } from "react";
 import { Zoom } from "./preferences.ts";
 
@@ -28,26 +28,4 @@ export function PageZoom() {
 		if (known) allow(zoom);
 	}, [known, zoom]);
 	return null;
-}
-
-export function ZoomRow({ label, description }: PreferenceControlProps) {
-	const [zoom, set] = usePreference(Zoom);
-	const action = useAction();
-	return (
-		<>
-			<SwitchRow
-				checked={zoom}
-				data={{ "data-ultimate-zoom-switch": String(zoom) }}
-				description={description}
-				disabled={action.pending}
-				label={label}
-				onChange={(next) => void action.run((ctx) => set(next, ctx))}
-			/>
-			{action.error === undefined ? null : (
-				<li>
-					<ErrorLine text={action.error} />
-				</li>
-			)}
-		</>
-	);
 }

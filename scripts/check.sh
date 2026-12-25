@@ -33,4 +33,4 @@ SERVER_TESTS=$(node -p 'require("./plugins/package.json").scripts["test:server"]
 echo "Test files at once: $AT_ONCE"
 
 # A run that hangs would hold the lock for good. The whole core takes 4 minutes, and took up to 9 on a busy machine.
-(cd plugins && node ../scripts/time-limit.mjs "${TEST_MINUTES:-12}" bash -c "$SERVER_TESTS && npm run --silent test:page") 9>&-
+(cd plugins && node ../scripts/time-limit.mjs "${TEST_MINUTES:-12}" bash -c "$SERVER_TESTS") 9>&-

@@ -8,8 +8,12 @@ import type { ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ReactNode, Ref } from "react";
 
 export type RunStep =
-	| { readonly kind: "call"; readonly id: string; readonly call: ToolCall; readonly streaming: boolean }
-	| { readonly kind: "thought" | "note"; readonly id: string; readonly text: string; readonly streaming: boolean };
+	| ({ readonly kind: "call"; readonly call: ToolCall; readonly streaming: boolean } & Named)
+	| ({ readonly kind: "thought" | "note"; readonly text: string; readonly streaming: boolean } & Named);
+
+/** A step's name, the same while it is written and once it is stored: `step` in Pi Roam after 1.12, `id` in our patch. */
+type Named = { readonly step?: string; readonly id?: string };
+export const nameOf = ({ step, id }: RunStep): string => step ?? id ?? "";
 
 export type Run = {
 	readonly working: boolean;

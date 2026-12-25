@@ -14,7 +14,7 @@ import { callAnswer, type PagePerson, person } from "@earendil-works/pi-roam/v1/
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { SET_FAMILIES } from "../own.ts";
 import { DRAFT, HandedOver, type HandedOverData, Handoffs } from "../side.ts";
-import { answered, code, resultsOf, sectionsOf, World } from "./world.ts";
+import { answered, code, resultsOf, World } from "./world.ts";
 
 const w = new World();
 let ultimate: SessionId;
@@ -101,8 +101,8 @@ it("tells side conversations alone what they are", async () => {
 	const plain = await w.session(["Seen."], other);
 	await w.say(plain, "Hello");
 	const has = async (session: SessionId) => {
-		const entries = await w.entries(session, "an answer", (now) => now.some(({ kind }) => kind === "pi.assistant"));
-		return sectionsOf(entries).has("side_conversation");
+		await w.entries(session, "an answer", (now) => now.some(({ kind }) => kind === "pi.assistant"));
+		return (await w.sections(session)).has("side_conversation");
 	};
 	assert.deepEqual([await has(side), await has(ultimate), await has(plain)], [true, false, false]);
 });

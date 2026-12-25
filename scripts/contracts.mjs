@@ -1,16 +1,8 @@
-// Contracts of plugins that aren't part of Pi Roam's packed client: ours in `plugins/`, and Pi Roam's own source.
+// Contracts that Pi Roam doesn't export: those of our plugins in `plugins/`, and of its own source. Imported after `useClient` (named-pi.mjs).
 import { existsSync } from "node:fs";
-import { registerHooks } from "node:module";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
-// They must use the client the scripts use: `plugins/` has an install of its own, and Chord refuses a contract another
-// copy of it declared.
-registerHooks({
-	resolve: (specifier, info, next) =>
-		next(specifier, specifier.startsWith("@earendil-works/") ? { ...info, parentURL: import.meta.url } : info),
-});
+import { roamSource } from "./named-pi.mjs";
 
 /** The contract of our plugin `name`; `undefined` where this checkout has no such plugin. */
 export async function ourContract(name) {
@@ -19,5 +11,4 @@ export async function ourContract(name) {
 }
 
 /** A file of Pi Roam's source, for what it doesn't export: `plugins/ssh/own.ts`. */
-export const roamSource = (file) =>
-	import(pathToFileURL(join(process.env.ROAM_SOURCE ?? join(homedir(), "Projects/pi"), "apps/roam", file)).href);
+export const roamFile = (file) => import(pathToFileURL(join(roamSource(), "apps/roam", file)).href);

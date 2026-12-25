@@ -1,4 +1,4 @@
-// The tabs over a chat: @ultimate's U, then its coordinators, then what Pi Roam has there (Files, Changes). A tab of ours is a
+// The tabs over a chat: @ultimate's with the project's name, then its coordinators, then what Pi Roam has there (Files, Changes). A tab of ours is a
 // link to that session's own address, so the chat, its rights and its Files are Pi Roam's. We draw the band for that, on a
 // phone the strip; Pi Roam's own tabs, + and ⋯ stand in it.
 import { CopyButton, IconButton, Tabs } from "@earendil-works/elanor-react";
@@ -29,6 +29,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/layout";
 import {
 	type ComponentType,
+	type CSSProperties,
 	type MouseEvent,
 	type PointerEvent,
 	type ReactNode,
@@ -45,7 +46,7 @@ import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import { type ForYou, NOTHING_FOR_YOU, type State } from "./states.ts";
 import styles from "./tabs.module.css";
-import { type Tab, TabsOf, useGoodbyes, useOpened } from "./tabs-now.ts";
+import { type Named, type Tab, TabsOf, useGoodbyes, useOpened } from "./tabs-now.ts";
 import { TABS_ITEM, useTabsInBar } from "./title-bar.tsx";
 
 /** Pi Roam's pane of the chat itself. */
@@ -60,6 +61,8 @@ type ChatTab = {
 	readonly title: string;
 	/** A coordinator's label. */
 	readonly label?: Pick<Tab, "topic" | "hue">;
+	/** @ultimate's project; none for the one above all. */
+	readonly project?: Named | undefined;
 	readonly state: State;
 	readonly forYou: ForYou;
 };
@@ -112,7 +115,14 @@ function useChats(element: RefObject<HTMLElement | null>): { readonly chats?: Ch
 
 	const { ultimate } = now;
 	const tabs: ChatTab[] = [
-		{ session: ultimate, kind: "ultimate", title: "@ultimate", state: now.state, forYou: now.forYou },
+		{
+			session: ultimate,
+			kind: "ultimate",
+			title: "@ultimate",
+			project: now.project,
+			state: now.state,
+			forYou: now.forYou,
+		},
 		...open.map(
 			({ session, title, state, forYou, topic, hue }): ChatTab => ({
 				session,
@@ -204,7 +214,8 @@ type ChatTabProps = {
 
 function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProps) {
 	const { t } = useMessages(messages);
-	const { session, kind, title, label, state, forYou } = tab;
+	const { session, kind, title, label, project, state, forYou } = tab;
+	const named = kind !== "ultimate" ? title : project === undefined ? "Ultimate" : `${project.name} · ${title}`;
 	const href = useLinks().href({ kind: "workspace", workspace: session });
 	const middle = (event: MouseEvent) => {
 		if (event.button === MIDDLE && onClose !== undefined) {
@@ -234,12 +245,14 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 				}}
 				onPointerDown={onDrag}
 				// biome-ignore lint/a11y/useAnchorContent: Base UI puts the tab's content into it.
-				render={<a aria-label={kind === "ultimate" ? title : undefined} draggable={false} href={href} />}
-				title={title}
+				render={<a aria-label={kind === "ultimate" ? named : undefined} draggable={false} href={href} />}
+				title={named}
 				value={session}
 			>
 				{kind === "ultimate" ? <Tile state={state} /> : label ? <BranchTile hue={label.hue} state={state} /> : null}
-				{kind === "ultimate" ? null : label?.topic ? (
+				{kind === "ultimate" ? (
+					<Whose project={project} />
+				) : label?.topic ? (
 					<Label {...label} />
 				) : (
 					<span className={styles.title}>{title}</span>
@@ -254,6 +267,16 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 		</span>
 	);
 }
+
+/** Whose @ultimate it is, as the sidebar names it: the project in its colour, the one above all by the wordmark. */
+const Whose = ({ project }: Pick<ChatTab, "project">) =>
+	project === undefined ? (
+		<span className={styles.wordmark}>Ultimate</span>
+	) : (
+		<span className={styles.project} style={{ "--hue": project.hue } as CSSProperties}>
+			{project.name}
+		</span>
+	);
 
 const hasAny = ({ waits, news }: ForYou) => waits + news > 0;
 
@@ -271,10 +294,13 @@ function AllTabs({
 	const links = useLinks();
 	const sessionAt = (pane: PaneId) => chats?.tabs.find(({ session }) => paneOf(session) === pane)?.session;
 	const tabs = [
-		...(chats?.tabs ?? []).map(({ session, title, kind, label, state, forYou }) => ({
+		...(chats?.tabs ?? []).map(({ session, title, kind, label, project, state, forYou }) => ({
 			pane: paneOf(session),
-			title: kind === "ultimate" ? "Ultimate" : title,
-			icon: kind === "own" ? undefined : iconOf(label && { hue: label.hue }, state),
+			title: kind === "ultimate" ? (project?.name ?? "Ultimate") : title,
+			icon:
+				kind === "own"
+					? undefined
+					: iconOf(label && { hue: label.hue }, state, kind === "ultimate" && project === undefined),
 			closable: kind === "coordinator",
 			unseen: state === "unread" || hasAny(forYou),
 		})),
@@ -302,12 +328,12 @@ function AllTabs({
 
 /** One component per tile and state, as an icon is given as one. */
 const icons = new Map<string, ComponentType>();
-function iconOf(coordinator: Pick<Tab, "hue"> | undefined, state: State): ComponentType {
-	const key = `${coordinator === undefined ? "ultimate" : coordinator.hue} ${state}`;
+function iconOf(coordinator: Pick<Tab, "hue"> | undefined, state: State, above: boolean): ComponentType {
+	const key = `${above ? "above" : coordinator === undefined ? "ultimate" : coordinator.hue} ${state}`;
 	const icon =
 		icons.get(key) ??
 		(() => (
-			<span className={styles.icon} data-ultimate-name={coordinator ? undefined : ""}>
+			<span className={styles.icon} data-ultimate-name={above ? "" : undefined}>
 				{coordinator ? <BranchTile {...coordinator} state={state} /> : <Tile state={state} />}
 			</span>
 		));
