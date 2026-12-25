@@ -1,0 +1,226 @@
+// The plugin's tables: what each project's files said last, the chats made from them and what each specialist remembers, all by
+// the project and the file's name, so that a file that comes back finds them. Server code of this plugin only: it checks no caller.
+import {
+	and,
+	arr,
+	type ColumnsOf,
+	EpochMs,
+	epochNow,
+	eq,
+	type FacetHost,
+	int,
+	json,
+	method,
+	nul,
+	obj,
+	PersonId,
+	type PiRoamPrincipal,
+	queries,
+	query,
+	type RowOf,
+	SessionId,
+	type Static,
+	str,
+	type Tx,
+	union,
+	unknown,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { applied } from "../agent/contract.memory.ts";
+import { Memory, type MemoryKind, MemoryLine, MemorySource } from "../agent/contract.ts";
+import { Definition, SpecialistId, SpecialistsId } from "./contract.ts";
+import type { Read } from "./definition.ts";
+import { specialistsPlugin } from "./plugin.ts";
+
+const Fault = union([obj({ en: str(), de: str() }), nul()]);
+const ID = { project: WorkspaceId, id: SpecialistId };
+const One = obj(ID);
+
+const Specialists = specialistsPlugin.table("specialists", {
+	version: 1,
+	columns: {
+		...ID,
+		/** The last good version; `null`: none yet. */
+		is: json(union([Definition, nul()]), { version: 1 }),
+		fault: json(Fault, { version: 1 }),
+		/** 1 once the file is gone. */
+		gone: int(),
+	},
+	key: ["project", "id"],
+});
+const Known = obj({ ...ID, is: union([Definition, nul()]), fault: Fault, gone: int() });
+export type Known = Static<typeof Known>;
+
+const CHAT = {
+	session: SessionId,
+	...ID,
+	/** Who made it, and what it was called until somebody wrote in it. */
+	person: PersonId,
+	called: str(),
+	at: EpochMs,
+};
+const Chats = specialistsPlugin.table("chats", {
+	version: 1,
+	columns: CHAT,
+	key: ["session"],
+	indexes: { by_time: ["at"] },
+});
+export const Chat = obj(CHAT);
+export type Chat = Static<typeof Chat>;
+
+const Memories = specialistsPlugin.table("memories", {
+	version: 1,
+	columns: {
+		...ID,
+		slug: str(),
+		kind: str<MemoryKind>(),
+		line: str(),
+		body: str(),
+		source: json(union([MemorySource, nul()]), { version: 1 }),
+		updated: EpochMs,
+	},
+	key: ["project", "id", "slug"],
+});
+type MemoryRow = RowOf<ColumnsOf<typeof Memories>>;
+
+const HOME = { thing: SpecialistsId, project: WorkspaceId, folder: str() };
+const Line = obj({ ...ID, line: MemoryLine });
+export type Line = Static<typeof Line>;
+
+/** The project each thing is for, and the folder of its repository. */
+const Homes = specialistsPlugin.table("homes", { version: 1, columns: HOME, key: ["thing"] });
+const Home = obj(HOME);
+export type Home = Static<typeof Home>;
+
+export const SpecialistsStore = specialistsPlugin.local("store", {
+	version: 1,
+	params: {},
+	members: {
+		// All projects' together: whoever holds a thing finds out only here which project it is of.
+		homes: queries(Home, { all: obj({}) }),
+		known: queries(Known, { all: obj({}) }),
+		/** Newest first. */
+		chats: queries(Chat, { all: obj({}) }),
+		lines: queries(Line, { all: obj({}) }),
+		/** Keeps what the files of `project` say now: each one's last good version stays while a newer one has a fault. */
+		landed: method(obj({ project: WorkspaceId, read: arr(unknown()) })),
+		add: method(Chat),
+		remember: method(obj({ ...ID, ops: arr(unknown()) }), obj({ done: str() })),
+		memories: method(obj({ ...ID, slugs: arr(str()) }), arr(Memory)),
+		home: method(Home),
+		/** The thing was deleted: what they remember goes with it. Chats keep what they are. */
+		empty: method(obj({ thing: SpecialistsId })),
+		/** A session or a project was deleted. */
+		forget: method(obj({ workspace: WorkspaceId })),
+	},
+});
+
+/** All rows: a query wants a number. */
+export const ALL = 1_000_000;
+
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(SpecialistsStore, (_params, self) => {
+		const specialists = self.table(Specialists);
+		const chats = self.table(Chats);
+		const memories = self.table(Memories);
+		const homes = self.table(Homes);
+		const memoriesOf = async (tx: Tx, one: Static<typeof One>): Promise<Map<string, Memory>> => {
+			const found = new Map<string, Memory>();
+			for await (const row of tx.rows(memories, bySlug(one))) found.set(row.slug, memoryOf(row));
+			return found;
+		};
+		return {
+			homes: self.queries(homes, { map: (row) => row }, { all: (_args: Record<never, never>) => query(Homes) }),
+			known: self.queries(
+				specialists,
+				{ map: (row) => row },
+				{ all: (_args: Record<never, never>) => query(Specialists) },
+			),
+			chats: self.queries(
+				chats,
+				{ map: (row) => row },
+				{ all: (_args: Record<never, never>) => query(Chats).orderBy((row) => row.at, "desc") },
+			),
+			lines: self.queries(
+				memories,
+				{
+					map: ({ project, id, slug, kind, line, updated }) => ({
+						project,
+						id,
+						line: { slug, kind, line, updated },
+					}),
+					reads: ["project", "id", "slug", "kind", "line", "updated"],
+				},
+				{ all: (_args: Record<never, never>) => query(Memories) },
+			),
+			landed: ({ project, read }, ctx) =>
+				self.tx(async (tx) => {
+					const before = new Map<SpecialistId, RowOf<ColumnsOf<typeof Specialists>>>();
+					for await (const row of tx.rows(
+						specialists,
+						query(Specialists).where((row) => eq(row.project, project)),
+					))
+						before.set(row.id, row);
+					// What `definition.ts` made of them.
+					const files = read as Read[];
+					for (const { id, is, fault } of files)
+						tx.put(specialists, { project, id, is: is ?? before.get(id)?.is ?? null, fault, gone: 0 });
+					for (const [id, row] of before)
+						if (!files.some((file) => file.id === id) && row.gone === 0)
+							if (row.is === null)
+								// One that never was good has no chat and nothing to remember.
+								tx.delete(specialists, { project, id });
+							else tx.put(specialists, { ...row, fault: null, gone: 1 });
+					return null;
+				}, ctx),
+			add: (chat, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(chats, chat);
+					return null;
+				}, ctx),
+			remember: ({ ops, ...one }, ctx) =>
+				self.tx(async (tx) => {
+					const before = await memoriesOf(tx, one);
+					const { memories: after, done } = applied(before, ops, epochNow());
+					for (const slug of before.keys()) if (!after.has(slug)) tx.delete(memories, { ...one, slug });
+					for (const [slug, { source = null, ...memory }] of after)
+						if (before.get(slug) !== after.get(slug)) tx.put(memories, { ...one, ...memory, source });
+					return { done };
+				}, ctx),
+			memories: ({ slugs, ...one }, ctx) =>
+				self.tx(
+					async (tx) => [...(await memoriesOf(tx, one)).values()].filter(({ slug }) => slugs.includes(slug)),
+					ctx,
+				),
+			home: (row, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(homes, row);
+					return null;
+				}, ctx),
+			empty: ({ thing }, ctx) =>
+				self.tx(async (tx) => {
+					const home = await tx.get(homes, { thing });
+					if (home === undefined) return null;
+					tx.delete(homes, { thing });
+					tx.deleteWhere(memories, (row) => eq(row.project, home.project));
+					return null;
+				}, ctx),
+			forget: ({ workspace }, ctx) =>
+				self.tx(async (tx) => {
+					tx.delete(chats, { session: workspace as string as SessionId });
+					tx.deleteWhere(chats, (row) => eq(row.project, workspace));
+					tx.deleteWhere(memories, (row) => eq(row.project, workspace));
+					tx.deleteWhere(specialists, (row) => eq(row.project, workspace));
+					return null;
+				}, ctx),
+		};
+	});
+}
+
+const memoryOf = ({ project: _, id: _id, source, ...memory }: MemoryRow): Memory =>
+	source === null ? memory : { ...memory, source };
+
+const bySlug = ({ project, id }: Static<typeof One>) =>
+	query(Memories)
+		.where((row) => and(eq(row.project, project), eq(row.id, id)))
+		.orderBy((row) => row.slug);

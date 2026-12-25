@@ -354,9 +354,48 @@
 	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
 }
 
-.sessions {
+/* A specialist: its row, the link to its page, with the key that starts a chat beside it, and its chats. */
+.sessions,
+.specialist {
+	/* Its line lies over the fill of the row above. */
+	position: relative;
 	border-block-start: 1px solid var(--u-line);
 	margin-block-start: -1px;
+}
+
+.who {
+	position: relative;
+	/* The key at its end keeps its own room. */
+	padding-inline-end: 0;
+	color: inherit;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.who > :nth-child(2) {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.who > [data-fault] {
+	color: var(--semantic-color-text-negative);
+}
+
+.specialist > :first-child:has([data-active]) {
+	--row: var(--u-accent);
+	background: var(--u-accent);
+}
+
+@media (hover: hover) {
+	.specialist > :first-child:not(:has([data-active])):hover {
+		--row: color-mix(in oklab, var(--u-accent) 60%, var(--u-sidebar));
+		background: color-mix(in oklab, var(--u-accent) 60%, transparent);
+	}
+}
+
+.who:focus-visible {
+	outline: 1px solid var(--semantic-color-focus-ring);
+	outline-offset: -1px;
 }
 
 @media (width < 48rem) {

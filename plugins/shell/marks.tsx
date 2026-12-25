@@ -5,6 +5,8 @@ import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { createContext, type ReactNode, useContext } from "react";
 import { hueClass, type Machines } from "../branches/contract.web.ts";
 import { Branch, Merge } from "../shared/icons.tsx";
+import type { Sign } from "../specialists/contract.ts";
+import { HUE, SignOf } from "../specialists/contract.web.ts";
 import { messages } from "./messages.ts";
 import type { Global, OurBranch, Ours } from "./projects.ts";
 import styles from "./rail.module.css";
@@ -192,6 +194,16 @@ export function BranchTile({ hue, state }: Pick<OurBranch, "hue"> & { readonly s
 	return (
 		<span className={`${styles.tile} ${styles.branchTile} ${hueClass}`} data-hue={hue ?? undefined}>
 			<Branch />
+			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
+		</span>
+	);
+}
+
+/** A specialist's mark: a tile with its sign, and whether it works in one of its chats. */
+export function SpecialistTile({ sign, state }: { readonly sign: Sign | undefined; readonly state: State }) {
+	return (
+		<span className={`${styles.tile} ${styles.branchTile} ${hueClass}`} data-hue={HUE}>
+			<SignOf sign={sign} />
 			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
 		</span>
 	);

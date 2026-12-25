@@ -35,6 +35,7 @@ import { firstWords, unmarked } from "../shared/first-words.ts";
 import { guarded, saying } from "../shared/guard.tsx";
 import { Out } from "../shared/icons.tsx";
 import { Unsent } from "../shared/unsent.tsx";
+import { useSpecialistOf } from "../specialists/contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./side.module.css";
 import { HANDED_MAX, type HandedOverData, Handoffs } from "./side.ts";
@@ -122,7 +123,9 @@ function InSession({ session, conversation }: Chat) {
 	const main = useMainConversation(session);
 	const ultimate = useUltimate(session);
 	const branch = useBranchOf(session, session);
-	const isSide = Boolean(ultimate) && ultimate !== session && branch === undefined;
+	// It has a key of its own for that.
+	const specialist = useSpecialistOf(session);
+	const isSide = Boolean(ultimate) && ultimate !== session && branch === undefined && specialist === undefined;
 	return isSide && main.kind === "ready" && main.main === conversation ? (
 		<HandOffKey conversation={conversation} session={session} ultimate={ultimate!} />
 	) : null;

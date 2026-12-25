@@ -24,6 +24,7 @@ import { useContext, useMemo } from "react";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { type Branch, type GithubRepository, type QueueItem, RepositoryKind } from "../branches/contract.ts";
 import { GoalsKind, type Waits } from "../goals/contract.ts";
+import { type Specialist, SpecialistsKind } from "../specialists/contract.ts";
 import { huesOf } from "./hues.ts";
 import type { Activity } from "./on-top.ts";
 import { shellPlugin } from "./plugin.ts";
@@ -48,6 +49,9 @@ export type Ours = {
 	readonly lander: ThingRow | undefined;
 	/** Whom its open goal waits for; nobody without `ultimate.goals`. */
 	readonly goal: Waits;
+	/** Its specialists and the thing they are; none where it has no file of one. */
+	readonly specialists: readonly Specialist[];
+	readonly specialistsThing: ThingId | undefined;
 };
 /** A branch with what the lander's queue says of it. */
 export type OurBranch = Branch & {
@@ -65,6 +69,7 @@ const SESSION = ["session"] as const;
 const BRANCHES = ["github", "branches", "queue"] as const;
 const WAITS = ["waits"] as const;
 const ROWS = ["children"] as const;
+const SPECIALISTS = ["specialists"] as const;
 const SUBAGENTS = ["subagents"] as const;
 const LOCATION = ["location"] as const;
 
@@ -94,6 +99,8 @@ export function useOurs(model: RailModel): OurProjects {
 	const branches = useHeldEach(RepositoryKind.contract, repositories, BRANCHES);
 	const { things: goals } = useThingsOf(withUltimate, GoalsKind);
 	const waits = useHeldEach(GoalsKind.contract, goals, WAITS);
+	const { things: specialists } = useThingsOf(withUltimate, SpecialistsKind);
+	const heldSpecialists = useHeldEach(SpecialistsKind.contract, specialists, SPECIALISTS);
 	const hues = useMemo(() => huesOf(standings), [standings]);
 	// Its block reads the same rows: this asks the server for nothing more.
 	const levels = useHeldEach(
@@ -133,6 +140,8 @@ export function useOurs(model: RailModel): OurProjects {
 				const repository = branches[repositoryAt];
 				const data = repository?.kind === "ready" ? repository.held.data : undefined;
 				const queue = data?.queue.rows;
+				const specialistsAt = specialists.findIndex(({ workspace }) => workspace === row.workspace);
+				const theirs = heldSpecialists[specialistsAt];
 				const goal = waits[goals.findIndex(({ workspace }) => workspace === row.workspace)];
 				return [
 					{
@@ -149,10 +158,24 @@ export function useOurs(model: RailModel): OurProjects {
 							return { ...branch, item, place, waits: item?.state === "waiting", other };
 						}),
 						goal: goal?.kind === "ready" ? goal.held.data.waits : "nobody",
+						specialists: theirs?.kind === "ready" ? theirs.held.data.specialists : [],
+						specialistsThing: specialists[specialistsAt]?.thing,
 					},
 				];
 			}),
-		[projects, standings, hues, repositories, repositoryRows, sessions, branches, goals, waits],
+		[
+			projects,
+			standings,
+			hues,
+			repositories,
+			repositoryRows,
+			sessions,
+			branches,
+			goals,
+			waits,
+			specialists,
+			heldSpecialists,
+		],
 	);
 	return { ours, activity, loading: isLoading(root) || loading || sessions.some(isLoading) };
 }
@@ -203,7 +226,13 @@ const isProject = (row: RailRow): row is WorkspaceRow =>
 
 /** The one thing of `Kind` living in each of `places`, as the kind's contract takes it; `loading` while some may come. */
 function useThingsOf<
-	K extends typeof StandingKind | typeof GlobalKind | typeof RepositoryKind | typeof GoalsKind | typeof AgentKind,
+	K extends
+		| typeof StandingKind
+		| typeof GlobalKind
+		| typeof RepositoryKind
+		| typeof GoalsKind
+		| typeof SpecialistsKind
+		| typeof AgentKind,
 >(places: readonly Pick<WorkspaceRow, "workspace">[], Kind: K) {
 	const params = places.map(({ workspace }) => ({ workspace, kind: Kind.name, from: "here" as const }));
 	const lists = useHeldEach(ThingsList, params, LIST);

@@ -6,6 +6,7 @@ import {
 	Caller,
 	CallerKey,
 	type Ctx,
+	EpochMs,
 	int,
 	method,
 	nul,
@@ -93,6 +94,39 @@ export const LandedFiles = branchesPlugin.local("landed-files", {
 		read: method(
 			FilesAsked,
 			union([nul(), obj({ commit: str(), files: union([arr(LandedFile), nul()]), more: int() })]),
+		),
+	},
+});
+
+/** A file of a folder's that no commit has: `before` says that it was so before the time asked about, so it is somebody else's. */
+const Uncommitted = obj({ path: str(), before: bool() });
+
+/**
+ * Commits made on the target branch itself, past the checks, in the repository's own folder: for a plugin whose landed
+ * file gives an agent folders of its own. For server code, which decides who may, where, and for what. Paths are from the
+ * repository's top; `folders` have no slash at their ends.
+ */
+export const OwnCommits = branchesPlugin.local("own-commits", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	members: {
+		/** The repository's folder; `null`: no repository here. */
+		folder: method(obj({}), union([str(), nul()])),
+		/** What isn't committed in `folders`. */
+		open: method(obj({ folders: arr(str({ min: 1 })), since: EpochMs }), arr(Uncommitted)),
+		/**
+		 * Commits `files` as they are on the disk, and nothing else: what others changed or staged stays theirs. Refused as a whole for
+		 * one outside `folders`, one that didn't change since `since`, and while the target isn't checked out there. It waits
+		 * for a landing that moves the target now; one still being checked starts its checks again. It pushes nothing.
+		 */
+		commit: method(
+			obj({
+				folders: arr(str({ min: 1 })),
+				files: arr(str({ min: 1 }), { min: 1 }),
+				since: EpochMs,
+				message: str({ min: 1 }),
+			}),
+			obj({ commit: str(), files: arr(str()) }),
 		),
 	},
 });

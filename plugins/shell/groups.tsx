@@ -77,7 +77,7 @@ export function Ended({ part, title, items, model }: EndedProps) {
 }
 
 /** Pi Roam's row alone, its age at its end, where ⋯ takes its place. */
-function OneLine({ row, model }: { readonly row: WorkspaceRow; readonly model: RailModel }) {
+export function OneLine({ row, model }: { readonly row: WorkspaceRow; readonly model: RailModel }) {
 	const own = useMemo<RailModel>(
 		() => ({ ...model, look: (each) => ({ ...model.look(each), line: RowEnd }) }),
 		[model],

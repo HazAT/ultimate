@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.specialists",
+	"version": "0.1.0",
+	"title": "Specialists",
+	"description": "Agents that use what @ultimate built in a project: each from one file in the repository, with its own skills, tools and memory, and as many chats as you like.",
+	"icon": "star",
+	"requires": ["pi.sessions", "ultimate.agent"]
+}
