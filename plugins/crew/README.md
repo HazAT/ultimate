@@ -25,7 +25,7 @@ the box. Its agent is told the same. It knows the project's rules and memory, no
 - **Handing off.** "Hand off to @ultimate" below the message box, or the same in your own words, has the agent write a draft: what is wanted, what was decided, what is open. You change it in its card and send it. What you
   changed stays in your browser until then. It arrives in @ultimate's chat as your message, with the way back to the session, which goes on as before. The agent isn't told whether you sent it.
 - **Who may:** people who may write both in the session and to @ultimate. A draft goes once, whoever sends it.
-- **In whose name:** the server takes the text and the sender from that person's own signed-in call. An agent can only draft. @ultimate is told that an agent wrote the draft.
+- **In whose name:** the server takes the text and the sender from that person's own signed-in call. An agent can only draft. The code of plugins on the page runs as whoever is signed in, here as everywhere in Pi Roam. @ultimate is told that an agent wrote the draft.
   It opens nothing that needs an owner's own typed words, as setting models or looking into another project.
 - **Who reads it:** everyone who can open @ultimate's chat, also when the session is Private; the card says so. The session's name isn't sent. Its id is, and the page shows the name only to who may open the session.
 - **Files are asked, not enforced:** the agent is told to try things in a scratch folder, to give lasting changes to a branch or @ultimate, and to change the project's own folder only when somebody says so there. `write` and `edit` work.

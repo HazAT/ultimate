@@ -116,6 +116,25 @@ export default defineFacet((host) => {
 			return at && withTicks(at.ref, "work")?.mine.value;
 		};
 
+		/** Whether this project has no repository, once the server said so. */
+		const noBranches = part.writable(false);
+		part.onLive(async (ctx) => {
+			try {
+				noBranches.set(!(await listed(RepositoryKind.name)));
+			} catch (error) {
+				if (!ctx.abortSignal?.aborted) reportError("crew: whether this project has branches", error, ctx);
+			}
+		});
+		let known = false;
+		/** Whether this is a side conversation; the last answer stays while a reload keeps the repository away. */
+		const isSide = () => {
+			const at = ultimateOf(held.value)?.session.value;
+			const branch = branchHere();
+			if (at === undefined || (branch === undefined && !noBranches.value)) return known;
+			known = at !== null && at !== session && !branch;
+			return known;
+		};
+
 		/** Whether `conversation` is a subagent's. */
 		const isSubagent = (conversation: Parameters<typeof conversationKey>[0]) => {
 			const now = settings.value;
@@ -280,10 +299,6 @@ export default defineFacet((host) => {
 			const off = use.disabled.value;
 			const isDirect = isCoordinator(mine?.value ?? null);
 			const ultimate = ultimateOf(held.value)?.session;
-			const isSide = () => {
-				const at = ultimateOf(held.value)?.session.value;
-				return typeof at === "string" && at !== session && !branchHere();
-			};
 			return {
 				...(off.includes("manage") && { kindTools: "withheld" as const }),
 				again: againAll(
@@ -291,6 +306,8 @@ export default defineFacet((host) => {
 					againWhen([held], repository),
 					...(mine ? [againWhen([mine], isCoordinator)] : []),
 					againWhen([held], isSide),
+					againWhen([noBranches], isSide),
+					...(mine ? [againWhen([mine], isSide)] : []),
 					...(ultimate ? [againWhen([ultimate], isSide)] : []),
 				),
 				tools: [

@@ -34,6 +34,7 @@ import { useFill } from "../shared/fill-box.ts";
 import { firstWords, unmarked } from "../shared/first-words.ts";
 import { guarded, saying } from "../shared/guard.tsx";
 import { Out } from "../shared/icons.tsx";
+import { Unsent } from "../shared/unsent.tsx";
 import { messages } from "./messages.ts";
 import styles from "./side.module.css";
 import { HANDED_MAX, type HandedOverData, Handoffs } from "./side.ts";
@@ -182,16 +183,26 @@ function Draft({ call }: { readonly call: ItemCall }) {
 	const hold = useHeld(Handoffs, { session }, SENT);
 	const sent = hold.kind === "ready" ? hold.held.data.sent.find((each) => each.draft === draft) : undefined;
 	const ultimate = useUltimate(session);
+	const [changed, setChanged] = usePageSlot(Changed, `${session}/${draft}`);
 	if (sent !== undefined)
 		return (
-			<EventCard
-				action={ultimate ? <Way session={ultimate} words={t("handOffOpenUltimate")} /> : null}
-				data={{ "data-ultimate-draft": "sent" }}
-				Icon={UltimateSign}
-				lead={{ text: sent.text, line: firstWords(sent.text), full: <Words text={sent.text} /> }}
-				state={t("handedOffBy", sent.name)}
-				tone="link"
-			/>
+			<>
+				<EventCard
+					action={ultimate ? <Way session={ultimate} words={t("handOffOpenUltimate")} /> : null}
+					data={{ "data-ultimate-draft": "sent" }}
+					Icon={UltimateSign}
+					lead={{ text: sent.text, line: firstWords(sent.text), full: <Words text={sent.text} /> }}
+					state={t("handedOffBy", sent.name)}
+					tone="link"
+				/>
+				{changed === null || changed.trim() === sent.text ? null : (
+					<Unsent
+						labels={{ title: t("handOffUnsent"), copy: t("copy"), copied: t("copied"), discard: t("discard") }}
+						onDiscard={() => setChanged(null)}
+						words={changed}
+					/>
+				)}
+			</>
 		);
 	return (
 		<EventCard
@@ -246,6 +257,7 @@ function Open({ session, ultimate, draft, drafted, held }: OpenProps) {
 				className={styles.text}
 				data-ultimate-draft-text=""
 				maxLength={HANDED_MAX}
+				readOnly={action.pending}
 				onValueChange={(value: string) => setChanged(value)}
 				value={text}
 			/>

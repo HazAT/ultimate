@@ -8,8 +8,8 @@ export const DRAFT = "draft_for_ultimate";
 
 export const HANDED_MAX = 20_000;
 
-/** A draft by the call that made it, one of its session's. */
-export const DraftId = str({ min: 1, max: 200 });
+/** A draft by the number of the call that made it, one of its session's: with both, a message's id stays under Pi Roam's limit. */
+export const DraftId = str({ min: 1, max: 20 });
 
 const Handed = obj({
 	draft: DraftId,
