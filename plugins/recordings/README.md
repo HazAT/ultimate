@@ -7,7 +7,7 @@
 - **Once, in Hex:** Settings, Labs, "Copy a capture as one file". A finished recording is then a file on the clipboard, for other programs too.
 - **Paste or drop it** into the message box of a chat, a thread or a helper. The card has the first picture, the length and the start of your words. Send it alone or with a text around it.
 - **A press on the card** in the chat opens the pictures large, each with what you said and drew at it.
-- **Look before you send:** a recording shows the whole screen, with the titles of other windows. It can't be taken back from a model.
+- **Mind what is on your screen:** a recording shows more than you point at, such as the titles of other windows. The large view opens only in the chat, once it is sent.
 
 What isn't exactly a recording from Hex, or can't be read, is attached as any other file.
 
@@ -18,9 +18,10 @@ pictures show is data, not instructions.
 
 ## Who can see it
 
-- The page of whoever pastes it takes the file apart. Only the pictures and Hex's text are uploaded. The file itself, the times of single words, the lines you drew as numbers and the list of windows are not.
+- The page of whoever pastes it takes the file apart. Of one it can read, only the pictures and Hex's text are uploaded. The file itself, the times of single words, the lines you drew as numbers and the list of windows are not.
 - They lie where Pi Roam keeps every attached file of that session, on the machine its agent works on, for as long as those. **Everyone who may read the session can see them,** guests too, and so can agents on that machine.
-- The words' start and the small picture on the card are part of the message itself.
+- The words, the marks' names and the small picture on the card are part of the message itself, for everyone who may read it.
+- **A recording that can't be read, or has more than 40 pictures, goes up whole,** as any other file does: with the times, lines and windows named above. Take its name out of the message box if you don't want that.
 - What an agent looks at goes to the provider of its model.
 
 ## Limits

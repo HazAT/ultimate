@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { unpacked } from "../unpack.ts";
 import { recordings } from "../worker.ts";
-import { PNG, recording, zip } from "./zip.ts";
+import { PNG, png, recording, zip } from "./zip.ts";
 
 const refused = (bytes: Uint8Array<ArrayBuffer>) => {
 	try {
@@ -32,8 +32,10 @@ it("leaves whatever isn't one an ordinary file", () => {
 	const good = recording(["Here."]);
 	const whole = zip(good);
 	const changed = (files: object) => zip({ ...good, ...files } as typeof good);
+	const known = JSON.parse(good["annotation.json"] as string).annotation;
 	const manifest = (annotation: object, formatVersion = 1) =>
-		changed({ "annotation.json": JSON.stringify({ formatVersion, annotation }) });
+		changed({ "annotation.json": JSON.stringify({ formatVersion, annotation: { ...known, ...annotation } }) });
+	assert.ok(!refused(manifest({})), "unchanged it is one");
 	const frame = { t: 0, file: "frames/frame-01.png" };
 	for (const [what, bytes] of Object.entries({
 		empty: new Uint8Array(),
@@ -47,14 +49,22 @@ it("leaves whatever isn't one an ordinary file", () => {
 		]),
 		"another zip": zip({ "hello.txt": "Hello" }),
 		"no JSON": changed({ "annotation.json": "<script>alert(1)</script>" }),
-		"a later format": manifest({ keyframes: [] }, 2),
+		"a later format": manifest({}, 2),
+		"no recording in it": zip({ ...good, "annotation.json": '{"formatVersion":1}', "original.txt": "mine" }),
+		"a huge manifest": manifest({ marks: "x".repeat(9_000_000) }),
+		"a picture too large to draw": changed({ "frames/frame-01.png": png(19_000, 19_000) }),
+		"an overview too large to draw": changed({ "contact-sheet.webp": png(19_000, 19_000) }),
+		"no overview": manifest({ contactSheet: "gone.webp" }),
 		"HTML for a picture": changed({ "frames/frame-01.png": "<html><script>alert(1)</script></html>" }),
 		"a picture outside": manifest({ keyframes: [{ t: 0, file: "../../../etc/passwd" }] }),
 		"a hundred pictures": manifest({ keyframes: Array(100).fill(frame) }),
 		"one picture again and again": zip({
 			...good,
 			"frames/frame-01.png": new Uint8Array(Buffer.concat([PNG, Buffer.alloc(100_000)])),
-			"annotation.json": JSON.stringify({ formatVersion: 1, annotation: { keyframes: Array(40).fill(frame) } }),
+			"annotation.json": JSON.stringify({
+				formatVersion: 1,
+				annotation: { ...known, keyframes: Array(40).fill(frame) },
+			}),
 		}),
 	}))
 		assert.ok(refused(bytes), what);
@@ -66,6 +76,17 @@ it("leaves whatever isn't one an ordinary file", () => {
 	view.setUint32(entry + 20, 0xfffffff0, true);
 	view.setUint32(entry + 24, 0xfffffff0, true);
 	assert.ok(refused(lies), "a size past the end");
+});
+
+it("reads one full of marks at once", () => {
+	const good = recording(["Here."]);
+	const { annotation } = JSON.parse(good["annotation.json"] as string);
+	const mark = { frame: "frames/frame-01.png", shape: "circle", on: "x ".repeat(3_000_000) };
+	const full = { ...annotation, keyframes: Array(40).fill(annotation.keyframes[0]), marks: [mark] };
+	const bytes = zip({ ...good, "annotation.json": JSON.stringify({ formatVersion: 1, annotation: full }) });
+	const from = performance.now();
+	assert.equal(unpacked(bytes)!.shots.length, 40);
+	assert.ok(performance.now() - from < 500);
 });
 
 it("gives the agent words and overview where it may work, and sends no other file as a picture", async () => {
@@ -112,5 +133,7 @@ it("gives the agent words and overview where it may work, and sends no other fil
 	assert.deepEqual(short.content, [{ type: "text", text: "Said." }]);
 	assert.match(short.cut!, /words\.md.*sheet\.png/);
 
+	files["/up/words.md"] = new Uint8Array([97, 0, 98]);
+	assert.equal((await expand("/up/sheet.png")).kind, "failed", "no binary file as text");
 	assert.equal((await expand("/up/sheet.png", "elsewhere")).kind, "unavailable");
 });

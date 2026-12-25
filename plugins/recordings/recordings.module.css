@@ -17,6 +17,12 @@
 /* A message is narrow on a phone: there the card takes all of it, past Pi Roam's three quarters for a chip. */
 :is([data-mention-open], [data-mention-drag], [data-chip-content]):has(> .card) {
 	max-inline-size: 100%;
+	margin-block: 0.25rem;
+}
+
+/* In a message it stands on a line of its own: what is left beside it is no room for words. */
+:is([data-mention-open], [data-mention-drag]):has(> .card) {
+	margin-inline-end: max(0px, 100% - 24rem);
 }
 
 :hover > .card[data-ultimate-key] {
@@ -30,7 +36,14 @@
 	border-inline-end: 1px solid var(--semantic-color-border-secondary);
 	border-start-start-radius: inherit;
 	border-end-start-radius: inherit;
-	object-fit: cover;
+	background: var(--semantic-color-background-fill-secondary);
+	object-fit: contain;
+}
+
+@media (width < 48rem) {
+	.thumb {
+		inline-size: 4.5rem;
+	}
 }
 
 .what {
@@ -41,6 +54,14 @@
 	gap: 0.125rem;
 	min-inline-size: 0;
 	padding-inline: 0.75rem;
+	container-type: inline-size;
+}
+
+/* The length and the number say more than what it is, which its picture shows. */
+@container (inline-size < 12rem) {
+	.thumb + .what .name {
+		display: none;
+	}
 }
 
 .facts {

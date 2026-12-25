@@ -2,7 +2,7 @@
 // `docs/hex-annotation.md`, version 3.9.1). Anybody can name a file so: whatever isn't exactly that is `undefined` or throws, and stays an
 // ordinary file. Hex stores its files without compressing them, and nothing else is read: so what comes out is never more than
 // what went in. The names in the zip only find things in it; they never become a path.
-import { pictureType, SAID_MAX, SHOTS_MAX } from "./contract.ts";
+import { pictureType, SAID_MAX, SHOTS_MAX, SIDE_MAX } from "./contract.ts";
 
 export const ENDING = ".hexannotation.slim.zip";
 
@@ -23,6 +23,12 @@ export type Unpacked = {
 
 /** A recording has a dozen files. */
 const ENTRIES_MAX = 200;
+/** The most bytes of its manifest and its text: it is read while the page waits. Ten seconds of speech and drawing are 75 kB. */
+const MANIFEST_MAX = 8 * 1024 * 1024;
+const SUMMARY_MAX = 1024 * 1024;
+const MARKS_MAX = 1000;
+/** The most pixels of a picture, more than an 8K screen has: a small file can hold a huge one. */
+const PIXELS_MAX = 40_000_000;
 
 /** The files in the zip `bytes` by name. */
 export function filesIn(bytes: Uint8Array<ArrayBuffer>): ReadonlyMap<string, Uint8Array<ArrayBuffer>> {
@@ -62,44 +68,82 @@ const ms = (value: unknown) =>
 
 /** `value` on one line, cut after `max` characters. */
 export function line(value: unknown, max: number): string {
-	const whole = typeof value === "string" ? value.toWellFormed().replace(/\s+/g, " ").trim() : "";
+	// Runs of spaces aside, what is left out needn't be looked at.
+	const whole =
+		typeof value === "string"
+			? value
+					.slice(0, max * 4)
+					.toWellFormed()
+					.replace(/\s+/g, " ")
+					.trim()
+			: "";
 	return whole.length > max ? `${whole.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "")}…` : whole;
 }
 
-/** The recording in the zip `bytes`; `undefined`: Hex's, but not as this knows it. */
+/** Whether the picture `bytes`, by what its head says, is small enough to be drawn. */
+function drawable(bytes: Uint8Array, type: string): boolean {
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	const [width, height] = type === "image/png" ? [view.getUint32(16), view.getUint32(20)] : webpSize(view);
+	return width > 0 && height > 0 && Math.max(width, height) <= SIDE_MAX && width * height <= PIXELS_MAX;
+}
+
+/** A WebP's width and height, in each of its three forms. */
+function webpSize(view: DataView): readonly [number, number] {
+	const form = view.getUint32(12);
+	if (form === 0x56503820) return [view.getUint16(26, true) & 0x3fff, view.getUint16(28, true) & 0x3fff];
+	if (form === 0x5650384c) {
+		const bits = view.getUint32(21, true);
+		return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+	}
+	if (form === 0x56503858) return [(view.getUint32(24, true) & 0xffffff) + 1, (view.getUint32(26, true) >>> 8) + 1];
+	return [0, 0];
+}
+
+/** The recording in the zip `bytes`; `undefined`: not one as this knows it. */
 export function unpacked(bytes: Uint8Array<ArrayBuffer>): Unpacked | undefined {
 	const files = filesIn(bytes);
 	const manifest = files.get("annotation.json");
 	const summary = files.get("summary.md");
 	if (manifest === undefined || summary === undefined) return undefined;
+	if (manifest.length > MANIFEST_MAX || summary.length > SUMMARY_MAX) return undefined;
 	const { formatVersion, annotation: found } = record(JSON.parse(text(manifest)));
-	const annotation = record(found);
-	const frames = list(annotation.keyframes).map(record);
-	if (formatVersion !== 1 || frames.length > SHOTS_MAX) return undefined;
+	const { id, durationMs, transcript, keyframes, note, marks, contactSheet } = record(found);
+	if (formatVersion !== 1 || typeof id !== "string" || typeof durationMs !== "number") return undefined;
+	if (typeof transcript !== "object" || !Array.isArray(keyframes) || keyframes.length > SHOTS_MAX) return undefined;
 	const picture = (name: unknown): Picture | undefined => {
 		const file = typeof name === "string" ? files.get(name) : undefined;
 		const type = file && pictureType(file);
-		return type && { name: name as string, bytes: file, type };
+		return type && drawable(file, type) ? { name: name as string, bytes: file, type } : undefined;
 	};
-	const marks = list(annotation.marks).map(record);
+	const drawn = list(marks)
+		.slice(0, MARKS_MAX)
+		.map(record)
+		.map(({ frame, shape, on }) => {
+			const where = line(on, 200);
+			return { frame, mark: { shape: line(shape, 40), ...(where && { on: where }) } };
+		});
 	const shots = [];
-	for (const frame of frames) {
+	for (const frame of keyframes.map(record)) {
 		const taken = picture(frame.file);
 		if (taken === undefined) return undefined;
-		const drew = marks
-			.filter((mark) => mark.frame === frame.file)
-			.slice(0, 40)
-			.map(({ shape, on }) => ({ shape: line(shape, 40), ...(line(on, 200) && { on: line(on, 200) }) }));
-		shots.push({ picture: taken, at: ms(frame.t), said: line(frame.said, SAID_MAX), drew });
+		const drew = drawn.filter((each) => each.frame === frame.file).slice(0, 40);
+		shots.push({
+			picture: taken,
+			at: ms(frame.t),
+			said: line(frame.said, SAID_MAX),
+			drew: drew.map(({ mark }) => mark),
+		});
 	}
-	const sheet = picture(annotation.contactSheet);
+	const sheet = picture(contactSheet);
+	// Without a picture of the screen there is no overview either.
+	if (sheet === undefined && shots.length > 0) return undefined;
 	// One picture named again and again would go up again and again.
 	const size = shots.reduce((sum, shot) => sum + shot.picture.bytes.length, sheet?.bytes.length ?? 0);
 	if (size > bytes.length) return undefined;
 	return {
 		summary: text(summary),
-		length: ms(annotation.durationMs),
-		said: line(record(annotation.transcript).text, 300) || line(annotation.note, 300),
+		length: ms(durationMs),
+		said: line(record(transcript).text, 300) || line(note, 300),
 		sheet,
 		shots,
 	};

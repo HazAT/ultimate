@@ -24,7 +24,8 @@ export function RecordingCard({ subject, place, outcome }: ChipProps<Recording>)
 			{thumb === undefined ? null : <img alt="" className={styles.thumb} src={thumb} />}
 			<span className={styles.what}>
 				<span className={styles.facts}>
-					{t("recording")} · {clock(length)} · {t("pictures", shots.length)}
+					<span className={styles.name}>{t("recording")} · </span>
+					{clock(length)} · {t("pictures", shots.length)}
 				</span>
 				<span className={styles.said}>{said === "" ? t("nothingSaid") : said}</span>
 				{warning === undefined ? null : <span className={styles.warning}>{warning}</span>}

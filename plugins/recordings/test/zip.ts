@@ -40,13 +40,21 @@ export function zip(files: Files | readonly (readonly [string, Uint8Array | stri
 	return new Uint8Array(Buffer.concat([...locals, directory, end]));
 }
 
-export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+/** The head of a PNG of `width` by `height`: all that is looked at outside a browser. */
+export const png = (width: number, height: number) => {
+	const head = Buffer.from("89504e470d0a1a0a0000000d4948445200000000000000000806000000", "hex");
+	head.writeUInt32BE(width, 16);
+	head.writeUInt32BE(height, 20);
+	return new Uint8Array(head);
+};
+export const PNG = png(720, 480);
 
 /** A recording's files with a frame for each of `said`, their pictures in `pictures`. */
 export function recording(said: readonly string[], pictures: readonly Uint8Array[] = said.map(() => PNG)): Files {
 	const file = (at: number) => `frames/frame-${String(at + 1).padStart(2, "0")}.png`;
 	const annotation = {
 		version: 1,
+		id: "made-up",
 		durationMs: 59_000,
 		transcript: { source: "hex", text: said.join(" ") },
 		marks: said.map((_, at) => ({ id: `m${at}`, shape: "circle", on: "Save", frame: file(at) })),

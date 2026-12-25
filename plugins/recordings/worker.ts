@@ -36,10 +36,11 @@ export const recordings: MentionTypeWorker<Recording> = {
 			}
 		};
 		const words = await read(recording.words, budget.bytes);
-		if (words === undefined) return { kind: "failed", reason: "its files can't be read on the machine" };
-		const lines = new TextDecoder().decode(words.bytes, { stream: true }).split("\n");
+		const text = words && textIn(words.bytes);
+		if (text === undefined) return { kind: "failed", reason: "its text can't be read on the machine" };
+		const lines = text.split("\n");
 		const cut = [];
-		if (words.size > words.bytes.length || lines.length > budget.lines)
+		if (words!.size > words!.bytes.length || lines.length > budget.lines)
 			cut.push(`the text goes on; read the rest with your read tool (${recording.words})`);
 		const overview = recording.sheet ?? recording.shots[0]?.path;
 		const picture = overview === undefined || budget.images < 1 ? undefined : await read(overview, PICTURE_MAX);
@@ -59,6 +60,15 @@ export const recordings: MentionTypeWorker<Recording> = {
 		};
 	},
 };
+
+/** `bytes` as text, as far as they are cut within a character; `undefined`: no text, as Pi Roam's own files tell it. */
+function textIn(bytes: Uint8Array): string | undefined {
+	try {
+		return bytes.includes(0) ? undefined : new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: true });
+	} catch {
+		return undefined;
+	}
+}
 
 /** The machine's files as the agent reaches them; `undefined`: it may not work there. */
 async function filesFor({ machine, words }: Recording, at: ExpandAt, ctx: Reads) {

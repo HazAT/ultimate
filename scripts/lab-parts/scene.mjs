@@ -205,7 +205,7 @@ export const STEPS = {
 		about: "paste <file>: pastes that file of this machine into the message box, as a person who copied it",
 		run: async ({ page }, rest) => {
 			const box = page.locator(COMPOSER).filter({ visible: true }).first();
-			await box.click();
+			await box.focus();
 			await box.evaluate((at, { name, data }) => {
 				const clipboardData = new DataTransfer();
 				clipboardData.items.add(new File([Uint8Array.fromBase64(data)], name));
