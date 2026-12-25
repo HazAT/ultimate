@@ -173,9 +173,8 @@ export function Standing({ row, model, stuck }: StandingProps) {
 }
 
 /**
- * A coordinator. While it is open its label, state and age stand in the place of its title, which its link and the hover text say; once
- * finished, below it, as months later the label alone says too little. Then why it is stuck, what it asks, what it waits for, what it
- * tests or how far its landing is.
+ * A coordinator, at work or finished: its label, state and age stand in the place of its title, which its link and the hover text say.
+ * Below them, while there is something to say: why it is stuck, what it asks, what it waits for, what it tests or how far its landing is.
  */
 export function Coordinator({ item, model }: { readonly item: Item; readonly model: RailModel }) {
 	const { branch, row, state } = item;
@@ -183,12 +182,8 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const { t } = useMessages(messages);
 	const stopReason = useStopReason();
 	const name = row?.name ?? branch.title;
-	const inPlace = !isFinished(branch.state) && branch.topic !== "";
-	const said = useRowTitle(row, state);
-	const title = inPlace ? [name, said].filter(Boolean).join("\n") : said;
+	const title = [name, useRowTitle(row, state)].filter(Boolean).join("\n");
 	const machine = useContext(MachinesNow).at(branch.machineId);
-	// It has a line of its own where it says a whole sentence, or where a name beside the label leaves room for neither.
-	const machineBelow = isAway(branch) || inPlace;
 	const machineSays = machine && <OnMachine machine={machine} whole={isAway(branch)} />;
 	/** Why it stopped, else why it could not start, else why its session's run failed. */
 	const whyStuck = () => {
@@ -219,10 +214,9 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 		) : (
 			<Since row={row} state={state} />
 		);
-	const ageAtEnd = inPlace && row !== undefined;
 	return (
 		<div
-			className={`${row === undefined ? styles.still : styles.entry} ${inPlace ? `${styles.oneLine} ${styles.coordinator}` : ""}`}
+			className={`${row === undefined ? styles.still : styles.entry} ${styles.oneLine} ${styles.coordinator}`}
 			data-ultimate-branch={row === undefined ? state : branch.state}
 			data-ultimate-row="branch"
 			data-ultimate-state={state}
@@ -234,27 +228,32 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 					<span className={styles.stillName}>{name}</span>
 				</>
 			) : (
-				<AgeNow value={ageAtEnd ? age : null}>
+				<AgeNow value={age}>
 					<RailRowView model={own} row={row} />
 				</AgeNow>
 			)}
-			<p className={`${styles.below} ${inPlace ? styles.inPlace : ""}`}>
+			<p className={`${styles.below} ${styles.inPlace}`}>
 				<span className={styles.said}>
-					<Label {...branch} />
+					{branch.topic === "" ? (
+						<span aria-hidden className={styles.stillName}>
+							{name}
+						</span>
+					) : (
+						<Label {...branch} />
+					)}
 					<Word branch={branch} row={row} state={state} />
-					{machineBelow ? null : machineSays}
 				</span>
-				{ageAtEnd ? null : age}
+				{row === undefined ? age : null}
 			</p>
 			{state === "landing" ? <Landing steps={branch.item?.steps ?? []} /> : null}
-			{machineBelow && machineSays ? <p className={styles.why}>{machineSays}</p> : null}
+			{machineSays ? <p className={styles.why}>{machineSays}</p> : null}
 			{why ? <p className={styles.why}>{unmarked(why)}</p> : null}
 			<Reasons row={row} />
 		</div>
 	);
 }
 
-/** The end of a coordinator's row: its age, if that stands there, and how much waits. */
+/** The end of a coordinator's row: its age, and how much waits. */
 const AgeNow = createContext<ReactNode>(null);
 const AgeEnd = ({ row }: { readonly row: RailRow }) => (
 	<span className={tree.end}>

@@ -858,7 +858,7 @@
 	padding-inline: 0;
 }
 
-/* An open coordinator's label and state stand where its title would: that one keeps its place unseen, as the link's words and
+/* A coordinator's label and state stand where its title would: that one keeps its place unseen, as the link's words and
  * for a new name typed there. */
 .coordinator {
 	display: grid;
@@ -894,7 +894,7 @@
 	visibility: hidden;
 }
 
-/* One without a session yet has no row of Pi Roam's. */
+/* One without a session, not started yet or archived, has no row of Pi Roam's. */
 .still.coordinator > .tile {
 	grid-area: 1 / 1;
 	justify-self: start;
