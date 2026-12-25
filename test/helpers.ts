@@ -71,6 +71,8 @@ const hostMembers = {
   extensions: true,
   projectSetup: true,
   projectSettings: true,
+  userSettings: true,
+  updateUserSettings: true,
   projectExtensions: true,
   setProjectDecision: true,
   reloadExtensions: true,
