@@ -12,7 +12,8 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 
   | Shown | Means |
   | --- | --- |
-  | an amber number, with words below the row | a question you can answer, a yes to a landing, or an answer an agent marked for you ([`ultimate.unread`](../unread/README.md)) |
+  | an amber number, with bright words below the row | it waits for you: a question you can answer, a yes to a landing, a goal that needs you |
+  | a small square in the colour of words, with quiet words below the row | a message an agent marked for you, only to be read ([`ultimate.unread`](../unread/README.md)). It stands where the number would, or before it |
   | `stuck`, red | nobody and nothing will move it: its run failed, it could not start, or it stopped and nobody took care of it for 10 minutes. It says why |
   | `asked someone else`, `asked an owner` | a question you can't answer |
   | `working`, `testing`, `idle` | it works; a test it started runs in the background; it rests |
@@ -24,7 +25,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 - **Labels and colours:** each branch has two or three words in a colour, the same in the sidebar, on its tab and on cards, also once it landed or was concluded. No two open ones share a colour before all eight are taken; one
   that finished before there were colours is grey. The band with a project's name has a colour of its own; from the seventh project on they repeat.
 - **A purple square and a number** at the end of a project's name: how many agents work there now, @ultimate, coordinators, people's sessions, helpers and threads, folded or open. It counts the sessions you see in that
-  project, each by what its own row already says; who rests, waits, tests or is stuck, a pinned session and the lander, which is code, are not in it. While the project is folded, the amber number for all of it stands before that one.
+  project, each by what its own row already says; who rests, waits, tests or is stuck, a pinned session and the lander, which is code, are not in it. While the project is folded, the amber number and the small square for all of it stand before that one.
 - **The repository** on GitHub stands below the project's name, with whether it is private or public if GitHub says so.
 - **Project memory** opens from the menu of @ultimate's row. **New session** is the + beside Sessions.
 - **Ultimate**, the session above all projects, has one row on top, for owners.
@@ -57,7 +58,7 @@ Everything keeps to one measure, and the values are in `look.css`. A new part ta
   `prose-primary`, `heading-app-6`, `code-secondary`), so a style sheet names no size of its own; a field on a phone has 16 px, as a browser zooms into a smaller one. Mono is what the system reports: states, times, counts, paths. Sans is what somebody named or wrote. Wide capitals are the wordmark's alone: Ultimate's name in the sidebar, above its messages, in the head of the card that hands work to a coordinator, in the list of tabs behind ⋯, on its tile on Home and on the page Agents.
   What an agent wrote shows without Markdown's signs where it has one line (`unmarked` in `shared/first-words.ts`), and drawn as Markdown where it has more.
 - **Shapes:** a box has a corner of 4 px (`radius-small`), a mark one of 2. A circle is only a radio button, whose shape says that one can be chosen. Areas are flat, from edge to edge, with a hairline between them.
-- **Marks:** a small square is what somebody does now, in the colour of that state. A tile is who works on the project: @ultimate's U, a coordinator's branch sign in its label's colour, the lander's; its square stands in the corner. A grey one is a helper's role.
+- **Marks:** a small square is what somebody does now, in the colour of that state; at the end of a row or a tab, in the colour of words, it is a message to read. An amber number is what waits for you, and nothing else is one. A tile is who works on the project: @ultimate's U, a coordinator's branch sign in its label's colour, the lander's; its square stands in the corner. A grey one is a helper's role.
   A session a person started has the square alone. A branch is its tile and beside or below it its label, the same in the
   sidebar, on its tab, on cards and above its coordinator's messages; in a line that opens with a sign of its own, as "Started" does, the label alone. The line that opens a message is one cell high: who speaks in 13 px, the role in 11 px mono.
 - **Touch** (`touch.css`): what does something is a key. It stands 2 px high on an edge of its own colour and goes down when pressed; a choice that is taken stays down. Elanor's filled and framed buttons are keys by

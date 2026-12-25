@@ -200,6 +200,20 @@
 	block-size: 100%;
 }
 
+/* At the line's end, where Pi Roam has its own dot. */
+[data-pane-pick]:has(.iconEnd [data-ultimate-for-you]) {
+	position: relative;
+	padding-inline-end: 3.5rem;
+}
+
+.iconEnd {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 0.75rem;
+	display: flex;
+	align-items: center;
+}
+
 /* A desktop's list has lines of text, and the tile is as high as one. */
 @media (width >= 48rem) {
 	.icon > :first-child {

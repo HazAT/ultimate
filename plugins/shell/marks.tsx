@@ -8,7 +8,15 @@ import { Branch, Merge } from "../shared/icons.tsx";
 import { messages } from "./messages.ts";
 import type { Global, OurBranch, Ours } from "./projects.ts";
 import styles from "./rail.module.css";
-import { type Asking, type State, stateOf, type Testing, type Unreads } from "./states.ts";
+import {
+	type Asking,
+	type ForYou,
+	NOTHING_FOR_YOU,
+	type State,
+	stateOf,
+	type Testing,
+	type Unreads,
+} from "./states.ts";
 
 export const AskingNow = createContext<Asking>({ you: new Map(), all: new Set() });
 /** What is unread for this person, by session. */
@@ -69,31 +77,50 @@ export function Dot({
 	);
 }
 
-/** How much is unread for this person; nothing where nothing is. */
-export function Count({ of }: { readonly of: number }) {
+/** What there is for this person: a small square for what is only to be read, a number for what waits for them; nothing where nothing is. */
+export function Count({ of: { waits, news } }: { readonly of: ForYou }) {
 	const { t } = useMessages(messages);
-	return of === 0 ? null : (
-		<span aria-label={t("unreadCount", of)} className={styles.count} data-ultimate-count={of} role="img">
-			{of > 99 ? "99+" : of}
+	const toRead = t("toRead", news);
+	const waiting = t("waitForYou", waits);
+	return waits + news === 0 ? null : (
+		<span className={styles.forYou} data-ultimate-for-you="">
+			{news === 0 ? null : (
+				<span aria-label={toRead} className={styles.news} data-ultimate-news={news} role="img" title={toRead} />
+			)}
+			{waits === 0 ? null : (
+				<span aria-label={waiting} className={styles.count} data-ultimate-count={waits} role="img" title={waiting}>
+					{shortOf(waits)}
+				</span>
+			)}
 		</span>
 	);
 }
+/** The same in words, for the hover text of a whole row, whose link lies over its marks; `undefined` where nothing is. */
+export function useInWords(): (of: ForYou | undefined) => string | undefined {
+	const { t } = useMessages(messages);
+	return ({ waits, news } = NOTHING_FOR_YOU) =>
+		[...(waits > 0 ? [t("waitForYou", waits)] : []), ...(news > 0 ? [t("toRead", news)] : [])].join(", ") ||
+		undefined;
+}
+
+/** `count` as it fits where a number of two digits does. */
+export const shortOf = (count: number) => (count > 99 ? "99+" : `${count}`);
 
 /** The same at the end of a session's row. */
 export const UnreadEnd = ({ row }: { readonly row: RailRow }) => (
-	<Count of={useContext(UnreadOf).get(row.workspace)?.count ?? 0} />
+	<Count of={useContext(UnreadOf).get(row.workspace) ?? NOTHING_FOR_YOU} />
 );
 
-/** What the head of the project it is drawn in says at its end: how much is unread there, and how many agents work. */
-export const HeadNow = createContext({ unread: 0, working: 0 });
+/** What the head of the project it is drawn in says at its end: what there is for this person, and how many agents work. */
+export const HeadNow = createContext({ forYou: NOTHING_FOR_YOU, working: 0 });
 
 /** The same, drawn. The agents' number keeps its room, so that the other one stands still. */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
-	const { unread, working } = useContext(HeadNow);
+	const { forYou, working } = useContext(HeadNow);
 	return (
 		<span className={styles.headEnd}>
-			<Count of={unread} />
+			<Count of={forYou} />
 			<span className={styles.working}>
 				{working === 0 ? null : (
 					<span aria-label={t("agentsWorking", working)} data-ultimate-working={working} role="img">

@@ -10,7 +10,7 @@ import { Elapsed } from "../shared/elapsed.tsx";
 import { unmarked } from "../shared/first-words.ts";
 import { Check } from "../shared/icons.tsx";
 import { useMarked, useReadTo } from "../unread/contract.web.ts";
-import { AskingNow, BranchTile, LanderTile, LandingAt, MinuteNow, TestingNow, UnreadOf } from "./marks.tsx";
+import { AskingNow, BranchTile, LanderTile, LandingAt, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { OurBranch, Ours, ThingRow, WorkspaceRow } from "./projects.ts";
@@ -133,9 +133,10 @@ export function Standing({ row, model, stuck }: StandingProps) {
 	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
 	const { shown, still } = useStill(wanted);
 	const asks = stuck === 0 ? (shown ?? wanted) : undefined;
+	const title = useInWords()(useContext(UnreadOf).get(row.workspace));
 	return (
 		<div className={styles.standing}>
-			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state}>
+			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state} title={title}>
 				<RailRowView model={model} row={row} />
 				<p className={styles.below}>
 					{asks === undefined ? (
@@ -162,6 +163,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const wanted = useWanted(row, state);
 	const { t } = useMessages(messages);
 	const stopReason = useStopReason();
+	const title = useInWords()(useContext(UnreadOf).get(row?.workspace as WorkspaceId));
 	const name = row?.name ?? branch.title;
 	const kept = branch.cleanup.state === "kept";
 	const ended = !isFinished(branch.state) ? undefined : branch.state === "landed" ? "landed" : "concluded";
@@ -190,6 +192,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 			data-ultimate-branch={row === undefined ? state : branch.state}
 			data-ultimate-row="branch"
 			data-ultimate-state={state}
+			title={title}
 		>
 			{row === undefined ? (
 				<>

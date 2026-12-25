@@ -239,8 +239,8 @@
 		margin-block: 0;
 	}
 
-	/* and the number, whose place it takes in Pi Roam's rows, stays. */
-	.rail .entry:not(.oneLine) > :first-child:first-child :has(> .count) {
+	/* and the number or the mark, whose place it takes in Pi Roam's rows, stays. */
+	.rail .entry:not(.oneLine) > :first-child:first-child :has(> .forYou) {
 		opacity: 1;
 	}
 }
@@ -276,7 +276,7 @@
 	grid-template-columns: calc(var(--mark) + 0.75rem) minmax(0, 1fr) auto;
 }
 
-.entry > :first-child > :last-child:has(.count, .age) {
+.entry > :first-child > :last-child:has(.forYou, .age) {
 	margin-inline-start: 0.5rem;
 }
 
@@ -399,7 +399,26 @@
 	color: light-dark(oklch(0.99 0.01 25), oklch(0.2 0.05 25));
 }
 
-/* How much is unread for whoever looks. */
+.forYou {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 0.375rem;
+	min-block-size: 1rem;
+	vertical-align: top;
+}
+
+/* A message only to be read: a mark in the colour of words, as a state's are coloured or grey. */
+.news {
+	display: inline-block;
+	flex: none;
+	inline-size: 0.4375rem;
+	block-size: 0.4375rem;
+	border-radius: 0.125rem;
+	background: var(--semantic-color-text-primary);
+}
+
+/* How much waits for whoever looks. */
 .count {
 	display: inline-block;
 	flex: none;
@@ -421,7 +440,7 @@
 	gap: 0.375rem;
 }
 
-/* The end of a project's name's line: how much is unread, then how many agents work. A press there is the name's link's. */
+/* The end of a project's name's line: what there is for whoever looks, then how many agents work. A press there is the name's link's. */
 .headEnd {
 	display: flex;
 	align-items: center;
@@ -457,9 +476,28 @@
 	}
 }
 
-/* The sum of all, on Pi Roam's button that opens the sidebar on a phone. */
-:root[style*="--ultimate-count"] [data-coding-rail-open] {
+/* The sum of all, a number and a mark, on Pi Roam's button that opens the sidebar on a phone. */
+:root[style*="--ultimate-count"] [data-coding-rail-open],
+:root[data-ultimate-has-news] :has(> [data-coding-rail-open]) {
 	position: relative;
+}
+
+/* The button's own ::before is taken. */
+:root[data-ultimate-has-news] :has(> [data-coding-rail-open])::after {
+	position: absolute;
+	inset-block-start: 0.4375rem;
+	inset-inline-end: 0.3125rem;
+	inline-size: 0.4375rem;
+	block-size: 0.4375rem;
+	border-radius: 0.125rem;
+	background: var(--semantic-color-text-primary);
+	content: "";
+	pointer-events: none;
+}
+
+/* Below the number. */
+:root[data-ultimate-has-news][style*="--ultimate-count"] :has(> [data-coding-rail-open])::after {
+	inset-block-start: 1.5rem;
 }
 
 :root[style*="--ultimate-count"] [data-coding-rail-open]::after {
@@ -479,9 +517,13 @@
 	pointer-events: none;
 }
 
-[data-ultimate-state="waits"] .why,
-.reason .why {
+/* What waits for a person is brighter than what is only to be read. */
+[data-ultimate-state="waits"] .why {
 	color: var(--semantic-color-text-primary);
+}
+
+.reason.reason .why {
+	color: var(--semantic-color-text-secondary);
 }
 
 .reason {
