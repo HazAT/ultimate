@@ -68,6 +68,9 @@ Nine plugins need nothing else of Ultimate: ask, automations, threads, context, 
 pi-roam plugin install git:github.com/HazAT/ultimate@roam
 ```
 
+**This way needs `npm`,** in the `PATH` Pi Roam was started with: pi.dev's installer doesn't bring it, and without it the command stops with "installing its dependencies failed" and Pi Roam's log says
+"spawn npm ENOENT". The command that installs the whole of Ultimate needs no `npm`.
+
 It brings all nine; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
 
 ## First steps
