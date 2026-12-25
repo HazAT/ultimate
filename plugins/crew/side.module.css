@@ -57,7 +57,9 @@
 	flex: none;
 	align-items: center;
 	gap: 0.375rem;
+	/* The footer hangs its first control out by the room around a picker's words. */
 	padding: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
 	border: 0;
 	background: none;
 	color: var(--semantic-color-text-secondary);
