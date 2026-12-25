@@ -43,11 +43,12 @@ export default defineFacet((host) => {
 			direct: true,
 			scope: "main",
 			description:
-				"Marks your next final answer as one people must not miss: something they asked for is live, something broke, they " +
-				"have to do something, or you told them something wrong; never progress, or a status that needs nothing from them. It " +
-				"shows as a number, with your reason, until they have seen it. Call it in the same run, before that answer, and put " +
-				"everything they need into the answer: this sends nothing by itself. A question to them needs no mark, `ask` shows one already. A run that ends without an answer " +
-				"drops the mark.",
+				"Marks your next final answer as one people must not miss: something they asked for is live, something broke, or you " +
+				"told them something wrong; never progress, or a status that means nothing to them. It shows as a blue dot, " +
+				"with your reason, until they have seen it, and says that there is something to read, not that you wait for them: what " +
+				"they have to answer goes into `ask`, what they have to do into `ask_to_do`: both count for them and need no mark. Call it in the same run, " +
+				"before that answer, and put everything they need into the answer: this sends nothing by itself. A run that ends " +
+				"without an answer drops the mark.",
 			parameters: obj({
 				reason: described(
 					Reason,
