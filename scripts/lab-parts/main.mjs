@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { endOf, failingPlugins, labEnv, labNamed, labs, log, makeLab, PLUGINS, remember, roam, startLab, stopLab, sweep, useLab, WORKTREE } from "./labs.mjs";
+import { useClient } from "../named-pi.mjs";
 
 const HELP = `lab <command>, JSON on stdout. A command takes this worktree's newest lab, or the one named by --lab <id> or $LAB.
 
@@ -166,6 +167,7 @@ const COMMANDS = {
 	},
 	async help() {
 		if (rest[0] === "look") {
+			useClient();
 			const { STEPS } = await import("./scene.mjs");
 			console.log(LOOK_HELP + Object.values(STEPS).map(({ about }) => `  ${about}`).join("\n"));
 		} else if (rest[0] === "model") {
