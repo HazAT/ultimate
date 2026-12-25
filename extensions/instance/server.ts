@@ -701,8 +701,13 @@ export default function instanceExtension(
           try {
             context.abortSignal?.throwIfAborted()
             let result: unknown
-            if (args.action === 'list') result = [...instances.values()].filter(live).map(info)
-            else if (args.action === 'stop') {
+            if (args.action === 'list') {
+              const addresses = await tailnet(host)
+              result = [...instances.values()].filter(live).map((item) => ({
+                ...info(item),
+                ...(addresses.has(item.pid) && { tailnet: addresses.get(item.pid) }),
+              }))
+            } else if (args.action === 'stop') {
               const item = instances.get(args.id ?? '')
               await stop(instances, args.id ?? '')
               if (item?.url) remember(host, item)
