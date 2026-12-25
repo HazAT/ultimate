@@ -378,7 +378,11 @@ async function connector(
     userHome: root,
     modelRuntime: { getAuth: async () => ({ auth: { apiKey: token } }) },
   })
-  const responses: { tools: unknown[]; input: { content?: { text?: string }[] }[] }[] = []
+  const responses: {
+    instructions: string
+    tools: unknown[]
+    input: { content?: { text?: string }[] }[]
+  }[] = []
   const reads: { start: number; end: number }[] = []
   let base = ''
   const server = createServer((request, response) => {
@@ -497,6 +501,17 @@ it('says a clip has no audio track, apart from audio not being listened to', asy
   )
   const full = await (await connector({ audio: false })).ask({})
   expect(full.sampled).toBe('The clip has no audio track.')
+})
+
+it('asks a windowed first look to skim the window, not the whole clip', async () => {
+  const windowed = await connector({})
+  await windowed.ask({ look: new AbortController().signal, window: { start: 90, end: 150 } })
+  const instructions = windowed.responses[0].instructions
+  expect(instructions).toContain('Skim seconds 90–150 once')
+  expect(instructions).not.toContain('Skim the whole clip')
+  const whole = await connector({})
+  await whole.ask({ look: new AbortController().signal })
+  expect(whole.responses[0].instructions).toContain('Skim the whole clip once')
 })
 
 it('reads only inside the window a full call asks about', async () => {
