@@ -1,5 +1,5 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
-// roam-e2e: proves a plugin end to end in the dev Pi. Signs in as the owner (a cached sign-in, a fresh owner link only
+// roam-e2e: proves a plugin end to end in a running Pi, a lab's with `lab run`. Signs in as the owner (a cached sign-in, a fresh owner link only
 // once it stopped working), opens or makes a session, sends it a prompt over Pi Roam's own API (the Chord link the
 // page uses, signed in with the same token), waits until its agent is idle, and prints JSON: the session, the final
 // answer, every tool call with its arguments and result, and a screenshot of the session's page.
@@ -19,6 +19,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { chromium } from "playwright-core";
 import { CACHE, CHROMIUM, connect, ORIGIN, ownerToken, STATE } from "./owner.mjs";
+import { namedPi } from "./named-pi.mjs";
 import { mainFeed, modelChoice, prompt, summarize, withDeadline } from "./session.mjs";
 
 const { values: args } = parseArgs({
@@ -41,6 +42,7 @@ if (args.help) {
 	console.log("roam-e2e --prompt <text> [--model <provider>/<model>] [--thinking low] [--session <id>] [--project roam-e2e] [--folder <dir>] [--timeout 300] [--screenshot <png>] [--record <webm>] [--detail 2,3,4] [--wake <entry kind>]");
 	process.exit(0);
 }
+namedPi();
 const timeoutMs = Number(args.timeout) * 1000;
 const deadline = Date.now() + timeoutMs;
 const log = (line) => console.error(`roam-e2e: ${line}`);

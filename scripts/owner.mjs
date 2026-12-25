@@ -1,4 +1,4 @@
-// The dev Pi's owner, headless: a cached sign-in (a fresh owner link only once it stopped working) and a Chord link
+// A Pi's owner, headless: a cached sign-in (a fresh owner link only once it stopped working) and a Chord link
 // signed in with it. ROAM_PI, ROAM_ORIGIN and ROAM_SOURCE choose the Pi; each Pi has its own cached state. A lab's Pi is
 // chosen by ROAM_DIR, its directory, with ROAM_CACHE beside it (`lab run` sets them).
 

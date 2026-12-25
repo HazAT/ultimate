@@ -53,9 +53,8 @@ On the maintainer's Pi go by the steps in `MAINTAINER.md`, under this same headi
 
 A plugin is done only when verified end to end in a running Pi: installed, and a Pi Roam agent session calls it and
 gets the right result. The commit message records how it was verified (the call, the answer), without ids or names; READMEs don't.
-`scripts/roam-e2e --model Radius/claude-haiku-5-5 --prompt '...'` does that run headless and prints the session, the
-tool calls with their results and the answer as JSON (`scripts/README.md`). It takes the maintainer's Pi unless told another; for a lab's it is
-`scripts/lab run roam-e2e --model scripted/scripted --prompt '...'`.
+`scripts/lab run roam-e2e --model scripted/scripted --prompt '...'` does that run headless in your lab and prints the session, the
+tool calls with their results and the answer as JSON. For another Pi, as with a real model, name that Pi (`scripts/README.md`).
 
 A change to the UI, or one that several people see, is shown with `scripts/lab look`: look at its pictures yourself.
 

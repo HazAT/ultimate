@@ -93,7 +93,7 @@ The `claude` command of a lab is a stand-in too (`plugins/claude-code/test/fake-
 
 - `lab fault kill-server`, `start-server`, `kill-worker <session>`: a crash (SIGKILL). The server stays down until you
   start it. As a step: `--step 'fault kill-server'`. `cut` and `back` are steps only: they belong to one page.
-- `lab machine` adds an SSH machine to the project: an Alpine container of this lab (rootless podman, its own filesystem).
+- `lab machine` adds an SSH machine to the project: an Alpine container of this lab (its own filesystem). It needs rootless podman; without it the command says so and the flow `machine` of `lab check` is skipped.
   `lab machine remote` adds the Debian machine that `~/.config/ultimate-roam/lab-host.json` names, with a folder for this lab
   that `lab down` removes. It has no internet: copy in what a test needs. Only labs may use that account: the last one there
   also removes Pi Roam's daemon, uploads and terminals. A machine out of reach at `lab down` keeps the folder; the next lab
@@ -144,13 +144,14 @@ container. Sign-ins are 0600 files in that folder and are never printed.
   crew/test/<file>.test.ts`. Those that open a page also want `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN=/usr/bin/chromium`.
   Tests on a page's stand-ins end in `.test.tsx` and run apart from the others: `PLUGINS=reader npm run test:page`.
 
-These work with a Pi that runs from a checkout, the maintainer's unless `ROAM_PI` (its name), `ROAM_ORIGIN` (its address) and `ROAM_SOURCE` (the checkout) name another:
+These work with a Pi that runs from a checkout. `scripts/lab run <script> …` takes your lab's. For another one name `ROAM_PI` (its name), `ROAM_ORIGIN` (its address) and `ROAM_SOURCE` (the checkout, `~/Projects/pi`
+without it). Where no Pi is named they stop and say so:
 
 - `roam-e2e`: sends an agent a prompt and prints what it called and answered (below).
 - `ultimate-project --name <name> --folder <repository> [--target main] [--check <command>]… [--minutes 30] [--setup <command>]… [--push <remote>] [--model <provider>/<model>]`: makes a project
   with its repository and @ultimate, as the owner. `--status <project name>` prints its session, memory, branches and queue as JSON.
 - `public-address <host[:port]>`: adds a host name to the Pi's Public address.
-- `owner.mjs`, `session.mjs`, `project.mjs`, `contracts.mjs`, `scratch.mjs`: parts these scripts and the lab share.
+- `owner.mjs`, `session.mjs`, `project.mjs`, `contracts.mjs`, `named-pi.mjs`, `scratch.mjs`: parts these scripts and the lab share.
 
 ## install, release: how people get Ultimate
 
@@ -170,6 +171,8 @@ To try both without GitHub: `scripts/release --push file:///tmp/release.git` (a 
 
 ```sh
 (cd scripts && npm install)          # once: Pi Roam's client and playwright-core
+scripts/lab run roam-e2e --model scripted/scripted --prompt 'WORK please'      # in your lab
+export ROAM_PI=<name> ROAM_ORIGIN=http://127.0.0.1:<port>                     # or in another Pi
 scripts/roam-e2e --model <provider>/<model> --prompt 'run `echo hi` with bash and tell me the output'
 scripts/roam-e2e --session <id> --prompt 'and now?'   # the same session again
 ```

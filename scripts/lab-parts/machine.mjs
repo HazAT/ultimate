@@ -1,6 +1,6 @@
 // The SSH machine: a container on this machine, or the remote one of ~/.config/ultimate-roam/lab-host.json. Either is added
 // to the project as a person adds it: Test connection, the host key compared and trusted, then made.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -15,7 +15,13 @@ const IMAGE = join(import.meta.dirname, "machine");
 const run = (command, ...args) => execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const fingerprint = (key) => `SHA256:${createHash("sha256").update(Buffer.from(key.split(" ")[1], "base64")).digest("base64").replace(/=+$/, "")}`;
 
+/** Why this machine can't run the container; nothing where it can. */
+export const noContainer = () =>
+	spawnSync("podman", ["--version"]).error === undefined ? undefined : "the lab's container needs podman, which is not installed on this machine";
+
 async function container(lab) {
+	const missing = noContainer();
+	if (missing !== undefined) throw new Error(`${missing}. \`lab machine remote\` does without it.`);
 	const name = `ultimate-lab-${lab.id}`;
 	const keyFile = join(lab.dir, "machine-key");
 	const image = `ultimate-lab-machine:${createHash("sha256").update(readFileSync(join(IMAGE, "Containerfile"))).digest("hex").slice(0, 12)}`;

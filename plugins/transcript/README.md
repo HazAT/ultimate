@@ -14,6 +14,7 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **A band of light** along the foot of the message box says that the agent of this chat works, also while you type. With reduced motion it stands still.
 - **The share button** stands in the message box, beside the microphone, with who else is here, how many have access and the lock of a Private session. A long name is cut before anything else
   moves. Who may only read has no message box, and finds it above the foot of the chat.
+- **The arrow to the chat's end** shows once you scrolled up, at the right end of the helpers' line, or where that line isn't, at the text's right edge.
 - "Interrupted, then went on by itself" is a restart of the Pi; "Stopped" is somebody's stop.
 
 **The run's line and the cards need `upstream/run-line.patch` in Pi Roam.** Without it Pi Roam's own line stands there and opens the steps in a pane beside the chat. **Who is speaking needs `upstream/turn-head.patch`**; without it nothing

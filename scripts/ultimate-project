@@ -1,10 +1,11 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
-// ultimate-project: a project with its repository and @ultimate on the dev Pi, made as the owner; prints their ids as
+// ultimate-project: a project with its repository and @ultimate on a Pi, made as the owner; prints their ids as
 // JSON. With --status <project name> it prints the branches, the queue and the standing session instead.
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context, until, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { chromium } from "playwright-core";
+import { namedPi } from "./named-pi.mjs";
 import { CHROMIUM, connect, ownerToken } from "./owner.mjs";
 import { projectNamed, RepositoryKind, StandingKind, status, thingOf } from "./project.mjs";
 import { modelChoice } from "./session.mjs";
@@ -22,6 +23,7 @@ const { values: args } = parseArgs({
 		status: { type: "string" },
 	},
 });
+namedPi();
 
 async function make(ctx) {
 	const pi = await ctx.get(Workspace, { workspace: "" });
