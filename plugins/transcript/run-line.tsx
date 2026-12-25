@@ -1,5 +1,5 @@
-// A run of the agent's work as one line that unfolds in the chat. Below the line, while the run goes on: the step it is on,
-// its phase and its newest thoughts. An error of ours costs that one line, and Pi Roam's own shows there.
+// A run of the agent's work as one line that unfolds in the chat. While the run goes on the line begins with its phase; below it,
+// folded, stand the step it is on and its newest thoughts. An error of ours costs that one line, and Pi Roam's own shows there.
 import { useMessages, useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { ToolCards } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -37,7 +37,7 @@ function Line({ run: source, root, conversation }: RunLineProps) {
 	const head = useRef<HTMLButtonElement>(null);
 	const list = useId();
 	const current = working ? currentStep(run) : undefined;
-	const phase = useLast(working ? (current === undefined ? "thought" : phaseOf(current)) : undefined);
+	const phase = useCalm(current === undefined ? "thought" : phaseOf(current));
 	const thoughts = useMemo(
 		() =>
 			steps
@@ -77,9 +77,11 @@ function Line({ run: source, root, conversation }: RunLineProps) {
 					<Chevron />
 				</span>
 				<span className={styles.words}>
-					<span className={working ? styles.shimmer : styles.worked}>
-						{t(working ? "runWorking" : "runWorked")}
-					</span>
+					{working ? (
+						<span className={`${styles.shimmer} ${styles.phase}`}>{t("phase", phase)}</span>
+					) : (
+						<span className={styles.worked}>{t("runWorked")}</span>
+					)}
 					<span className={styles.counts}>
 						<Counts run={run} />
 					</span>
@@ -102,18 +104,13 @@ function Line({ run: source, root, conversation }: RunLineProps) {
 					</button>
 				</div>
 			) : null}
-			{live ? (
+			{live && !open ? (
 				<div className={styles.live} data-tucking={tucking ? "" : undefined}>
 					<div>
-						{open ? null : (
-							<div className={styles.stepBox}>
-								<CurrentStep conversation={conversation} step={current} told={thoughts.length > 0} />
-							</div>
-						)}
-						<div className={styles.phase}>
-							<span>{t("phase", phase ?? "thought")}</span>
+						<div className={styles.stepBox}>
+							<CurrentStep conversation={conversation} step={current} told={thoughts.length > 0} />
 						</div>
-						{open || thoughts.length === 0 ? null : <Thoughts thoughts={thoughts} />}
+						{thoughts.length === 0 ? null : <Thoughts thoughts={thoughts} />}
 					</div>
 				</div>
 			) : null}
@@ -123,13 +120,20 @@ function Line({ run: source, root, conversation }: RunLineProps) {
 
 const phaseOf = (step: RunStep) => (step.kind === "call" ? categoryOf(step.call) : "thought");
 
-/** The last value that was there. */
-function useLast<T>(value: T | undefined): T | undefined {
-	const last = useRef(value);
+/** `value`, once it stayed for a moment and the one before it could be read: quick steps don't make the word flicker. */
+function useCalm<T>(value: T): T {
+	const [shown, setShown] = useState(value);
+	const since = useRef(0);
 	useEffect(() => {
-		if (value !== undefined) last.current = value;
-	});
-	return value ?? last.current;
+		if (value === shown) return;
+		const show = () => {
+			since.current = performance.now();
+			setShown(value);
+		};
+		const timer = setTimeout(show, Math.max(300, since.current + 1000 - performance.now()));
+		return () => clearTimeout(timer);
+	}, [value, shown]);
+	return shown;
 }
 
 /** True for the moment in which what stood below a working line folds up into the finished one. */

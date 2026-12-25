@@ -1,6 +1,7 @@
 // A session's threads as the page sees them, served on the session's worker. A thread is a fork of the main
 // conversation; people read and talk to it through Pi Roam's own `AgentConversation`.
 import {
+	agentTool,
 	arr,
 	bool,
 	EpochMs,
@@ -21,6 +22,9 @@ import { threadsPlugin } from "./plugin.ts";
 
 const TITLE_MAX = 200;
 export const NOTE_MAX = 20_000;
+
+/** What a thread's agent leaves the main conversation a note with. */
+export const NOTE_TOOL = agentTool(threadsPlugin.name, "note");
 
 /** An answer is named by its time, all that the page is told of it. */
 const AnswerTime = int<EpochMs>({ min: 1 });
@@ -87,3 +91,7 @@ export type BroughtData = {
 };
 /** What a person sent from a thread, in the main conversation. */
 export const Brought = threadsPlugin.entry<BroughtData>("brought");
+
+export type NoteData = { readonly conversation: ConversationKey; readonly title: string; readonly text: string };
+/** What a thread's agent left the main conversation: a kind of its own, as it starts no run and asks for nothing (`../crew/asker.ts`). */
+export const ThreadNote = threadsPlugin.entry<NoteData>("note");
