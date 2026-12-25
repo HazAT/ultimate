@@ -35,7 +35,7 @@ type News<K extends BranchNews["kind"]> = Omit<Extract<BranchNews, { readonly ki
 
 /** The plugin's messages in a transcript. */
 export const NewsEntry = branchesPlugin.entry<BranchNews>("news");
-/** A branch's note: a kind of its own, as it starts no run and asks for nothing (`../crew/asker.ts`). */
+/** A note, a branch's or of what became of one a thread started: a kind of its own, as it starts no run and asks for nothing (`../crew/asker.ts`). */
 export const NoteEntry = branchesPlugin.entry<BranchNews>("note");
 
 const UNPUSHED = "\nIt was not pushed: ";
@@ -100,6 +100,33 @@ export function noteText({ title, session, text }: News<"note">): string {
 /** The same where the branch, by its id, is not to be named. */
 export const privateNoteText = (branch: string, text: string): string =>
 	`Note from a private branch you started (${branch})${NOTE}${text}`;
+
+/** Goes before the id of a report that the main chat gets as a note, beside the thread that started the branch. */
+const ASIDE = "aside:";
+export const asideId = (id: string): string => `${ASIDE}${id}`;
+export const isAside = ({ id }: { readonly id: string }): boolean => id.startsWith(ASIDE);
+
+/** What the main chat's agent reads of such a report. */
+export const asideText = (text: string): string =>
+	`The thread of this chat that started this branch was told this too. It started no run here and wants no answer.\n\n${text}`;
+
+/** What each kind of report tells, by how its id starts (`starting.ts`, `store.ts`). */
+const KINDS: Readonly<Record<string, BranchNews["kind"]>> = {
+	start: "task",
+	"start-failed": "not-started",
+	landed: "landed",
+	"not-landed": "not-landed",
+	concluded: "concluded",
+	stopped: "stopped",
+	waited: "waited",
+	again: "again",
+	kept: "kept",
+	note: "note",
+};
+
+/** What the report with `id` tells. */
+export const newsKindOf = ({ id }: { readonly id: string }): BranchNews["kind"] =>
+	KINDS[id.replace(ASIDE, "").split(":")[0]!] ?? "message";
 
 const NAMED = '^The branch "([\\s\\S]*?)" ';
 const SESSION = `${NAMED}\\(session (\\S*)\\) `;

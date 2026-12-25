@@ -306,8 +306,8 @@ export function remember(standing: StandingId, Kind: Kind = StandingKind) {
 		description:
 			"Changes the memory kept here in one batch, applied whole or not at all. Memory is for what a later session would " +
 			"get wrong without it: how people here like to work, standing decisions with their reason, lessons from real " +
-			"incidents, and kind archive for a shelved feature's whole entry; never what code, docs or git show, and no " +
-			`one-off outcomes. Limits: ${MEMORY_RULES}. add needs kind, line and body; update changes the fields given; ` +
+			"incidents, and kind archive for a shelved feature's whole entry; never what code, docs or git show, that " +
+			`something was started, waits or landed, or a choice about one feature. Limits: ${MEMORY_RULES}. add needs kind, line and body; update changes the fields given; ` +
 			"delete needs the slug alone.",
 		parameters: obj({
 			ops: arr(

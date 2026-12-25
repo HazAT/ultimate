@@ -8,12 +8,13 @@ import {
 	entryRenderer,
 	SessionParts,
 	sidePart,
+	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { answerLayer } from "../shared/answer-foot.tsx";
 import { guarded, saying } from "../shared/guard.tsx";
 import { ThreadsAnswerFoot } from "./answer-foot.tsx";
-import { BroughtMessage, PlainBrought } from "./bring.tsx";
-import { Brought, ThreadStart } from "./contract.ts";
+import { BroughtMessage, LeftNote, noteCard, PlainBrought } from "./bring.tsx";
+import { Brought, NOTE_TOOL, ThreadNote, ThreadStart } from "./contract.ts";
 import { ThreadsPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import {
@@ -48,6 +49,8 @@ export default defineFacet((host, self) => {
 	command(self, ShowThreads);
 	entryRenderer(self, ThreadStart, guarded("a thread's start", StartsHere));
 	entryRenderer(self, Brought, guarded("a message from a thread", BroughtMessage, PlainBrought));
+	entryRenderer(self, ThreadNote, guarded("a thread's note", LeftNote, saying(messages.message("broken"))));
+	toolCard(self, NOTE_TOOL, noteCard);
 	self.contribute(Translations, messages.translations);
 });
 
