@@ -1,0 +1,513 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Thu, 24 Dec 2026 00:09:22 +0100
+Subject: [PATCH] fix(pi-roam): a renamed person is called by their new name
+
+A sign-in kept the principal it was issued with, its person's name included, and a rename changed only the person's row. So a renamed person's messages reached agents under the old name, on every device, until they signed in again.
+
+The sign-in plugin now follows the names of the people signed in and writes a new one to each of their sign-ins, whichever way they were renamed and also when it happened while the plugin didn't run. A link's principal is fixed at its open, so all the person's links close a second later, once the rename is answered. They close in one turn: an object is shared by a person's devices and made for the principal of its first holder, so a device left open would keep the old name in it. A sign-in issued while its person is renamed gets the new name too. A page connects again by itself, under the new name, without a reload.
+
+Only the name in the principal changes: person, sign-in and token stay, and who may do what goes by the person's id as before. Messages already sent keep the name they were sent with.
+---
+ apps/roam/docs/target-api.md                  |  4 +-
+ apps/roam/plugins/sign-in/README.md           |  2 +
+ apps/roam/plugins/sign-in/contract.server.ts  |  5 ++
+ apps/roam/plugins/sign-in/flow.ts             |  5 +-
+ apps/roam/plugins/sign-in/names.ts            | 27 +++++++++
+ apps/roam/plugins/sign-in/relayed.ts          | 12 ++--
+ apps/roam/plugins/sign-in/server.ts           |  2 +
+ apps/roam/plugins/sign-in/sign-ins.ts         | 58 +++++++++++++++++--
+ apps/roam/plugins/sign-in/test/flow.test.ts   | 23 +++++++-
+ apps/roam/plugins/sign-in/test/links.test.ts  | 56 +++++++++++++++++-
+ apps/roam/plugins/sign-in/test/mutations.ts   | 16 +++++
+ .../plugins/sign-in/test/sign-ins.test.ts     | 47 ++++++++++++++-
+ 12 files changed, 238 insertions(+), 19 deletions(-)
+ create mode 100644 apps/roam/plugins/sign-in/names.ts
+
+diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
+index 86da5fe23e..e76f7de4f2 100644
+--- a/apps/roam/docs/target-api.md
++++ b/apps/roam/docs/target-api.md
+@@ -4912,7 +4912,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
+   then a timer until its end). The person principal carries its sign-in (`signIn`), so the base records each link under
+   it before any hook sees it, and a revoke (`revoke`, `revokeOf`, a removed person's step through `PersonsRemoved`)
+   closes exactly that sign-in's links; the plugin's link check judges a link by the token it carries, so a reload of the
+-  plugin between a link's authentication and its open changes nothing. Every host keys principals by `callerKey`, so one
++  plugin between a link's authentication and its open changes nothing. The principal's name is the person's now: a
++  rename is written to each of their sign-ins (`named`), whose links close a second later, as a link's principal is
++  fixed at its open; a page connects again by itself, under the new name. Every host keys principals by `callerKey`, so one
+   person is one caller on every device. `SignInFlow` is what a provider calls once someone proved who they are:
+   `complete({ provider, subject, name, makes, groups?, label, kind })` maps the identity to its person (making one for a
+   new subject when `makes` is `"person"`, made by the provider's source `{ kind: "plugin", plugin: "pi.sign-in", name:
+diff --git a/apps/roam/plugins/sign-in/README.md b/apps/roam/plugins/sign-in/README.md
+index 4a59669073..6da49528fb 100644
+--- a/apps/roam/plugins/sign-in/README.md
++++ b/apps/roam/plugins/sign-in/README.md
+@@ -72,6 +72,8 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
+   again signs in the same person. A several-use link makes a new person at each use.
+ - A sign-in unused for 400 days ends. Ending a sign-in (Sign out, End sign-ins, removing the person) closes its open
+   connections at once.
++- A renamed person stays signed in everywhere, under the new name: their pages connect again a second after the rename.
++  What they sent before keeps the name it was sent with.
+ - Owners are never signed out by End sign-ins ("Owners can't be signed out here.").
+ - Signing out ends only the sign-in this tab started with, not one another tab kept since; a sign-in another plugin's
+   authenticator made is refused here and the page stays signed in.
+diff --git a/apps/roam/plugins/sign-in/contract.server.ts b/apps/roam/plugins/sign-in/contract.server.ts
+index ad6ec1901c..ca873e8e8e 100644
+--- a/apps/roam/plugins/sign-in/contract.server.ts
++++ b/apps/roam/plugins/sign-in/contract.server.ts
+@@ -110,6 +110,11 @@ export const SignIns = signInPlugin.local("sign-ins", {
+ 		 *
+ 		 */
+ 		revokeOf: method(obj({ persons: arr(SignedInPerson) })),
++		/**
++		 * The names of the persons `persons` now: each of their sign-ins with another authenticates under it from then
++		 * on, and a renamed person's open links close a second later (a page connects again by itself).
++		 */
++		named: method(obj({ persons: arr(obj({ person: SignedInPerson, name: str() })) })),
+ 		/**
+ 		 * A URL for `path` that authenticates as sign-in `signIn` (the person calling, passed by the object that asks),
+ 		 * lasting as `lasts` says (`once` when left out); it ends with its sign-in.
+diff --git a/apps/roam/plugins/sign-in/flow.ts b/apps/roam/plugins/sign-in/flow.ts
+index 262426ff78..a114540f69 100644
+--- a/apps/roam/plugins/sign-in/flow.ts
++++ b/apps/roam/plugins/sign-in/flow.ts
+@@ -116,10 +116,13 @@ export function serveFlow(host: FacetHost<PiRoamPrincipal>): void {
+ 					const issued = await signIns.issue({ ...person, provider, subject, label, kind }, ctx);
+ 					// A removal since the read above (or since the person was made): its sign-outs (`revokeOf`) may
+ 					// have run before this sign-in existed, so it is ended here.
+-					if ((await people.named({ person: person.person }, ctx)) === null) {
++					const now = await people.named({ person: person.person }, ctx);
++					if (now === null) {
+ 						await signIns.revoke({ person: person.person, signIn: issued.signIn }, ctx);
+ 						return { kind: "refused" as const, reason: "removed" as const };
+ 					}
++					// A rename since that read, told (`names.ts`) before this sign-in existed.
++					if (now.name !== person.name) await signIns.named({ persons: [now] }, ctx);
+ 					return { kind: "signed-in" as const, person: person.person, issued };
+ 				}),
+ 			personOf: async ({ provider, subject }, ctx) => {
+diff --git a/apps/roam/plugins/sign-in/names.ts b/apps/roam/plugins/sign-in/names.ts
+new file mode 100644
+index 0000000000..a8f3ae8086
+--- /dev/null
++++ b/apps/roam/plugins/sign-in/names.ts
+@@ -0,0 +1,27 @@
++// Everyone signed in is called by their name now: the names of the people with a sign-in, followed in the things store,
++// are told to `SignIns` (`named`), whichever way a person was renamed. Apart from `SignIns`, which authenticates
++// without the things store. The first names are everyone's, so a rename while this didn't run is told too.
++
++import { contribute, type FacetHost, type PersonId, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
++import { People } from "@earendil-works/pi-roam/v1/server";
++import { SignIns } from "./contract.server.ts";
++import { signInPlugin } from "./plugin.ts";
++
++/** Keeps the sign-ins' names on `host`. */
++export function serveNames(host: FacetHost<PiRoamPrincipal>): void {
++	contribute(host, signInPlugin.id("names"), (self) => {
++		const signIns = self.get(SignIns, {});
++		const people = self.get(People, {});
++		// The same ids after a sign-in's use: nothing is read again.
++		const signedIn = self.derive([self.list("signed-in", signIns.people).value], ([{ rows }]) => ({
++			persons: rows.map(({ person }) => person),
++		}));
++		const told = new Map<PersonId, string>();
++		self.on(self.list("names", [[people.persons.ofIds, signedIn]]).value, async ({ value }, ctx) => {
++			const persons = value.rows.filter(({ person, name }) => told.get(person) !== name);
++			if (persons.length === 0) return;
++			await signIns.named({ persons }, ctx);
++			for (const { person, name } of persons) told.set(person, name);
++		});
++	});
++}
+diff --git a/apps/roam/plugins/sign-in/relayed.ts b/apps/roam/plugins/sign-in/relayed.ts
+index b7b1704cdd..f599bba052 100644
+--- a/apps/roam/plugins/sign-in/relayed.ts
++++ b/apps/roam/plugins/sign-in/relayed.ts
+@@ -120,12 +120,14 @@ async function signIn(source: RelayedIdentitySource, request: HttpRequest, ctx:
+  * identity needs no person of its own.
+  */
+ async function ownerSignIn(identity: RelayedIdentity, label: string, ctx: Ctx): Promise<string> {
+-	const owner = await (await ctx.get(People, {})).owner({}, ctx);
++	const people = await ctx.get(People, {});
++	const signIns = await ctx.get(SignIns, {});
++	const owner = await people.owner({}, ctx);
+ 	const { provider, subject } = identity;
+-	const { token } = await (await ctx.get(SignIns, {})).issue(
+-		{ ...owner, provider, subject, label, kind: "browser" },
+-		ctx,
+-	);
++	const { token } = await signIns.issue({ ...owner, provider, subject, label, kind: "browser" }, ctx);
++	// A rename since that read, told (`names.ts`) before this sign-in existed.
++	const now = await people.owner({}, ctx);
++	if (now.name !== owner.name) await signIns.named({ persons: [now] }, ctx);
+ 	return token;
+ }
+ 
+diff --git a/apps/roam/plugins/sign-in/server.ts b/apps/roam/plugins/sign-in/server.ts
+index cad9dba9f3..386f249e87 100644
+--- a/apps/roam/plugins/sign-in/server.ts
++++ b/apps/roam/plugins/sign-in/server.ts
+@@ -5,6 +5,7 @@ import { serveDeviceLinks } from "./device-link.ts";
+ import { serveFlow } from "./flow.ts";
+ import { serveInvite } from "./invite.ts";
+ import { serveMine } from "./mine.ts";
++import { serveNames } from "./names.ts";
+ import { serveOwner } from "./owner.ts";
+ import { servePeople } from "./people.ts";
+ import { serveProviders } from "./providers.ts";
+@@ -14,6 +15,7 @@ import { serveSignOut } from "./sign-out.ts";
+ 
+ export default defineFacet((host) => {
+ 	serveSignIns(host);
++	serveNames(host);
+ 	serveFlow(host);
+ 	serveProviders(host);
+ 	serveRelayed(host);
+diff --git a/apps/roam/plugins/sign-in/sign-ins.ts b/apps/roam/plugins/sign-in/sign-ins.ts
+index 59e332ecdd..2c73718336 100644
+--- a/apps/roam/plugins/sign-in/sign-ins.ts
++++ b/apps/roam/plugins/sign-in/sign-ins.ts
+@@ -8,6 +8,9 @@
+ // exists; a revoke deletes the row, then closes the sign-in's links. Tokens are random, kept only as SHA-256 hashes,
+ // compared in constant time.
+ //
++// A sign-in's principal has its person's name: a rename (`names.ts`) writes it to each of theirs, so the next request
++// has it, then closes their links, whose principal is fixed at the open: a page connects again by itself, renamed.
++//
+ // The owner's sign-ins are carried over a restore to its owner (`RestoreCarryOvers`); `carried-wait.ts` waits for them.
+ //
+ // On a request a relay with identities verified (`RelayedIdentities`, Rule 2), a token is honoured only when its
+@@ -68,6 +71,12 @@ const SIGN_IN_IDLE_MS = 400 * 24 * 60 * 60_000;
+ /** The owner's sign-ins' carry-over's name (`RestoreCarryOvers`). */
+ const CARRY_OVER_NAME = signInPlugin.id("owner-sign-ins");
+ 
++/**
++ * How long a renamed person's links stay open: a second. A close drops what is on its way, and the answer to the
++ * rename itself comes over one of them; a link being opened with the old name is recorded by then, so it closes too.
++ */
++const RENAMED_LINKS_MS = 1000;
++
+ /** How often a sign-in's `lastUsedAt` is written at most: once a minute. */
+ const TOUCH_MS = 60_000;
+ 
+@@ -132,6 +141,15 @@ function ofPerson(person: PersonId) {
+ 		.orderBy((r) => r.signIn, "desc");
+ }
+ 
++/** The sign-ins of the persons `persons` (index `by_person_last_used`, walked backwards). */
++function ofPersons(persons: readonly PersonId[]) {
++	return query(SignInsTable)
++		.where((r) => inArray(r.person, persons))
++		.orderBy((r) => r.person, "desc")
++		.orderBy((r) => r.lastUsedAt, "desc")
++		.orderBy((r) => r.signIn, "desc");
++}
++
+ /** One carried sign-in: its row less the person it signs in and its principal, which the restored Pi's owner makes. */
+ const CarriedSignIn = obj({
+ 	signIn: SignInId,
+@@ -270,12 +288,7 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
+ 		const revokeOf = async (persons: readonly PersonId[], ctx: Context): Promise<null> => {
+ 			const signIns = await self.tx(async (tx) => {
+ 				const gone: SignInId[] = [];
+-				const theirs = query(SignInsTable)
+-					.where((r) => inArray(r.person, persons))
+-					.orderBy((r) => r.person, "desc")
+-					.orderBy((r) => r.lastUsedAt, "desc")
+-					.orderBy((r) => r.signIn, "desc");
+-				for await (const { signIn } of tx.rows(table, theirs)) gone.push(signIn);
++				for await (const { signIn } of tx.rows(table, ofPersons(persons))) gone.push(signIn);
+ 				tx.deleteWhere(table, (r) => inArray(r.person, persons));
+ 				return gone;
+ 			}, ctx);
+@@ -416,6 +429,39 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
+ 				return ended;
+ 			},
+ 			revokeOf: async ({ persons }, ctx) => revokeOf(persons, ctx),
++			named: async ({ persons }, ctx) => {
++				const names = new Map(persons.map(({ person, name }) => [person, name]));
++				const renamed = await self.tx(async (tx) => {
++					const changed: { signIn: SignInId; person: PersonId }[] = [];
++					for await (const { signIn, person, principal } of tx.rows(table, ofPersons([...names.keys()]))) {
++						const name = names.get(person)!;
++						if (principal.kind !== "person" || principal.name === name) continue;
++						// The name alone: who the sign-in is stays the row's.
++						tx.update(table, { signIn }, { principal: { ...principal, name } });
++						changed.push({ signIn, person });
++					}
++					return changed;
++				}, ctx);
++				if (renamed.length === 0) return null;
++				// Every sign-in the person has by then, all in one turn: a remote object is one per person, made for the
++				// principal of its first holder, so a device signed in meanwhile would keep the old name's.
++				const theirs = (): Iterable<SignInId> => {
++					const people = new Set(renamed.map(({ person }) => person));
++					return [...people].flatMap((person) =>
++						[...counted.index("of").get(person).values()].map(({ signIn }) => signIn),
++					);
++				};
++				// The base's own, and no abort: they close also when the plugin reloads meanwhile (the cache is gone then).
++				const { closeLinks: close } = runtime.value;
++				void sleep(RENAMED_LINKS_MS, BACKGROUND_CONTEXT).then(() => {
++					let closing: Iterable<SignInId> = renamed.map(({ signIn }) => signIn);
++					try {
++						closing = theirs();
++					} catch {}
++					for (const signIn of closing) close(signIn);
++				});
++				return null;
++			},
+ 			urlToken: async ({ signIn, path, lasts = "once" }) => {
+ 				const now = epochNow();
+ 				const tokens = urlTokens[lasts];
+diff --git a/apps/roam/plugins/sign-in/test/flow.test.ts b/apps/roam/plugins/sign-in/test/flow.test.ts
+index 2a57efe1d3..389d85db39 100644
+--- a/apps/roam/plugins/sign-in/test/flow.test.ts
++++ b/apps/roam/plugins/sign-in/test/flow.test.ts
+@@ -3,7 +3,8 @@
+ // person the provider knows; `groups` replace the provider's group set of the person, and only the flow writes them;
+ // `revokeIdentity` ends every sign-in of that identity and none of the person's others; a person removed while the
+ // sign-in is issued gets it revoked, also when the removal's sign-outs ran before the sign-in existed (a journal facet
+-// stands in for `SignIns` and holds the issue while the removal finishes); an identity whose person a removal took is
++// stands in for `SignIns` and holds the issue while the removal finishes); one renamed meanwhile is signed in under the
++// new name; an identity whose person a removal took is
+ // unknown again. A verified roster does not reuse a historical mapping to the machine's owner, but still honors
+ // other previously linked people.
+ 
+@@ -218,6 +219,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
+ 					revoke: async ({ person, signIn }) => recorded.get(signIn) === person && recorded.delete(signIn),
+ 					verify: async () => null,
+ 					revokeOf: async () => null,
++					named: async () => null,
+ 					urlToken: async () => {
+ 						throw new Error("unused");
+ 					},
+@@ -249,6 +251,25 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
+ 	});
+ });
+ 
++describe("a completion racing a rename", () => {
++	it("signs in under the person's name now, whatever the order", async () => {
++		for (let turns = 0; turns < 12; turns++) {
++			const subject = `r${turns}`;
++			const { person } = signedIn(await complete(subject, { name: "Old" }));
++			const renaming = (async () => {
++				for (let i = 0; i < turns; i++) await new Promise((done) => setImmediate(done));
++				await store.renamePerson({ person, name: "New" }, context);
++			})();
++			const { token } = signedIn(await complete(subject, { groups: ["Staff"] })).issued;
++			await renaming;
++			await eventually(
++				async () => (await signIns.verify(token, context)) as { readonly name?: string } | null,
++				(principal) => principal?.name === "New",
++			);
++		}
++	});
++});
++
+ describe("an identity's revoke", () => {
+ 	it("ends every sign-in of the identity and none of the person's others", async () => {
+ 		const first = signedIn(await complete("ada@idp"));
+diff --git a/apps/roam/plugins/sign-in/test/links.test.ts b/apps/roam/plugins/sign-in/test/links.test.ts
+index 6a7ef2d5b9..82454c20b0 100644
+--- a/apps/roam/plugins/sign-in/test/links.test.ts
++++ b/apps/roam/plugins/sign-in/test/links.test.ts
+@@ -2,18 +2,21 @@
+ // answers the first (`pi-roam`, the page's), never echoing the token, and whichever name a page offers there; a link
+ // without a token is refused; a revoke closes the links of that
+ // sign-in and no other's, also of another device of the same person, and also after the sign-in plugin reloaded since
+-// the link opened (the base keeps the link table); the page and its scripts load signed out, and a request carrying
+-// only a cookie is anonymous (no sign-in rides in a cookie).
++// the link opened (the base keeps the link table); a person's rename is answered over their link, then closes the links
++// of each of their sign-ins and nobody else's, whose tokens sign them in under the new name; the page and its scripts
++// load signed out, and a request carrying only a cookie is anonymous (no sign-in rides in a cookie).
+ // roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+ import {
+ 	BACKGROUND_CONTEXT as context,
+ 	createHost,
++	type PersonId,
+ 	type PiRoamPrincipal,
+ 	webSocketLink,
+ } from "@earendil-works/pi-roam/v1";
+ import { ids, person, testServer } from "@earendil-works/pi-roam/v1/testing";
++import { Person } from "../../../src/things/person.ts";
+ import { kindE2E } from "../../../test/things/kind-e2e.ts";
+ import { SignIns } from "../contract.server.ts";
+ 
+@@ -145,6 +148,55 @@ describe("a sign-in's links", () => {
+ 		},
+ 	);
+ 
++	it("close once their person was renamed, after its answer; the tokens then sign in under the new name", async () => {
++		const server = await testServer({}, context);
++		const client = createHost<PiRoamPrincipal>({ onError: () => {} });
++		try {
++			const issue = async (name: string, label: string, who?: PersonId) => {
++				const by = who ?? (await person(server, { name }, context)).person;
++				const signIns = await server.host.get(SignIns, {}, context);
++				const issued = await signIns.issue(
++					{ person: by, name, provider: "test", subject: by, label, kind: "browser" },
++					context,
++				);
++				return { person: by, ...issued };
++			};
++			const laptop = await issue("Ada", "laptop");
++			const phone = await issue("Ada", "phone", laptop.person);
++			const kim = await issue("Kim", "laptop");
++			const open = ({ token }: { token: string }) => linkAt(server.port, ["pi-roam", `pi.token.${token}`]);
++			const [second, other] = [await open(phone), await open(kim)];
++			// As a page's: its link listens before the socket opens.
++			const first = new WebSocket(`ws://127.0.0.1:${server.port}/chord`, ["pi-roam", `pi.token.${laptop.token}`]);
++			client.connect(webSocketLink(first), { principal: { kind: "server" } }, context);
++			await client.load([], context);
++			await client.root(async (ctx) => {
++				const ada = await ctx.get(Person, { person: laptop.person });
++				await ada.renamePerson!({ name: "Ada Lovelace" }, ctx);
++			}, context);
++			// Signed in meanwhile, under the new name: it would keep the person's objects made under the old one.
++			const third = await open(await issue("Ada Lovelace", "tablet", laptop.person));
++			assert.equal(third.readyState, WebSocket.OPEN);
++			await Promise.all([closedOf(first), closedOf(second), closedOf(third)]);
++			assert.equal(other.readyState, WebSocket.OPEN, "another person's link stays");
++			const signIns = await server.host.get(SignIns, {}, context);
++			for (const { token, signIn, person } of [laptop, phone])
++				assert.deepEqual(await signIns.verify(token, context), {
++					kind: "person",
++					person,
++					name: "Ada Lovelace",
++					signIn,
++				});
++			const again = await open(laptop);
++			assert.equal(again.readyState, WebSocket.OPEN, "the sign-in still opens a link");
++			again.close();
++			other.close();
++		} finally {
++			await client.close(context);
++			await server.close(context);
++		}
++	});
++
+ 	it("serves the page and its scripts signed out; a request carrying only a cookie is anonymous", async () => {
+ 		const server = await testServer({}, context);
+ 		try {
+diff --git a/apps/roam/plugins/sign-in/test/mutations.ts b/apps/roam/plugins/sign-in/test/mutations.ts
+index 918b71a0ec..68f4364a25 100644
+--- a/apps/roam/plugins/sign-in/test/mutations.ts
++++ b/apps/roam/plugins/sign-in/test/mutations.ts
+@@ -16,6 +16,22 @@ const MUTATIONS: readonly Mutation[] = [
+ 		tests: [`${S}/test/flow.test.ts`],
+ 		fails: "the historical owner mapping cannot take over an enrollment",
+ 	},
++	{
++		rule: "a rename reaches the sign-ins' principals",
++		file: `${S}/sign-ins.ts`,
++		find: "tx.update(table, { signIn }, { principal: { ...principal, name } });",
++		replace: "",
++		tests: [`${S}/test/sign-ins.test.ts`],
++		fails: "the sign-in's new name",
++	},
++	{
++		rule: "a renamed person's links close after the rename's answer",
++		file: `${S}/sign-ins.ts`,
++		find: "const RENAMED_LINKS_MS = 1000;",
++		replace: "const RENAMED_LINKS_MS = 0;",
++		tests: [`${S}/test/sign-ins.test.ts`],
++		fails: "not at once",
++	},
+ 	{
+ 		rule: "a link's page posts with the sign-in the browser keeps",
+ 		file: `${S}/link-page.ts`,
+diff --git a/apps/roam/plugins/sign-in/test/sign-ins.test.ts b/apps/roam/plugins/sign-in/test/sign-ins.test.ts
+index 64876a6f13..8e27c21e51 100644
+--- a/apps/roam/plugins/sign-in/test/sign-ins.test.ts
++++ b/apps/roam/plugins/sign-in/test/sign-ins.test.ts
+@@ -1,7 +1,8 @@
+ // The sign-ins (`sign-ins.ts`): a token authenticates as a bearer token or as a link's second subprotocol, never by a
+ // cookie (none is set); a person's sign-ins list in one order, by their last use, the latest first, then by id (also
+ // two used in one millisecond); a use writes its last use at most once a minute (one write for concurrent uses); a
+-// revoke ends the token and has the base close the sign-in's links, and refuses another person's sign-in; a cleanup's
++// rename of its person (also one while the plugin didn't run) has it sign in under the new name, and the base close its
++// links a moment later; a revoke ends the token and has the base close the sign-in's links, and refuses another person's sign-in; a cleanup's
+ // sign-outs end every sign-in of its persons; a sign-in unused for 400 days ends (at its next use, at a restart, or
+ // while the server runs, its links closed); a URL token works once, only for its path, and not after 60 s; one asked
+ // to last an hour or a day works for every request for its path within it, then not, and ends with its sign-in; the link
+@@ -40,6 +41,7 @@ import { after, afterEach, before, beforeEach, describe, it, type TestContext }
+ import {
+ 	checkValue,
+ 	BACKGROUND_CONTEXT as context,
++	defineFacet,
+ 	type PersonId,
+ 	type Reference,
+ 	type SignInId,
+@@ -49,13 +51,13 @@ import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
+ import { Authenticators, LinkOpened, OneThing, People, PersonsRemoved } from "@earendil-works/pi-roam/v1/server";
+ import { CARRY_OVER_FILE, RestoreCarryOvers } from "@earendil-works/pi-roam/v1/server/backup";
+ import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+-import { ids, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
++import { ids, person, type TestServer, testServer, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
+ import { eventually } from "../../../test/until.ts";
+ import { SignIns } from "../contract.server.ts";
+ import { OWNER } from "../owner.ts";
+ import { signInPlugin } from "../plugin.ts";
+ import { URL_TOKEN_MS, URL_TOKEN_PARAM } from "../sign-ins.ts";
+-import { request, type SignInWorld, signInWorld } from "./support.ts";
++import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
+ 
+ /** The file's world, shared by the cases on sign-ins. */
+ let shared: SignInWorld | undefined;
+@@ -92,6 +94,12 @@ async function signedIn(name = "Ada") {
+ 	return { person: signedInPerson, ...issued };
+ }
+ 
++/** The name `token` signs in under. */
++const nameOf = async (token: string) => {
++	const principal = await signIns.verify(token, context);
++	return principal?.kind === "person" ? principal.name : undefined;
++};
++
+ /** The status `/_pi-roam/signed-in` (a route that needs a principal) answers `request`. */
+ const status = async (sent: Request) => (await w.fetch(sent)).status;
+ 
+@@ -125,6 +133,39 @@ describe("a sign-in's token", () => {
+ 		assert.deepEqual(closedNow(), [ada.signIn]);
+ 	});
+ 
++	it("signs in under its person's name now after a rename, and has the base close its links", async () => {
++		const ada = await signedIn("Ada");
++		const kim = await signedIn("Kim");
++		const store = await thingsStore(w.host, context);
++		const before = performance.now();
++		await store.renamePerson({ person: ada.person, name: "Ada L." }, context);
++		await eventually(async () => assert.equal(await nameOf(ada.token), "Ada L.", "the sign-in's new name"));
++		await eventually(() => assert.deepEqual(closedNow(), [ada.signIn]));
++		// Read before the rename, so a slow machine only makes it longer.
++		assert.ok(performance.now() - before > 900, "not at once: the rename's own answer comes over one of them");
++		assert.equal(await nameOf(kim.token), "Kim");
++	});
++
++	it("signs in under its person's name now after a rename the plugin missed", async () => {
++		const own = await signInWorld(context);
++		try {
++			w = own;
++			signIns = await own.host.get(SignIns, {}, context);
++			const ada = await signedIn("Ada");
++			await own.reload(
++				"pi.sign-in",
++				context,
++				defineFacet(() => {}),
++			);
++			await (await thingsStore(own.host, context)).renamePerson({ person: ada.person, name: "Ada L." }, context);
++			await own.reload("pi.sign-in", context, SIGN_IN.facet);
++			signIns = await own.host.get(SignIns, {}, context);
++			await eventually(async () => assert.equal(await nameOf(ada.token), "Ada L."));
++		} finally {
++			await own.close(context);
++		}
++	});
++
+ 	it("ends with its step for removed persons: every sign-in of its persons", async () => {
+ 		const ada = await signedIn("Ada");
+ 		const kim = await signedIn("Kim");

@@ -147,7 +147,7 @@ export function Gone({ place, ultimate, branches }: GoneProps) {
 
 /**
  * What `person` wrote to `session` on this device and didn't send, or sent without an answer. Read where Pi Roam's message box
- * keeps it (its slots `pi.transcript.draft` and, with `upstream/drafts-stay.patch`, `pi.transcript.unanswered`): nothing hands
+ * keeps it (its slots `pi.transcript.draft` and, with the patch drafts-stay (`upstream/README.md`), `pi.transcript.unanswered`): nothing hands
  * out the draft of an archived session.
  */
 function unsentTo(session: SessionId, person: PersonId): string {

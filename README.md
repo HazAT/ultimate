@@ -149,8 +149,8 @@ They work on any Pi Roam, also with the core switched off.
 
 ## Limits
 
-- **An update of Pi Roam takes the patches away without a word.** Run Ultimate's command again: it brings them back, or says that there are none for the new version yet. We make them for one version of
-  pi.dev's Pi Roam at a time, so that can take some days.
+- **An update of Pi Roam takes the patches away without a word.** Run Ultimate's command again: it brings them back, or says that there are none for the new version yet. We make them for each
+  build of pi.dev's Pi Roam once it is out, so that can take some days.
 - **A Pi Roam from npm gets no patches yet,** and the Mac app always starts its own Pi Roam without them. Ultimate runs there all the same, but without the patches:
   - What an agent did for an answer opens in a pane at the side, as in Pi Roam, instead of unfolding in the chat.
   - Your own messages don't say how full the context was, and nothing above an answer says which agent is speaking.

@@ -161,8 +161,8 @@ without it). Where no Pi is named they stop and say so:
 `install/ultimate` is the one command, `install/ultimate.mjs` what it does once it is on the machine, [install/README.md](install/README.md) how to use it.
 `install/patches.mjs` makes the patched copy of Pi Roam and goes back; its test runs with every `check.sh`.
 
-`patches` makes the set of finished files for the Pi Roam that pi.dev brings today, from `upstream/`, into `dist/patches/<build>` (about 2 minutes). Run it before a release: `release` takes along the sets there and
-those of the release before, as far as they are of today's patches, and says if today's Pi Roam has none.
+`patches` makes the set of finished files for the Pi Roam that pi.dev brings today, from the folder of its version in `upstream/`, into `dist/patches/<build>` (about 2 minutes). Run it before a release: `release` takes along the sets there and
+those of the release before, as far as they are of the patches a folder in `upstream/` has now, and says if today's Pi Roam has none. So a set for an older version stays in the release as long as that version's folder stays as it is.
 
 `release` makes the commit they come from: the plugins without their tests, with their npm packages beside them, and the licence. It refuses where a name, a home folder or a session's id is left (`traces.sh`). The commit goes on the branch
 `roam-release`, which shares nothing with `roam`; only `--push` changes that branch, and a release is the owner's decision. What landed reaches an installed Pi only with the next release and the next run of the command there.
