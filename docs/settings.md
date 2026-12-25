@@ -51,7 +51,7 @@ recent context and start compacting in the background earlier. `compaction.model
 are read when the server starts.
 The compaction nudge (only @ultimate's conversation gets a prompt above its composer at N% context, 40 by default) is the built-in
 automation `compaction-nudge`; change its percent or pause it in its dialog (`extensions/automations/README.md`).
-User config is independent of `ULTIMATE_HOME`. A project's `isolates.worktree` sets its checkouts' `setup` commands and, optionally, where they live (`path`) and
+User config is independent of `ULTIMATE_HOME`. A project's `isolates.worktree` sets its checkouts' `setup` entries (each a command string with a 120 s default timeout, or `{ "command", "timeout" }` with `timeout` in seconds) and, optionally, where they live (`path`) and
 how they are made and removed (`add`, `remove`); see `extensions/workspaces/README.md`.
 This repository's `.ultimate/settings.json` holds its isolate setup,
 lander checks and preview model.
