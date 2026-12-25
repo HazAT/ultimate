@@ -17,12 +17,34 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetUpMade } from "../setup/contract.web.ts";
 import { startSession } from "./groups.tsx";
 import { useHomeLink } from "./home-link.ts";
-import { AskingNow, HeadEnd, KnownOf, knownOf, Mark, MinuteNow, TestingNow, UnreadEnd, UnreadOf } from "./marks.tsx";
+import {
+	AskingNow,
+	HeadEnd,
+	KnownOf,
+	knownOf,
+	Mark,
+	MinuteNow,
+	shortOf,
+	TestingNow,
+	TileNews,
+	UnreadEnd,
+	UnreadOf,
+} from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { LastUltimate, useGlobal, useOurs, type WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
-import { type Asking, goalUnread, unreadIn, useAsking, useTesting, useUnreads } from "./states.ts";
+import {
+	type Asking,
+	type ForYou,
+	forYouIn,
+	goalWaits,
+	NOTHING_FOR_YOU,
+	useAsking,
+	useTesting,
+	useUnreads,
+} from "./states.ts";
 import { Still, useBusyHands } from "./still.ts";
+import { Total } from "./tabs-now.ts";
 import { GlobalRow, ProjectBlock } from "./tree.tsx";
 
 /** Pi Roam's section with every place. Were it renamed, it still draws, with our projects a second time. */
@@ -36,7 +58,13 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const you = useAsking();
 	const asking = useMemo<Asking>(() => ({ you, all: new Set(you.keys()) }), [you]);
 	const unreads = useUnreads(you);
-	useTotal(unreadIn(unreads, unreads.keys()) + ours.reduce((sum, project) => sum + goalUnread(project, you), 0));
+	useTotal(
+		forYouIn(
+			unreads,
+			unreads.keys(),
+			ours.reduce((sum, project) => sum + goalWaits(project, you), 0),
+		),
+	);
 	const testing = useTesting();
 	const minute = useMinute();
 	const known = useMemo(() => knownOf(ours, global), [ours, global]);
@@ -124,14 +152,24 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	);
 }
 
-/** Puts how much is unread anywhere on the button that opens the sidebar on a phone (rail.module.css): Pi Roam's own. */
-function useTotal(total: number): void {
+/** Puts what there is anywhere on the button that opens the sidebar on a phone (rail.module.css): Pi Roam's own. */
+function useTotal({ waits, news }: ForYou): void {
+	const [, tell] = usePageSlot(Total);
 	useEffect(() => {
-		if (total === 0) return;
+		tell({ waits, news });
+		return () => tell(NOTHING_FOR_YOU);
+	}, [waits, news, tell]);
+	useEffect(() => {
+		if (waits === 0) return;
 		const { style } = document.documentElement;
-		style.setProperty("--ultimate-count", JSON.stringify(total > 99 ? "99+" : `${total}`));
+		style.setProperty("--ultimate-count", JSON.stringify(shortOf(waits)));
 		return () => void style.removeProperty("--ultimate-count");
-	}, [total]);
+	}, [waits]);
+	const hasNews = news > 0;
+	useEffect(() => {
+		document.documentElement.toggleAttribute("data-ultimate-has-news", hasNews);
+		return () => document.documentElement.removeAttribute("data-ultimate-has-news");
+	}, [hasNews]);
 }
 
 /** The time, a minute at a time. */
@@ -243,6 +281,7 @@ function withUnread(Line: Line): NonNullable<Line> {
 	const Both: NonNullable<Line> = ({ row }) => (
 		<span className={styles.lineEnd}>
 			{Line === undefined ? null : <Line row={row} />}
+			<TileNews row={row} />
 			<UnreadEnd row={row} />
 		</span>
 	);

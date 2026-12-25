@@ -149,7 +149,7 @@ export const SCRIPTS = [
 		steps: ([, reason]) => [
 			{ think: "This takes a moment.", calls: [bash("sleep 8")] },
 			{ think: "They have to know this.", calls: [{ name: "mark_for_people", args: { reason: reason.slice(0, 80) } }] },
-			{ say: `**${reason}**\n\nThis is the answer that was marked. Its number goes once you have seen the end of it.` },
+			{ say: `**${reason}**\n\nThis is the answer that was marked. Its dot goes once you have seen the end of it.` },
 		],
 	},
 	{
