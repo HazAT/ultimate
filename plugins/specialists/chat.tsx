@@ -22,7 +22,7 @@ import type {
 	ToolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect, useRef } from "react";
-import { AboveComposer, inMainChat } from "../shared/above-composer.tsx";
+import { AboveComposer } from "../shared/above-composer.tsx";
 import { EventCard, eventLink } from "../shared/event-card.tsx";
 import { firstWords, unmarked } from "../shared/first-words.ts";
 import { guarded, saying } from "../shared/guard.tsx";
@@ -37,23 +37,29 @@ const NOTHING = [] as const;
 const INFO = ["info"] as const;
 const broken = saying(messages.message("broken"));
 
-/** Until somebody wrote: whom one talks to here. */
-export const Greeting = inMainChat(({ session }) => {
+/** Whom one talks to here: in the empty message box, and above it until somebody wrote. */
+export function Greeting({ where: { session, conversation } }: ComposerButtonProps) {
+	return session === undefined || conversation === undefined ? null : (
+		<Whom conversation={conversation} session={session} />
+	);
+}
+
+type Chat = { readonly session: SessionId; readonly conversation: ConversationKey };
+
+function Whom({ session, conversation }: Chat) {
 	const one = useSpecialistOf(session);
 	const main = useMainConversation(session);
-	return one === "loading" || !one?.is || main.kind !== "ready" ? null : (
+	if (one === "loading" || !one?.is) return null;
+	const { name, description, sign } = one.is;
+	return (
 		<>
-			<Addressed name={one.is.name} />
-			<Greets
-				conversation={main.main}
-				description={one.is.description}
-				name={one.is.name}
-				session={session}
-				sign={one.is.sign}
-			/>
+			<Addressed name={name} />
+			{main.kind === "ready" && main.main === conversation ? (
+				<Greets conversation={conversation} description={description} name={name} session={session} sign={sign} />
+			) : null}
 		</>
 	);
-});
+}
 
 /** Has the empty message box say this one's name where it says Ultimate's: Pi Roam gives its words to no part. */
 function Addressed({ name }: { readonly name: string }) {
@@ -75,9 +81,7 @@ function Addressed({ name }: { readonly name: string }) {
 const ATTRIBUTE = "aria-placeholder";
 const WORDS = `[${ATTRIBUTE}]`;
 
-type GreetsProps = {
-	readonly session: SessionId;
-	readonly conversation: ConversationKey;
+type GreetsProps = Chat & {
 	readonly name: string;
 	readonly description: string;
 	readonly sign: Parameters<typeof SpecialistSign>[0]["sign"];
@@ -110,7 +114,7 @@ export function AskToBuild({ where: { session, conversation } }: ComposerButtonP
 	);
 }
 
-function Key({ session, conversation }: { readonly session: SessionId; readonly conversation: ConversationKey }) {
+function Key({ session, conversation }: Chat) {
 	const { t } = useMessages(messages);
 	const one = useSpecialistOf(session);
 	const main = useMainConversation(session);

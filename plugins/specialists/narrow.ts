@@ -7,18 +7,7 @@ import type { Definition } from "./contract.ts";
 import { ASK_ULTIMATE, COMMIT, RECALL, REMEMBER } from "./names.ts";
 
 /** What each has besides what its file names: scripts, asking people, the project's memory, and what this plugin gives. */
-const ALWAYS = [
-	CODEMODE_TOOL_NAME,
-	ASK,
-	ASK_TO_DO,
-	LOOK_AT_TO_DO,
-	"mark_for_people",
-	"memory",
-	ASK_ULTIMATE,
-	REMEMBER,
-	RECALL,
-	COMMIT,
-];
+const ALWAYS = [CODEMODE_TOOL_NAME, ASK, ASK_TO_DO, LOOK_AT_TO_DO, "memory", ASK_ULTIMATE, REMEMBER, RECALL, COMMIT];
 /** Groups each has: what was said here before a summary. */
 const GROUPS = ["pi__context__tools"];
 
