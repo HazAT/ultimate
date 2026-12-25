@@ -17,7 +17,7 @@ const lucide = (path: string, width = 2) =>
 		);
 	};
 
-export const Check = lucide("M20 6 9 17l-5-5", 3);
+export const Check = lucide("M20 6.5 9 17.5l-5-5", 3);
 export const Undo = lucide("M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11");
 export const Asking = lucide(
 	"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01",

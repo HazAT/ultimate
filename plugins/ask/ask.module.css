@@ -212,6 +212,21 @@
 	display: flex;
 }
 
+/* From the top of a digit to its foot, so that the box centres what one sees; a browser without `text-box` keeps the font's line. */
+.sign {
+	display: block;
+	text-box: trim-both cap alphabetic;
+}
+
+.sign[data-low] {
+	text-box-edge: ex alphabetic;
+}
+
+/* As far as the font's letters reach below their line. */
+.sign[data-below] {
+	padding-block-end: 0.18em;
+}
+
 .ask .number {
 	border: 1px dashed color-mix(in oklab, var(--quiet) 40%, transparent);
 	color: var(--quiet);
@@ -299,8 +314,9 @@
 
 .question[data-current] .text {
 	flex: 1;
-	/* Its first line stands beside the number. */
-	padding-block: 0.0625rem;
+	/* Its first line, as high as Markdown's, stands beside the number's middle. */
+	margin-block: calc((1.25rem - 1lh) / 2);
+	line-height: var(--semantic-typography-prose-primary-line-height);
 	overflow: visible;
 	color: inherit;
 	white-space: normal;
@@ -379,6 +395,14 @@
 	transition:
 		background-color 150ms,
 		border-color 150ms;
+}
+
+/* What is chosen goes down by whole pixels at this scale too: by half of one its mark and frame would blur. */
+@media (resolution: 1.25dppx) {
+	.option,
+	.step {
+		--u-key: 1.6px;
+	}
 }
 
 .option[data-pick] {
@@ -510,7 +534,10 @@
 }
 
 .ask .step {
+	display: flex;
 	flex: 1;
+	align-items: center;
+	justify-content: center;
 	min-inline-size: 0;
 	block-size: 2.25rem;
 	padding: 0;
@@ -519,7 +546,6 @@
 	background: color-mix(in oklab, var(--ground) 40%, transparent);
 	color: var(--quiet);
 	font: var(--semantic-typography-ui-secondary-font-size) / 1 var(--semantic-font-family-code);
-	text-align: center;
 	transition:
 		background-color 150ms,
 		border-color 150ms,
@@ -1170,6 +1196,7 @@
 
 	.question:not([data-current]) .line:has(.given) > .number {
 		grid-row: span 2;
+		align-self: start;
 	}
 
 	.given {
