@@ -154,6 +154,8 @@ export const Rows = evolveTable(RowsV3, (t) =>
 		.add("known", str({ default: "" }))
 		/** Its newest run, in short. */
 		.add("last", opt(json(Last, { version: 1 })))
+		/** The newest that found something, in short. */
+		.add("lastNews", opt(json(Last, { version: 1 })))
 		/** How many looks failed since the last that didn't. */
 		.add("failures", int({ default: 0 }))
 		/** Counts whatever changes in its runs. */
@@ -430,7 +432,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			const row = await tx.get(rows, { automation });
 			if (kept === undefined || row === undefined) return;
 			tx.update(runs, { automation, run }, set);
-			const last = row.last?.run === run ? { last: lastOf({ ...kept, ...set }) } : {};
+			const now = lastOf({ ...kept, ...set });
+			const last = {
+				...(row.last?.run === run ? { last: now } : {}),
+				...(row.lastNews?.run === run ? { lastNews: now } : {}),
+			};
 			tx.update(rows, { automation }, { ...last, changes: row.changes + 1 });
 		};
 
@@ -488,7 +494,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				const isNew = news.length > 0;
 				const ended = isNew ? (row.look.question === null ? "passed" : "judging") : "nothing";
 				const kept = await keepRun(tx, runs, automation, { outcome: ended, line: "", news, more, at, ms });
-				const quiet = isNew ? { quietSince: at, neededAskedAt: 0 } : {};
+				const quiet = isNew ? { quietSince: at, neededAskedAt: 0, lastNews: lastOf(kept) } : {};
 				const changes = row.changes + 1;
 				tx.update(rows, { automation }, { known, failures: 0, last: lastOf(kept), changes, ...quiet });
 				const { question } = row.look;
@@ -971,7 +977,7 @@ const listed = (row: Row | undefined): Listed | null =>
 
 function automationOf(row: Row): Automation {
 	const { automation, session, sessionName, name, text, schedule, bar, state, problem, nextAt, sentAt } = row;
-	const { madeBy, setBy, madeAt, look, last, failures, changes } = row;
+	const { madeBy, setBy, madeAt, look, last, lastNews, failures, changes } = row;
 	return {
 		automation,
 		session,
@@ -983,7 +989,14 @@ function automationOf(row: Row): Automation {
 		look:
 			look === undefined
 				? null
-				: { rule: look.rule, question: look.question, last: last ?? null, failures, changes },
+				: {
+						rule: look.rule,
+						question: look.question,
+						last: last ?? null,
+						lastNews: lastNews ?? null,
+						failures,
+						changes,
+					},
 		bar: bar === 1,
 		state,
 		problem,

@@ -19,13 +19,17 @@ const SIGNS: Record<Outcome, ComponentType> = {
 	failed: Alert,
 };
 
-/** The hour alone today, else with the day. */
-export function timeIn(locale: string | undefined, at: EpochMs): string {
-	const today = new Date(at).toDateString() === new Date().toDateString();
-	return new Intl.DateTimeFormat(
-		locale,
-		today ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" },
-	).format(at);
+/** The hour alone today, else with the day, and the year where that is another; `to`: the span up to there. */
+export function timeIn(locale: string | undefined, at: EpochMs, to = at): string {
+	const now = new Date();
+	const isToday = new Date(at).toDateString() === now.toDateString();
+	const form = new Intl.DateTimeFormat(locale, {
+		...(isToday ? {} : { month: "short", day: "numeric" }),
+		...(new Date(at).getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+		hour: "numeric",
+		minute: "2-digit",
+	});
+	return at === to ? form.format(at) : form.formatRange(at, to);
 }
 
 /** The newest run, in the list of automations. */
@@ -59,8 +63,7 @@ export function RunRow({ run, locale }: { readonly run: Run; readonly locale: st
 	const panel = useId();
 	const { outcome, line, news, more, times, sentAt } = run;
 	const Sign = SIGNS[outcome];
-	const [first, last] = [times[0]!, times.at(-1)!];
-	const when = times.length === 1 ? timeIn(locale, first) : `${timeIn(locale, first)} – ${timeIn(locale, last)}`;
+	const when = timeIn(locale, times[0]!, times.at(-1)!);
 	const isQuiet = outcome === "nothing";
 	const facts = [
 		when,

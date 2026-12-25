@@ -20,12 +20,13 @@ import { TitledPage } from "@earendil-works/pi-roam/v1/web/things";
 import { useId, useState } from "react";
 import { unmarked } from "../shared/first-words.ts";
 import { Broken, Guard } from "../shared/guard.tsx";
+import { Chevron } from "../shared/icons.tsx";
 import type { Actor, AutomationId, By, Schedule, ScheduleKind, Shown } from "./contract.ts";
 import styles from "./list.module.css";
-import { LookKeys, LookRows, LookRuns } from "./look-sheet.tsx";
+import { LookKeys, LookRows, LookRuns, Setup } from "./look-sheet.tsx";
 import { messages } from "./messages.ts";
 import { LastLine, timeIn } from "./runs-list.tsx";
-import { intervalOf } from "./schedule.ts";
+import { daysOf, intervalOf } from "./schedule.ts";
 import "./list.css";
 
 type Props = ThingViewProps<typeof ScheduleKind, ["automations"]>;
@@ -92,6 +93,10 @@ function AutomationRow({
 					{[words.schedule(row.schedule), now, unmarked(sessionName) || session].join(" · ")}
 				</span>
 				{look?.last ? <LastLine failures={look.failures} last={look.last} time={words.time(look.last.at)} /> : null}
+				{look?.lastNews && look.lastNews.run !== look.last?.run ? (
+					<LastLine failures={0} last={look.lastNews} time={words.time(look.lastNews.at)} />
+				) : null}
+				<Chevron />
 			</button>
 			<Switch.Root
 				aria-labelledby={id}
@@ -123,84 +128,95 @@ function AutomationSheet({
 	const write = held.can.write;
 	const made = words.by(madeBy);
 	const set = words.by(setBy);
+	const rows = (
+		<RowList>
+			{look !== null ? null : row.bar ? (
+				<RowNote>{t("nudgeAbout")}</RowNote>
+			) : (
+				<ValueRow description={<span style={MESSAGE}>{row.text}</span>} label={t("message")} />
+			)}
+			{schedule.kind === "context" ? (
+				<PickRow
+					data={{ "data-automations-above": "" }}
+					description={t("nudgeAtLine")}
+					label={t(row.bar ? "nudgeAt" : "sentAt")}
+					options={ABOVE.map((above) => ({ value: String(above), label: `${above}%` }))}
+					placeholder={`${schedule.above}%`}
+					value={String(schedule.above)}
+					{...(write !== undefined && row.mayUse
+						? {
+								onPick: (above: string) =>
+									void action.run((ctx) =>
+										write.update({ automation, schedule: { kind: "context", above: Number(above) } }, ctx),
+									),
+							}
+						: {})}
+				/>
+			) : null}
+			<ValueRow
+				href={links.href({ kind: "workspace", workspace: session })}
+				label={t("session")}
+				value={unmarked(row.sessionName)}
+			/>
+			{row.bar || look !== null ? null : (
+				<ValueRow label={t("nextTime")} value={row.nextAt === null ? words.state(row) : words.time(row.nextAt)} />
+			)}
+			{look !== null ? null : (
+				<ValueRow
+					label={t(row.bar ? "nudgeSent" : "sent")}
+					value={row.sentAt === null ? t("never") : words.time(row.sentAt)}
+				/>
+			)}
+			<ValueRow data={{ "data-automations-by": "" }} description={made} label={t("madeBy")} />
+			{set === made ? null : <ValueRow description={set} label={t("setBy")} />}
+			{write === undefined || !row.mayUse || row.bar || look !== null ? null : (
+				<ActionRow
+					data={{ "data-automations-run": automation }}
+					disabled={action.pending}
+					label={t("run")}
+					onChoose={() => void action.run((ctx) => write.run({ automation }, ctx))}
+					plain
+				/>
+			)}
+			{write === undefined || !row.mayRemove || row.bar || look !== null ? null : (
+				<ActionRow
+					danger
+					data={{ "data-automations-delete": automation }}
+					label={t("remove")}
+					onChoose={() => setAsking(true)}
+				/>
+			)}
+		</RowList>
+	);
 	return (
 		<RowSheet
 			data={{ "data-automations-sheet": automation, ...(look === null ? {} : { "data-automations-looks": "" }) }}
 			Icon={HistoryIcon}
-			line={words.schedule(schedule)}
+			line={
+				look === null
+					? words.schedule(schedule)
+					: `${words.schedule(schedule)} · ${row.nextAt === null ? words.state(row) : t("next", words.time(row.nextAt))}`
+			}
 			onClose={onClose}
 			title={row.bar ? t("nudgeName") : unmarked(row.name)}
 		>
 			{({ close }) => (
 				<Stack align="stretch" gap="xxSmall">
 					{look === null ? null : <LookKeys held={held} look={look} onRemove={() => setAsking(true)} row={row} />}
-					<RowList>
-						{look !== null ? (
-							<LookRows held={held} look={look} row={row} />
-						) : row.bar ? (
-							<RowNote>{t("nudgeAbout")}</RowNote>
-						) : (
-							<ValueRow description={<span style={MESSAGE}>{row.text}</span>} label={t("message")} />
-						)}
-						{schedule.kind === "context" ? (
-							<PickRow
-								data={{ "data-automations-above": "" }}
-								description={t("nudgeAtLine")}
-								label={t(row.bar ? "nudgeAt" : "sentAt")}
-								options={ABOVE.map((above) => ({ value: String(above), label: `${above}%` }))}
-								placeholder={`${schedule.above}%`}
-								value={String(schedule.above)}
-								{...(write !== undefined && row.mayUse
-									? {
-											onPick: (above: string) =>
-												void action.run((ctx) =>
-													write.update(
-														{ automation, schedule: { kind: "context", above: Number(above) } },
-														ctx,
-													),
-												),
-										}
-									: {})}
-							/>
-						) : null}
-						<ValueRow
-							href={links.href({ kind: "workspace", workspace: session })}
-							label={t("session")}
-							value={unmarked(row.sessionName)}
-						/>
-						{row.bar ? null : (
-							<ValueRow
-								label={t("nextTime")}
-								value={row.nextAt === null ? words.state(row) : words.time(row.nextAt)}
-							/>
-						)}
-						{look !== null ? null : (
-							<ValueRow
-								label={t(row.bar ? "nudgeSent" : "sent")}
-								value={row.sentAt === null ? t("never") : words.time(row.sentAt)}
-							/>
-						)}
-						<ValueRow data={{ "data-automations-by": "" }} description={made} label={t("madeBy")} />
-						{set === made ? null : <ValueRow description={set} label={t("setBy")} />}
-						{write === undefined || !row.mayUse || row.bar || look !== null ? null : (
-							<ActionRow
-								data={{ "data-automations-run": automation }}
-								disabled={action.pending}
-								label={t("run")}
-								onChoose={() => void action.run((ctx) => write.run({ automation }, ctx))}
-								plain
-							/>
-						)}
-						{write === undefined || !row.mayRemove || row.bar || look !== null ? null : (
-							<ActionRow
-								danger
-								data={{ "data-automations-delete": automation }}
-								label={t("remove")}
-								onChoose={() => setAsking(true)}
-							/>
-						)}
-					</RowList>
-					{look === null ? null : <LookRuns held={held} look={look} row={row} />}
+					{look === null ? (
+						rows
+					) : (
+						<>
+							<p className={styles.rule}>
+								{t("tells")} {look.rule}
+							</p>
+							<Setup>
+								<LookRows held={held} look={look} row={row} />
+								{rows}
+							</Setup>
+							<LookRuns held={held} look={look} row={row} />
+						</>
+					)}
 					<ErrorLine text={action.error} />
 					{asking && write !== undefined ? (
 						<ConfirmSheet
@@ -244,8 +260,27 @@ function useWords() {
 					const { count, unit } = intervalOf(schedule.ms);
 					return t("every", count, unit);
 				}
-				case "cron":
-					return t("cron", schedule.line, schedule.timeZone);
+				case "cron": {
+					const { line, timeZone } = schedule;
+					const found = daysOf(line);
+					if (found === undefined) return t("cron", line, timeZone);
+					const list = new Intl.ListFormat(locale, { type: "conjunction" });
+					// 7 January 2024 was a Sunday.
+					const written = (form: Intl.DateTimeFormatOptions, day: number, hour: number) =>
+						new Intl.DateTimeFormat(locale, { ...form, timeZone: "UTC" }).format(
+							Date.UTC(2024, 0, 7 + day, hour, found.minute),
+						);
+					const times = list.format(found.hours.map((hour) => written({ timeStyle: "short" }, 0, hour)));
+					const { days } = found;
+					const words =
+						days === undefined
+							? t("daily", times)
+							: days.join() === "1,2,3,4,5"
+								? t("weekdays", times)
+								: t("weekly", list.format(days.map((day) => written({ weekday: "long" }, day, 0))), times);
+					const isHere = new Intl.DateTimeFormat().resolvedOptions().timeZone === timeZone;
+					return isHere ? words : `${words}, ${timeZone}`;
+				}
 				case "answer":
 					return t("answer");
 				case "context":

@@ -64,12 +64,21 @@
 	color: var(--semantic-color-text-negative);
 }
 
-.long {
-	display: block;
-	max-block-size: 10rem;
-	overflow-y: auto;
-	white-space: pre-wrap;
+.parts {
+	margin: 0;
+	padding: 0.25rem 0.5rem 0.5rem;
+	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
+}
+
+.parts dt {
+	color: var(--semantic-color-text-primary);
+}
+
+.parts dd {
+	margin: 0 0 0.625rem;
+	color: var(--semantic-color-text-secondary);
+	white-space: pre-wrap;
 }
 
 .show {
@@ -261,5 +270,43 @@
 
 	.show {
 		padding-block: 0.875rem;
+	}
+}
+
+.fold {
+	display: flex;
+	gap: 0.375rem;
+	align-items: center;
+	min-block-size: 1.5rem;
+	padding: 0 0.5rem;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.fold:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.fold:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.fold svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	transition: rotate var(--semantic-transition-feedback);
+}
+
+.fold[data-panel-open] svg {
+	rotate: 90deg;
+}
+
+@media (pointer: coarse) {
+	.fold {
+		min-block-size: 2.75rem;
 	}
 }

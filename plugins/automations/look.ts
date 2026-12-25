@@ -39,7 +39,7 @@ export async function runScript(script: string, seen: string, folder: string, si
 		const ran = await runCommand(command, { cwd: folder, pidFile, signal, limits: { total: LIMIT }, memory: MEMORY });
 		const said = await printed(join(folder, "out.json"));
 		if (said.length > PRINTED) return failed(`it printed more than ${PRINTED / 1_000_000} MB`);
-		if (!ran.ok) return failed([ran.reason, whyIn(ran.output.replaceAll(folder, "."))].filter(Boolean).join(": "));
+		if (!ran.ok) return failed(whyIn(ran.reason, ran.output.replaceAll(folder, ".")));
 		return answerIn(said.toString("utf8"));
 	} catch (error) {
 		signal.throwIfAborted();
@@ -52,10 +52,11 @@ export async function runScript(script: string, seen: string, folder: string, si
 const failed = (why: string): Looked => ({ ok: false, why });
 const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
 
-/** What a program said of its failure: a thrown error's own words without Node's stack, else the last it printed. */
-function whyIn(said: string): string {
-	const thrown = /^\[?(?:\w*Error\b|\w+ \[\w*Error\]).*(?:\n(?!\s+at ).+)*/m.exec(said)?.[0];
-	return thrown === undefined ? said.slice(-WHY).trim() : cut(thrown, WHY);
+/** Why it failed: a thrown error's own words without Node's stack, else how it ended and the last it printed. */
+function whyIn(ended: string, said: string): string {
+	const thrown = /^\[?(?:Error: |(?=\w*Error\b|\w+ \[\w*Error\]))(.*(?:\n(?!\s+at ).+)*)/m.exec(said)?.[1];
+	if (thrown && !ended.startsWith("stopped")) return cut(thrown, WHY);
+	return [ended, said.slice(-WHY).trim()].filter(Boolean).join(": ");
 }
 
 /** At most one byte more than allowed, also where the script wrote the file itself. */

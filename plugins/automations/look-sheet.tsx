@@ -1,8 +1,9 @@
 // What the sheet of an automation that looks has beside the others': its keys, what it goes by, its script and its runs.
-import { Button } from "@earendil-works/elanor-react";
-import { ErrorLine, type ThingViewProps, useAction, useMessages, ValueRow } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { Button, Collapsible } from "@earendil-works/elanor-react";
+import { ErrorLine, type ThingViewProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { type ReactNode, useEffect, useState } from "react";
 import { EventCode } from "../shared/event-card.tsx";
+import { Chevron } from "../shared/icons.tsx";
 import type { Run, ScheduleKind, Shown } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./runs-list.module.css";
@@ -75,6 +76,20 @@ export function LookKeys({ held, row, look, onRemove }: Props & { readonly onRem
 	);
 }
 
+/** All an agent set, folded: what came of it is what people open this for. */
+export function Setup({ children }: { readonly children: ReactNode }) {
+	const { t } = useMessages(messages);
+	return (
+		<Collapsible.Root>
+			<Collapsible.Trigger className={styles.fold} data-automations-setup="">
+				{t("setup")}
+				<Chevron />
+			</Collapsible.Trigger>
+			<Collapsible.Panel>{children}</Collapsible.Panel>
+		</Collapsible.Root>
+	);
+}
+
 /** What it goes by. Without a model nothing is said of one: it lacks nothing. */
 export function LookRows({ held, row, look }: Props) {
 	const { t } = useMessages(messages);
@@ -82,38 +97,38 @@ export function LookRows({ held, row, look }: Props) {
 	const { overlap, error } = useAction(read);
 	const [script, setScript] = useState<string>();
 	const { automation, text } = row;
-	const long = (words: string) => <span className={styles.long}>{words}</span>;
 	return (
-		<>
-			<ValueRow description={long(look.rule)} label={t("tells")} />
-			{look.question === null ? null : <ValueRow description={long(look.question)} label={t("asks")} />}
-			<ValueRow description={long(text)} label={t("does")} />
-			<ValueRow
-				description={
-					<>
-						{t("scriptLine")}{" "}
-						<button
-							aria-expanded={script !== undefined}
-							className={styles.show}
-							data-automations-script={automation}
-							onClick={() => {
-								if (script !== undefined) return setScript(undefined);
-								if (read === undefined) return;
-								void overlap((ctx) => read.script({ automation }, ctx)).then((answer) => {
-									if (answer.kind === "done") setScript(answer.value);
-								});
-							}}
-							type="button"
-						>
-							{t(script === undefined ? "showScript" : "hideScript")}
-						</button>
-						{script === undefined ? null : <EventCode>{script}</EventCode>}
-						<ErrorLine text={error} />
-					</>
-				}
-				label={t("script")}
-			/>
-		</>
+		<dl className={styles.parts}>
+			{look.question === null ? null : (
+				<>
+					<dt>{t("asks")}</dt>
+					<dd>{look.question}</dd>
+				</>
+			)}
+			<dt>{t("does")}</dt>
+			<dd>{text}</dd>
+			<dt>{t("script")}</dt>
+			<dd>
+				{t("scriptLine")}{" "}
+				<button
+					aria-expanded={script !== undefined}
+					className={styles.show}
+					data-automations-script={automation}
+					onClick={() => {
+						if (script !== undefined) return setScript(undefined);
+						if (read === undefined) return;
+						void overlap((ctx) => read.script({ automation }, ctx)).then((answer) => {
+							if (answer.kind === "done") setScript(answer.value);
+						});
+					}}
+					type="button"
+				>
+					{t(script === undefined ? "showScript" : "hideScript")}
+				</button>
+				{script === undefined ? null : <EventCode>{script}</EventCode>}
+				<ErrorLine text={error} />
+			</dd>
+		</dl>
 	);
 }
 

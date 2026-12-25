@@ -130,6 +130,8 @@ const Look = obj({
 	changes: int(),
 	/** `null`: it hasn't looked yet, or the reader may not read its session. */
 	last: union([Last, nul()]),
+	/** The newest run that found something, for as long as the automation stays; `null`: none did, or as above. */
+	lastNews: union([Last, nul()]),
 	/** How many looks failed since the last that didn't. */
 	failures: int(),
 });

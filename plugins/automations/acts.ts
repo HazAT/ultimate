@@ -33,7 +33,7 @@ const wrong = (why: string) => invalid("args", `automations: ${why}`);
 
 /** `automation` without what its last run says. */
 export const unread = (automation: Automation): Automation =>
-	automation.look === null ? automation : { ...automation, look: { ...automation.look, last: null } };
+	automation.look === null ? automation : { ...automation, look: { ...automation.look, last: null, lastNews: null } };
 
 function jsonIn(text: string): unknown {
 	try {
