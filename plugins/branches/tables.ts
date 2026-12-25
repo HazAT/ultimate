@@ -31,6 +31,7 @@ import {
 	Outcome,
 	PREFIX,
 	RepositoryId,
+	type SettingName,
 	Step,
 	SubmissionId,
 } from "./contract.ts";
@@ -189,6 +190,13 @@ export const Hues = branchesPlugin.table("hues", {
 	columns: { branch: BranchId, repository: RepositoryId, hue: str<BranchHue>(), given: int() },
 	key: ["branch"],
 	indexes: { by_repository: ["repository", "given"] },
+});
+
+/** Who changed each setting of a repository last. A table of its own, no version of another, for the same reason as `Notes`. */
+export const Changes = branchesPlugin.table("changes", {
+	version: 1,
+	columns: { repository: RepositoryId, setting: str<SettingName>(), by: str(), at: EpochMs },
+	key: ["repository", "setting"],
 });
 
 /** What was said in a finished branch's session, kept for the archiving at `archivedAt` (`chats.ts`); it goes with its session. */

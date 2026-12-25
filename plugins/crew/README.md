@@ -194,7 +194,7 @@ The one session above all projects (`ultimate.agent`) is Admin of the whole Pi, 
 **The list, which needs a message of the owner who made it:** removing a place or a thing for good; moving one; roles, groups, invites and what is Private or shared; removing a
 plugin or switching one off; MCP servers, mcp.json files and each MCP tool that isn't plainly a lookup; a model provider's configuration; the Pi's public address; a port made public.
 
-A tool can ask for more itself: `repository_settings` ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) works only for an owner's own words with no other message or report beside them.
+A tool can ask for more itself: `repository_settings` ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) works here only for an owner's own words with no other message or report beside them.
 
 The server doesn't see whether the message asked for exactly this, and `bash` on This device gets around all of it. There only the prompt holds.
 

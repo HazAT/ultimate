@@ -31,6 +31,7 @@ import {
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { ProjectSetup, RepositoryNow } from "../agent/contract.ts";
 import { AnswerEntry } from "../ask/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { leave } from "../shared/leave.ts";
@@ -74,10 +75,12 @@ export default defineFacet((host, self) => {
 			...(isCoordinator(branch?.value ?? null) && {
 				// Under the same names, so that scripts call them as before.
 				kindTools: "withheld" as const,
-				tools: [...own().map((tool) => ({ ...tool, direct: true as const })), ...others()].map((tool) => ({
-					...tool,
-					name: agentTool(RepositoryKind.name, tool.name),
-				})),
+				tools: [...own().map((tool) => ({ ...tool, direct: true as const })), ...others(), settings()].map(
+					(tool) => ({
+						...tool,
+						name: agentTool(RepositoryKind.name, tool.name),
+					}),
+				),
 			}),
 			...(branch && { again: againWhen([branch], isCoordinator) }),
 			prompt: [
@@ -293,6 +296,28 @@ function list() {
 				await chord(async (ctx) => {
 					await mine(ctx);
 					return (await ctx.get(Told, { session: sessionOfCaller(ctx) })).list({}, ctx);
+				}, context),
+			),
+	});
+}
+
+/** For coordinators alone: @ultimate has a tool of its own for them, which sets them too. */
+function settings() {
+	return defineTool({
+		name: "settings",
+		description:
+			"Reads how this project lands, its Repository settings: checks with their limits in minutes, setup commands, push, target and isolation. " +
+			"You can't change them: tell whoever started you what should be different, and why. Everyone who reads here reads what you write of it.",
+		parameters: obj({}),
+		structuredOutputSchema: RepositoryNow,
+		scope: "main",
+		replay: "safe",
+		execute: async (_args, api, context) =>
+			answered(
+				await chord(async (ctx) => {
+					const setup = await ctx.get(ProjectSetup, { session: sessionOfCaller(ctx) }, { readyTimeout: 10_000 });
+					const call = { conversation: conversationKey(api.conversationId), task: Number(api.taskId) };
+					return setup.repository({ ...call, wanted: {} }, ctx);
 				}, context),
 			),
 	});

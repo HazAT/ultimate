@@ -75,6 +75,13 @@ export const RepositorySettings = obj({
 });
 export type RepositorySettings = Static<typeof RepositorySettings>;
 
+/** The settings that can be changed: all but the folder. */
+export const SettingName = oneOf("target", "checks", "setup", "isolate", "worktrees", "prefix", "push");
+export type SettingName = Static<typeof SettingName>;
+/** Who changed a setting last, by their name then, and when. */
+export const SettingChange = obj({ setting: SettingName, by: str(), at: EpochMs });
+export type SettingChange = Static<typeof SettingChange>;
+
 /**
  * `starting` until its session has its task; `failed` when it could not start or its last submission did not land;
  * `closed` once it was concluded, or its session deleted, without landing.
@@ -295,6 +302,12 @@ const SETTINGS = {
 /** What a new repository starts from; `folder` has no default. */
 export const RepositoryInput = obj({ folder: TypedPath, ...SETTINGS });
 export type RepositoryInput = Static<typeof RepositoryInput>;
+/** What to change of it; what is left out stays. */
+export const RepositoryChanges = obj(SETTINGS);
+export type RepositoryChanges = Static<typeof RepositoryChanges>;
+/** The two lists as whoever changes a part of them read them. */
+export const ListsBefore = obj({ checks: arr(Check), setup: arr(str()) });
+export type ListsBefore = Static<typeof ListsBefore>;
 
 /**
  * A project's repository with its branches: one per project, and a project below may have its own instead. Its
@@ -302,7 +315,7 @@ export type RepositoryInput = Static<typeof RepositoryInput>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 11, // a branch's machine by its id
+	version: 12, // who changed a setting last
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.
@@ -310,6 +323,8 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 	state: {
 		/** For `edit` only: it names the folder and the commands. */
 		settings: RepositorySettings,
+		/** For `edit` only: the settings somebody changed since they were made. */
+		changed: arr(SettingChange),
 		/** The branch landings go to. */
 		target: str(),
 		/** Where its `origin` is on GitHub; `null`: nowhere there, or not looked at yet. */
@@ -357,7 +372,7 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		/** Throws a kept branch's work away for good: `work` is its `cleanup.work`, refused once that changed. */
 		discard: method(obj({ branch: BranchId, work: str({ min: 1, max: 200 }) }), Branch),
 		/** Changes the fields given. The folder stays: its branches live in that repository. */
-		configure: method(obj(SETTINGS)),
+		configure: method(RepositoryChanges),
 	},
 	ticks: {
 		read: {
@@ -374,7 +389,7 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		edit: {
 			label: messages.message("tickEdit"),
 			for: "people",
-			gives: ["read", "settings", "configure"],
+			gives: ["read", "settings", "changed", "configure"],
 			atLeast: admin,
 		},
 		// It archives a session, which asks for the same rung.

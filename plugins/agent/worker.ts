@@ -40,7 +40,17 @@ import { State } from "./own.ts";
 import { agentPlugin } from "./plugin.ts";
 import { GLOBAL, GLOBAL_MEMORY_INTRO, IDENTITY, IDENTITY_DOCS, MEMORY_INTRO, ULTIMATE } from "./prompt.ts";
 import { withoutSwitches } from "./switches.ts";
-import { MEMORY, memory, OVERVIEW, overview, REMEMBER, remember, repositorySettings, setUpProject } from "./tools.ts";
+import {
+	MEMORY,
+	memory,
+	OVERVIEW,
+	overview,
+	ownRepositorySettings,
+	REMEMBER,
+	remember,
+	repositorySettings,
+	setUpProject,
+} from "./tools.ts";
 
 const MEMORY_KEY = "project_memory";
 
@@ -131,7 +141,10 @@ export default defineFacet((host) => {
 				tasks,
 				effect: async (_h, context) =>
 					followWindows(session, context, (windows) => compaction.set(compactionFor(windows))),
-				tools: [memory(held.thing), ...(isStanding(read.session.value) ? [remember(held.thing), compact] : [])],
+				tools: [
+					memory(held.thing),
+					...(isStanding(read.session.value) ? [remember(held.thing), ownRepositorySettings(), compact] : []),
+				],
 				prompt: [standingSection(ULTIMATE), memorySection(held, MEMORY_INTRO)],
 				again: againWhen([read.session], isStanding),
 			};
