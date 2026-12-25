@@ -13,7 +13,7 @@ which sessions of other projects an agent may reach.
 - **A helper's tools.** A subagent started without a list of `tools` gets `read`, `write`, `edit` and `bash`, not all its starter has. `tools: null` gives
   it all of them. A fork keeps its starter's.
 - **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
-  - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent.
+  - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly.
   - `cancel({ run? })` ends one run of the session, or all.
   - `role({ role, task })` prepares a helper for Pi Roam's `spawn`.
 

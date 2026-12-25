@@ -29,7 +29,8 @@ folder. There is nothing to land then: it ends with a note of what it did.
 
 ## Starting
 
-People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode:
+People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode. A branch's own session calls
+`submit`, `conclude` and `tell` directly, under the same names; a script can still call them:
 
 | Tool | What it does |
 | --- | --- |

@@ -1,11 +1,14 @@
 // The agent's side: the prompt sections and the guard, installed in every session and in effect only below an
 // @ultimate, and the tools through the crew tools thing in effect.
 import {
+	type AnyKind,
+	agentTool,
 	BACKGROUND_CONTEXT,
 	type Context,
 	type Ctx,
 	contribute,
 	defineFacet,
+	forbidden,
 	type PiRoamPrincipal,
 	type Reference,
 	reportError,
@@ -25,7 +28,10 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
+	againAll,
+	againWhen,
 	answered,
+	type CodeModeTool,
 	HarnessPlugins,
 	type HeldThing,
 	HeldThings,
@@ -33,11 +39,11 @@ import {
 	SessionHarness,
 	SessionSettings,
 	shownText,
-	switchedTools,
 	switchesTools,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { StandingKind } from "../agent/contract.ts";
+import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
 import { limitSession } from "../shared/memory-group.ts";
 import { isRewritten } from "../shared/rewritten.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
@@ -54,6 +60,7 @@ import {
 	PRINCIPLES,
 	REFUSED,
 	SPAWN,
+	TEST,
 	UNKNOWN_PROJECT,
 } from "./prompt.ts";
 import { LIST, targetsOf } from "./reaching.ts";
@@ -229,11 +236,33 @@ export default defineFacet((host) => {
 			}),
 		]);
 
-		switchedTools(
-			part,
-			CrewToolsKind,
-			crewTools(session, async (conversation, context) => harness.value?.location(conversation, context)),
-		);
+		// As Pi Roam's `switchedTools` gives them, which takes no direct ones: a coordinator calls `test` itself.
+		const tools = crewTools(session, async (conversation, context) => harness.value?.location(conversation, context));
+		// The entry, which is a new one when only its grant changed.
+		const repository = () => nearestOf(held.value, RepositoryKind);
+		thingHarness(part, CrewToolsKind, (things) => {
+			const nearest = things.at(-1);
+			const use = nearest && withTicks(nearest.ref, "use");
+			if (nearest === undefined || use === undefined) return {};
+			const at = repository();
+			const mine = at && withTicks(at.ref, "work")?.mine;
+			const off = use.disabled.value;
+			const isDirect = isCoordinator(mine?.value ?? null);
+			return {
+				...(off.includes("manage") && { kindTools: "withheld" as const }),
+				again: againAll(
+					againWhen([use.disabled], (now) => now.join()),
+					againWhen([held], repository),
+					...(mine ? [againWhen([mine], isCoordinator)] : []),
+				),
+				tools: tools
+					.filter(({ name }) => !off.some((verb) => name === agentTool(CrewToolsKind.name, verb)))
+					.map((tool) => {
+						const given = switched(tool, nearest, () => nearestOf(held.value, CrewToolsKind)?.thing);
+						return isDirect && tool.name === TEST ? { ...given, direct: true as const } : given;
+					}),
+			};
+		});
 		switchesTools(part, CrewToolsKind, {
 			description:
 				"Crew: run a long test in the background and be woken by its result; roles for subagents (reviewer, tester, worker, designer, scout).",
@@ -253,9 +282,36 @@ export default defineFacet((host) => {
 	});
 });
 
+/** `tool`, refused once `given` isn't what `inEffect` answers, gives no Use any more or has it switched off. */
+function switched(
+	tool: CodeModeTool,
+	{ thing, ref }: HeldThing<typeof CrewToolsKind>,
+	inEffect: () => unknown,
+): CodeModeTool {
+	return {
+		...tool,
+		execute: async (args, api, context) => {
+			// A link down for a moment says nothing about what is given here.
+			await until(ref.state, ({ kind }) => kind !== "loading", context).catch(() => {});
+			context.abortSignal?.throwIfAborted();
+			if (inEffect() !== thing) throw forbidden(`${tool.name} comes from tool switches no longer in effect`);
+			const use = ref.state.value.kind === "live" ? withTicks(ref, "use") : undefined;
+			if (use === undefined) throw forbidden(`${tool.name} is no longer given here`);
+			if (use.disabled.value.some((verb) => tool.name === agentTool(CrewToolsKind.name, verb)))
+				throw forbidden(`${tool.name} is switched off here`);
+			return tool.execute(args, api, context);
+		},
+	};
+}
+
+/** The thing of `kind` that `holding` has in effect here. */
+function nearestOf<K extends AnyKind>(holding: Holding | undefined | null, kind: K): HeldThing<K> | undefined {
+	// The slot named after a kind holds that kind's things.
+	return holding?.things.get(kind.name)?.at(-1) as HeldThing<K> | undefined;
+}
+
 /** The @ultimate `holding` has in effect here, as the agents read it. */
 function ultimateOf(holding: Holding | undefined | null) {
-	// The slot named after a kind holds that kind's things.
-	const nearest = holding?.things.get(StandingKind.name)?.at(-1) as HeldThing<typeof StandingKind> | undefined;
-	return nearest === undefined ? undefined : withTicks(nearest.ref, "read");
+	const nearest = nearestOf(holding, StandingKind);
+	return nearest && withTicks(nearest.ref, "read");
 }

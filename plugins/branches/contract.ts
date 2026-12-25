@@ -386,6 +386,9 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 	input: RepositoryInput,
 });
 
+/** Whether a session whose branch is `mine` is a coordinator with work of its own: it calls the tools for that directly. */
+export const isCoordinator = (mine: Branch | null) => mine !== null && mine.cleanup.state !== "done";
+
 export type RepositoryId = IdOf<typeof RepositoryKind>;
 export const RepositoryId = str<RepositoryId>();
 

@@ -268,7 +268,11 @@ describe("on the wire", () => {
 			assert.deepEqual(size, { sections: tokensOf(read!.sections), tools: tokensOf(read!.tools) });
 			const own = scripts.find(({ plugin }) => plugin === "ultimate.branches")!;
 			assert.equal(
-				own.tools.some(({ name }) => name === "repository.submit"),
+				own.tools.some(({ name }) => name === "repository.list"),
+				true,
+			);
+			assert.equal(
+				read!.tools.some(({ name }) => name === "ultimate__branches__repository__submit"),
 				true,
 			);
 			await assert.rejects(asked(by, w.starter), "a session they may not open");

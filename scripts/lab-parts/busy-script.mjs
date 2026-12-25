@@ -59,7 +59,7 @@ const TASKS = {
 const start = (title) =>
 	call("ultimate__branches__repository__start", { title, topic: TASKS[title][0], prompt: TASKS[title][1] });
 const commit = (file, text, message) => bash(`mkdir -p notes && printf '%s\\n' '${text}' > notes/${file}.md && git add -A && git commit -qm '${message}' && git log --oneline | head -3`);
-const submit = (divergence) => code(`return ${call("ultimate__branches__repository__submit", { divergence })}`);
+const submit = (divergence) => ({ name: "ultimate__branches__repository__submit", args: { divergence } });
 const helper = (name, task) => call("pi__subagents__tools__spawn", { name, task });
 
 const NOTE =
@@ -156,7 +156,7 @@ export const BUSY = [
 	{
 		match: new RegExp(TASKS[NOTES][1].slice(0, 60)),
 		steps: () => [
-			{ calls: [commit("export", "The export goes on where it was.", "Continue an export after a restart"), code(`return ${call("ultimate__branches__repository__tell", { text: NOTE })}`)] },
+			{ calls: [commit("export", "The export goes on where it was.", "Continue an export after a restart"), { name: "ultimate__branches__repository__tell", args: { text: NOTE } }] },
 			{ calls: [submit("None")] },
 			{ say: "Submitted." },
 		],
@@ -190,7 +190,7 @@ export const BUSY = [
 	{ match: new RegExp(TASKS[STUCK][1].slice(0, 60)), steps: () => [{ fail: 400, body: JSON.stringify({ error: { message: REFUSED, type: "billing_error" } }) }] },
 	{
 		match: new RegExp(TASKS[ASSESSED][1].slice(0, 60)),
-		steps: () => [{ calls: [code(`return ${call("ultimate__branches__repository__conclude", { note: REPORT })}`)] }, { say: "Concluded with my report." }],
+		steps: () => [{ calls: [{ name: "ultimate__branches__repository__conclude", args: { note: REPORT } }] }, { say: "Concluded with my report." }],
 	},
 	{ match: new RegExp(`"(${LANDS}|${NOTES})"[^\\n]* landed on`), steps: ([, title]) => [{ say: `**${title}** is on main.` }] },
 	{ match: new RegExp(`"${STUCK}"[^\\n]* stopped before`), steps: () => [{ say: `**${STUCK}** stands still: the account has reached its spending limit. It goes on once you raise it.` }] },
