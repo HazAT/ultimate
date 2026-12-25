@@ -81,7 +81,7 @@ function Left({ ask, held, view }: { readonly ask: AskId; readonly held: HeldAsk
 	return <Unsent labels={labels} onDiscard={discard} words={words} />;
 }
 
-function ToChat({ session }: { readonly session: SessionId }) {
+export function ToChat({ session }: { readonly session: SessionId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	return (
@@ -92,7 +92,7 @@ function ToChat({ session }: { readonly session: SessionId }) {
 	);
 }
 
-const Said = ({ text }: { readonly text: string }) => (
+export const Said = ({ text }: { readonly text: string }) => (
 	<div className={styles.about}>
 		<Markdown text={text} />
 	</div>
@@ -173,7 +173,7 @@ function Settled({ view: { state, questions, to } }: { readonly view: AskView })
 	);
 }
 
-function Time({ at }: { readonly at: number }) {
+export function Time({ at }: { readonly at: number }) {
 	const { locale } = useMessages(messages);
 	const date = new Date(at);
 	const today = date.toDateString() === new Date().toDateString();

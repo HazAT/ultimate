@@ -3,7 +3,7 @@
 	"name": "ultimate.ask",
 	"version": "0.1.0",
 	"title": "Questions",
-	"description": "An agent asks people with an answer card: several questions at once, its own pick, pictures, a note, and a moment to undo. Everyone who reads the chat sees who answered what.",
+	"description": "An agent asks people with an answer card: several questions at once, its own pick, pictures, a note, and a moment to undo. Everyone who reads the chat sees who answered what. What only a person can do waits in their Inbox, with a terminal for it.",
 	"icon": "forum",
-	"requires": ["pi.sessions"]
+	"requires": ["pi.sessions", "pi.environments"]
 }

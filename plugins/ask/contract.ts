@@ -29,6 +29,7 @@ import { checkReply, Question, Reply } from "./questions.ts";
 
 /** The tool, offered to the model by this name. */
 export const ASK = "ask";
+export { ASK_TO_DO, LOOK_AT_TO_DO } from "./todo.ts";
 
 /** Whether agents ask with our card: one seeded in Pi, a place overrides it. Off, they have Pi Roam's own question. */
 export const AskToolsKind = askPlugin.thing("tools", toolSwitches([ASK], "Questions"));

@@ -12,8 +12,9 @@ Other people's work that is part of these plugins.
   links to repositories there.
 - **pi-claude-code** by Armin Ronacher and its contributors, in `claude-code/cli/`: MIT, [its text](claude-code/cli/LICENSE), and
   [what was changed](claude-code/cli/README.md).
+- **xterm.js** and its fit addon, in `ask/vendor/`: MIT, [its text](ask/vendor/LICENSE), and [what was changed](ask/vendor/README.md).
 - **Claude's mark** in `claude-code/claude-mark.tsx`, from [Simple Icons](https://simpleicons.org): CC0 1.0. It is Anthropic's trademark.
-- **Lucide** (`shared/icons.tsx`, `ask/icons.tsx`, `crew/signs.tsx`, `shell/repo.tsx`, `transcript/tool-icons.tsx`, `transcript/tool-signs.ts`), with this licence:
+- **Lucide** (`shared/icons.tsx`, `ask/icons.tsx`, `ask/todo-icons.tsx`, `crew/signs.tsx`, `shell/repo.tsx`, `transcript/tool-icons.tsx`, `transcript/tool-signs.ts`), with this licence:
 
 ```text
 ISC License

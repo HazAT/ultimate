@@ -1,4 +1,4 @@
-// The agent's side: the tool `ask`, which ends the run, and the refusal of Pi Roam's own question while it is given. And the
+// The agent's side: the tool `ask`, which ends the run, the tool for what people do themselves (`todo-tool.ts`), and the refusal of Pi Roam's own question while it is given. And the
 // server's way to leave words in a conversation without starting a run.
 import {
 	agentTool,
@@ -45,6 +45,9 @@ import { ASK, AskToolsKind, ClosedEntry, type Picture } from "./contract.ts";
 import { Asks, Notes } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
 import { Question } from "./questions.ts";
+import { Todos } from "./todo-own.ts";
+import { lookTool, todoTool } from "./todo-tool.ts";
+import { todosText } from "./todo-words.ts";
 import { openText } from "./words.ts";
 
 /** How many entries back a message is looked for that no request had yet. */
@@ -151,6 +154,15 @@ export default defineFacet((host) => {
 			},
 		});
 
+		const harness = part.registry(SessionHarness);
+		const askToDo = todoTool(session, async (conversation, context) => {
+			const place = await harness.value?.location(conversationKey(conversation), context);
+			if (place === undefined) throw invalid("args", "ask: you work in no folder, so name `machine` and `folder`");
+			return place;
+		});
+
+		const lookAtToDo = lookTool(session);
+
 		thingHarness(part, AskToolsKind, (things) => {
 			const nearest = things.at(-1);
 			const use = nearest && withTicks(nearest.ref, "use");
@@ -162,7 +174,7 @@ export default defineFacet((host) => {
 			return {
 				again,
 				...own,
-				tools: [ask],
+				tools: [ask, askToDo, lookAtToDo],
 				tasks: [Asked],
 				hooks: [
 					hook(ToolTask, {
@@ -194,9 +206,15 @@ export default defineFacet((host) => {
 								async (ctx) => (await ctx.get(Asks, { session })).wrote({ conversation, people }, ctx),
 								withAbortSignal(AbortSignal.timeout(WROTE_MS), context),
 							);
+							const todos = await chord(
+								async (ctx) => (await ctx.get(Todos, { session })).open({ conversation }, ctx),
+								withAbortSignal(AbortSignal.timeout(WROTE_MS), context),
+							);
+							const withdraw = agentTool(Workspace.name, "withdraw");
 							const told = [
 								...closed,
-								...(open.length === 0 ? [] : [openText(open, agentTool(Workspace.name, "withdraw"))]),
+								...(open.length === 0 ? [] : [openText(open, withdraw)]),
+								...(todos.length === 0 ? [] : [todosText(todos, withdraw)]),
 							];
 							if (told.length === 0) return undefined;
 							return {
