@@ -5,12 +5,12 @@ import { Transcript } from "@earendil-works/pi-roam/v1/web/transcript";
 import "./card.css";
 import { replacement, replaceParts, wrapPart } from "../shared/replace-parts.tsx";
 import { HeadedTranscript } from "./head.tsx";
-import { SubagentsLine } from "./line.tsx";
+import { SubagentsDock } from "./line.tsx";
 import { messages } from "./messages.ts";
 import { subagentsPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
-	replaceParts(host, subagentsPlugin.id("parts"), [replacement(SubagentsBar, SubagentsLine)]);
+	replaceParts(host, subagentsPlugin.id("parts"), [replacement(SubagentsBar, SubagentsDock)]);
 	wrapPart(host, subagentsPlugin.id("tab"), Transcript, HeadedTranscript);
 	self.contribute(Translations, messages.translations);
 });

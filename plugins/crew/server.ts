@@ -31,6 +31,7 @@ import { serveFamilies } from "./families-server.ts";
 import { Tests } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
 import { serveReach } from "./reach.ts";
+import { serveRunning } from "./running-server.ts";
 import { serveRuns, TestRuns } from "./runs.ts";
 import { HandoffStore, serveSide } from "./side-server.ts";
 import { TestsNow } from "./sidebar.ts";
@@ -40,6 +41,7 @@ const Switches = crewPlugin.thingValue(CrewToolsKind, "switches", switchesValue(
 export default defineFacet((host, self) => {
 	serveToolSwitches(host, CrewToolsKind, CREW_SWITCHES, Switches);
 	serveRuns(host);
+	serveRunning(host);
 	serveReach(host);
 	serveAgents(host);
 	serveFamilies(host);

@@ -20,6 +20,7 @@ import { FamiliesKind } from "./families.ts";
 import { FamiliesMake, FamiliesSettings } from "./families-view.tsx";
 import { messages } from "./messages.ts";
 import { crewPlugin } from "./plugin.ts";
+import { useDrawn } from "./running-view.tsx";
 import { DRAFT, HandedOver } from "./side.ts";
 import { draftCard, HandedOverCard, HandOff, PlainHandedOver, SideStart } from "./side-view.tsx";
 import { duration } from "./words.ts";
@@ -85,7 +86,8 @@ function describe({ args }: CardCall): Label {
 /** How a run ended: the verdict, the command, and the end of its output folded away. */
 function TestEnded({ entry }: EntryRendererProps<TestEnd>) {
 	const { t } = useMessages(messages);
-	const { outcome, reason, command, ms, tail } = entry.data;
+	const { outcome, reason, command, ms, tail, log } = entry.data;
+	useDrawn(log);
 	const time = duration(ms);
 	return (
 		<EventCard
@@ -100,7 +102,13 @@ function TestEnded({ entry }: EntryRendererProps<TestEnd>) {
 			}}
 			output={{ label: t("output"), text: tail, open: outcome === "failed" }}
 			state={
-				outcome === "passed" ? t("passed", time) : outcome === "failed" ? t("failed", reason, time) : t("cutOff")
+				outcome === "passed"
+					? t("passed", time)
+					: outcome === "failed"
+						? t("failed", reason, time)
+						: reason === ""
+							? t("cutOff")
+							: t("stoppedBy", reason, time)
 			}
 			tone={outcome === "passed" ? "positive" : outcome === "failed" ? "negative" : "warning"}
 		/>

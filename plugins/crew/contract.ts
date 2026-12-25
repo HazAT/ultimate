@@ -10,14 +10,14 @@ export const CREW_SWITCHES = ["test", "cancel", "role"] as const;
 /** Whether agents get the crew tools: one seeded in Pi, a place overrides it. */
 export const CrewToolsKind = crewPlugin.thing("tools", toolSwitches(CREW_SWITCHES, "Crew"));
 
-/** How a test run ended. `cut-off`: Pi restarted meanwhile, so it neither passed nor failed. */
+/** How a test run ended. `cut-off`: Pi restarted meanwhile, or a person stopped it, so it neither passed nor failed. */
 export type TestEnd = {
 	readonly outcome: "passed" | "failed" | "cut-off";
-	/** Why it failed ("exit 1", "stopped after 30 minutes"); empty otherwise. */
+	/** Why it failed ("exit 1", "stopped after 30 minutes"); of one cut off, the person who stopped it; empty otherwise. */
 	readonly reason: string;
 	readonly command: string;
 	readonly folder: string;
-	/** How long it ran; 0 for one cut off. */
+	/** How long it ran; 0 for one a restart cut off. */
 	readonly ms: number;
 	/** The end of its output. */
 	readonly tail: string;
