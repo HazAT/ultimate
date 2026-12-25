@@ -15,7 +15,17 @@ import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-ro
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useContext, useMemo, useState } from "react";
 import { OnMachine } from "../branches/contract.web.ts";
-import { AskingNow, Folded, MinuteNow, TestingNow, UnreadEnd, UnreadOf, useInWords, useMachineOf } from "./marks.tsx";
+import {
+	AskingNow,
+	Folded,
+	MinuteNow,
+	NewsEnd,
+	TestingNow,
+	UnreadEnd,
+	UnreadOf,
+	useInWords,
+	useMachineOf,
+} from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { WorkspaceRow } from "./projects.ts";
@@ -103,6 +113,7 @@ function RowEnd({ row }: { readonly row: RailRow }) {
 	return row.kind === "workspace" ? (
 		<span className={tree.end}>
 			{machine && <OnMachine machine={machine} />}
+			<NewsEnd row={row} />
 			<Touched row={row} />
 			<UnreadEnd row={row} />
 		</span>
