@@ -747,6 +747,7 @@
 [data-row-key^="stop:"]:has(
 		+ *
 			:is(
+				[data-ultimate-run],
 				[data-transcript-activity],
 				[data-transcript-answer],
 				[data-transcript-thought-row],
