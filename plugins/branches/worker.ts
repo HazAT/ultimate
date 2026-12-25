@@ -42,6 +42,7 @@ import {
 	Submitted,
 	TellArgs,
 	TITLE_LENGTH,
+	TITLE_LIMIT,
 	WaitArgs,
 	Waits,
 } from "./contract.ts";
@@ -136,9 +137,9 @@ function start() {
 		subject: ({ title }, outcome) => started(title, outcome?.structuredOutput),
 		execute: async (args, api, context) => {
 			const { length } = unmarked(args.title);
-			if (length > TITLE_LENGTH)
+			if (length > TITLE_LIMIT)
 				throw refused(
-					`nothing was started: the title has ${length} characters, at most ${TITLE_LENGTH} fit the sidebar. Call again with a shorter one and the rest as it was; the detail belongs in \`prompt\`.`,
+					`nothing was started: the title has ${length} characters, and at most ${TITLE_LENGTH} fit the sidebar. Call again with a shorter one and the rest as it was; the detail belongs in \`prompt\`.`,
 				);
 			const askedBy = await lastAsker(api, context);
 			const conversation = conversationKey(api.conversationId);

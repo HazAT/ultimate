@@ -68,7 +68,7 @@ instructions say. "The owner" below is the person who decides for this repositor
    `--step 'click [data-coding-rail-open]'`. Show visible changes in the place `busy`,
    a long chat as in real use, and show hover, a very long text and the surroundings too. `read` the pictures yourself. Never preview on the Pi you run in: it runs only what landed.
 2. Use the change in that lab the way the owner would, not only for pictures: click through it with `scripts/lab look --step …`, send
-   messages, reload, try what could go wrong. Fix what you find, commit, `scripts/lab apply`, and take the pictures again.
+   messages, reload, try what could go wrong. After a change to the chat also open a run at work (`STEPS` in `scripts/README.md`) and watch it. Fix what you find, commit, `scripts/lab apply`, and take the pictures again.
 3. `scripts/lab preview <place> --title '<what changed>'` prints a link for the owner's computer or phone, good for 24 hours. It opens the
    very lab `scripts/lab look` takes its pictures of, so you can look at the preview yourself at any time. The lab must run the commit you would submit, and stays up until the owner has answered.
 4. `read` each picture the owner should see, then ask with the tool `ask`, called directly. The card holds all of it, so write no message before it:
