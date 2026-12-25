@@ -11,6 +11,7 @@ import {
 	EpochMs,
 	epochNow,
 	eq,
+	evolveTable,
 	type FacetHost,
 	forbidden,
 	int,
@@ -18,9 +19,11 @@ import {
 	type JobHandle,
 	json,
 	type KindName,
+	lit,
 	method,
 	nul,
 	obj,
+	opt,
 	PersonId,
 	type PiRoamPrincipal,
 	queries,
@@ -60,11 +63,11 @@ import { askPlugin } from "./plugin.ts";
 import { COMMAND, KEPT_MS, TodoEndEntry, TodoId, TodoState } from "./todo.ts";
 import { away, follow, isRefusal, keptOf, kill, ShownTerminals, start } from "./todo-terminals.ts";
 import { textOf } from "./todo-text.ts";
-import { type Ended, endText, unseenIn } from "./todo-words.ts";
+import { type Ended, endText, sentAs, unseenIn } from "./todo-words.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
-const TodoAsked = obj({
+const ASKED = {
 	conversation: ConversationKey,
 	title: str(),
 	why: str(),
@@ -72,17 +75,41 @@ const TodoAsked = obj({
 	run: union([obj({ ...COMMAND, on: ThingId, kind: str<KindName>() }), nul()]),
 	/** Those Pi Roam lets answer it. */
 	to: arr(obj({ person: PersonId, name: str() })),
+};
+const TodoAsked = obj({
+	...ASKED,
+	/** What they are to say in session `chat`. */
+	message: opt(obj({ text: str(), chat: SessionId })),
 });
 
-const TodoTable = askPlugin.table("todos", {
+const Someone = { person: PersonId, name: str() };
+/** How one stood in version 1 of the table, as stored then: never to be changed. */
+const StateV1 = union([
+	obj({ kind: lit("open"), failed: opt(str()), moved: opt(bool()) }),
+	obj({ kind: lit("starting"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("running"), at: EpochMs, ...Someone, stopped: bool() }),
+	obj({
+		kind: lit("ran"),
+		at: EpochMs,
+		...Someone,
+		took: int({ min: 0 }),
+		exitCode: union([int(), nul()]),
+		stopped: bool(),
+	}),
+	obj({ kind: lit("done"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("dismissed"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("expired"), at: EpochMs }),
+	obj({ kind: lit("closed"), at: EpochMs }),
+]);
+export const TodosV1 = askPlugin.table("todos", {
 	version: 1,
 	columns: {
 		todo: TodoId,
 		session: SessionId,
 		/** The tool call that asked. */
 		call: str(),
-		asked: json(TodoAsked, { version: 1 }),
-		state: json(TodoState, { version: 1 }),
+		asked: json(obj(ASKED), { version: 1 }),
+		state: json(StateV1, { version: 1 }),
 		/** Set before its program is started: from then on nothing starts it again. */
 		launched: bool(),
 		/** The machine's id of its terminal; empty: not known. */
@@ -93,11 +120,30 @@ const TodoTable = askPlugin.table("todos", {
 	key: ["todo"],
 	indexes: { by_session: ["session", "todo"] },
 });
+/** Version 2: words for another chat. `chat`: its session; empty: none. */
+const TodoTable = evolveTable(TodosV1, (t) =>
+	t
+		.add("chat", str({ default: "" }))
+		.json(
+			"asked",
+			json(TodoAsked, {
+				version: 2, // a message for another chat
+				migrate: (old) => old as Static<typeof TodoAsked>,
+			}),
+		)
+		.json(
+			"state",
+			json(TodoState, {
+				version: 2, // `sent`
+				migrate: (old) => old as TodoState,
+			}),
+		)
+		.index("by_chat", ["chat", "todo"]),
+);
 type Row = RowOf<ColumnsOf<typeof TodoTable>>;
 type Command = NonNullable<Row["asked"]["run"]>;
 
 const One = { todo: TodoId };
-const Someone = { person: PersonId, name: str() };
 const Size = { cols: int(), rows: int() };
 const SizeArgs = obj(Size);
 
@@ -151,6 +197,8 @@ export const TodoStore = askPlugin.local("todo-store", {
 		run: method(obj({ ...One, ...Someone, ...Size, machine: str(), folder: str() }), obj({ yours: bool() })),
 		done: method(obj({ ...One, ...Someone })),
 		dismiss: method(obj({ ...One, ...Someone })),
+		/** `said` in session `chat`: ends what those people were asked to say there. */
+		said: method(obj({ chat: SessionId, said: arr(obj({ person: PersonId, text: str() })) })),
 		/** `person` ends the command they started. */
 		stop: method(obj({ ...One, person: PersonId })),
 		/** What the terminal of a running one shows; `null`: it can't be reached now. `quiet`: for how long nothing new, in ms. */
@@ -193,7 +241,7 @@ export function serveTodoStore(host: FacetHost<PiRoamPrincipal>): void {
 		const close = async ({ todo, session, state }: Row, ctx: Root): Promise<void> => {
 			const { outcome } = await ctx.get(RequestOutcomeOf, { request: todo });
 			if ((await until(outcome, () => true, ctx)).kind !== "open") return;
-			if (state.kind === "ran" || state.kind === "done" || state.kind === "dismissed")
+			if (state.kind === "ran" || state.kind === "done" || state.kind === "sent" || state.kind === "dismissed")
 				try {
 					const principal = { kind: "person" as const, person: state.person, name: state.name };
 					const respond = async (as: Root) => {
@@ -542,7 +590,8 @@ export function serveTodoStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const before = await tx.get(todos, { todo: row.todo });
 					if (before !== undefined) return before.asked;
-					tx.put(todos, { ...row, state: { kind: "open" }, launched: false, kept: "", output: "" });
+					const chat = row.asked.message?.chat ?? "";
+					tx.put(todos, { ...row, chat, state: { kind: "open" }, launched: false, kept: "", output: "" });
 					tx.start(watches, { todo: row.todo }, { key: row.todo });
 					return row.asked;
 				}, ctx),
@@ -591,6 +640,23 @@ export function serveTodoStore(host: FacetHost<PiRoamPrincipal>): void {
 				);
 				return null;
 			},
+			said: ({ chat, said }, ctx) =>
+				self.tx(async (tx) => {
+					const rows = query(TodoTable).where((each) => eq(each.chat, chat));
+					for await (const { todo, asked, state } of tx.rows(todos, rows)) {
+						if (state.kind !== "open" || asked.message === undefined) continue;
+						for (const { person, text } of said) {
+							const by = asked.to.find((each) => each.person === person);
+							const as = by && sentAs(text, asked.message.text);
+							if (by === undefined || as === undefined) continue;
+							const at = epochNow();
+							tx.update(todos, { todo }, { state: { kind: "sent", at, ...by, changed: as === "changed" } });
+							tx.start(ends, { todo }, { key: todo });
+							break;
+						}
+					}
+					return null;
+				}, ctx),
 			stop: async ({ todo, person }, ctx) => {
 				const theirs = (now: TodoState) => now.kind === "running" && now.person === person;
 				if (!(await change(todo, (now) => (theirs(now) ? halfway(now) : undefined), ctx))) return null;

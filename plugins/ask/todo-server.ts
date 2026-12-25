@@ -4,16 +4,27 @@ import {
 	allow,
 	type Ctx,
 	callerKeyOf,
+	checkValue,
 	constant,
 	deny,
 	type FacetHost,
 	forbidden,
 	invalid,
 	isChordError,
+	type PersonId,
+	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	SessionId,
 	type Static,
 } from "@earendil-works/pi-roam/v1";
-import { givesTo, placedFolder, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
+import {
+	givesTo,
+	placedFolder,
+	RolePersons,
+	ServerRuntime,
+	SessionAccess,
+	Things,
+} from "@earendil-works/pi-roam/v1/server";
 import {
 	checkMachine,
 	MachineConnections,
@@ -21,9 +32,10 @@ import {
 	machineAvailable,
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
+import { GlobalNow, ultimateAt } from "../agent/contract.server.ts";
 import { askedBy, raise } from "./raise.ts";
 import { DoRequest, KEPT_MS, RunRequest, Todo } from "./todo.ts";
-import { COMMAND_MAX, Todos } from "./todo-own.ts";
+import { CHATS, COMMAND_MAX, Todos } from "./todo-own.ts";
 import { type TodoRow, TodoStore } from "./todo-store.ts";
 import { lookText, unseenIn } from "./todo-words.ts";
 
@@ -44,7 +56,7 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 				// Admission saw it. Once its session is removed, what it was stays until this reference ends.
 				known = rows[0] ?? known;
 				const { asked, state } = known;
-				const { title, why, run, to } = asked;
+				const { title, why, run, message, to } = asked;
 				const asks = to.some((each) => each.person === person) && access?.ticks.includes("send") === true;
 				// A terminal is a shell: nobody gets one here who can't have one on that machine anyway.
 				const has = run !== null && machineAvailable({ kind: "person", person }, given[run.on]);
@@ -53,6 +65,7 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 					title,
 					why,
 					run: run && { command: run.command, machine: run.machine, folder: run.folder, sees: run.sees },
+					message: message === undefined ? null : { text: message.text, chat: asks ? message.chat : null },
 					to: to.map(({ name }) => name),
 					state,
 					mayRun: asks && has && state.kind === "open",
@@ -154,20 +167,56 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				return { command, sees, on, kind, machine, folder: folder.value };
 			};
+			/** `message` with the session of its chat; refused in the same words whatever is wrong with that chat. */
+			const addressed = async ({ text, chat: named }: { text: string; chat: string }, root: Root) => {
+				if (text === "") throw invalid("args", "ask: the message is empty");
+				const hidden = unseenIn(text);
+				if (hidden !== undefined)
+					throw invalid("args", `ask: the message has ${hidden}, and people have to see all that they send`);
+				const chat =
+					named === CHATS.project
+						? await ultimateAt(session, runtime.value, root)
+						: named === CHATS.global
+							? await globalSession(root)
+							: checkValue(SessionId, named) === undefined
+								? (named as SessionId)
+								: undefined;
+				if (chat === session)
+					throw invalid("args", "ask: that is this very chat: ask here, or say it in your answer");
+				if (chat === undefined) throw NO_CHAT();
+				return { text, chat };
+			};
+			/** Those who may write here and in `chat`: all of `named`, or without it whoever there is. */
+			const writers = async (chat: SessionId, named: PersonId[] | undefined, root: Root): Promise<PersonId[]> => {
+				const people = named ?? (await root.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value;
+				const may: PersonId[] = [];
+				for (const person of people)
+					if ((await mayWrite(person, session, root)) && (await mayWrite(person, chat, root))) may.push(person);
+				if (may.length === 0 || (named !== undefined && may.length < named.length)) throw NO_CHAT();
+				return may;
+			};
 			return {
-				ask: ({ call, to, run, ...given }, ctx) =>
+				ask: ({ call, to: named, run, message: wanted, ...given }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const before = await store.called({ session, call }, root);
 						if (before !== null) {
 							const { to, run } = before.asked;
 							return { todo: before.todo, to: to.map(({ name }) => name), where: run?.machine ?? "" };
 						}
-						const asked = { ...given, run: run === undefined ? null : await placed(run, root) };
+						const message = wanted && (await addressed(wanted, root));
+						const to = message === undefined ? named : await writers(message.chat, named, root);
+						const asked = {
+							...given,
+							run: run === undefined ? null : await placed(run, root),
+							...(message === undefined ? {} : { message }),
+						};
 						const Type = run === undefined ? DoRequest : RunRequest;
 						const input = { session, title: given.title, ...(run === undefined ? {} : { command: run.command }) };
 						const raised = raise({ session, call, type: Type.name, input, to }, runtime.value.host, root);
 						const { request: todo } = await raised.catch((error) => {
 							if (to === undefined || !isChordError(error, "invalid")) throw error;
+							if (named === undefined)
+								throw invalid("args", `ask: ${error.message} Name in \`to\` whom it is for`);
 							const least = run === undefined ? "Participant" : "Editor";
 							throw invalid("args", `ask: ${error.message} In \`to\`, everybody needs ${least} or more here`);
 						});
@@ -195,6 +244,7 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 							return { text: lookText(title, after.state, { output: after.output }) };
 						return { text: lookText(title, state, now ?? { output: "" }) };
 					}, ctx),
+				said: ({ said }, ctx) => store.said({ chat: session, said }, ctx),
 				open: ({ conversation }, ctx) => store.open({ session, conversation }, ctx),
 			};
 		},
@@ -208,6 +258,29 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 			},
 		},
 	);
+}
+
+const NO_CHAT = () =>
+	invalid(
+		"args",
+		"ask: there is no such chat that everybody you ask may write in: it may not exist, be archived, or be closed to them. Ask without `message`",
+	);
+
+/** Whether `person` may write to `session`'s agent now; nobody may to an archived one or one that isn't there. */
+async function mayWrite(person: PersonId, session: SessionId, root: Root): Promise<boolean> {
+	const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
+	return access.answer.value?.ticks.includes("send") === true;
+}
+
+/** The session of the global @ultimate; `undefined`: there is none, or its plugin is off. */
+async function globalSession(root: Root): Promise<SessionId | undefined> {
+	try {
+		return (await (await root.get(GlobalNow, {}, { readyTimeout: 1_000 })).read({}, root))?.session;
+	} catch (error) {
+		root.abortSignal?.throwIfAborted();
+		if (!isChordError(error)) throw error;
+		return undefined;
+	}
 }
 
 const GONE = "ask: this terminal is gone";

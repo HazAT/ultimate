@@ -20,7 +20,7 @@ import {
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
-import { callAnswer, type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
+import { callAnswer, ids, type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { answered, appears, runs, World } from "../../crew/test/world.ts";
 import { Todo, TodoEndEntry, type TodoId, type TodoState, type TodoView } from "../todo.ts";
@@ -294,5 +294,92 @@ describe("something to do without a command", () => {
 		await held(participant, todo, (ref, ctx) => ref.done({}, ctx));
 		assert.match(words(await w.entries(session, "the end", answered("Understood."))), /Pam says this is done/);
 		assert.equal(await inbox(participant), 0);
+	});
+});
+
+describe("a message for another chat", () => {
+	const message = "Look at the settings of this project, please.";
+	let calls = 100;
+	const asking = (from: SessionId, chat: string, to?: PagePerson[], text = message) =>
+		as({ kind: "worker", session: from }, async (ctx) =>
+			(await ctx.get(Todos, { session: from })).ask(
+				{
+					conversation: ROOT_MAIN,
+					call: String(++calls),
+					title: "Ask there",
+					why: "w",
+					message: { text, chat },
+					...(to === undefined ? {} : { to: to.map(({ person }) => person) }),
+				},
+				ctx,
+			),
+		);
+	const seen = async (who: PagePerson, todo: TodoId) => (await view(who, todo)).message;
+
+	it("ends once somebody who was asked says it there themselves, changed or not", async () => {
+		const chat = await w.session(["Looked.", "Looked.", "Looked.", "Looked."]);
+		const todo = await ask({ message, chat });
+		assert.deepEqual(await seen(editor, todo), { text: message, chat });
+		// Who only reads it isn't told which chat that is.
+		for (const who of [viewer, participant, w.owner])
+			assert.deepEqual(await seen(who, todo), { text: message, chat: null });
+		const elsewhere = await w.session();
+		await w.say(elsewhere, message, editor);
+		await w.say(chat, message, participant);
+		await w.say(chat, "How do the settings of this project look?", editor);
+		const heard = (count: number) => (entries: readonly EntryRecord[]) =>
+			entries.filter(({ kind }) => kind === "pi.assistant").length >= count;
+		await w.entries(chat, "an answer", heard(1));
+		await w.entries(elsewhere, "an answer", heard(1));
+		assert.equal((await view(editor, todo)).state.kind, "open");
+		await w.say(chat, "Look at the settings of this project today, please.", editor);
+		const { state } = await view(viewer, todo, ({ kind }) => kind === "sent");
+		assert.deepEqual(state.kind === "sent" && [state.name, state.changed], ["Ed", true]);
+		const text = words(await w.entries(session, "the end", answered("Understood.")));
+		assert.match(text, /Ed sent it to that chat, in words they changed/);
+		assert.doesNotMatch(text, /today, please/);
+		assert.deepEqual([await inbox(editor), await inbox(other)], [0, 0]);
+	});
+
+	it("goes to no chat they can't write in, and says so in the same words whatever it is", async () => {
+		const chat = await w.session();
+		const closed = await w.session([], await w.makeProject("Secret"));
+		const archived = await w.session();
+		await w.say(archived, "Hello");
+		await w.entries(archived, "an answer", answered("Seen."));
+		await as(w.owner, async (ctx) => {
+			const move = withTicks(await ctx.get(Workspace, { workspace: w.project }), "move")!;
+			await move.archiveWorkspace({ workspace: archived, archived: true }, ctx);
+		});
+		const why = async (doing: Promise<unknown>) => {
+			const error = await doing.then(
+				() => assert.fail("it was asked"),
+				(error) => error as Error,
+			);
+			assert.ok(isChordError(error, "invalid"), String(error));
+			return error.message;
+		};
+		const none = await why(asking(session, "@ultimate", [editor]));
+		assert.match(none, /no such chat/);
+		for (const [to, who] of [
+			[closed, editor],
+			[archived, editor],
+			[ids.session("nowhere"), editor],
+			["Secret", editor],
+			["global", editor],
+			[chat, viewer],
+		] as const)
+			assert.equal(await why(asking(session, to, [who])), none);
+		assert.equal(await why(asking(session, chat, [editor, outsider])), none);
+		assert.match(await why(asking(session, session, [editor])), /this very chat/);
+		assert.match(await why(asking(session, chat, [editor], "a\u202Eb")), /doesn't show/);
+		// Nobody but the chat's own worker says what was said there.
+		const said = { said: [{ person: editor.person, text: message }] };
+		await refused(
+			as({ kind: "worker", session }, async (ctx) => (await ctx.get(Todos, { session: chat })).said(said, ctx)),
+		);
+		const { to } = await asking(session, await w.ultimate(), [editor]);
+		assert.deepEqual(to, ["Ed"]);
+		assert.deepEqual((await asking(session, "@ultimate", [other])).to, ["Otto"]);
 	});
 });

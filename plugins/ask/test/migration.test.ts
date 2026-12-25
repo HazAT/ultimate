@@ -1,4 +1,4 @@
-// Drafts and answers that versions 1 and 2 of the tables stored, opened by the code now; and of two devices' drafts, the
+// Drafts, answers and to-dos that older versions of the tables stored, opened by the code now; and of two devices' drafts, the
 // later one stays.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -22,10 +22,13 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { openNodeSqliteDatabase, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { AskId, Draft } from "../contract.ts";
 import { askPlugin } from "../plugin.ts";
 import { AskStore, AsksV2, DraftsV1, DraftsV2, serveStore } from "../store.ts";
+import type { TodoId } from "../todo.ts";
+import { serveTodoStore, TodoStore, TodosV1 } from "../todo-store.ts";
 
 /** Version 1's store, under its name, so that its tables are the same. */
 const OldStore = askPlugin.local("store", { version: 1, params: {}, members: { fill: method(obj({})) } });
@@ -114,10 +117,58 @@ it("keeps what version 2 stored: an answer, a draft and the answer on its way", 
 	}
 });
 
+it("goes on with a to-do of version 1", async () => {
+	const base = mkdtempSync(join(tmpdir(), "ultimate-ask-"));
+	const path = join(base, "store.db");
+	const todo = "to-do" as TodoId;
+	const [session, chat] = [ids.session("one"), ids.session("two")];
+	const asked = {
+		conversation: "1" as ConversationKey,
+		title: "Sign in",
+		why: "I can't.",
+		run: null,
+		to: [{ person, name: "Ann" }],
+	};
+	const OldTodos = askPlugin.local("todo-store", { version: 1, params: {}, members: { fill: method(obj({})) } });
+	try {
+		const old = defineFacet((host) => {
+			host.serve(OldTodos, (_params, self) => {
+				const todos = self.table(TodosV1);
+				return {
+					fill: (_args, ctx) =>
+						self.tx(async (tx) => {
+							const state = { kind: "open" as const };
+							tx.put(todos, { todo, session, call: "1", asked, state, launched: false, kept: "", output: "" });
+							return null;
+						}, ctx),
+				};
+			});
+		});
+		await on(path, old, async (host) => void (await (await host.get(OldTodos, {}, context)).fill({}, context)));
+		await on(
+			path,
+			defineFacet((host) => serveTodoStore(host)),
+			async (host) => {
+				const store = await host.get(TodoStore, {}, context);
+				const state = async () => (await store.todos.one.page({ todo }, 1, context)).items[0]?.state;
+				assert.deepEqual(await store.called({ session, call: "1" }, context), { todo, asked });
+				// It names no chat: nothing said anywhere ends it.
+				await store.said({ chat, said: [{ person, text: "Sign in" }] }, context);
+				assert.deepEqual(await state(), { kind: "open" });
+			},
+		);
+	} finally {
+		rmSync(base, { recursive: true, force: true });
+	}
+});
+
 async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host<PiRoamPrincipal>) => Promise<void>) {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	// The store waits for the runtime; nothing this test does reads it.
-	const base = defineFacet((host) => host.serve(ServerRuntime, { compose: () => ({}) as ServerRuntime }));
+	// The stores wait for both; nothing these tests do reads them.
+	const base = defineFacet((host) => {
+		host.serve(ServerRuntime, { compose: () => ({}) as ServerRuntime });
+		host.serve(MachineConnections, { compose: () => ({}) as never });
+	});
 	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
