@@ -416,3 +416,85 @@ it('labels a preview chip with the URL it opens when its text is that link', () 
   ).toBe('https://rog.tail3a3a66.ts.net:46335/?conversation=3')
   expect(label('the preview', 'http://127.0.0.1:46335/', tailnet)).toBe('the preview')
 })
+
+it('includes a running preview tailnet URL in the instance list tool result', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ultimate-preview-tailnet-'))
+  homes.push(root)
+  const [home, userHome] = ['home', 'user'].map((name) => join(root, name))
+  await mkdir(join(userHome, '.ultimate'), { recursive: true })
+  await writeJson(join(userHome, '.ultimate/tailscale.json'), {
+    ports: {
+      '46335': { port: 46335, owner: '12345:1' },
+    },
+  })
+
+  const host = hostOver(home)
+  const runningWithTailnet = {
+    ...preview(40001, 1),
+    home: join(home, 'preview-1'),
+    pid: 12345,
+    temporary: true,
+    child: { exitCode: null as number | null, signalCode: null },
+    output: '',
+  }
+  const runningWithoutTailnet = {
+    ...preview(40002, 2),
+    home: join(home, 'preview-2'),
+    pid: 67890,
+    temporary: true,
+    child: { exitCode: null as number | null, signalCode: null },
+    output: '',
+  }
+  const exited = {
+    ...preview(40003, 3),
+    home: join(home, 'preview-3'),
+    pid: 11111,
+    temporary: true,
+    child: { exitCode: 0 as number | null, signalCode: null },
+    output: '',
+  }
+  host.resource(
+    'instance',
+    () =>
+      new Map([
+        [runningWithTailnet.id, runningWithTailnet],
+        [runningWithoutTailnet.id, runningWithoutTailnet],
+        [exited.id, exited],
+      ]),
+  )
+
+  const extension = instance({
+    ...host,
+    userHome,
+    want: () => ({ status: () => ({ url: 'https://rog.tail3a3a66.ts.net:4747' }) }),
+    need: () => ({}),
+    implement: () => {},
+    onClose: () => {},
+    onOpen: () => {},
+  } as never)
+
+  const result = await extension.tools![0].execute(
+    { action: 'list' },
+    {} as never,
+    BACKGROUND_CONTEXT,
+  )
+  expect(result.isError).toBeUndefined()
+  const listed = JSON.parse((result.output![0] as { text: string }).text)
+  expect(listed).toEqual([
+    {
+      id: runningWithTailnet.id,
+      url: runningWithTailnet.url,
+      home: runningWithTailnet.home,
+      pid: 12345,
+      conversationId: 1,
+      tailnet: 'https://rog.tail3a3a66.ts.net:46335',
+    },
+    {
+      id: runningWithoutTailnet.id,
+      url: runningWithoutTailnet.url,
+      home: runningWithoutTailnet.home,
+      pid: 67890,
+      conversationId: 2,
+    },
+  ])
+})
