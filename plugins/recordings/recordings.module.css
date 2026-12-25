@@ -1,0 +1,143 @@
+/* Elanor's tokens only, so that it holds without `ultimate.shell` too. */
+.card {
+	display: inline-flex;
+	box-sizing: border-box;
+	inline-size: 24rem;
+	max-inline-size: 100%;
+	block-size: 4.5rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	text-align: start;
+	vertical-align: bottom;
+	white-space: normal;
+}
+
+/* A message is narrow on a phone: there the card takes all of it, past Pi Roam's three quarters for a chip. */
+:is([data-mention-open], [data-mention-drag], [data-chip-content]):has(> .card) {
+	max-inline-size: 100%;
+	margin-block: 0.25rem;
+}
+
+/* In a message it stands on a line of its own: what is left beside it is no room for words. */
+:is([data-mention-open], [data-mention-drag]):has(> .card) {
+	margin-inline-end: max(0px, 100% - 24rem);
+}
+
+:hover > .card[data-ultimate-key] {
+	border-color: var(--semantic-color-border-primary);
+}
+
+.thumb {
+	flex: none;
+	inline-size: 6rem;
+	block-size: 100%;
+	border-inline-end: 1px solid var(--semantic-color-border-secondary);
+	border-start-start-radius: inherit;
+	border-end-start-radius: inherit;
+	background: var(--semantic-color-background-fill-secondary);
+	object-fit: contain;
+}
+
+@media (width < 48rem) {
+	.thumb {
+		inline-size: 4.5rem;
+	}
+}
+
+.what {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	justify-content: center;
+	gap: 0.125rem;
+	min-inline-size: 0;
+	padding-inline: 0.75rem;
+	container-type: inline-size;
+}
+
+/* The length and the number say more than what it is, which its picture shows. */
+@container (inline-size < 14rem) {
+	.thumb + .what .name {
+		display: none;
+	}
+}
+
+.facts {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+}
+
+.what .facts,
+.warning {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.said {
+	display: -webkit-box;
+	overflow: hidden;
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.said:has(+ .warning) {
+	-webkit-line-clamp: 1;
+}
+
+.warning {
+	color: var(--semantic-color-text-warning);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* The words have the foot of the screen, the picture the rest. */
+.viewer {
+	--words: min(9rem, 30dvh);
+}
+
+.viewer .stage {
+	inset-block-end: var(--words);
+}
+
+.words {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline: 0;
+	box-sizing: border-box;
+	block-size: var(--words);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 0.75rem max(1rem, (100% - 43rem) / 2) max(0.75rem, env(safe-area-inset-bottom));
+	color: var(--semantic-color-text-on-media);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.words p {
+	margin: 0;
+	font: var(--semantic-typography-prose-primary);
+}
+
+.words .facts {
+	margin-block-end: 0.25rem;
+	color: inherit;
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+	opacity: 0.8;
+}
+
+.words:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.failed {
+	place-self: center;
+	color: var(--semantic-color-text-on-media);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: center;
+}
