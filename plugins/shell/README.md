@@ -11,6 +11,8 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
   row. After Back, Forward or a reload, and with reduced motion, everything is in its place at once. On a page of no project nothing moves; a project you folded stays folded.
   The project you are in also stands in its own colour, wherever it stands: the band with its name is filled, and its rows lie on a faint tint. As it arrives on top the band lights up softly, twice, then it rests: what goes on moving here is at work.
   Who doesn't want it turns off "Current project on top" (your settings, Preferences, Appearance; for all your devices): then all stand by name and nothing scrolls by itself.
+- **A coordinator's row** is one line while it is open: its label, what it does, its age. Its title is the hover text, what a screen reader says, the head of its ⋯ menu on a phone, and what one renames. A second line stands there only while there is something to
+  say: a question, why it is stuck, a test, the lander's step, another machine. What landed or was concluded has its title above the label again, as nobody knows a label alone after weeks.
 - **Order in a project:** whoever needs you first, then who is stuck, then who works, then who is idle or waits, then what the lander has. While your pointer, finger or focus is in the sidebar, rows keep their places; 5 seconds
   of rest, or leaving, lets them move.
 - **States:**
@@ -58,7 +60,7 @@ that failed or waits to be applied, and other plugins' controls are behind your 
 
 Everything keeps to one measure, and the values are in `look.css`. A new part takes them from there and adds none.
 
-- **The measure:** a cell is 24 px (`--u-cell`), and it isn't drawn. The sidebar is 12 cells wide, its rows are whole cells high, tabs whole cells wide. In the sidebar marks and the tree's line stand one cell in, text starts two cells in.
+- **The measure:** a cell is 24 px (`--u-cell`), and it isn't drawn. The sidebar is 12 cells wide, its rows are whole cells high (a project's name and a coordinator with nothing more to say one and a half), tabs whole cells wide. In the sidebar marks and the tree's line stand one cell in, text starts two cells in.
 - **Gaps in a chat** are three, from letter or edge to letter or edge: what belongs together stands near (8 px: a name and its words, an answer and the row under it), the parts of a turn and the message box 14, turns 20, on a
   touch screen 24. Lines one can press, one after the other, are a cell high, on a touch screen a finger, 44 px. The values stand once, in `transcript/transcript.css` (`--ultimate-gap-…`): a part gives its row no room of its own and takes back what is around its letters; of two rows the larger gap holds.
   In such a line signs share one column and words the next.

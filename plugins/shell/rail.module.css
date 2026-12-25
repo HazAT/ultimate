@@ -361,7 +361,8 @@
 }
 
 .said > .state {
-	flex: 0 1000 auto;
+	/* A label a hair too narrow would lose its last letters to "…". */
+	flex: 0 100000 auto;
 }
 
 .state:is([data-state="landing"], [data-state="submitted"]) {
@@ -855,6 +856,75 @@
 .still :is(.below, .why) {
 	grid-column: 2;
 	padding-inline: 0;
+}
+
+/* An open coordinator's label and state stand where its title would: that one keeps its place unseen, as the link's words and
+ * for a new name typed there. */
+.coordinator {
+	display: grid;
+	grid-template-columns: var(--text) minmax(0, 1fr) auto;
+	column-gap: 0;
+	/* Half a cell is enough for one more line of words. */
+	block-size: calc-size(auto, round(up, size - 0.375rem, var(--u-cell) / 2));
+	padding: var(--pad) 0;
+}
+
+.coordinator > * {
+	grid-column: 1 / -1;
+}
+
+.entry.coordinator > :first-child:first-child {
+	grid-row: 1;
+	grid-template-columns: subgrid;
+}
+
+.coordinator > .inPlace {
+	grid-area: 1 / 2;
+	align-self: center;
+	padding: 0;
+}
+
+.coordinator [data-coding-row-name],
+.coordinator > .stillName {
+	inline-size: max-content;
+	opacity: 0;
+}
+
+.coordinator:has([data-coding-row][hidden]) > .inPlace {
+	visibility: hidden;
+}
+
+/* One without a session yet has no row of Pi Roam's. */
+.still.coordinator > .tile {
+	grid-area: 1 / 1;
+	justify-self: start;
+	margin-inline-start: calc(var(--rail-row-start) + 0.0625rem);
+}
+
+.still.coordinator > .stillName {
+	grid-area: 1 / 2;
+}
+
+.still.coordinator > :is(.below, .why) {
+	grid-column: 2 / -1;
+	padding-inline-end: var(--rail-row-end);
+}
+
+/* With nothing below that line it is as high as a project's name, and its tile stands in the middle. */
+.coordinator:has(> .inPlace:last-child) {
+	box-sizing: border-box;
+	block-size: calc(1.5 * var(--u-cell));
+	padding-block: 0;
+
+	& .tile {
+		inset-block-start: -0.125rem;
+	}
+}
+
+@media (width < 48rem) {
+	.coordinator:has(> .inPlace:last-child) {
+		block-size: var(--one-line);
+	}
 }
 
 /* The rail's own Archive covers this project too: the one its built-in tree brings stays away. */

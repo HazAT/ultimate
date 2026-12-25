@@ -1,9 +1,9 @@
 // The rows of @ultimate, a coordinator and the lander: Pi Roam's row, and below it a line of ours that says how it stands.
 import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { NeurologyIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
+import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { reasonOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useContext, useMemo } from "react";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { Step } from "../branches/contract.ts";
 import { isAway, Label, OnMachine, useStopReason } from "../branches/contract.web.ts";
 import { useRunningTests } from "../crew/contract.web.ts";
@@ -20,6 +20,7 @@ import {
 	MinuteNow,
 	NewsDot,
 	TestingNow,
+	UnreadEnd,
 	UnreadOf,
 	useInWords,
 	useMachineOf,
@@ -171,15 +172,23 @@ export function Standing({ row, model, stuck }: StandingProps) {
 	);
 }
 
-/** A coordinator, at work or finished: below its row its label, state and age, then why it is stuck, what it asks, what it waits for, what it tests or how far its landing is. */
+/**
+ * A coordinator. While it is open its label, state and age stand in the place of its title, which its link and the hover text say; once
+ * finished, below it, as months later the label alone says too little. Then why it is stuck, what it asks, what it waits for, what it
+ * tests or how far its landing is.
+ */
 export function Coordinator({ item, model }: { readonly item: Item; readonly model: RailModel }) {
 	const { branch, row, state } = item;
 	const wanted = useWanted(row, state);
 	const { t } = useMessages(messages);
 	const stopReason = useStopReason();
-	const title = useRowTitle(row, state);
 	const name = row?.name ?? branch.title;
+	const inPlace = !isFinished(branch.state) && branch.topic !== "";
+	const said = useRowTitle(row, state);
+	const title = inPlace ? [name, said].filter(Boolean).join("\n") : said;
 	const machine = useContext(MachinesNow).at(branch.machineId);
+	// It has a line of its own where it says a whole sentence, or where a name beside the label leaves room for neither.
+	const machineBelow = isAway(branch) || inPlace;
 	const machineSays = machine && <OnMachine machine={machine} whole={isAway(branch)} />;
 	/** Why it stopped, else why it could not start, else why its session's run failed. */
 	const whyStuck = () => {
@@ -199,9 +208,21 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 					: (tested ?? wanted),
 		state === "stuck" || state === "waits",
 	);
+	// Where ⋯ takes its place, as in every row of one line.
+	const own = useMemo<RailModel>(
+		() => ({ ...model, look: (each) => ({ ...model.look(each), line: AgeEnd }) }),
+		[model],
+	);
+	const age =
+		state === "landing" ? null : row === undefined || isFinished(branch.state) ? (
+			<TimeAgo at={endedAt(item)} className={styles.age} />
+		) : (
+			<Since row={row} state={state} />
+		);
+	const ageAtEnd = inPlace && row !== undefined;
 	return (
 		<div
-			className={row === undefined ? styles.still : styles.entry}
+			className={`${row === undefined ? styles.still : styles.entry} ${inPlace ? `${styles.oneLine} ${styles.coordinator}` : ""}`}
 			data-ultimate-branch={row === undefined ? state : branch.state}
 			data-ultimate-row="branch"
 			data-ultimate-state={state}
@@ -213,27 +234,34 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 					<span className={styles.stillName}>{name}</span>
 				</>
 			) : (
-				<RailRowView model={model} row={row} />
+				<AgeNow value={ageAtEnd ? age : null}>
+					<RailRowView model={own} row={row} />
+				</AgeNow>
 			)}
-			<p className={styles.below}>
+			<p className={`${styles.below} ${inPlace ? styles.inPlace : ""}`}>
 				<span className={styles.said}>
 					<Label {...branch} />
 					<Word branch={branch} row={row} state={state} />
-					{isAway(branch) ? null : machineSays}
+					{machineBelow ? null : machineSays}
 				</span>
-				{state === "landing" ? null : row === undefined || isFinished(branch.state) ? (
-					<TimeAgo at={endedAt(item)} className={styles.age} />
-				) : (
-					<Since row={row} state={state} />
-				)}
+				{ageAtEnd ? null : age}
 			</p>
 			{state === "landing" ? <Landing steps={branch.item?.steps ?? []} /> : null}
-			{isAway(branch) && machineSays ? <p className={styles.why}>{machineSays}</p> : null}
+			{machineBelow && machineSays ? <p className={styles.why}>{machineSays}</p> : null}
 			{why ? <p className={styles.why}>{unmarked(why)}</p> : null}
 			<Reasons row={row} />
 		</div>
 	);
 }
+
+/** The end of a coordinator's row: its age, if that stands there, and how much waits. */
+const AgeNow = createContext<ReactNode>(null);
+const AgeEnd = ({ row }: { readonly row: RailRow }) => (
+	<span className={tree.end}>
+		{useContext(AgeNow)}
+		<UnreadEnd row={row} />
+	</span>
+);
 
 /** Where a landing is: which step of how many, what that does, and for how long already. */
 function Landing({ steps }: { readonly steps: readonly Step[] }) {
