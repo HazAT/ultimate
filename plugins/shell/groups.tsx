@@ -15,13 +15,23 @@ import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-ro
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useContext, useMemo, useState } from "react";
 import { OnMachine } from "../branches/contract.web.ts";
-import { AskingNow, Count, MinuteNow, TestingNow, UnreadEnd, UnreadOf, useMachineOf } from "./marks.tsx";
+import {
+	AskingNow,
+	Folded,
+	MinuteNow,
+	NewsEnd,
+	TestingNow,
+	UnreadEnd,
+	UnreadOf,
+	useInWords,
+	useMachineOf,
+} from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
 import { Coordinator, endedAt, type Item, Reasons, Touched, Wanted } from "./rows.tsx";
-import { stateOf, unreadIn } from "./states.ts";
+import { forYouIn, stateOf } from "./states.ts";
 import tree from "./tree.module.css";
 
 /** What an opened "Landed" or "Concluded" shows before "more". */
@@ -43,7 +53,7 @@ export function Ended({ part, title, items, model }: EndedProps) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = usePageSlot(EndedOpened, part);
 	const [all, setAll] = useState(false);
-	const unread = unreadIn(
+	const forYou = forYouIn(
 		useContext(UnreadOf),
 		items.flatMap(({ row }) => row?.workspace ?? []),
 	);
@@ -55,7 +65,7 @@ export function Ended({ part, title, items, model }: EndedProps) {
 				<KeyboardArrowDownIcon />
 				{title}
 				<span className={tree.number}>{items.length}</span>
-				{open ? null : <Count of={unread} />}
+				{open ? null : <Folded of={forYou} />}
 				{open ? null : <TimeAgo at={endedAt(newest)} className={styles.age} />}
 			</Collapsible.Trigger>
 			<Collapsible.Panel className={tree.finished}>
@@ -83,8 +93,14 @@ function OneLine({ row, model }: { readonly row: WorkspaceRow; readonly model: R
 		[model],
 	);
 	const state = stateOf(row, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
+	const title = useInWords()(useContext(UnreadOf).get(row.workspace), state);
 	return (
-		<div className={`${styles.entry} ${styles.oneLine}`} data-ultimate-row="session" data-ultimate-state={state}>
+		<div
+			className={`${styles.entry} ${styles.oneLine}`}
+			data-ultimate-row="session"
+			data-ultimate-state={state}
+			title={title}
+		>
 			<RailRowView model={own} row={row} />
 			<Wanted row={row} state={state} />
 			<Reasons row={row} />
@@ -97,6 +113,7 @@ function RowEnd({ row }: { readonly row: RailRow }) {
 	return row.kind === "workspace" ? (
 		<span className={tree.end}>
 			{machine && <OnMachine machine={machine} />}
+			<NewsEnd row={row} />
 			<Touched row={row} />
 			<UnreadEnd row={row} />
 		</span>
@@ -117,7 +134,7 @@ type SessionsProps = {
 export function Sessions({ part, project, rows, model }: SessionsProps) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = usePageSlot(Opened, part);
-	const unread = unreadIn(
+	const forYou = forYouIn(
 		useContext(UnreadOf),
 		rows.map(({ workspace }) => workspace),
 	);
@@ -134,7 +151,7 @@ export function Sessions({ part, project, rows, model }: SessionsProps) {
 						<KeyboardArrowDownIcon />
 						{t("sessions")}
 						<span className={tree.number}>{rows.length}</span>
-						{open ? null : <Count of={unread} />}
+						{open ? null : <Folded of={forYou} />}
 					</Collapsible.Trigger>
 				)}
 				{makes ? (

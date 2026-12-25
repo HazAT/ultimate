@@ -6,7 +6,7 @@ import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useEffect, useRef } from "react";
 import { shellPlugin } from "./plugin.ts";
 import type { OurBranch } from "./projects.ts";
-import { isFinished, type State } from "./states.ts";
+import { type ForYou, isFinished, NOTHING_FOR_YOU, type State } from "./states.ts";
 
 /** A coordinator that may have a tab. */
 export type Tab = {
@@ -16,20 +16,23 @@ export type Tab = {
 	readonly topic: string;
 	readonly hue: OurBranch["hue"];
 	readonly state: State;
-	/** How much is unread there for this person. */
-	readonly unread: number;
+	/** What there is for this person. */
+	readonly forYou: ForYou;
 	/** Finished, but its session stays, with work nobody landed. */
 	readonly kept: boolean;
 };
 type TabsNow = {
 	readonly ultimate: SessionId;
 	readonly state: State;
-	readonly unread: number;
+	readonly forYou: ForYou;
 	readonly tabs: readonly Tab[];
 };
 
 /** Of each place with an @ultimate, as the sidebar has it: only what this reader may see. For the page's life. */
 export const TabsOf = shellPlugin.pageSlot<TabsNow | undefined>("tabs-now", { initial: undefined });
+
+/** What there is for this person anywhere, as the sidebar has it. For the page's life. */
+export const Total = shellPlugin.pageSlot<ForYou>("total", { initial: NOTHING_FOR_YOU });
 
 /** Tells the tabs who works in `place`; `undefined`: nothing new. */
 export function useTellTabs(place: WorkspaceId, now: TabsNow | undefined): void {
