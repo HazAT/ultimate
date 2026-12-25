@@ -1,5 +1,5 @@
-// What an agent asks people to do themselves, as its readers see it: a command to run in a terminal of their own, or
-// something without one. Data only, for any host.
+// What an agent asks people to do themselves, as its readers see it: a command to run in a terminal of their own, words to
+// say in another chat, or something without either. Data only, for any host.
 import {
 	arr,
 	bool,
@@ -63,6 +63,8 @@ export const TodoState = union([
 		stopped: bool(),
 	}),
 	obj({ kind: lit("done"), at: EpochMs, ...Someone }),
+	/** They sent its message where it belongs; `changed`: in words of their own. */
+	obj({ kind: lit("sent"), at: EpochMs, ...Someone, changed: bool() }),
 	obj({ kind: lit("dismissed"), at: EpochMs, ...Someone }),
 	obj({ kind: lit("expired"), at: EpochMs }),
 	/** Its agent took it back, or its session was archived. */
@@ -75,10 +77,15 @@ export const COMMAND = { command: str(), machine: str(), folder: str(), sees: Se
 export const TodoCommand = obj(COMMAND);
 export type TodoCommand = Static<typeof TodoCommand>;
 
+/** The most characters of a message for another chat. */
+export const MESSAGE_MAX = 10_000;
+
 export const TodoView = obj({
 	title: str(),
 	why: str(),
 	run: union([TodoCommand, nul()]),
+	/** Words for another chat. `chat`: its session, for those asked alone: they could write there as they were asked. */
+	message: union([obj({ text: str(), chat: union([SessionId, nul()]) }), nul()]),
 	/** Those it was sent to, by name. */
 	to: arr(str()),
 	state: TodoState,
@@ -97,7 +104,7 @@ export const READ_BYTES = 256 * 1024;
 
 /** What somebody has to do in session `session`, for everybody who may read its chat. */
 export const Todo = askPlugin.remote("todo", {
-	version: 1,
+	version: 2, // a message for another chat
 	params: { session: SessionId, todo: TodoId },
 	hostAddress: () => Server(),
 	admission: obj({}),

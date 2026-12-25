@@ -17,7 +17,7 @@ import { StandingId } from "./contract.ts";
 import { agentPlugin } from "./plugin.ts";
 
 export { type Doing, type NowPart, NowParts } from "./contract.now.ts";
-export { isStanding, type ProjectHere, projectsHere, ultimateIn } from "./projects.ts";
+export { isStanding, type ProjectHere, projectsHere, ultimateAt, ultimateIn } from "./projects.ts";
 export { ULTIMATE, ULTIMATE_PURPOSE } from "./prompt.ts";
 
 /** The global @ultimate: its session, and the owner who made it, whose words it acts on. */

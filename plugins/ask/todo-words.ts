@@ -3,7 +3,7 @@ import { duration } from "../shared/duration.ts";
 import { LOOK_AT_TO_DO, type TodoCommand, type TodoState } from "./todo.ts";
 
 /** Whether a to-do that stands so has ended in a way its agent didn't bring about itself. */
-export type Ended = Extract<TodoState, { readonly kind: "ran" | "done" | "dismissed" | "expired" }>;
+export type Ended = Extract<TodoState, { readonly kind: "ran" | "done" | "sent" | "dismissed" | "expired" }>;
 
 /** Tells the agent how what it asked people to do ended. */
 export function endText(
@@ -21,6 +21,8 @@ export function endText(
 		return `${who} dismissed ${what}\nIt isn't done. Don't ask for it again, in any words: go on without it, or say in your answer what can't be done.`;
 	if (state.kind === "done")
 		return `${who} says this is done, ${what}\nCheck it yourself where you can before you build on it.`;
+	if (state.kind === "sent")
+		return `${who} sent it to that chat${state.changed ? ", in words they changed" : ""}: ${title}\nWhat comes of it is said there, not here.`;
 	const { exitCode, took, stopped } = state;
 	const end = stopped
 		? "ran it, and it was ended before it was through"
@@ -88,4 +90,25 @@ export function unseenIn(text: string): string | undefined {
 	const found = /[\p{Cc}\p{Cf}\p{DI}\p{Z}\u2800]/u.exec(text.replace(/[ \n\t]/g, ""));
 	if (found === null) return undefined;
 	return `a character that doesn't show (U+${found[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")})`;
+}
+
+const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
+
+/**
+ * Whether `said` is the message `text` that somebody was asked to send: all of it, also among other words, or changed, with
+ * most words of each still in the other. `undefined`: it is something else.
+ */
+export function sentAs(said: string, text: string): "whole" | "changed" | undefined {
+	const [given, wanted] = [wordsOf(said), wordsOf(text)];
+	if (` ${given.join(" ")} `.includes(` ${wanted.join(" ")} `)) return "whole";
+	const left = new Map<string, number>();
+	for (const word of wanted) left.set(word, (left.get(word) ?? 0) + 1);
+	let shared = 0;
+	for (const word of given) {
+		const count = left.get(word) ?? 0;
+		if (count === 0) continue;
+		left.set(word, count - 1);
+		shared++;
+	}
+	return shared * 3 >= Math.max(given.length, wanted.length) * 2 ? "changed" : undefined;
 }

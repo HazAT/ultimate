@@ -12,6 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
+	composerPart,
 	type EntryRendererProps,
 	entryRenderer,
 	type ItemCall,
@@ -33,10 +34,12 @@ import {
 } from "./contract.ts";
 import { Back } from "./icons.tsx";
 import { messages } from "./messages.ts";
+import { askPlugin } from "./plugin.ts";
 import { useLabels } from "./question.tsx";
 import { ASK_TO_DO, DoRequest, LOOK_AT_TO_DO, RunRequest, TodoEndEntry } from "./todo.ts";
 import { CallTodo, InboxTodo, TodoEnd, TodoTitle } from "./todo-card.tsx";
 import { Hand } from "./todo-icons.tsx";
+import { TakeWords } from "./todo-message.tsx";
 import { todoMessages } from "./todo-messages.ts";
 import { ShownTerminal } from "./todo-shown.tsx";
 import { WaitingAnswers } from "./uploads.tsx";
@@ -80,6 +83,12 @@ export default defineFacet((_host, self) => {
 	toolCard(self, LOOK_AT_TO_DO, {
 		describe: () => ({ kind: "tool", verb: todoMessages.message("looked") }),
 		running: () => ({ kind: "tool", verb: todoMessages.message("looking") }),
+	});
+	// It draws nothing: from here it reaches the message box.
+	composerPart(self, {
+		slot: "below",
+		part: askPlugin.id("message"),
+		component: guarded("a message for this chat", TakeWords),
 	});
 	pageHold(self, guarded("a terminal", ShownTerminal));
 	pageHold(self, guarded("an answer waiting for its files", WaitingAnswers));
