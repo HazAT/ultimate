@@ -76,7 +76,7 @@ machine take `url`, the lab's own address. One button signs the visitor in as th
 
 ### The scripted model
 
-The words in a message choose the answer: `WORK` reads and runs commands, `ASK` asks a question, `QUESTIONS` one of every kind in one card, `SLOW` streams for 10 s,
+The words in a message choose the answer: `WORK` reads and runs commands, `ASK` asks a question, `QUESTIONS` one of every kind in one card, `SLOW` streams for 10 s, `STEPS 60` thinks and runs a command in turn 60 times,
 `FAIL` and `CUT` break, `START ok <title>` has @ultimate start a branch that lands, `START fail <title>` one whose run fails. `SCRIPT <json>` plays your own steps:
 
 ```sh
