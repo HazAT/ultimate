@@ -27,7 +27,7 @@ import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { OurBranch, Ours, ThingRow, WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
-import { isFinished, isUnread, type State, stateOf } from "./states.ts";
+import { isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
 import { useStill } from "./still.ts";
 import tree from "./tree.module.css";
 
@@ -178,8 +178,6 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const stopReason = useStopReason();
 	const title = useInWords()(useContext(UnreadOf).get(row?.workspace as WorkspaceId), state);
 	const name = row?.name ?? branch.title;
-	const kept = branch.cleanup.state === "kept";
-	const ended = !isFinished(branch.state) ? undefined : branch.state === "landed" ? "landed" : "concluded";
 	const machine = useContext(MachinesNow).at(branch.machineId);
 	const machineSays = machine && <OnMachine machine={machine} whole={isAway(branch)} />;
 	/** Why it stopped, else why it could not start, else why its session's run failed. */
@@ -218,11 +216,10 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 			<p className={styles.below}>
 				<span className={styles.said}>
 					<Label {...branch} />
-					{kept && state === ended ? null : <Word row={row} state={state} />}
-					{kept ? <span className={styles.state}>{t("kept")}</span> : null}
+					<Word branch={branch} row={row} state={state} />
 					{isAway(branch) ? null : machineSays}
 				</span>
-				{state === "landing" ? null : row === undefined || ended !== undefined ? (
+				{state === "landing" ? null : row === undefined || isFinished(branch.state) ? (
 					<TimeAgo at={endedAt(item)} className={styles.age} />
 				) : (
 					<Since row={row} state={state} />
@@ -304,16 +301,29 @@ export function Reasons({ row }: { readonly row: WorkspaceRow | undefined }) {
 	);
 }
 
-/** A state in words. A blue dot takes the place of a word that only says it rests; that somebody waits for this person is the number's to say. */
-export function Word({ state, row }: { readonly state: State; readonly row?: WorkspaceRow | undefined }) {
+type WordProps = {
+	readonly state: State;
+	readonly row?: WorkspaceRow | undefined;
+	readonly branch?: Item["branch"];
+};
+
+/** A state in words; one that rests has a blue dot after them for something new to read. That it waits for this person is the number's to say. */
+export function Word({ state, row, branch }: WordProps) {
 	const { t } = useMessages(messages);
 	const forYou = useContext(UnreadOf).get(row?.workspace as WorkspaceId);
-	if (isUnread(state, forYou)) return <NewsDot label={t("unread")} />;
-	if (state === "waits") return null;
+	const isNew = isUnread(state, forYou);
+	const says = isNew ? restOf(branch) : state;
+	const kept = branch?.cleanup.state === "kept";
 	return (
-		<span className={styles.state} data-state={state}>
-			{t(state)}
-		</span>
+		<>
+			{says === "waits" || (kept && says === restOf(branch)) ? null : (
+				<span className={styles.state} data-state={says}>
+					{t(says)}
+				</span>
+			)}
+			{kept ? <span className={styles.state}>{t("kept")}</span> : null}
+			{isNew ? <NewsDot label={t("unread")} /> : null}
+		</>
 	);
 }
 

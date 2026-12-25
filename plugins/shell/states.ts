@@ -249,11 +249,15 @@ export type Asking = { readonly you: Needs; readonly all: ReadonlySet<WorkspaceI
  */
 const PATIENCE = 10 * 60_000;
 
-/** The states whose word gives way to something new to read; any other says what goes on, and then nothing new matters yet. */
+/** The states that something new to read shows in; any other says what goes on, and then nothing new matters yet. */
 const AT_REST: ReadonlySet<State> = new Set(["unread", "idle", "waits", "landed", "concluded"]);
 /** Whether a session in `state` has something new to read: a new answer, or one marked for this person. */
 export const isUnread = (state: State, forYou: ForYou | undefined) =>
 	AT_REST.has(state) && (state === "unread" || (forYou?.news ?? 0) > 0);
+
+/** What is said of a session that does nothing: that it rests, or how its branch ended. */
+export const restOf = (branch: OurBranch | undefined): State =>
+	branch === undefined || !isFinished(branch.state) ? "idle" : branch.state === "landed" ? "landed" : "concluded";
 
 /** `now`: a time to go by, a minute old at most. */
 export function stateOf(row: WorkspaceRow, asking: Asking, testing: Testing, now: number, branch?: OurBranch): State {
@@ -272,6 +276,5 @@ export function stateOf(row: WorkspaceRow, asking: Asking, testing: Testing, now
 	if (stopped !== null && now - stopped.at >= PATIENCE) return "stuck";
 	// It could not start. One the lander refused is about to be repaired, or it stopped.
 	if (branch?.state === "failed" && branch.problem !== "") return "stuck";
-	if (mark !== "idle" || branch === undefined || !isFinished(branch.state)) return mark;
-	return branch.state === "landed" ? "landed" : "concluded";
+	return mark === "idle" ? restOf(branch) : mark;
 }

@@ -548,7 +548,21 @@
 }
 
 /* Fields */
-.box {
+/* Elanor's field in the card's measures: it sets its own on both. */
+.box.box,
+.box > :first-child {
+	--composer-border: 1px;
+	--composer-padding: 0px;
+	--composer-indent: 0.625rem;
+	--composer-prompt-padding: 0.375rem;
+}
+
+.box.box {
+	--semantic-typography-ui-primary:
+		var(--semantic-typography-ui-secondary-font-size) / 1.25rem var(--semantic-font-family-ui);
+	flex-direction: row;
+	gap: 0;
+	padding: 0;
 	display: flex;
 	box-sizing: border-box;
 	align-items: end;
@@ -558,28 +572,69 @@
 	background: color-mix(in oklab, var(--ground) 40%, transparent);
 }
 
+.box > :first-child {
+	flex: 1;
+	min-inline-size: 0;
+	margin-inline: 0;
+}
+
 .box:focus-within {
 	border-color: color-mix(in oklab, var(--semantic-color-text-primary) 25%, transparent);
 	box-shadow: inset 0 -2px color-mix(in oklab, var(--brand) 70%, transparent);
 }
 
-.ask .field {
-	box-sizing: border-box;
-	flex: 1;
-	field-sizing: content;
-	min-inline-size: 0;
-	min-block-size: 2rem;
-	max-block-size: 12rem;
-	padding: 0.375rem 0.625rem;
-	outline: none;
-	font-size: var(--semantic-typography-ui-secondary-font-size);
-	line-height: 1.25rem;
-	resize: none;
+.field [data-ask-upload="failed"] {
+	color: var(--semantic-color-text-negative);
 }
 
-.field::placeholder {
+.ask .attach {
+	flex: none;
+	inline-size: 1.5rem;
+	min-inline-size: 0;
+	block-size: 1.5rem;
+	margin: 0.25rem;
+	padding: 0.3125rem;
+	border-radius: var(--semantic-dimension-radius-small);
 	color: var(--quiet);
-	opacity: 1;
+}
+
+.attach + .up.up {
+	margin-inline-start: 0;
+}
+
+/* The list at an "@", at the end of the page's body. */
+.found svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.found {
+	max-block-size: min(var(--available-height), 20rem);
+}
+
+.foundName {
+	flex: none;
+	overflow: hidden;
+	max-inline-size: 100%;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.foundHint {
+	flex: 0 1 auto;
+	overflow: hidden;
+	min-inline-size: 0;
+	margin-inline-start: auto;
+	padding-inline-start: 0.5rem;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.into {
+	display: flex;
+	flex: none;
 }
 
 .ask .up {
@@ -605,7 +660,7 @@
 
 /* Locked while the answer is on its way. */
 .question:disabled :is(.line, .choice, .step),
-.box:has(:disabled:not(.up)) {
+.box[data-disabled] {
 	opacity: 0.5;
 }
 
@@ -1137,9 +1192,35 @@
 	}
 
 	/* A browser zooms into a focused field with smaller text. */
-	.ask .field {
-		padding-block: 0.75rem;
-		font-size: 1rem;
+	.box.box,
+	.box > :first-child {
+		--composer-prompt-padding: 0.75rem;
+	}
+
+	.box.box {
+		--semantic-typography-ui-primary: 1rem / 1.25rem var(--semantic-font-family-ui);
+	}
+
+	/* A file's name gets the room: that it was uploaded, its icon says. */
+	.ask [data-file-chip="place"],
+	.ask [data-file-chip="place"] + * {
+		display: none;
+	}
+
+	.field.field [data-chip-content] {
+		max-inline-size: 100%;
+	}
+
+	.ask .attach {
+		inline-size: 2.75rem;
+		block-size: 2.75rem;
+		margin: 0;
+		padding: 0.875rem;
+	}
+
+	.into {
+		inline-size: 2.75rem;
+		justify-content: center;
 	}
 
 	.ask .up {

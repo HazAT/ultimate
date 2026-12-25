@@ -13,6 +13,8 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { inputMentions } from "@earendil-works/pi-roam/v1/harness";
+import { PartyMention } from "@earendil-works/pi-roam/v1/mentions";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { callAnswer, type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
@@ -111,6 +113,31 @@ describe("a question to one person", () => {
 		await refused(view(outsider, id));
 		await setRole(reader, "none");
 		await refused(view(reader, id));
+	});
+
+	it("gives the agent what an answer mentions, and lets nobody else send one", async () => {
+		const id = await ask();
+		const text = "Ask @Rea first";
+		const type = PartyMention.name;
+		const mention = { type, subject: { kind: "person", person: reader.person }, label: "Rea", at: 4, end: 8 };
+		const send = (who: PagePerson, at = mention.at) => {
+			const reply = { ...REPLY, note: text, noteMentions: [{ ...mention, at }] };
+			const draft = { ...DRAFT, note: text, noteMentions: [mention] };
+			return held(who, id, (ref, ctx) => ref.send({ reply, draft, now: true }, ctx));
+		};
+		await refused(send(reader));
+		await assert.rejects(send(asked, 0), (error) => isChordError(error, "invalid"));
+		await send(asked);
+		const { state } = await view(reader, id, ({ kind }) => kind === "answered");
+		assert.deepEqual(state.kind === "answered" && state.reply.noteMentions, [mention]);
+		const entries = await w.entries(session, "the answer", answered("Understood."));
+		const given = entries.filter((entry) => words([entry]).includes("Ann answered:"));
+		assert.equal(given.length, 1);
+		// It is read for the agent, and what it read there stays out of what the page gets.
+		const [placed] = inputMentions(given[0]);
+		const [, told, read] = given[0]!.model![0]!.content as { text: string }[];
+		assert.deepEqual([placed?.blocks, placed?.outcome, read?.text], [1, "expanded", ""]);
+		assert.equal(told!.text.slice(placed!.at, placed!.end), "@Rea");
 	});
 
 	it("is asked in a project with @ultimate while Ultimate's core is off", async () => {

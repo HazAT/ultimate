@@ -24,9 +24,9 @@ import {
 	knownOf,
 	Mark,
 	MinuteNow,
+	NewsEnd,
 	shortOf,
 	TestingNow,
-	TileNews,
 	UnreadEnd,
 	UnreadOf,
 } from "./marks.tsx";
@@ -280,8 +280,8 @@ function withUnread(Line: Line): NonNullable<Line> {
 	if (known !== undefined) return known;
 	const Both: NonNullable<Line> = ({ row }) => (
 		<span className={styles.lineEnd}>
+			<NewsEnd row={row} />
 			{Line === undefined ? null : <Line row={row} />}
-			<TileNews row={row} />
 			<UnreadEnd row={row} />
 		</span>
 	);
