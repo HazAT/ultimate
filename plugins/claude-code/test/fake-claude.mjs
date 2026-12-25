@@ -71,6 +71,7 @@ if (kind === "status") {
 }
 
 const history = [];
+let turns = 0;
 for await (const line of createInterface({ input: process.stdin })) {
 	const frame = JSON.parse(line);
 	if (frame.type === "control_request") {
@@ -86,6 +87,11 @@ for await (const line of createInterface({ input: process.stdin })) {
 	}
 	if (kind === "models") continue;
 	history.push(frame.message);
+	if (frame.shouldQuery === false && process.env.FAKE_CLAUDE_RELAY === "early") {
+		await relayed();
+		say({ type: "result", subtype: "success", is_error: true, num_turns: 1 });
+		continue;
+	}
 	if (frame.shouldQuery === false || frame.type === "assistant") {
 		if (frame.shouldQuery === false) say({ type: "result", subtype: "success", num_turns: 0 });
 		continue;
@@ -196,18 +202,43 @@ async function answer(blocks) {
 	return [block];
 }
 
-/** Sends the turn to `ANTHROPIC_BASE_URL`, the plugin's relay, as the command does, and answers what came back. */
+/** The history as the command sends it (seen with 2.1.358): answers that show nothing go, the user messages around them are joined, and an error result is one text without its images. */
+function asSent(messages) {
+	const sent = [];
+	for (const { role, content } of messages) {
+		const shows = (block) =>
+			block.type === "tool_use" || (block.text ?? "").replace("(no content)", "").trim() !== "";
+		if (role === "assistant" && !content.some(shows)) continue;
+		const blocks = content.map((block) =>
+			block.is_error ? { ...block, content: [{ type: "text", text: textOf(block.content) }] } : block,
+		);
+		if (role === "user" && sent.at(-1)?.role === "user") sent.at(-1).content.push(...blocks);
+		else sent.push({ role, content: blocks });
+	}
+	return sent;
+}
+
+/** What `FAKE_CLAUDE_RELAY` makes of the history: `lossy` loses all content, `joined` the first answer, `stale` the same but only in a process that answered before. Anything else sends it as the command does. */
+function relayedHistory() {
+	const how = process.env.FAKE_CLAUDE_RELAY;
+	if (how === "lossy") return history.map((each) => ({ ...each, content: [] }));
+	const answer = history.findIndex(({ role }) => role === "assistant");
+	const loses = answer >= 0 && (how === "joined" || (how === "stale" && turns > 0));
+	return asSent(loses ? history.toSpliced(answer, 1) : history);
+}
+
+/** Sends the turn to `ANTHROPIC_BASE_URL`, the plugin's relay, as the command does, and answers what came back. `early` does so for each message of the history too, as an old command did. */
 async function relayed() {
 	const settings = JSON.parse(readFileSync(flag("--settings"), "utf8"));
 	const response = await fetch(`${process.env.ANTHROPIC_BASE_URL}/v1/messages`, {
 		method: "POST",
 		body: JSON.stringify({
 			system: [{ type: "text", text: readFileSync(flag("--system-prompt-file"), "utf8") }],
-			messages:
-				process.env.FAKE_CLAUDE_RELAY === "lossy" ? history.map((each) => ({ ...each, content: [] })) : history,
+			messages: relayedHistory(),
 			...JSON.parse(settings.env.CLAUDE_CODE_EXTRA_BODY),
 		}),
 	});
+	turns++;
 	const events = (await response.text())
 		.split("\n\n")
 		.flatMap((each) => (each.startsWith("data: ") ? [JSON.parse(each.slice(6))] : []));
