@@ -9,6 +9,20 @@ const textOf = (content) => (typeof content === "string" ? content : (content ??
 const code = (source) => ({ name: "codemode", args: { code: source } });
 const bash = (command) => ({ name: "bash", args: { command } });
 
+const HANDOFF = `**Greet people without a name, too**
+
+Why: \`greet()\` without a name says "Hello undefined", which visitors have seen.
+
+Decided here:
+- Without a name it says "Hello there".
+- The check gets that case.
+
+Tried: the default value in a scratch copy, where the check passes.
+
+Still open: does the second language get the same words?
+
+Files: \`greet.mjs\`, \`check.mjs\``;
+
 /** What the message must match, and the answers it gives, in order. `lab help model` prints the names and `about`. */
 export const SCRIPTS = [
 	{
@@ -178,6 +192,18 @@ export const SCRIPTS = [
 		about: "answers, and says that the context is this full: @ultimate's hint about it comes at 40",
 		match: /FILL (\d+)/,
 		steps: ([, percent]) => [{ say: `The context is ${percent}% full now.`, usage: usageOf(Number(percent) * 2000) }],
+	},
+	{
+		name: "Hand this off to @ultimate",
+		about: "in a side conversation, also by its key: drafts the handoff, which a person then changes and sends",
+		match: /Hand this off to @ultimate|Übergib das an @ultimate/,
+		steps: () => [{ calls: [{ name: "draft_for_ultimate", args: { text: HANDOFF } }] }, { say: "The draft is above. Change it as you like and send it." }],
+	},
+	{
+		name: "what a side conversation hands off",
+		about: "what @ultimate then hears",
+		match: /<handed-off>/,
+		steps: () => [{ say: "Got it. I start with the greeting without a name, and ask you about the second language first." }],
 	},
 	{
 		name: "Compact now.",

@@ -173,7 +173,8 @@ export async function inputOf(
 const isReport = (author: InputAuthor | undefined) =>
 	author?.kind === "subagent" ||
 	author?.kind === "conversation" ||
-	(author?.kind === "plugin" && ["ultimate.branches", "ultimate.crew", "ultimate.loader"].includes(author.plugin));
+	(author?.kind === "plugin" &&
+		["ultimate.ask", "ultimate.branches", "ultimate.crew", "ultimate.loader"].includes(author.plugin));
 
 /** Pi Roam's entry with the answer to an agent's question. It names the request, whose record says who answered. */
 const REPLY = "pi.things.reply";

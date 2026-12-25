@@ -5,7 +5,7 @@ What is meant for you stands out, and each chat shows where what is new for you 
 ## For people
 
 - **A small square** in the colour of words is an answer an agent marked as meant for you, until you have seen it. The row says why, in the agent's words. It asks nothing of you.
-- **An amber number** is what waits for your answer or your doing: questions you can answer, until they are answered or dismissed, and an open goal (`ultimate.goals`) that needs you.
+- **An amber number** is what waits for your answer or your doing: questions you can answer, until they are answered or dismissed, what an agent asked you to do, and an open goal (`ultimate.goals`) that needs you.
 - **Both** stand in the sidebar, on a tab, in the list of tabs, at a folded project and, on a phone, on the button that opens the sidebar. The hover text and a screen reader say which it is, and how many.
 - **Any other new answer** has a small purple dot.
 - **The "New" line** stands above the first thing that came after the last answer you had seen. Once you left with everything seen, it is gone.
@@ -18,7 +18,7 @@ What is meant for you stands out, and each chat shows where what is new for you 
 
 The tool `mark_for_people({ reason, to? })`, called directly, for @ultimate, Ultimate above the projects and branches, in their main conversation.
 
-- **It is for what they should read.** What they have to answer or do is a question (`ask`), which counts as waiting for them.
+- **It is for what they should read.** What they have to answer is a question (`ask`), what they have to do is `ask_to_do`: both count as waiting for them.
 - **It marks the next final answer** and sends nothing itself: call it first, then write the answer.
 - **`reason`** has at most 80 characters.
 - **`to`** are people's ids. Left out: everybody who may write in the session.

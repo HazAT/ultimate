@@ -1,7 +1,6 @@
 // The server side: who may see and who may answer a question, and the way from a session's agents to people.
 import {
 	allow,
-	type Ctx,
 	callerKeyOf,
 	constant,
 	defineFacet,
@@ -11,48 +10,38 @@ import {
 	invalid,
 	isChordError,
 	NO_TIME,
-	type PersonId,
-	PI_WORKSPACE,
 	type PiRoamPrincipal,
-	Request,
-	type RequestId,
-	type SessionId,
-	SessionRequestWrites,
 	type Static,
-	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import {
-	givesTo,
-	People,
-	RolePersons,
-	ServerRuntime,
-	SessionAccess,
-	serveRequestTypes,
-} from "@earendil-works/pi-roam/v1/server";
+import { givesTo, ServerRuntime, SessionAccess, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { isStanding } from "../agent/contract.server.ts";
 import { ASK, Ask, type AskId, AskRequest, AskToolsKind, gist } from "./contract.ts";
 import { Asks } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
-import { checkQuestions, type Question } from "./questions.ts";
+import { checkQuestions } from "./questions.ts";
+import { askedBy, raise } from "./raise.ts";
 import { type AskRow, AskStore, serveStore, takesAnswer } from "./store.ts";
+import { DoRequest, RunRequest } from "./todo.ts";
+import { serveTodo } from "./todo-server.ts";
+import { serveTodoStore, TodoStore } from "./todo-store.ts";
 import { closedText } from "./words.ts";
-
-type Root = Ctx<PiRoamPrincipal>;
-type Host = ServerRuntime["host"];
 
 const Switches = askPlugin.thingValue(AskToolsKind, "switches", switchesValue([ASK]));
 
 export default defineFacet((host, self) => {
 	serveToolSwitches(host, AskToolsKind, [ASK], Switches);
-	serveRequestTypes(self, [AskRequest]);
+	serveRequestTypes(self, [AskRequest, RunRequest, DoRequest]);
 	serveStore(host);
+	serveTodoStore(host);
+	serveTodo(host);
 	serveAsks(host);
 	serveAsk(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(AskStore, {})).forget({ session }, ctx);
+		await (await ctx.get(TodoStore, {})).forget({ session }, ctx);
 	});
 });
 
@@ -131,7 +120,11 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 						const before = await store.called({ session, call }, root);
 						if (before !== null) return { ask: before.ask, to: names(before.asked), replaced: [] };
 						const questions = checkQuestions(given.questions);
-						const raised = raise(session, call, { text: given.text, questions, to }, runtime.value.host, root);
+						const raised = raise(
+							{ session, call, type: AskRequest.name, input: { session, text: given.text, questions }, to },
+							runtime.value.host,
+							root,
+						);
 						const { request: ask } = await raised.catch((error) => {
 							if (to === undefined || !isChordError(error, "invalid")) throw error;
 							throw invalid(
@@ -176,53 +169,4 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 			},
 		},
 	);
-}
-
-/**
- * Asks in the name of `session`'s agents, whose own requests can be withdrawn. Pi Roam puts a card of its own into the
- * conversation such a request comes from, readable only to those asked: so this one names a conversation that isn't there
- * (no session gets to ids this large). The same `call` again answers the same request.
- */
-function raise(
-	session: SessionId,
-	call: string,
-	{ to, ...input }: { text: string; questions: Question[]; to: PersonId[] | undefined },
-	host: Host,
-	root: Root,
-): Promise<{ request: RequestId }> {
-	return host.root(
-		async (as) =>
-			(await as.get(SessionRequestWrites, { session })).raise(
-				{
-					type: AskRequest.name,
-					input: { session, ...input },
-					why: "",
-					origin: { conversation: NOWHERE, toolCall: ASK },
-					invocation: call,
-					...(to === undefined ? {} : { to }),
-				},
-				as,
-			),
-		root,
-		{ principal: { kind: "worker", session } },
-	);
-}
-const NOWHERE = "9000000000000000";
-
-/** Those Pi Roam lets answer `request`: it chose them as it was raised. */
-async function askedBy(request: RequestId, host: Host, root: Root): Promise<{ person: PersonId; name: string }[]> {
-	const { persons } = await root.get(RolePersons, { workspace: PI_WORKSPACE });
-	const people = await root.get(People, {});
-	const asked: { person: PersonId; name: string }[] = [];
-	for (const person of persons.value) {
-		const name = (await people.named({ person }, root))?.name;
-		if (name === undefined) continue;
-		const mayAnswer = await host
-			.root(async (as) => withTicks(await as.get(Request, { request }), "respond") !== undefined, root, {
-				principal: { kind: "person", person, name },
-			})
-			.catch(() => false);
-		if (mayAnswer) asked.push({ person, name });
-	}
-	return asked;
 }
