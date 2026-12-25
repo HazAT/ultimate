@@ -69,6 +69,7 @@ it("hides what is beside the conversation, and Back brings it back with the unse
 it("says that this session asks something or failed, not that another one does", { skip }, async () => {
 	const question = { text: "Which one?", questions: [{ text: "This one?", kind: "confirm" }] };
 	const browser = await open([callAnswer("ask", question)]);
+	browser.allowWarnings("the first session's page is left while parts of it still load");
 	const asking = await w.session("Asking");
 	await w.send(asking, ROOT_MAIN, "Ask me");
 	await show(asking);
