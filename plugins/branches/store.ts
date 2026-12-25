@@ -28,7 +28,7 @@ import { type Asked, awaitApproval, digestOf, NOBODY, NOT_ASKED, type Waiting } 
 import { type Bell, newBell } from "./asking.ts";
 import { ACTS, cleanUp, type Finished } from "./cleanup.ts";
 import { WakesLater } from "./contract.server.ts";
-import { type BranchHue, BranchId, type Outcome, RepositoryId, SubmissionId } from "./contract.ts";
+import { type BranchHue, BranchId, type Outcome, RepositoryId, type SettingName, SubmissionId } from "./contract.ts";
 import { Clone, newPatience, type Where } from "./elsewhere.ts";
 import { hueFor, labelFor } from "./labels.ts";
 import { type Landed, type Landing, landAll } from "./landing.ts";
@@ -53,6 +53,7 @@ import { deliver, Report } from "./reports.ts";
 import {
 	AWAY_KEPT,
 	branchOf,
+	changesIn,
 	cleaning,
 	huesIn,
 	inState,
@@ -75,6 +76,7 @@ import { BranchesStore } from "./stored.ts";
 import {
 	Branches,
 	type BranchRow,
+	Changes,
 	Chats,
 	Hues,
 	Landings,
@@ -138,6 +140,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(BranchesStore, (_params, self) => {
 		const repositories = self.table(Repositories);
 		const branches = self.table(Branches);
+		const changes = self.table(Changes);
 		const submissions = self.table(Submissions);
 		const chats = self.table(Chats);
 		const notes = self.table(Notes);
@@ -431,6 +434,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			tx.deleteWhere(landings, (row) => eq(row.repository, repository));
 			tx.deleteWhere(outputs, (row) => eq(row.repository, repository));
 			tx.deleteWhere(hues, (row) => eq(row.repository, repository));
+			tx.deleteWhere(changes, (row) => eq(row.repository, repository));
 			tx.deleteWhere(branches, (row) => eq(row.repository, repository));
 			tx.delete(repositories, { repository });
 		};
@@ -923,6 +927,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						query(Repositories).where((row) => eq(row.repository, repository)),
 				},
 			),
+			changed: self.queries(
+				changes,
+				{ map: ({ setting, by, at }) => ({ setting, by, at }) },
+				{ ofRepository: ({ repository }: { repository: RepositoryId }) => changesIn(repository) },
+			),
 			stored: self.queries(
 				branches,
 				{ map: storedOf },
@@ -999,11 +1008,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				}, ctx);
 			},
-			configure: ({ repository, isolate, ...changes }, ctx) =>
+			configure: ({ repository, by, from, isolate, ...given }, ctx) =>
 				ringing(
 					self.tx(async (tx) => {
+						const old = await tx.get(repositories, { repository });
+						if (old === undefined) return null;
+						for (const list of ["checks", "setup"] as const)
+							if (from && given[list] && JSON.stringify(from[list]) !== JSON.stringify(old[list]))
+								throw refused("somebody else changed these settings in the same moment: try again");
 						const switched = isolate === undefined ? {} : { isolate: isolate ? 1 : 0 };
-						tx.update(repositories, { repository }, { ...changes, ...switched });
+						const set = { ...given, ...switched };
+						tx.update(repositories, { repository }, set);
+						for (const setting of Object.keys(set) as SettingName[])
+							if (JSON.stringify(set[setting]) !== JSON.stringify(old[setting]))
+								tx.put(changes, { repository, setting, by, at: epochNow() });
 						return null;
 					}, ctx),
 				),

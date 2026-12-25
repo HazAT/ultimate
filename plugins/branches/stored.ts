@@ -22,10 +22,12 @@ import {
 	BranchHue,
 	BranchId,
 	Check,
+	ListsBefore,
 	Logged,
 	QueueItem,
 	RepositoryId,
 	RepositorySettings,
+	SettingChange,
 	SubmissionId,
 	Submitted,
 	Waits,
@@ -63,10 +65,12 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 13, // `tell`
+	version: 14, // `changed`
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
+		/** Who changed a repository's settings last. */
+		changed: queries(SettingChange, { ofRepository: obj({ repository: RepositoryId }) }),
 		/** A repository's branches. */
 		stored: queries(StoredBranch, { ofRepository: obj({ repository: RepositoryId }) }),
 		/** The colours of a repository's branches. */
@@ -104,9 +108,12 @@ export const BranchesStore = branchesPlugin.local("store", {
 		underWay: method(obj({}), arr(obj({ title: str(), session: SessionId }))),
 		/** Keeps a new repository and makes the plugin's folder for it. */
 		add: method(obj({ repository: RepositoryId, ...REPOSITORY })),
+		/** Changes the fields given, and keeps that `by` changed those that differ. Refused where a list given isn't as in `from` any more. */
 		configure: method(
 			obj({
 				repository: RepositoryId,
+				by: str(),
+				from: opt(ListsBefore),
 				target: opt(SETTINGS.target),
 				checks: opt(SETTINGS.checks),
 				setup: opt(SETTINGS.setup),
