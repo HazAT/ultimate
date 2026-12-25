@@ -4,7 +4,7 @@ What is meant for you stands out, and each chat shows where what is new for you 
 
 ## For people
 
-- **A blue dot** in the sidebar, where `idle` would stand, is an answer you haven't read. If an agent marked it as meant for you, the row also says why, in the agent's words. It asks nothing of you.
+- **A blue dot** in the sidebar, after `idle`, is an answer you haven't read. If an agent marked it as meant for you, the row also says why, in the agent's words. It asks nothing of you.
 - **An amber number** is what waits for your answer or your doing: questions you can answer, until they are answered or dismissed, what an agent asked you to do, and an open goal (`ultimate.goals`) that needs you.
 - **Where the rows are out of sight,** at a folded project or group and, on a phone, on the button that opens the sidebar, the dot stands for marked answers alone; on that button the number takes its place. A tab has the number and no dot.
 - **The hover text** and a screen reader say which of the two it is, and how many.
