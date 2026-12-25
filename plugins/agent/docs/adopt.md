@@ -69,8 +69,9 @@ A memory without its reason: it may name where it was learned, as `12/3456`. `aw
 
 In its repository, by `git` and `read`: `AGENTS.md` and what it points to; `.ultimate/settings.json` (its landing checks, the setup of worktrees,
 `defaultSurface`, extensions switched on or off); `.ultimate/agents/` and `.ultimate/skills/`. What holds here too goes where it belongs here: landing
-checks and setup into this project's Settings (`ultimate.branches`), its own agents as in `ultimate.crew`, "A project's own agents". Note the
-differences for your report; an owner changes settings, a branch changes files.
+checks and setup into this project's Settings (`ultimate.branches`; their limits are in seconds in the old file and in whole minutes here, so round up), its own agents as in `ultimate.crew`, "A project's own agents". Note the
+differences for your report; a branch changes files. An owner changes settings: on the page, or by telling Ultimate, the session above the projects, "take over the
+old checks of this project". It reads the same file, shows them the commands and sets them.
 
 ## 5. Its extensions and surfaces, with the decisions behind them
 

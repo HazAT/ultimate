@@ -1,6 +1,7 @@
 // Secrets are blanked before anything is sent. No list of patterns finds every one: a function is sent as little as it needs.
 
-const GONE = "[secret]";
+/** What stands in place of one. */
+export const GONE = "[secret]";
 const NAMES =
 	"(?:password|passwd|passphrase|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|credentials?|(?<![a-zA-Z])(?:pass|pwd|pw|key|auth))";
 /** A value: quoted, or up to the next space or mark. What only names a variable (`$TOKEN`) is none. */

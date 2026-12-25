@@ -20,12 +20,20 @@ import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, ultimateIn } from "../agent/contract.server.ts";
-import { type ProjectReady, ProjectSetup, SET_UP_PROJECT, StandingKind } from "../agent/contract.ts";
+import {
+	type ProjectReady,
+	ProjectSetup,
+	REPOSITORY_SETTINGS,
+	SET_UP_PROJECT,
+	StandingKind,
+} from "../agent/contract.ts";
 import { RepositoryKind } from "../branches/contract.ts";
-import { type Asking, ownersBehind } from "../crew/contract.server.ts";
+import { type Asking, ownerAsking, ownersBehind } from "../crew/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { type Prepared, plain, prepare } from "./folder.ts";
+import { foundIn } from "./found.ts";
 import { folderOf, setUpProject } from "./project.ts";
+import { repositoryFor } from "./repository.ts";
 import { type Alone, as, type Host, inTurn, projectsIn, type Root, thingIn } from "./steps.ts";
 import { SetupStore } from "./store.ts";
 
@@ -33,18 +41,29 @@ import { SetupStore } from "./store.ts";
 const SESSION = 15_000;
 
 const refused = (why: string) => forbidden(`setup: ${why}`);
+const UNSEEN = "this call was not found in its conversation, so nobody can say whose wish it is; try it again";
 const ASKING: Asking = {
 	tool: SET_UP_PROJECT,
 	working: true,
-	unseen: "this call was not found in its conversation, so nobody can say whose wish it is; try it again",
+	unseen: UNSEEN,
 	refused,
+};
+/** Stricter: its commands run on this machine, so nothing else may stand beside the owner's words, no report either. */
+const SETTING: Asking = {
+	...ASKING,
+	alone: true,
+	tool: REPOSITORY_SETTINGS,
+	refused: (why) =>
+		refused(
+			`a project's Repository settings are read and changed only for an owner's own message or answer here, with no other message or report beside it: ${why}. Nothing was changed. Tell the owner, who can ask for it in a message of their own or open the Repository's Settings`,
+		),
 };
 
 type Wanted = { readonly folder: string; readonly repository?: string; readonly name?: string };
 
 /** `alone`: beside no other setup. */
 export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone): void {
-	/** One after the other, so that two calls for one folder make one project. */
+	/** One after the other, so that two calls for one folder make one project, and a change tells what it replaced. */
 	const next = inTurn();
 	host.serve(
 		ProjectSetup,
@@ -53,11 +72,18 @@ export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone
 			return {
 				setUp: ({ conversation, task, ...wanted }, ctx) =>
 					runtime.value.host.root(async (root) => {
+						await onlyUltimate(session, root);
 						const owner = await ownerOf({ session, conversation }, task, root);
 						return next(async () => {
 							root.abortSignal?.throwIfAborted();
 							return have(wanted, owner, runtime.value.host, alone, root);
 						});
+					}, ctx),
+				repository: ({ conversation, task, wanted }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						await onlyUltimate(session, root);
+						const owner = await ownerAsking({ session, conversation }, task, SETTING, root);
+						return next(() => as(owner, runtime.value.host, root, (as) => repositoryFor(wanted, as)));
 					}, ctx),
 			};
 		},
@@ -65,14 +91,17 @@ export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone
 	);
 }
 
-/** The one owner who typed what the run of call `task` answers, in Ultimate's own session. */
+async function onlyUltimate(session: SessionId, root: Root): Promise<void> {
+	if ((await (await root.get(GlobalNow, {})).read({}, root))?.session !== session)
+		throw refused("only Ultimate, the session above all projects, sets up projects and their repositories");
+}
+
+/** The one owner who typed what the run of call `task` answers. */
 async function ownerOf(
 	mine: { readonly session: SessionId; readonly conversation: ConversationKey },
 	task: number,
 	root: Root,
 ): Promise<PersonId> {
-	if ((await (await root.get(GlobalNow, {})).read({}, root))?.session !== mine.session)
-		throw refused("only Ultimate, the session above all projects, sets up projects");
 	const owners = await ownersBehind(mine, task, ASKING, root);
 	if (typeof owners === "string") throw refused(owners);
 	const [owner, another] = owners.typed;
@@ -140,7 +169,8 @@ async function have(wanted: Wanted, owner: PersonId, host: Host, alone: Alone, r
 	else missing.push(`Its @ultimate: it was refused${refusal}.`);
 	const now = await nameOf(project, root);
 	if (now !== name) done.push(`Named it ${now}, after its folder.`);
-	return { project, name: now, folder, ultimate: await sessionIn(project, root), done, missing };
+	const found = await foundIn(folder);
+	return { project, name: now, folder, ultimate: await sessionIn(project, root), done, missing, found };
 }
 
 async function prepared({ folder, repository }: Wanted, host: Host, root: Root): Promise<Prepared> {

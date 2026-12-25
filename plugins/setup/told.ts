@@ -23,6 +23,6 @@ export async function checksLine(session: SessionId, root: Root): Promise<string
 	const { checks, target, push } = settings.value;
 	if (checks.length > 0) return [];
 	return [
-		`This project was set up by itself, and its repository has no checks: branches land on ${target} untested${push === "" ? ", and are never pushed" : ""}. Tell the project's owner so once, with your next answer, and offer to work out which commands fit; the owner enters them in the Repository's Settings.`,
+		`This project was set up by itself, and its repository has no checks: branches land on ${target} untested${push === "" ? ", and are never pushed" : ""}. Tell the project's owner so once, with your next answer, and offer to work out which commands fit; the owner enters them in the Repository's Settings, or tells Ultimate, the session above the projects, to set them.`,
 	];
 }

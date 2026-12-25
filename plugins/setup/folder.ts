@@ -104,7 +104,7 @@ async function namesIn(folder: string): Promise<string[]> {
 }
 
 /** The top of the repository `folder` is in, or would be; empty: none. */
-async function topOf(folder: string): Promise<string> {
+export async function topOf(folder: string): Promise<string> {
 	let at = folder;
 	while (!(await isThere(at))) at = dirname(at);
 	const { code, out } = await run(at, ["rev-parse", "--show-toplevel"]);

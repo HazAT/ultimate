@@ -40,7 +40,7 @@ import { State } from "./own.ts";
 import { agentPlugin } from "./plugin.ts";
 import { GLOBAL, GLOBAL_MEMORY_INTRO, IDENTITY, IDENTITY_DOCS, MEMORY_INTRO, ULTIMATE } from "./prompt.ts";
 import { withoutSwitches } from "./switches.ts";
-import { MEMORY, memory, OVERVIEW, overview, REMEMBER, remember, setUpProject } from "./tools.ts";
+import { MEMORY, memory, OVERVIEW, overview, REMEMBER, remember, repositorySettings, setUpProject } from "./tools.ts";
 
 const MEMORY_KEY = "project_memory";
 
@@ -143,7 +143,13 @@ export default defineFacet((host) => {
 			if (held === undefined || read === undefined) return {};
 			return {
 				...(isStanding(read.session.value) && {
-					tools: [memory(held.thing, GlobalKind), remember(held.thing, GlobalKind), overview(), setUpProject()],
+					tools: [
+						memory(held.thing, GlobalKind),
+						remember(held.thing, GlobalKind),
+						overview(),
+						setUpProject(),
+						repositorySettings(),
+					],
 					prompt: [standingSection(GLOBAL), memorySection(held, GLOBAL_MEMORY_INTRO)],
 				}),
 				again: againWhen([read.session], isStanding),
