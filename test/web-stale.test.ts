@@ -82,3 +82,53 @@ test('a page load after a source change gets the last bundle this process built 
     await web.close()
   }
 })
+
+test('a project with no open page rebuilds a stale bundle by itself, so the next page load does not wait for a build', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'ultimate-web-idle-')))
+  const userHome = join(root, 'home')
+  const source = join(root, 'source.ts')
+  await mkdir(join(root, 'project'))
+  await writeFile(source, '')
+  await mkdir(join(root, 'state/web/old'), { recursive: true })
+  await writeFile(join(root, 'state/web/old/index.html'), '<head></head>old')
+  await writeFile(
+    join(root, 'state/web/manifest.json'),
+    JSON.stringify({
+      id: 'old',
+      at: 0,
+      inputs: [source],
+      facets: [],
+      trusted: false,
+      broken: [],
+      retired: {},
+    }),
+  )
+  const ultimateRoot = fileURLToPath(new URL('..', import.meta.url)).slice(0, -1)
+  let builds = 0
+  build.mockImplementation(async (_command, args = []) => {
+    const request = JSON.parse(args[1]) as WebBuildRequest
+    builds++
+    await mkdir(request.outDir, { recursive: true })
+    await writeFile(join(request.outDir, 'index.html'), `<head></head>build ${builds}`)
+    await writeFile(request.resultFile, JSON.stringify({ inputs: [source] }))
+    return { stdout: '', stderr: '' }
+  })
+  const web = await createWeb({
+    ultimateRoot,
+    projectRoot: join(root, 'project'),
+    userHome,
+    home: join(root, 'state'),
+    watch: () => () => {},
+    before: async () => {},
+    held: () => false,
+    pages: () => 0,
+    changed: () => {},
+    notice: (message) => expect.fail(message),
+  })
+  try {
+    await until(() => builds === 1 && !web.info().building)
+    expect(await page(web)).toContain('build 1')
+  } finally {
+    await web.close()
+  }
+})
