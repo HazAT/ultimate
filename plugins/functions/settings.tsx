@@ -18,8 +18,9 @@ import {
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type ReactNode, useEffect, useState } from "react";
 import { Alert } from "../shared/icons.tsx";
-import { FunctionsKind, NO_SETTINGS, type Own, type Settings } from "./contract.ts";
+import { FunctionsKind, NO_SETTINGS, type Own, type Settings, switched } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SWITCHED } from "./shipped.ts";
 
 type Props = ThingSettingsProps<typeof FunctionsKind, ["settings", "pauses"]>;
 
@@ -88,18 +89,13 @@ function MakeForm({ workspace, blocked, onState, start }: MakeFunctions & { read
 	return (
 		<Rows
 			onModel={blocked ? undefined : (model) => setSettings({ ...settings, model })}
-			onSwitch={blocked ? undefined : (name, on) => setSettings({ ...settings, off: switched(settings, name, on) })}
+			onSwitch={blocked ? undefined : (name, on) => setSettings(switched(settings, { [name]: on }))}
 			own
 			settings={settings}
 			workspace={workspace}
 		/>
 	);
 }
-
-const switched = ({ off }: Settings, name: string, on: boolean) => [
-	...off.filter((each) => each !== name),
-	...(on ? [] : [name]),
-];
 
 type OnSwitch = ((name: string, on: boolean) => void) | undefined;
 
@@ -143,7 +139,7 @@ function Rows({
 			{paused}
 			<RowHeading>{t("sends")}</RowHeading>
 			<RowList>
-				{(["explain", "name"] as const).map((name) => (
+				{SWITCHED.map((name) => (
 					<Switch
 						description={t(`${name}Sends`)}
 						key={name}

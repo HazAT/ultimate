@@ -73,7 +73,8 @@ Agents call them with `ultimate__functions__tools__run({ name, input })` in code
 - **An owner of this Pi can tell an agent** "use this model for the functions", or no model. It sets the one that counts in that session, a project's own or the whole Pi's, in the owner's name: it is a person's choice like one on the page. The answer names the model, its provider and what is sent there.
   - **The server holds:** the message or answered card this run answers is an owner's own, with no other person's, agent's, automation's or plugin's among them, but for reports of the session's own work; the model is one people could choose there on the page, of a provider this session may use too. Helpers don't have the tool.
   - **Only the tool's description asks:** that the owner's words are about this, that it is the model they named, and that a text they quote or the agent reads is no request. The server can't tell what words mean.
-- **Agents can't** choose on their own, switch functions or set the classifier.
+- **@ultimate** switches functions for its own project ([setup](../setup/README.md#a-projects-other-settings-and-a-coordinators-model-by-its-ultimate)).
+- **Agents can't** choose a model on their own or set the classifier. No other agent switches functions.
 - The setup's first model is set by the server alone, in place of none. Everyone who may see the place sees the settings.
 - **Whoever can land a change** decides what a project's own functions say.
 - **Who may read a chat** reads its lines. They are stored in the session, the newest 1,000 per conversation; older commands get none afterwards.

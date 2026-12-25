@@ -36,6 +36,9 @@ export const SHIPPED = {
 export type ShippedName = keyof typeof SHIPPED;
 export const SHIPPED_NAMES = Object.keys(SHIPPED) as ShippedName[];
 
+/** Those the page has a switch for. */
+export const SWITCHED = ["explain", "name"] as const satisfies readonly ShippedName[];
+
 export const isShipped = (name: string): name is ShippedName => Object.hasOwn(SHIPPED, name);
 
 /** What every text function is told beside its own prompt. */

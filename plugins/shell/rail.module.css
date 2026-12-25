@@ -38,7 +38,7 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* Below a project's name: the repository it works in, how many are stuck in a folded one, the other machines its work runs on. */
+/* Below a project's name: how many are stuck in a folded one, the other machines its work runs on. */
 .under {
 	display: flex;
 	gap: 0.5rem;
@@ -47,42 +47,6 @@
 	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
 	padding-inline: var(--text) var(--rail-row-end);
 	padding-block-end: var(--pad);
-}
-
-/* Over the name's link, which covers the band. */
-.repo {
-	position: relative;
-	z-index: 1;
-	display: flex;
-	align-items: center;
-	gap: 0.375rem;
-	min-inline-size: 0;
-	border-radius: var(--semantic-dimension-radius-small);
-	color: var(--semantic-color-text-secondary);
-	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
-	text-decoration: none;
-	white-space: nowrap;
-}
-
-.repo:hover {
-	color: var(--semantic-color-text-primary);
-}
-
-.repo:focus-visible {
-	outline: 1px solid var(--semantic-color-focus-ring);
-	outline-offset: 2px;
-}
-
-.repo svg {
-	flex: none;
-	inline-size: 0.6875rem;
-	block-size: 0.6875rem;
-}
-
-.repoName {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 .header {
@@ -174,7 +138,7 @@
 	background: var(--band-active);
 }
 
-/* One line and a half; with the repository two cells. */
+/* One line and a half; with a line below the name two cells. */
 .projectRow > :first-child {
 	position: static;
 	column-gap: 0.75rem;
@@ -604,7 +568,7 @@
 	outline: 1px solid var(--semantic-color-focus-ring);
 }
 
-.read svg {
+.reason .read svg {
 	inline-size: 0.875rem;
 	block-size: 0.875rem;
 }
@@ -632,7 +596,7 @@
 		margin-block-end: calc(-1 * var(--pad));
 	}
 
-	.read svg {
+	.reason .read svg {
 		inline-size: 1.125rem;
 		block-size: 1.125rem;
 	}
@@ -925,13 +889,6 @@
 
 	.projectRow:has(.under) > :first-child {
 		min-block-size: calc(2.5 * var(--u-cell) - var(--fact) - var(--pad));
-	}
-
-	/* A finger's room, from the project's name to @ultimate's row. */
-	.repo::after {
-		content: "";
-		position: absolute;
-		inset: -0.25rem -0.5rem -0.5rem;
 	}
 }
 
