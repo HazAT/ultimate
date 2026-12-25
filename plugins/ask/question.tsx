@@ -1,13 +1,15 @@
 // One question of a card: its line, and while it is open its options, its scale or its field.
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type KeyboardEvent, type ReactNode, type RefObject, useId, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 import { firstWords, unmarked } from "../shared/first-words.ts";
 import styles from "./ask.module.css";
 import { type Choice, choicesOf, keyOf, labelsOf, NO, numberOf, type Pick, YES } from "./card-state.ts";
-import { Check, Up } from "./icons.tsx";
+import { Field } from "./field.tsx";
+import { Check } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import type { Question } from "./questions.ts";
+import type { Said } from "./said.ts";
 
 /** What an agent wrote inside the card: Markdown in the card's own size. */
 export const Words = ({ text }: { readonly text: string }) => (
@@ -26,51 +28,6 @@ export function useLabels() {
 	};
 }
 
-export function Field(props: {
-	readonly value: string;
-	readonly label: string;
-	readonly placeholder: string;
-	readonly focus?: boolean;
-	readonly disabled: boolean;
-	readonly onChange: (value: string) => void;
-	readonly onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
-	readonly field?: RefObject<HTMLTextAreaElement | null>;
-	/** What its arrow does; left out: it has none. */
-	readonly onSend?: () => void;
-}) {
-	const { value, label, placeholder, focus = false, disabled, onChange, onKeyDown, field, onSend } = props;
-	const { t } = useMessages(messages);
-	return (
-		<span className={styles.box}>
-			<textarea
-				aria-label={label}
-				// biome-ignore lint/a11y/noAutofocus: it appears because its option was chosen, to be typed in.
-				autoFocus={focus}
-				className={styles.field}
-				disabled={disabled}
-				maxLength={20_000}
-				onChange={(event) => onChange(event.target.value)}
-				onKeyDown={onKeyDown}
-				placeholder={placeholder}
-				ref={field}
-				rows={1}
-				value={value}
-			/>
-			{onSend === undefined ? null : (
-				<button
-					aria-label={t("fieldNext")}
-					className={styles.up}
-					disabled={disabled || value.trim() === ""}
-					onClick={onSend}
-					type="button"
-				>
-					<Up />
-				</button>
-			)}
-		</span>
-	);
-}
-
 export function QuestionItem(props: {
 	readonly question: Question;
 	readonly index: number;
@@ -81,8 +38,8 @@ export function QuestionItem(props: {
 	readonly hints: boolean;
 	readonly onOpen: () => void;
 	readonly onChoose: (choice: number) => void;
-	readonly onText: (text: string) => void;
-	readonly onFieldKey: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+	readonly onText: (said: Said) => void;
+	readonly onFieldKey: (event: KeyboardEvent<HTMLDivElement>) => void;
 	/** Goes on from its field. */
 	readonly onDone: () => void;
 }) {
@@ -101,11 +58,12 @@ export function QuestionItem(props: {
 			disabled={disabled}
 			focus={focus}
 			label={t("answerTo", asked)}
+			name={String(index)}
 			onChange={onText}
 			onKeyDown={onFieldKey}
 			onSend={onDone}
 			placeholder={placeholder}
-			value={pick?.text ?? ""}
+			said={{ text: pick?.text ?? "", mentions: pick?.mentions }}
 		/>
 	);
 	return (

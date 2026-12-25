@@ -13,6 +13,7 @@ import {
 	type ForYou,
 	isUnread,
 	NOTHING_FOR_YOU,
+	restOf,
 	type State,
 	stateOf,
 	type Testing,
@@ -56,17 +57,14 @@ export function Mark({ row }: { readonly row: RailRow }) {
 	const asking = useContext(AskingNow);
 	const testing = useContext(TestingNow);
 	const known = useContext(KnownOf);
-	const unreads = useContext(UnreadOf);
 	const now = useContext(MinuteNow);
 	if (row.kind !== "workspace") return null;
 	const branch = known.branches.get(row.workspace);
-	const state = stateOf(row, asking, testing, now, branch);
+	const stands = stateOf(row, asking, testing, now, branch);
+	// That an answer is new is said beside the mark.
+	const state = stands === "unread" ? restOf(branch) : stands;
 	if (known.ultimate.has(row.workspace)) return <Tile state={state} />;
-	return branch === undefined ? (
-		<Node isUnread={isUnread(state, unreads.get(row.workspace))} state={state} />
-	) : (
-		<BranchTile hue={branch.hue} state={state} />
-	);
+	return branch === undefined ? <Node state={state} /> : <BranchTile hue={branch.hue} state={state} />;
 }
 
 const SILENT: ReadonlySet<State> = new Set(["idle", "landed", "concluded"]);
@@ -146,8 +144,8 @@ export const UnreadEnd = ({ row }: { readonly row: RailRow }) => (
 	<Count of={useContext(UnreadOf).get(row.workspace)?.waits ?? 0} />
 );
 
-/** Something new to read at the end of a row that has a tile and no line of ours below it, as a pinned one. */
-export function TileNews({ row }: { readonly row: RailRow }) {
+/** Something new to read at the end of a row that has no line of ours below it: the word that it rests, then the blue dot. */
+export function NewsEnd({ row }: { readonly row: RailRow }) {
 	const { t } = useMessages(messages);
 	const known = useContext(KnownOf);
 	const asking = useContext(AskingNow);
@@ -155,8 +153,13 @@ export function TileNews({ row }: { readonly row: RailRow }) {
 	const now = useContext(MinuteNow);
 	const forYou = useContext(UnreadOf).get(row.workspace);
 	const branch = known.branches.get(row.workspace);
-	if (row.kind !== "workspace" || (branch === undefined && !known.ultimate.has(row.workspace))) return null;
-	return isUnread(stateOf(row, asking, testing, now, branch), forYou) ? <NewsDot label={t("unread")} /> : null;
+	if (row.kind !== "workspace" || !isUnread(stateOf(row, asking, testing, now, branch), forYou)) return null;
+	return (
+		<span className={styles.newsEnd}>
+			{t(restOf(branch))}
+			<NewsDot label={t("unread")} />
+		</span>
+	);
 }
 
 /** What the head of the project it is drawn in says at its end: what there is for this person, and how many agents work. */
@@ -194,11 +197,8 @@ export function BranchTile({ hue, state }: Pick<OurBranch, "hue"> & { readonly s
 	);
 }
 
-/** The mark of a session a person started: what it does, or that there is something new to read. It has no word that says so. */
-function Node({ state, isUnread }: { readonly state: State; readonly isUnread: boolean }) {
-	const { t } = useMessages(messages);
-	return isUnread ? <NewsDot label={t("unread")} /> : <Dot className={`${styles.dot} ${styles.node}`} state={state} />;
-}
+/** The mark of a session a person started: what it does. */
+const Node = ({ state }: { readonly state: State }) => <Dot className={`${styles.dot} ${styles.node}`} state={state} />;
 
 /** The lander's mark: it is code, no session. */
 export function LanderTile({ row }: { readonly row: RailRow }) {

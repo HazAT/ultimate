@@ -463,6 +463,21 @@
 	gap: 0.375rem;
 }
 
+/* The word that a session rests, and the dot of something new to read, in a row of one line. */
+.newsEnd {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.375rem;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
+/* Pi Roam gives the end of such a row, a pinned one, 40 %: with the word it is wider, and the name gives way. */
+.rail :has(> [data-coding-row]):has(.lineEnd > .newsEnd) {
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) auto;
+}
+
 /* The end of a project's name's line: what there is for whoever looks, then how many agents work. A press there is the name's link's. */
 .headEnd {
 	display: flex;
