@@ -1,5 +1,5 @@
 import { Hourglass, Pause, Play as PlayIcon } from '@lucide/solid'
-import { For, Match, Show, Switch, createSignal } from 'solid-js'
+import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import { StatusButton } from '@/components/ui/status-trigger.solid.tsx'
 import { Checkbox } from '@/components/ui/checkbox.solid.tsx'
@@ -12,6 +12,7 @@ import {
   cn,
   errorMessage,
   formatDuration,
+  formatTime,
   keepLast,
   notify,
   switchConversation,
@@ -66,6 +67,51 @@ function Running(props: { tasks: RunningTask[] }) {
   )
 }
 
+const playDay = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+})
+const windowLabels = new Map([
+  ['seven_day', 'weekly'],
+  ['seven_day_opus', 'Opus weekly'],
+  ['seven_day_sonnet', 'Sonnet weekly'],
+  ['five_hour', '5-hour'],
+])
+
+function playReason(provider: string, window?: string) {
+  if (!window) return 'retry delay'
+  const name =
+    provider === 'claude-code' ? 'Claude' : provider === 'openai-codex' ? 'Codex' : provider
+  return `${name} ${windowLabels.get(window) ?? window.replaceAll('_', ' ')} reset`
+}
+
+export function PlaySchedule(props: {
+  at?: number
+  now: number
+  provider: string
+  window?: string
+}) {
+  const date = createMemo(() => (props.at === undefined ? undefined : new Date(props.at)))
+  const today = createMemo(() => new Date(props.now).toDateString())
+  return (
+    <Show when={date()} fallback="Nothing retries until you press Play.">
+      {(at) => (
+        <>
+          <span class="font-medium text-foreground">
+            Play at{' '}
+            <time class="tabular-nums" datetime={at().toISOString()}>
+              {formatTime(at())}
+              {at().toDateString() !== today() && ` · ${playDay.format(at())}`}
+            </time>
+          </span>{' '}
+          ({playReason(props.provider, props.window)}), or press Play now.
+        </>
+      )}
+    </Show>
+  )
+}
+
 function AutoPlay(props: { minutes?: number }) {
   const [draft, setDraft] = createSignal<number | null>()
   const [error, setError] = createSignal<string>()
@@ -92,7 +138,7 @@ function AutoPlay(props: { minutes?: number }) {
               (on) => void save(on ? (draft() ?? props.minutes ?? defaultAutoPlayMinutes) : null),
             ]}
           />
-          Play by itself after
+          Play by itself
         </label>
         <NumberInput
           aria-label="Auto-play delay in minutes"
@@ -108,10 +154,11 @@ function AutoPlay(props: { minutes?: number }) {
           }}
           onValueCommit={commit}
         />
-        <span>min</span>
+        <span>min base delay</span>
       </div>
       <div class="text-muted-foreground/70">
-        Only after a rate limit, once per limit. A Pause you press waits for you.
+        After a rate limit, waits for the reset if known. Repeated limits from a provider can
+        lengthen its retry delay. A Pause you press waits for you.
       </div>
       <Show when={error()}>
         <div class="break-words text-error">{error()}</div>
@@ -124,7 +171,6 @@ function Popup(props: { state: PauseState; error?: string; toggle: () => Promise
   const state = () => props.state
   const now = useNow(1000, () => state().paused)
   const since = () => state().since
-  const autoPlayAt = () => state().autoPlayAt
   return (
     <>
       <div class="border-b border-border/70 px-3 py-2 section-label">
@@ -155,9 +201,12 @@ function Popup(props: { state: PauseState; error?: string; toggle: () => Promise
                 “{unwrappedProviderError(limit().error)}”
               </div>
               <div class="text-muted-foreground">
-                {autoPlayAt() !== undefined
-                  ? `No reset time given: plays by itself in ${formatDuration(Math.max(0, autoPlayAt()! - now()))}, or press Play.`
-                  : 'No reset time given: nothing retries until Play.'}{' '}
+                <PlaySchedule
+                  at={state().autoPlayAt}
+                  now={now()}
+                  provider={limit().provider}
+                  window={state().autoPlayWindow}
+                />{' '}
                 A model you switch meanwhile applies on Play.
               </div>
             </div>

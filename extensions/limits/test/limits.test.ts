@@ -11,7 +11,7 @@ import {
 } from '@earendil-works/pi-durable'
 import type { Extension } from '@earendil-works/pi-durable'
 import { afterEach, expect, it, vi } from 'vitest'
-import { until } from '../../../test/helpers.ts'
+import { apis, until } from '../../../test/helpers.ts'
 import { claudeReading, codexReading } from '../readings.ts'
 import limits, { apply, docs, fetchCodex } from '../server.ts'
 import type { LimitsState } from '../refs.ts'
@@ -106,6 +106,7 @@ async function launch(storage = new MemoryStorage(), codex = false, seed?: Limit
   let harness!: Harness
   const openers: (() => Promise<void>)[] = []
   const host = {
+    ...apis(),
     harness: () => harness,
     onOpen: (opener: () => Promise<void>) => void openers.push(opener),
     modelRuntime: {
