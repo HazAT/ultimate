@@ -132,7 +132,7 @@ function Helper({ of, row, now }: HelperProps) {
 					<Dot state={markOfHelper(row)} />
 				</span>
 				<span className={tree.helperName}>{name}</span>
-				{machine && <OnMachine machines={[machine]} />}
+				{machine && <OnMachine machine={machine} />}
 				<span className={tree.step}>{what}</span>
 				{quiet || doing === "failed" ? (
 					<span className={styles.age}>

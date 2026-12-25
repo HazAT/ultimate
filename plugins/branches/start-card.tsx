@@ -76,7 +76,7 @@ function Item({ call }: { readonly call: ItemCall }) {
 								? t("stateWaitsFor", branch.other)
 								: t(WORDS[branch.state])}
 						</span>
-						{machine && <OnMachine machines={[{ ...machine, away: isAway(branch) }]} />}
+						{machine && <OnMachine machine={{ ...machine, away: isAway(branch) }} />}
 					</>
 				)
 			}

@@ -1,10 +1,11 @@
-/* Quiet, as it is a fact: the sign's size is that of a repository's lock, the name in the words' face, as somebody gave it. */
+/* A quiet fact: the sign as small as a repository's lock, the name in the face of what somebody named. In a full line a long name
+ * gives way before what stands beside it. */
 .machine {
 	display: inline-flex;
-	flex: 0 1 auto;
+	flex: 0 1000000 auto;
 	gap: 0.25rem;
 	align-items: center;
-	min-inline-size: 0;
+	min-inline-size: calc-size(max-content, min(size, 3rem));
 	max-inline-size: 100%;
 	color: var(--semantic-color-text-secondary);
 	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-ui);

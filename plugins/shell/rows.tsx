@@ -158,7 +158,7 @@ export function Standing({ row, model, stuck }: StandingProps) {
 						</span>
 					)}
 					<Stuck count={stuck} />
-					{machine && <OnMachine machines={[machine]} />}
+					{machine && <OnMachine machine={machine} />}
 					<Since row={row} state={state} />
 				</p>
 				{stuck === 0 || shown === undefined ? null : <p className={styles.why}>{shown}</p>}
@@ -178,7 +178,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const kept = branch.cleanup.state === "kept";
 	const ended = !isFinished(branch.state) ? undefined : branch.state === "landed" ? "landed" : "concluded";
 	const machine = useContext(MachinesNow).at(branch.machineId);
-	const machineSays = machine && <OnMachine machines={[machine]} whole={isAway(branch)} />;
+	const machineSays = machine && <OnMachine machine={machine} whole={isAway(branch)} />;
 	/** Why it stopped, else why it could not start, else why its session's run failed. */
 	const whyStuck = () => {
 		if (branch.stopped) return stopReason(branch.stopped.reason);

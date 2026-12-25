@@ -50,28 +50,26 @@ export function useElsewhere(place: WorkspaceId): Machines {
 }
 
 type OnMachineProps = {
-	readonly machines: readonly Elsewhere[];
-	/** Says in words that one does not answer, where no line below does. */
+	readonly machine: Elsewhere;
+	/** Says in words that it does not answer, where nothing else does. */
 	readonly whole?: boolean;
 };
 
-/** The sign and the names of `machines`; nothing without one. */
-export function OnMachine({ machines, whole = false }: OnMachineProps) {
+/** The sign and the name of `machine`. */
+export function OnMachine({ machine: { name, away = false }, whole = false }: OnMachineProps) {
 	const { t } = useMessages(messages);
-	if (machines.length === 0) return null;
-	const names = machines.map(({ name }) => name).join(", ");
-	const away = machines.filter((each) => each.away).map(({ name }) => t("notReached", name));
-	const said = [t("onMachine", names), ...away].join(". ");
+	const silent = t("notReached", name);
+	const said = away ? `${t("onMachine", name)}. ${silent}` : t("onMachine", name);
 	return (
 		<span
 			aria-label={said}
 			className={styles.machine}
-			data-ultimate-machine={away.length > 0 ? "away" : ""}
+			data-ultimate-machine={away ? "away" : ""}
 			role="img"
 			title={said}
 		>
-			{away.length > 0 ? <Away /> : <Machine />}
-			<span>{whole && away.length > 0 ? away.join(", ") : names}</span>
+			{away ? <Away /> : <Machine />}
+			<span>{whole && away ? silent : name}</span>
 		</span>
 	);
 }

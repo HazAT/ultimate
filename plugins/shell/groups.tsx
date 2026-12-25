@@ -96,7 +96,7 @@ function RowEnd({ row }: { readonly row: RailRow }) {
 	const machine = useMachineOf(row.workspace);
 	return row.kind === "workspace" ? (
 		<span className={tree.end}>
-			{machine && <OnMachine machines={[machine]} />}
+			{machine && <OnMachine machine={machine} />}
 			<Touched row={row} />
 			<UnreadEnd row={row} />
 		</span>

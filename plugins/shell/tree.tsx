@@ -135,7 +135,7 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 		const machine = machines.at(id);
 		if (machine !== undefined) used.set(id, machine);
 	}
-	const runsOn = [...used.values()].sort((a, b) => a.name.localeCompare(b.name));
+	const runsOn = [...used].sort(([, a], [, b]) => a.name.localeCompare(b.name));
 
 	// Oldest first, so that a new tab comes last. A pinned one has its tab, too.
 	const tabs = branches.toReversed().flatMap((branch): Tab[] => {
@@ -256,7 +256,9 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 						{runsOn.length > 0 || (open ? github !== null : hasStuck) ? (
 							<div className={open ? styles.under : `${styles.under} ${tree.foldedLine}`}>
 								{open ? github && <Repo {...github} /> : hasStuck && <Stuck count={hidden} />}
-								<OnMachine machines={runsOn} whole={!open} />
+								{runsOn.map(([id, machine]) => (
+									<OnMachine key={id} machine={machine} whole={!open && runsOn.length === 1} />
+								))}
 							</div>
 						) : null}
 					</div>
