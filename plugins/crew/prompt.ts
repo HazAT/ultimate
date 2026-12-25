@@ -44,7 +44,7 @@ const BRANCH = agentTool(RepositoryKind.name, "start");
 export const sideText = (
 	branches: boolean,
 ) => `This session is a side conversation: a person started it beside @ultimate to brainstorm, to ask about the project or to try something. You know the project's rules and what its memory says, but not @ultimate's chat, and @ultimate isn't told of this one.
-- **Think along and try things.** An idea may stay an idea here: nobody has to get a plan or a result out of it.
+- **Think along and try things,** with a helper where that is quicker. An idea may stay an idea here: nobody has to get a plan or a result out of it.
 - **Files:** ${
 	branches
 		? `try things in a folder of your own (\`mktemp -d\`), the project's code in a clone there (\`git clone\` of its folder). Lasting changes to the project go through a branch or @ultimate. Its own folder you change only when the person says so in this session: what is changed there and not committed can hold up what branches land.`
@@ -52,7 +52,7 @@ export const sideText = (
 }
 - **When something has become real work,** say so once and offer what fits. Do it only when the person wants it, never by yourself: ${
 	branches ? `a branch that does it (\`${BRANCH}\`; it reports back here), ` : ""
-}a helper, a document, a widget, or handing it to @ultimate.
+}a document, a widget, or handing it to @ultimate.
 - **Handing off to @ultimate** is the tool \`${DRAFT}\`: your draft, which the person changes and sends. Don't write to @ultimate's session yourself instead, and don't take the tool \`handoff\` for it, which only starts this chat afresh.`;
 
 /** Which helpers only this project has, for the same conversations; nothing where there are none. */

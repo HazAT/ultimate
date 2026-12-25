@@ -17,6 +17,22 @@ which sessions of other projects an agent may reach.
   - `cancel({ run? })` ends one run of the session, or all.
   - `role({ role, task })` prepares a helper for Pi Roam's `spawn`.
 
+## Side conversations
+
+A session somebody starts with the + beside "Sessions" is one, in a project with @ultimate: to brainstorm, to ask, to try something. Its start screen says so, with three keys that put the start of a message into
+the box. Its agent is told the same. It knows the project's rules and memory, not @ultimate's chat.
+
+- **Handing off.** "Hand off to @ultimate" below the message box, or the same in your own words, has the agent write a draft: what is wanted, what was decided, what is open. You change it in its card and send it. What you
+  changed stays in your browser until then. It arrives in @ultimate's chat as your message, with the way back to the session, which goes on as before. The agent isn't told whether you sent it.
+- **Who may:** people who may write both in the session and to @ultimate. A draft goes once, whoever sends it.
+- **In whose name:** the server takes the text and the sender from that person's own signed-in call. An agent can only draft. @ultimate is told that an agent wrote the draft.
+  It opens nothing that needs an owner's own typed words, as setting models or looking into another project.
+- **Who reads it:** everyone who can open @ultimate's chat, also when the session is Private; the card says so. The session's name isn't sent. Its id is, and the page shows the name only to who may open the session.
+- **Files are asked, not enforced:** the agent is told to try things in a scratch folder, to give lasting changes to a branch or @ultimate, and to change the project's own folder only when somebody says so there. `write` and `edit` work.
+  Changes there that aren't committed stop a landing that touches the same files, and have `ultimate.loader` wait.
+- **Sessions of branches, @ultimate's own, and projects without @ultimate** get none of this. Without a repository its agent isn't told of branches.
+- **The tool,** `draft_for_ultimate`, goes with the crew tools where those are switched off.
+
 ## Helpers
 
 | Role | For | Tools | Answers |
@@ -182,5 +198,5 @@ The server doesn't see whether the message asked for exactly this, and `bash` on
 
 ## When it is off
 
-No principles, roles, model families (each @ultimate keeps its model, coordinators take their starter's), own agents of a project, background tests, memory limit for sessions or Agents page; helpers get all their starter's tools. **The guard on @ultimate and both sections above are gone too:** Pi Roam's own
+No principles, side conversations with their handoff, roles, model families (each @ultimate keeps its model, coordinators take their starter's), own agents of a project, background tests, memory limit for sessions or Agents page; helpers get all their starter's tools. **The guard on @ultimate and both sections above are gone too:** Pi Roam's own
 rules hold, and the global Ultimate is an Admin without limits.

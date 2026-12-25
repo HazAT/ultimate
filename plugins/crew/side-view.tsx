@@ -253,7 +253,6 @@ function Open({ session, ultimate, draft, drafted, held }: OpenProps) {
 			<Button
 				className={styles.end}
 				data-ultimate-draft-send=""
-				density="compact"
 				disabled={text.trim() === ""}
 				onClick={() => void send()}
 				pending={action.pending}

@@ -75,6 +75,10 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+.words + .quiet {
+	margin-block-start: 0.625rem;
+}
+
 .text textarea,
 textarea.text {
 	field-sizing: content;
