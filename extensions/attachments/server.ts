@@ -137,6 +137,29 @@ function folderOf(home: string, id: unknown) {
   return join(uploadsOutsideCheckout(home), id)
 }
 
+const inFlight = (host: Pick<ExtensionHost, 'resource'>) =>
+  host.resource('attachments.inFlight', () => new Map<string, Promise<void>>())
+
+async function serialize<T>(
+  queue: Map<string, Promise<void>>,
+  key: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  const previous = queue.get(key)
+  let release!: () => void
+  const mine = new Promise<void>((done) => {
+    release = done
+  })
+  queue.set(key, mine)
+  try {
+    await previous
+    return await work()
+  } finally {
+    release()
+    if (queue.get(key) === mine) queue.delete(key)
+  }
+}
+
 export const actions = {
   upload: implementAction(UploadAction, async (args, { host }) => {
     const { name, size, offset, data, id } =
@@ -161,35 +184,41 @@ export const actions = {
         ? join(uploadsOutsideCheckout(host.home), `${Date.now()}-${randomUUID().slice(0, 8)}`)
         : folderOf(host.home, id)
     const partial = join(folder, unfinished)
-    if (id === undefined) {
-      if (at !== 0) throw new Error('An upload starts at offset 0.')
-      await mkdir(folder, { recursive: true })
-      await appendFile(partial, bytes, { flag: 'wx' })
-    } else {
-      const written = await stat(partial).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') throw new Error('This upload was canceled or has finished.')
-        throw error
-      })
-      if (written.size !== at)
-        throw new Error(`Expected the piece at ${written.size}, got ${at}; attach the file again.`)
-      await appendFile(partial, bytes)
-    }
-    const upload = basename(folder)
-    if (at + bytes.byteLength < total) return { id: upload }
-    const path = join(folder, safeName(name))
-    await rename(partial, path)
-    return { id: upload, path }
+    return serialize(inFlight(host), folder, async () => {
+      if (id === undefined) {
+        if (at !== 0) throw new Error('An upload starts at offset 0.')
+        await mkdir(folder, { recursive: true })
+        await appendFile(partial, bytes, { flag: 'wx' })
+      } else {
+        const written = await stat(partial).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT') throw new Error('This upload was canceled or has finished.')
+          throw error
+        })
+        if (written.size !== at)
+          throw new Error(
+            `Expected the piece at ${written.size}, got ${at}; attach the file again.`,
+          )
+        await appendFile(partial, bytes)
+      }
+      const upload = basename(folder)
+      if (at + bytes.byteLength < total) return { id: upload }
+      const path = join(folder, safeName(name))
+      await rename(partial, path)
+      return { id: upload, path }
+    })
   }),
   cancel: implementAction(CancelUploadAction, async (args, { host }) => {
     const folder = folderOf(
       host.home,
       args && typeof args === 'object' && 'id' in args ? args.id : undefined,
     )
-    const partial = await stat(join(folder, unfinished)).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return undefined
-      throw error
+    return serialize(inFlight(host), folder, async () => {
+      const partial = await stat(join(folder, unfinished)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined
+        throw error
+      })
+      if (partial) await rm(folder, { recursive: true, force: true })
+      return null
     })
-    if (partial) await rm(folder, { recursive: true, force: true })
-    return null
   }),
 }
