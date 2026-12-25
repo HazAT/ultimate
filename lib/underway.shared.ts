@@ -7,7 +7,7 @@ type Conversation = {
   busy: boolean
 }
 
-export function underwayOf(
+export function underwayMapOf(
   conversations: readonly Conversation[],
   {
     overview,
@@ -22,7 +22,7 @@ export function underwayOf(
     pending?: Readonly<Record<string, Readonly<Record<string, 'test'>>>>
     live: Readonly<Record<string, unknown>>
   },
-) {
+): ReadonlyMap<number, Underway> {
   const parents = new Map<number, number>()
   const states = new Map<number, Underway>()
   for (const { id, parentConversationId, ownerTaskId, busy } of conversations) {
@@ -57,5 +57,13 @@ export function underwayOf(
   for (const [id, work] of Object.entries(pending ?? {})) {
     if (Object.keys(work).some((task) => task in live)) background(Number(id))
   }
+  return states
+}
+
+export function underwayOf(
+  conversations: readonly Conversation[],
+  input: Parameters<typeof underwayMapOf>[1],
+) {
+  const states = underwayMapOf(conversations, input)
   return (id: number) => states.get(id)
 }
