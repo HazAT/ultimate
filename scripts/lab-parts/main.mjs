@@ -187,6 +187,7 @@ const LOOK = {
 	out: { type: "string" },
 };
 const LOOK_HELP = `lab look [place] [options]: opens the place, runs the steps, takes a picture of every variant once the page is quiet.
+It is the same Pi that the link of \`lab preview\` opens: a picture of a place is what a visitor of the preview sees there.
 Look at "sheet" first: one picture of all of them. At most three \`look\` and \`check\` run at once on a machine; a fourth waits and says so.
 
   place              home, project, chat, ultimate, new (a new session), busy, or a path; default home

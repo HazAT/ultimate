@@ -62,6 +62,9 @@ scripts/lab look chat --size desktop --step 'fault kill-server' --step 'shot off
 scripts/lab preview chat --title 'What changed'   # a link to that place, for 24 hours (--hours, at most 36)
 ```
 
+**It is the Pi `lab look` takes its pictures of:** the same chats, and the plugins as of the last `lab up` or `lab apply`. So look at the preview's place with `lab look`, in any size and language, before you send the
+link and while it is open. What your steps send there, the visitor finds there too. With several labs in one worktree both commands take the newest; `--lab <id>` names another.
+
 This is for a Pi whose machine is in a [Tailscale](https://tailscale.com) network. The `link` leads through the maintainer's Pi and says there when the preview has ended; on any other
 machine take `url`, the lab's own address. One button signs the visitor in as the lab's owner. Run again it keeps the address and starts the hours anew. `lab down` ends both.
 
