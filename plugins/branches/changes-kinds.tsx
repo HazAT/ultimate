@@ -191,12 +191,16 @@ async function reveal(pane: Element, path: string): Promise<void> {
 	// Our numbers are of the whole branch: a commit's file is not among what isn't committed.
 	click('[data-vcs-scope="branch"][aria-pressed="false"]');
 	let pressed = false;
-	for (let tried = 0; tried < TRIES && press === presses && pane.isConnected; tried++) {
-		if (tried === 1) click('[data-vcs-all][aria-pressed="false"]');
+	for (let tried = 0; tried < TRIES; tried++) {
+		// First of all the pane draws what was just pressed: until then the file's row is the one of another list.
+		await new Promise((resolve) => setTimeout(resolve, PAUSE));
+		if (press !== presses || !pane.isConnected) return;
+		if (tried === 0) click('[data-vcs-all][aria-pressed="false"]');
+		// It takes no press while it reads.
+		if (tried === 0 || pane.querySelector("[data-vcs-file-list][data-stale]") !== null) continue;
 		const row = pane.querySelector<HTMLElement>(`[data-vcs-tree-file="${CSS.escape(path)}"]`);
 		if (row !== null) {
 			if (pressed && row.ariaCurrent === "true") return;
-			// The pane takes none while it reads.
 			row.click();
 			pressed = true;
 		} else {
@@ -205,6 +209,5 @@ async function reveal(pane: Element, path: string): Promise<void> {
 			// Changed since the pane read it.
 			if (tried === TRIES / 5) click("[data-vcs-refresh]");
 		}
-		await new Promise((resolve) => setTimeout(resolve, PAUSE));
 	}
 }
