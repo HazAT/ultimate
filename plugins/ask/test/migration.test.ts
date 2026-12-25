@@ -1,4 +1,5 @@
-// A draft that version 1 of the table stored, opened by the code now; and of two devices' drafts, the later one stays.
+// Drafts and answers that versions 1 and 2 of the tables stored, opened by the code now; and of two devices' drafts, the
+// later one stays.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +9,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	type EpochMs,
 	type Facet,
 	type Host,
 	method,
@@ -18,11 +20,12 @@ import {
 	Server,
 	sqliteBackend,
 } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { openNodeSqliteDatabase, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { AskId, Draft } from "../contract.ts";
 import { askPlugin } from "../plugin.ts";
-import { AskStore, DraftsV1, serveStore } from "../store.ts";
+import { AskStore, AsksV2, DraftsV1, DraftsV2, serveStore } from "../store.ts";
 
 /** Version 1's store, under its name, so that its tables are the same. */
 const OldStore = askPlugin.local("store", { version: 1, params: {}, members: { fill: method(obj({})) } });
@@ -59,6 +62,51 @@ it("keeps a draft of version 1, and the later one of two", async () => {
 				await store.keep({ ask, person, draft: typed("newer", 20) }, context);
 				await store.keep({ ask, person, draft: typed("older, arriving late", 10) }, context);
 				assert.equal((await draft())?.note, "newer");
+			},
+		);
+	} finally {
+		rmSync(base, { recursive: true, force: true });
+	}
+});
+
+it("keeps what version 2 stored: an answer, a draft and the answer on its way", async () => {
+	const base = mkdtempSync(join(tmpdir(), "ultimate-ask-"));
+	const path = join(base, "store.db");
+	const reply = { answers: [{ question: "Which?", answer: ["One", "my own"] }], note: "Write to @nobody" };
+	const state = { kind: "answered" as const, at: 5 as EpochMs, person, name: "Ann", reply, after: "talked" as const };
+	const draft = { ...OLD, at: 7 };
+	try {
+		const old = defineFacet((host) => {
+			host.serve(OldStore, (_params, self) => {
+				const [asks, drafts] = [self.table(AsksV2), self.table(DraftsV2)];
+				return {
+					fill: (_args, ctx) =>
+						self.tx(async (tx) => {
+							const asked = {
+								conversation: "1" as ConversationKey,
+								text: "",
+								questions: [],
+								pictures: [],
+								to: [],
+							};
+							tx.put(asks, { ask, session: ids.session("one"), call: "1", asked, state });
+							tx.put(drafts, { ask, person, draft, reply, sendsAt: NO_TIME });
+							return null;
+						}, ctx),
+				};
+			});
+		});
+		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
+		await on(
+			path,
+			defineFacet((host) => serveStore(host)),
+			async (host) => {
+				const store = await host.get(AskStore, {}, context);
+				assert.deepEqual((await store.asks.one.page({ ask }, 1, context)).items[0]?.state, state);
+				assert.deepEqual((await store.drafts.one.page({ ask, person }, 1, context)).items[0]?.draft, draft);
+				// The answer on its way still holds the draft.
+				await store.keep({ ask, person, draft: { ...draft, note: "later", at: 9 } }, context);
+				assert.deepEqual((await store.drafts.one.page({ ask, person }, 1, context)).items[0]?.draft, draft);
 			},
 		);
 	} finally {

@@ -137,10 +137,17 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 						const { replaced } = await store.put({ ask, session, call, asked, alone }, root);
 						return { ask, to: names(asked), replaced };
 					}, ctx),
-				wrote: ({ conversation, people }, ctx) =>
+				wrote: ({ conversation, said }, ctx) =>
 					runtime.value.host.root(async (root) => {
+						const given = said.some(({ mentions }) => mentions)
+							? await store.answers({ session, conversation }, root)
+							: [];
+						const people = said.flatMap(({ person, text, mentions }) =>
+							mentions && given.some((one) => one.person === person && one.text === text) ? [] : [person],
+						);
+						const answers = said.length - people.length;
 						const open = await store.open({ session, conversation }, root);
-						if (open.length === 0) return { closed: [], open: [] };
+						if (open.length === 0) return { closed: [], open: [], answers };
 						// @ultimate's stand side by side, and people write to it about anything.
 						const closes = !(await isStanding(session, runtime.value, root));
 						const closed: string[] = [];
@@ -155,7 +162,7 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 							await store.talked({ ask, ...by }, root);
 							closed.push(closedText({ how: "talked", name: by.name, gist: line }));
 						}
-						return { closed, open: left };
+						return { closed, open: left, answers };
 					}, ctx),
 			};
 		},

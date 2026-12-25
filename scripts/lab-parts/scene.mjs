@@ -1,7 +1,7 @@
 // People's pages, side by side in one headless browser: steps in plain words, pictures once the page is quiet, and every
 // error the console, the network and the Pi's server reported meanwhile.
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { ORIGIN } from "../owner.mjs";
 import { fault } from "./faults.mjs";
 import { newSession } from "./world.mjs";
@@ -202,6 +202,18 @@ export const STEPS = {
 	type: { about: "type <text>: into what has the focus", run: ({ page }, rest) => page.keyboard.type(rest) },
 	press: { about: "press <key>, e.g. Enter, Escape, Control+k", run: ({ page }, rest) => page.keyboard.press(rest) },
 	prompt: { about: "prompt <text>: writes it into the message box and sends it to the agent", run: ({ page }, rest) => send(page, rest, "off") },
+	paste: {
+		about: "paste <file>: pastes that file of this machine into the message box, as a person who copied it",
+		run: async ({ page }, rest) => {
+			const box = page.locator(COMPOSER).filter({ visible: true }).first();
+			await box.focus();
+			await box.evaluate((at, { name, data }) => {
+				const clipboardData = new DataTransfer();
+				clipboardData.items.add(new File([Uint8Array.fromBase64(data)], name));
+				at.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+			}, { name: basename(rest), data: readFileSync(rest).toString("base64") });
+		},
+	},
 	say: { about: "say <text>: sends it to the people in the session, not to the agent", run: ({ page }, rest) => send(page, rest, "on") },
 	wait: { about: "wait <name, text or selector>: until it is visible", run: ({ page }, rest) => target(page, rest).waitFor() },
 	gone: {
