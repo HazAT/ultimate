@@ -13,15 +13,6 @@ minimumReleaseAgeExclude:
   - '@earendil-works/pi-mcp@1.11.0'
   - '@earendil-works/pi-telemetry@1.11.0'
   - '@earendil-works/pi-tui@1.11.0'
-  - '@voidzero-dev/vite-plus-darwin-arm64@1.4.0'
-  - '@voidzero-dev/vite-plus-darwin-x64@1.4.0'
-  - '@voidzero-dev/vite-plus-linux-arm64-gnu@1.4.0'
-  - '@voidzero-dev/vite-plus-linux-arm64-musl@1.4.0'
-  - '@voidzero-dev/vite-plus-linux-x64-gnu@1.4.0'
-  - '@voidzero-dev/vite-plus-linux-x64-musl@1.4.0'
-  - '@voidzero-dev/vite-plus-win32-arm64-msvc@1.4.0'
-  - '@voidzero-dev/vite-plus-win32-x64-msvc@1.4.0'
-  - vite-plus@1.4.0
   - '@earendil-works/pi-schema@1.11.0'
   - '@lucide/solid@1.76.0'
   - '@solidjs/signals@2.0.3'
@@ -54,9 +45,13 @@ minimumReleaseAgeExclude:
 # Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/claude-cli.ts — a warm process does not continue after an answer without visible text (signed thinking alone): Claude Code 2.1.322 adds "[Your previous response had no visible output…]" to the next user message of its hidden history, so the replay rewrite counted one user message fewer than Pi's history (poe2-rust #20166). The next turn replays from Pi in a fresh process. Drop when upstream keeps that reminder out of a continued history.
 # Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/claude-cli.ts — the replay rewrite keeps a tool result's own text after its image when it reads like Claude Code's "[Image: original WxH…]" downscale note (Pi's formatDimensionNote), instead of taking it for Claude Code's and losing the canonical text block (solidcraft #32904). Drop when upstream tells the two apart.
 # Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/claude-cli.ts — a failed replay rewrite ends the turn as "Claude Code request rewrite failed: …" instead of an incomplete upstream response, so extensions/watchdog does not retry a failure every retry repeats. Drop when upstream reports a rewrite failure distinguishably.
-# Dependabot GHSA-587h-7wmj-h5pm and siblings: @tailwindcss/vite resolves vite 8.3.1 on its own. Drop when it peers on >= 8.3.3.
+# Dependabot GHSA-p4f5-76q4-ffq7: @tailwindcss/vite, @solidjs/vite-plugin and vitest resolve vite on their own. Drop when they peer on >= 8.3.7.
+# Dependabot GHSA-rfgr-cjwv-66j6: pi-coding-agent 1.11.0 pins semver 7.8.5. Drop when a Pi upgrade pins >= 7.8.6.
+# Dependabot GHSA-wp8c-jm64-5g84: eslint-plugin-solid 0.20.1 still asks for parse5 ^7.3.0, and 7.x has no fix. Drop when it accepts >= 8.1.1.
 overrides:
-  vite: 8.3.5
+  vite: 8.3.7
+  '@earendil-works/pi-coding-agent>semver': 7.8.6
+  eslint-plugin-solid>parse5: 8.1.1
 patchedDependencies:
   '@earendil-works/chord@1.11.0': patches/@earendil-works__chord@1.11.0.patch
   '@earendil-works/pi-ai@1.11.0': patches/@earendil-works__pi-ai@1.11.0.patch
