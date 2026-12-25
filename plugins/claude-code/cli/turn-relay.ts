@@ -168,7 +168,8 @@ export class TurnRelay {
   private cancelled = false;
   private closed = false;
   private baseUrl?: string;
-  private transformRequest?: (body: Buffer) => Buffer;
+  /** A request gets the one that was set when it came in, not when its body was read. */
+  transformRequest?: (body: Buffer) => Buffer;
   private requestBetas: string[] = [];
 
   private readonly timeoutMs: number;
@@ -295,6 +296,7 @@ export class TurnRelay {
       return;
     }
     this.used = true;
+    const transform = this.transformRequest;
     this.sockets.add(request);
     this.sockets.add(response);
 
@@ -302,7 +304,7 @@ export class TurnRelay {
     try {
       let body = await this.readBody(request);
       this.originalRequestBody = Buffer.from(body);
-      if (this.transformRequest) body = this.transformRequest(body);
+      if (transform) body = transform(body);
       this.requestBody = Buffer.from(body);
       if (this.cancelled) return;
 

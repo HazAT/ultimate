@@ -61,8 +61,7 @@ export const messages = setupPlugin.messages({
 		askWorkWords: "Please start on this: ",
 		askChecks: "Add checks",
 		askChecksLine: "Changes land untested until there are some",
-		askChecksWords:
-			"This repository has no checks yet. Find out which commands fit, try them, and tell me what to enter in the Repository's Settings.",
+		askChecksWords: "This repository has no checks yet. Find out which commands fit, try them, and set them.",
 		helloPi: "Hi, I'm Ultimate",
 		greetPi:
 			"I look after this whole Pi with you: projects, agents, models, settings. Work on a project goes to that project's own @ultimate, and I tell you what became of it.",
@@ -144,7 +143,7 @@ export const messages = setupPlugin.messages({
 		askChecks: "Prüfungen hinzufügen",
 		askChecksLine: "Bis dahin landen Änderungen ungetestet",
 		askChecksWords:
-			"Dieses Repository hat noch keine Prüfungen. Finde heraus, welche Befehle passen, probiere sie aus und sag mir, was ich in den Einstellungen des Repositorys eintragen soll.",
+			"Dieses Repository hat noch keine Prüfungen. Finde heraus, welche Befehle passen, probiere sie aus und trag sie ein.",
 		helloPi: "Hallo, ich bin Ultimate",
 		greetPi:
 			"Ich kümmere mich mit dir um diesen ganzen Pi: Projekte, Agenten, Modelle, Einstellungen. Arbeit an einem Projekt geht an dessen eigenes @ultimate, und ich sage dir, was daraus wurde.",

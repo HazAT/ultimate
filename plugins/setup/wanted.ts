@@ -1,5 +1,6 @@
-// A project an owner told Ultimate to set up. Whether one did, and who, the server reads from what Pi Roam recorded of the
-// run that asks; the agent says only which folder, repository and name. All is done in that owner's name, as on their page.
+// A project an owner told Ultimate to set up, and who may read and change a repository's settings. Whether an owner asked, and
+// who, the server reads from what Pi Roam recorded of the run that asks; the agent says only what is wanted. What an owner asked
+// for is done in their name, as on their page.
 import { basename } from "node:path";
 import {
 	BACKGROUND_CONTEXT,
@@ -24,16 +25,19 @@ import {
 	type ProjectReady,
 	ProjectSetup,
 	REPOSITORY_SETTINGS,
+	type RepositoryNow,
+	type RepositoryWanted,
 	SET_UP_PROJECT,
 	StandingKind,
 } from "../agent/contract.ts";
-import { RepositoryKind } from "../branches/contract.ts";
+import { othersHere } from "../branches/contract.server.ts";
+import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
 import { type Asking, ownerAsking, ownersBehind } from "../crew/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { type Prepared, plain, prepare } from "./folder.ts";
 import { foundIn } from "./found.ts";
 import { folderOf, setUpProject } from "./project.ts";
-import { repositoryFor } from "./repository.ts";
+import { isChange, repositoryBy, repositoryFor, repositoryIn } from "./repository.ts";
 import { type Alone, as, type Host, inTurn, projectsIn, type Root, thingIn } from "./steps.ts";
 import { SetupStore } from "./store.ts";
 
@@ -59,6 +63,16 @@ const SETTING: Asking = {
 		),
 };
 
+/** A project's own @ultimate, where somebody who is no owner could have it act: then only an owner's word changes them. */
+const OWN: Asking = {
+	...ASKING,
+	tool: REPOSITORY_SETTINGS,
+	refused: (why) =>
+		refused(
+			`somebody who is no owner has a role in this Pi, so these settings are changed only for an owner's own message or answer here: ${why}. Nothing was changed. Ask an owner with your question tool, and name the change word for word`,
+		),
+};
+
 type Wanted = { readonly folder: string; readonly repository?: string; readonly name?: string };
 
 /** `alone`: beside no other setup. */
@@ -81,9 +95,12 @@ export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone
 					}, ctx),
 				repository: ({ conversation, task, wanted }, ctx) =>
 					runtime.value.host.root(async (root) => {
-						await onlyUltimate(session, root);
+						if (!(await isGlobal(session, root)))
+							return ofOwnProject({ session, conversation }, task, wanted, runtime.value.host, next, root);
 						const owner = await ownerAsking({ session, conversation }, task, SETTING, root);
-						return next(() => as(owner, runtime.value.host, root, (as) => repositoryFor(wanted, as)));
+						return next(() =>
+							as(owner, runtime.value.host, root, (as) => repositoryFor(owner, wanted, as, root)),
+						);
 					}, ctx),
 			};
 		},
@@ -91,9 +108,52 @@ export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone
 	);
 }
 
+const isGlobal = async (session: SessionId, root: Root) =>
+	(await (await root.get(GlobalNow, {})).read({}, root))?.session === session;
+
 async function onlyUltimate(session: SessionId, root: Root): Promise<void> {
-	if ((await (await root.get(GlobalNow, {})).read({}, root))?.session !== session)
-		throw refused("only Ultimate, the session above all projects, sets up projects and their repositories");
+	if (!(await isGlobal(session, root)))
+		throw refused("only Ultimate, the session above all projects, sets up projects");
+}
+
+/** The settings of the project `mine` is in: its @ultimate reads and changes them, a coordinator reads them. */
+async function ofOwnProject(
+	mine: { readonly session: SessionId; readonly conversation: ConversationKey },
+	task: number,
+	{ project: named, ...wanted }: RepositoryWanted,
+	host: Host,
+	next: Alone,
+	root: Root,
+): Promise<RepositoryNow> {
+	const { session } = mine;
+	if (named !== undefined) throw refused("only Ultimate, the session above all projects, names a project");
+	const project = (await root.get(Workspace, { workspace: session })).info.value.parent;
+	const isUltimate = project !== null && (await ultimateIn(project, root)) === session;
+	if (!project || !(isUltimate || (await isCoordinatorIn(project, session, host, root))))
+		throw refused("only a project's @ultimate and its coordinators read its Repository settings");
+	if (isChange(wanted) && !isUltimate)
+		throw refused("a coordinator only reads these settings. Tell whoever started you what should change, and why");
+	const place = { project, name: await nameOf(project, root) };
+	return next(async () => {
+		// Only once it is its turn: a role may be given while it waits.
+		if (isChange(wanted) && (await othersHere(root))) await ownerAsking(mine, task, OWN, root);
+		return repositoryBy(session, place, wanted, root);
+	});
+}
+
+/** Whether `session` works on a branch of `project`'s repository. */
+async function isCoordinatorIn(project: WorkspaceId, session: SessionId, host: Host, root: Root): Promise<boolean> {
+	const thing = await repositoryIn(project, root);
+	if (thing === undefined) return false;
+	const itself = { principal: { kind: "worker", session } } as const;
+	return host.root(
+		async (as) => {
+			const held = withTicks(await as.get(RepositoryKind.contract, { workspace: session, thing }), "work");
+			return isCoordinator(held?.mine.value ?? null);
+		},
+		root,
+		itself,
+	);
 }
 
 /** The one owner who typed what the run of call `task` answers. */

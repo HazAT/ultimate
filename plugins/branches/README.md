@@ -27,6 +27,9 @@ the outer one's, unless it gets its own. Its settings:
 A change of `isolate`, `worktrees` or `prefix` counts for branches started from then on. With **isolation off** a branch works in the repository's own
 folder. There is nothing to land then: it ends with a note of what it did.
 
+@ultimate sets them too, but for `folder`, `worktrees` and `prefix` ([setup](../setup/README.md#a-projects-repository-settings-by-its-ultimate)). Below each setting stands who changed it last, and when, from the first change
+on. **Save** sends only what was typed, so it takes back nothing that changed meanwhile.
+
 ## Starting
 
 People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode. A branch's own session calls
@@ -40,6 +43,7 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 | `wait { branch?, for }` | records that a branch can't go on before another one has landed |
 | `tell { text }` | from the branch: leaves its starter a note that wakes nobody |
 | `list {}` | the branches, with the reason why one was refused, stopped or waits |
+| `settings {}` | for a coordinator: how the project lands, to read alone |
 | `chat { branch, after? }` | for @ultimate: what was said in a finished branch |
 
 - **`topic`** is the label people know a branch by: at most 24 characters, unlike that of every other open branch. One that is taken or left out is
@@ -172,13 +176,15 @@ By their role in the project:
 | Admin | also make and configure the repository, and see its folder, worktrees, commands and their output |
 | Owner of the Pi | also say yes to a landing |
 | Ultimate, above the projects | read and change these settings for an owner who asks it to, in that owner's name ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) |
+| The project's @ultimate | read and change these settings by itself; while somebody who is no owner has a role in the Pi, only for an owner's own words ([setup](../setup/README.md#a-projects-repository-settings-by-its-ultimate)) |
+| Coordinators | read these settings |
 | The project's agents | start branches; submit, conclude and leave notes from their own; conclude those they started, or have them wait |
 
 Making, configuring and discarding also need the person's Use of This device, since the commands run there as the server's user.
 
 - **The server decides what reaches a reader.** Without Admin rights nobody gets commands, paths or what a command printed. Whoever may not open a branch's session sees
   nothing of it. In a chat whose readers may not all open that session, agents get only its id and state.
-- **One exception:** whoever started a branch also reads the last 12 lines of the check that refused it, and so does everyone who reads that chat.
+- **Two exceptions:** what @ultimate and coordinators read of the settings stands in their chats, for everyone who reads those, without what looks like a secret. And whoever started a branch also reads the last 12 lines of the check that refused it, and so does everyone who reads that chat.
 - **The system prompt and the tools** on the card at the top of a branch's chat, their sizes too, are for Editors. The tools an agent calls directly are those it started with. Those
   of its scripts are today's, as nothing keeps which they were at the start; the card says so. A Pi Roam without `upstream/prompt-stays.patch` still sends the prompt itself, unshown,
   to the browser of everyone who may read a session.

@@ -16,6 +16,7 @@ import type { StoredBranch } from "./stored.ts";
 import {
 	Branches,
 	type BranchRow,
+	Changes,
 	Hues,
 	NO_SESSION,
 	type RepositoryRow,
@@ -33,6 +34,7 @@ export const huesIn = (repository: RepositoryId) =>
 	query(Hues)
 		.where((row) => eq(row.repository, repository))
 		.orderBy((row) => row.given);
+export const changesIn = (repository: RepositoryId) => query(Changes).where((row) => eq(row.repository, repository));
 export const cleaning = (cleanup: BranchRow["cleanup"]) => query(Branches).where((row) => eq(row.cleanup, cleanup));
 export const inState = (state: BranchRow["state"]) => query(Branches).where((row) => eq(row.state, state));
 export const ofBranch = (branch: BranchId) => query(Submissions).where((row) => eq(row.branch, branch));

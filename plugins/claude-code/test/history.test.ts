@@ -7,7 +7,7 @@ import type { Message } from "@earendil-works/pi-roam/v1/worker";
 import { rewriteInitialRequest } from "../cli/claude-cli.ts";
 import { modelFromDiscovery, setAnthropicModels, supportsDisabledThinking } from "../cli/model-catalog.ts";
 import type { NativeFrame } from "../cli/native-types.ts";
-import { prepareFrames, prepareNativeTranscript } from "../cli/transcript.ts";
+import { prepareFrames, prepareMessages, prepareNativeTranscript } from "../cli/transcript.ts";
 
 const text = (value: string) => ({ type: "text", text: value });
 const cached = (value: string) => ({ ...text(value), cache_control: { type: "ephemeral", ttl: "1h" } });
@@ -83,7 +83,7 @@ describe("tools that change in a conversation", () => {
 });
 
 describe("a replayed history", () => {
-	it('leaves out an answer that was only "(no content)", as Claude Code does', () => {
+	it("leaves out an answer that shows nothing, as Claude Code does", () => {
 		const thinking = { type: "thinking", thinking: "Waiting", thinkingSignature: "c2ln" };
 		const roles = (content: unknown[]) =>
 			prepareFrames([user("a"), assistant(content), user("b"), assistant([text("c")]), user("d")]).map(
@@ -91,7 +91,63 @@ describe("a replayed history", () => {
 			);
 		assert.deepEqual(roles([text("(no content)")]), ["user", "assistant", "user"]);
 		assert.deepEqual(roles([thinking, text("(no content)")]), ["user", "assistant", "user"]);
+		assert.deepEqual(roles([thinking]), ["user", "assistant", "user"]);
+		assert.deepEqual(roles([text(" ")]), ["user", "assistant", "user"]);
+		assert.equal(roles([thinking, text("Real.")]).length, 5);
 		assert.equal(roles([text("Real."), text("(no content)")]).length, 5);
+	});
+
+	it("puts what changed after such an answer before the next one that stays", () => {
+		const later = { role: "system", content: "Later", timestamp: 0 } as Message;
+		const first = { role: "system", content: "x", toolsAdded: [tool("read", "Reads")], timestamp: 0 } as Message;
+		const silent = assistant([{ type: "thinking", thinking: "Waiting", thinkingSignature: "c2ln" }]);
+		const history = [first, user("a"), silent, later, user("b"), assistant([text("c")]), user("d")];
+		assert.equal(prepareNativeTranscript(history, true)!.systemInjections[0]!.beforeAssistant, 0);
+	});
+
+	it("has no two calls of another provider with one id, nor results that lost theirs", () => {
+		const call = { type: "toolCall", id: "call_1", name: "read", arguments: {} };
+		const other = { ...assistant([call]), provider: "other" } as Message;
+		const result = { role: "toolResult", toolCallId: "call_1", toolName: "read", content: [text("x")], timestamp: 0 };
+		const history = [user("a"), other, result, other, result] as Message[];
+		const prepared = prepareMessages(history, { id: "m", provider: "claude-code", api: "x" } as never);
+		const ids = prepared.flatMap((message) =>
+			message.role === "assistant"
+				? message.content.flatMap((block) => (block.type === "toolCall" ? [block.id] : []))
+				: message.role === "toolResult"
+					? [message.toolCallId]
+					: [],
+		);
+		assert.deepEqual(ids, ["call_1", "call_1", "call_1_1", "call_1_1"]);
+	});
+
+	it("built from Pi's alone keeps the first turn's environment, and a new date at its end", () => {
+		const note = (value: string) => ({ role: "system", content: value });
+		const messages = [
+			{ role: "user", content: [text("one"), text("two")] },
+			note("environment"),
+			note("Today's date is 2026-12-26."),
+		];
+		const frames = prepareFrames([user("one"), assistant([text(""), text("Yes")]), user("two")]);
+		const told: string[] = [];
+		const body = Buffer.from(JSON.stringify({ messages }));
+		const environment = [note("environment"), note("Today's date is 2026-12-25.")];
+		const rewritten = rewriteInitialRequest(body, frames, environment, [], (why) => told.push(why));
+		assert.deepEqual(JSON.parse(rewritten.toString()).messages, [
+			{ role: "user", content: [text("one")] },
+			...environment,
+			{ role: "assistant", content: [text("Yes")] },
+			{ role: "user", content: [cached("two")] },
+			note("Today's date is 2026-12-26."),
+		]);
+		assert.deepEqual(told, ["Claude Code request has 1 user messages where Pi's history has 2"]);
+
+		const lost = Buffer.from(JSON.stringify({ messages: [{ role: "user", content: [] }, note("environment")] }));
+		const first = rewriteInitialRequest(lost, prepareFrames([user("one")]), undefined, undefined, () => {});
+		assert.deepEqual(
+			JSON.parse(first.toString()).messages.map(({ role }: { role: string }) => role),
+			["user", "system"],
+		);
 	});
 
 	it("never carries more than Claude's four cache marks", () => {
@@ -103,9 +159,13 @@ describe("a replayed history", () => {
 			{ role: "assistant", content: [text("second")] },
 			{ role: "user", content: [cached("three")] },
 		];
-		const frames = ["one", "two", "three"].map(
-			(each): NativeFrame => ({ type: "user", message: { role: "user", content: [text(each)] } }),
-		);
+		const frames = prepareFrames([
+			user("one"),
+			assistant([text("first")]),
+			user("two"),
+			assistant([text("second")]),
+			user("three"),
+		]);
 		const { requestTools } = prepareNativeTranscript(
 			[{ role: "system", content: "x", toolsAdded: [tool("read", "Reads")], timestamp: 0 } as Message],
 			true,

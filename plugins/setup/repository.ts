@@ -1,17 +1,28 @@
-// A project's Repository settings, read and changed by Ultimate for the owner who asks (`wanted.ts` finds out who does). All is
-// done in that owner's name through the call the page makes, so what the page refuses is refused here in the same words.
+// A project's Repository settings, read and changed by Ultimate for the owner who asks, in that owner's name through the call the
+// page makes, and by a project's own @ultimate in its own (`wanted.ts` finds out who may). What the page refuses is refused here
+// in the same words.
 import {
+	type Caller,
 	idOf,
 	invalid,
 	isChordError,
+	type PersonId,
 	PI_WORKSPACE,
 	RolePlaces,
+	type SessionId,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { RepositoryNow, RepositoryShown, RepositoryWanted } from "../agent/contract.ts";
-import { CHECK_MINUTES, RepositoryKind, type RepositorySettings } from "../branches/contract.ts";
+import { RepositoryConfiguring } from "../branches/contract.server.ts";
+import {
+	CHECK_MINUTES,
+	type RepositoryChanges,
+	type RepositoryId,
+	RepositoryKind,
+	type RepositorySettings,
+} from "../branches/contract.ts";
 import { mask } from "../functions/contract.server.ts";
 import { foundIn, isShortened, remotesOf, shown } from "./found.ts";
 import { type Root, thingIn } from "./steps.ts";
@@ -19,26 +30,74 @@ import { type Root, thingIn } from "./steps.ts";
 /** What was typed for a name can be an address with a password in it. */
 const refused = (why: string) => invalid("args", `setup: ${mask(why)}`);
 
-/** The settings of `project`, changed first where `wanted` has any; `as` is the owner who asks. */
-export async function repositoryFor({ project: named, ...wanted }: RepositoryWanted, as: Root): Promise<RepositoryNow> {
-	const { project, name } = await projectNamed(named, as);
-	const row = await thingIn(project, RepositoryKind.name, as);
-	const thing = row && idOf(RepositoryKind, row);
+type Wanted = Omit<RepositoryWanted, "project">;
+type Place = { readonly project: WorkspaceId; readonly name: string };
+
+export const isChange = (wanted: Wanted) => Object.values(wanted).some((value) => value !== undefined);
+
+/** The repository living in `project`. */
+export async function repositoryIn(project: WorkspaceId, root: Root): Promise<RepositoryId | undefined> {
+	const row = await thingIn(project, RepositoryKind.name, root);
+	return row && idOf(RepositoryKind, row);
+}
+
+/**
+ * The settings of the project `wanted` names, changed first where it has any, for owner `person`, who asks; `as` is them and `root`
+ * the server.
+ */
+export async function repositoryFor(
+	person: PersonId,
+	{ project: named, ...wanted }: RepositoryWanted,
+	as: Root,
+	root: Root,
+): Promise<RepositoryNow> {
+	if (named === undefined) throw refused("name the project");
+	const place = await projectNamed(named, as);
+	const thing = await repositoryIn(place.project, as);
 	if (thing === undefined)
 		throw refused(
-			`${name} has no repository of its own, so there are no settings. set_up_project with its folder gives it one`,
+			`${place.name} has no repository of its own, so there are no settings. set_up_project with its folder gives it one`,
 		);
-	const held = withTicks(await as.get(RepositoryKind.contract, { workspace: project, thing }), "edit");
-	if (held === undefined) throw refused(`this owner may not configure the repository of ${name}`);
+	const held = await as.get(RepositoryKind.contract, { workspace: place.project, thing });
+	if (withTicks(held, "edit") === undefined)
+		throw refused(`this owner may not configure the repository of ${place.name}`);
+	return settingsOf(place, thing, wanted, { by: { kind: "person", person }, at: place.project }, root);
+}
+
+/** The settings of `project`'s own repository, changed first where `wanted` has any, by agents of `session`; `root` is the server's. */
+export async function repositoryBy(
+	session: SessionId,
+	project: Place,
+	wanted: Wanted,
+	root: Root,
+): Promise<RepositoryNow> {
+	const thing = await repositoryIn(project.project, root);
+	if (thing === undefined)
+		throw refused(
+			"this project has no repository of its own, so there are no settings. An owner gives it one with the note under your message box",
+		);
+	return settingsOf(project, thing, wanted, { by: { kind: "agent", session }, at: session }, root);
+}
+
+/** The settings of repository `thing`, changed first where `wanted` has any, by `who`, who may. */
+async function settingsOf(
+	{ project, name }: Place,
+	thing: RepositoryId,
+	wanted: Wanted,
+	who: { readonly by: Caller; readonly at: WorkspaceId },
+	root: Root,
+): Promise<RepositoryNow> {
+	// The server has every tick.
+	const held = withTicks(await root.get(RepositoryKind.contract, { workspace: project, thing }), "edit")!;
 	const old = held.settings.value;
 	const about = { project, name, folder: old.folder };
-	if (Object.values(wanted).every((value) => value === undefined))
-		return { ...about, before: {}, now: told(old), notes: [], found: await foundIn(old.folder) };
-	const landings = await held.queue.watch(as);
+	if (!isChange(wanted)) return { ...about, before: {}, now: told(old), notes: [], found: await foundIn(old.folder) };
+	const landings = await held.queue.watch(root);
 	await landings.stop();
-	const changes = meant(wanted, old);
+	const { changes, absent } = meant(wanted, old);
 	try {
-		await held.configure(changes, as);
+		const from = { checks: old.checks, setup: old.setup };
+		await (await root.get(RepositoryConfiguring, { repository: thing })).configure({ ...who, changes, from }, root);
 	} catch (error) {
 		if (!isChordError(error, "invalid") && !isChordError(error, "forbidden")) throw error;
 		throw refused(`${error.message}. Nothing was changed`);
@@ -50,11 +109,15 @@ export async function repositoryFor({ project: named, ...wanted }: RepositoryWan
 	);
 	const before = Object.fromEntries(changed.map((field) => [field, was[field]]));
 	const states = landings.value.rows.map(({ state }) => state);
-	return { ...about, before, now: is, notes: await notesOn(changed, was, is, old.folder, states) };
+	const notes = [
+		...absent.map((command) => `There was no such command to remove: ${shown(command)}`),
+		...(await notesOn(changed, was, is, old.folder, states)),
+	];
+	return { ...about, before, now: is, notes };
 }
 
 /** The one project called `named`, or with that id, among those the owner may open. */
-async function projectNamed(named: string, as: Root): Promise<{ project: WorkspaceId; name: string }> {
+async function projectNamed(named: string, as: Root): Promise<Place> {
 	const args = { under: PI_WORKSPACE, kind: Project.name, containers: false, makes: "", activity: false };
 	const places = await (await as.get(RolePlaces, args)).list.watch(as);
 	await places.stop();
@@ -78,8 +141,17 @@ const told = ({ checks, setup, push, target, isolate }: RepositorySettings): Rep
 	isolate,
 });
 
-/** `wanted` as the page would send it. A command that comes back as it was told is the one that stands there. */
-function meant({ checks, setup, push, target, isolate }: Omit<RepositoryWanted, "project">, old: RepositorySettings) {
+/**
+ * `wanted` as the page would send it, and what was to be removed and isn't there. A command that comes back as it was told is the
+ * one that stands there.
+ */
+function meant(
+	{ checks, setup, add, remove, push, target, isolate }: Wanted,
+	old: RepositorySettings,
+): { readonly changes: RepositoryChanges; readonly absent: string[] } {
+	for (const [list, given] of [["checks", checks] as const, ["setup", setup] as const])
+		if (given && (add?.[list] || remove?.[list]))
+			throw refused(`give ${list} whole, or single commands to add and remove, not both. Nothing was changed`);
 	const whole = (command: string, there: readonly string[]) => {
 		if (command.trim() === "") throw refused("a command is empty. Nothing was changed");
 		// The page has a line for each, and would cut it into several.
@@ -100,22 +172,52 @@ function meant({ checks, setup, push, target, isolate }: Omit<RepositoryWanted, 
 		const at = left.findIndex((each) => each.command === command);
 		return at < 0 ? undefined : left.splice(at, 1)[0]?.minutes;
 	};
-	return {
-		...(checks && {
-			checks: checks.map(({ command: given, minutes }) => {
-				const command = whole(given, commands);
-				const before = limitOf(command);
-				const limit = minutes ?? before ?? CHECK_MINUTES;
-				// The page's own words.
-				if (limit < 1 || limit > 600) throw refused("A check's limit is 1 to 600 minutes. Nothing was changed");
-				return { command, minutes: limit };
-			}),
-		}),
-		...(setup && { setup: setup.map((command) => whole(command, old.setup)) }),
+	/** The page's own words. */
+	const checked = (minutes: number) => {
+		if (minutes < 1 || minutes > 600) throw refused("A check's limit is 1 to 600 minutes. Nothing was changed");
+		return minutes;
+	};
+	const absent: string[] = [];
+	/** `list` without those of `gone`. */
+	const without = <T>(list: readonly T[], gone: readonly string[] = [], commandOf: (each: T) => string) => {
+		const there = list.map(commandOf);
+		// One told without its secret is absent too, as when a restart has the same call made again.
+		const out = gone.map((command) =>
+			there.some((each) => shown(each) === command) ? whole(command, there) : command,
+		);
+		absent.push(...out.filter((command) => !list.some((each) => commandOf(each) === command)));
+		return list.filter((each) => !out.includes(commandOf(each)));
+	};
+	const changes: { -readonly [field in keyof RepositoryChanges]: RepositoryChanges[field] } = {
 		...(push !== undefined && { push: push.trim() }),
 		...(target !== undefined && { target: target.trim() }),
 		...(isolate !== undefined && { isolate }),
 	};
+	if (checks || add?.checks || remove?.checks) {
+		const given = checks?.map(({ command: typed, minutes }) => {
+			const command = whole(typed, commands);
+			const before = limitOf(command);
+			return { command, minutes: checked(minutes ?? before ?? CHECK_MINUTES) };
+		});
+		const list = without(given ?? old.checks, remove?.checks, ({ command }) => command);
+		for (const { command: typed, minutes } of add?.checks ?? []) {
+			const command = whole(typed, commands);
+			const at = list.findIndex((each) => each.command === command);
+			if (at < 0) list.push({ command, minutes: checked(minutes ?? CHECK_MINUTES) });
+			else if (minutes !== undefined) list[at] = { command, minutes: checked(minutes) };
+		}
+		changes.checks = list;
+	}
+	if (setup || add?.setup || remove?.setup) {
+		const given = setup?.map((command) => whole(command, old.setup));
+		const list = without(given ?? old.setup, remove?.setup, (command) => command);
+		for (const typed of add?.setup ?? []) {
+			const command = whole(typed, old.setup);
+			if (!list.includes(command)) list.push(command);
+		}
+		changes.setup = list;
+	}
+	return { changes, absent };
 }
 
 /** What a change means for what lands and works now, and what it sends out. */
