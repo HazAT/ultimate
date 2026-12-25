@@ -41,6 +41,7 @@ import { agentPlugin } from "./plugin.ts";
 import { GLOBAL, GLOBAL_MEMORY_INTRO, IDENTITY, IDENTITY_DOCS, MEMORY_INTRO, NAMESPACE, ULTIMATE } from "./prompt.ts";
 import { withoutSwitches } from "./switches.ts";
 import {
+	configureProject,
 	coordinatorModel,
 	MEMORY,
 	memory,
@@ -145,7 +146,7 @@ export default defineFacet((host) => {
 				tools: [
 					memory(held.thing),
 					...(isStanding(read.session.value)
-						? [remember(held.thing), ownRepositorySettings(), coordinatorModel(), compact]
+						? [remember(held.thing), ownRepositorySettings(), coordinatorModel(), configureProject(), compact]
 						: []),
 				],
 				...(isStanding(read.session.value) && { description: NAMESPACE }),

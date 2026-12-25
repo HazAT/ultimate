@@ -1,5 +1,5 @@
-// Who reads and changes a coordinator's model: its project's own @ultimate, by
-// itself while nobody but owners has a role, any model only on an owner's word.
+// Who reads and changes a project's skills and session defaults, and a coordinator's model: its own @ultimate, by
+// itself while nobody but owners has a role, any model only on an owner's word. And that a call sets all of it or nothing.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -7,6 +7,7 @@ import { after, before, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	idOf,
+	type JsonObject,
 	type SessionId,
 	uuidv7,
 	Workspace,
@@ -17,7 +18,7 @@ import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, type PagePerson, person } from "@earendil-works/pi-roam/v1/testing";
-import { COORDINATOR, ProjectSetup } from "../../agent/contract.ts";
+import { CONFIGURE, COORDINATOR, ProjectSetup } from "../../agent/contract.ts";
 import { RepositoryKind } from "../../branches/contract.ts";
 import { FamiliesKind } from "../../crew/families.ts";
 import { answered, code, resultsOf, World } from "../../crew/test/world.ts";
@@ -95,6 +96,7 @@ const report = () =>
 		await control.send({ text: "The owner says: do it", author, requestId: uuidv7(), whenBusy: "steer" }, ctx);
 	});
 const says = (who?: PagePerson) => () => w.say(ultimate, "Do it", who);
+const set = (wanted: JsonObject = {}) => `tools.${CONFIGURE}(${JSON.stringify(wanted)})`;
 const put = (model?: ModelChoice, branch = "Fix it") =>
 	`tools.${COORDINATOR}(${JSON.stringify({ branch, ...(model && { model: model.model, provider: model.provider }) })})`;
 const modelOf = (session: SessionId) => w.asServer(async (ctx) => (await agentsOf(session, ctx))!.model.value);
@@ -120,6 +122,24 @@ const choose = (model: ModelChoice) =>
 		const held = withTicks(await ctx.get(FamiliesKind.contract, { workspace: pi, thing }), "edit")!;
 		await held.setFamily({ family: "review", model }, ctx);
 	});
+
+it("sets the project's own by itself, one part at a time, and leaves the whole Pi's alone", async () => {
+	const [read, skills, both, gone, again] = await ran(
+		[
+			set(),
+			set({ skills: { home: true } }),
+			set({ skills: { home: false }, sessions: { thinking: "off" } }),
+			set({ sessions: { folder: `${w.folder}/gone`, thinking: "off" } }),
+			set({ skills: { home: true } }),
+		],
+		report,
+	);
+	assert.match(read!, /skills.*home.*sessions.*folder/);
+	assert.match(skills!, /before.*home.{1,8}false.*now.*home.{1,8}true/);
+	assert.match(both!, /one part in a call/);
+	assert.match(gone!, /Nothing was changed/);
+	assert.match(again!, /It was so already/);
+});
 
 it("moves a coordinator by itself only once its model failed, to one people chose, and has it go on", async () => {
 	const chosen = await w.model(["Went on."]);
@@ -151,12 +171,14 @@ it("changes nothing without an owner's word once somebody who is no owner has a 
 	const chosen = await w.model(["On."]);
 	await choose(chosen);
 	for (const start of [report, says(editor)]) {
-		const [look, changed] = await ran([put(), put(chosen)], start);
+		const [read, look, ...changed] = await ran([set(), put(), set({ skills: { home: false } }), put(chosen)], start);
+		assert.match(read!, /home.{1,8}true/);
 		assert.match(look!, /failed/);
-		assert.match(changed!, /somebody who is no owner has a role/);
+		for (const said of changed) assert.match(said, /somebody who is no owner has a role/);
 	}
 	assert.deepEqual(await modelOf(fix), broken);
-	const [moved] = await ran([put(chosen)], says());
+	const [done, moved] = await ran([set({ skills: { home: false } }), put(chosen)], says());
+	assert.match(done!, /now.*home.{1,8}false/);
 	assert.match(moved!, /told to go on/);
 });
 
@@ -174,20 +196,24 @@ it("tells nothing of a coordinator that somebody who reads here may not open", a
 });
 
 it("answers nobody but the project's own @ultimate", async () => {
-	const as = (session: SessionId, at = session) =>
+	const as = (session: SessionId, wanted: JsonObject, at = session) =>
 		w.server.host.root(
 			async (ctx) => {
 				const setup = await ctx.get(ProjectSetup, { session: at });
 				const call = { conversation: ROOT_MAIN, task: 1 };
-				return setup.coordinator({ ...call, wanted: { branch: "Fix it" } }, ctx);
+				return "branch" in wanted
+					? setup.coordinator({ ...call, wanted: wanted as never }, ctx)
+					: setup.configure({ ...call, wanted }, ctx);
 			},
 			context,
 			{ principal: { kind: "worker", session } },
 		);
 	const other = await w.session([], await w.makeProject("Other"));
-	for (const session of [fix, other]) {
-		await assert.rejects(as(session), /only a project's own @ultimate/);
-		await assert.rejects(as(session, ultimate), /own agents only/);
+	for (const wanted of [{}, { branch: "Fix it" }] as JsonObject[]) {
+		for (const session of [fix, other]) {
+			await assert.rejects(as(session, wanted), /only a project's own @ultimate/);
+			await assert.rejects(as(session, wanted, ultimate), /own agents only/);
+		}
 	}
 	const [stranger] = await ran([put(undefined, other)], says());
 	assert.match(stranger!, /no coordinator/);

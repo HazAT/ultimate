@@ -22,6 +22,7 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, ultimateIn } from "../agent/contract.server.ts";
 import {
+	CONFIGURE,
 	COORDINATOR,
 	type ProjectReady,
 	ProjectSetup,
@@ -39,6 +40,7 @@ import { coordinatorOf, isSameModel, type MayModel } from "./coordinator.ts";
 import { type Prepared, plain, prepare } from "./folder.ts";
 import { foundIn } from "./found.ts";
 import { folderOf, setUpProject } from "./project.ts";
+import { projectSettings } from "./project-settings.ts";
 import { isChange, repositoryBy, repositoryFor, repositoryIn } from "./repository.ts";
 import { type Alone, as, type Host, inTurn, projectsIn, type Root, thingIn } from "./steps.ts";
 import { SetupStore } from "./store.ts";
@@ -111,6 +113,17 @@ export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone
 						const project = await ofUltimate(session, root);
 						const may = mayModel({ session, conversation }, task, COORDINATOR, project, root);
 						return nextCoordinator(() => coordinatorOf({ session, project }, wanted, may, root));
+					}, ctx),
+				configure: ({ conversation, task, wanted }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const project = await ofUltimate(session, root);
+						const mine = { session, conversation };
+						const model = mayModel(mine, task, CONFIGURE, project, root);
+						const change = async () => {
+							if (await othersHere(root)) await ownerAsking(mine, task, own(CONFIGURE), root);
+						};
+						const name = await nameOf(project, root);
+						return next(() => projectSettings({ session, project }, name, wanted, { change, model }, root));
 					}, ctx),
 			};
 		},

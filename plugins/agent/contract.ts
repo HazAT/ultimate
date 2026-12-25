@@ -272,6 +272,42 @@ export const CoordinatorNow = obj({
 });
 export type CoordinatorNow = Static<typeof CoordinatorNow>;
 
+/** @ultimate's tool, for scripts, that reads and changes what else of its project is set. */
+export const CONFIGURE = agentTool(StandingKind.name, "configure");
+
+/** The parts of a project's settings: a call changes one of them, or reads all. */
+export const SettingsFields = {
+	/** Whether agents get the skills of the home folder, and the project's own. */
+	skills: obj({ home: opt(bool()), project: opt(bool()) }),
+	/** What new sessions start with. Whether they are Private is people's to say. */
+	sessions: obj({ ...ModelWanted, folder: opt(str({ min: 1, max: 4_096 })) }),
+};
+export const SettingsWanted = obj({
+	skills: opt(SettingsFields.skills),
+	sessions: opt(SettingsFields.sessions),
+});
+export type SettingsWanted = Static<typeof SettingsWanted>;
+
+const Skills = obj({ home: bool(), project: bool() });
+/** `folder`: `null` for a new scratch folder each. */
+const Sessions = obj({ model: ModelShown, folder: union([str(), nul()]) });
+/** `null`: switched off there. */
+export const SettingsShown = obj({
+	skills: union([Skills, nul()]),
+	sessions: union([Sessions, nul()]),
+});
+export type SettingsShown = Static<typeof SettingsShown>;
+
+export const SettingsNow = obj({
+	name: str(),
+	/** The part a change replaced. */
+	before: obj({ skills: opt(Skills), sessions: opt(Sessions) }),
+	now: SettingsShown,
+	/** Whom a change reaches and from when on, and what else it means. */
+	notes: arr(str()),
+});
+export type SettingsNow = Static<typeof SettingsNow>;
+
 /** What became of it, for the agent to tell the owner. */
 export const ProjectReady = obj({
 	project: WorkspaceId,
@@ -294,7 +330,7 @@ export type ProjectReady = Static<typeof ProjectReady>;
  * knows how serves it (`ultimate.setup`, which finds out who may); without that the tools fail.
  */
 export const ProjectSetup = agentPlugin.remote("project-setup", {
-	version: 4, // a coordinator's model
+	version: 4, // a coordinator's model, a project's other settings
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -320,5 +356,7 @@ export const ProjectSetup = agentPlugin.remote("project-setup", {
 			obj({ conversation: ConversationKey, task: int(), wanted: CoordinatorWanted }),
 			CoordinatorNow,
 		),
+		/** For a project's @ultimate: what else is set there, one part of it changed first. */
+		configure: method(obj({ conversation: ConversationKey, task: int(), wanted: SettingsWanted }), SettingsNow),
 	},
 });

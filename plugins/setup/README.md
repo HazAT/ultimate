@@ -92,9 +92,22 @@ reason by itself. With nobody but owners in the Pi, a text it reads could talk i
 
 What it was told by somebody who has lost their role since still stands in its chat.
 
-## A coordinator's model, by its @ultimate
+## A project's other settings, and a coordinator's model, by its @ultimate
 
-**`ultimate__agent__standing__coordinator`** reads the model a coordinator is on and how its run stands, or puts it on another. @ultimate calls it in scripts, only for its own project.
+@ultimate calls both in scripts, only for its own project. The answer has the old and the new value, whom it reaches and from when on; the page's Settings show it at once.
+
+**`ultimate__agent__standing__configure`** reads the two parts below, or changes one of them. All of a call is set or nothing.
+
+| Part | What | Reaches |
+| --- | --- | --- |
+| `skills` | whether agents get the home folder's skills, and the project's own | every agent in the project, from its next request on |
+| `sessions` | the model, thinking and folder new sessions start with; never whether they are Private | sessions made from then on. Coordinators and a new @ultimate go by [Model families](../crew/README.md#model-families) first |
+
+- **A project that had only the whole Pi's setting** gets one of its own with the first change, as with "Override here" on the page: later changes of the whole Pi's no longer reach it. The answer
+  says so. To go by the whole Pi's again, remove it in the project's Settings.
+- **A setting switched off at the project** is told as `null` and stays off.
+
+**`ultimate__agent__standing__coordinator`** reads the model a coordinator is on and how its run stands, or puts it on another.
 
 - **One whose last run failed** is told to go on, once. One that a person stopped, or that rests, isn't.
 - **In the middle of a run** the new model takes the next step; what the old one is answering still comes from that. Its helpers keep theirs.
@@ -138,7 +151,7 @@ push, target and isolation, with `repository_settings`. The answer has the old a
 A project is a space of its own, so no agent in a project with @ultimate gets the skills of the user's home folder (`~/.config/pi/skills`, `~/.agents/skills`): not @ultimate, its branches and helpers, nor the
 sessions people start there. The project's own skills stay. Ultimate above all projects, and sessions elsewhere, keep them all. `@` offers what the agents there get, so no home folder skill either.
 
-- **To have all of them again:** the project's Settings, Skills, "Home folder skills". It is Pi Roam's own setting, made at the project once. What somebody changes or removes there stays so.
+- **To have all of them again:** the project's Settings, Skills, "Home folder skills", or ask its @ultimate. It is Pi Roam's own setting, made at the project once. What somebody changes or removes there stays so.
 - **To have one of them:** link its folder into the project's `.pi/skills/` or `.agents/skills/`, and **commit the link**: `ln -s ~/.agents/skills/commit .agents/skills/commit`.
   A branch works in a worktree of its own, which has only what is committed. A link that isn't reaches @ultimate and the sessions in the project's folder, but no branch.
 - **A link that shouldn't be committed,** as it holds a path of this machine: have git ignore it (`.git/info/exclude`), and make it in each worktree with a command under `setup` in the Repository's Settings,

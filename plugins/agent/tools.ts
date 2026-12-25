@@ -19,6 +19,7 @@ import { type ConversationKey, conversationKey } from "@earendil-works/pi-roam/v
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
+	CONFIGURE,
 	COORDINATOR,
 	CoordinatorNow,
 	type GlobalKind,
@@ -30,6 +31,8 @@ import {
 	RepositoryFields,
 	RepositoryNow,
 	SET_UP_PROJECT,
+	SettingsNow,
+	SettingsWanted,
 	type StandingId,
 	StandingKind,
 } from "./contract.ts";
@@ -273,6 +276,25 @@ export function coordinatorModel() {
 		// No `replay`: people may have chosen something else since.
 		execute: async (wanted, api, context) =>
 			answered(await onServer(api, context, (setup, call, ctx) => setup.coordinator({ ...call, wanted }, ctx))),
+	});
+}
+
+/** What else of this project is set, for its own @ultimate. */
+export function configureProject() {
+	return defineTool({
+		name: CONFIGURE,
+		scope: "main",
+		description:
+			"Reads this project's other settings, and changes the one part you give; what you leave out stays. `skills`: whether agents " +
+			"here get the skills of the home folder (`home`) and the project's own (`project`). `sessions`: what new sessions start with, " +
+			"the model by name or id, `thinking`, and `folder`, a full path. By yourself you set only a model people " +
+			"chose under Model families, any other one when an owner asks for it here. Tell the people here the old value " +
+			"(`before`), the new one (`now`) and the `notes`: whom it reaches and from when on.",
+		parameters: SettingsWanted,
+		structuredOutputSchema: SettingsNow,
+		// No `replay`, as above.
+		execute: async (wanted, api, context) =>
+			answered(await onServer(api, context, (setup, call, ctx) => setup.configure({ ...call, wanted }, ctx))),
 	});
 }
 
