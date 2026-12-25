@@ -60,7 +60,9 @@ export function Mark({ row }: { readonly row: RailRow }) {
 	const now = useContext(MinuteNow);
 	if (row.kind !== "workspace") return null;
 	const branch = known.branches.get(row.workspace);
-	const state = stateOf(row, asking, testing, now, branch);
+	const stands = stateOf(row, asking, testing, now, branch);
+	// That an answer is new is said beside the mark.
+	const state = stands === "unread" ? restOf(branch) : stands;
 	if (known.ultimate.has(row.workspace)) return <Tile state={state} />;
 	return branch === undefined ? <Node state={state} /> : <BranchTile hue={branch.hue} state={state} />;
 }
@@ -182,7 +184,7 @@ export function HeadEnd() {
 	);
 }
 
-/** What a mark says of `state`: what the session does. That an answer is new stands beside it. */
+/** What a tile's corner says of `state`: what the session does. That an answer is new stands beside it. */
 const atWork = (state: State): State => (state === "unread" ? "idle" : state);
 
 /** A coordinator's mark: a tile as @ultimate's in its label's colour, with what it does in its corner. */
@@ -196,9 +198,7 @@ export function BranchTile({ hue, state }: Pick<OurBranch, "hue"> & { readonly s
 }
 
 /** The mark of a session a person started: what it does. */
-const Node = ({ state }: { readonly state: State }) => (
-	<Dot className={`${styles.dot} ${styles.node}`} state={atWork(state)} />
-);
+const Node = ({ state }: { readonly state: State }) => <Dot className={`${styles.dot} ${styles.node}`} state={state} />;
 
 /** The lander's mark: it is code, no session. */
 export function LanderTile({ row }: { readonly row: RailRow }) {
