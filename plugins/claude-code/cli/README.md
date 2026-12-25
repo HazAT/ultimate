@@ -28,8 +28,13 @@ Each has a test. All are worth sending to the original.
   reason; one paid from usage credits is never tried again, whatever else went wrong with it.
 - Stop also works while a big message is still being written to the command.
 - A connection that breaks before any answer is tried again.
-- After an answer without visible text, the next turn starts from Pi's history. An answer of only "(no content)" is left out of
-  it, as the command does.
+- An answer that shows nothing (only thinking, blank text or "(no content)") is left out of the history, as the command does
+  since 2.1.358 at the latest, and the next turn starts from Pi's history.
+- A command whose own history doesn't line up with Pi's no longer ends the conversation. A kept process is replaced once by a
+  new one. If that doesn't line up either, the request carries Pi's history alone, and the answer's `claude-code.turn-relay`
+  diagnostic says why (`rebuilt`). Images then go as Pi has them.
+- A command that already asks while it takes the history is refused; that error says what to do.
+- Calls of another provider that share an id between answers get distinct ones.
 - A tool named without its prefix is replayed under the name it was offered by; its arguments show while they stream in.
 - Never more than four cache marks, also inside tool results.
 - A model newer than pi-ai's list has its family's limits, prices and abilities; one that pi-ai dropped has not.

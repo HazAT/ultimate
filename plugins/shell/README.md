@@ -21,7 +21,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
   | `idle` and a blue dot after it | a new answer you haven't read; a finished branch has the dot after `landed`, `concluded` or `kept`. While somebody works, tests or lands, the word for that stays. If an agent marked the answer for you, quiet words below the row say why ([`ultimate.unread`](../unread/README.md)) |
   | `stuck`, red | nobody and nothing will move it: its run failed, it could not start, or it stopped and nobody took care of it for 10 minutes. It says why |
   | `asked someone else`, `asked an owner` | a question you can't answer |
-  | `working`, `testing`, `idle` | it works; a test it started runs in the background; it rests |
+  | `working`, `testing`, `idle` | it works; a test it started runs in the background, and the command stands there for who may read that chat; it rests |
   | `waits for …` | another branch has to land first |
   | `queued`, `landing` | the lander has it |
 

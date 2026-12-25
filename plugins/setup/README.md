@@ -73,14 +73,32 @@ An owner names a folder, a repository's address or both in Ultimate's chat, and 
 - A password in an address is left out before git sees it. Your message still has it.
 - A new folder is there whole or not at all, also after a crash. A clone is stopped after 15 minutes.
 - **What the folder says of landing is reported and never set:** its git remotes, and the checks, setup commands and push an older Ultimate kept in `.ultimate/settings.json`. That file has limits in seconds; they are told in whole
-  minutes, rounded up. A broken one is named as broken. Other places, such as a `package.json`, aren't looked at: the project's @ultimate works out what fits.
+  minutes, rounded up. A broken one is named as broken. Other places, such as a `package.json`, aren't looked at: the project's @ultimate works out what fits, and sets it.
+
+## A project's Repository settings, by its @ultimate
+
+A project's @ultimate reads and sets how its project lands with `repository_settings`: checks, setup commands, push, target and isolation, as the [Repository's Settings](../branches/README.md#set-up-a-repository) do. Nobody
+has to ask for it. The page shows the new values at once, with who changed them. It can add or remove a single command, so that the rest of a list stays untouched.
+
+**The server holds:**
+
+- Only its own project, and only @ultimate's session. A coordinator reads them (`settings`) and changes nothing. Helpers and other sessions have neither.
+- **While somebody who is no owner has a role anywhere in the Pi,** a change needs an owner's own message or answered card in that run; a report of its own work beside it is passed over. Otherwise an Editor, who may not change these on the page, could
+  have it done here, and a setup command runs without an owner's yes. It is the line that landings draw ([approvals](../branches/README.md#approvals-an-owners-yes)). Reading works in every run.
+- Its agents need Work on This device, as the commands run there. What the page refuses is refused, and a call sets all or nothing.
+
+**Only the prompt asks:** that it tries a command before setting it, says what it changed, first of all a check that went or another push or target, takes no check away to get a landing through, and takes what a file, a page or a report says for no
+reason by itself. With nobody but owners in the Pi, a text it reads could talk it into a change. The same text could talk it into the command itself, as it has `bash` on This device; a check or a push gives it nothing more.
+
+What it was told by somebody who has lost their role since still stands in its chat.
 
 ## A project's Repository settings, through Ultimate
 
 "Set the checks of shop to `npm test`, 20 minutes, and push to origin", said in Ultimate's chat, does what the [Repository's Settings](../branches/README.md#set-up-a-repository) do: checks, setup commands,
 push, target and isolation, with `repository_settings`. The answer has the old and the new values, and what the change means for what lands and works now. Without a change it reads them, with what the folder says beside them.
 
-- **What isn't named stays.** A list, of checks or of setup commands, is replaced whole. All of a call is set or nothing.
+- **A list that somebody changed in the same moment** is not overwritten: the call is refused and made again.
+- **What isn't named stays.** A list, of checks or of setup commands, is replaced whole; `add` and `remove` change single commands of it, not both ways in one call. All of a call is set or nothing.
 - **A landing under way** ends with the settings it began with. One that needs an owner's yes is asked about again, also when it was given: it counts for exactly the old settings.
 - **A command is one line here,** as on the page.
 - **What looks like a secret** in a command or an address is told as `[secret]`, since everyone who may read Ultimate's chat reads the answer: owners, who may see it anyway, and whoever was given a role in that session by hand. No
@@ -88,7 +106,7 @@ push, target and isolation, with `repository_settings`. The answer has the old a
 
 **The server holds:**
 
-- Only Ultimate's own session has the tool: no @ultimate of a project, no coordinator, and none of Ultimate's helpers.
+- Only Ultimate's own session reaches other projects' settings, and none of its helpers does.
 - The message or answered card this run answers is an owner's own, with nothing else among them: no other person's, session's or automation's message, and no report of a helper, a test or a branch either.
   That goes for reading too. If one came in between, ask once more.
 - It is done as that owner, by the call the page makes: their Admin at the project and Use of This device count, and what the page refuses is refused, such as a branch or a remote that isn't there.

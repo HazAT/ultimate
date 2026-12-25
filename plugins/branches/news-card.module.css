@@ -45,3 +45,9 @@
 .words :is(p, ul, ol, pre, div) + p {
 	margin-block-start: 0.625rem;
 }
+
+.waits {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}

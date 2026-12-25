@@ -33,6 +33,13 @@ export type NativeContentBlock =
   | { type: "redacted_thinking"; data: string; [key: string]: unknown }
   | { type: "tool_use"; id: string; name: string; input: Record<string, unknown>; [key: string]: unknown };
 
+/** Whether an answer shows anything: a tool call, or text that isn't blank and isn't Claude Code's placeholder. */
+export function isVisibleAnswer(blocks: NativeContentBlock[]): boolean {
+  return blocks.some(
+    (block) => block.type === "tool_use" || (block.type === "text" && !["", "(no content)"].includes(block.text.trim())),
+  );
+}
+
 export interface NativeFrame {
   type: "user" | "assistant";
   message: {

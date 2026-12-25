@@ -1,0 +1,86 @@
+/* A test under way: a row of `section-card.tsx` in the colour of what works, as a landing's step under way. */
+.test {
+	--semantic-color-text-primary: var(--semantic-color-text-link);
+}
+
+.name {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.sign {
+	display: flex;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.sign {
+		animation: turn 1.2s linear infinite;
+	}
+}
+
+@keyframes turn {
+	to {
+		rotate: 360deg;
+	}
+}
+
+.opened {
+	--semantic-color-text-primary: var(--u-foreground, inherit);
+	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
+	display: flex;
+	flex-direction: column;
+	gap: 0.625rem;
+	padding: 0.625rem 0.75rem;
+}
+
+/* Unfolded, it stands whole below. */
+[data-panel-open] .command {
+	visibility: hidden;
+}
+
+.whole {
+	flex: none;
+
+	& code {
+		max-block-size: 3lh;
+	}
+}
+
+/* The chat keeps its half. */
+.output code {
+	max-block-size: max(3lh, 24svh - 2.5rem);
+}
+
+.foot {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.facts {
+	flex: 1;
+	min-inline-size: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.stop {
+	min-block-size: var(--u-cell, 1.5rem);
+	padding-inline: 0.75rem;
+}
+
+@media (pointer: coarse) {
+	.stop {
+		min-block-size: 2.75rem;
+		padding-inline: 1rem;
+	}
+}
+
+/* With the keyboard up there is hardly room for the output. */
+@media (pointer: coarse) and (height < 30rem) {
+	.whole {
+		display: none;
+	}
+}

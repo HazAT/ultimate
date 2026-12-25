@@ -4,7 +4,9 @@
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import {
+	arr,
 	bool,
 	EpochMs,
 	type FacetHost,
@@ -29,8 +31,9 @@ import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { endLeftover, runCommand } from "../shared/command.ts";
 import { deliver } from "../shared/deliver.ts";
 import { type TestEnd, TestResult } from "./contract.ts";
-import { RunId, Started } from "./own.ts";
+import { Started } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
+import { RunId } from "./running.ts";
 import { endText } from "./words.ts";
 
 /** How long a run may take when its agent names no limit, in seconds. */
@@ -41,6 +44,9 @@ const LOG_BYTES = 50_000_000;
 
 /** How long logs stay, in ms. */
 const LOG_AGE = 14 * 24 * 3_600_000;
+
+/** The most characters of a run's output that people see while it runs: as many as its result has. */
+const TAIL = 4_000;
 
 const RunArgs = obj({
 	run: RunId,
@@ -82,7 +88,7 @@ const TellJob = crewPlugin.job("tell", {
 });
 
 export const TestRuns = crewPlugin.local("runs", {
-	version: 3,
+	version: 4, // what people see of them
 	params: {},
 	members: {
 		/** Starts a run; the same `call` of a session again answers the run it started, while that runs. */
@@ -101,10 +107,17 @@ export const TestRuns = crewPlugin.local("runs", {
 		running: method(obj({ session: SessionId }), obj({ running: int() })),
 		/** The sessions with one under way, each with when its oldest one started. */
 		since: map(EpochMs),
+		/** All that `running` counts, in the order they started. */
+		now: arr(obj({ run: RunArgs, ended: bool() })),
+		/** The end of what run `run` of `session` printed so far; `null`: no such run is under way. */
+		output: method(obj({ session: SessionId, run: RunId }), union([str(), nul()])),
 		/** Whether any session's is under way: a reload of this plugin cuts it off. */
 		busy: method(obj({}), bool()),
-		/** Ends run `run` of `session`, or all of its runs, and resolves once their processes are gone. */
-		cancel: method(obj({ session: SessionId, run: opt(RunId) }), obj({ cancelled: int() })),
+		/**
+		 * Ends run `run` of `session`, or all of its runs, and resolves once their processes are gone. `by`: the person who
+		 * stopped it, whom its agent is then told; without one it hears nothing.
+		 */
+		cancel: method(obj({ session: SessionId, run: opt(RunId), by: opt(str()) }), obj({ cancelled: int() })),
 	},
 });
 
@@ -118,12 +131,21 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 
 		/** Runs being cancelled: one that ends by itself in that moment is not reported either. */
 		const cancelled = new Set<RunId>();
+		/** Who stopped a run, by its id. */
+		const stoppedBy = new Map<RunId, string>();
+		/** The end of what each run printed so far. */
+		const printed = new Map<RunId, string>();
+		const forget = (run: RunId) => {
+			cancelled.delete(run);
+			stoppedBy.delete(run);
+			printed.delete(run);
+		};
 
 		const tells: JobHandle<Static<typeof TellArgs>, unknown, undefined> = self.job(TellJob, {
 			run: async ({ run, end }, ctx) => {
 				await endLeftover(pidFileOf(run.log));
 				if (end === null) {
-					cancelled.delete(run.run);
+					forget(run.run);
 					return {};
 				}
 				await deliver(
@@ -139,6 +161,7 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 					{ plugin: crewPlugin.name, name: "Test" },
 					ctx,
 				);
+				forget(run.run);
 				return {};
 			},
 			// Cut off by crashes, which say nothing about the message: it still has to arrive.
@@ -148,16 +171,24 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 		});
 
 		const runs = self.job(RunJob, {
-			run: (args, ctx) => runTest(args, ctx.abortSignal ?? new AbortController().signal),
+			run: (args, ctx) =>
+				runTest(args, ctx.abortSignal ?? new AbortController().signal, (text) =>
+					printed.set(args.run, ((printed.get(args.run) ?? "") + text).slice(-TAIL)),
+				),
 			finish: (outcome, tx) => {
 				const { args } = outcome;
 				const start = (end: TestEnd | null) => void tx.start(tells, { run: args, end }, { key: args.run });
 				if (cancelled.has(args.run)) return start(null);
 				if (outcome.kind === "done") return start(outcome.result);
 				const { error } = outcome;
-				if (error.kind === "aborted" && error.reason === "abort") return start(null);
 				const { command, folder, log } = args;
 				const end = { command, folder, log, ms: 0, tail: "" };
+				if (error.kind === "aborted" && error.reason === "abort") {
+					const by = stoppedBy.get(args.run);
+					if (by === undefined) return start(null);
+					const tail = plain(printed.get(args.run) ?? "").trim();
+					return start({ ...end, outcome: "cut-off", reason: by, ms: Date.now() - startOf(args.run), tail });
+				}
 				start(
 					error.kind === "threw"
 						? { ...end, outcome: "failed", reason: `it could not run: ${error.error.message}` }
@@ -192,8 +223,22 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 					if (entry.phase !== "blocked") since[entry.args.session] ??= startOf(entry.args.run);
 				return since;
 			}),
+			now: self.derive([runs.running, tells.running], ([under, untold]) =>
+				[
+					...untold.flatMap((tell) =>
+						tell.phase === "blocked" || tell.args.end === null ? [] : [{ run: tell.args.run, ended: true }],
+					),
+					...under.flatMap((run) => (run.phase === "blocked" ? [] : [{ run: run.args, ended: false }])),
+				].sort((a, b) => startOf(a.run.run) - startOf(b.run.run)),
+			),
+			output: async ({ session, run }) =>
+				runs.running.value.some(
+					(entry) => entry.phase !== "blocked" && entry.args.run === run && entry.args.session === session,
+				)
+					? plain(printed.get(run) ?? "")
+					: null,
 			busy: async () => runs.running.value.some(({ phase }) => phase !== "blocked"),
-			cancel: async ({ session, run }, ctx) => {
+			cancel: async ({ session, run, by }, ctx) => {
 				const found = runs.running.value.flatMap((entry) =>
 					entry.phase === "running" &&
 					entry.args.session === session &&
@@ -201,7 +246,10 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 						? [{ id: entry.id, run: entry.args.run }]
 						: [],
 				);
-				for (const each of found) cancelled.add(each.run);
+				for (const each of found) {
+					if (by === undefined) cancelled.add(each.run);
+					else stoppedBy.set(each.run, by);
+				}
 				await Promise.all(found.map(({ id }) => runs.abort(id, ctx)));
 				return { cancelled: found.length };
 			},
@@ -210,10 +258,21 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 }
 
 /** When run `run` started: its id is a UUIDv7, which begins with its time. */
-const startOf = (run: RunId) => Number.parseInt(run.replace("-", "").slice(0, 12), 16) as EpochMs;
+export const startOf = (run: RunId) => Number.parseInt(run.replace("-", "").slice(0, 12), 16) as EpochMs;
 
-/** Runs one test to its end, all it prints into its log. */
-async function runTest({ command, folder, limit, log }: RunRow, signal: AbortSignal): Promise<TestEnd> {
+/** What a terminal would show of `text`: without its codes, and of a line written over again and again the last. */
+const plain = (text: string) =>
+	stripVTControlCharacters(text)
+		.split("\n")
+		.map((line) => line.slice(line.lastIndexOf("\r", line.length - 2) + 1))
+		.join("\n");
+
+/** Runs one test to its end, all it prints into its log, and to `heard`. */
+async function runTest(
+	{ command, folder, limit, log }: RunRow,
+	signal: AbortSignal,
+	heard: (text: string) => void,
+): Promise<TestEnd> {
 	const startedAt = Date.now();
 	const file = openSync(log, "w", 0o600);
 	let left = LOG_BYTES;
@@ -235,7 +294,10 @@ async function runTest({ command, folder, limit, log }: RunRow, signal: AbortSig
 			pidFile: pidFileOf(log),
 			signal,
 			limits: { total: limit * 1_000 },
-			onOutput: keep,
+			onOutput: (text) => {
+				keep(text);
+				heard(text);
+			},
 		});
 		return {
 			outcome: ran.ok ? "passed" : "failed",
@@ -243,7 +305,7 @@ async function runTest({ command, folder, limit, log }: RunRow, signal: AbortSig
 			command,
 			folder,
 			ms: Date.now() - startedAt,
-			tail: ran.output,
+			tail: plain(ran.output),
 			log: kept ? log : "",
 		};
 	} finally {

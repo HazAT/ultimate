@@ -170,26 +170,32 @@ export const ProjectWanted = {
 	name: str({ min: 1, max: 200 }),
 };
 
-/** The global @ultimate's tool that reads and changes a project's Repository settings. */
+/** The tool that reads and changes Repository settings: @ultimate's for its own project, the global one's for any. */
 export const REPOSITORY_SETTINGS = "repository_settings";
 
 const Command = str({ min: 1, max: 4_000 });
+const Check = obj({ command: Command, minutes: opt(int()) });
 
 /** The settings that can be changed. The limits are `ultimate.branches`'. */
 export const RepositoryFields = {
 	/** By name or id. */
 	project: str({ min: 1, max: 200 }),
-	checks: arr(obj({ command: Command, minutes: opt(int()) }), { max: 50 }),
+	checks: arr(Check, { max: 50 }),
 	setup: arr(Command, { max: 50 }),
+	/** Single commands of the two lists; the rest of a list stays. */
+	add: obj({ checks: opt(arr(Check, { max: 50 })), setup: opt(arr(Command, { max: 50 })) }),
+	remove: obj({ checks: opt(arr(Command, { max: 50 })), setup: opt(arr(Command, { max: 50 })) }),
 	push: str({ max: 200 }),
 	target: str({ min: 1, max: 200 }),
 	isolate: bool(),
 };
-/** What to change of a project's; nothing: it is only read. */
+/** What to change of a project's, which only the global @ultimate names; nothing: it is only read. */
 export const RepositoryWanted = obj({
-	project: RepositoryFields.project,
+	project: opt(RepositoryFields.project),
 	checks: opt(RepositoryFields.checks),
 	setup: opt(RepositoryFields.setup),
+	add: opt(RepositoryFields.add),
+	remove: opt(RepositoryFields.remove),
 	push: opt(RepositoryFields.push),
 	target: opt(RepositoryFields.target),
 	isolate: opt(RepositoryFields.isolate),
@@ -247,11 +253,11 @@ export const ProjectReady = obj({
 export type ProjectReady = Static<typeof ProjectReady>;
 
 /**
- * For the worker of `session`, which has to be the global @ultimate's: a project an owner asked for there, and the settings of
- * its repository. Whoever knows how serves it (`ultimate.setup`, which finds out who asked); without that the tool fails.
+ * For the worker of `session`: a project an owner asked for in the global @ultimate's, and the settings of a repository. Whoever
+ * knows how serves it (`ultimate.setup`, which finds out who may); without that the tools fail.
  */
 export const ProjectSetup = agentPlugin.remote("project-setup", {
-	version: 2, // `repository`, `found`
+	version: 3, // a project's own @ultimate, `add` and `remove`
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -267,7 +273,10 @@ export const ProjectSetup = agentPlugin.remote("project-setup", {
 			}),
 			ProjectReady,
 		),
-		/** Reads or changes a repository's settings, in the name of the one owner whose own words that run answers. */
+		/**
+		 * Reads or changes a repository's settings: any project's for the global @ultimate, in the name of the one owner whose
+		 * own words that run answers; its own project's for an @ultimate, and to read for a coordinator.
+		 */
 		repository: method(obj({ conversation: ConversationKey, task: int(), wanted: RepositoryWanted }), RepositoryNow),
 	},
 });

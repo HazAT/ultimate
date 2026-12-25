@@ -6,6 +6,7 @@ import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { type PagePerson, person, refused, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { Tests } from "../own.ts";
+import { RunningTests, TestOutput } from "../running.ts";
 import { TestsNow } from "../sidebar.ts";
 import { answered, appears, code, runs, World } from "./world.ts";
 
@@ -63,6 +64,55 @@ describe("a sidebar hears", () => {
 			w.server.host.root((ctx) => ctx.get(TestsNow, {}), context, { principal: { kind: "worker", session: open } }),
 		);
 		for (const session of [open, hidden]) await w.tests(session, (tests, ctx) => tests.cancel({}, ctx));
+	});
+});
+
+describe("a running test", () => {
+	const as = <T>(who: PagePerson, act: (ctx: Parameters<Parameters<World["asServer"]>[0]>[0]) => Promise<T>) =>
+		w.server.host.root(act, context, { principal: who });
+
+	it("is seen by who may read the chat, with the end of its output, and by nobody else", async () => {
+		const session = await w.session();
+		const other = await w.session();
+		const { run } = await w.start(session, "echo first line; sleep 600");
+		const viewer = await person(w.server, { name: "Vera", in: [session], role: "viewer" }, context);
+		const stranger = await person(w.server, { name: "Stan", in: [other], role: "admin" }, context);
+		await as(viewer, async (ctx) => {
+			const { tests } = await ctx.get(RunningTests, { session });
+			const [test] = await until(tests, ({ length }) => length > 0, within("the test", ctx));
+			assert.equal(test?.command, "echo first line; sleep 600");
+			const { tail } = await ctx.get(TestOutput, { session, run });
+			await until(tail, (now) => now === "first line\n", within("its output", ctx));
+		});
+		await assert.rejects(as(stranger, (ctx) => ctx.get(RunningTests, { session })));
+		await assert.rejects(as(stranger, (ctx) => ctx.get(TestOutput, { session, run })));
+		// By way of a chat they may read they get nothing of it either.
+		await as(stranger, async (ctx) => {
+			const { tests } = await ctx.get(RunningTests, { session: other });
+			assert.deepEqual(await until(tests, () => true, within("no tests", ctx)), []);
+			const { tail } = await ctx.get(TestOutput, { session: other, run });
+			await new Promise((resolve) => setTimeout(resolve, 1_000));
+			assert.equal(tail.value, "");
+		});
+		await w.tests(session, (tests, ctx) => tests.cancel({}, ctx));
+	});
+
+	it("is stopped by who may stop the agent, which hears who did", async () => {
+		const session = await w.session();
+		const { run } = await w.start(session, "echo so far; sleep 600");
+		const viewer = await person(w.server, { name: "Vince", in: [session], role: "viewer" }, context);
+		const pat = await person(w.server, { name: "Pat", in: [session], role: "participant" }, context);
+		await refused(
+			as(viewer, async (ctx) => (await ctx.get(RunningTests, { session })).stop({ run }, ctx)),
+			"forbidden",
+		);
+		await as(pat, async (ctx) => {
+			const { tail } = await ctx.get(TestOutput, { session, run });
+			await until(tail, (now) => now !== "", within("its output", ctx));
+			await (await ctx.get(RunningTests, { session })).stop({ run }, ctx);
+		});
+		const [end] = await w.ends(session);
+		assert.deepEqual([end?.outcome, end?.reason, end?.tail], ["cut-off", "Pat", "so far"]);
 	});
 });
 

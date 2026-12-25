@@ -2,6 +2,7 @@
 // leaves.
 import {
 	arr,
+	Caller,
 	CallerKey,
 	type Ctx,
 	int,
@@ -17,10 +18,25 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { ListsBefore, RepositoryChanges, RepositoryId } from "./contract.ts";
 import { branchesPlugin } from "./plugin.ts";
 
 export { NoteEntry } from "./news.ts";
+export { othersHere } from "./owners.ts";
 export { COORDINATOR, COORDINATOR_PURPOSE } from "./prompt.ts";
+
+/**
+ * Changes a repository's settings for `by`, an agent too, which the kind lets only people do. Whoever calls finds out whether
+ * they may; all else is as on the page: git's checks, and that `by` may run commands on This device at `at`.
+ */
+export const RepositoryConfiguring = branchesPlugin.local("configuring", {
+	version: 1,
+	params: { repository: RepositoryId },
+	members: {
+		/** Refused where one of the lists given isn't as in `from` any more. */
+		configure: method(obj({ by: Caller, at: WorkspaceId, changes: RepositoryChanges, from: ListsBefore })),
+	},
+});
 
 /** The sessions caller `caller` may open now, live: those they are present in, and the archived ones they could restore. */
 export const OpenSessions = branchesPlugin.local("open-sessions", {
