@@ -34,7 +34,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 - **Another machine:** what works on another one than this Pi's own says so with a small screen and the machine's name: a coordinator, also a finished one, a session, a helper that works elsewhere than its session, and below the
   project's name each machine its open branches and sessions work on now, folded or open. Work on this device says nothing. While a branch waits to start there because the machine does not answer, the screen is struck through and
   words say it. Otherwise nothing is said of whether it can be reached: Pi Roam doesn't know that for sure.
-- **The repository** on GitHub stands below the project's name, with whether it is private or public if GitHub says so.
+- **GitHub**, the last row of a project whose repository is there, opens it in a new tab. It says whether it is private or public, if GitHub says so, and its whole name under the pointer. A press anywhere on the band above is the project's own.
 - **Project memory** opens from the menu of @ultimate's row. **New session** is the + beside Sessions.
 - **Ultimate**, the session above all projects, has one row on top, for owners.
 
@@ -77,7 +77,7 @@ Everything keeps to one measure, and the values are in `look.css`. A new part ta
 
 ## Room for a finger
 
-On a phone, rows and headings in the sidebar are at least 44 px high, and ⋯ is at least 48 × 40 px. Helpers are 40 px high with the room below them, a repository's link 32 px. Texts are 12 to 14 px there. In the row at the top every button is 44 px high, ☰, @ultimate and your initial at least 40 px wide, + and ⋯ 36. All texts have a contrast of at least 4.5:1 in both themes.
+On a phone, rows and headings in the sidebar are at least 44 px high, and ⋯ is at least 48 × 40 px. Helpers are 40 px high with the room below them. Texts are 12 to 14 px there. In the row at the top every button is 44 px high, ☰, @ultimate and your initial at least 40 px wide, + and ⋯ 36. All texts have a contrast of at least 4.5:1 in both themes.
 
 ## Who sees what
 

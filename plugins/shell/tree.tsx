@@ -265,9 +265,9 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 						<HeadNow value={head}>
 							<RailRowView model={headModel} row={row} />
 						</HeadNow>
-						{runsOn.length > 0 || (open ? github !== null : hasStuck) ? (
+						{runsOn.length > 0 || (!open && hasStuck) ? (
 							<div className={open ? styles.under : `${styles.under} ${tree.foldedLine}`}>
-								{open ? github && <Repo {...github} /> : hasStuck && <Stuck count={hidden} />}
+								{!open && hasStuck ? <Stuck count={hidden} /> : null}
 								{runsOn.map(([id, machine]) => (
 									<OnMachine key={id} machine={machine} whole={!open && runsOn.length === 1} />
 								))}
@@ -333,6 +333,7 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 									<Places model={things} root={row.workspace} />
 								</div>
 							)}
+							{github && <Repo {...github} />}
 						</>
 					)}
 				</section>
