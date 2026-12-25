@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	type JsonObject,
 	type SessionId,
 	ThingsList,
 	until,
@@ -21,7 +22,7 @@ import { callAnswer, type PagePerson, person, thingsStore } from "@earendil-work
 import { StandingKind } from "../../agent/contract.ts";
 import { noteText } from "../../branches/news.ts";
 import { Notes } from "../../branches/own.ts";
-import { Threads } from "../../threads/contract.ts";
+import { ThreadNote, Threads } from "../../threads/contract.ts";
 import { answered, appears, code, resultsOf, World } from "./world.ts";
 
 const A2A = "tools.pi__agent_to_agent__messages__";
@@ -70,10 +71,13 @@ async function asked(who: PagePerson, session: SessionId, ...calls: string[]): P
 	return came(session, end);
 }
 /** Server code's input to `session`. */
-const input = (session: SessionId, author: InputAuthor) =>
+const input = (session: SessionId, author: InputAuthor, entry?: { kind: string; data: JsonObject }) =>
 	w.asServer(async (ctx) => {
 		const control = await ctx.get(SessionControl, { session });
-		await control.send({ text: "Look there", author, requestId: uuidv7(), whenBusy: "steer" }, ctx);
+		await control.send(
+			{ text: "Look there", author, requestId: uuidv7(), whenBusy: "steer", ...(entry && { entry }) },
+			ctx,
+		);
 	});
 const plugin = (name: string) => ({ kind: "plugin", plugin: name as never, name }) as const;
 const setRole = (who: PagePerson, place: WorkspaceId, role: "viewer" | "participant" | "none") =>
@@ -267,7 +271,7 @@ describe("whoever asks decides about another project", () => {
 		assert.match((await came(ultimate, end))[0]!, /"answers":/);
 	});
 
-	it("a branch's note takes nothing from a person's message, before it or in its run, and is nobody's own", async () => {
+	it("a branch's note, and a thread's, takes nothing from a person's message, before it or in its run, and is nobody's own", async () => {
 		const note = (id: string) =>
 			w.asServer(async (ctx) =>
 				(await ctx.get(Notes, { session: ultimate })).leave(
@@ -281,12 +285,17 @@ describe("whoever asks decides about another project", () => {
 		await w.say(ultimate, "Look there", w.owner);
 		await wait.waits();
 		await note("note:2");
+		const fromThread = { kind: ThreadNote.kind, data: { conversation: "7", title: "Pay", text: "Look there" } };
+		await input(ultimate, plugin("ultimate.threads"), fromThread);
 		await wait.open();
 		assert.match((await came(ultimate, end))[0]!, /"answers":/);
 		await note("note:3");
 		const alone = await next(ultimate, [read(there)]);
 		await input(ultimate, plugin("ultimate.branches"));
 		assert.match((await came(ultimate, alone))[0]!, NOBODY);
+		const threadAlone = await next(ultimate, [read(there)]);
+		await input(ultimate, plugin("ultimate.threads"), fromThread);
+		assert.match((await came(ultimate, threadAlone))[0]!, NOBODY);
 	});
 });
 

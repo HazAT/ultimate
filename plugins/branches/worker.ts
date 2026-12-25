@@ -50,7 +50,7 @@ import {
 	WaitArgs,
 	Waits,
 } from "./contract.ts";
-import { NoteEntry, newsOf } from "./news.ts";
+import { asideText, isAside, NoteEntry, newsKindOf, newsOf } from "./news.ts";
 import { Chat, ChatArgs, LISTED, Listed, Notes, refused, repositoryOf, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { branchText } from "./prompt.ts";
@@ -110,8 +110,8 @@ function serveNotes(host: FacetHost<PiRoamPrincipal>): void {
 			const author = { kind: "plugin", plugin: branchesPlugin.name, name: "Branches" } as const;
 			return {
 				leave: async ({ conversation, id, text }, context) => {
-					const drawn = { kind: NoteEntry.kind, data: newsOf("note", text) };
-					const { content, entry } = inputDraft(author, text, [], drawn);
+					const drawn = { kind: NoteEntry.kind, data: newsOf(newsKindOf({ id }), text) };
+					const { content, entry } = inputDraft(author, isAside({ id }) ? asideText(text) : text, [], drawn);
 					const requestId = `${branchesPlugin.name}:${id}`;
 					const left = { conversation, requestId, kind: entry.kind, data: entry.data!, content };
 					if (!(await leave(harness, left, context))) throw refused("there is no such conversation");
