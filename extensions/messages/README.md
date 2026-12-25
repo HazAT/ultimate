@@ -135,7 +135,9 @@ On desktop, 1–9 or an option's letter (`y`/`n` for Yes/No, `o` for Something e
 the next question or sends, ⇧Enter sends at once, `/` focuses the note (where Enter breaks a line and ⌘Enter or
 Ctrl+Enter sends), Esc clears an answer or, while Undo fills, undoes (so does `u`). Only the shown conversation's newest open card takes these keys, never a card in a layer marked
 `data-receded`. What the user picked and typed lives in durable UI state by message (`ext.questions.cards`, a name kept from before) until the
-card is answered, closed on conclusion or leaves the log.
+card is answered, closed on conclusion or leaves the log. An extension that shows `MessageQuestions` for a card of its own
+(a message the log never holds) gives it a negative id, passes `answerWith`, and keeps its draft until it clears it
+itself; such a card has no Dismiss.
 
 The answer stays with the original questions in the transcript. Open a question to inspect its options. The card
 shows each sent answer, skipped questions and the note from the structured reply on the message and its delivered
