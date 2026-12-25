@@ -135,6 +135,20 @@
 	flex-direction: column;
 }
 
+/* The one the page is in stands in its own light: its band is filled, and what lies under its rows, the shown one's fill too, has a
+ * breath of the same colour. The others stay as quiet as they are. */
+.project[data-ultimate-here] {
+	--u-sidebar: light-dark(oklch(0.975 0.01 var(--hue)), oklch(0.19 0.012 var(--hue)));
+	--u-accent: light-dark(oklch(0.93 0.022 var(--hue)), oklch(0.265 0.022 var(--hue)));
+	--band: light-dark(oklch(0.9 0.045 var(--hue)), oklch(0.31 0.055 var(--hue)));
+	--band-hover: light-dark(oklch(0.885 0.055 var(--hue)), oklch(0.33 0.06 var(--hue)));
+	--band-active: light-dark(oklch(0.875 0.06 var(--hue)), oklch(0.34 0.063 var(--hue)));
+	--band-lit: light-dark(oklch(0.83 0.09 var(--hue)), oklch(0.42 0.09 var(--hue)));
+	--band-text: light-dark(oklch(0.38 0.02 270), oklch(0.82 0.01 270));
+
+	background: var(--u-sidebar);
+}
+
 /* Its name's band is all a folded one is. The band is what lights up and what a click opens. */
 .projectRow {
 	position: relative;
@@ -913,5 +927,28 @@
 		content: "";
 		position: absolute;
 		inset: -0.25rem -0.5rem -0.5rem;
+	}
+}
+
+/* While its parts glide to their new places (on-top.ts) none lights up as it passes under the pointer. */
+.rail[data-ultimate-moving] > * {
+	pointer-events: none;
+}
+
+/* None shows through another, and the project that goes to the top passes over the others. */
+.rail[data-ultimate-moving] :is(.global, .section > *) {
+	background: var(--u-sidebar);
+}
+
+.rail[data-ultimate-moving] .project:first-child {
+	z-index: 1;
+}
+
+/* On its filled band the quiet and the red words need more. */
+.project[data-ultimate-here] > .projectRow {
+	--semantic-color-text-secondary: var(--band-text);
+
+	& > .under {
+		--semantic-color-text-negative: light-dark(oklch(0.455 0.175 25), oklch(0.8 0.115 25));
 	}
 }
