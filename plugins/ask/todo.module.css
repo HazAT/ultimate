@@ -8,6 +8,11 @@
 	font: 600 var(--semantic-typography-prose-primary-font-size) / 1.45 var(--semantic-font-family-ui);
 }
 
+/* A block of code stands from the words above it as from those below. */
+.told div:has(> * > pre) {
+	margin-block: 0.5rem;
+}
+
 .waits {
 	color: var(--waits);
 }
@@ -77,7 +82,7 @@
 }
 
 .end {
-	padding-block-end: 0.75rem;
+	padding-block-end: 0.25rem;
 }
 
 [data-ask-away] :is(.told, .command) {
