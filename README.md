@@ -64,16 +64,18 @@ ones that are there already go with `undo --patches`, below.
 
 ### Only some of the plugins
 
-Nine plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, aloud, dictation, Claude Code and reader mode. To add only them to a Pi Roam, run this on its machine:
+Ten plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, aloud, dictation, screen recordings, Claude Code and reader mode. To add only them to a Pi Roam, run this on its machine:
 
 ```sh
 pi-roam plugin install git:github.com/HazAT/ultimate@roam
 ```
 
+Screen recordings show no card that way ([why](plugins/recordings/README.md#limits)).
+
 **This way needs `npm`,** in the `PATH` Pi Roam was started with: pi.dev's installer doesn't bring it, and without it the command stops with "installing its dependencies failed" and Pi Roam's log says
 "spawn npm ENOENT". The command that installs the whole of Ultimate needs no `npm`.
 
-It brings all nine; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
+It brings all ten; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
 
 ## First steps
 
@@ -141,6 +143,7 @@ They work on any Pi Roam, also with the core switched off.
 | [sounds](plugins/sounds/README.md) | Soft tones for questions, answers and landings; off until you switch them on | Silence |
 | [aloud](plugins/aloud/README.md) | Reads an answer with a voice of your device | No button |
 | [dictation](plugins/dictation/README.md) | A microphone in the message box; speech goes to OpenAI if you have a key there, else to your browser's own recognition | No button |
+| [recordings](plugins/recordings/README.md) | A screen recording from Hex, pasted as one file, is a card with its pictures and words | It is attached as any other file |
 | [claude-code](plugins/claude-code/README.md) | Claude's models through the `claude` command on your machine, with that command's own login | No Claude Code to choose; sessions that use it need another model |
 | [reader](plugins/reader/README.md) | On a phone, a button that hides everything but the conversation | No button |
 

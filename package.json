@@ -13,6 +13,7 @@
 			"plugins/context",
 			"plugins/dictation",
 			"plugins/reader",
+			"plugins/recordings",
 			"plugins/sounds",
 			"plugins/threads"
 		]
