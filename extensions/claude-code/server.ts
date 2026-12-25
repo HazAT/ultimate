@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { realpath, stat } from 'node:fs/promises'
+import type { AuthCheck } from '@earendil-works/pi-ai'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import {
   createClaudeCodeProvider,
@@ -6,13 +9,14 @@ import {
 import {
   getClaudeStatus,
   closeClaudeProcesses,
+  resolveClaudeExecutable,
   useSpawn,
 } from '@earendil-works/pi-claude-code/src/claude-cli.ts'
 import { defineExtension, GenerationTask, hook, ProviderDoc } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { spawn } from '../../lib/spawn.ts'
-import { rebuiltOnOpen, inProcess } from '../../lib/errors.shared.ts'
+import { inProcess, isMissing } from '../../lib/errors.shared.ts'
 import { ClaudeCodeEnv } from './api.ts'
 import type { ClaudeCodeEnvService } from './api.ts'
 import { StatusAction } from './refs.ts'
@@ -125,7 +129,12 @@ export default function claudeCode(host: ExtensionHost) {
     return track(upstream.streamSimple(model, context, withBestEffortProjectEnv(options)))
   }
   const apiKey = upstream.auth.apiKey!
-  const checkAuthWithProjectEnv: typeof apiKey.check = (input) => {
+  const authDuringDiscovery = new AsyncLocalStorage<AuthCheck>()
+  let discoveredBinary: string | undefined
+  let discovering: Promise<void> | undefined
+  const checkAuthWithProjectEnv: typeof apiKey.check = async (input) => {
+    const checked = authDuringDiscovery.getStore()
+    if (checked) return checked
     let extra: Record<string, string> | undefined
     try {
       extra = host.want(ClaudeCodeEnv)?.env(undefined)
@@ -135,7 +144,27 @@ export default function claudeCode(host: ExtensionHost) {
     const ctx = extra
       ? { ...input.ctx, env: async (name: string) => extra[name] ?? input.ctx.env(name) }
       : input.ctx
-    return apiKey.check!({ ...input, ctx })
+    const auth = await apiKey.check!({ ...input, ctx })
+    if (!auth || shared.closing) return auth
+    try {
+      const command = await resolveClaudeExecutable(claudeCodeEnv())
+      if (!command) return auth
+      const path = await realpath(command)
+      const { ino, mtimeMs } = await stat(path)
+      const binary = JSON.stringify([path, ino, mtimeMs])
+      if (binary !== discoveredBinary) {
+        discovering ??= authDuringDiscovery
+          .run(auth, async () => {
+            if (await refreshClaudeModels(host, input.signal)) discoveredBinary = binary
+          })
+          .finally(() => (discovering = undefined))
+        await discovering
+      }
+    } catch (error) {
+      if (!input.signal.aborted && !isMissing(error))
+        host.notice(`Claude Code model discovery failed: ${String(error)}`)
+    }
+    return auth
   }
   const getModels = () => upstream.getModels().map(correctMetadata)
   const provider = {
@@ -154,16 +183,6 @@ export default function claudeCode(host: ExtensionHost) {
     if (!shared.facets.size) host.modelRuntime.unregisterProvider(provider.id)
   })
   host.modelRuntime.registerNativeProvider(provider)
-  host.onOpen(async () => {
-    rebuiltOnOpen(
-      'Claude Code model discovery runs again on the next open',
-      getClaudeStatus(claudeCodeEnv())
-        .then((status) => discoverModelsAfterRegistration(host, status))
-        .catch((error: unknown) =>
-          host.notice(`Claude Code model discovery failed: ${String(error)}`),
-        ),
-    )
-  })
   return defineExtension({
     name: 'claude-code',
     hooks: [
@@ -181,12 +200,10 @@ export default function claudeCode(host: ExtensionHost) {
   })
 }
 
-async function discoverModelsAfterRegistration(
+async function refreshClaudeModels(
   host: Pick<ExtensionHost, 'modelRuntime' | 'notice'>,
-  status: { loggedIn: boolean },
   signal?: AbortSignal,
 ) {
-  if (!status.loggedIn) return
   const refreshed = await host.modelRuntime.refresh({
     allowNetwork: true,
     providers: ['claude-code'],
@@ -194,6 +211,7 @@ async function discoverModelsAfterRegistration(
   })
   const error = refreshed.errors.get('claude-code')
   if (error) host.notice(`Claude Code model discovery failed: ${String(error)}`)
+  return !error && !refreshed.aborted
 }
 
 export const actions = {
@@ -203,7 +221,7 @@ export const actions = {
     if (refreshed.aborted || refreshed.errors.has('claude-code'))
       throw new Error('Claude Code status refresh failed')
     const status = await getClaudeStatus(claudeCodeEnv(), signal)
-    await discoverModelsAfterRegistration(host, status, signal)
+    if (status.loggedIn) await refreshClaudeModels(host, signal)
     signal.throwIfAborted()
     return {
       available: status.available,

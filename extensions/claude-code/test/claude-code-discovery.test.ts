@@ -1,16 +1,22 @@
 import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { discoverClaudeModels, useSpawn } from '@earendil-works/pi-claude-code/src/claude-cli.ts'
 import { modelFromDiscovery } from '@earendil-works/pi-claude-code/src/model-catalog.ts'
-import { until } from '../../../test/helpers.ts'
+import { ModelRuntime } from '@earendil-works/pi-coding-agent'
+import type { ExtensionHost } from '../../../server/extensions.ts'
+import { removeTemp, temp, until } from '../../../test/helpers.ts'
+import claudeCode from '../server.ts'
 
 // Pi upstream: @earendil-works/pi-claude-code@0.1.0 src/claude-cli.ts — childExit() settles for a child that already
 // exited (f697510). Discovery reads stdout to its end before awaiting the exit; when 'exit' came first (about 1 in 100
 // launches through the process helper) it hung. Drop with the matching pnpm patch when upstream fixes this.
 type Spawn = Parameters<typeof useSpawn>[0]
 
-function fakeClaude() {
+function claudeChild() {
   const stdin = new PassThrough()
   const stdout = new PassThrough()
   const child = Object.assign(new EventEmitter(), {
@@ -23,6 +29,11 @@ function fakeClaude() {
     exitCode: null as number | null,
     signalCode: null,
   })
+  return { stdin, stdout, child }
+}
+
+function fakeClaude() {
+  const { stdin, stdout, child } = claudeChild()
   const spawned: { env?: NodeJS.ProcessEnv }[] = []
   useSpawn(((_command: string, _args: string[], options: { env?: NodeJS.ProcessEnv }) => {
     spawned.push(options)
@@ -95,4 +106,86 @@ it('settles model discovery when Claude Code exits before its output ends', asyn
   await expect(discovery).resolves.toEqual([
     { value: 'default', displayName: 'Default', description: 'd' },
   ])
+})
+
+it('lists the upgraded CLI catalog on the next availability check', async () => {
+  const home = await temp()
+  const command = join(home, 'claude')
+  const install = async (version: string) => {
+    const replacement = join(home, version)
+    await writeFile(replacement, version, { mode: 0o755 })
+    await rename(replacement, command)
+  }
+  const opened = new AsyncDisposableStack()
+  try {
+    for (const [name, value] of Object.entries({ ...env, PI_CLAUDE_CODE_COMMAND: command }))
+      vi.stubEnv(name, value)
+    await install('2.1.337')
+    const runtime = await ModelRuntime.create({
+      authPath: join(home, 'auth.json'),
+      modelsPath: null,
+      refreshOnCreate: false,
+    })
+    let open: (() => Promise<void>) | undefined
+    claudeCode({
+      resource: (_key, create) => create(),
+      onOpen: (callback) => (open = () => callback(opened)),
+      onClose: () => {},
+      want: () => undefined,
+      notice: (message) => {
+        throw new Error(message)
+      },
+      modelRuntime: runtime,
+    } as Pick<
+      ExtensionHost,
+      'resource' | 'onOpen' | 'onClose' | 'want' | 'notice' | 'modelRuntime'
+    > as ExtensionHost)
+    const probes: string[] = []
+    useSpawn(((file: string, args: string[]) => {
+      const { stdin, stdout, child } = claudeChild()
+      const finish = (payload: unknown) => {
+        stdout.once('end', () => {
+          child.exitCode = 0
+          child.emit('exit', 0, null)
+        })
+        child.stderr.end()
+        stdout.end(`${JSON.stringify(payload)}\n`)
+      }
+      if (args[0] === 'auth') finish({ loggedIn: true, subscriptionType: 'max' })
+      else {
+        const version = readFileSync(file, 'utf8')
+        probes.push(version)
+        const id = version === '2.1.337' ? 'claude-opus-5-5' : 'claude-opus-5-6'
+        stdin.once('data', (chunk: Buffer) => {
+          const { request_id } = JSON.parse(chunk.toString()) as { request_id: string }
+          finish({
+            type: 'control_response',
+            response: {
+              request_id,
+              subtype: 'success',
+              response: {
+                models: [{ value: 'opus', resolvedModel: id, displayName: id, description: '' }],
+              },
+            },
+          })
+        })
+      }
+      return child
+    }) as unknown as Spawn)
+    await open?.()
+    const available = async () =>
+      (await runtime.getAvailable())
+        .filter((model) => model.provider === 'claude-code')
+        .map((model) => model.id)
+    await until(() => probes.length > 0)
+    expect(await available()).toEqual(['claude-opus-5-5'])
+    await install('2.1.354')
+    expect(await available()).toEqual(['claude-opus-5-6'])
+    expect(await available()).toEqual(['claude-opus-5-6'])
+    expect(probes).toEqual(['2.1.337', '2.1.354'])
+  } finally {
+    await opened.disposeAsync()
+    vi.unstubAllEnvs()
+    await removeTemp(home)
+  }
 })

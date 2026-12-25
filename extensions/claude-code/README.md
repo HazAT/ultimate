@@ -9,7 +9,7 @@ Install the CLI with `npm install -g @anthropic-ai/claude-code`, then run `claud
 **Claude Code setup…** in the command palette and refresh status. Once the CLI reports a login, pick a Claude Code model
 in the model picker. Login and logout stay external (`claude auth logout`); refresh after changing them, and the picker
 follows without a page reload. A status the CLI cannot report reads as an unconfirmed login, and a failed check can be
-retried.
+retried. After a CLI upgrade, the next model availability check discovers the new catalog without a manual refresh.
 
 No credentials are read, copied or logged. Status exposes only availability, login, subscription and plan, never account
 identity or raw CLI output.
