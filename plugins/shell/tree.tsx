@@ -399,12 +399,11 @@ function useLeadingTo(model: RailModel, lead: WorkspaceRow | undefined): RailMod
 	);
 }
 
-const ONE_WAITS = { ...NOTHING_FOR_YOU, waits: 1 };
 /** The end of the Goals row while the goal waits: for this person as anything else that does, as a number. */
 const GOAL_LINES = {
 	you: () => (
 		<span className={tree.end} data-ultimate-goal="waits">
-			<Count of={ONE_WAITS} />
+			<Count of={1} />
 		</span>
 	),
 	others: () => (

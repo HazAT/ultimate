@@ -244,7 +244,7 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 				) : (
 					<span className={styles.title}>{title}</span>
 				)}
-				<Count of={forYou} />
+				<Count of={forYou.waits} />
 			</Tabs.Tab>
 			{onClose === undefined ? null : (
 				<IconButton aria-label={t("closeTab", title)} className={styles.close} onClick={onClose}>
@@ -274,9 +274,9 @@ function AllTabs({
 		...(chats?.tabs ?? []).map(({ session, title, kind, label, state, forYou }) => ({
 			pane: paneOf(session),
 			title: kind === "ultimate" ? "Ultimate" : title,
-			icon: kind === "own" ? undefined : iconOf(label && { hue: label.hue }, state, forYou),
+			icon: kind === "own" ? undefined : iconOf(label && { hue: label.hue }, state),
 			closable: kind === "coordinator",
-			unseen: state === "unread" && !hasAny(forYou),
+			unseen: state === "unread" || hasAny(forYou),
 		})),
 		...others,
 	];
@@ -300,18 +300,15 @@ function AllTabs({
 	);
 }
 
-/** One component per tile, state and what there is for this person, which stands at the line's end: an icon is given as one. */
+/** One component per tile and state, as an icon is given as one. */
 const icons = new Map<string, ComponentType>();
-function iconOf(coordinator: Pick<Tab, "hue"> | undefined, state: State, forYou: ForYou): ComponentType {
-	const key = `${coordinator === undefined ? "ultimate" : coordinator.hue} ${state} ${forYou.waits} ${forYou.news}`;
+function iconOf(coordinator: Pick<Tab, "hue"> | undefined, state: State): ComponentType {
+	const key = `${coordinator === undefined ? "ultimate" : coordinator.hue} ${state}`;
 	const icon =
 		icons.get(key) ??
 		(() => (
 			<span className={styles.icon} data-ultimate-name={coordinator ? undefined : ""}>
 				{coordinator ? <BranchTile {...coordinator} state={state} /> : <Tile state={state} />}
-				<span className={styles.iconEnd}>
-					<Count of={forYou} />
-				</span>
 			</span>
 		));
 	icons.set(key, icon);

@@ -249,6 +249,12 @@ export type Asking = { readonly you: Needs; readonly all: ReadonlySet<WorkspaceI
  */
 const PATIENCE = 10 * 60_000;
 
+/** The states whose word gives way to something new to read; any other says what goes on, and then nothing new matters yet. */
+const AT_REST: ReadonlySet<State> = new Set(["unread", "idle", "waits", "landed", "concluded"]);
+/** Whether a session in `state` has something new to read: a new answer, or one marked for this person. */
+export const isUnread = (state: State, forYou: ForYou | undefined) =>
+	AT_REST.has(state) && (state === "unread" || (forYou?.news ?? 0) > 0);
+
 /** `now`: a time to go by, a minute old at most. */
 export function stateOf(row: WorkspaceRow, asking: Asking, testing: Testing, now: number, branch?: OurBranch): State {
 	const needsYou = asking.you.has(row.workspace);

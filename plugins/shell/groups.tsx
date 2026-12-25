@@ -15,7 +15,7 @@ import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-ro
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useContext, useMemo, useState } from "react";
 import { OnMachine } from "../branches/contract.web.ts";
-import { AskingNow, Count, MinuteNow, TestingNow, UnreadEnd, UnreadOf, useInWords, useMachineOf } from "./marks.tsx";
+import { AskingNow, Folded, MinuteNow, TestingNow, UnreadEnd, UnreadOf, useInWords, useMachineOf } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { WorkspaceRow } from "./projects.ts";
@@ -55,7 +55,7 @@ export function Ended({ part, title, items, model }: EndedProps) {
 				<KeyboardArrowDownIcon />
 				{title}
 				<span className={tree.number}>{items.length}</span>
-				{open ? null : <Count of={forYou} />}
+				{open ? null : <Folded of={forYou} />}
 				{open ? null : <TimeAgo at={endedAt(newest)} className={styles.age} />}
 			</Collapsible.Trigger>
 			<Collapsible.Panel className={tree.finished}>
@@ -83,7 +83,7 @@ function OneLine({ row, model }: { readonly row: WorkspaceRow; readonly model: R
 		[model],
 	);
 	const state = stateOf(row, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
-	const title = useInWords()(useContext(UnreadOf).get(row.workspace));
+	const title = useInWords()(useContext(UnreadOf).get(row.workspace), state);
 	return (
 		<div
 			className={`${styles.entry} ${styles.oneLine}`}
@@ -140,7 +140,7 @@ export function Sessions({ part, project, rows, model }: SessionsProps) {
 						<KeyboardArrowDownIcon />
 						{t("sessions")}
 						<span className={tree.number}>{rows.length}</span>
-						{open ? null : <Count of={forYou} />}
+						{open ? null : <Folded of={forYou} />}
 					</Collapsible.Trigger>
 				)}
 				{makes ? (

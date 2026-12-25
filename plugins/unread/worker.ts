@@ -44,7 +44,7 @@ export default defineFacet((host) => {
 			scope: "main",
 			description:
 				"Marks your next final answer as one people must not miss: something they asked for is live, something broke, or you " +
-				"told them something wrong; never progress, or a status that means nothing to them. It shows as a small quiet mark, " +
+				"told them something wrong; never progress, or a status that means nothing to them. It shows as a blue dot, " +
 				"with your reason, until they have seen it, and says that there is something to read, not that you wait for them: what " +
 				"they have to answer goes into `ask`, what they have to do into `ask_to_do`: both count for them and need no mark. Call it in the same run, " +
 				"before that answer, and put everything they need into the answer: this sends nothing by itself. A run that ends " +

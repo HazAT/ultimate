@@ -4,10 +4,10 @@ What is meant for you stands out, and each chat shows where what is new for you 
 
 ## For people
 
-- **A small square** in the colour of words is an answer an agent marked as meant for you, until you have seen it. The row says why, in the agent's words. It asks nothing of you.
+- **A blue dot** in the sidebar, where `idle` would stand, is an answer you haven't read. If an agent marked it as meant for you, the row also says why, in the agent's words. It asks nothing of you.
 - **An amber number** is what waits for your answer or your doing: questions you can answer, until they are answered or dismissed, what an agent asked you to do, and an open goal (`ultimate.goals`) that needs you.
-- **Both** stand in the sidebar, on a tab, in the list of tabs, at a folded project and, on a phone, on the button that opens the sidebar. The hover text and a screen reader say which it is, and how many.
-- **Any other new answer** has a small purple dot.
+- **Where the rows are out of sight,** at a folded project or group and, on a phone, on the button that opens the sidebar, the dot stands for marked answers alone; on that button the number takes its place. A tab has the number and no dot.
+- **The hover text** and a screen reader say which of the two it is, and how many.
 - **The "New" line** stands above the first thing that came after the last answer you had seen. Once you left with everything seen, it is gone.
 - **A chat with something marked for you opens at that line,** any other at its end.
 - **Seen** is a marked answer once its end was on your screen for a moment, on any device.
@@ -35,7 +35,7 @@ The tool `mark_for_people({ reason, to? })`, called directly, for @ultimate, Ult
 ## How it works
 
 The server waits for the first final answer after the call, also across a restart. Pi Roam's own read mark isn't used for "seen", as it passes over all that stands above the newest answer shown.
-[`ultimate.shell`](../shell/README.md) draws the squares, the numbers and the reasons.
+[`ultimate.shell`](../shell/README.md) draws the dots, the numbers and the reasons.
 
 ## Limits
 

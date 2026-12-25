@@ -247,8 +247,8 @@
 		margin-block: 0;
 	}
 
-	/* and the number or the mark, whose place it takes in Pi Roam's rows, stays. */
-	.rail .entry:not(.oneLine) > :first-child:first-child :has(> .forYou) {
+	/* and the number, whose place it takes in Pi Roam's rows, stays. */
+	.rail .entry:not(.oneLine) > :first-child:first-child :has(> .count) {
 		opacity: 1;
 	}
 }
@@ -284,7 +284,7 @@
 	grid-template-columns: calc(var(--mark) + 0.75rem) minmax(0, 1fr) auto;
 }
 
-.entry > :first-child > :last-child:has(.forYou, .age) {
+.entry > :first-child > :last-child:has(.count, .age) {
 	margin-inline-start: 0.5rem;
 }
 
@@ -416,14 +416,15 @@
 	vertical-align: top;
 }
 
-/* A message only to be read: a mark in the colour of words, as a state's are coloured or grey. */
+/* Something new to read: round and blue, as everybody knows it. No state has that colour or that shape. */
 .news {
-	display: inline-block;
+	display: block;
 	flex: none;
-	inline-size: 0.4375rem;
-	block-size: 0.4375rem;
-	border-radius: 0.125rem;
-	background: var(--semantic-color-text-primary);
+	align-self: center;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: 50%;
+	background: var(--u-news);
 }
 
 /* How much waits for whoever looks. */
@@ -484,28 +485,23 @@
 	}
 }
 
-/* The sum of all, a number and a mark, on Pi Roam's button that opens the sidebar on a phone. */
+/* The sum of all, a number or the blue dot, on Pi Roam's button that opens the sidebar on a phone. */
 :root[style*="--ultimate-count"] [data-coding-rail-open],
 :root[data-ultimate-has-news] :has(> [data-coding-rail-open]) {
 	position: relative;
 }
 
-/* The button's own ::before is taken. */
-:root[data-ultimate-has-news] :has(> [data-coding-rail-open])::after {
+/* The number stands in the same place and says more. */
+:root[data-ultimate-has-news]:not([style*="--ultimate-count"]) :has(> [data-coding-rail-open])::after {
 	position: absolute;
 	inset-block-start: 0.4375rem;
 	inset-inline-end: 0.3125rem;
-	inline-size: 0.4375rem;
-	block-size: 0.4375rem;
-	border-radius: 0.125rem;
-	background: var(--semantic-color-text-primary);
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: 50%;
+	background: var(--u-news);
 	content: "";
 	pointer-events: none;
-}
-
-/* Below the number. */
-:root[data-ultimate-has-news][style*="--ultimate-count"] :has(> [data-coding-rail-open])::after {
-	inset-block-start: 1.5rem;
 }
 
 :root[style*="--ultimate-count"] [data-coding-rail-open]::after {
@@ -652,12 +648,7 @@
 	--dot: var(--semantic-color-text-positive);
 }
 
-:is(.dot, .presence):is(
-		[data-state="working"],
-		[data-state="testing"],
-		[data-state="unread"],
-		[data-state="starting"]
-	) {
+:is(.dot, .presence):is([data-state="working"], [data-state="testing"], [data-state="starting"]) {
 	--dot: var(--u-brand);
 }
 
@@ -679,7 +670,7 @@
 	}
 }
 
-/* Without the pulse a ring says "working", a full dot "new answer". */
+/* Without the pulse a ring says "working". */
 @media (prefers-reduced-motion: reduce) {
 	:is(.dot, .presence):is([data-state="working"], [data-state="testing"], [data-state="starting"]) {
 		background: none;
