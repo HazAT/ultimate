@@ -2,7 +2,7 @@
 
 Every plugin loads on an unchanged Pi Roam, 1.10.0 as pi.dev's installer brings it and 1.11.0 from npm. A few things can only be done in Pi Roam itself. The patches here do them, and they are what we would ask
 Pi Roam's makers for. Ultimate's installer brings them to a Pi Roam from pi.dev, as finished files in a copy of it (`scripts/install/README.md`). By hand they go into a checkout of Pi Roam's source (below).
-Two of them are here a second time, for Pi Roam's `main` ("For Pi Roam's `main`" below).
+Two of them are here a second time for Pi Roam's `main`, with a third that is only there so far ("For Pi Roam's `main`" below).
 They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil Inc.: [its licence](LICENSE).
 
 ## The patches
@@ -25,6 +25,7 @@ All of them are loaded on the maintainer's Pi.
 
 Checked on 2026-12-24 against the source of what pi.dev's installer brought that day (build 202612211633, commit `dadd95045c`, which calls itself 1.10.0) and against
 the release 1.11.0 (the tag `v1.11.0`). The installer's build moves on: a patch that fits here may no longer fit tomorrow.
+**Since 2026-12-25 it brings 1.12.0** (build 202612251826). drafts-stay, needs-install, prompt-stays and wait-for-model no longer fit there, so there is no set for it yet.
 
 | Patch | pi.dev's build 202612211633, and 1.11.0 |
 | --- | --- |
@@ -38,13 +39,16 @@ the release 1.11.0 (the tag `v1.11.0`). The installer's build moves on: a patch 
 ## For Pi Roam's `main`
 
 Seven of the nine are in `main` since 2026-12-25, or not needed there any more: run-line, message-foot, turn-head (as `RunHead`), prompt-stays, renamed-person, lost-message, needs-install. The other two are in [`main/`](main/),
-made for `main` with their docs and tests:
+made for `main` with their docs and tests, and one more:
 
 - [1-wait-for-model.patch](main/1-wait-for-model.patch)
 - [2-drafts-stay.patch](main/2-drafts-stay.patch)
+- [3-astra-window.patch](main/3-astra-window.patch): GPT-6 Astra, 6.2 Astra and 6.3 Astra have 872,000 tokens of context under a ChatGPT login ("OpenAI Codex"), which is what OpenAI allows, instead of Codex's default of 272,000.
+  Nothing has to be set. **Chats are summarized much later, and a long one uses up the plan's limits faster.** It changes the list Pi Roam shows, not pi-ai's data file, because pi.dev's published list is laid over that file
+  and names 272,000 too; a plugin can't change that list. It fits 1.12.0 as well, and comes into the first table with the next set for pi.dev's build.
 
 They are for a Pi that runs from a checkout of `main`, and only for that: `scripts/patches` and a release don't look into that folder. In such a checkout, installed and built: `git am -3 <this folder>/main/*.patch`,
-then a restart. Checked against `746c6e14f4`, `62dbe67f45` and `d6296ed4e3`; `main` moves on every day.
+then a restart. Checked against `746c6e14f4`, `62dbe67f45`, `d6296ed4e3` and `0c50accd93`; `main` moves on every day.
 
 ## The sets for pi.dev's builds
 
@@ -62,7 +66,7 @@ git am <this folder>/run-line.patch      # and the others you want; the exceptio
 - **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. `lost-message.patch` and `wait-for-model.patch` need that restart. For the
   others `pi-roam apply` is enough. Nothing has to be built or installed.
 - **message-foot, turn-head:** take the code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/message-foot.patch`, then commit it. turn-head doesn't fit without run-line.
-- **On `main`** take the two in `main/` instead (above).
+- **On `main`** take the three in `main/` instead (above).
 - **To go back:** `git revert` the commit, then the same again.
 - **A restart** ends commands and background tests under way; the agents are told and go on. An answer being written is begun again.
 
@@ -70,7 +74,7 @@ A plugin that uses a patch has to load without it too. A new patch is one small 
 
 ## What each one leaves open
 
-The two for `main` leave the same open as their older versions.
+wait-for-model and drafts-stay for `main` leave the same open as their older versions.
 
 - **run-line:** a plugin replaces the part `RunLine`. If it fails, Pi Roam's own line shows.
 - **turn-head:** a plugin contributes the part `TurnHead`; without one there is no such row. A turn whose beginning isn't loaded yet has none, until the entries above it come.
@@ -79,6 +83,8 @@ The two for `main` leave the same open as their older versions.
   covered. Without https, browsers have no locks: tabs share their text, but unanswered messages are lost as before.
 - **wait-for-model:** a run can still end with "released" or "offers no model" if the providers plugin reloads just then. So load changes of Pi Roam's own plugins while no agent works.
 - **needs-install:** a change of `overrides` alone isn't noticed before npm wrote the lock file anew.
+- **astra-window:** OpenAI allows 872,000 for the other models of that login too; they keep what the list names, 272,000 or 500,000. Above 272,000 tokens the cost shown doubles, as in OpenAI's API prices; its page on the plans
+  rules such a surcharge out for GPT-6.1 Sol only. The number stands in the patch: if OpenAI lowers it, a chat that is too long is refused once and then summarized.
 - **renamed-person:** the person's connections break for about a second after the rename, and a call under way in that moment can fail. What was sent before keeps its name.
 
 ## Worked around, and what would remove the workaround
