@@ -174,7 +174,7 @@ declare const ultimate: {
   and is clamped to 1–1000.
 - `ultimate.entries(id, options)` and `search(text, options)`. Entries are compact (1000 raw entries
   of a busy conversation were 7.5 MB, its text 30 KB): message text whole, long tool results kept at start and end
-  (where an exit code is), arguments and non-`pi.*` data cut, no thinking, a model turn's `cost` in dollars; `full: true`
+  (where an exit code is), arguments and non-`pi.*` data cut, no thinking, a model turn's `cost` in dollars, `model` (`provider/id`), `cacheRead` and `cacheWrite` token counts (each left out when absent); `full: true`
   returns stored records, with the messages under `model` and no `text`. `entries` resolves to the array itself, newest first (filter it directly, no `.entries` field), and a
   compact `data`, when present, is a JSON string cut at 500 characters: don't parse it; read with `full: true` to get
   `data` as the stored object. `search` returns hits with about 200 characters around the match instead. Limits default to 100 and are
