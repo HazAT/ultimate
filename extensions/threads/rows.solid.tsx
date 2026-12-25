@@ -1,10 +1,11 @@
 import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
-import { MessagesSquare } from '@lucide/solid'
+import { CircleCheck, MessagesSquare } from '@lucide/solid'
 import type { JSX } from '@solidjs/web'
 import { createMemo, createSignal, For, onSettled, Show, useContext } from 'solid-js'
 import { Shimmer } from '@/components/ai/shimmer.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
+  api,
   cn,
   formatAgo,
   showSurface,
@@ -13,17 +14,23 @@ import {
   useConversationId,
   useNow,
   useTranscript,
+  writerNow,
+  writingAs,
 } from '@/sdk/solid'
 import type { ConversationSummary } from '@/sdk/solid'
+import type { Underway } from '../../lib/underway.shared.ts'
 import { featureAccent } from '../../lib/conversation-ref.web.ts'
-import { FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
+import { ConcludeAction, FeatureTag, useConcluded } from '../conversations/ui.solid.tsx'
 import { handoffOf } from '../lineage/ui.solid.tsx'
+import { useUnderway } from '../messages/ui.solid.tsx'
+import { ConcludeDialog, useConclude } from '../sidebar/ui.solid.tsx'
 import { AnchorScope, USER_BUBBLE_BORDER } from './anchor.solid.tsx'
 import { StartEntry } from './entries.shared.ts'
 import { opensThread } from './note.solid.tsx'
 import {
   useInlineThreadHosts,
   useThreadsByEntry,
+  useHasOpenBranch,
   useOpenThread,
   useOpenThreads,
   useReplies,
@@ -266,35 +273,99 @@ export function RepliesMark(props: { conversation: ConversationId; entry: EntryI
 }
 
 const SIDEBAR_THREADS = 3
+const stopping: Record<Underway, (id: ConversationId) => string> = {
+  self: (id) =>
+    `#${id} hasn't finished its answer. Concluding stops it, along with its subagents and background commands.`,
+  below: (id) =>
+    `#${id}'s subagents are still working. Concluding stops them, along with its background commands.`,
+  background: (id) => `#${id} still runs work in the background. Concluding stops it.`,
+}
 const activityOf = (thread: ConversationSummary) =>
   Math.max(thread.inputAt ?? 0, thread.answerAt ?? 0)
 
 export function SidebarThreads(props: { conversation: ConversationId }) {
   const open = useOpenThreads(() => props.conversation)
-  const shown = useConversationId()
-  const { openThread } = useOpenThread()
-  const featureOf = useThreadFeature()
-  const [expanded, setExpanded] = createSignal(false)
+  const { openThread, forget } = useOpenThread()
   const threads = createMemo(() =>
     open().toSorted((a, b) => activityOf(b) - activityOf(a) || b.id - a.id),
   )
-  const active = () => (shown() === props.conversation ? openThread(props.conversation) : undefined)
+  const conclude = async (id: ConversationId) => {
+    const who = writerNow()
+    const source = props.conversation
+    await api.action(ConcludeAction, { ids: [id] })
+    writingAs(who, () => forget(source, id))
+  }
+  return (
+    <Show when={threads().length > 0}>
+      <ThreadList
+        conclude={conclude}
+        open={openThread(props.conversation)}
+        source={props.conversation}
+        threads={threads()}
+      />
+    </Show>
+  )
+}
+
+function ThreadList(props: {
+  source: ConversationId
+  threads: readonly ConversationSummary[]
+  open?: ConversationId
+  conclude: (id: ConversationId) => Promise<void>
+}) {
+  const shown = useConversationId()
+  const featureOf = useThreadFeature()
+  const underway = useUnderway()
+  const hasOpenBranch = useHasOpenBranch()
+  const [expanded, setExpanded] = createSignal(false)
+  const active = () => (shown() === props.source ? props.open : undefined)
   const listed = createMemo(() => {
-    const all = threads()
+    const all = props.threads
     if (expanded()) return all
     const top = all.slice(0, SIDEBAR_THREADS)
     const current = all.find((thread) => thread.id === active())
     return current && !top.includes(current) ? [...top, current] : top
   })
-  const hidden = () => threads().length - listed().length
+  const hidden = () => props.threads.length - listed().length
+  let focusNext: ConversationId | undefined
+  const rowToFocus = () =>
+    document.querySelector<HTMLElement>(`[data-sidebar-thread="${focusNext}"]`) ??
+    document.querySelector<HTMLElement>(
+      `[data-ui="sidebar-row"][data-conversation="${props.source}"] button`,
+    )
+  const concluding = useConclude({
+    conclude: async (id) => {
+      const ids = listed().map((thread) => thread.id)
+      const at = ids.indexOf(id)
+      await props.conclude(id)
+      focusNext = ids[at + 1] ?? ids[at - 1]
+      const focused = document.activeElement
+      if (focused === document.body || focused?.closest(`[data-thread-row="${id}"]`))
+        rowToFocus()?.focus()
+    },
+    stops: (id) => {
+      const work = underway(id)
+      return work && stopping[work](id)
+    },
+    keeps: (id) =>
+      hasOpenBranch(id)
+        ? `Branches it started carry on and report to #${props.source}.`
+        : undefined,
+  })
+  const request = (id: ConversationId) => {
+    focusNext = id
+    return concluding.request(id)
+  }
   return (
-    <Show when={threads().length > 0}>
-      <ul class="flex flex-col pr-2 pb-0.5 pl-[30px]" data-sidebar-threads={props.conversation}>
+    <>
+      <ConcludeDialog finalFocus={() => rowToFocus()} of={concluding} />
+      <ul class="flex flex-col pr-2 pb-0.5 pl-[30px]" data-sidebar-threads={props.source}>
         <For each={listed()} keyed={(thread) => thread.id}>
           {(thread) => (
             <SidebarThread
+              conclude={() => request(thread().id)}
               feature={featureOf(thread().id)}
-              source={props.conversation}
+              source={props.source}
               thread={thread()}
             />
           )}
@@ -302,7 +373,7 @@ export function SidebarThreads(props: { conversation: ConversationId }) {
         <Show when={hidden() > 0}>
           <li>
             <Button
-              aria-label={`Show ${hidden()} more threads of #${props.conversation}`}
+              aria-label={`Show ${hidden()} more threads of #${props.source}`}
               class="h-5 font-mono text-[0.6563rem] leading-4 font-normal text-muted-foreground/60 hover:text-foreground"
               onClick={() => setExpanded(true)}
               size={null}
@@ -313,7 +384,7 @@ export function SidebarThreads(props: { conversation: ConversationId }) {
           </li>
         </Show>
       </ul>
-    </Show>
+    </>
   )
 }
 
@@ -321,6 +392,7 @@ function SidebarThread(props: {
   source: ConversationId
   thread: ConversationSummary
   feature?: string
+  conclude: () => Promise<unknown>
 }) {
   const shown = useConversationId()
   const { open, current } = useOpenThread()
@@ -334,12 +406,12 @@ function SidebarThread(props: {
     )
   }
   return (
-    <li>
+    <li class="group/thread relative" data-thread-row={props.thread.id}>
       <Button
         aria-current={active() ? 'true' : undefined}
         aria-label={`Open thread #${props.thread.id} of #${props.source}`}
         class={cn(
-          'flex h-5 w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-[0.6563rem] leading-4 font-normal text-muted-foreground/80 hover:text-foreground',
+          'flex h-5 w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-[0.6563rem] leading-4 font-normal text-muted-foreground/80 group-hover/thread:text-foreground pointer-coarse:pr-6',
           active() && 'text-foreground',
         )}
         data-feature={props.feature}
@@ -368,7 +440,19 @@ function SidebarThread(props: {
           {(tag) => <FeatureTag class="max-w-[45%] shrink-0" feature={tag()} />}
         </Show>
         <span class="min-w-0 flex-1 truncate text-left">{props.thread.title ?? 'Thread'}</span>
-        <span class="shrink-0 text-muted-foreground/50">#{props.thread.id}</span>
+        <span class="shrink-0 text-muted-foreground/50 pointer-fine:group-hover/thread:invisible pointer-fine:group-focus-within/thread:invisible">
+          #{props.thread.id}
+        </span>
+      </Button>
+      <Button
+        aria-label={`Conclude thread #${props.thread.id}`}
+        class="invisible absolute top-0 right-0 flex size-5 items-center justify-center rounded-sm text-muted-foreground outline-none group-hover/thread:visible group-focus-within/thread:visible pointer-coarse:visible hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring data-pending:visible"
+        onClick={() => props.conclude()}
+        size={null}
+        title="Conclude"
+        variant={null}
+      >
+        <CircleCheck class="size-3.5" />
       </Button>
     </li>
   )

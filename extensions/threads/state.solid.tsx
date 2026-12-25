@@ -3,6 +3,7 @@ import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-du
 import { createMemo } from 'solid-js'
 import type { Accessor } from 'solid-js'
 import {
+  closePanel,
   openPanel,
   ROOT,
   useAction,
@@ -77,6 +78,11 @@ export function useOpenThread() {
       openPanel(PANEL)
     },
     close: (source: ConversationId) => set(source, undefined),
+    forget: (source: ConversationId, thread: ConversationId) => {
+      if (threads()[source] !== thread) return
+      if (viewing(thread)) closePanel()
+      setThreads(without(threads(), source))
+    },
   }
 }
 
@@ -191,6 +197,19 @@ export function useOpenThreads(source: Accessor<ConversationId | undefined>) {
   const threads = useThreadsOf(source)
   const concluded = useConcluded()
   return createMemo(() => threads().filter((thread) => !concluded().includes(thread.id)))
+}
+
+export function useHasOpenBranch() {
+  const conversations = useConversations()
+  const concluded = useConcluded()
+  return (thread: ConversationId) =>
+    conversations().some(
+      (item) =>
+        item.branchOf?.conversationId === thread &&
+        item.parentConversationId === undefined &&
+        item.label !== LABEL &&
+        !concluded().includes(item.id),
+    )
 }
 
 export function useReplies(threads: Accessor<readonly ConversationSummary[]>) {
