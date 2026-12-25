@@ -577,6 +577,13 @@
 		.age {
 		opacity: 0;
 	}
+
+	/* A machine's name leaves it that place. */
+	.entry:not(.oneLine) > :first-child:is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open]))
+		+ .below
+		> .said:has([data-ultimate-machine]) {
+		max-inline-size: calc(100% - 1.5rem);
+	}
 }
 
 .dot,
