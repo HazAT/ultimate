@@ -31,7 +31,7 @@
 	--u-warning: light-dark(oklch(0.55 0.13 70), oklch(0.82 0.13 80));
 	--u-error: light-dark(oklch(0.56 0.19 25), oklch(0.7 0.17 25));
 	--u-amber: light-dark(oklch(0.555 0.163 48.998), oklch(0.879 0.169 91.605));
-	--u-news: light-dark(oklch(0.56 0.2 256), oklch(0.68 0.17 252));
+	--u-news: oklch(0.56 0.2 256);
 	--u-diff-add: light-dark(oklch(0.46 0.13 160), oklch(0.78 0.14 160));
 	--u-diff-del: light-dark(oklch(0.5 0.18 25), oklch(0.72 0.16 25));
 	--u-terminal: light-dark(oklch(0.955 0.003 270), oklch(0.155 0.003 270));
