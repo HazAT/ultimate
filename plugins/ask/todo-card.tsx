@@ -1,5 +1,5 @@
-// What people are asked to do, in the chat and in the Inbox: the whole command, where it runs and what the agent gets of
-// it, before anything runs; then how it stands, and whose terminal it is.
+// What people are asked to do, in the chat and in the Inbox, all in one frame: how it stands, what and why, the whole
+// command, where it runs and what the agent gets of it, before anything runs; then whose terminal it is.
 import { Collapsible, CopyButton } from "@earendil-works/elanor-react";
 import type { JsonObject, SessionId, Static } from "@earendil-works/pi-roam/v1";
 import { type RequestFormProps, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
@@ -7,8 +7,9 @@ import type { EntryRendererProps, ItemCall } from "@earendil-works/pi-roam/v1/we
 import { type ReactNode, useState } from "react";
 import { EventCard, type Tone } from "../shared/event-card.tsx";
 import styles from "./ask.module.css";
-import { Said, Time, ToChat } from "./ask-card.tsx";
+import { Time, ToChat } from "./ask-card.tsx";
 import { Chevron } from "./icons.tsx";
+import { Words } from "./question.tsx";
 import own from "./todo.module.css";
 import {
 	KEPT_MS,
@@ -52,54 +53,64 @@ function TodoCard(props: {
 	const { away = false, session, todo, title } = props;
 	const hold = useHeld(Todo, { session, todo }, READ);
 	const show = useShow();
-	if (hold.kind !== "ready") return <Said text={title} />;
+	if (hold.kind !== "ready")
+		return (
+			<section className={styles.ask} data-ask-away={away ? "" : undefined}>
+				<div className={styles.card}>
+					<div className={own.told}>
+						<p className={own.title}>{title}</p>
+					</div>
+				</div>
+			</section>
+		);
 	const { view } = hold.held.data;
 	const { state } = view;
-	const body = (
-		<>
-			<Said text={view.why} />
-			<div className={styles.card} data-todo-state={state.kind}>
-				<Body held={hold.held} onShow={() => show({ session, todo })} view={view} />
-			</div>
-			{away ? <ToChat session={session} /> : null}
-		</>
-	);
 	const live = state.kind === "open" || state.kind === "starting" || state.kind === "running";
+	const body = <Body held={hold.held} onShow={() => show({ session, todo })} view={view} />;
 	return (
 		<section className={styles.ask} data-ask-away={away ? "" : undefined} data-todo={todo}>
-			{live ? (
-				<>
-					<p className={own.title}>{view.title}</p>
+			{live || away ? (
+				<div className={styles.card} data-todo-state={state.kind}>
+					<div className={styles.head}>
+						{view.run === null ? <Hand /> : <Terminal />}
+						<State view={view} />
+						{"at" in state ? <Time at={state.at} /> : null}
+					</div>
 					{body}
-				</>
+				</div>
 			) : (
-				<Folded opened={away} view={view}>
-					{body}
-				</Folded>
+				<Folded view={view}>{body}</Folded>
 			)}
+			{away ? <ToChat session={session} /> : null}
 		</section>
 	);
 }
 
-/** A to-do that waits on nobody any more, in a line. */
-function Folded(props: { readonly view: TodoView; readonly opened: boolean; readonly children: ReactNode }) {
-	const { view, opened, children } = props;
-	const [open, setOpen] = useState(opened);
+/** In a chat, a to-do that waits on nobody any more: its head is a line that unfolds the rest. */
+function Folded({ view, children }: { readonly view: TodoView; readonly children: ReactNode }) {
+	const { state, title } = view;
+	const [open, setOpen] = useState(false);
 	return (
-		<Collapsible.Root onOpenChange={setOpen} open={open}>
+		<Collapsible.Root className={styles.card} data-todo-state={state.kind} onOpenChange={setOpen} open={open}>
 			<Collapsible.Trigger className={styles.closed}>
 				<Chevron />
-				<State state={view.state} />
-				<span className={styles.first}>{view.title}</span>
+				<State view={view} />
+				{open ? null : <span className={styles.first}>{title}</span>}
+				{"at" in state ? <Time at={state.at} /> : null}
 			</Collapsible.Trigger>
-			<Collapsible.Panel className={styles.unfolded}>{children}</Collapsible.Panel>
+			<Collapsible.Panel>{children}</Collapsible.Panel>
 		</Collapsible.Root>
 	);
 }
 
 /** How it stands, in the colour of that. */
-function State({ state }: { readonly state: TodoState }) {
+function State({ view: { state, mayEnd, to } }: { readonly view: TodoView }) {
+	const { t, locale } = useMessages(messages);
 	const wordsOf = useWords();
+	if (state.kind === "open") {
+		const names = new Intl.ListFormat(locale, { type: "disjunction" }).format(to);
+		return <span className={own.waits}>{mayEnd ? t("forYou") : t("awaiting", names)}</span>;
+	}
 	return (
 		<span className={own.state} data-tone={toneOf(state)}>
 			{wordsOf(state)}
@@ -140,20 +151,15 @@ function toneOf(state: TodoState): Tone {
 
 type Parts = { readonly held: HeldTodo; readonly view: TodoView; readonly onShow: () => void };
 
+/** What to do, why, and the keys for it. */
 function Body({ held, onShow, view }: Parts) {
-	const { t, locale } = useMessages(messages);
-	const { state, run, to } = view;
-	const names = new Intl.ListFormat(locale, { type: "disjunction" }).format(to);
+	const { t } = useMessages(messages);
+	const { run, title, why } = view;
 	return (
-		<div>
-			<div className={styles.head}>
-				{run === null ? <Hand /> : <Terminal />}
-				{state.kind === "open" ? (
-					<span className={own.waits}>{view.mayEnd ? t("forYou") : t("awaiting", names)}</span>
-				) : (
-					<State state={state} />
-				)}
-				{"at" in state ? <Time at={state.at} /> : null}
+		<>
+			<div className={own.told}>
+				<p className={own.title}>{title}</p>
+				<Words text={why} />
 			</div>
 			{run === null ? null : (
 				<div className={own.command}>
@@ -165,7 +171,7 @@ function Body({ held, onShow, view }: Parts) {
 				</div>
 			)}
 			<Actions held={held} onShow={onShow} view={view} />
-		</div>
+		</>
 	);
 }
 
