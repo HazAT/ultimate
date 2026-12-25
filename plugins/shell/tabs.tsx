@@ -43,7 +43,7 @@ import { unmarked } from "../shared/first-words.ts";
 import { BranchTile, Count, Tile } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
-import type { State } from "./states.ts";
+import { type ForYou, NOTHING_FOR_YOU, type State } from "./states.ts";
 import styles from "./tabs.module.css";
 import { type Tab, TabsOf, useGoodbyes, useOpened } from "./tabs-now.ts";
 import { TABS_ITEM, useTabsInBar } from "./title-bar.tsx";
@@ -61,7 +61,7 @@ type ChatTab = {
 	/** A coordinator's label. */
 	readonly label?: Pick<Tab, "topic" | "hue">;
 	readonly state: State;
-	readonly unread: number;
+	readonly forYou: ForYou;
 };
 type Chats = {
 	readonly place: WorkspaceId;
@@ -112,14 +112,14 @@ function useChats(element: RefObject<HTMLElement | null>): { readonly chats?: Ch
 
 	const { ultimate } = now;
 	const tabs: ChatTab[] = [
-		{ session: ultimate, kind: "ultimate", title: "@ultimate", state: now.state, unread: now.unread },
+		{ session: ultimate, kind: "ultimate", title: "@ultimate", state: now.state, forYou: now.forYou },
 		...open.map(
-			({ session, title, state, unread, topic, hue }): ChatTab => ({
+			({ session, title, state, forYou, topic, hue }): ChatTab => ({
 				session,
 				kind: "coordinator",
 				title,
 				state,
-				unread,
+				forYou,
 				label: { topic, hue },
 			}),
 		),
@@ -130,7 +130,7 @@ function useChats(element: RefObject<HTMLElement | null>): { readonly chats?: Ch
 			kind: "own",
 			title: name ?? "",
 			state: "idle",
-			unread: 0,
+			forYou: NOTHING_FOR_YOU,
 		});
 	const target = route.kind === "target" || route.kind === "at" ? route.target : undefined;
 	const goes = target?.kind === "workspace" ? tabs.find(({ session }) => session === target.workspace) : undefined;
@@ -204,7 +204,7 @@ type ChatTabProps = {
 
 function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProps) {
 	const { t } = useMessages(messages);
-	const { session, kind, title, label, state, unread } = tab;
+	const { session, kind, title, label, state, forYou } = tab;
 	const href = useLinks().href({ kind: "workspace", workspace: session });
 	const middle = (event: MouseEvent) => {
 		if (event.button === MIDDLE && onClose !== undefined) {
@@ -228,7 +228,7 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 				onClick={(event) => {
 					if (!active || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 					// The link to the chat that shows opens it anew, where what is unread begins.
-					if (unread > 0) return onChat();
+					if (hasAny(forYou)) return onChat();
 					event.preventDefault();
 					onChat();
 				}}
@@ -244,7 +244,7 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 				) : (
 					<span className={styles.title}>{title}</span>
 				)}
-				<Count of={unread} />
+				<Count of={forYou.waits} />
 			</Tabs.Tab>
 			{onClose === undefined ? null : (
 				<IconButton aria-label={t("closeTab", title)} className={styles.close} onClick={onClose}>
@@ -254,6 +254,8 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 		</span>
 	);
 }
+
+const hasAny = ({ waits, news }: ForYou) => waits + news > 0;
 
 /** A session among Pi Roam's panes, for its ⋯. */
 const paneOf = (session: SessionId) => session as string as PaneId;
@@ -269,12 +271,12 @@ function AllTabs({
 	const links = useLinks();
 	const sessionAt = (pane: PaneId) => chats?.tabs.find(({ session }) => paneOf(session) === pane)?.session;
 	const tabs = [
-		...(chats?.tabs ?? []).map(({ session, title, kind, label, state, unread }) => ({
+		...(chats?.tabs ?? []).map(({ session, title, kind, label, state, forYou }) => ({
 			pane: paneOf(session),
 			title: kind === "ultimate" ? "Ultimate" : title,
 			icon: kind === "own" ? undefined : iconOf(label && { hue: label.hue }, state),
 			closable: kind === "coordinator",
-			unseen: state === "unread" || unread > 0,
+			unseen: state === "unread" || hasAny(forYou),
 		})),
 		...others,
 	];

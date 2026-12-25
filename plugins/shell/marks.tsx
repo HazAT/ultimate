@@ -8,7 +8,16 @@ import { Branch, Merge } from "../shared/icons.tsx";
 import { messages } from "./messages.ts";
 import type { Global, OurBranch, Ours } from "./projects.ts";
 import styles from "./rail.module.css";
-import { type Asking, type State, stateOf, type Testing, type Unreads } from "./states.ts";
+import {
+	type Asking,
+	type ForYou,
+	isUnread,
+	NOTHING_FOR_YOU,
+	type State,
+	stateOf,
+	type Testing,
+	type Unreads,
+} from "./states.ts";
 
 export const AskingNow = createContext<Asking>({ you: new Map(), all: new Set() });
 /** What is unread for this person, by session. */
@@ -47,12 +56,17 @@ export function Mark({ row }: { readonly row: RailRow }) {
 	const asking = useContext(AskingNow);
 	const testing = useContext(TestingNow);
 	const known = useContext(KnownOf);
+	const unreads = useContext(UnreadOf);
 	const now = useContext(MinuteNow);
 	if (row.kind !== "workspace") return null;
 	const branch = known.branches.get(row.workspace);
 	const state = stateOf(row, asking, testing, now, branch);
 	if (known.ultimate.has(row.workspace)) return <Tile state={state} />;
-	return branch === undefined ? <Node state={state} /> : <BranchTile hue={branch.hue} state={state} />;
+	return branch === undefined ? (
+		<Node isUnread={isUnread(state, unreads.get(row.workspace))} state={state} />
+	) : (
+		<BranchTile hue={branch.hue} state={state} />
+	);
 }
 
 const SILENT: ReadonlySet<State> = new Set(["idle", "landed", "concluded"]);
@@ -79,31 +93,82 @@ export function Dot({
 	);
 }
 
-/** How much is unread for this person; nothing where nothing is. */
+/** How much waits for this person; nothing where nothing does. */
 export function Count({ of }: { readonly of: number }) {
 	const { t } = useMessages(messages);
+	const words = t("waitForYou", of);
 	return of === 0 ? null : (
-		<span aria-label={t("unreadCount", of)} className={styles.count} data-ultimate-count={of} role="img">
-			{of > 99 ? "99+" : of}
+		<span aria-label={words} className={styles.count} data-ultimate-count={of} role="img" title={words}>
+			{shortOf(of)}
 		</span>
 	);
 }
 
+/** Something new to read: the blue dot everybody knows. */
+export function NewsDot({ label }: { readonly label: string }) {
+	return (
+		<span
+			aria-label={label}
+			className={styles.news}
+			data-state="unread"
+			data-ultimate-news=""
+			role="img"
+			title={label}
+		/>
+	);
+}
+
+/** Both, where the rows that say it are folded away: whether an answer is marked for this person, and how much waits. */
+export function Folded({ of: { waits, news } }: { readonly of: ForYou }) {
+	const { t } = useMessages(messages);
+	return waits + news === 0 ? null : (
+		<span className={styles.forYou} data-ultimate-for-you="">
+			{news === 0 ? null : <NewsDot label={t("toRead", news)} />}
+			<Count of={waits} />
+		</span>
+	);
+}
+
+/** The same in words, for the hover text of a whole row, whose link lies over its marks; `undefined` where nothing is. */
+export function useInWords(): (of: ForYou | undefined, state?: State) => string | undefined {
+	const { t } = useMessages(messages);
+	return (of = NOTHING_FOR_YOU, state) => {
+		const read = of.news > 0 ? [t("toRead", of.news)] : state === "unread" ? [t("unread")] : [];
+		return [...(of.waits > 0 ? [t("waitForYou", of.waits)] : []), ...read].join(", ") || undefined;
+	};
+}
+
+/** `count` as it fits where a number of two digits does. */
+export const shortOf = (count: number) => (count > 99 ? "99+" : `${count}`);
+
 /** The same at the end of a session's row. */
 export const UnreadEnd = ({ row }: { readonly row: RailRow }) => (
-	<Count of={useContext(UnreadOf).get(row.workspace)?.count ?? 0} />
+	<Count of={useContext(UnreadOf).get(row.workspace)?.waits ?? 0} />
 );
 
-/** What the head of the project it is drawn in says at its end: how much is unread there, and how many agents work. */
-export const HeadNow = createContext({ unread: 0, working: 0 });
+/** Something new to read at the end of a row that has a tile and no line of ours below it, as a pinned one. */
+export function TileNews({ row }: { readonly row: RailRow }) {
+	const { t } = useMessages(messages);
+	const known = useContext(KnownOf);
+	const asking = useContext(AskingNow);
+	const testing = useContext(TestingNow);
+	const now = useContext(MinuteNow);
+	const forYou = useContext(UnreadOf).get(row.workspace);
+	const branch = known.branches.get(row.workspace);
+	if (row.kind !== "workspace" || (branch === undefined && !known.ultimate.has(row.workspace))) return null;
+	return isUnread(stateOf(row, asking, testing, now, branch), forYou) ? <NewsDot label={t("unread")} /> : null;
+}
+
+/** What the head of the project it is drawn in says at its end: what there is for this person, and how many agents work. */
+export const HeadNow = createContext({ forYou: NOTHING_FOR_YOU, working: 0 });
 
 /** The same, drawn. The agents' number keeps its room, so that the other one stands still. */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
-	const { unread, working } = useContext(HeadNow);
+	const { forYou, working } = useContext(HeadNow);
 	return (
 		<span className={styles.headEnd}>
-			<Count of={unread} />
+			<Folded of={forYou} />
 			<span className={styles.working}>
 				{working === 0 ? null : (
 					<span aria-label={t("agentsWorking", working)} data-ultimate-working={working} role="img">
@@ -116,18 +181,24 @@ export function HeadEnd() {
 	);
 }
 
+/** What a tile's corner says of `state`: what the session does. That an answer is new stands beside it. */
+const atWork = (state: State): State => (state === "unread" ? "idle" : state);
+
 /** A coordinator's mark: a tile as @ultimate's in its label's colour, with what it does in its corner. */
 export function BranchTile({ hue, state }: Pick<OurBranch, "hue"> & { readonly state: State }) {
 	return (
 		<span className={`${styles.tile} ${styles.branchTile} ${hueClass}`} data-hue={hue ?? undefined}>
 			<Branch />
-			<Dot className={`${styles.dot} ${styles.presence}`} state={state} />
+			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
 		</span>
 	);
 }
 
-/** The mark of a session a person started: what it does. */
-const Node = ({ state }: { readonly state: State }) => <Dot className={`${styles.dot} ${styles.node}`} state={state} />;
+/** The mark of a session a person started: what it does, or that there is something new to read. It has no word that says so. */
+function Node({ state, isUnread }: { readonly state: State; readonly isUnread: boolean }) {
+	const { t } = useMessages(messages);
+	return isUnread ? <NewsDot label={t("unread")} /> : <Dot className={`${styles.dot} ${styles.node}`} state={state} />;
+}
 
 /** The lander's mark: it is code, no session. */
 export function LanderTile({ row }: { readonly row: RailRow }) {
@@ -145,7 +216,7 @@ export function Tile({ state }: { readonly state: State }) {
 	return (
 		<span className={styles.tile}>
 			<span aria-hidden>U</span>
-			<Dot className={`${styles.dot} ${styles.presence}`} state={state} />
+			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
 		</span>
 	);
 }

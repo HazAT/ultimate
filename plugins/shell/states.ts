@@ -56,26 +56,30 @@ export function useAsking(): Needs {
 const NO_NEEDS: Needs = new Map();
 const NONE: ReadonlySet<WorkspaceId> = new Set();
 
-/** What is unread at a session: how many questions and marked answers are unread for this person, and why the answers are, the newest first. */
-type Unread = {
-	readonly count: number;
+/** What there is for this person: how much waits for their answer or their doing, and how many marked answers are only to be read. */
+export type ForYou = { readonly waits: number; readonly news: number };
+export const NOTHING_FOR_YOU: ForYou = { waits: 0, news: 0 };
+
+/** The same at a session, and why its answers are marked, the newest first. */
+type Unread = ForYou & {
 	readonly reasons: readonly string[];
 	readonly ids: readonly string[];
 };
 export type Unreads = ReadonlyMap<WorkspaceId, Unread>;
-const NONE_UNREAD: Unread = { count: 0, reasons: [], ids: [] };
+const NONE_UNREAD: Unread = { ...NOTHING_FOR_YOU, reasons: [], ids: [] };
 
 /** `needs` with the answers marked as meant for this person (`ultimate.unread`; none without it). */
 export function useUnreads(needs: Needs): Unreads {
 	const { marked } = useMarked();
 	return useMemo(() => {
 		const unreads = new Map<WorkspaceId, Unread>(
-			[...needs].map(([session, { count }]) => [session, { ...NONE_UNREAD, count }]),
+			[...needs].map(([session, { count }]) => [session, { ...NONE_UNREAD, waits: count }]),
 		);
 		for (const { id, session, reason } of marked ?? []) {
-			const { count, reasons, ids } = unreads.get(session) ?? NONE_UNREAD;
+			const { waits, news, reasons, ids } = unreads.get(session) ?? NONE_UNREAD;
 			unreads.set(session, {
-				count: count + 1,
+				waits,
+				news: news + 1,
 				reasons: [...new Set([unmarked(reason), ...reasons])],
 				ids: [...ids, id],
 			});
@@ -84,13 +88,20 @@ export function useUnreads(needs: Needs): Unreads {
 	}, [needs, marked]);
 }
 
-/** What an open goal adds that waits for this person: nothing where @ultimate asks them already, as both are one matter. */
-export const goalUnread = ({ goal, ultimate }: Pick<Ours, "goal" | "ultimate">, needs: Needs): number =>
+/** How many open goals wait for this person: none where @ultimate asks them already, as both are one matter. */
+export const goalWaits = ({ goal, ultimate }: Pick<Ours, "goal" | "ultimate">, needs: Needs): number =>
 	goal === "you" && !(ultimate !== null && needs.has(ultimate)) ? 1 : 0;
 
-/** How much is unread at `sessions`. */
-export const unreadIn = (unreads: Unreads, sessions: Iterable<WorkspaceId>) =>
-	[...sessions].reduce((sum, session) => sum + (unreads.get(session)?.count ?? 0), 0);
+/** What there is for this person at `sessions`, and with it the `goals` that wait for them. */
+export function forYouIn(unreads: Unreads, sessions: Iterable<WorkspaceId>, goals = 0): ForYou {
+	let [waits, news] = [goals, 0];
+	for (const session of sessions) {
+		const at = unreads.get(session) ?? NOTHING_FOR_YOU;
+		waits += at.waits;
+		news += at.news;
+	}
+	return { waits, news };
+}
 
 /**
  * Of the sessions in `rows`, those whose agent waits for people's answers, whoever may give them. Each is asked about
@@ -237,6 +248,12 @@ export type Asking = { readonly you: Needs; readonly all: ReadonlySet<WorkspaceI
  * the same time (`PATIENCE` in `ultimate.branches`' stops.ts). Then nobody took care of it.
  */
 const PATIENCE = 10 * 60_000;
+
+/** The states whose word gives way to something new to read; any other says what goes on, and then nothing new matters yet. */
+const AT_REST: ReadonlySet<State> = new Set(["unread", "idle", "waits", "landed", "concluded"]);
+/** Whether a session in `state` has something new to read: a new answer, or one marked for this person. */
+export const isUnread = (state: State, forYou: ForYou | undefined) =>
+	AT_REST.has(state) && (state === "unread" || (forYou?.news ?? 0) > 0);
 
 /** `now`: a time to go by, a minute old at most. */
 export function stateOf(row: WorkspaceRow, asking: Asking, testing: Testing, now: number, branch?: OurBranch): State {

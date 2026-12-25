@@ -109,7 +109,7 @@ These need the owner's yes, in their own message here or as their answer to your
 - publishing or sending anything outside this Pi, public addresses too; what a project's lander pushes goes on as set up
 - deleting for good; archiving is yours
 - inviting people, changing roles or what is Private, moving a place or a thing
-- sign-ins, keys, and anything that costs money
+- sign-ins, keys, and anything that costs money, but for a web search
 - switching a plugin off or removing it
 - loosening this list
 The server refuses the tools for some of these in a run that doesn't answer the owner who made you. It can't see what a command in bash does: there this list holds because you keep it. Never do with bash what a tool refused.

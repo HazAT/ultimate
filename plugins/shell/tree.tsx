@@ -12,7 +12,7 @@ import { GoalsKind } from "../goals/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { Ended, Sessions } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
-import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf } from "./marks.tsx";
+import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { byNeed, foldedOf, helpersOf } from "./order.ts";
 import { useOwnNames } from "./own-names.ts";
@@ -30,11 +30,12 @@ import { Repo } from "./repo.tsx";
 import { Coordinator, endedAt, type Item, Lander, Standing, Stuck, useStandingModel, Word } from "./rows.tsx";
 import {
 	type Asking,
-	goalUnread,
+	forYouIn,
+	goalWaits,
 	isFinished,
+	NOTHING_FOR_YOU,
 	type State,
 	stateOf,
-	unreadIn,
 	useAsked,
 	useThere,
 	workingIn,
@@ -62,6 +63,7 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 	const answer = model.source.useRowLevel(row.workspace, row.path);
 	const level = answer.kind === "ready" ? model.level(answer.value) : undefined;
 	const pins = useShownPins();
+	const inWords = useInWords();
 	const there = useThere(branches);
 	const narrow = useNarrowViewport();
 	const now = useContext(MinuteNow);
@@ -151,7 +153,7 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 				hue,
 				kept,
 				state: stateOf(each, asking, testing, now, branch),
-				unread: unreadIn(unreads, [session]),
+				forYou: forYouIn(unreads, [session]),
 			},
 		];
 	});
@@ -160,7 +162,7 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 		row.workspace,
 		ultimate === null || lead === undefined
 			? undefined
-			: { ultimate, state: stateOf(lead, asking, testing, now), unread: unreadIn(unreads, [ultimate]), tabs },
+			: { ultimate, state: stateOf(lead, asking, testing, now), forYou: forYouIn(unreads, [ultimate]), tabs },
 	);
 
 	const subagents = useSubagents(open ? workers : NOBODY);
@@ -200,12 +202,12 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 	const seen = [...rows.keys()].flatMap((session) => shownRow(session) ?? []);
 	const head = {
 		// Open, the rows say it.
-		unread: open
-			? 0
-			: goalUnread(project, you) +
-				unreadIn(
+		forYou: open
+			? NOTHING_FOR_YOU
+			: forYouIn(
 					unreads,
 					seen.map(({ workspace }) => workspace),
+					goalWaits(project, you),
 				),
 		working: workingIn(seen),
 	};
@@ -249,7 +251,7 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 					data-ultimate-project={row.workspace}
 					style={{ "--hue": hue } as CSSProperties}
 				>
-					<div className={styles.projectRow}>
+					<div className={styles.projectRow} title={inWords(head.forYou)}>
 						<HeadNow value={head}>
 							<RailRowView model={headModel} row={row} />
 						</HeadNow>
@@ -421,8 +423,8 @@ export function GlobalRow({ global, model }: { readonly global: Global; readonly
 	);
 	const asking = useMemo<Asking>(() => ({ you, all }), [you, all]);
 	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
-	const unread = unreadIn(useContext(UnreadOf), [row.workspace]);
-	useTellTabs(pi, { ultimate: sessionOf(row.workspace), state, unread, tabs: [] });
+	const forYou = forYouIn(useContext(UnreadOf), [row.workspace]);
+	useTellTabs(pi, { ultimate: sessionOf(row.workspace), state, forYou, tabs: [] });
 	return (
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
