@@ -5,6 +5,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type PiRoamPrincipal,
 	type SessionId,
+	type ThingId,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -18,9 +19,9 @@ import { Plans } from "../contract.ts";
 import { Answered } from "../own.ts";
 
 const Codex = builtInKindOf("openai-codex")!;
-const TYPE = "openai-codex";
 const w = new World();
 let session: SessionId;
+let ours: ThingId;
 let other: WorkspaceId;
 let viewer: PagePerson;
 let stranger: PagePerson;
@@ -67,7 +68,7 @@ const plansOf = async (who: PagePerson, workspace: WorkspaceId, count: number) =
 };
 
 const answered = (principal: PiRoamPrincipal) =>
-	w.server.host.root(async (ctx) => (await ctx.get(Answered, { session })).answered({ type: TYPE }, ctx), context, {
+	w.server.host.root(async (ctx) => (await ctx.get(Answered, { session })).answered({ thing: ours }, ctx), context, {
 		principal,
 	});
 
@@ -97,7 +98,7 @@ after(async () => {
 });
 
 it("whoever may open the provider gets its figures, and nobody else", async () => {
-	await signedIn(w.project, "Ours");
+	ours = await signedIn(w.project, "Ours");
 	const [plan] = await plansOf(w.owner, w.project, 1);
 	assert.deepEqual(
 		[plan!.name, plan!.plan, plan!.limits[0]!.name, plan!.limits[0]!.used],

@@ -1,6 +1,13 @@
 // Follows what a session's conversations use, its subagents' and threads' too, and tells the server. It runs in every
 // session, where an error nobody catches ends the chat's whole process: each way in here catches its own.
-import { BACKGROUND_CONTEXT, type Context, contribute, defineFacet, reportError } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	contribute,
+	defineFacet,
+	reportError,
+	type ThingId,
+} from "@earendil-works/pi-roam/v1";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
 	type Cursor,
@@ -44,16 +51,20 @@ export default defineFacet((host) => {
 				name: barPlugin.id("answered"),
 				hooks: [
 					hook(GenerationTask, {
-						// A refused answer too: it may be the limit that refused it. Nothing here holds the answer up.
-						afterResponse: ({ provider: type }) => {
-							if (!Object.hasOwn(SOURCES, type)) return;
-							server
-								.root(
-									async (root) => (await root.get(Answered, { session })).answered({ type }, root),
-									BACKGROUND_CONTEXT,
-								)
-								// The next answer says it again.
-								.catch(() => {});
+						// A refused answer too: it may be the limit that refused it. Nothing here holds the answer up or fails it.
+						afterResponse: ({ provider }, api) => {
+							if (!Object.hasOwn(SOURCES, provider)) return;
+							const tell = async () => {
+								// The message names the service, the agent its provider here.
+								const thing = (await api.agent(BACKGROUND_CONTEXT)).model?.provider as ThingId | undefined;
+								if (thing !== undefined)
+									await server.root(
+										async (root) => (await root.get(Answered, { session })).answered({ thing }, root),
+										BACKGROUND_CONTEXT,
+									);
+							};
+							// One that gets lost is made good by the next answer.
+							tell().catch(() => {});
 						},
 					}),
 				],

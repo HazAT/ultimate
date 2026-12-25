@@ -48,14 +48,18 @@ const Readings = barPlugin.document("plans", {
 	checkpointWhen: () => true,
 });
 
+type Asked = { readonly workspace: WorkspaceId; readonly thing: ThingId; readonly type: string };
+
 /** Server code only: it asks nobody who they are. */
 const Asking = barPlugin.local("asking", {
 	version: 1,
 	params: {},
 	members: {
 		of: map(Kept),
-		/** Asks about `thing`, as `workspace` has it: now, or once `EVERY` is over. */
-		ask: method(obj({ workspace: WorkspaceId, thing: ThingId, type: str() }), obj({})),
+		/** Asks about `thing`, as `workspace` has it, whose plan was used just now: now, or once `EVERY` is over. */
+		used: method(obj({ workspace: WorkspaceId, thing: ThingId, type: str() }), obj({})),
+		/** Asks about it if nobody ever did. */
+		first: method(obj({ workspace: WorkspaceId, thing: ThingId, type: str() }), obj({})),
 	},
 });
 
@@ -81,21 +85,24 @@ export function servePlans(host: FacetHost<PiRoamPrincipal>): void {
 			});
 		});
 
-		const ask = async (asked: { workspace: WorkspaceId; thing: ThingId; type: string }): Promise<void> => {
-			const { thing, type } = asked;
-			if (ended || asking.has(thing) || waiting.has(thing)) return;
+		const used = async (asked: Asked): Promise<void> => {
+			const { thing } = asked;
+			if (ended || waiting.has(thing)) return;
 			const since = Date.now() - (readings.value.of[thing]?.askedAt ?? 0);
-			// What was used since then is asked for later. A clock that was set back doesn't count.
-			if (since >= 0 && since < EVERY) {
-				const later = () => {
-					waiting.delete(thing);
-					ask(asked).catch((error) => {
-						if (!ended) reportError("bar: keeping how much of a plan is used", error);
-					});
-				};
-				waiting.set(thing, setTimeout(later, EVERY - since));
-				return;
-			}
+			// A clock that was set back doesn't count.
+			const pause = asking.has(thing) ? EVERY : since >= 0 ? EVERY - since : 0;
+			if (pause <= 0) return ask(asked);
+			// What was used since the last question, or while it is under way, is asked for later.
+			const later = () => {
+				waiting.delete(thing);
+				used(asked).catch((error) => {
+					if (!ended) reportError("bar: keeping how much of a plan is used", error);
+				});
+			};
+			waiting.set(thing, setTimeout(later, pause));
+		};
+		const ask = async (asked: Asked): Promise<void> => {
+			const { thing, type } = asked;
 			asking.add(thing);
 			try {
 				const context = withAbortSignal(AbortSignal.timeout(PATIENCE), BACKGROUND_CONTEXT);
@@ -122,8 +129,13 @@ export function servePlans(host: FacetHost<PiRoamPrincipal>): void {
 		};
 		return {
 			of: self.derive([readings], ([{ of }]) => of),
-			ask: async (asked) => {
-				await ask(asked);
+			used: async (asked) => {
+				await used(asked);
+				return {};
+			},
+			first: async (asked) => {
+				const { thing } = asked;
+				if (!ended && !asking.has(thing) && readings.value.of[thing] === undefined) await ask(asked);
 				return {};
 			},
 		};
@@ -135,11 +147,10 @@ export function servePlans(host: FacetHost<PiRoamPrincipal>): void {
 			const given = givesTo(self, session, { kind: "agent", session });
 			const asking = self.get(Asking, {});
 			return {
-				// The type is all an answer tells. Whichever of these providers gave it, the session's agents may use them all.
-				answered: async ({ type }, ctx) => {
-					for (const [thing, { kind, ticks }] of Object.entries(given.value))
-						if (TYPES.get(kind) === type && ticks.includes("use"))
-							await asking.ask({ workspace: session, thing: thing as ThingId, type }, ctx);
+				answered: async ({ thing }, ctx) => {
+					const provider = given.value[thing];
+					const type = provider?.ticks.includes("use") ? TYPES.get(provider.kind) : undefined;
+					if (type !== undefined) await asking.used({ workspace: session, thing, type }, ctx);
 					return {};
 				},
 			};
@@ -160,9 +171,7 @@ export function servePlans(host: FacetHost<PiRoamPrincipal>): void {
 			);
 			// Once, so that a page has figures before the first answer.
 			self.on(open, async ({ value }, ctx) => {
-				for (const { thing, kind } of value)
-					if (asking.of.value[thing] === undefined)
-						await asking.ask({ workspace, thing, type: TYPES.get(kind)! }, ctx);
+				for (const { thing, kind } of value) await asking.first({ workspace, thing, type: TYPES.get(kind)! }, ctx);
 			});
 			return {
 				plans: self.derive([open, asking.of], ([open, of]) =>
@@ -184,10 +193,7 @@ export function servePlans(host: FacetHost<PiRoamPrincipal>): void {
 class Refused extends Error {}
 
 /** What the service says of the plan that `thing` is signed in to. */
-async function tell(
-	{ workspace, thing, type }: { workspace: WorkspaceId; thing: ThingId; type: string },
-	ctx: Ctx<PiRoamPrincipal>,
-): Promise<Told> {
+async function tell({ workspace, thing, type }: Asked, ctx: Ctx<PiRoamPrincipal>): Promise<Told> {
 	const { url, headers, read } = SOURCES[type]!;
 	const Kind: BuiltInModelProvider = builtInKindOf(type)!;
 	const provider = await ctx.get(Kind.contract, { workspace, thing: thing as never });

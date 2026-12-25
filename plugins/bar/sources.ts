@@ -43,6 +43,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const share = (percent: number) => Math.min(1, Math.max(0, percent / 100));
 
+/** `ms` as a time, if it can be one: a page can't write any other. */
+const timeOf = (ms: number) => (ms > 0 && !Number.isNaN(new Date(ms).getTime()) ? epochOf(Math.round(ms)) : NO_TIME);
+
 /** The ChatGPT account a token is for, as pi-ai reads it for each request. */
 function accountIn(token: string): string | undefined {
 	try {
@@ -77,7 +80,7 @@ function windowsOf(limit: unknown, of: string): Limit[] {
 				name: `${lengthOf(seconds)}${of}`,
 				used: share(used),
 				reached: used >= 100,
-				resetsAt: isNumber(at) && at > 0 ? epochOf(Math.round(at * 1000)) : NO_TIME,
+				resetsAt: isNumber(at) ? timeOf(at * 1000) : NO_TIME,
 			},
 		];
 	});
@@ -100,7 +103,6 @@ function google(answer: unknown): Told | undefined {
 	// What is left is sometimes left out. Nobody says that this means "nothing", so it counts as not told.
 	if (!isObject(answer) || !isNumber(answer.remainingPercentage)) return undefined;
 	const { remainingPercentage: left, resetTime } = answer;
-	const at = typeof resetTime === "string" ? Date.parse(resetTime) : Number.NaN;
 	return {
 		plan: "",
 		limits: [
@@ -108,7 +110,7 @@ function google(answer: unknown): Told | undefined {
 				name: "month",
 				used: share(100 - left),
 				reached: left <= 0,
-				resetsAt: Number.isNaN(at) ? NO_TIME : epochOf(at),
+				resetsAt: typeof resetTime === "string" ? timeOf(Date.parse(resetTime)) : NO_TIME,
 			},
 		],
 	};
