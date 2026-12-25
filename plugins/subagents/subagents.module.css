@@ -7,8 +7,24 @@
 
 /* Without a message box, as for who may only read, reader mode's button floats over the line's end. It makes room for itself
  * only where Share stands beside the line. */
-:has(> [data-ultimate-reader-controls="shell"]) :not(:has(~ [data-coding-here])) > .line {
+:has(> [data-ultimate-reader-controls="shell"]) :not(:has(~ [data-coding-here])) > .both > .line {
 	padding-inline-end: calc(var(--semantic-dimension-size-medium) + 2 * var(--semantic-dimension-space-gap-small));
+}
+
+/* The line, and on a phone the key to a coordinator's changes at its end. */
+.both {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-inline-size: 0;
+}
+
+.both > :first-child:not(:only-child) {
+	flex: 1;
+}
+
+.both > :last-child {
+	margin-inline-start: auto;
 }
 
 .tile {

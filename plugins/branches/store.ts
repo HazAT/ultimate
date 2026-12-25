@@ -24,6 +24,7 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { processLock, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
 import { isClosed } from "../shared/closed.ts";
+import { refOf } from "../shared/git.ts";
 import { type Asked, awaitApproval, digestOf, NOBODY, NOT_ASKED, type Waiting } from "./approval.ts";
 import { type Bell, newBell } from "./asking.ts";
 import { ACTS, cleanUp, type Finished } from "./cleanup.ts";
@@ -1130,6 +1131,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const [row] = (await tx.page(branches, ofSession(session), 1)).items;
 					return row === undefined ? null : storedOf(row);
+				}, ctx),
+			targetAt: ({ worktree }, ctx) =>
+				self.tx(async (tx) => {
+					for (const cleanup of ["none", "waiting", "kept"] as const)
+						for await (const row of tx.rows(branches, cleaning(cleanup))) {
+							const elsewhere = row.machine !== "";
+							// A clone's folder is stored from the home folder there.
+							const isIt = elsewhere ? worktree.endsWith(row.worktree.slice(1)) : worktree === row.worktree;
+							if (row.worktree === "" || !isIt) continue;
+							const repository = await tx.get(repositories, { repository: row.repository });
+							if (repository === undefined) continue;
+							return { ref: elsewhere ? `refs/remotes/${repository.target}` : refOf(repository.target) };
+						}
+					return { ref: "" };
 				}, ctx),
 			branch: ({ repository, branch }, ctx) =>
 				self.tx(async (tx) => {

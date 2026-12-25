@@ -65,7 +65,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 14, // `changed`
+	version: 15, // `changed`
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -179,6 +179,8 @@ export const BranchesStore = branchesPlugin.local("store", {
 		output: method(obj({ submission: SubmissionId }), str()),
 		/** The branch session `session` works on. */
 		workedOn: method(obj({ session: SessionId }), union([StoredBranch, nul()])),
+		/** The git ref of the target of the open branch whose worktree is `worktree`, as that one has it; empty: there is none. */
+		targetAt: method(obj({ worktree: str() }), obj({ ref: str() })),
 		/** Branch `branch` of `repository`. */
 		branch: method(obj({ repository: RepositoryId, branch: BranchId }), union([StoredBranch, nul()])),
 		/**
