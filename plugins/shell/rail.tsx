@@ -31,7 +31,8 @@ import {
 	UnreadOf,
 } from "./marks.tsx";
 import { messages } from "./messages.ts";
-import { LastUltimate, useGlobal, useOurs, type WorkspaceRow } from "./projects.ts";
+import { useOrder } from "./on-top.ts";
+import { LastUltimate, type Ours, useGlobal, useOurs, type WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
 import {
 	type Asking,
@@ -53,7 +54,9 @@ const PLACES = "pi.coding.places";
 export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const { ours, loading } = useOurs(model);
+	const nav = useRef<HTMLElement>(null);
+	const { ours, activity, loading } = useOurs(model);
+	const { ids: order, here } = useOrder(activity, nav);
 	const global = useGlobal(model);
 	const you = useAsking();
 	const asking = useMemo<Asking>(() => ({ you, all: new Set(you.keys()) }), [you]);
@@ -75,13 +78,20 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 		[ours, global],
 	);
 	const rest = useMemo(() => without(marked, drawn, global?.memory), [marked, drawn, global]);
-	const nav = useRef<HTMLElement>(null);
 	const still = useBusyHands(nav);
 	useHomeLink(nav);
 	const places = model.sections.find(({ part }) => part === PLACES);
 	const blocks = (Places?: CodingRailSection["component"]) =>
-		ours.map((project) => (
-			<ProjectBlock key={project.row.workspace} model={marked} own={own} Places={Places} project={project} />
+		order &&
+		placed(ours, order).map((project) => (
+			<ProjectBlock
+				here={project.row.workspace === here}
+				key={project.row.workspace}
+				model={marked}
+				own={own}
+				Places={Places}
+				project={project}
+			/>
 		));
 	const draw = ({ part, title, component: Section }: CodingRailSection) => (
 		<section
@@ -151,6 +161,12 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 		</AskingNow>
 	);
 }
+
+/** `ours` as `order` has them; one made meanwhile comes last. */
+const placed = (ours: readonly Ours[], order: readonly WorkspaceId[]) =>
+	[...order, ...ours.map(({ row }) => row.workspace).filter((project) => !order.includes(project))].flatMap(
+		(project) => ours.find(({ row }) => row.workspace === project) ?? [],
+	);
 
 /** Puts what there is anywhere on the button that opens the sidebar on a phone (rail.module.css): Pi Roam's own. */
 function useTotal({ waits, news }: ForYou): void {

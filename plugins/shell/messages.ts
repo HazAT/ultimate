@@ -102,6 +102,9 @@ export const messages = shellPlugin.messages({
 			}
 		},
 		yourSettings: "Your settings",
+		onTop: "Current project on top",
+		onTopHint:
+			"The project you are in moves to the top of the sidebar, the others follow by last activity. Off: they stay in order of their names, and nothing moves by itself. Works at once.",
 		zoom: "Zoom with two fingers",
 		zoomHint:
 			"Lets you enlarge the page on a touch screen; it can then shift a little under your finger. Works at once.",
@@ -196,6 +199,9 @@ export const messages = shellPlugin.messages({
 			}
 		},
 		yourSettings: "Deine Einstellungen",
+		onTop: "Aktuelles Projekt oben",
+		onTopHint:
+			"Das Projekt, in dem du bist, rückt in der Seitenleiste nach oben, die anderen folgen nach letzter Aktivität. Aus: Sie bleiben nach Namen geordnet, und nichts bewegt sich von selbst. Wirkt sofort.",
 		zoom: "Mit zwei Fingern zoomen",
 		zoomHint:
 			"Damit kannst du die Seite auf einem Touchscreen vergrößern; sie kann sich dann unter dem Finger etwas verschieben. Wirkt sofort.",
