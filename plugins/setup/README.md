@@ -96,14 +96,15 @@ What it was told by somebody who has lost their role since still stands in its c
 
 @ultimate calls both in scripts, only for its own project. The answer has the old and the new value, whom it reaches and from when on; the page's Settings show it at once.
 
-**`ultimate__agent__standing__configure`** reads the two parts below, or changes one of them. All of a call is set or nothing.
+**`ultimate__agent__standing__configure`** reads the three parts below, or changes one of them. All of a call is set or nothing.
 
 | Part | What | Reaches |
 | --- | --- | --- |
 | `skills` | whether agents get the home folder's skills, and the project's own | every agent in the project, from its next request on |
 | `sessions` | the model, thinking and folder new sessions start with; never whether they are Private | sessions made from then on. Coordinators and a new @ultimate go by [Model families](../crew/README.md#model-families) first |
+| `functions` | [Ultimate's functions](../functions/README.md) on or off, those the page has a switch for | every session in the project, at once. Their model stays |
 
-- **A project that had only the whole Pi's setting** gets one of its own with the first change, as with "Override here" on the page: later changes of the whole Pi's no longer reach it. The answer
+- **A project that had only the whole Pi's setting** gets one of its own with the first change, as with "Override here" on the page: later changes of the whole Pi's, the functions' model among them, no longer reach it. The answer
   says so. To go by the whole Pi's again, remove it in the project's Settings.
 - **A setting switched off at the project** is told as `null` and stays off.
 

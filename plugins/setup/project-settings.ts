@@ -1,6 +1,6 @@
-// What else of its project @ultimate reads and changes (`wanted.ts` finds out who may): which skills agents get there and
-// what new sessions start with. Each is a setting of its own at the project; one that has only the whole Pi's gets it with the
-// first change, as with "Override here" on the page.
+// What else of its project @ultimate reads and changes (`wanted.ts` finds out who may): which skills agents get there, what
+// new sessions start with and which of Ultimate's functions are on. Each is a setting of its own at the project; one that has
+// only the whole Pi's gets it with the first change, as with "Override here" on the page.
 import {
 	type Contract,
 	idOf,
@@ -20,6 +20,8 @@ import { placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
 import { type SessionDefaults, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import type { SettingsNow, SettingsShown, SettingsWanted } from "../agent/contract.ts";
 import { choiceOf } from "../crew/contract.server.ts";
+import { SWITCHED, Switches } from "../functions/contract.server.ts";
+import { FunctionsKind, switched } from "../functions/contract.ts";
 import { offeredAt } from "../shared/offered.ts";
 import { isSameModel, type MayModel, shownModel } from "./coordinator.ts";
 import type { Root } from "./steps.ts";
@@ -62,7 +64,7 @@ const CHANGE: {
 		may: May,
 		root: Root,
 	) => Promise<string[]>;
-} = { skills: changeSkills, sessions: changeSessions };
+} = { skills: changeSkills, sessions: changeSessions, functions: changeFunctions };
 
 async function shownAt({ project, session }: Mine, root: Root): Promise<SettingsShown> {
 	const skills = await skillsAt(project, root);
@@ -76,6 +78,7 @@ async function shownAt({ project, session }: Mine, root: Root): Promise<Settings
 					folder: location?.kind === "folder" ? location.location.folder : null,
 				}
 			: null,
+		functions: (await functionsAt(project, root))?.on ?? null,
 	};
 }
 
@@ -174,6 +177,50 @@ async function changeSessions(mine: Mine, { folder, ...model }: Wanted<"sessions
 				]
 			: []),
 		...(to.location ? ["Branches go by the Repository's folder, which this doesn't change."] : []),
+		...OWN(!at.isOwn),
+	];
+}
+
+async function functionsAt(project: WorkspaceId, root: Root) {
+	const row = await settingAt(project, FunctionsKind.name, root);
+	const thing = row && idOf(FunctionsKind, row);
+	if (thing === undefined) return undefined;
+	const held = withTicks(await root.get(FunctionsKind.contract, { workspace: project, thing }), "read")!;
+	const now = held.settings.value;
+	const own = (await held.own({}, root)).functions.filter(({ adds, fault }) => !adds && fault === null);
+	const names = [...SWITCHED, ...own.map(({ name }) => name)];
+	const on = Object.fromEntries(names.map((name) => [name, !now.off.includes(name)]));
+	const classify = own.flatMap(({ name, kind }) => (kind === "classify" ? [name] : []));
+	return { thing, isOwn: row!.from === null, now, on, classify };
+}
+
+async function changeFunctions(mine: Mine, wanted: Wanted<"functions">, may: May, root: Root) {
+	const at = await functionsAt(mine.project, root);
+	if (at === undefined) throw refused(OFF);
+	const unknown = Object.keys(wanted).find((name) => !Object.hasOwn(at.on, name));
+	if (unknown !== undefined)
+		throw refused(`there is no function ${unknown} to switch here, only ${Object.keys(at.on).join(", ")}`);
+	const changed = Object.keys(wanted).filter((name) => wanted[name] !== at.on[name]);
+	if (changed.length === 0) return [];
+	await may.change();
+	if (at.isOwn) await (await root.get(Switches, { thing: at.thing })).set({ on: wanted }, root);
+	else await makeOwn(mine, FunctionsKind, "Functions", { settings: switched(at.now, wanted) }, root);
+	const isOn = (classifies: boolean) =>
+		changed.some((name) => wanted[name] && at.classify.includes(name) === classifies);
+	const model = shownModel(at.now.model, await offeredAt(mine.project, mine.session, root));
+	const sent =
+		model === null
+			? "No model is chosen for functions that write a text, so they don't run yet."
+			: `What they are asked goes to ${model.name} through ${model.providerName}, the functions' model, which stays as it is.`;
+	const { classifier } = at.now;
+	const classified =
+		classifier === null
+			? "No classifier model is chosen, so functions that classify don't run yet."
+			: `What functions that classify are asked goes to the classifier model ${classifier.model}, which stays as it is.`;
+	return [
+		"It counts for every session in this project from now on.",
+		...(isOn(false) ? [sent] : []),
+		...(isOn(true) ? [classified] : []),
 		...OWN(!at.isOwn),
 	];
 }

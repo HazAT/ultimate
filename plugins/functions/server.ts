@@ -26,8 +26,8 @@ import { ownWorker } from "../shared/admit.ts";
 import { FILES } from "../shared/project-files.ts";
 import { nearest } from "../shared/things.ts";
 import { serveAsked } from "./asked.ts";
-import { FirstModel } from "./contract.server.ts";
-import { FunctionsKind, type Kind, NO_SETTINGS, type Own, Settings } from "./contract.ts";
+import { FirstModel, Switches } from "./contract.server.ts";
+import { FunctionsKind, type Kind, NO_SETTINGS, type Own, Settings, switched } from "./contract.ts";
 import { FOLDER, type FunctionFile, functionsIn } from "./files.ts";
 import { type Plan, Plans } from "./own.ts";
 import { functionsPlugin } from "./plugin.ts";
@@ -160,16 +160,17 @@ export default defineFacet((host) => {
 					return stored.update((now) => ({ ...now, model }), ctx);
 				},
 				setClassifier: ({ classifier }, ctx) => stored.update((now) => ({ ...now, classifier }), ctx),
-				setOn: ({ name, on }, ctx) =>
-					stored.update(
-						(now) => ({ ...now, off: [...now.off.filter((each) => each !== name), ...(on ? [] : [name])] }),
-						ctx,
-					),
+				setOn: ({ name, on }, ctx) => stored.update((now) => switched(now, { [name]: on }), ctx),
 			};
 		},
 		making: async ({ thing, input }, ctx) => {
 			await Stored.start(thing, input.settings, ctx);
 		},
+	});
+
+	host.serve(Switches, ({ thing }, self) => {
+		const stored = Stored.at(self, thing);
+		return { set: ({ on }, ctx) => stored.update((now) => switched(now, on), ctx) };
 	});
 
 	host.serve(FirstModel, ({ thing }, self) => {

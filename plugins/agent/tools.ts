@@ -287,7 +287,7 @@ export function configureProject() {
 		description:
 			"Reads this project's other settings, and changes the one part you give; what you leave out stays. `skills`: whether agents " +
 			"here get the skills of the home folder (`home`) and the project's own (`project`). `sessions`: what new sessions start with, " +
-			"the model by name or id, `thinking`, and `folder`, a full path. By yourself you set only a model people " +
+			"the model by name or id, `thinking`, and `folder`, a full path. `functions`: which of Ultimate's functions are on, `{ <name>: true or false }`. By yourself you set only a model people " +
 			"chose under Model families, any other one when an owner asks for it here. Tell the people here the old value " +
 			"(`before`), the new one (`now`) and the `notes`: whom it reaches and from when on.",
 		parameters: SettingsWanted,

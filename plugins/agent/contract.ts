@@ -10,6 +10,7 @@ import {
 	editor,
 	type IdOf,
 	int,
+	map,
 	method,
 	nul,
 	obj,
@@ -281,10 +282,13 @@ export const SettingsFields = {
 	skills: obj({ home: opt(bool()), project: opt(bool()) }),
 	/** What new sessions start with. Whether they are Private is people's to say. */
 	sessions: obj({ ...ModelWanted, folder: opt(str({ min: 1, max: 4_096 })) }),
+	/** Ultimate's functions, by name: on or off. */
+	functions: map(bool()),
 };
 export const SettingsWanted = obj({
 	skills: opt(SettingsFields.skills),
 	sessions: opt(SettingsFields.sessions),
+	functions: opt(SettingsFields.functions),
 });
 export type SettingsWanted = Static<typeof SettingsWanted>;
 
@@ -295,13 +299,14 @@ const Sessions = obj({ model: ModelShown, folder: union([str(), nul()]) });
 export const SettingsShown = obj({
 	skills: union([Skills, nul()]),
 	sessions: union([Sessions, nul()]),
+	functions: union([SettingsFields.functions, nul()]),
 });
 export type SettingsShown = Static<typeof SettingsShown>;
 
 export const SettingsNow = obj({
 	name: str(),
 	/** The part a change replaced. */
-	before: obj({ skills: opt(Skills), sessions: opt(Sessions) }),
+	before: obj({ skills: opt(Skills), sessions: opt(Sessions), functions: opt(SettingsFields.functions) }),
 	now: SettingsShown,
 	/** Whom a change reaches and from when on, and what else it means. */
 	notes: arr(str()),

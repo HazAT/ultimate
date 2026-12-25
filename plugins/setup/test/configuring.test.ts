@@ -1,4 +1,4 @@
-// Who reads and changes a project's skills and session defaults, and a coordinator's model: its own @ultimate, by
+// Who reads and changes a project's skills, session defaults and functions, and a coordinator's model: its own @ultimate, by
 // itself while nobody but owners has a role, any model only on an owner's word. And that a call sets all of it or nothing.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -22,6 +22,7 @@ import { CONFIGURE, COORDINATOR, ProjectSetup } from "../../agent/contract.ts";
 import { RepositoryKind } from "../../branches/contract.ts";
 import { FamiliesKind } from "../../crew/families.ts";
 import { answered, code, resultsOf, World } from "../../crew/test/world.ts";
+import { FunctionsKind, NO_SETTINGS } from "../../functions/contract.ts";
 import { agentsOf } from "../../shared/agents.ts";
 import { thingIn } from "../steps.ts";
 
@@ -124,21 +125,32 @@ const choose = (model: ModelChoice) =>
 	});
 
 it("sets the project's own by itself, one part at a time, and leaves the whole Pi's alone", async () => {
-	const [read, skills, both, gone, again] = await ran(
+	const [read, skills, functions, both, unknown, gone, again] = await ran(
 		[
 			set(),
 			set({ skills: { home: true } }),
-			set({ skills: { home: false }, sessions: { thinking: "off" } }),
+			set({ functions: { explain: false } }),
+			set({ skills: { home: false }, functions: { name: false } }),
+			set({ functions: { name: false, nothing: true } }),
 			set({ sessions: { folder: `${w.folder}/gone`, thinking: "off" } }),
-			set({ skills: { home: true } }),
+			set({ functions: { explain: false } }),
 		],
 		report,
 	);
-	assert.match(read!, /skills.*home.*sessions.*folder/);
+	assert.match(read!, /skills.*home.*sessions.*functions.*explain/);
 	assert.match(skills!, /before.*home.{1,8}false.*now.*home.{1,8}true/);
+	assert.match(functions!, /before.*explain.{1,8}true.*now.*explain.{1,8}false.*setting of its own now/);
 	assert.match(both!, /one part in a call/);
+	assert.match(unknown!, /no function nothing/);
 	assert.match(gone!, /Nothing was changed/);
 	assert.match(again!, /It was so already/);
+	const settings = (workspace: WorkspaceId) =>
+		w.asServer(async (ctx) => {
+			const thing = idOf(FunctionsKind, (await thingIn(workspace, FunctionsKind.name, ctx))!)!;
+			return withTicks(await ctx.get(FunctionsKind.contract, { workspace, thing }), "read")!.settings.value;
+		});
+	assert.deepEqual((await settings(w.project)).off, ["explain"]);
+	assert.deepEqual((await settings(pi)).off, NO_SETTINGS.off);
 });
 
 it("moves a coordinator by itself only once its model failed, to one people chose, and has it go on", async () => {
@@ -171,7 +183,10 @@ it("changes nothing without an owner's word once somebody who is no owner has a 
 	const chosen = await w.model(["On."]);
 	await choose(chosen);
 	for (const start of [report, says(editor)]) {
-		const [read, look, ...changed] = await ran([set(), put(), set({ skills: { home: false } }), put(chosen)], start);
+		const [read, look, ...changed] = await ran(
+			[set(), put(), set({ skills: { home: false } }), set({ functions: { explain: true } }), put(chosen)],
+			start,
+		);
 		assert.match(read!, /home.{1,8}true/);
 		assert.match(look!, /failed/);
 		for (const said of changed) assert.match(said, /somebody who is no owner has a role/);
