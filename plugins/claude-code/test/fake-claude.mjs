@@ -127,7 +127,8 @@ async function answer(blocks) {
 		type: "message_start",
 		message: { id: "msg", role: "assistant", content: [], usage: { input_tokens: 1, output_tokens: 0 } },
 	});
-	if (said.startsWith("REFUSE")) {
+	const news = /^<input>\n(\[\{"title":[\s\S]*)\n<\/input>$/.exec(said)?.[1];
+	if (said.startsWith("REFUSE") || news?.includes("REFUSE")) {
 		process.stderr.write("[claude-code:unrecognized_model] a warning of every start\n");
 		say({
 			type: "assistant",
@@ -162,9 +163,10 @@ async function answer(blocks) {
 			rate_limit_info: { status: "allowed", rateLimitType: "seven_day", isUsingOverage: true },
 		});
 	const tool = /^TOOL (\S+) (.*)$/s.exec(said);
+	const words = news === undefined ? `pid ${process.pid}, turn ${history.length}: ${said}` : judged(news);
 	const block = tool
 		? { type: "tool_use", id: `toolu_${history.length}`, name: tool[1], input: JSON.parse(tool[2]) }
-		: { type: "text", text: said.startsWith("THINK") ? "" : `pid ${process.pid}, turn ${history.length}: ${said}` };
+		: { type: "text", text: said.startsWith("THINK") ? "" : words };
 	event({
 		type: "content_block_start",
 		index: 0,
@@ -216,4 +218,12 @@ async function relayed() {
 
 function textOf(content) {
 	return typeof content === "string" ? content : content.map((block) => block.text ?? "").join("");
+}
+
+/** What the function that judges an automation's news gets: thanks are nothing, a confirmation is an update, all else matters; `REFUSE` in them fails. */
+function judged(news) {
+	const [{ title }] = JSON.parse(news);
+	if (/thank/i.test(news)) return `nothing: ${title}, which only says thanks and changes nothing for you.`;
+	if (/confirm/i.test(news)) return `update: ${title}, and sees the same problem. Nobody has to do anything.`;
+	return `relevant: ${title}. It bears on what you wait for, so somebody should look.`;
 }

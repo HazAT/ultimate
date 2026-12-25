@@ -54,7 +54,7 @@ const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
 
 /** What a program said of its failure: a thrown error's own words without Node's stack, else the last it printed. */
 function whyIn(said: string): string {
-	const thrown = /^(?:\w*Error\b|\w+ \[Error\]).*(?:\n(?!\s+at ).+)*/m.exec(said)?.[0];
+	const thrown = /^\[?(?:\w*Error\b|\w+ \[\w*Error\]).*(?:\n(?!\s+at ).+)*/m.exec(said)?.[0];
 	return thrown === undefined ? said.slice(-WHY).trim() : cut(thrown, WHY);
 }
 

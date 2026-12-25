@@ -414,7 +414,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						ctx,
 					);
 					if ("said" in said) return verdictIn(said.said);
-					why = said.why;
+					why = said.why.replace(/^[\w ]+: (?=[A-Z])/, "");
 				} catch (error) {
 					if (ctx.abortSignal?.aborted) throw error;
 					reportError("automations: having news judged", error, ctx);
