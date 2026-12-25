@@ -32,6 +32,7 @@ import { Tests } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
 import { serveReach } from "./reach.ts";
 import { serveRuns, TestRuns } from "./runs.ts";
+import { HandoffStore, serveSide } from "./side-server.ts";
 import { TestsNow } from "./sidebar.ts";
 
 const Switches = crewPlugin.thingValue(CrewToolsKind, "switches", switchesValue(CREW_SWITCHES));
@@ -43,8 +44,10 @@ export default defineFacet((host, self) => {
 	serveAgents(host);
 	serveFamilies(host);
 	serveAsked(host);
+	serveSide(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(TestRuns, {})).cancel({ session }, ctx);
+		await (await ctx.get(HandoffStore, {})).forget({ session }, ctx);
 	});
 	self.contribute(NowParts, { name: crewPlugin.name, lines: helpersOf, everywhere: testsNow });
 	// Registries are read from an object's `self`.

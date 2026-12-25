@@ -1,6 +1,6 @@
 // What an @ultimate's chat shows until its first message: what it is for, and things to press. The page draws it: it is
 // no message, nothing stores it and no agent reads it.
-import { Button, Composer } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import { idOf, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation, ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
@@ -26,6 +26,7 @@ import {
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { RepositoryKind } from "../branches/contract.ts";
+import { useFill } from "../shared/fill-box.ts";
 import { HomeApp } from "./contract.ts";
 import styles from "./greeting.module.css";
 import mark from "./mark.svg?url";
@@ -49,17 +50,7 @@ export function GreetingInBox({ where: { session, conversation } }: ComposerButt
 
 function InBox(chat: Chat) {
 	const main = useMainConversation(chat.session);
-	const box = Composer.useActions();
-	const last = useRef<string>(undefined);
-	const fill = (words: string) => {
-		// Another press takes back the one before, but never what the person wrote.
-		if (last.current !== undefined && box.getValue().join("") === last.current) box.undo();
-		const wasEmpty = box.getValue().length === 0;
-		box.insert(words, { space: true });
-		last.current = wasEmpty ? words : undefined;
-		// On a touch screen the keyboard comes only for a sentence to finish, as it covers the greeting.
-		if (words.endsWith(" ") || !matchMedia("(pointer: coarse)").matches) box.focus({ at: "caret" });
-	};
+	const fill = useFill();
 	return main.kind === "ready" && main.main === chat.conversation ? <Greeting {...chat} fill={fill} /> : null;
 }
 
