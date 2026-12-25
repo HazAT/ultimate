@@ -20,6 +20,9 @@ export const messages = functionsPlugin.messages({
 		name: "A short name for new sessions",
 		nameSends:
 			"Sends the first message of a session a person starts to the model's provider, up to 4,000 characters. Passwords and keys are blanked as far as they can be told, nothing else is left out.",
+		judge: "Whether an automation's news matters",
+		judgeSends:
+			"Sends the news an automation's script found, and what matters to you, to the model's provider, up to 4,000 characters each; only for automations set up that way. Passwords and keys are blanked as far as they can be told.",
 		own: "This project's own",
 		ownLine:
 			"Files in .pi/functions of the repository, as they landed. Agents call them, and they send what the agent gives them.",
@@ -55,6 +58,9 @@ export const messages = functionsPlugin.messages({
 		name: "Ein kurzer Name für neue Sitzungen",
 		nameSends:
 			"Sendet die erste Nachricht einer Sitzung, die ein Mensch beginnt, an den Anbieter des Modells, bis zu 4.000 Zeichen. Passwörter und Schlüssel werden geschwärzt, soweit sie zu erkennen sind, sonst bleibt nichts weg.",
+		judge: "Ob Neues einer Automation wichtig ist",
+		judgeSends:
+			"Sendet, was das Skript einer Automation gefunden hat, und was euch wichtig ist, an den Anbieter des Modells, je bis zu 4.000 Zeichen; nur bei Automationen, die so eingerichtet sind. Passwörter und Schlüssel werden geschwärzt, soweit sie zu erkennen sind.",
 		own: "Nur in diesem Projekt",
 		ownLine:
 			"Dateien in .pi/functions des Repositorys, wie sie gelandet sind. Agenten rufen sie auf, und sie senden, was der Agent ihnen gibt.",

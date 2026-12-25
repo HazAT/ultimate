@@ -1,5 +1,5 @@
 // Tables of earlier versions, opened by the code now: every automation is as it was, none became a bar, and nobody knows
-// when a context was asked for that was measured before.
+// when a context was asked for that was measured before. None looks with a script.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +24,7 @@ import { openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type AutomationId, ScheduleKind } from "../contract.ts";
 import { automationsPlugin } from "../plugin.ts";
-import { Rows, RowsV1, RowsV2 } from "../store.ts";
+import { Rows, RowsV1, RowsV2, RowsV3 } from "../store.ts";
 
 /** The store's name, whose table it is. */
 const Store = automationsPlugin.local("store", {
@@ -58,6 +58,8 @@ const kept = {
 	madeAt: 1 as EpochMs,
 };
 const measured = { tokens: 41, window: 100, compactsAt: 80 };
+/** What version 4 adds to each. */
+const LOOKS = { known: "", newsOff: 0, changes: 0, failures: 0, quietSince: 0, neededAskedAt: 0 };
 const bar = { ...kept, bar: 1, shown: 1, armed: 0, fullness: measured };
 
 /** What `Rows` reads after `write` ran on an empty database. */
@@ -85,7 +87,7 @@ it("opens what version 1 stored", async () => {
 			return { run: (_args, ctx) => self.tx(async (tx) => tx.put(rows, kept) ?? null, ctx) };
 		});
 	});
-	assert.deepEqual(await opened(write), [{ ...kept, bar: 0, shown: 0, armed: 1 }]);
+	assert.deepEqual(await opened(write), [{ ...kept, bar: 0, shown: 0, armed: 1, ...LOOKS }]);
 });
 
 it("opens what version 2 stored", async () => {
@@ -95,7 +97,18 @@ it("opens what version 2 stored", async () => {
 			return { run: (_args, ctx) => self.tx(async (tx) => tx.put(rows, bar) ?? null, ctx) };
 		});
 	});
-	assert.deepEqual(await opened(write), [{ ...bar, fullness: { ...measured, askedAt: null } }]);
+	assert.deepEqual(await opened(write), [{ ...bar, fullness: { ...measured, askedAt: null }, ...LOOKS }]);
+});
+
+it("opens what version 3 stored", async () => {
+	const row = { ...bar, fullness: { ...measured, askedAt: 7 as EpochMs } };
+	const write = defineFacet((host) => {
+		host.serve(Store, (_params, self) => {
+			const rows = self.table(RowsV3);
+			return { run: (_args, ctx) => self.tx(async (tx) => tx.put(rows, row) ?? null, ctx) };
+		});
+	});
+	assert.deepEqual(await opened(write), [{ ...row, ...LOOKS }]);
 });
 
 /** What the store of `facet` answers over the database at `path`. */

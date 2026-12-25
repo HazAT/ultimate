@@ -1,12 +1,13 @@
 # Functions
 
-Small fixed prompts that a cheap, fast model answers beside the agent's own work. Two are shipped, and a project can add its own. They are on from the start where a small model fits: through Radius, else through OpenAI Codex, else of your chats' provider and company.
+Small fixed prompts that a cheap, fast model answers beside the agent's own work. Three are shipped, and a project can add its own. They are on from the start where a small model fits: through Radius, else through OpenAI Codex, else of your chats' provider and company.
 
 ## For people
 
 - **`explain`:** a longer command or a script gets a plain line, "Run the project checks for the plugins". It comes about a second after the command starts, so it says what the command is for, never whether it worked; a failure shows as
   before. The command itself is in the opened card. A command that says itself what it does, such as `ls`, keeps its words.
 - **`name`:** a session a person starts gets a short name from its first message. Once, only if that message is longer than 36 characters, and only while the session still has the name Pi Roam made of it.
+- **`judge`:** says whether the news [an automation](../automations/README.md#one-that-looks-first) found matters to you, and sums it up; only for automations an agent set up that way. Without it all their news counts.
 - **The first model** is set by [Ultimate's setup](../setup/README.md#the-functions-model), once. Without that plugin, and where no small model fits, there is none and nothing is sent.
 - **Settings, Functions** chooses another model or none, for the whole Pi or for one project instead, and switches each function. What a person chose there stays, "no model" too: no update and no further provider
   changes it. A small model without thinking is enough: a line is about 250 tokens in and 15 out.
@@ -23,6 +24,7 @@ on another provider**, else the provider and company of the model new sessions s
 | --- | --- | --- |
 | `explain` | the command or script, as it starts | the output, always; bodies of heredocs, what `echo` and `printf` print, what `sed -i`, `python -c` and the like are given in quotes, variables where something is printed or written, every text but paths and commands in a script that writes files, and any other quoted text over 100 characters or one line, or beyond 400 characters in all |
 | `name` | the first message of a session a person starts | nothing but secrets |
+| `judge` | what an automation's script found, others' words among it, and what matters to you | nothing but secrets |
 | a project's own, or one an agent calls | what the agent gives it | nothing but secrets |
 
 - **What can't be read for certain is cut** from the first place on where a text could begin (`cut.ts`). A command given to `ssh`, `bash` or `sh` in quotes is cut as a command. A shorter quoted
@@ -61,7 +63,7 @@ Which part of the program is the message about?
 
 With only `- yes: …` and `- no: …` it answers the probability of yes; with `1. …`, `2. …` it gives a score, the lowest first.
 
-`explain.md` or `name.md` adds to the prompt of the shipped one, such as "Write in German": it has no `kind` or `max`. A file with a fault is used for nothing, and the project's settings say what is wrong. The first 20 files count, by name.
+`explain.md`, `name.md` or `judge.md` adds to the prompt of the shipped one, such as "Write in German": it has no `kind` or `max`. A file with a fault is used for nothing, and the project's settings say what is wrong. The first 20 files count, by name.
 
 Agents call them with `ultimate__functions__tools__run({ name, input })` in code mode; without a name it lists them. They have that tool only while a model is chosen. The other one, `set_model`, is below.
 
@@ -80,7 +82,7 @@ What a call costs is in the figures of the chat it was made for.
 
 ## For other plugins
 
-`contract.server.ts`: `FirstModel` is how `ultimate.setup` sets the first model; it changes nothing a person chose; `mask` blanks secrets. `contract.worker.ts`: `Functions` calls one from a session's worker. In a `beforeRequest` hook its answer can still join the request that answers a new message; set a time limit of your own there. For a `classify` with choices,
+`contract.server.ts`: `FirstModel` is how `ultimate.setup` sets the first model; it changes nothing a person chose; `mask` blanks secrets. `contract.worker.ts`: `Functions` calls one from a session's worker, `about` adds words of the calling plugin to its prompt. In a `beforeRequest` hook its answer can still join the request that answers a new message; set a time limit of your own there. For a `classify` with choices,
 `choices` adds more to those in its file. `contract.web.ts`: `useLine` is a command's line.
 
 ## Limits
