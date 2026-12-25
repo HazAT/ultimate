@@ -1,5 +1,6 @@
 // For other plugins' pages: how a branch is named and coloured wherever it shows, on which machine work runs, who started it,
-// whose session one is, what a branch asks an owner, and which sessions of branches a reader may open.
+// whose session one is, what a branch asks an owner, which sessions of branches a reader may open, and the key to its changes.
+export { ChangesKey } from "./changes-key.tsx";
 export { CoordinatorSign, hueClass, Label, Sign, TiledLabel } from "./label.tsx";
 export { type Elsewhere, isAway, type Machines, OnMachine, useElsewhere } from "./on-machine.tsx";
 export { LandingApproval, StoppedRequest } from "./request.ts";
