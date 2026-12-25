@@ -4,7 +4,8 @@ import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Collapsible } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { useHeld, useLinks, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useState } from "react";
+import { MessageMention } from "@earendil-works/pi-roam/v1/web/transcript";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { firstWords } from "../shared/first-words.ts";
 import { Unsent } from "../shared/unsent.tsx";
 import { AnswerCard } from "./answer-card.tsx";
@@ -17,6 +18,7 @@ import { messages } from "./messages.ts";
 import { Pictures } from "./pictures.tsx";
 import { useLabels, Words } from "./question.tsx";
 import type { Question } from "./questions.ts";
+import { type Mention, partsOf, type Said as SaidWords } from "./said.ts";
 
 const READ = ["view", "mine"] as const;
 
@@ -34,7 +36,7 @@ export function AskCard({ session, ask, text, away = false }: Props) {
 	if (hold.kind !== "ready") return <Said text={text ?? ""} />;
 	const { view } = hold.held.data;
 	const { state, questions, pictures, conversation, mayAnswer } = view;
-	const card = mayAnswer ? <AnswerCard ask={ask} held={hold.held} key={ask} view={view} /> : null;
+	const card = mayAnswer ? <AnswerCard ask={ask} held={hold.held} key={ask} session={session} view={view} /> : null;
 	const body = (
 		<>
 			{view.text.trim() === questions[0]?.text ? null : <Said text={view.text} />}
@@ -161,17 +163,31 @@ function Settled({ view: { state, questions, to } }: { readonly view: AskView })
 			) : null}
 			{questions.map((question, index) => (
 				<SettledQuestion
-					answer={reply?.answers.find(({ question: asked }) => asked === question.text)?.answer}
+					{...reply?.answers.find(({ question: asked }) => asked === question.text)}
 					index={index}
 					key={question.text}
 					question={question}
 					settled={reply !== undefined}
 				/>
 			))}
-			{reply?.note === undefined ? null : <p className={styles.saidNote}>{reply.note}</p>}
+			{reply?.note === undefined ? null : (
+				<p className={styles.saidNote}>
+					<Typed mentions={reply.noteMentions} text={reply.note} />
+				</p>
+			)}
 		</div>
 	);
 }
+
+/** Words somebody typed, what they mention as in a message: in a chat a press opens it. */
+const Typed = (said: SaidWords) =>
+	partsOf(said).map((part) =>
+		typeof part === "string" ? (
+			part
+		) : (
+			<MessageMention key={part.at} label={part.label} subject={part.subject} type={part.type} />
+		),
+	);
 
 export function Time({ at }: { readonly at: number }) {
 	const { locale } = useMessages(messages);
@@ -193,10 +209,12 @@ export function Time({ at }: { readonly at: number }) {
 function SettledQuestion(props: {
 	readonly question: Question;
 	readonly index: number;
-	readonly answer: string | readonly string[] | undefined;
+	readonly answer?: string | readonly string[] | undefined;
+	/** Those in its last words. */
+	readonly mentions?: Mention[] | undefined;
 	readonly settled: boolean;
 }) {
-	const { question, index, answer, settled } = props;
+	const { question, index, answer, mentions, settled } = props;
 	const { t } = useMessages(messages);
 	const labelOf = useLabels();
 	const labels = answer === undefined ? [] : [answer].flat();
@@ -235,7 +253,18 @@ function SettledQuestion(props: {
 				{!settled ? null : labels.length === 0 ? (
 					<span className={styles.skipped}>{t("skipped")}</span>
 				) : (
-					<span className={styles.answer}>{labels.map((label) => labelOf(question, label)).join(", ")}</span>
+					<span className={styles.answer}>
+						{labels.map((label, at) => (
+							<Fragment key={label}>
+								{at === 0 ? null : ", "}
+								{mentions !== undefined && at === labels.length - 1 ? (
+									<Typed mentions={mentions} text={label} />
+								) : (
+									labelOf(question, label)
+								)}
+							</Fragment>
+						))}
+					</span>
 				)}
 			</div>
 		</div>
