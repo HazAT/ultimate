@@ -21,7 +21,7 @@ import { GlobalKind, StandingKind } from "../../agent/contract.ts";
 import { GLOBAL } from "../../agent/prompt.ts";
 import { Fired } from "../../automations/contract.ts";
 import { GATED, needsOf } from "../needs.ts";
-import { answered, appears, code, resultsOf, sectionsOf, World } from "./world.ts";
+import { answered, appears, code, resultsOf, World } from "./world.ts";
 
 const w = new World();
 let global: SessionId;
@@ -125,7 +125,8 @@ it("is made by an owner, once, at Global alone", async () => {
 it("reaches no project: a session there gets nothing of it and it is no project's @ultimate", async () => {
 	const work = await w.session(["Hello."]);
 	await w.say(work, "Hi");
-	const sections = sectionsOf(await w.entries(work, "an answer", answered("Hello.")));
+	await w.entries(work, "an answer", answered("Hello."));
+	const sections = await w.sections(work);
 	for (const key of ["ultimate", "project_memory", "principles"]) assert.equal(sections.has(key), false, key);
 	await w.server.host.root(
 		async (ctx) => {
@@ -155,7 +156,7 @@ it("does what an owner asks, in every project, and needs their own message for w
 	assert.match(sent!, /^\{"as":/);
 	assert.match(answer!, /"answers":/);
 	assert.match(overview!, /# Projects/);
-	const sections = sectionsOf(await w.entries(global, "its text", () => true));
+	const sections = await w.sections(global);
 	assert.match(sections.get("ultimate")!, new RegExp(GLOBAL.slice(0, 40)));
 	// A schedule of theirs reaches the projects, and doesn't stand for a yes.
 	const [there, removed, scheduled] = await ran(

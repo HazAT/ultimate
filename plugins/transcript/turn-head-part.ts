@@ -13,3 +13,5 @@ export type TurnHeadProps = {
 };
 
 export const TurnHead: Parameters<typeof componentOf<TurnHeadProps>>[0] = { name: "pi.transcript.turn-head" };
+/** The same part as Pi Roam has it after 1.12, which calls all the agent does from a message to its answer a run. */
+export const RunHead: typeof TurnHead = { name: "pi.transcript.run-head" };

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { idOf, ThingsList, until } from "@earendil-works/pi-roam/v1";
 import { ourContract } from "../../contracts.mjs";
-import { addMachine } from "../machine.mjs";
+import { addMachine, noContainer } from "../machine.mjs";
 import { as } from "../people.mjs";
 
 const git = (t, ...args) => execFileSync("git", args, { cwd: t.lab.folder, encoding: "utf8" }).trim();
@@ -59,5 +59,5 @@ export default {
 	about: "a branch on the SSH machine: a clone there, the owner's yes, a failing check, a fix, a landing, all of it gone",
 	// Pi Roam's own, at a session's move to an SSH machine: see upstream/README.md.
 	expect: ["this context carries no worker host"],
-	run: (t) => life(t, "container"),
+	run: async (t) => noContainer() ?? life(t, "container"),
 };

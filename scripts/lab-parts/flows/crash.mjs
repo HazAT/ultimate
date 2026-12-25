@@ -24,7 +24,8 @@ export default {
 		await scene.run("prompt still there?");
 		await scene.run("wait Understood.");
 		await scene.run("prompt SLOW again");
-		await scene.run("wait [data-transcript-thought]");
+		// Our line of the run, or Pi Roam's own where it has no place for ours.
+		await scene.run("wait [data-ultimate-run=working], [data-transcript-thought]");
 		await scene.run("click [data-composer-stop]");
 		await scene.run("wait [data-row-key^=stop]:last-child");
 		const said = (await cuts(scene.page("Owner"))).join(" | ");
