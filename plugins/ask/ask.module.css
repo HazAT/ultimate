@@ -433,9 +433,10 @@
 	color: var(--quiet);
 }
 
-/* Round says that one can be chosen. */
-.mark:not([data-multi]) {
-	border-radius: 50%;
+/* A key, where one can be chosen; an empty box, where several can. */
+.ask .mark:not([data-multi]) {
+	border-color: transparent;
+	background: var(--semantic-color-background-fill-secondary);
 }
 
 .ask .option[data-chosen] .choice .mark {
