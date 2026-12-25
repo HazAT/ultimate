@@ -99,6 +99,8 @@ function built(name) {
 	run(source, "npm", "run", "--silent", "release:roam:local", "--", "--out", out, "--skip-test");
 	mkdirSync(join(out, "install/bin"));
 	copyFileSync(join(source, "apps/roam/scripts/pi-roam-launcher.sh"), join(out, "install/bin/pi-roam"));
+	// The build's number, as `install-pieces.ts` there writes it.
+	writeFileSync(join(out, "install/node_modules/@earendil-works/pi-roam/build.json"), `${JSON.stringify({ build })}\n`);
 	return contents(join(out, "install"));
 }
 /** Files by path that aren't the same in both. */
@@ -111,7 +113,7 @@ const original = contents(shipped);
 say("Building it without patches…");
 const plain = differing(kept(original), kept(built("plain")));
 if (plain.length > 0) stop(`the build without patches is not what pi.dev ships, so no set is made. ${plain.length} files differ:\n  ${plain.slice(0, 20).join("\n  ")}`);
-say("The same as pi.dev's, file by file. Building it with the patches of upstream/${fits}…");
+say(`The same as pi.dev's, file by file. Building it with the patches of upstream/${fits}…`);
 for (const patch of listed) run(source, "git", "apply", ...LEFT_OUT.map((path) => `--exclude=${path}`), join(patchFolder, patch));
 const patched = kept(built("patched"));
 
