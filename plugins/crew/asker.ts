@@ -27,7 +27,7 @@ import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-roam/v1/web";
 import { type AnswerData, AnswerEntry, ClosedEntry } from "../ask/contract.ts";
 import { NoteEntry } from "../branches/contract.server.ts";
-import { ThreadStart } from "../threads/contract.ts";
+import { ThreadNote, ThreadStart } from "../threads/contract.ts";
 
 /** How long the call may take to show in its conversation as the server sees it. */
 const CALL_MS = 5_000;
@@ -145,8 +145,8 @@ export async function inputOf(
 	const message = entry.model?.find((each) => each.role === "user");
 	// Pi Roam's summary of what came before is no input.
 	if (message === undefined || entry.kind === CompactionEntry.kind) return undefined;
-	// That a question closed without an answer, and a branch's note, ask for nothing.
-	if (entry.kind === ClosedEntry.kind || entry.kind === NoteEntry.kind) return undefined;
+	// That a question closed without an answer, and a branch's or a thread's note, ask for nothing.
+	if ([ClosedEntry.kind, NoteEntry.kind, ThreadNote.kind].includes(entry.kind)) return undefined;
 	const author = inputAuthor(entry);
 	if (working && entry.kind === REPLY) {
 		const reply = await replyOf(entry.data as JsonObject, root);

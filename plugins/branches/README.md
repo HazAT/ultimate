@@ -126,7 +126,8 @@ A branch has stopped when its session works no more and nothing of it is on the 
 other one landed, stopped, was concluded, could not start, or had its session archived or deleted. A refused landing doesn't end the wait, since that branch is trying its repair. Two
 that would wait for each other are refused.
 
-**Notes** (`tell`) stand in the starter's chat and start no run: the agent there reads them with the next request. A question left as a note may lie for
+**Notes** (`tell`) stand in the starter's chat and start no run: the agent there reads them with the next request. Of a branch started in a thread the main chat gets a note
+too: what the branch left, and that it landed, was concluded or could not start. A question left as a note may lie for
 long, so what somebody must decide goes as a message.
 
 ## Cleanup
