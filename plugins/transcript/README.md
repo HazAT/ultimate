@@ -24,7 +24,7 @@ Everyone who may read a chat sees all of this. It shows nothing the reader could
 
 ## How it works
 
-It replaces parts of Pi Roam's page (`RunLine`, `SenderLine`), fills one (`TurnHead`), gives its share button (`SessionHere`) another place, and restyles the rest with CSS. A failure's notice is no such part: our words are put into it on the page (`failures.tsx`), and `../shared/failure.ts` reads the sentence out of what providers send. Everything is drawn from what the page has already; no model is asked for a summary. Only a longer command's plain line comes from one, by [`ultimate.functions`](../functions/README.md). Commands are read with the parser `unbash`; one it
+It replaces parts of Pi Roam's page (`RunLine`, `SenderLine`), fills one (`TurnHead`, after 1.12 `RunHead`), gives its share button (`SessionHere`) another place, and restyles the rest with CSS. A failure's notice is no such part: our words are put into it on the page (`failures.tsx`), and `../shared/failure.ts` reads the sentence out of what providers send. Everything is drawn from what the page has already; no model is asked for a summary. Only a longer command's plain line comes from one, by [`ultimate.functions`](../functions/README.md). Commands are read with the parser `unbash`; one it
 can't read stays as written. The colours come from [`ultimate.shell`](../shell/README.md), and from Pi Roam where that is off. If a part fails, Pi Roam's own shows there.
 
 - **What changes out of sight is laid out at once**, a message or a run's step (`changed-rows.ts`). Pi Roam skips messages out of sight, and with a screen reader or the like on, Chromium's tab can crash over one
@@ -38,7 +38,7 @@ can't read stays as written. The colours come from [`ultimate.shell`](../shell/R
 
 - What a script's calls answered, and their long arguments, Pi Roam doesn't keep. The card says so.
 - Pi Roam's own words are changed in English, and in German the message box's: `german-words.ts`.
-- A Pi Roam update can break it where it goes by names: message keys, `data-*` attributes, class names of its item cards, and the patches' `RunLine` and `TurnHead`.
+- A Pi Roam update can break it where it goes by names: message keys, `data-*` attributes, class names of its item cards, and the patches' `RunLine` and `TurnHead` (after 1.12 `RunHead`).
 
 ## When it is off
 

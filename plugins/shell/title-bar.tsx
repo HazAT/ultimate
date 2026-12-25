@@ -34,8 +34,10 @@ import {
 import { RailOpenItem } from "@earendil-works/pi-roam/v1/web/coding";
 import { useHostedView, useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { type ComponentType, type ReactNode, useLayoutEffect, useState } from "react";
+import { useInWords } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
+import { Total } from "./tabs-now.ts";
 import styles from "./title-bar.module.css";
 
 /** The id of the tabs among the bar's items. */
@@ -80,7 +82,7 @@ export function OurTitleBar(props: TitleBarViewProps) {
 			}
 			connection={null}
 			items={tabs === undefined ? items : items.filter(isBurger)}
-			plugins={null}
+			plugins={<InWords />}
 			title={
 				tabs === undefined ? (
 					title
@@ -92,6 +94,14 @@ export function OurTitleBar(props: TitleBarViewProps) {
 			}
 		/>
 	);
+}
+
+/** What is drawn on the button that opens the sidebar (rail.module.css), in words for those who listen. */
+function InWords() {
+	const inWords = useInWords();
+	const [total] = usePageSlot(Total);
+	const words = inWords(total);
+	return words === undefined ? null : <span className={styles.said}>{words}</span>;
 }
 
 /** Something the bar has to say. */

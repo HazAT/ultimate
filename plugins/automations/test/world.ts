@@ -19,8 +19,9 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { inputAuthor, type ModelChoice, saidParts } from "@earendil-works/pi-roam/v1/harness";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { drawnInput, inputAuthor, type ModelChoice, saidParts } from "@earendil-works/pi-roam/v1/harness";
+import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
@@ -39,6 +40,7 @@ import {
 	type Automation,
 	type AutomationId,
 	Fired,
+	type FiredData,
 	Nudge,
 	type Schedule,
 	type ScheduleId,
@@ -117,6 +119,17 @@ export class World {
 		});
 	}
 
+	/** Hides This device in the project, so that no agent there runs a command on it. */
+	takeDevice(): Promise<unknown> {
+		return this.as(this.owner, async (ctx) => {
+			const thing = await this.asServer(
+				async (root) => (await root.get(OneThing, { kind: ThisDevice.name })).thing.value,
+			);
+			const here = withTicks(await ctx.get(Workspace, { workspace: this.project }), "hide")!;
+			return here.hideThing({ thing, shown: false }, ctx);
+		});
+	}
+
 	asServer<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 		return this.server.host.root(fn, context);
 	}
@@ -154,6 +167,13 @@ export class World {
 				if (list === undefined) throw new Error("no write here");
 				return fn(list, ctx);
 			}),
+		);
+	}
+
+	/** Runs `fn` on the project's list as `who` at `place`, with what a reader has. */
+	reading<T>(who: Who, place: WorkspaceId, fn: (list: Reads, ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
+		return this.asServer((ctx) => listFor(this.session, true, ctx)).then((thing) =>
+			this.as(who, async (ctx) => fn(readOf(await hold(ctx, place, thing!))!, ctx)),
 		);
 	}
 
@@ -238,6 +258,18 @@ export class World {
 		});
 	}
 
+	/** What the page gets of the session's first `count` fired messages. */
+	firedData(count: number): Promise<FiredData[]> {
+		return this.asServer(async (ctx) => {
+			const at = { session: this.session, conversation: ROOT_MAIN };
+			const feed = withTicks(await ctx.get(AgentConversation, at), "read")!;
+			const view = await until(feed.view, (now) => firedIn(now).length >= count, within("the news", ctx));
+			return entriesOf(view).flatMap((entry) =>
+				entry.kind === Fired.kind ? [drawnInput(entry)?.data as unknown as FiredData] : [],
+			);
+		});
+	}
+
 	/** Waits until `session` has `count` fired messages; their request texts, oldest first. */
 	fired(count: number, session = this.session): Promise<string[]> {
 		return this.asServer(async (ctx) => {
@@ -256,6 +288,8 @@ const hold = (ctx: Ctx<PiRoamPrincipal>, workspace: WorkspaceId, thing: Schedule
 	ctx.get(ScheduleKind.contract, { workspace, thing });
 const writeOf = (held: Awaited<ReturnType<typeof hold>>) => withTicks(held, "write");
 type List = NonNullable<ReturnType<typeof writeOf>>;
+const readOf = (held: Awaited<ReturnType<typeof hold>>) => withTicks(held, "read");
+type Reads = NonNullable<ReturnType<typeof readOf>>;
 
 // The feed sends Durable's shapes as `unknown()`.
 const entriesOf = (view: unknown) => (view as ConversationView | null)?.entries ?? [];

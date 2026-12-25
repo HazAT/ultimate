@@ -74,7 +74,8 @@ function useKeyInField(start: () => void): void {
 	latest.current = start;
 	useEffect(() => {
 		const listen = (event: KeyboardEvent) => {
-			if (event.defaultPrevented || event.isComposing || !matches(event)) return;
+			// A browser that fills in a field sends a keydown without a key.
+			if (!event.key || event.defaultPrevented || event.isComposing || !matches(event)) return;
 			// A dialog's keys are its own.
 			for (const dialog of document.querySelectorAll('[role="dialog"]')) if (dialog.checkVisibility()) return;
 			event.preventDefault();

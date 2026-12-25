@@ -135,6 +135,20 @@
 	flex-direction: column;
 }
 
+/* The one the page is in stands in its own light: its band is filled, and what lies under its rows, the shown one's fill too, has a
+ * breath of the same colour. The others stay as quiet as they are. */
+.project[data-ultimate-here] {
+	--u-sidebar: light-dark(oklch(0.975 0.01 var(--hue)), oklch(0.19 0.012 var(--hue)));
+	--u-accent: light-dark(oklch(0.93 0.022 var(--hue)), oklch(0.265 0.022 var(--hue)));
+	--band: light-dark(oklch(0.9 0.045 var(--hue)), oklch(0.31 0.055 var(--hue)));
+	--band-hover: light-dark(oklch(0.885 0.055 var(--hue)), oklch(0.33 0.06 var(--hue)));
+	--band-active: light-dark(oklch(0.875 0.06 var(--hue)), oklch(0.34 0.063 var(--hue)));
+	--band-lit: light-dark(oklch(0.83 0.09 var(--hue)), oklch(0.42 0.09 var(--hue)));
+	--band-text: light-dark(oklch(0.38 0.02 270), oklch(0.82 0.01 270));
+
+	background: var(--u-sidebar);
+}
+
 /* Its name's band is all a folded one is. The band is what lights up and what a click opens. */
 .projectRow {
 	position: relative;
@@ -407,7 +421,27 @@
 	color: light-dark(oklch(0.99 0.01 25), oklch(0.2 0.05 25));
 }
 
-/* How much is unread for whoever looks. */
+.forYou {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 0.375rem;
+	min-block-size: 1rem;
+	vertical-align: top;
+}
+
+/* Something new to read: round and blue, as everybody knows it. No state has that colour or that shape. */
+.news {
+	display: block;
+	flex: none;
+	align-self: center;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: 50%;
+	background: var(--u-news);
+}
+
+/* How much waits for whoever looks. */
 .count {
 	display: inline-block;
 	flex: none;
@@ -429,7 +463,22 @@
 	gap: 0.375rem;
 }
 
-/* The end of a project's name's line: how much is unread, then how many agents work. A press there is the name's link's. */
+/* The word that a session rests, and the dot of something new to read, in a row of one line. */
+.newsEnd {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.375rem;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
+/* Pi Roam gives the end of such a row, a pinned one, 40 %: with the word it is wider, and the name gives way. */
+.rail :has(> [data-coding-row]):has(.lineEnd > .newsEnd) {
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) auto;
+}
+
+/* The end of a project's name's line: what there is for whoever looks, then how many agents work. A press there is the name's link's. */
 .headEnd {
 	display: flex;
 	align-items: center;
@@ -465,9 +514,23 @@
 	}
 }
 
-/* The sum of all, on Pi Roam's button that opens the sidebar on a phone. */
-:root[style*="--ultimate-count"] [data-coding-rail-open] {
+/* The sum of all, a number or the blue dot, on Pi Roam's button that opens the sidebar on a phone. */
+:root[style*="--ultimate-count"] [data-coding-rail-open],
+:root[data-ultimate-has-news] :has(> [data-coding-rail-open]) {
 	position: relative;
+}
+
+/* The number stands in the same place and says more. */
+:root[data-ultimate-has-news]:not([style*="--ultimate-count"]) :has(> [data-coding-rail-open])::after {
+	position: absolute;
+	inset-block-start: 0.4375rem;
+	inset-inline-end: 0.3125rem;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: 50%;
+	background: var(--u-news);
+	content: "";
+	pointer-events: none;
 }
 
 :root[style*="--ultimate-count"] [data-coding-rail-open]::after {
@@ -487,9 +550,13 @@
 	pointer-events: none;
 }
 
-[data-ultimate-state="waits"] .why,
-.reason .why {
+/* What waits for a person is brighter than what is only to be read. */
+[data-ultimate-state="waits"] .why {
 	color: var(--semantic-color-text-primary);
+}
+
+.reason.reason .why {
+	color: var(--semantic-color-text-secondary);
 }
 
 .reason {
@@ -610,12 +677,7 @@
 	--dot: var(--semantic-color-text-positive);
 }
 
-:is(.dot, .presence):is(
-		[data-state="working"],
-		[data-state="testing"],
-		[data-state="unread"],
-		[data-state="starting"]
-	) {
+:is(.dot, .presence):is([data-state="working"], [data-state="testing"], [data-state="starting"]) {
 	--dot: var(--u-brand);
 }
 
@@ -637,7 +699,7 @@
 	}
 }
 
-/* Without the pulse a ring says "working", a full dot "new answer". */
+/* Without the pulse a ring says "working". */
 @media (prefers-reduced-motion: reduce) {
 	:is(.dot, .presence):is([data-state="working"], [data-state="testing"], [data-state="starting"]) {
 		background: none;
@@ -865,5 +927,28 @@
 		content: "";
 		position: absolute;
 		inset: -0.25rem -0.5rem -0.5rem;
+	}
+}
+
+/* While its parts glide to their new places (on-top.ts) none lights up as it passes under the pointer. */
+.rail[data-ultimate-moving] > * {
+	pointer-events: none;
+}
+
+/* None shows through another, and the project that goes to the top passes over the others. */
+.rail[data-ultimate-moving] :is(.global, .section > *) {
+	background: var(--u-sidebar);
+}
+
+.rail[data-ultimate-moving] .project:first-child {
+	z-index: 1;
+}
+
+/* On its filled band the quiet and the red words need more. */
+.project[data-ultimate-here] > .projectRow {
+	--semantic-color-text-secondary: var(--band-text);
+
+	& > .under {
+		--semantic-color-text-negative: light-dark(oklch(0.455 0.175 25), oklch(0.8 0.115 25));
 	}
 }

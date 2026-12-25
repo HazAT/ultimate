@@ -25,4 +25,7 @@ export const Asking = lucide(
 export const Chevron = lucide("m9 18 6-6-6-6");
 export const Reply = lucide("m15 10 5 5-5 5M4 4v7a4 4 0 0 0 4 4h12");
 export const Up = lucide("m5 12 7-7 7 7M12 19V5");
+export const Clip = lucide(
+	"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551",
+);
 export const Back = lucide("M14 9 9 4 4 9M20 20h-7a4 4 0 0 1-4-4V4");

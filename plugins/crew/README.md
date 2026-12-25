@@ -7,6 +7,8 @@ which sessions of other projects an agent may reach.
 
 - **Principles.** Each main conversation of such a project is told how work is done there and how to write to people. Subagents don't get that; a
   role tells them what they are part of. The rules for changing files go to everyone but @ultimate, which changes none.
+- **Looking things up.** The principles have agents check on the web what is current before they rely on memory, and helpers are told the same in a line. A helper has only `curl` and `gh` for it, unless its starter gives it more tools.
+  What it may cost and how to stop it: [the main page](../../README.md#what-agents-look-up-on-the-web). Ultimate above all projects may use an MCP search only in a run that answers an owner, as with every MCP tool that isn't plainly a lookup by its name.
 - **The guard.** `write` and `edit` are refused to @ultimate and its helpers, since changes go through branches. `bash` can still write: there only the
   prompt speaks against it, with one exception: repairing the Pi itself while no branch can land. While
   it can't be found out whether a session is @ultimate's, both tools are refused.

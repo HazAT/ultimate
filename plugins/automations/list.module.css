@@ -1,0 +1,66 @@
+/* The project's automations: each a line that opens, with its switch beside it. */
+.list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	column-gap: 0.75rem;
+	align-items: center;
+	padding-inline-end: 0.5rem;
+	border-block-end: 1px solid color-mix(in oklab, var(--semantic-color-border-secondary) 60%, transparent);
+}
+
+.open {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+	min-inline-size: 0;
+	position: relative;
+	padding: 0.625rem 1.75rem 0.625rem 0.5rem;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.open:hover {
+	background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 40%, transparent);
+}
+
+.open:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.name {
+	color: var(--semantic-color-text-primary);
+	font-weight: 500;
+}
+
+.facts {
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.open > svg:last-child {
+	position: absolute;
+	inset-block-start: calc(50% - 0.4375rem);
+	inset-inline-end: 0.5rem;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.rule {
+	margin: 0;
+	padding: 0.25rem 0.5rem;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}

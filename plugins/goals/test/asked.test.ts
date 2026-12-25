@@ -8,7 +8,7 @@ import { type ConversationKey, conversationKey, type InputAuthor } from "@earend
 import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, type PagePerson } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, LiveState } from "@earendil-works/pi-roam/v1/web";
-import { answered, appears, code, resultsOf, sectionsOf } from "../../crew/test/world.ts";
+import { answered, appears, code, resultsOf } from "../../crew/test/world.ts";
 import { Brought } from "../../threads/contract.ts";
 import { News } from "../contract.ts";
 import { World } from "./world.ts";
@@ -74,7 +74,8 @@ describe("a chat message starts a goal", () => {
 	it("in the name of the Participant who wrote it, in their words, hands-off, told to nobody twice", async () => {
 		await next(start(), "On it.");
 		await say(pat, "Make this a goal while I'm away:\nShip  the\nshop. Thanks!");
-		const sections = sectionsOf(await ends("On it."));
+		await ends("On it.");
+		const sections = await w.sections(w.ultimateSession);
 		assert.match(sections.get("goal") ?? "", /started by Pat: Ship the shop[\s\S]*Hands-off: Pat is away/);
 		const [goal] = await goals();
 		assert.deepEqual([goal!.by.person, goal!.proposed, goal!.handsOff?.person], [pat.person, false, pat.person]);

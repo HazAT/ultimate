@@ -15,6 +15,7 @@ import {
 	TOKEN_PROTOCOL,
 	webSocketLink,
 } from "@earendil-works/pi-roam/v1";
+import { roamSource } from "./named-pi.mjs";
 
 const HOME = homedir();
 export const PI = process.env.ROAM_PI ?? "ultimate";
@@ -24,7 +25,7 @@ export const STATE = join(CACHE, PI === "ultimate" ? "owner-state.json" : `owner
 /** Where the Pi keeps its data on this machine. */
 export const DATA = process.env.ROAM_DIR ?? join(process.env.XDG_DATA_HOME ?? join(HOME, ".local/share"), "pi/pis", PI);
 const WHICH = process.env.ROAM_DIR === undefined ? ["--pi", PI] : ["--dir", process.env.ROAM_DIR];
-const PI_ROAM_BIN = join(process.env.ROAM_SOURCE ?? join(HOME, "Projects/pi"), "apps/roam/src/bin.ts");
+const PI_ROAM_BIN = join(roamSource(), "apps/roam/src/bin.ts");
 export const CHROMIUM = process.env.ROAM_CHROMIUM ?? "/usr/bin/chromium";
 
 const log = (line) => console.error(`roam: ${line}`);

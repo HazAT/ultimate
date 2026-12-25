@@ -54,6 +54,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
+import { Judges } from "../automations/contract.worker.ts";
 import { readCommand } from "../shared/command-words.ts";
 import { asking } from "./ask.ts";
 import { FunctionsKind, Lines, NO_SETTINGS, type Settings } from "./contract.ts";
@@ -131,6 +132,11 @@ export default defineFacet((host) => {
 			);
 		};
 		part.contribute(Functions, call);
+		part.contribute(Judges, async ({ question, news, conversation }, context) => {
+			const about = `What matters to them:\n${question}`;
+			const answer = await call({ name: "judge", input: news, about, conversation }, context);
+			return answer.kind === "text" ? answer.text : "";
+		});
 
 		/** What a function says of it beside the agent's work; nothing on any fault, which the settings tell of. */
 		const quietly = async (asked: FunctionCall): Promise<string | undefined> => {

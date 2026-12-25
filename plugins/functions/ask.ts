@@ -54,7 +54,7 @@ export function sent(input: string): string {
 
 export const asking =
 	({ session, held, code }: Around) =>
-	async ({ name, input, choices, chat, record }: Asked, ctx: Ctx<PiRoamPrincipal>): Promise<FunctionAnswer> => {
+	async ({ name, input, about, choices, chat, record }: Asked, ctx: Ctx<PiRoamPrincipal>): Promise<FunctionAnswer> => {
 		const plans = await ctx.get(Plans, { session });
 		const plan = await plans.plan({ name, ...(chat === undefined ? {} : { chat: chat as never }) }, ctx);
 		if (plan.kind === "refused") throw refusal(plan.why);
@@ -84,7 +84,9 @@ export const asking =
 			signal: AbortSignal,
 		) {
 			const bounded = withAbortSignal(signal, ctx);
-			const holding = [...(held.value?.things.values() ?? [])]
+			// Nothing is held yet in a session that was only just woken for this.
+			const holds = await until(held, (now) => now !== undefined, bounded);
+			const holding = [...(holds?.things.values() ?? [])]
 				.flat()
 				.find((each) => each.thing === provider && each.implements === ModelProvider.name) as
 				| InterfaceHeld<typeof ModelProvider>
@@ -134,7 +136,7 @@ export const asking =
 				.streamSimple(
 					{ ...(found as unknown as Model<string>), ...place },
 					normalizeContext({
-						systemPrompt: `${plan.prompt}\n\n${RULES}`,
+						systemPrompt: [plan.prompt, ...(about === undefined ? [] : [sent(about)]), RULES].join("\n\n"),
 						messages: [{ role: "user", content: `<input>\n${sent(input)}\n</input>`, timestamp: Date.now() }],
 					}),
 					thinking === "off" ? { ...options, maxTokens: TOKENS } : { ...options, reasoning: thinking },

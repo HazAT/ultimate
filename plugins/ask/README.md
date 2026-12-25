@@ -7,12 +7,16 @@ chat sees the question, the answer and who gave it. What only a person can do, a
 
 - **The card** stands in the chat and in the Inbox. "my pick" is what the agent suggests, and starts chosen. "Something else…" takes your own words. A
   note goes along with all of it. An answered card folds to a line.
+- **Files and mentions:** the note, and every other field for your own words, takes what the chat's message box takes: a file pasted, dropped or picked with the paper clip, up to 25 MB, and an `@` for a person, a thing
+  or a file. The agent gets it as from a message, pictures shown to it.
 - **Send** becomes **Undo** for 3 seconds. Hold it for a second to send at once. Closing the page changes nothing: the answer goes once the time is over.
 - **Dismiss** closes it without an answer. The agent reads that with its next message. You can open the card again and still answer.
 - **Several people asked:** the first answer closes it for all. Whoever wasn't asked sees who is.
 - **Written in the chat instead:** a message to the agent from somebody who was asked closes the card, whatever it says. The agent is told to take it as the
   answer or to ask anew. In @ultimate's chat, where several questions may be open, it is only reminded of them. A message sent just before the card
   appeared closes it too.
+- **A file still on its way:** Send waits for it, also when you go elsewhere on the page, and can be taken back meanwhile. One that fails holds the answer until you try again or take it out. Loading the page anew ends an upload; what
+  you typed and the files that had arrived stay.
 - **Your draft** is yours alone, and is there on your other devices too. If the card closes while you type, your words stay below it to copy.
 - **Keys:** 1–9 or an option's letter chooses, ↑ and ↓ move, Enter goes on or sends, Shift+Enter sends at once, `/` goes to the note, Esc clears an answer. While Undo
   fills, Esc or `u` takes the answer back. The newest open card takes them, while no field has the focus. In the note, Enter breaks a line and Ctrl or ⌘ with Enter sends.
@@ -34,7 +38,7 @@ The tool `ask`, called directly: `ask({ text, questions, images?, to? })`. It en
 
 | | Sees question, answer and name | Answers, dismisses, has a draft |
 | --- | --- | --- |
-| Asked, and may write in the session | yes | yes |
+| Asked, and may write in the session | yes | yes, with files if they may upload in its chat |
 | May read the session, an owner too | yes | no |
 | Anybody else, other sessions' agents | no | no |
 
@@ -45,7 +49,7 @@ Inbox's History, also once their role is gone.
 
 The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, to? })`, called directly. It doesn't end the run, several stand side by side, and a message in the chat closes none.
 
-- **The card**, in the chat and in the Inbox, has the reason, the whole command, the machine and the folder, and what the agent will get. **Run** opens a terminal over the page and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**.
+- **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal over the page and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**.
 - **Nothing runs before somebody presses Run**, and it runs once: who presses first has it, everybody else sees who that is. If the machine's name or the folder is another one by then, nothing runs and the card shows the new one.
   If the server is cut off in the moment it starts, it never starts a second time by itself: where its terminal is gone, the card and the agent say that nobody knows how it ended.
 - **The terminal** is a program of its own on that machine. Hidden, reloaded, or with the server restarted, it goes on, and "Show terminal" in the card brings it back. It can be looked at for 10 minutes after its end.
@@ -76,10 +80,16 @@ the end. That keeps secrets out of chats and models. It is no wall: an agent wit
 The question is a request of Pi Roam's, so the Inbox, whom it reaches and "the first answer counts" are Pi Roam's. The card reads this plugin's own table. The 3 seconds run on the
 server, not in the page. A command is Pi Roam's request too, but who was first is this plugin's table (`todo-store.ts`). Pictures aren't copied: the card shows them from where `read` put them in the conversation.
 
+A file goes up through Pi Roam's own upload parts (`uploads.tsx`), so by the rights and into the folder of the asking session's message box, from the Inbox too; whoever can't upload there has no paper clip. In the draft and the answer it is a mention:
+`@name` in the words, and beside them what it names (`said.ts`). Pi Roam's `Composer` isn't used: it hands its text to nobody before it is sent. The fields stand on Elanor's, which that one is made of (`field.tsx`, `mention-list.tsx`).
+An answer that mentions something goes to the agent as a message of whoever answered (`answer.ts`), so it stands in the chat as one, not as the quiet line other answers leave: only there Pi Roam reads mentions for the agent, and keeps what it
+read from the chat's other readers. As with any message, a Stop before a busy agent has taken it gives its words back to their writer's message box.
+
 ## Limits
 
 - A question ends after 90 days, the longest Pi Roam allows.
-- The card's fields take no attachments and no dictation.
+- The card's fields take no dictation, no prompt templates, and don't mark a mention the agent may not read: the agent says so.
+- Taking a file out, dismissing the card or somebody else's answer deletes nothing: a file that had arrived stays in the session's uploads folder, as with a message never sent.
 - Every card has at least one question.
 
 ## When it is off

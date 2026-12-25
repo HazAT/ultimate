@@ -17,15 +17,17 @@ import {
 	LandingAt,
 	MachinesNow,
 	MinuteNow,
+	NewsDot,
 	TestingNow,
 	UnreadOf,
+	useInWords,
 	useMachineOf,
 } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { OurBranch, Ours, ThingRow, WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
-import { isFinished, type State, stateOf } from "./states.ts";
+import { isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
 import { useStill } from "./still.ts";
 import tree from "./tree.module.css";
 
@@ -144,14 +146,14 @@ export function Standing({ row, model, stuck }: StandingProps) {
 	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
 	const { shown, still } = useStill(wanted);
 	const asks = stuck === 0 ? (shown ?? wanted) : undefined;
+	const title = useInWords()(useContext(UnreadOf).get(row.workspace), state);
 	return (
 		<div className={styles.standing}>
-			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state}>
+			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state} title={title}>
 				<RailRowView model={model} row={row} />
 				<p className={styles.below}>
-					{asks === undefined ? (
-						<Word state={state} />
-					) : (
+					<Word row={row} state={state} />
+					{asks === undefined ? null : (
 						// That it waits for this person has no word: what it asks stands there.
 						<span className={styles.asks} data-short={still && shown === undefined ? "" : undefined}>
 							{asks}
@@ -174,9 +176,8 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const wanted = useWanted(row, state);
 	const { t } = useMessages(messages);
 	const stopReason = useStopReason();
+	const title = useInWords()(useContext(UnreadOf).get(row?.workspace as WorkspaceId), state);
 	const name = row?.name ?? branch.title;
-	const kept = branch.cleanup.state === "kept";
-	const ended = !isFinished(branch.state) ? undefined : branch.state === "landed" ? "landed" : "concluded";
 	const machine = useContext(MachinesNow).at(branch.machineId);
 	const machineSays = machine && <OnMachine machine={machine} whole={isAway(branch)} />;
 	/** Why it stopped, else why it could not start, else why its session's run failed. */
@@ -186,8 +187,6 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 		const reason = row?.presence.kind === "present" ? reasonOf(row.presence) : undefined;
 		return reason && t("failedBy", reason);
 	};
-	// An answer nobody read yet is the mark's to say.
-	const said = ended !== undefined && state === "unread" ? ended : state;
 	const why = useSameHeight(
 		state === "landing"
 			? undefined
@@ -204,6 +203,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 			data-ultimate-branch={row === undefined ? state : branch.state}
 			data-ultimate-row="branch"
 			data-ultimate-state={state}
+			title={title}
 		>
 			{row === undefined ? (
 				<>
@@ -216,11 +216,10 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 			<p className={styles.below}>
 				<span className={styles.said}>
 					<Label {...branch} />
-					{kept && said === ended ? null : <Word state={said} />}
-					{kept ? <span className={styles.state}>{t("kept")}</span> : null}
+					<Word branch={branch} row={row} state={state} />
 					{isAway(branch) ? null : machineSays}
 				</span>
-				{state === "landing" ? null : row === undefined || ended !== undefined ? (
+				{state === "landing" ? null : row === undefined || isFinished(branch.state) ? (
 					<TimeAgo at={endedAt(item)} className={styles.age} />
 				) : (
 					<Since row={row} state={state} />
@@ -302,14 +301,29 @@ export function Reasons({ row }: { readonly row: WorkspaceRow | undefined }) {
 	);
 }
 
-/** A state in words; a new answer is the mark's to say, and that somebody waits for this person the number's. */
-export function Word({ state }: { readonly state: State }) {
+type WordProps = {
+	readonly state: State;
+	readonly row?: WorkspaceRow | undefined;
+	readonly branch?: Item["branch"];
+};
+
+/** A state in words; one that rests has a blue dot after them for something new to read. That it waits for this person is the number's to say. */
+export function Word({ state, row, branch }: WordProps) {
 	const { t } = useMessages(messages);
-	if (state === "waits") return null;
+	const forYou = useContext(UnreadOf).get(row?.workspace as WorkspaceId);
+	const isNew = isUnread(state, forYou);
+	const says = isNew ? restOf(branch) : state;
+	const kept = branch?.cleanup.state === "kept";
 	return (
-		<span className={styles.state} data-state={state}>
-			{t(state === "unread" ? "idle" : state)}
-		</span>
+		<>
+			{says === "waits" || (kept && says === restOf(branch)) ? null : (
+				<span className={styles.state} data-state={says}>
+					{t(says)}
+				</span>
+			)}
+			{kept ? <span className={styles.state}>{t("kept")}</span> : null}
+			{isNew ? <NewsDot label={t("unread")} /> : null}
+		</>
 	);
 }
 

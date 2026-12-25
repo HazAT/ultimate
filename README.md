@@ -64,16 +64,18 @@ ones that are there already go with `undo --patches`, below.
 
 ### Only some of the plugins
 
-Nine plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, aloud, dictation, Claude Code and reader mode. To add only them to a Pi Roam, run this on its machine:
+Ten plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, aloud, dictation, screen recordings, Claude Code and reader mode. To add only them to a Pi Roam, run this on its machine:
 
 ```sh
 pi-roam plugin install git:github.com/HazAT/ultimate@roam
 ```
 
+Screen recordings show no card that way ([why](plugins/recordings/README.md#limits)).
+
 **This way needs `npm`,** in the `PATH` Pi Roam was started with: pi.dev's installer doesn't bring it, and without it the command stops with "installing its dependencies failed" and Pi Roam's log says
 "spawn npm ENOENT". The command that installs the whole of Ultimate needs no `npm`.
 
-It brings all nine; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
+It brings all ten; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
 
 ## First steps
 
@@ -96,6 +98,14 @@ command and a short name for the session. Passwords, keys and text inside comman
   company that new sessions start with, and where none fits, nothing is sent. Setup chooses it once, for the whole Pi: a chat you move to another provider still sends there.
 - **A Private session** sends only to the provider its own chat runs on.
 - **To turn it off:** Pi Roam's Settings, Functions, "No model". A project that has settings of its own for this needs the same there. You can also choose another model, or switch off only one of the two. [What exactly is sent](plugins/functions/README.md#what-is-sent-and-to-whom).
+
+## What agents look up on the web
+
+**Agents look up what is current without asking you:** before they adopt a library or name a version, for example. They use the web search your Pi Roam has, such as Radius's once you chose one there, and without one they read public pages with `curl` or `gh`.
+
+- **Cost and data:** a search may cost, through Radius up to $0.005 per search or page read (looked up in December 2026). What the agent searches for goes to that service. Agents are told to put nothing private into it, but nothing enforces that.
+- **To stop Radius's search:** set web search to "Off" for your organization at Radius, or switch off "Add Radius tools to Pi" in Pi Roam's Settings, Radius, which takes Radius's other tools away too. Another search stops when you remove its MCP server.
+- **Pages read with `curl`** no switch stops: agents have a shell. Write "Don't look anything up on the web" into the project's `AGENTS.md`; that is asked of them, not enforced.
 
 ## The plugins
 
@@ -127,12 +137,13 @@ They work on any Pi Roam, also with the core switched off.
 | Plugin | What it does | Without it |
 | --- | --- | --- |
 | [ask](plugins/ask/README.md) | Question cards with several questions, the agent's pick, pictures and undo | Pi Roam's own question |
-| [automations](plugins/automations/README.md) | Wakes an agent later, on a schedule or once another one answered | Nothing is sent, and goals get no reminder |
+| [automations](plugins/automations/README.md) | Wakes an agent later: on a schedule, once another one answered, or when a script found news | Nothing is sent, and goals get no reminder |
 | [threads](plugins/threads/README.md) | Takes one answer further in a side conversation | No side conversations |
 | [context](plugins/context/README.md) | How full a chat's context is and what it cost | Pi Roam's own figures |
 | [sounds](plugins/sounds/README.md) | Soft tones for questions, answers and landings; off until you switch them on | Silence |
 | [aloud](plugins/aloud/README.md) | Reads an answer with a voice of your device | No button |
 | [dictation](plugins/dictation/README.md) | A microphone in the message box; speech goes to OpenAI if you have a key there, else to your browser's own recognition | No button |
+| [recordings](plugins/recordings/README.md) | A screen recording from Hex, pasted as one file, is a card with its pictures and words | It is attached as any other file |
 | [claude-code](plugins/claude-code/README.md) | Claude's models through the `claude` command on your machine, with that command's own login | No Claude Code to choose; sessions that use it need another model |
 | [reader](plugins/reader/README.md) | On a phone, a button that hides everything but the conversation | No button |
 

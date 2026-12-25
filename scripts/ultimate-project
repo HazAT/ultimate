@@ -2,13 +2,7 @@
 // ultimate-project: a project with its repository and @ultimate on a Pi, made as the owner; prints their ids as
 // JSON. With --status <project name> it prints the branches, the queue and the standing session instead.
 import { parseArgs } from "node:util";
-import { BACKGROUND_CONTEXT as context, until, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { chromium } from "playwright-core";
 import { namedPi } from "./named-pi.mjs";
-import { CHROMIUM, connect, ownerToken } from "./owner.mjs";
-import { projectNamed, RepositoryKind, StandingKind, status, thingOf } from "./project.mjs";
-import { modelChoice } from "./session.mjs";
 
 const { values: args } = parseArgs({
 	options: {
@@ -24,6 +18,12 @@ const { values: args } = parseArgs({
 	},
 });
 namedPi();
+const { BACKGROUND_CONTEXT: context, until, Workspace, withTicks } = await import("@earendil-works/pi-roam/v1");
+const { Project } = await import("@earendil-works/pi-roam/v1/coding");
+const { chromium } = await import("playwright-core");
+const { CHROMIUM, connect, ownerToken } = await import("./owner.mjs");
+const { projectNamed, RepositoryKind, StandingKind, status, thingOf } = await import("./project.mjs");
+const { modelChoice } = await import("./session.mjs");
 
 async function make(ctx) {
 	const pi = await ctx.get(Workspace, { workspace: "" });

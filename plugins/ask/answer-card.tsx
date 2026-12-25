@@ -1,16 +1,20 @@
 // The answer card: one question open at a time, a note, and Send, which can be taken back for a moment.
+import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { useAction, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { type KeyboardEvent as FieldEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as FieldEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useKeepFocus } from "../shared/keep-focus.ts";
 import styles from "./ask.module.css";
-import { choiceForKey, choicesOf, keyOf, labelsOf, pressed, replyOf, withPick } from "./card-state.ts";
+import { choiceForKey, choicesOf, fieldsIn, keyOf, labelsOf, pressed, replyOf, withPick } from "./card-state.ts";
 import { type AskId, type AskView, UNDO_MS } from "./contract.ts";
 import { type HeldAsk, useDraft, Writing } from "./draft.ts";
+import { caretAt, Field, type FieldActions, FieldPlace } from "./field.tsx";
+import { useFiles } from "./files.ts";
 import { Asking } from "./icons.tsx";
 import { type OnKey, useCardKeys } from "./keys.ts";
 import { messages } from "./messages.ts";
-import { Field, QuestionItem } from "./question.tsx";
+import { QuestionItem } from "./question.tsx";
 import { type Phase, SendButton } from "./send-button.tsx";
+import { Attachers, FileNotices } from "./uploads.tsx";
 
 /** How long a choice shows before the next question opens, in ms. */
 const LANDS_MS = 320;
@@ -41,30 +45,37 @@ function useSending(held: HeldAsk) {
 	return { phase, sendsAt, setPress };
 }
 
-const caretAt = ({ selectionStart, selectionEnd, value }: HTMLTextAreaElement, end: boolean) =>
-	selectionStart === selectionEnd && selectionStart === (end ? value.length : 0);
-
 export function AnswerCard({
+	session,
 	ask,
 	held,
 	view,
 }: {
+	readonly session: SessionId;
 	readonly ask: AskId;
 	readonly held: HeldAsk;
 	readonly view: AskView;
 }) {
-	const { questions, state } = view;
+	const { questions, state, conversation } = view;
 	const { t } = useMessages(messages);
 	const phone = useNarrowViewport();
 	const [root, setRoot] = useState<HTMLDivElement | null>(null);
 	const { draft, latest, change, forget } = useDraft(ask, held, view);
 	useKeepFocus(Writing, ask, root);
-	const { phase, sendsAt, setPress } = useSending(held);
+	const { phase: sending, sendsAt, setPress } = useSending(held);
+	const files = useFiles(ask);
+	const waits = files.waits();
+	const phase: Phase =
+		sending !== "answering" || waits === undefined ? sending : waits.sending ? "sending" : "uploading";
+	const place = useMemo(
+		() => ({ ask, where: { workspace: session, session, conversation } }),
+		[ask, session, conversation],
+	);
 	const action = useAction(held);
 	const [failed, setFailed] = useState(false);
-	const note = useRef<HTMLTextAreaElement>(null);
+	const note = useRef<FieldActions>(null);
 	const advance = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const sending = useRef<Promise<unknown>>(undefined);
+	const call = useRef<Promise<unknown>>(undefined);
 	useEffect(() => () => clearTimeout(advance.current), []);
 
 	const current = Math.min(draft.current, questions.length - 1);
@@ -72,7 +83,11 @@ export function AnswerCard({
 	const locked = phase !== "answering";
 	const last = current === questions.length - 1;
 	const answers = replyOf(questions, draft).answers.length;
-	const empty = answers === 0 && draft.note.trim() === "";
+	const used = fieldsIn(questions, draft);
+	const uploading = files.busy(used);
+	/** Never without a file that is meant to go along: its notice says why. */
+	const lost = files.failed(used).length > 0;
+	const empty = answers === 0 && draft.note.trim() === "" && !uploading;
 	const label =
 		answers === 0 && draft.note.trim() !== ""
 			? t("sendNote")
@@ -87,7 +102,7 @@ export function AnswerCard({
 		if (questions[next]!.kind === "text")
 			requestAnimationFrame(() =>
 				root
-					?.querySelector<HTMLTextAreaElement>(`[data-ask-question="${next}"] textarea`)
+					?.querySelector<HTMLElement>(`[data-ask-question="${next}"] [data-ask-field]`)
 					?.focus({ preventScroll: true }),
 			);
 	};
@@ -100,23 +115,32 @@ export function AnswerCard({
 	};
 	const send = async (now = false) => {
 		const reply = replyOf(questions, latest());
-		if ((reply.answers.length === 0 && reply.note === undefined) || phase === "sending") return;
+		if (phase === "sending" || phase === "uploading" || lost) return;
+		if (uploading) {
+			clearTimeout(advance.current);
+			setFailed(false);
+			files.wait({ session, now, draft: latest() });
+			return;
+		}
+		if (reply.answers.length === 0 && reply.note === undefined) return;
 		clearTimeout(advance.current);
 		// What is typed goes with the answer itself.
 		forget();
+		files.wait(undefined);
 		setFailed(false);
 		setPress(now ? { kind: "sending" } : { kind: "undo", sendsAt: Date.now() + UNDO_MS });
-		const call = action.overlap((ctx) => held.plain.send({ reply, draft: latest(), now }, ctx));
-		sending.current = call;
-		if ((await call).kind === "done") return;
+		const sent = action.overlap((ctx) => held.plain.send({ reply, draft: latest(), now }, ctx));
+		call.current = sent;
+		if ((await sent).kind === "done") return;
 		setPress(undefined);
 		setFailed(true);
 	};
 	const undo = async () => {
+		if (phase === "uploading") return files.wait(undefined);
 		if (phase !== "undo") return;
 		setPress(undefined);
 		// It can only take back what has arrived.
-		await sending.current;
+		await call.current;
 		const undone = await action.overlap((ctx) => held.plain.undo({}, ctx));
 		if (undone.kind !== "done") setFailed(true);
 	};
@@ -124,8 +148,7 @@ export function AnswerCard({
 		if (phase === "undo") void send(true);
 		else if (!locked) last ? void send() : go(current + 1);
 	};
-	const fieldKey = (event: FieldEvent<HTMLTextAreaElement>) => {
-		if (event.nativeEvent.isComposing) return;
+	const fieldKey = (event: FieldEvent<HTMLDivElement>) => {
 		const field = event.currentTarget;
 		const down = event.key === "ArrowDown" && caretAt(field, true);
 		if (event.key === "Enter" && !event.shiftKey) enter();
@@ -136,8 +159,7 @@ export function AnswerCard({
 		} else return;
 		event.preventDefault();
 	};
-	const noteKey = (event: FieldEvent<HTMLTextAreaElement>) => {
-		if (event.nativeEvent.isComposing) return;
+	const noteKey = (event: FieldEvent<HTMLDivElement>) => {
 		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void send();
 		else if (event.key === "Escape") event.currentTarget.blur();
 		else return;
@@ -152,6 +174,10 @@ export function AnswerCard({
 			} else return false;
 			return true;
 		}
+		if (phase === "uploading" && (key === "Escape" || (!typing && key === "u"))) {
+			void undo();
+			return true;
+		}
 		if (locked || typing) return false;
 		const choice = event.shiftKey ? undefined : choiceForKey(shown, key);
 		if (choice !== undefined) choose(current, choice, false);
@@ -160,8 +186,9 @@ export function AnswerCard({
 		else if (key === "ArrowUp") go(current - 1);
 		// Shift: "/" on many keyboards, the German one among them.
 		else if (key === "/") note.current?.focus();
-		else if (key === "Escape" && labelsOf(shown, draft.picks[current]).length > 0) {
+		else if (key === "Escape" && (labelsOf(shown, draft.picks[current]).length > 0 || files.holds(String(current)))) {
 			clearTimeout(advance.current);
+			files.clear(String(current));
 			change((now) => withPick(now, current, () => ({ chosen: [] })));
 		} else return false;
 		return true;
@@ -169,8 +196,9 @@ export function AnswerCard({
 	const hints = useCardKeys(ask, root, view.mayAnswer && !phone, onKey);
 	const keys = [0, 1].flatMap((at) => keyOf(shown, at) ?? []);
 	const mod = /Mac|iP/.test(navigator.platform) ? "⌘" : "Ctrl";
-	return (
+	const card = (
 		<div data-ask-card={ask} data-ask-keys={hints ? "" : undefined} ref={setRoot}>
+			<Attachers ask={ask} conversation={conversation} session={session} />
 			<div className={styles.head}>
 				<Asking />
 				<span>{t("questions", questions.length)}</span>
@@ -188,7 +216,9 @@ export function AnswerCard({
 							onDone={enter}
 							onFieldKey={fieldKey}
 							onOpen={() => go(index)}
-							onText={(text) => change((now) => withPick(now, index, (pick) => ({ ...pick, text })))}
+							onText={({ text, mentions }) =>
+								change((now) => withPick(now, index, (pick) => ({ ...pick, text, mentions })))
+							}
 							pick={draft.picks[index]}
 							question={question}
 						/>
@@ -197,19 +227,22 @@ export function AnswerCard({
 			</div>
 			<div className={styles.note}>
 				<Field
+					actions={note}
 					disabled={locked}
-					field={note}
 					label={t("noteLabel")}
-					onChange={(text) => change((now) => ({ ...now, note: text }))}
+					name="note"
+					onChange={({ text, mentions }) => change((now) => ({ ...now, note: text, noteMentions: mentions }))}
 					onKeyDown={noteKey}
 					placeholder={t("addNote")}
-					value={draft.note}
+					said={{ text: draft.note, mentions: draft.noteMentions }}
 				/>
 			</div>
 			<div className={styles.foot}>
 				{hints ? (
 					<span aria-hidden="true" className={styles.keys}>
-						{phase === "undo" ? (
+						{phase === "uploading" ? (
+							<Hint keys={["esc"]}>{t("keyUndo")}</Hint>
+						) : phase === "undo" ? (
 							<>
 								<Hint keys={["esc"]}>{t("keyUndo")}</Hint>
 								<Hint keys={["↵"]}>{t("keySendNow")}</Hint>
@@ -242,6 +275,7 @@ export function AnswerCard({
 								forget();
 								const done = await action.run((ctx) => held.plain.dismiss({}, ctx));
 								if (done.kind === "failed") setFailed(true);
+								else files.drop();
 							}}
 							title={t("dismissHint")}
 							type="button"
@@ -250,7 +284,7 @@ export function AnswerCard({
 						</button>
 					) : null}
 					<SendButton
-						disabled={!locked && empty}
+						disabled={!locked && (empty || lost)}
 						label={label}
 						onSend={() => void send()}
 						onSendNow={() => void send(true)}
@@ -259,7 +293,8 @@ export function AnswerCard({
 						sendsAt={sendsAt}
 					/>
 				</span>
-				{failed ? (
+				<FileNotices ask={ask} used={used} />
+				{failed || files.unsent() ? (
 					<p className={styles.failed} role="alert">
 						{t("failed")}
 					</p>
@@ -267,6 +302,7 @@ export function AnswerCard({
 			</div>
 		</div>
 	);
+	return <FieldPlace value={place}>{card}</FieldPlace>;
 }
 
 const Hint = ({ keys, children }: { readonly keys: readonly string[]; readonly children: ReactNode }) => (
