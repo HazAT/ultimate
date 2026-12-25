@@ -1,15 +1,17 @@
 import { ArrowLeft, ExternalLink, GitBranch } from '@lucide/solid'
-import { createMemo, Show } from 'solid-js'
+import { createMemo, createSignal, Show } from 'solid-js'
 import { Markdown } from '@/components/markdown/markdown.solid.tsx'
 import { Button } from '@/components/ui/button.solid.tsx'
-import { cn, column, formatAgo } from '@/sdk/solid'
+import { ROOT, cn, column, errorMessage, formatAgo, useDocOf } from '@/sdk/solid'
 import { ConversationRef } from '../conversations/ui.solid.tsx'
 import { Answers, Body, MessageImages } from '../messages/ui.solid.tsx'
+import { StandingDoc } from '../subagents/refs.ts'
 import type { JSX } from '@solidjs/web'
 import {
   amber,
   asOneParagraph,
   closedWords,
+  entryPrompt,
   late,
   lead,
   lookOf,
@@ -22,7 +24,7 @@ import {
   toRow,
 } from './items.web.ts'
 import { PastQuestion } from './history.solid.tsx'
-import { ItemActions, LookIcon, looks, openBranch } from './item.solid.tsx'
+import { ItemActions, LookIcon, SendToUltimate, looks, openBranch } from './item.solid.tsx'
 import type { Entry, Look } from './items.web.ts'
 import type { Item } from './refs.ts'
 
@@ -76,7 +78,18 @@ function OwnCard(props: {
 }
 
 export function Reading(props: { entry: Entry; now: number; phone: boolean; onBack: () => void }) {
+  const [error, setError] = createSignal<string>()
+  const run = (action: Promise<unknown>) => {
+    setError(undefined)
+    return action.catch((cause: unknown) => setError(errorMessage(cause)))
+  }
+  const standing = useDocOf(() => ROOT, StandingDoc)
   const message = () => props.entry.message
+  const fromUltimate = () => {
+    const from = message()?.from
+    const ultimate = standing()?.ultimate
+    return typeof from === 'number' && ultimate !== undefined && from === ultimate
+  }
   const text = createMemo(() => {
     const item = props.entry
     return item.message ? lead(item.message.text) : { title: titleOf(item), body: '' }
@@ -165,7 +178,23 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
             </Button>
           )}
         </Show>
+        <Show when={!fromUltimate()}>
+          <SendToUltimate
+            label={
+              message()
+                ? `Send message #${message()!.id} to @ultimate`
+                : `Send ${props.entry.key} to @ultimate`
+            }
+            prompt={entryPrompt(props.entry)}
+            run={run}
+          />
+        </Show>
         {branchButton()}
+        <Show when={error()}>
+          <p role="alert" class="w-full font-mono text-[0.6875rem] text-error">
+            {error()}
+          </p>
+        </Show>
       </div>
       <div class={props.phone ? 'mt-5' : 'mt-6'}>
         <Show when={message()} fallback={props.entry.item?.pane}>

@@ -2,8 +2,10 @@ import type { ConversationId } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
 import {
   closedItems,
+  entryPrompt,
   filtered,
   inboxItems,
+  itemPrompt,
   keyOf,
   late,
   lead,
@@ -244,4 +246,47 @@ it('lists what the user closed by when, with the latest answer, and leaves out w
   })
   expect(rows.find((row) => row.message === 2)?.answer).toBe('As sent')
   expect(rows.find((row) => row.message === 3)?.answer).toBeUndefined()
+})
+
+it('formats a compact @ultimate prompt for every inbox item kind', () => {
+  expect(itemPrompt({ id: 3, kind: 'todo', text: 'Ship release', owner: 'user', at: 0 })).toBe(
+    'Help me with to-do #3: Ship release',
+  )
+  expect(itemPrompt({ id: 4, kind: 'todo', text: 'Audit logs', owner: 'ultimate', at: 0 })).toBe(
+    'Work on to-do #4: Audit logs',
+  )
+  expect(
+    itemPrompt({ id: 5, kind: 'notice', text: 'Extension failed to load', owner: 'user', at: 0 }),
+  ).toBe('Regarding notice #5: Extension failed to load')
+  expect(
+    itemPrompt({
+      id: 6,
+      kind: 'failure',
+      text: 'Timed out',
+      owner: 'user',
+      conversation: 19 as ConversationId,
+      at: 0,
+    }),
+  ).toBe('Regarding failed run #6 (in #19): Timed out')
+  expect(
+    entryPrompt({
+      key: 'message:12',
+      at: 0,
+      message: ask(12, 0, {
+        from: 42 as ConversationId,
+        text: '**Choose [PR 9](https://example.com/9)**\n\nDetails',
+      }),
+    }),
+  ).toBe('Regarding message #12 from #42: Choose PR 9')
+  expect(
+    entryPrompt({
+      key: 'shell:a',
+      at: 0,
+      item: {
+        ...item('shell:a', 0),
+        conversation: 8 as ConversationId,
+        title: '**Run migration**',
+      },
+    }),
+  ).toBe('Regarding shell (in #8): Run migration')
 })
