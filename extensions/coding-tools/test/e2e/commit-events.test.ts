@@ -38,6 +38,7 @@ async function bash(command: string, dir = cwd) {
     userHome: cwd,
     harness: undefined as never,
     images: undefined as never,
+    implement: () => {},
     need: (() => ({})) as never,
     notice: () => {},
     skills: () => [],
