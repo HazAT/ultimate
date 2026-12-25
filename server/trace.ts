@@ -57,8 +57,17 @@ export interface TraceQuery {
   conversation?: ConversationId
   since?: IsoTimestamp
   until?: IsoTimestamp
+  errors?: boolean
   limit?: number
 }
+const TRACE_QUERY_KEYS = Object.keys({
+  trace: true,
+  conversation: true,
+  since: true,
+  until: true,
+  errors: true,
+  limit: true,
+} satisfies Record<keyof TraceQuery, true>)
 
 const storage = new AsyncLocalStorage<TraceContext>()
 export const traceContext = () => storage.getStore()
@@ -389,6 +398,11 @@ CREATE INDEX IF NOT EXISTS calls_at ON calls (at);`
     },
     reader: {
       query(query: TraceQuery = {}): CallRow[] {
+        const unknown = Object.keys(query).filter((key) => !TRACE_QUERY_KEYS.includes(key))
+        if (unknown.length)
+          throw new Error(
+            `Unknown trace query ${unknown.length === 1 ? 'key' : 'keys'} ${unknown.join(', ')}; allowed: ${TRACE_QUERY_KEYS.join(', ')}`,
+          )
         const parseTimestamp = (value: IsoTimestamp | undefined, name: string) => {
           if (value === undefined) return undefined
           const parsed = typeof value === 'string' ? Date.parse(value) : Number.NaN
@@ -406,6 +420,7 @@ CREATE INDEX IF NOT EXISTS calls_at ON calls (at);`
         )
         if (since !== undefined) where.push({ sql: 'at > ?', value: since })
         if (until !== undefined) where.push({ sql: 'at < ?', value: until })
+        if (query.errors) where.push({ sql: 'ok = ?', value: 0 })
         const limit = Math.min(Math.max(1, Math.trunc(Number(query.limit) || 100)), 1000)
         const clause = where.length
           ? 'WHERE ' + where.map((filter) => filter.sql).join(' AND ')
