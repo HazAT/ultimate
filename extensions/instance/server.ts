@@ -32,6 +32,7 @@ import { WorkspacesApi } from '../workspaces/api.ts'
 import type { WorkspaceService } from '../workspaces/api.ts'
 import { cleanPreview, makeOwnerWritable, sweepPreviews } from './cleanup.ts'
 import { implementAction } from '../../lib/actions.ts'
+import { exec } from '../../lib/exec.ts'
 import { git, isolatable } from '../../lib/git.ts'
 import {
   ignoring,
@@ -388,6 +389,31 @@ async function previewGit(project: string, home: string) {
   return { common: await realpath(common), branch, config }
 }
 
+async function projectCopy(project: string, home: string) {
+  const copy = join(home, 'checkout', 'project')
+  await rm(copy, { recursive: true, force: true })
+  await git(project, 'worktree', 'prune')
+  await git(
+    project,
+    'worktree',
+    'add',
+    '-B',
+    previewBranch(home).replace(/preview$/, 'project'),
+    copy,
+  )
+  const patch = join(home, 'uncommitted.patch')
+  const { stdout } = await exec('git', ['diff', '--binary', 'HEAD'], {
+    cwd: project,
+    maxBuffer: 1024 ** 3,
+  })
+  await writeFile(patch, stdout)
+  if (stdout) await git(copy, 'apply', '--binary', patch)
+  const untracked = await git(project, 'ls-files', '--others', '--exclude-standard', '-z')
+  for (const path of untracked.split('\0').filter(Boolean))
+    await cp(join(project, path), join(copy, path), { recursive: true })
+  return copy
+}
+
 export async function previewWorkspace(
   host: Pick<ExtensionHost, 'harness'>,
   workspaces: Pick<WorkspaceService, 'get'>,
@@ -461,7 +487,8 @@ export default function instanceExtension(
         throw new Error('At most three instances may run at once')
       starts.pending++
       reserved = true
-      const { cwd, project, conversationId } = await prepare()
+      const { cwd, project: caller, conversationId } = await prepare()
+      let project = caller
       let home: string
       if (args.home) {
         await mkdir(resolvePath(args.home), { recursive: true })
@@ -515,6 +542,8 @@ export default function instanceExtension(
         app.origin,
         ...(published ? [new URL(published).origin] : []),
       ]
+      const previewRepository = await previewGit(caller, home)
+      if (previewRepository && !projectIsUltimateSource) project = await projectCopy(caller, home)
       const env = previewEnv(process.env, {
         home,
         project,
@@ -523,7 +552,7 @@ export default function instanceExtension(
         parentOrigins,
         model:
           args.model === undefined ? await previewModelSetting(host) : (args.model ?? undefined),
-        git: await previewGit(project, home),
+        git: previewRepository,
       })
       await mkdir(previewPids(host.home), { recursive: true })
       const pidFile = join(previewPids(host.home), `${process.pid}-${randomUUID()}.pid`)
@@ -682,7 +711,7 @@ export default function instanceExtension(
           : 'the configured models (`instance.model` is null)'
         return projectIsUltimateSource
           ? `Before restarting after core changes, start a second instance, check its API and UI using browser/screenshot, then stop it. An instance runs ${runs} and spends tokens; drive it with real prompts. Instances are temporary and process-local.`
-          : `To check changes to this project's .ultimate/ extensions, agents or settings, start a second instance: it runs this Ultimate with your workspace as its project. Look at it with browser/screenshot, then stop it. It runs ${runs} and spends tokens. It does not run the project's own app.`
+          : `To check changes to this project's .ultimate/ extensions, agents or settings, start a second instance: it runs this Ultimate on a copy of your workspace, taken at start, uncommitted changes included. After you change .ultimate/, stop it and start it again. Look at it with browser/screenshot, then stop it. It runs ${runs} and spends tokens. It does not run the project's own app.`
       }),
     ],
     tools: [
