@@ -24,3 +24,12 @@ export const Meter = barPlugin.remote("meter", {
 	admission: obj({}),
 	methods: { say: method(Said) },
 });
+
+/** A provider of `type` gave a session's agents an answer: how much of its plan is used now? */
+export const Answered = barPlugin.remote("answered", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: { answered: method(obj({ type: str({ max: 64 }) }), obj({})) },
+});

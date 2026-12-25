@@ -1,58 +1,119 @@
-// How much of a subscription's limits is used: the week's always, and beside it another one that is nearer its end.
-import { idOf, PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
-import { useMessages, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+// How much of each subscription's limits is used, every plan in one place. In the bar a plan has its sign and the limit that
+// is nearest its end; alone it has the room to name it, with the week's always beside it. A press shows all of them.
+import { idOf, type KindName, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { useComponent, useHeld, useMessages, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
 import { useEffect, useState } from "react";
-import { ClaudeModels, type UsageWindow } from "../claude-code/contract.ts";
+import { ClaudeModels } from "../claude-code/contract.ts";
 import styles from "./bar.module.css";
+import { type Limit, Plans } from "./contract.ts";
 import type { BarItemProps } from "./contract.web.ts";
 import { Item } from "./item.tsx";
 import { messages } from "./messages.ts";
 
 const USAGE = ["usage", "cli"] as const;
+const PLANS = ["plans"] as const;
 const INFO = ["info"] as const;
 const WEEK = "seven_day";
 const MINUTE = 60_000;
 /** An older reading is dimmed. */
 const STALE = 6 * 60 * MINUTE;
 
-export function Limits({ project }: BarItemProps) {
-	const { t, locale } = useMessages(messages);
-	const now = useNow();
-	const pi = useWorkspace(project === undefined ? PI_WORKSPACE : undefined, INFO);
-	const place = project ?? (pi.kind === "ready" ? pi.held.data.info.workspace : PI_WORKSPACE);
+/** What is shown of a plan, wherever its figures come from. */
+type Plan = {
+	readonly id: string;
+	/** Of its provider, for the sign. */
+	readonly kind: KindName;
+	/** The provider's own name, which a person may have given it. */
+	readonly name: string;
+	readonly plan: string;
+	readonly at: number;
+	readonly failed: boolean;
+	readonly limits: readonly Limit[];
+};
+
+/** Claude Code's answers carry its figures, and its plugin keeps them. */
+function useClaude(place: WorkspaceId): readonly Plan[] {
 	const list = useThings(place, { kind: ClaudeModels });
 	// All of them share the one command and its login, so each tells the same.
 	const row = list.kind === "ready" ? list.rows.find((each) => each.available && !each.hidden) : undefined;
 	const known = row !== undefined && place !== PI_WORKSPACE;
 	const hold = useThing(ClaudeModels, place, known ? idOf(ClaudeModels, row) : undefined, USAGE);
-	if (hold.kind !== "ready") return null;
+	if (row === undefined || hold.kind !== "ready") return [];
 	const { usage, cli } = hold.held.data;
-	if (usage.windows.length === 0) return null;
-	const limits = usage.windows
-		.map((limit) => ({ ...limit, ...standing(limit, now) }))
-		.toSorted((a, b) => rank(a) - rank(b) || b.share - a.share);
-	const week = limits.find(({ name }) => name === WEEK);
-	const [nearest] = limits.toSorted((a, b) => b.share - a.share);
-	const shown = limits.filter((each) => each === week || (each === nearest && each.share > (week?.share ?? -1)));
+	const { at, windows: limits } = usage;
+	return [{ id: row.thing, kind: ClaudeModels.name, name: row.name, plan: cli.plan, at, failed: false, limits }];
+}
+
+/** Those whose service the server asks (`plans.ts`). */
+function useAsked(place: WorkspaceId): readonly Plan[] {
+	const hold = useHeld(Plans, { workspace: place }, PLANS);
+	if (hold.kind !== "ready") return [];
+	return hold.held.data.plans.map(({ thing, ...plan }) => ({ id: thing, ...plan }));
+}
+
+const NAMES: Readonly<Record<string, string>> = {
+	[ClaudeModels.name]: "Claude Code",
+	"pi.providers.openai-codex": "OpenAI Codex",
+	"pi.providers.google-ai-ultra": "Google AI Ultra",
+};
+const ORDER = Object.keys(NAMES);
+
+export function Limits({ project }: BarItemProps) {
+	const { t, locale } = useMessages(messages);
+	const now = useNow();
+	const Mark = useComponent(ProviderMark);
+	const pi = useWorkspace(project === undefined ? PI_WORKSPACE : undefined, INFO);
+	const place = project ?? (pi.kind === "ready" ? pi.held.data.info.workspace : PI_WORKSPACE);
+	const known = [...useClaude(place), ...useAsked(place)].filter(({ limits }) => limits.length > 0);
+	const plans = known
+		.toSorted((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (a.name < b.name ? -1 : 1))
+		.map((plan) => {
+			const limits = plan.limits
+				.map((limit) => ({ ...limit, ...standing(limit, now) }))
+				.toSorted((a, b) => rank(a) - rank(b) || b.share - a.share);
+			const [nearest] = limits.toSorted((a, b) => b.share - a.share);
+			// Two sign-ins to one service are told apart by the names people gave them.
+			const twice = known.filter(({ kind }) => kind === plan.kind).length > 1;
+			return { ...plan, limits, nearest: nearest!, title: twice ? plan.name : (NAMES[plan.kind] ?? plan.name) };
+		});
+	const [only, more] = plans;
+	if (only === undefined) return null;
+	const week = only.limits.find(({ name }) => name === WEEK);
+	const shown =
+		more === undefined
+			? only.limits
+					.filter((each) => each === week || (each === only.nearest && each.share > (week?.share ?? -1)))
+					.map((limit, at) => ({ ...only, limit, sign: at === 0, named: true }))
+			: plans.map((plan) => ({ ...plan, limit: plan.nearest, sign: true, named: false }));
+	const sign = (kind: KindName) => (Mark === undefined ? null : <Mark kind={kind} size="12px" />);
 	return (
 		<Item
 			detail={
-				<div className={styles.limits}>
-					<div className={styles.plan}>
-						<span>Claude Code</span>
-						<span>{cli.plan}</span>
-						<span>{ago(now - usage.at, locale)}</span>
-					</div>
-					{limits.map((each) => (
-						<div data-limit={each.name} data-tone={each.tone} key={each.name}>
-							<div className={styles.limit}>
-								<span>{t("limit", each.name)}</span>
-								<Said limit={each} />
+				<div className={styles.plans}>
+					{plans.map((plan) => (
+						<div className={styles.limits} data-plan={plan.kind} key={plan.id}>
+							<div className={styles.plan}>
+								<span className={styles.whose}>
+									{sign(plan.kind)}
+									{plan.title}
+								</span>
+								<span>{plan.plan}</span>
+								<span>{ago(now - plan.at, locale)}</span>
 							</div>
-							<Gauge share={each.share} />
-							{each.tone === "reset" || each.resetsAt === 0 ? null : (
-								<div>{t("resetsIn", each.resetsAt, each.resetsAt - now)}</div>
-							)}
+							{plan.limits.map((each) => (
+								<div data-limit={each.name} data-tone={each.tone} key={each.name}>
+									<div className={styles.limit}>
+										<span>{t("limit", each.name)}</span>
+										<Said limit={each} />
+									</div>
+									<Gauge share={each.share} />
+									{each.tone === "reset" || each.resetsAt === 0 ? null : (
+										<div>{t("resetsIn", each.resetsAt, each.resetsAt - now)}</div>
+									)}
+								</div>
+							))}
+							{plan.failed ? <div>{t("notRenewed")}</div> : null}
 						</div>
 					))}
 					<p className={styles.note}>{t("limitsNote")}</p>
@@ -60,16 +121,18 @@ export function Limits({ project }: BarItemProps) {
 			}
 			name={t("limitsName")}
 		>
-			{shown.map((each) => (
+			{shown.map(({ id, kind, title, at, limit, sign: signed, named }) => (
 				<span
 					className={styles.chip}
-					data-stale={now - usage.at > STALE || undefined}
-					data-tone={each.tone}
-					key={each.name}
+					data-stale={now - at > STALE || undefined}
+					data-tone={limit.tone}
+					key={`${id} ${limit.name}`}
+					title={`${title}: ${t("limit", limit.name)}`}
 				>
-					{t("limit", each.name)}
-					<Gauge share={each.share} />
-					<Said limit={each} />
+					{signed ? sign(kind) : null}
+					{named ? t("limit", limit.name) : null}
+					<Gauge share={limit.share} />
+					<Said limit={limit} />
 				</span>
 			))}
 		</Item>
@@ -83,7 +146,7 @@ type Standing = {
 };
 
 /** How `limit` stands at `now`. Once it started over nobody knows, until the next answer. */
-function standing({ used, reached, resetsAt }: UsageWindow, now: number): Standing {
+function standing({ used, reached, resetsAt }: Limit, now: number): Standing {
 	if (resetsAt !== 0 && resetsAt <= now) return { tone: "reset", share: 0, full: false };
 	if (reached) return { tone: "error", share: 1, full: true };
 	// Never "100%" of a limit that isn't reached.
@@ -91,7 +154,7 @@ function standing({ used, reached, resetsAt }: UsageWindow, now: number): Standi
 	return { tone: share >= 0.95 ? "error" : share >= 0.8 ? "warning" : "normal", share, full: false };
 }
 
-const rank = ({ name }: UsageWindow) => (name === WEEK ? 0 : name.startsWith(WEEK) ? 1 : 2);
+const rank = ({ name }: Limit) => (name === WEEK ? 0 : name.startsWith(WEEK) ? 1 : 2);
 
 function Said({ limit: { tone, share, full } }: { readonly limit: Standing }) {
 	const { t } = useMessages(messages);
