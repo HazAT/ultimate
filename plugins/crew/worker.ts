@@ -35,11 +35,13 @@ import {
 	shownText,
 	switchedTools,
 	switchesTools,
+	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { StandingKind } from "../agent/contract.ts";
 import { limitSession } from "../shared/memory-group.ts";
 import { isRewritten } from "../shared/rewritten.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
+import { FamiliesKind } from "./families.ts";
 import { memoryWords } from "./memory.ts";
 import { needsOf } from "./needs.ts";
 import { AgentsOf, Reach } from "./own.ts";
@@ -57,7 +59,7 @@ import {
 import { LIST, targetsOf } from "./reaching.ts";
 import { EDIT } from "./roles.ts";
 import { standingOf } from "./standing.ts";
-import { crewTools } from "./tools.ts";
+import { crewTools, setFamilies } from "./tools.ts";
 
 const PRINCIPLES_KEY = "principles";
 const OWN_KEY = "project_helpers";
@@ -239,6 +241,15 @@ export default defineFacet((host) => {
 			seed: "Crew",
 			scope: "main",
 		});
+		thingHarness(part, FamiliesKind, (things) =>
+			things.length === 0
+				? {}
+				: {
+						description:
+							"Model families: which models Ultimate, coordinators and helpers such as the reviewer run on; an owner may ask you to change them.",
+						tools: [setFamilies(session)],
+					},
+		);
 	});
 });
 

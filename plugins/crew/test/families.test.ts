@@ -1,5 +1,5 @@
 // Who may set the models helpers start on: Editors of the whole Pi for all of it, Editors of a project for that one, and
-// no agent.
+// no agent by itself. What an owner tells one to set: `asked.test.ts`.
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import {

@@ -25,6 +25,7 @@ import { BusyWork } from "../loader/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { serveAgents } from "./agents-server.ts";
+import { serveAsked } from "./asked.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
 import { serveFamilies } from "./families-server.ts";
 import { Tests } from "./own.ts";
@@ -41,6 +42,7 @@ export default defineFacet((host, self) => {
 	serveReach(host);
 	serveAgents(host);
 	serveFamilies(host);
+	serveAsked(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(TestRuns, {})).cancel({ session }, ctx);
 	});
