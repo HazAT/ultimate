@@ -93,9 +93,9 @@ By the role at the session the automation sends to:
 - Who made or set one can still pause and delete it as a Viewer.
 - **It runs on the right of whoever set it last.** If that person may no longer write to the session, it sends nothing, pauses and says why.
 - **An agent acts for the person who asked it,** and both need the right. An automation's message counts as from the person it runs for.
-- **News counts as from nobody.** In the run it wakes, tools that act only on a person's or an owner's word refuse, and no script can be set or changed.
+- **News counts as from nobody.** In the run it wakes, tools that act only on a person's or an owner's word refuse, and no script can be set, changed or taken away. Nor can an agent in a run nobody asked for send an automation that counts as from a person before its time.
 - **A script** is set and changed only by an agent, in a run a person asked for, while that agent may run commands on This device. It is asked again before each look; without it the automation pauses and says why. An Editor who
-  resumes one has it run on theirs, with the agents of its session. Whoever may read the session can read the script, its runs and the news.
+  resumes one has it run on theirs, with the agents of its session. Whoever may read the session now can read the script, its runs and the news, nobody else, not even who set it.
 - Waiting for a session's answer needs the right to read that session.
 - **What it can't know:** Pi Roam doesn't tell the server which person caused a run. The session reads it from its chat, so a message by somebody else during a run counts for the
   rest of that run.

@@ -59,7 +59,7 @@ const kept = {
 };
 const measured = { tokens: 41, window: 100, compactsAt: 80 };
 /** What version 4 adds to each. */
-const LOOKS = { known: "", failures: 0, quietSince: 0, neededAskedAt: 0 };
+const LOOKS = { known: "", changes: 0, failures: 0, quietSince: 0, neededAskedAt: 0 };
 const bar = { ...kept, bar: 1, shown: 1, armed: 0, fullness: measured };
 
 /** What `Rows` reads after `write` ran on an empty database. */

@@ -17,10 +17,6 @@ type Props = {
 /** Longer than a look and a model's answer take. */
 const PATIENCE = 3 * 60_000;
 
-/** Changes with everything the newest run may say. */
-const markOf = ({ last }: Props["look"]) =>
-	last === null ? "" : [last.run, last.looks, last.outcome, last.sentAt].join();
-
 export function LookKeys({ held, row, look, onRemove }: Props & { readonly onRemove: () => void }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
@@ -128,7 +124,6 @@ export function LookRuns({ held, row, look }: Props) {
 	const [runs, setRuns] = useState<readonly Run[]>();
 	const [hasOlder, setHasOlder] = useState(false);
 	const { automation } = row;
-	const mark = markOf(look);
 	const load = async (before?: number) => {
 		if (read === undefined) return;
 		const answer = await overlap((ctx) =>
@@ -143,8 +138,8 @@ export function LookRuns({ held, row, look }: Props) {
 		// A look at the newest says nothing of the older ones that are shown already.
 		if (before !== undefined || runs === undefined) setHasOlder(more);
 	};
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `mark` says that there is something new.
-	useEffect(() => void load(), [mark]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `changes` says that there is something new.
+	useEffect(() => void load(), [look.changes]);
 	return (
 		<section className={styles.runs}>
 			<h3 className={styles.kind}>{t("runs")}</h3>

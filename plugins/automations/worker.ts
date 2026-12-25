@@ -165,7 +165,7 @@ function serveJudging(host: FacetHost<PiRoamPrincipal>): void {
 						return { said: await judge({ ...asked, conversation: known.main }, context) };
 					} catch (error) {
 						if (context.abortSignal?.aborted) throw error;
-						return { why: error instanceof Error ? error.message : String(error) };
+						return { why: (error instanceof Error ? error.message : String(error)).slice(0, 300) };
 					}
 				},
 			};
@@ -324,7 +324,11 @@ const LOOKS = {
 		"With `script`, optional: what matters to the people here, for a cheap model that reads the news, sums it up and lets only what is relevant wake you.",
 	),
 };
-type Looks = { readonly script?: string; readonly tells?: string; readonly judge?: string | null };
+type Looks = {
+	readonly script: string | undefined;
+	readonly tells: string | undefined;
+	readonly judge: string | null | undefined;
+};
 
 /** The look these arguments ask for, what is left out from `now`; `undefined`: none of it was named. */
 function lookOf({ script, tells, judge }: Looks, now?: { script: string; rule: string; question: string | null }) {
@@ -408,7 +412,7 @@ const FROM = `\`automation\` from ${agentTool(ScheduleKind.name, "list")} or the
 function update() {
 	return defineTool({
 		name: "update",
-		description: `Changes what is given (${FROM}). One that is done goes on with a new time; a paused one stays paused. A new script is given what the old one had seen, and looks at once.`,
+		description: `Changes what is given (${FROM}). One that is done goes on with a new time; a paused one stays paused. A new script is given what the old one had seen, and looks at once. What you leave out stays, the script, \`tells\` and \`judge\` too.`,
 		parameters: obj({
 			automation: AutomationId,
 			name: opt(Name),
@@ -436,14 +440,15 @@ function update() {
 				await chord(async (ctx) => {
 					const list = await held(ctx);
 					const one = { automation, ...asked };
-					const isPart = script === undefined && (tells !== undefined || judge !== undefined);
-					const now = isPart ? await list.list(asked, ctx) : [];
+					if (script === null) return told(await list.update({ ...change, look: null }, ctx));
+					const isNamed = script !== undefined || tells !== undefined || judge !== undefined;
+					const now = isNamed ? await list.list(asked, ctx) : [];
 					const before = now.find((row) => row.automation === automation)?.look;
-					const given = { ...(script === undefined ? {} : { script: script ?? "" }), tells, judge };
-					const look =
-						script === null
-							? null
-							: lookOf(given, before ? { ...before, script: await list.script(one, ctx) } : undefined);
+					// What isn't named stays.
+					const look = lookOf(
+						{ script, tells, judge },
+						before ? { ...before, script: await list.script(one, ctx) } : undefined,
+					);
 					return told(await list.update({ ...change, ...(look === undefined ? {} : { look }) }, ctx));
 				}, context),
 			);

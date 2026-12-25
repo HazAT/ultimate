@@ -20,7 +20,7 @@ import {
 	type ScheduleId,
 } from "./contract.ts";
 import { listFor, nameOf } from "./lists.ts";
-import { mayLook, mayManage, maySee, mayWatch, mayWrite, type Party } from "./rights.ts";
+import { mayLook, mayManage, mayRead, maySee, mayWatch, mayWrite, type Party, personOf } from "./rights.ts";
 import { nextOf, type Schedule, ScheduleError } from "./schedule.ts";
 import { unnamed } from "./setter.ts";
 import { AutomationsStore } from "./store.ts";
@@ -30,6 +30,10 @@ type AskedFor = { readonly asker?: PersonId };
 
 const refused = (why: string) => forbidden(`automations: ${why}`);
 const wrong = (why: string) => invalid("args", `automations: ${why}`);
+
+/** `automation` without what its last run says. */
+export const unread = (automation: Automation): Automation =>
+	automation.look === null ? automation : { ...automation, look: { ...automation.look, last: null } };
 
 function jsonIn(text: string): unknown {
 	try {
@@ -104,10 +108,13 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 	const seen = async (automation: AutomationId, party: Party, root: Ctx<PiRoamPrincipal>) => {
 		const store = await root.get(AutomationsStore, {});
 		const found = await store.one({ automation }, root);
-		if (found === null || !(await maySee(party, found.automation, root)))
+		if (found === null || found.list !== list || !(await mayRead(party, found.automation, root)))
 			throw refused(`${automation} is no automation you may see here`);
 		return store;
 	};
+	/** `automation` without what it found, for somebody who may stop it and no longer read its session. */
+	const readable = async (automation: Automation, party: Party, root: Ctx<PiRoamPrincipal>): Promise<Automation> =>
+		automation.look === null || (await mayRead(party, automation, root)) ? automation : unread(automation);
 	const there = (automation: Automation | null): Automation => {
 		if (automation === null) throw wrong("this automation was deleted meanwhile");
 		return automation;
@@ -122,7 +129,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				const store = await root.get(AutomationsStore, {});
 				const seen: Automation[] = [];
 				const { items } = await store.automations.ofList.page({ list }, AUTOMATIONS_MAX, root);
-				for (const row of items) if (await maySee(party, row, root)) seen.push(row);
+				for (const row of items) if (await maySee(party, row, root)) seen.push(await readable(row, party, root));
 				return seen.map((row) => ({ ...row, madeBy: unnamed(row.madeBy), setBy: unnamed(row.setBy) }));
 			}),
 		create: (
@@ -177,8 +184,8 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				else if (found.schedule.kind !== "once") await checked(party, found.schedule, root);
 				if (schedule?.kind === "context") await listFor(found.session, true, root);
 				const by = await actorOf(party, root);
-				if (look === null ? false : look !== undefined || found.look !== null) {
-					timed(schedule ?? found.schedule);
+				if (look !== undefined || found.look !== null) {
+					if (look !== null) timed(schedule ?? found.schedule);
 					if (look !== undefined && party.kind !== "agent") throw refused(NO_SCRIPT);
 					// From now on it runs for the caller, whatever they change.
 					await looker(by, found.session, root);
@@ -192,8 +199,9 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 			}),
 		pause: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => {
-				const { store } = await mine(automation, partyFor(asked), root);
-				return there(await store.pause({ automation }, root));
+				const party = partyFor(asked);
+				const { store } = await mine(automation, party, root);
+				return readable(there(await store.pause({ automation }, root)), party, root);
 			}),
 		resume: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => {
@@ -212,6 +220,11 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				const { store, found } = await mine(automation, party, root);
 				await writer(party, found.session, root);
 				if (found.bar) throw wrong(ONLY_A_BAR);
+				// Its message would count as from that person, who asked for nothing now.
+				if (party.kind === "agent" && party.asker === null && found.look === null && personOf(found.setBy) !== null)
+					throw refused(
+						"it sends in a person's name, and nobody asked for this run, so it waits for its own time",
+					);
 				return there(await store.run({ automation }, root));
 			}),
 		remove: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
@@ -238,9 +251,15 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				const party = partyFor(asker === undefined ? {} : { asker });
 				if (party.kind !== "agent") throw refused(NO_SCRIPT);
 				await writer(party, session, root);
-				await looker(await actorOf(party, root), session, root);
+				const by = await actorOf(party, root);
+				await looker(by, session, root);
 				const known = given === "" ? "" : JSON.stringify(jsonIn(given));
-				return (await root.get(AutomationsStore, {})).attempt({ session, look, seen: known }, root);
+				const tried = await (await root.get(AutomationsStore, {})).attempt(
+					{ session, look, seen: known, by },
+					root,
+				);
+				if (tried === null) throw refused(NO_SCRIPT);
+				return tried;
 			}),
 	};
 }

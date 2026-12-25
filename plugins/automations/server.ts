@@ -17,7 +17,7 @@ import { People, ServerRuntime, SessionAccess, thingServer, WorkspaceKindOf } fr
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { isStanding, NowParts } from "../agent/contract.server.ts";
-import { actsOf } from "./acts.ts";
+import { actsOf, unread } from "./acts.ts";
 import { NUDGE_NAME, NUDGE_TEXT } from "./by-self.ts";
 import { Automations } from "./contract.server.ts";
 import { AUTOMATIONS_MAX, type Automation, type By, Nudge, ScheduleKind, type Shown } from "./contract.ts";
@@ -65,7 +65,8 @@ function shownTo(party: Party, roles: Roles, automation: Automation): Shown | un
 	if (place === undefined && !own) return undefined;
 	const edits = place?.role === "editor" || place?.role === "admin";
 	return {
-		...automation,
+		// Whoever set it may stop it, and reads nothing of a session that isn't theirs any more.
+		...(place === undefined ? unread(automation) : automation),
 		sessionName: place?.name ?? automation.sessionName,
 		madeBy: namedFor(madeBy, roles),
 		setBy: namedFor(setBy, roles),

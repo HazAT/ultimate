@@ -143,6 +143,10 @@ export const mayManage = (party: Party, { madeBy, setBy, session }: Automation, 
 export const maySee = (party: Party, { setBy, session }: Automation, root: Ctx<PiRoamPrincipal>) =>
 	both(party, async (who) => isBy(setBy, who) || holds("read", who, session, root));
 
+/** Whether `party` may read what `automation` found, and its script: only who may read its session now, whoever set it. */
+export const mayRead = (party: Party, { session }: Automation, root: Ctx<PiRoamPrincipal>) =>
+	both(party, (who) => holds("read", who, session, root));
+
 /** Whether `by` still holds the right its automation runs on; a plugin acting for nobody is trusted server code. */
 export async function stillMay(
 	host: Pick<Host<PiRoamPrincipal>, "root">,
@@ -173,6 +177,12 @@ export async function mayLook(by: By, session: SessionId, root: Ctx<PiRoamPrinci
 			return machineAvailable(agent, answer);
 		})(),
 	);
+}
+
+/** The person an automation of `by` runs for. */
+export function personOf(by: By): PersonId | null {
+	const actor = by.kind === "plugin" ? by.for : by;
+	return (actor?.kind === "person" ? actor.person : actor?.asker?.person) ?? null;
 }
 
 /** Whether `by` is `party`: the person, also through an agent they asked, or the agent. */

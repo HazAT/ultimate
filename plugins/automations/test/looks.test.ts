@@ -130,6 +130,8 @@ it("only an agent that a person asked sets, changes or resumes a script", async 
 		{ look: { ...look(), script: "1" } },
 		{ look: { ...look(), script: "1" }, asker: undefined },
 		{ name: "Other" },
+		// Without its script it would send its text each time.
+		{ look: null },
 	];
 	for (const { asker: _, ...change } of attempts)
 		await assert.rejects(
@@ -151,6 +153,23 @@ it("only an agent that a person asked sets, changes or resumes a script", async 
 	);
 	const { setBy } = await w.list(ed, (list, ctx) => list.resume({ automation }, ctx));
 	assert.equal(setBy.kind === "person" && setBy.person, ed.person);
+});
+
+it("a run nobody asked for sends nothing in a person's name", async () => {
+	const { automation } = await w.create(w.owner, EVERY);
+	await assert.rejects(
+		w.list(w.session, (list, ctx) => list.run({ automation }, ctx)),
+		/sends in a person's name/,
+	);
+	await w.list(w.session, (list, ctx) => list.run({ automation, asker: w.owner.person }, ctx));
+	assert.equal((await w.fired(1)).length, 1);
+	// One it sets itself stands on nobody's right.
+	const mine = await w.create(w.session, EVERY);
+	await w.list(w.session, (list, ctx) => list.run({ automation: mine.automation }, ctx));
+	assert.deepEqual(
+		(await w.firedData(2)).map(({ person }) => person),
+		[w.owner.person, null],
+	);
 });
 
 it("shows its script and runs to whoever may read the session, and to nobody else", async () => {
@@ -178,6 +197,15 @@ it("pauses instead of looking once whoever set it lost the right, or its agents 
 	await w.setRole(pat, "none");
 	await w.pass(MINUTE);
 	assert.equal((await w.until(automation, "paused", ({ state }) => state === "paused")).problem, "right");
+	// Whoever set it reads nothing more of a session that isn't theirs.
+	const other = await w.makeSession("Other");
+	await w.setRole(pat, "participant", other);
+	const kept = (await w.seen(pat, other)).find((row) => row.automation === automation);
+	assert.deepEqual([kept?.look?.last, kept?.mayRemove, kept?.mayUse], [null, true, false]);
+	await assert.rejects(
+		w.reading(pat, other, (list, ctx) => list.runs({ automation }, ctx)),
+		/no automation you may see/,
+	);
 
 	const mine = await make(w.owner);
 	await until(mine.automation, ([one]) => one?.outcome === "nothing");

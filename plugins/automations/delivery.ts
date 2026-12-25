@@ -1,12 +1,11 @@
 // One fire's way to its session: a message, or the news a look found. It is sent under a stable id until the session has
 // it, so it arrives once.
-import type { Ctx, Host, PersonId, PiRoamPrincipal, SessionId } from "@earendil-works/pi-roam/v1";
+import type { Ctx, Host, PiRoamPrincipal, SessionId } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { send, untilDone } from "../shared/deliver.ts";
 import {
 	type Automation,
 	type AutomationId,
-	type By,
 	Fired,
 	type FiredData,
 	type News,
@@ -15,7 +14,7 @@ import {
 } from "./contract.ts";
 import { listFor } from "./lists.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { stillMay } from "./rights.ts";
+import { personOf, stillMay } from "./rights.ts";
 import { wordsOf } from "./schedule.ts";
 import { setterOf } from "./setter.ts";
 
@@ -85,6 +84,8 @@ export function firedOf({ automation, name, text, schedule, setBy }: Automation,
 }
 
 type Found = {
+	/** What its agent was to do with news when it was found. */
+	readonly text: string;
 	readonly run: number;
 	readonly news: News[];
 	readonly more: number;
@@ -95,11 +96,11 @@ type Found = {
 
 /** The news of a run. Others wrote it, so it stands on nobody's right: no person is named with it. */
 export function newsOf(
-	{ automation, name, text, schedule, setBy, look }: Automation,
-	{ run, news, more, line, judged }: Found,
+	{ automation, name, schedule, setBy }: Automation,
+	{ run, text, news, more, line, judged }: Found,
 ): Message {
 	const found = {
-		...(judged && line !== "" ? { summary: line } : {}),
+		...(line === "" ? {} : judged ? { summary: line } : { notJudgedBecause: line }),
 		news: news.map(({ title, text, url, asks }) => ({
 			title,
 			...(text === "" ? {} : { text }),
@@ -108,7 +109,7 @@ export function newsOf(
 		})),
 		...(more === 0 ? {} : { leftOut: more }),
 	};
-	const unjudged = look === null || look.question === null ? "" : ` A model should have judged it, but: ${line}`;
+	const unjudged = line === "" ? "" : " A model should have judged it first and could not.";
 	const words = [
 		`The automation "${name}" (${automation}, ${wordsOf(schedule)}, set by ${setterOf(setBy)}) looked and found news.${judged ? " A small model judged that it matters to the people here." : unjudged}`,
 		`What you are to do with it, as it was set up:\n\n${text}`,
@@ -121,10 +122,4 @@ export function newsOf(
 		text: words.join("\n\n"),
 		data: { automation, name, text, person: null, news: { items: news, more, line, judged } },
 	};
-}
-
-/** The person an automation of `by` runs for. */
-function personOf(by: By): PersonId | null {
-	const actor = by.kind === "plugin" ? by.for : by;
-	return (actor?.kind === "person" ? actor.person : actor?.asker?.person) ?? null;
 }

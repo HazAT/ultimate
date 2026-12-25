@@ -64,7 +64,7 @@ import { toJudge, type Verdict, verdictIn } from "./judge.ts";
 import { type Looked, runScript } from "./look.ts";
 import { BySelf, Judging } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { mayLook } from "./rights.ts";
+import { mayLook, stillMay } from "./rights.ts";
 import { keepRun, lastOf, type RunRow, Runs, runOf, runsOf } from "./runs.ts";
 import { nextOf, REARM, Schedule, ScheduleError, ScheduleV1 } from "./schedule.ts";
 
@@ -156,6 +156,8 @@ export const Rows = evolveTable(RowsV3, (t) =>
 		.add("last", opt(json(Last, { version: 1 })))
 		/** How many looks failed since the last that didn't. */
 		.add("failures", int({ default: 0 }))
+		/** Counts whatever changes in its runs. */
+		.add("changes", int({ default: 0 }))
 		/** When news came last, or it was made or given another script. */
 		.add("quietSince", int({ default: 0 }))
 		/** When people were asked whether it is still needed; 0: not since there was news. Nobody asks yet. */
@@ -186,7 +188,8 @@ const LookJob = automationsPlugin.job("look", {
 /** Has a run's news judged where that is asked for, and sends them if they count. */
 const NewsJob = automationsPlugin.job("news", {
 	version: 1,
-	args: obj({ automation: AutomationId, run: int(), fire: int() }),
+	/** With what was asked and wanted when they were found: another script may have come since. */
+	args: obj({ automation: AutomationId, run: int(), fire: int(), text: str(), question: union([str(), nul()]) }),
 	result: obj({}),
 	persist: { resume: "rerun" },
 });
@@ -261,8 +264,8 @@ export const AutomationsStore = automationsPlugin.local("store", {
 		runs: method(obj({ ...ID, before: opt(int()) }), obj({ runs: arr(Run), more: bool() })),
 		/** Empty: it has none. */
 		script: method(One, str()),
-		/** Runs a script once for `session`, keeping nothing. */
-		attempt: method(obj({ session: SessionId, look: LookInput, seen: str() }), Attempt),
+		/** Runs a script of `by` once for `session`, keeping nothing; `null`: they may not. */
+		attempt: method(obj({ session: SessionId, look: LookInput, seen: str(), by: By }), union([Attempt, nul()])),
 		pause: method(One, OrNone),
 		/** One that is done stays so. */
 		resume: method(obj({ ...ID, by: By }), OrNone),
@@ -380,17 +383,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			}, ctx);
 
 		let scripts = 0;
-		/** Runs `script` in a folder named `name`, once fewer than `AT_ONCE` others do. */
-		const looked = async (script: string, known: string, name: string, ctx: Context): Promise<Looked> => {
+		/** Does `act` once fewer than `AT_ONCE` others run a script: whether one may run is asked after the wait. */
+		const inTurn = async <T>(ctx: Context, act: () => Promise<T>): Promise<T> => {
 			while (scripts >= AT_ONCE) await sleep(200, ctx);
 			scripts++;
 			try {
-				// Outside the Pi's own folders, as the test runs' (`../crew/runs.ts`).
-				const folder = join(runtime.value.home, ".local", "share", "ultimate-automations", name);
-				return await runScript(script, known, folder, ctx.abortSignal ?? new AbortController().signal);
+				return await act();
 			} finally {
 				scripts--;
 			}
+		};
+		/** Runs `script` in a folder named `name`, outside the Pi's own, as the test runs' (`../crew/runs.ts`). */
+		const looked = (script: string, known: string, name: string, ctx: Context): Promise<Looked> => {
+			const folder = join(runtime.value.home, ".local", "share", "ultimate-automations", name);
+			return runScript(script, known, folder, ctx.abortSignal ?? new AbortController().signal);
 		};
 		/** What the model of `session` says of `news`; it counts where there is none, or no usable answer. */
 		const judged = async (
@@ -424,34 +430,36 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			const row = await tx.get(rows, { automation });
 			if (kept === undefined || row === undefined) return;
 			tx.update(runs, { automation, run }, set);
-			if (row.last?.run === run) tx.update(rows, { automation }, { last: lastOf({ ...kept, ...set }) });
+			const last = row.last?.run === run ? { last: lastOf({ ...kept, ...set }) } : {};
+			tx.update(rows, { automation }, { ...last, changes: row.changes + 1 });
 		};
 
 		const lookJobs: JobHandle<{ automation: AutomationId; fire: number }, unknown, undefined> = self.job(LookJob, {
-			run: async ({ automation, fire }, ctx) => {
-				const row = await self.tx((tx) => tx.get(rows, { automation }), ctx);
-				if (row?.look === undefined || fire <= row.calledOff) return { kind: "over" as const };
-				const at = epochNow();
-				const ended = (why: string) => ({ kind: "failed" as const, at, ms: epochNow() - at, why });
-				let problem: Problem | "gone";
-				try {
-					problem = await standing(automationOf(row), runtime.value.host, ctx);
-					if (problem === "none" && !(await mayLook(row.setBy, row.session, ctx))) problem = "machine";
-				} catch (error) {
-					if (ctx.abortSignal?.aborted) throw error;
-					reportError("automations: asking who may look", error, ctx);
-					return ended("nobody could say whether it still may look");
-				}
-				if (problem === "gone") {
-					await forget(row.session, ctx);
-					return { kind: "over" as const };
-				}
-				if (problem !== "none") return { kind: "stopped" as const, problem };
-				const found = await looked(row.look.script, row.known, automation, ctx);
-				if (!found.ok) return ended(found.why);
-				const { seen: known, news, more } = found;
-				return { kind: "looked" as const, at, ms: epochNow() - at, known, news, more };
-			},
+			run: ({ automation, fire }, ctx) =>
+				inTurn(ctx, async () => {
+					const row = await self.tx((tx) => tx.get(rows, { automation }), ctx);
+					if (row?.look === undefined || fire <= row.calledOff) return { kind: "over" as const };
+					const at = epochNow();
+					const ended = (why: string) => ({ kind: "failed" as const, at, ms: epochNow() - at, why });
+					let problem: Problem | "gone";
+					try {
+						problem = await standing(automationOf(row), runtime.value.host, ctx);
+						if (problem === "none" && !(await mayLook(row.setBy, row.session, ctx))) problem = "machine";
+					} catch (error) {
+						if (ctx.abortSignal?.aborted) throw error;
+						reportError("automations: asking who may look", error, ctx);
+						return ended("nobody could say whether it still may look");
+					}
+					if (problem === "gone") {
+						await forget(row.session, ctx);
+						return { kind: "over" as const };
+					}
+					if (problem !== "none") return { kind: "stopped" as const, problem };
+					const found = await looked(row.look.script, row.known, automation, ctx);
+					if (!found.ok) return ended(found.why);
+					const { seen: known, news, more } = found;
+					return { kind: "looked" as const, at, ms: epochNow() - at, known, news, more };
+				}),
 			finish: async (outcome, tx) => {
 				const { automation, fire } = outcome.args;
 				const row = await tx.get(rows, { automation });
@@ -460,7 +468,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				if (row.fires > fire) tx.start(lookJobs, { automation, fire: row.fires }, { key: automation });
 				// Paused or given another script meanwhile: what this one saw doesn't count.
 				if (fire <= row.calledOff) return;
-				const why = "it was cut off, as the server ended while it ran";
+				const why = "it was cut off before it ended";
 				const result =
 					outcome.kind === "done" ? outcome.result : { kind: "failed" as const, at: epochNow(), ms: 0, why };
 				if (result.kind === "over") return;
@@ -470,75 +478,78 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				if (result.kind === "failed") {
 					const ended = { outcome: "failed" as const, line: result.why, news: [], more: 0, at, ms };
 					const last = lastOf(await keepRun(tx, runs, automation, ended));
-					return void tx.update(rows, { automation }, { last, failures: row.failures + 1 });
+					return void tx.update(
+						rows,
+						{ automation },
+						{ last, failures: row.failures + 1, changes: row.changes + 1 },
+					);
 				}
 				const { known, news, more } = result;
 				const isNew = news.length > 0;
 				const ended = isNew ? (row.look.question === null ? "passed" : "judging") : "nothing";
 				const kept = await keepRun(tx, runs, automation, { outcome: ended, line: "", news, more, at, ms });
 				const quiet = isNew ? { quietSince: at, neededAskedAt: 0 } : {};
-				tx.update(rows, { automation }, { known, failures: 0, last: lastOf(kept), ...quiet });
-				if (isNew) tx.start(newsJobs, { automation, run: kept.run, fire });
+				const changes = row.changes + 1;
+				tx.update(rows, { automation }, { known, failures: 0, last: lastOf(kept), changes, ...quiet });
+				const { question } = row.look;
+				if (isNew) tx.start(newsJobs, { automation, run: kept.run, fire, text: row.text, question });
 			},
 		});
 
-		const newsJobs: JobHandle<{ automation: AutomationId; run: number; fire: number }, unknown, undefined> = self.job(
-			NewsJob,
-			{
-				run: async ({ automation, run, fire }, ctx) => {
-					const read = (at: Context) =>
-						self.tx(async (tx) => {
-							const row = await tx.get(rows, { automation });
-							const kept = await tx.get(runs, { automation, run });
-							return row === undefined || kept === undefined ? undefined : { row, kept };
-						}, at);
-					const found = await read(ctx);
-					if (found === undefined) return {};
-					let { outcome, line } = found.kept;
-					const { news, more } = found.kept;
-					if (outcome === "judging") {
-						const { session, look } = found.row;
-						({ outcome, line } =
-							look === undefined || look.question === null
-								? { outcome: "passed" as const, line: "" }
-								: await judged({ session, question: look.question, news }, ctx));
-						const now = { outcome, line };
-						await self.tx((tx) => changeRun(tx, automation, run, now), ctx);
-					}
-					if (outcome !== "relevant" && outcome !== "passed") return {};
-					await deliverFire(
-						{ automation },
-						{
-							get: async (at) => {
-								const now = await read(at);
-								// Paused since: the news stays in the list.
-								if (now === undefined || (now.row.state === "paused" && fire <= now.row.calledOff))
-									return undefined;
-								return automationOf(now.row);
-							},
-							gone: (session, at) => forget(session, at),
-							settled: rehome,
-							sent: (at) =>
-								self.tx(async (tx) => {
-									const sentAt = epochNow();
-									if ((await tx.get(rows, { automation })) === undefined) return;
-									tx.update(rows, { automation }, { sentAt });
-									await changeRun(tx, automation, run, { sentAt });
-								}, at),
-							paused: (problem, at) => pausedBy(automation, problem, at),
+		const newsJobs: JobHandle<Static<(typeof NewsJob)["args"]>, unknown, undefined> = self.job(NewsJob, {
+			run: async ({ automation, run, fire, text, question }, ctx) => {
+				const read = (at: Context) =>
+					self.tx(async (tx) => {
+						const row = await tx.get(rows, { automation });
+						const kept = await tx.get(runs, { automation, run });
+						return row === undefined || kept === undefined ? undefined : { row, kept };
+					}, at);
+				const found = await read(ctx);
+				if (found === undefined) return {};
+				let { outcome, line } = found.kept;
+				const { news, more } = found.kept;
+				if (outcome === "judging") {
+					const { session } = found.row;
+					({ outcome, line } =
+						question === null
+							? { outcome: "passed" as const, line: "" }
+							: await judged({ session, question, news }, ctx));
+					const now = { outcome, line };
+					await self.tx((tx) => changeRun(tx, automation, run, now), ctx);
+				}
+				if (outcome !== "relevant" && outcome !== "passed") return {};
+				await deliverFire(
+					{ automation },
+					{
+						get: async (at) => {
+							const now = await read(at);
+							// Paused since: the news stays in the list.
+							if (now === undefined || (now.row.state === "paused" && fire <= now.row.calledOff))
+								return undefined;
+							return automationOf(now.row);
 						},
-						(now) => newsOf(now, { run, news, more, line, judged: outcome === "relevant" }),
-						runtime.value.host,
-						ctx,
-					);
-					return {};
-				},
-				finish: (outcome, tx) => {
-					// Cut off by crashes, which say nothing about the news: they still have to arrive.
-					if (outcome.kind === "failed") tx.start(newsJobs, outcome.args);
-				},
+						gone: (session, at) => forget(session, at),
+						settled: rehome,
+						sent: (at) =>
+							self.tx(async (tx) => {
+								const sentAt = epochNow();
+								if ((await tx.get(rows, { automation })) === undefined) return;
+								tx.update(rows, { automation }, { sentAt });
+								await changeRun(tx, automation, run, { sentAt });
+							}, at),
+						paused: (problem, at) => pausedBy(automation, problem, at),
+					},
+					(now) => newsOf(now, { run, text, news, more, line, judged: outcome === "relevant" }),
+					runtime.value.host,
+					ctx,
+				);
+				return {};
 			},
-		);
+			finish: (outcome, tx) => {
+				// Cut off by crashes, which say nothing about the news: they still have to arrive.
+				if (outcome.kind === "failed") tx.start(newsJobs, outcome.args);
+			},
+		});
 
 		const presses = self.job(PressJob, {
 			run: async ({ session, id, text, ...by }, ctx) => {
@@ -750,6 +761,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				setBy: by,
 				madeAt: now,
 				known: "",
+				changes: 0,
 				failures: 0,
 				quietSince: now,
 				neededAskedAt: 0,
@@ -840,9 +852,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						...(schedule === undefined || row.state === "paused" ? {} : armed(schedule, epochNow(), seen)),
 						...(startOver || look === null ? { known: "" } : {}),
 					};
-					if (look === undefined) return set;
-					Object.assign(set, { look: look ?? undefined, failures: 0, quietSince: epochNow(), neededAskedAt: 0 });
-					// One under way with the old script counts no more; the new one looks at once.
+					if (look === undefined && !(startOver && row.look !== undefined)) return set;
+					if (look !== undefined) set.look = look ?? undefined;
+					Object.assign(set, { failures: 0, quietSince: epochNow(), neededAskedAt: 0 });
+					// One under way counts no more; the new one looks at once.
 					const now = { ...row, ...set, calledOff: row.fires };
 					if (look === null || now.state !== "on") return { ...set, calledOff: row.fires };
 					fire(tx, now, { ...set, calledOff: row.fires });
@@ -880,10 +893,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			script: async ({ automation }, ctx) =>
 				(await self.tx((tx) => tx.get(rows, { automation }), ctx))?.look?.script ?? "",
-			attempt: async ({ session, look: { script, question }, seen: known }, ctx) => {
-				const at = epochNow();
-				const found = await looked(script, known, `try-${uuidv7()}`, ctx);
-				const ms = epochNow() - at;
+			attempt: async ({ session, look: { script, question }, seen: known, by }, ctx) => {
+				const tried = await inTurn(ctx, async () => {
+					const { host } = runtime.value;
+					if (!(await stillMay(host, by, session, null, ctx)) || !(await mayLook(by, session, ctx))) return null;
+					const at = epochNow();
+					const found = await looked(script, known, `try-${uuidv7()}`, ctx);
+					return { found, ms: epochNow() - at };
+				});
+				if (tried === null) return null;
+				const { found, ms } = tried;
 				if (!found.ok) return { outcome: "failed", line: found.why, news: [], more: 0, ms, seen: "" };
 				const { seen, news, more } = found;
 				if (news.length === 0) return { outcome: "nothing", line: "", news, more, ms, seen };
@@ -952,7 +971,7 @@ const listed = (row: Row | undefined): Listed | null =>
 
 function automationOf(row: Row): Automation {
 	const { automation, session, sessionName, name, text, schedule, bar, state, problem, nextAt, sentAt } = row;
-	const { madeBy, setBy, madeAt, look, last, failures } = row;
+	const { madeBy, setBy, madeAt, look, last, failures, changes } = row;
 	return {
 		automation,
 		session,
@@ -961,7 +980,10 @@ function automationOf(row: Row): Automation {
 		// Told as it is now, whatever an earlier version stored.
 		text: bar === 1 ? NUDGE_TEXT : text,
 		schedule,
-		look: look === undefined ? null : { rule: look.rule, question: look.question, last: last ?? null, failures },
+		look:
+			look === undefined
+				? null
+				: { rule: look.rule, question: look.question, last: last ?? null, failures, changes },
 		bar: bar === 1,
 		state,
 		problem,

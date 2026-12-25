@@ -32,10 +32,11 @@ const short = (text: string, most: number) =>
 const OUTCOMES = { nothing: "noise", update: "update", relevant: "relevant" } as const;
 
 export function verdictIn(said: string): Verdict {
-	const [, word, line] = /^\W*(nothing|update|relevant)\b\W*([\s\S]*)$/i.exec(said.trim()) ?? [];
+	// Marks around the word are let pass, nothing else: "nothing to lose: …" is no verdict.
+	const [, word, line] = /^["'`*]*(nothing|update|relevant)["'`*]*\s*:["'`*]*\s*([\s\S]*)$/i.exec(said.trim()) ?? [];
 	const outcome = OUTCOMES[word?.toLowerCase() as keyof typeof OUTCOMES];
 	if (outcome === undefined) return { outcome: "passed", line: "The model gave no answer of the kind asked for." };
-	// Nobody is woken by the two others, so they have to say why.
+	// Where nobody is woken, the reason is all people see.
 	if (!line?.trim() && outcome !== "relevant") return { outcome: "passed", line: "The model gave no reason." };
 	return { outcome, line: line!.replace(/\s+/g, " ").trim().slice(0, 500) };
 }
