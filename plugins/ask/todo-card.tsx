@@ -1,11 +1,13 @@
 // What people are asked to do, in the chat and in the Inbox, all in one frame: how it stands, what and why, the whole
-// command, where it runs and what the agent gets of it, before anything runs; then whose terminal it is.
+// command, where it runs and what the agent gets of it, before anything runs; then whose terminal it is. Or the whole
+// message for another chat, and which one.
 import { Collapsible, CopyButton } from "@earendil-works/elanor-react";
 import type { JsonObject, SessionId, Static } from "@earendil-works/pi-roam/v1";
 import { type RequestFormProps, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { EntryRendererProps, ItemCall } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useState } from "react";
 import { EventCard, type Tone } from "../shared/event-card.tsx";
+import { Talk } from "../shared/icons.tsx";
 import styles from "./ask.module.css";
 import { Time, ToChat } from "./ask-card.tsx";
 import { Chevron } from "./icons.tsx";
@@ -22,6 +24,7 @@ import {
 	type TodoView,
 } from "./todo.ts";
 import { Hand, Terminal } from "./todo-icons.tsx";
+import { type Chat, InChat, useHandOver } from "./todo-message.tsx";
 import { todoMessages as messages } from "./todo-messages.ts";
 import { useShow } from "./todo-shown.tsx";
 import type { HeldTodo } from "./todo-terminal.tsx";
@@ -72,7 +75,7 @@ function TodoCard(props: {
 			{live || away ? (
 				<div className={styles.card} data-todo-state={state.kind}>
 					<div className={styles.head}>
-						{view.run === null ? <Hand /> : <Terminal />}
+						{view.run !== null ? <Terminal /> : view.message !== null ? <Talk /> : <Hand />}
 						<State view={view} />
 						{"at" in state ? <Time at={state.at} /> : null}
 					</div>
@@ -134,6 +137,8 @@ function useWords() {
 				return state.exitCode === 0 ? t("ranWell", state.name) : t("ranBadly", state.name, state.exitCode);
 			case "done":
 				return t("doneBy", state.name);
+			case "sent":
+				return t(state.changed ? "sentChanged" : "sentBy", state.name);
 			case "dismissed":
 				return t("dismissedBy", state.name);
 			default:
@@ -143,7 +148,7 @@ function useWords() {
 }
 
 function toneOf(state: TodoState): Tone {
-	if (state.kind === "done") return "positive";
+	if (state.kind === "done" || state.kind === "sent") return "positive";
 	if (state.kind !== "ran") return "neutral";
 	if (state.stopped || state.exitCode === null) return "warning";
 	return state.exitCode === 0 ? "positive" : "negative";
@@ -154,7 +159,8 @@ type Parts = { readonly held: HeldTodo; readonly view: TodoView; readonly onShow
 /** What to do, why, and the keys for it. */
 function Body({ held, onShow, view }: Parts) {
 	const { t } = useMessages(messages);
-	const { run, title, why } = view;
+	const { message, run, title, why } = view;
+	const actions = (chat?: Chat) => <Actions chat={chat} held={held} onShow={onShow} view={view} />;
 	return (
 		<>
 			<div className={own.told}>
@@ -170,7 +176,14 @@ function Body({ held, onShow, view }: Parts) {
 					<p className={own.where}>{t("on", run.machine, run.folder)}</p>
 				</div>
 			)}
-			<Actions held={held} onShow={onShow} view={view} />
+			{message === null ? null : (
+				<div className={own.command}>
+					<div className={own.code}>
+						<p data-todo-message="">{message.text}</p>
+					</div>
+				</div>
+			)}
+			{message === null || message.chat === null ? actions() : <InChat session={message.chat}>{actions}</InChat>}
 		</>
 	);
 }
@@ -181,11 +194,13 @@ const sizeNow = () => ({
 	rows: Math.min(40, Math.max(10, Math.floor(innerHeight / 24))),
 });
 
-function Actions({ held, onShow, view }: Parts) {
+function Actions({ chat, held, onShow, view }: Parts & { readonly chat: Chat }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const [failed, setFailed] = useState(false);
-	const { state, run, mayRun, mayEnd, mine } = view;
+	const handOver = useHandOver();
+	const { state, run, message, mayRun, mayEnd, mine } = view;
+	const plain = run === null && message === null;
 	const act = async (call: "done" | "dismiss") => {
 		setFailed(false);
 		const { kind } = await action.run((ctx) => held.plain[call]({}, ctx));
@@ -221,6 +236,9 @@ function Actions({ held, onShow, view }: Parts) {
 				</p>
 			)}
 			{mayEnd && run !== null && !mayRun ? <p className={own.sees}>{t("noRight")}</p> : null}
+			{mayEnd && message !== null && chat !== undefined ? (
+				<p className={own.sees}>{chat === null ? t("noChat") : t("yours", chat.name)}</p>
+			) : null}
 			<span className={styles.actions}>
 				{mayEnd ? (
 					<button
@@ -234,7 +252,7 @@ function Actions({ held, onShow, view }: Parts) {
 						{t("dismiss")}
 					</button>
 				) : null}
-				{mayEnd && run !== null ? (
+				{mayEnd && !plain ? (
 					<button
 						className={styles.dismiss}
 						data-todo-done=""
@@ -242,7 +260,7 @@ function Actions({ held, onShow, view }: Parts) {
 						onClick={() => void act("done")}
 						type="button"
 					>
-						{t("alreadyDone")}
+						{t(run === null ? "done" : "alreadyDone")}
 					</button>
 				) : null}
 				{run !== null && mayRun ? (
@@ -261,7 +279,22 @@ function Actions({ held, onShow, view }: Parts) {
 						</span>
 					</button>
 				) : null}
-				{mayEnd && run === null ? (
+				{mayEnd && message?.chat && chat ? (
+					<button
+						className={styles.send}
+						data-ask-send="answering"
+						data-todo-hand-over=""
+						onClick={() => handOver({ session: message.chat!, text: message.text })}
+						title={t("handOverHint")}
+						type="button"
+					>
+						<span className={own.run}>
+							<Talk />
+							{t("handOver")}
+						</span>
+					</button>
+				) : null}
+				{mayEnd && plain ? (
 					<button
 						className={styles.send}
 						data-ask-send="answering"

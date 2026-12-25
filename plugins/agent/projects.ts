@@ -48,15 +48,23 @@ export async function projectsHere(root: Root): Promise<ProjectHere[]> {
 }
 
 /**
- * Whether `session` is a project's @ultimate; nobody's is while this plugin is off or gone. Pi Roam's list of plugins says
- * that, not a short wait: a plugin that only takes long to reload has its @ultimate still.
+ * The session of the @ultimate in effect at `session`; there is none while this plugin is off or gone. Pi Roam's list of
+ * plugins says that, not a short wait: a plugin that only takes long to reload has its @ultimate still.
  */
-export async function isStanding(session: SessionId, { plugins }: ServerRuntime, root: Root): Promise<boolean> {
+export async function ultimateAt(
+	session: SessionId,
+	{ plugins }: ServerRuntime,
+	root: Root,
+): Promise<SessionId | undefined> {
 	const own = plugins.rows().byName(agentPlugin.name);
-	if (own === undefined || switchedOff(own.switch)) return false;
+	if (own === undefined || switchedOff(own.switch)) return undefined;
 	const row = await nearest(session, StandingKind.name, "", root);
 	const thing = row && idOf(StandingKind, row);
-	if (row === undefined || thing === undefined) return false;
+	if (row === undefined || thing === undefined) return undefined;
 	const standing = await root.get(StandingKind.contract, { workspace: row.from ?? session, thing });
-	return withTicks(standing, "read")?.session.value === session;
+	return withTicks(standing, "read")?.session.value ?? undefined;
 }
+
+/** Whether `session` is a project's @ultimate. */
+export const isStanding = async (session: SessionId, runtime: ServerRuntime, root: Root): Promise<boolean> =>
+	(await ultimateAt(session, runtime, root)) === session;
