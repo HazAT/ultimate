@@ -1186,6 +1186,16 @@
 		--semantic-typography-ui-primary: 1rem / 1.25rem var(--semantic-font-family-ui);
 	}
 
+	/* A file's name gets the room: that it was uploaded, its icon says. */
+	.ask [data-file-chip="place"],
+	.ask [data-file-chip="place"] + * {
+		display: none;
+	}
+
+	.field.field [data-chip-content] {
+		max-inline-size: 100%;
+	}
+
 	.ask .attach {
 		inline-size: 2.75rem;
 		block-size: 2.75rem;
