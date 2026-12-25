@@ -38,9 +38,10 @@ import { indexLine } from "./memory.ts";
 import { indexIn, placeNote } from "./note.ts";
 import { State } from "./own.ts";
 import { agentPlugin } from "./plugin.ts";
-import { GLOBAL, GLOBAL_MEMORY_INTRO, IDENTITY, IDENTITY_DOCS, MEMORY_INTRO, ULTIMATE } from "./prompt.ts";
+import { GLOBAL, GLOBAL_MEMORY_INTRO, IDENTITY, IDENTITY_DOCS, MEMORY_INTRO, NAMESPACE, ULTIMATE } from "./prompt.ts";
 import { withoutSwitches } from "./switches.ts";
 import {
+	coordinatorModel,
 	MEMORY,
 	memory,
 	OVERVIEW,
@@ -143,8 +144,11 @@ export default defineFacet((host) => {
 					followWindows(session, context, (windows) => compaction.set(compactionFor(windows))),
 				tools: [
 					memory(held.thing),
-					...(isStanding(read.session.value) ? [remember(held.thing), ownRepositorySettings(), compact] : []),
+					...(isStanding(read.session.value)
+						? [remember(held.thing), ownRepositorySettings(), coordinatorModel(), compact]
+						: []),
 				],
+				...(isStanding(read.session.value) && { description: NAMESPACE }),
 				prompt: [standingSection(ULTIMATE), memorySection(held, MEMORY_INTRO)],
 				again: againWhen([read.session], isStanding),
 			};

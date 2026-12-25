@@ -3,6 +3,7 @@
 
 import {
 	admin,
+	agentTool,
 	arr,
 	bool,
 	EpochMs,
@@ -24,7 +25,7 @@ import {
 	viewer,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { agentPlugin } from "./plugin.ts";
 
@@ -236,6 +237,41 @@ export const RepositoryNow = obj({
 });
 export type RepositoryNow = Static<typeof RepositoryNow>;
 
+/** A model as people say it, by name or id. What is left out stays; `provider` only where the name fits several. */
+export const ModelFields = {
+	model: str({ min: 1, max: 200 }),
+	provider: str({ min: 1, max: 200 }),
+	thinking: ThinkingLevel,
+};
+const ModelWanted = {
+	model: opt(ModelFields.model),
+	provider: opt(ModelFields.provider),
+	thinking: opt(ModelFields.thinking),
+};
+
+/** A model as an agent tells people of it; `null`: none. */
+export const ModelShown = union([obj({ name: str(), providerName: str(), thinking: ThinkingLevel }), nul()]);
+export type ModelShown = Static<typeof ModelShown>;
+
+/** @ultimate's tool, for scripts, that reads and changes the model a coordinator of its project is on. */
+export const COORDINATOR = agentTool(StandingKind.name, "coordinator");
+
+/** `branch`: its id, its session's or its title. Without anything of a model it is only read. */
+export const CoordinatorWanted = obj({ branch: str({ min: 1, max: 200 }), ...ModelWanted });
+export type CoordinatorWanted = Static<typeof CoordinatorWanted>;
+
+export const CoordinatorNow = obj({
+	title: str(),
+	/** What a change replaced. */
+	before: opt(ModelShown),
+	now: ModelShown,
+	/** How its main conversation stood at the call; `failed` with why. */
+	run: oneOf("idle", "busy", "failed", "stopped"),
+	why: str(),
+	notes: arr(str()),
+});
+export type CoordinatorNow = Static<typeof CoordinatorNow>;
+
 /** What became of it, for the agent to tell the owner. */
 export const ProjectReady = obj({
 	project: WorkspaceId,
@@ -253,11 +289,12 @@ export const ProjectReady = obj({
 export type ProjectReady = Static<typeof ProjectReady>;
 
 /**
- * For the worker of `session`: a project an owner asked for in the global @ultimate's, and the settings of a repository. Whoever
+ * For the worker of `session`: a project an owner asked for in the global @ultimate's, the settings of a repository, and what an
+ * @ultimate sets in its own project. Whoever
  * knows how serves it (`ultimate.setup`, which finds out who may); without that the tools fail.
  */
 export const ProjectSetup = agentPlugin.remote("project-setup", {
-	version: 3, // a project's own @ultimate, `add` and `remove`
+	version: 4, // a coordinator's model
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -278,5 +315,10 @@ export const ProjectSetup = agentPlugin.remote("project-setup", {
 		 * own words that run answers; its own project's for an @ultimate, and to read for a coordinator.
 		 */
 		repository: method(obj({ conversation: ConversationKey, task: int(), wanted: RepositoryWanted }), RepositoryNow),
+		/** For a project's @ultimate: the model of one of its coordinators, read or changed; one whose run failed then goes on. */
+		coordinator: method(
+			obj({ conversation: ConversationKey, task: int(), wanted: CoordinatorWanted }),
+			CoordinatorNow,
+		),
 	},
 });

@@ -92,6 +92,24 @@ reason by itself. With nobody but owners in the Pi, a text it reads could talk i
 
 What it was told by somebody who has lost their role since still stands in its chat.
 
+## A coordinator's model, by its @ultimate
+
+**`ultimate__agent__standing__coordinator`** reads the model a coordinator is on and how its run stands, or puts it on another. @ultimate calls it in scripts, only for its own project.
+
+- **One whose last run failed** is told to go on, once. One that a person stopped, or that rests, isn't.
+- **In the middle of a run** the new model takes the next step; what the old one is answering still comes from that. Its helpers keep theirs.
+- **A chat too long for the new model** is summarized first, by that model. If that fails, the run fails again and nothing is lost.
+- The answer names the provider, since that reads the coordinator's whole chat from then on, code included.
+
+**The server holds**, beside the rule for Repository settings above (its own project, and an owner's own message or answered card once somebody who is no owner has a role):
+
+- **A model** nobody chose under Model families is set only on an owner's own message or answered card. By itself @ultimate takes one that people chose there, and for a coordinator only after its model failed to answer.
+- It has to be offered to new sessions of the project, to @ultimate's session and to the coordinator's.
+- A coordinator whose session somebody who reads @ultimate's chat may not open is neither told of nor changed, and so is one whose session was moved to another project.
+- Coordinators, helpers, other sessions and other projects' @ultimate can neither read nor change any of this.
+
+**Only the prompt asks** that the owner's words are about this, and that it tells people what it changed.
+
 ## A project's Repository settings, through Ultimate
 
 "Set the checks of shop to `npm test`, 20 minutes, and push to origin", said in Ultimate's chat, does what the [Repository's Settings](../branches/README.md#set-up-a-repository) do: checks, setup commands,

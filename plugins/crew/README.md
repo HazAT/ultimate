@@ -71,6 +71,7 @@ Which model and thinking level Ultimate, the coordinators and each kind of helpe
 - **A model that isn't offered** starts nothing. The agent, or the person who makes an @ultimate, is told which one it is. An @ultimate that is there stays on its model until the one set is
   offered; the Agents page says "not available" meanwhile.
 - **Who may set it:** Editors of the whole Pi for all of it, Editors of a project for that one, on the page. An owner of this Pi can also tell an agent (below). No agent may on its own.
+  @ultimate may put one coordinator whose model fails on a model chosen here ([setup](../setup/README.md#a-coordinators-model-by-its-ultimate)).
 - Another company's model reads your code too.
 
 ### By telling an agent

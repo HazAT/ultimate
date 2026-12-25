@@ -19,7 +19,10 @@ import { type ConversationKey, conversationKey } from "@earendil-works/pi-roam/v
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
+	COORDINATOR,
+	CoordinatorNow,
 	type GlobalKind,
+	ModelFields,
 	ProjectReady,
 	ProjectSetup,
 	ProjectWanted,
@@ -243,6 +246,33 @@ export function ownRepositorySettings() {
 		replay: "safe",
 		execute: async (wanted, api, context) =>
 			answered(await onServer(api, context, (setup, call, ctx) => setup.repository({ ...call, wanted }, ctx))),
+	});
+}
+
+const MODEL = {
+	model: opt(described(ModelFields.model, "Its name or id")),
+	provider: opt(described(ModelFields.provider, "Its name or id, where several offer that model")),
+	thinking: opt(ModelFields.thinking),
+};
+
+/** The model of a coordinator of this project's, for its own @ultimate. */
+export function coordinatorModel() {
+	return defineTool({
+		name: COORDINATOR,
+		scope: "main",
+		description:
+			"The model a coordinator of this project is on, and how its run stands. Given a `model`, `provider` or `thinking`, it is " +
+			"changed first; one whose last run failed is told to go on. By yourself only after its model failed to answer, and only to a model " +
+			"people chose under Model families; any other one when an owner asks for it here. The new provider reads its whole " +
+			"chat, code included. Tell the people here the old model (`before`), the new one (`now`), its provider and the `notes`.",
+		parameters: obj({
+			branch: described(str({ min: 1, max: 200 }), "Its id, its session's, or its whole title"),
+			...MODEL,
+		}),
+		structuredOutputSchema: CoordinatorNow,
+		// No `replay`: people may have chosen something else since.
+		execute: async (wanted, api, context) =>
+			answered(await onServer(api, context, (setup, call, ctx) => setup.coordinator({ ...call, wanted }, ctx))),
 	});
 }
 
