@@ -1,8 +1,11 @@
-// For `ultimate.setup`: the model functions start with, while nobody has chosen one.
+// For `ultimate.setup`: the model functions start with, while nobody has chosen one, and how secrets are blanked.
 import { bool, type IdOf, method, nul, obj, oneOf, str, union } from "@earendil-works/pi-roam/v1";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { FunctionsKind } from "./contract.ts";
 import { functionsPlugin } from "./plugin.ts";
+
+/** Works also with this plugin off. */
+export { GONE as MASKED, mask } from "./mask.ts";
 
 export type FunctionsId = IdOf<typeof FunctionsKind>;
 

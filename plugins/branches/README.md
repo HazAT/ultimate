@@ -158,6 +158,7 @@ By their role in the project:
 | Editor | also conclude those branches, and discard a kept one's work |
 | Admin | also make and configure the repository, and see its folder, worktrees, commands and their output |
 | Owner of the Pi | also say yes to a landing |
+| Ultimate, above the projects | read and change these settings for an owner who asks it to, in that owner's name ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) |
 | The project's agents | start branches; submit, conclude and leave notes from their own; conclude those they started, or have them wait |
 
 Making, configuring and discarding also need the person's Use of This device, since the commands run there as the server's user.

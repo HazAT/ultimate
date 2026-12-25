@@ -2,12 +2,10 @@
 // recorded of the run that asks. It is then set in that owner's name, as on the page, so it counts as a person's choice.
 import {
 	type Ctx,
-	callerKeyOf,
 	type FacetHost,
 	forbidden,
 	idOf,
 	invalid,
-	type PersonId,
 	type PiRoamPrincipal,
 	type SessionId,
 	until,
@@ -15,10 +13,10 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, type ModelChoice, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
+import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { OwnerAccess, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { type Asking, askerOf, ownersBehind } from "../crew/contract.server.ts";
+import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { type Asking, ownerAsking } from "../crew/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { nearest } from "../shared/things.ts";
 import { FunctionsKind, type Settings } from "./contract.ts";
@@ -45,7 +43,7 @@ export function serveAsked(host: FacetHost<PiRoamPrincipal>): void {
 			return {
 				setModel: ({ conversation, task, model: wanted }, ctx) =>
 					runtime.value.host.root(async (root) => {
-						const person = await ownerOf({ session, conversation }, task, root);
+						const person = await ownerAsking({ session, conversation }, task, ASKING, root);
 						const row = await nearest(session, FunctionsKind.name, "", root);
 						const thing = row && !row.hidden ? idOf(FunctionsKind, row) : undefined;
 						if (row === undefined || thing === undefined)
@@ -76,22 +74,6 @@ export function serveAsked(host: FacetHost<PiRoamPrincipal>): void {
 		},
 		{ admit: ownWorker },
 	);
-}
-
-/** The one owner whose own words the run of call `task` answers, with nobody else's among them but reports of its own work. */
-async function ownerOf(
-	mine: { readonly session: SessionId; readonly conversation: ConversationKey },
-	task: number,
-	root: Root,
-): Promise<PersonId> {
-	const { person } = await askerOf(mine, task, ASKING, root);
-	const { owner } = await root.get(OwnerAccess, { callerKey: callerKeyOf({ kind: "person", person }) });
-	if (!owner.value) throw refused("whoever wrote what this run answers is none");
-	// Not what a run left behind that failed or was stopped.
-	const owners = await ownersBehind(mine, task, ASKING, root);
-	if (typeof owners === "string" || !owners.typed.has(person))
-		throw refused("this run answers no message of theirs; one before it was stopped or failed");
-	return person;
 }
 
 /**

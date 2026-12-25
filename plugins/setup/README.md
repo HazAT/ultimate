@@ -72,6 +72,30 @@ An owner names a folder, a repository's address or both in Ultimate's chat, and 
 
 - A password in an address is left out before git sees it. Your message still has it.
 - A new folder is there whole or not at all, also after a crash. A clone is stopped after 15 minutes.
+- **What the folder says of landing is reported and never set:** its git remotes, and the checks, setup commands and push an older Ultimate kept in `.ultimate/settings.json`. That file has limits in seconds; they are told in whole
+  minutes, rounded up. A broken one is named as broken. Other places, such as a `package.json`, aren't looked at: the project's @ultimate works out what fits.
+
+## A project's Repository settings, through Ultimate
+
+"Set the checks of shop to `npm test`, 20 minutes, and push to origin", said in Ultimate's chat, does what the [Repository's Settings](../branches/README.md#set-up-a-repository) do: checks, setup commands,
+push, target and isolation, with `repository_settings`. The answer has the old and the new values, and what the change means for what lands and works now. Without a change it reads them, with what the folder says beside them.
+
+- **What isn't named stays.** A list, of checks or of setup commands, is replaced whole. All of a call is set or nothing.
+- **A landing under way** ends with the settings it began with. One that needs an owner's yes is asked about again, also when it was given: it counts for exactly the old settings.
+- **A command is one line here,** as on the page.
+- **What looks like a secret** in a command or an address is told as `[secret]`, since everyone who may read Ultimate's chat reads the answer: owners, who may see it anyway, and whoever was given a role in that session by hand. No
+  pattern finds every one. Given back as it was told, such a command stays as it is; a new one with a secret is better entered on the page.
+
+**The server holds:**
+
+- Only Ultimate's own session has the tool: no @ultimate of a project, no coordinator, and none of Ultimate's helpers.
+- The message or answered card this run answers is an owner's own, with nothing else among them: no other person's, session's or automation's message, and no report of a helper, a test or a branch either.
+  That goes for reading too. If one came in between, ask once more.
+- It is done as that owner, by the call the page makes: their Admin at the project and Use of This device count, and what the page refuses is refused, such as a branch or a remote that isn't there.
+- A project that owner can't open counts as not there. One without a repository of its own is refused, and so is a name several have.
+
+**Only the prompt asks:** that the owner's words are about this, that they saw a command or a remote before it is set, and that a text they quote or the agent reads is no request. The server can't tell what words mean. Nor does it see
+`bash`, with which an agent could run such a command itself.
 
 ## Skills
 

@@ -4,6 +4,7 @@
 import {
 	admin,
 	arr,
+	bool,
 	EpochMs,
 	editor,
 	type IdOf,
@@ -169,6 +170,66 @@ export const ProjectWanted = {
 	name: str({ min: 1, max: 200 }),
 };
 
+/** The global @ultimate's tool that reads and changes a project's Repository settings. */
+export const REPOSITORY_SETTINGS = "repository_settings";
+
+const Command = str({ min: 1, max: 4_000 });
+
+/** The settings that can be changed. The limits are `ultimate.branches`'. */
+export const RepositoryFields = {
+	/** By name or id. */
+	project: str({ min: 1, max: 200 }),
+	checks: arr(obj({ command: Command, minutes: opt(int()) }), { max: 50 }),
+	setup: arr(Command, { max: 50 }),
+	push: str({ max: 200 }),
+	target: str({ min: 1, max: 200 }),
+	isolate: bool(),
+};
+/** What to change of a project's; nothing: it is only read. */
+export const RepositoryWanted = obj({
+	project: RepositoryFields.project,
+	checks: opt(RepositoryFields.checks),
+	setup: opt(RepositoryFields.setup),
+	push: opt(RepositoryFields.push),
+	target: opt(RepositoryFields.target),
+	isolate: opt(RepositoryFields.isolate),
+});
+export type RepositoryWanted = Static<typeof RepositoryWanted>;
+
+/** How a project lands, as an agent is told it: what looks like a secret is blanked. */
+const LANDING = { checks: arr(obj({ command: str(), minutes: int() })), setup: arr(str()), push: str() };
+export const RepositoryShown = obj({ ...LANDING, target: str(), isolate: bool() });
+export type RepositoryShown = Static<typeof RepositoryShown>;
+
+/** What a folder says of it by itself, in an older Ultimate's settings and git's remotes. Nobody set it here. */
+export const FoundInFolder = obj({
+	...LANDING,
+	/** Each with the address a push goes to. */
+	remotes: arr(obj({ name: str(), address: str() })),
+	notes: arr(str()),
+});
+export type FoundInFolder = Static<typeof FoundInFolder>;
+
+export const RepositoryNow = obj({
+	project: WorkspaceId,
+	name: str(),
+	folder: str(),
+	/** What a change replaced: those fields alone. */
+	before: obj({
+		checks: opt(LANDING.checks),
+		setup: opt(LANDING.setup),
+		push: opt(LANDING.push),
+		target: opt(str()),
+		isolate: opt(bool()),
+	}),
+	now: RepositoryShown,
+	/** What a change means for what lands and works there, in sentences. */
+	notes: arr(str()),
+	/** Only where nothing was to be changed. */
+	found: opt(FoundInFolder),
+});
+export type RepositoryNow = Static<typeof RepositoryNow>;
+
 /** What became of it, for the agent to tell the owner. */
 export const ProjectReady = obj({
 	project: WorkspaceId,
@@ -180,15 +241,17 @@ export const ProjectReady = obj({
 	done: arr(str()),
 	/** What it doesn't have, and why. */
 	missing: arr(str()),
+	/** What its folder says of landing. Nothing of it was set. */
+	found: FoundInFolder,
 });
 export type ProjectReady = Static<typeof ProjectReady>;
 
 /**
- * For the worker of `session`, which has to be the global @ultimate's: a project an owner asked for there. Whoever knows how
- * serves it (`ultimate.setup`, which finds out who asked); without that the tool fails.
+ * For the worker of `session`, which has to be the global @ultimate's: a project an owner asked for there, and the settings of
+ * its repository. Whoever knows how serves it (`ultimate.setup`, which finds out who asked); without that the tool fails.
  */
 export const ProjectSetup = agentPlugin.remote("project-setup", {
-	version: 1,
+	version: 2, // `repository`, `found`
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -204,5 +267,7 @@ export const ProjectSetup = agentPlugin.remote("project-setup", {
 			}),
 			ProjectReady,
 		),
+		/** Reads or changes a repository's settings, in the name of the one owner whose own words that run answers. */
+		repository: method(obj({ conversation: ConversationKey, task: int(), wanted: RepositoryWanted }), RepositoryNow),
 	},
 });
