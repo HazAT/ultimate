@@ -51,6 +51,8 @@ it("leaves whatever isn't one an ordinary file", () => {
 		"no JSON": changed({ "annotation.json": "<script>alert(1)</script>" }),
 		"a later format": manifest({}, 2),
 		"no recording in it": zip({ ...good, "annotation.json": '{"formatVersion":1}', "original.txt": "mine" }),
+		"nothing in it": manifest({ transcript: null, keyframes: [] }),
+		"no pictures and no reason": manifest({ keyframes: [] }),
 		"a huge manifest": manifest({ marks: "x".repeat(9_000_000) }),
 		"a picture too large to draw": changed({ "frames/frame-01.png": png(19_000, 19_000) }),
 		"an overview too large to draw": changed({ "contact-sheet.webp": png(19_000, 19_000) }),
@@ -76,6 +78,18 @@ it("leaves whatever isn't one an ordinary file", () => {
 	view.setUint32(entry + 20, 0xfffffff0, true);
 	view.setUint32(entry + 24, 0xfffffff0, true);
 	assert.ok(refused(lies), "a size past the end");
+});
+
+it("reads one without a picture of the screen", () => {
+	const good = recording([]);
+	const { annotation } = JSON.parse(good["annotation.json"] as string);
+	const without = { ...annotation, transcript: { text: "Only words." }, noScreen: "not allowed" };
+	const { "contact-sheet.webp": _, ...files } = good;
+	const got = unpacked(
+		zip({ ...files, "annotation.json": JSON.stringify({ formatVersion: 1, annotation: without }) }),
+	);
+	assert.equal(got?.said, "Only words.");
+	assert.equal(got?.sheet, undefined);
 });
 
 it("reads one full of marks at once", () => {
@@ -133,7 +147,12 @@ it("gives the agent words and overview where it may work, and sends no other fil
 	assert.deepEqual(short.content, [{ type: "text", text: "Said." }]);
 	assert.match(short.cut!, /words\.md.*sheet\.png/);
 
-	files["/up/words.md"] = new Uint8Array([97, 0, 98]);
-	assert.equal((await expand("/up/sheet.png")).kind, "failed", "no binary file as text");
+	for (const binary of [
+		[97, 0, 98],
+		[97, 0xe2, 0x82],
+	]) {
+		files["/up/words.md"] = new Uint8Array(binary);
+		assert.equal((await expand("/up/sheet.png")).kind, "failed", "no binary file as text");
+	}
 	assert.equal((await expand("/up/sheet.png", "elsewhere")).kind, "unavailable");
 });

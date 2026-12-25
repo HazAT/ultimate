@@ -36,7 +36,7 @@ export const recordings: MentionTypeWorker<Recording> = {
 			}
 		};
 		const words = await read(recording.words, budget.bytes);
-		const text = words && textIn(words.bytes);
+		const text = words && textIn(words.bytes, words.size > words.bytes.length);
 		if (text === undefined) return { kind: "failed", reason: "its text can't be read on the machine" };
 		const lines = text.split("\n");
 		const cut = [];
@@ -61,10 +61,10 @@ export const recordings: MentionTypeWorker<Recording> = {
 	},
 };
 
-/** `bytes` as text, as far as they are cut within a character; `undefined`: no text, as Pi Roam's own files tell it. */
-function textIn(bytes: Uint8Array): string | undefined {
+/** `bytes` as text, without the character they are `cut` within; `undefined`: no text, as Pi Roam's own files tell it. */
+function textIn(bytes: Uint8Array, cut: boolean): string | undefined {
 	try {
-		return bytes.includes(0) ? undefined : new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: true });
+		return bytes.includes(0) ? undefined : new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: cut });
 	} catch {
 		return undefined;
 	}

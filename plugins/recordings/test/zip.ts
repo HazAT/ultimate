@@ -63,7 +63,7 @@ export function recording(said: readonly string[], pictures: readonly Uint8Array
 	};
 	return {
 		"annotation.json": JSON.stringify({ formatVersion: 1, annotation }),
-		"contact-sheet.webp": pictures[0]!,
+		"contact-sheet.webp": pictures[0] ?? "",
 		...Object.fromEntries(pictures.map((picture, at) => [file(at), picture])),
 		"summary.md": `[hex-annotate 0:59 · Display · .]\nOpen contact-sheet.webp and frames/ in that folder.\n${said.map((text, at) => `- #${at + 1} (0:0${at}) “${text}”`).join("\n")}\n`,
 	};

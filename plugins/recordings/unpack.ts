@@ -107,9 +107,13 @@ export function unpacked(bytes: Uint8Array<ArrayBuffer>): Unpacked | undefined {
 	if (manifest === undefined || summary === undefined) return undefined;
 	if (manifest.length > MANIFEST_MAX || summary.length > SUMMARY_MAX) return undefined;
 	const { formatVersion, annotation: found } = record(JSON.parse(text(manifest)));
-	const { id, durationMs, transcript, keyframes, note, marks, contactSheet } = record(found);
+	const { id, durationMs, transcript, keyframes, note, marks, contactSheet, noScreen } = record(found);
+	const { text: said } = record(transcript);
 	if (formatVersion !== 1 || typeof id !== "string" || typeof durationMs !== "number") return undefined;
-	if (typeof transcript !== "object" || !Array.isArray(keyframes) || keyframes.length > SHOTS_MAX) return undefined;
+	if (typeof said !== "string" || typeof contactSheet !== "string") return undefined;
+	if (!Array.isArray(keyframes) || keyframes.length > SHOTS_MAX) return undefined;
+	// Hex says why there is no picture.
+	if (keyframes.length === 0 && typeof noScreen !== "string") return undefined;
 	const picture = (name: unknown): Picture | undefined => {
 		const file = typeof name === "string" ? files.get(name) : undefined;
 		const type = file && pictureType(file);
@@ -143,7 +147,7 @@ export function unpacked(bytes: Uint8Array<ArrayBuffer>): Unpacked | undefined {
 	return {
 		summary: text(summary),
 		length: ms(durationMs),
-		said: line(record(transcript).text, 300) || line(note, 300),
+		said: line(said, 300) || line(note, 300),
 		sheet,
 		shots,
 	};
