@@ -1,0 +1,163 @@
+/* The open goal above the message box: a line as the subagents' above it. Elanor's tokens only. */
+.line {
+	min-inline-size: 0;
+	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+}
+
+.bar {
+	position: relative;
+	display: flex;
+	box-sizing: border-box;
+	align-items: center;
+	gap: 0.5rem;
+	inline-size: fit-content;
+	max-inline-size: 100%;
+	block-size: var(--semantic-dimension-size-small);
+	margin: 0;
+	padding: 0 0.5rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 40%, transparent);
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+/* As tall to a finger as the room around it. */
+.bar::after {
+	position: absolute;
+	inset-block: -0.375rem;
+	inset-inline: 0;
+	content: "";
+}
+
+.bar:hover,
+.bar[data-popup-open] {
+	background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 80%, transparent);
+}
+
+.bar:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -1px;
+}
+
+.bar > * {
+	flex: none;
+}
+
+.bar > svg {
+	rotate: -90deg;
+	transition: rotate var(--semantic-transition-feedback);
+}
+
+.bar[data-popup-open] > svg {
+	rotate: 90deg;
+}
+
+.state {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	color: var(--semantic-color-text-primary);
+}
+
+.state > svg {
+	color: var(--semantic-color-text-link);
+}
+
+.state[data-state="waiting"],
+.state[data-state="waiting"] > svg {
+	color: var(--semantic-color-text-warning);
+}
+
+/* A piece for each criterion, smaller where there are many. */
+.track {
+	display: flex;
+	gap: 1px;
+	max-inline-size: 5.5rem;
+}
+
+.track > * {
+	flex: 0 1 0.5rem;
+	inline-size: 0.5rem;
+	min-inline-size: 0;
+	block-size: 0.375rem;
+	border-radius: 0.125rem;
+	background: color-mix(in oklab, var(--semantic-color-text-secondary) 30%, transparent);
+}
+
+.track > [data-state="met"] {
+	background: var(--semantic-color-text-positive);
+}
+
+.track > [data-state="blocked"] {
+	background: var(--semantic-color-text-negative);
+}
+
+/* A phone keeps the room for the words. */
+@media (width < 48rem) {
+	.track {
+		max-inline-size: 3rem;
+	}
+}
+
+.count {
+	position: relative;
+}
+
+.said {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.blocked {
+	color: var(--semantic-color-text-negative);
+}
+
+.bar > .text {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	text-overflow: ellipsis;
+}
+
+/* The goal: over the chat, as wide as the message box, as far above the line as that is above the box. */
+.place {
+	--gap: var(--semantic-dimension-space-gap-small);
+
+	padding-block-end: var(--gap);
+}
+
+.popup {
+	gap: 0.5rem;
+	inline-size: max(11rem, var(--anchor-width));
+	max-inline-size: var(--available-width);
+	max-block-size: min(calc(var(--available-height) - var(--gap)), 32rem);
+	padding: 0.625rem;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+}
+
+.popup:focus {
+	outline: none;
+}
+
+.head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.title {
+	margin: 0;
+	font: 500 var(--semantic-typography-ui-secondary-font-size) / 1.25rem var(--semantic-font-family-ui);
+}

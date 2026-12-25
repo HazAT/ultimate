@@ -1,0 +1,250 @@
+// The agent's side: the prompt sections and the guard, installed in every session and in effect only below an
+// @ultimate, and the tools through the crew tools thing in effect.
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	type Ctx,
+	contribute,
+	defineFacet,
+	type PiRoamPrincipal,
+	type Reference,
+	reportError,
+	ThingsList,
+	until,
+	withAbortSignal,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import type { ListPage } from "@earendil-works/pi-roam/v1/agent-to-agent";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import {
+	defineExtension,
+	type HookApi,
+	hook,
+	section,
+	ToolTask,
+	WorkerRuntime,
+} from "@earendil-works/pi-roam/v1/worker";
+import {
+	answered,
+	HarnessPlugins,
+	type HeldThing,
+	HeldThings,
+	type Holding,
+	SessionHarness,
+	SessionSettings,
+	shownText,
+	switchedTools,
+	switchesTools,
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import { StandingKind } from "../agent/contract.ts";
+import { limitSession } from "../shared/memory-group.ts";
+import { isRewritten } from "../shared/rewritten.ts";
+import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
+import { memoryWords } from "./memory.ts";
+import { needsOf } from "./needs.ts";
+import { AgentsOf, Reach } from "./own.ts";
+import { crewPlugin } from "./plugin.ts";
+import {
+	EDITING_PRINCIPLES,
+	GLOBAL_PRINCIPLES,
+	NO_EDITS,
+	ownHelpers,
+	PRINCIPLES,
+	REFUSED,
+	SPAWN,
+	UNKNOWN_PROJECT,
+} from "./prompt.ts";
+import { LIST, targetsOf } from "./reaching.ts";
+import { EDIT } from "./roles.ts";
+import { standingOf } from "./standing.ts";
+import { crewTools } from "./tools.ts";
+
+const PRINCIPLES_KEY = "principles";
+const OWN_KEY = "project_helpers";
+
+/** How long to wait for the server's list, and for an @ultimate it lists to be held, in ms. */
+const LOAD_MS = 10_000;
+
+/** How long the server may take to say who asked and what they may do elsewhere, in ms. */
+const REACH_MS = 30_000;
+
+/** The call a hook is asked about, as the server looks it up. */
+const callOf = ({ conversationId, taskId }: HookApi) => ({
+	conversation: conversationKey(conversationId),
+	task: Number(taskId),
+});
+
+export default defineFacet((host) => {
+	// Registries are read from an object's `self`.
+	contribute(host, crewPlugin.id("agent"), (part) => {
+		const runtime = part.registry(WorkerRuntime).value;
+		const { session } = runtime;
+		part.onLive(async (ctx) => {
+			await limitSession(session, ctx.abortSignal).catch((error) =>
+				reportError("crew: the session's memory limit", error, ctx),
+			);
+		});
+		// @ultimate's session makes its project's Agents as it wakes.
+		part.onLive(async (ctx) => {
+			try {
+				await runtime.host.root(async (root) => (await root.get(AgentsOf, { session })).open({}, root), ctx);
+			} catch (error) {
+				if (!ctx.abortSignal?.aborted) reportError("crew: opening the project's agents", error, ctx);
+			}
+		});
+		const held = part.registry(HeldThings);
+		const settings = part.registry(SessionSettings);
+		const harness = part.registry(SessionHarness);
+
+		/** Whether `conversation` is a subagent's. */
+		const isSubagent = (conversation: Parameters<typeof conversationKey>[0]) => {
+			const now = settings.value;
+			return now?.known === true && now.conversations.get(conversationKey(conversation))?.name !== undefined;
+		};
+		const standing = standingOf(session, {
+			held: () => ultimateOf(held.value)?.session.value,
+			listed: () =>
+				runtime.host.root(
+					async (ctx) => {
+						const things = await ctx.get(ThingsList, { workspace: session, kind: StandingKind.name, from: "" });
+						const listed = await things.list.watch(ctx);
+						await listed.stop();
+						return listed.value.rows.some((row) => !row.hidden);
+					},
+					withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT),
+				),
+			loaded: async () => {
+				const context = withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT);
+				await until(held, (holding) => ultimateOf(holding) !== undefined, context).catch(() => {});
+			},
+		});
+		/** Asks the server which sessions this one's agents may turn to. */
+		const reach = <T>(
+			ask: (at: Reference<typeof Reach>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+			context: Context,
+		) =>
+			runtime.host.root(
+				async (ctx) => ask(await ctx.get(Reach, { session }), ctx),
+				withAbortSignal(AbortSignal.timeout(REACH_MS), context),
+			);
+
+		let global: boolean | undefined;
+		/** Whether this session is the global @ultimate's, which it is from its start or never; a throw refuses the call. */
+		const isGlobal = async (context: Context) => {
+			global ??= await reach(async (at, ctx) => at.isGlobal({}, ctx), context);
+			return global;
+		};
+
+		/** The principles, for main conversations of a project with @ultimate. */
+		const principles = section(PRINCIPLES_KEY, async ({ conversationId, shown }, context) => {
+			if (isSubagent(conversationId)) return undefined;
+			const now = await standing();
+			// Not known: what was shown stays, or the whole prompt would be sent again.
+			if (now === undefined) return shownText(shown, PRINCIPLES_KEY);
+			if (now === "none") return (await isGlobal(context)) ? GLOBAL_PRINCIPLES : undefined;
+			return now === "ultimate" ? PRINCIPLES : EDITING_PRINCIPLES;
+		});
+
+		/**
+		 * The helpers only this project has, for the same conversations. What was shown first stays until the context is made
+		 * anew, also where there were none: a landing never has a whole conversation read again.
+		 */
+		const helpers = section(OWN_KEY, async ({ conversationId, shown }, context) => {
+			if (isSubagent(conversationId)) return undefined;
+			const had = shownText(shown, OWN_KEY);
+			if (shownText(shown, PRINCIPLES_KEY) !== undefined) {
+				const conversation = await harness.value?.durable.conversation(conversationId, context);
+				if (conversation === undefined || !isRewritten(await conversation.context(context))) return had;
+			}
+			const now = await standing();
+			if (now === undefined) return had;
+			if (now === "none") return undefined;
+			try {
+				const bounded = withAbortSignal(AbortSignal.timeout(LOAD_MS), context);
+				return ownHelpers(
+					await runtime.host.root(async (ctx) => (await ctx.get(AgentsOf, { session })).own({}, ctx), bounded),
+				);
+			} catch (error) {
+				context.abortSignal?.throwIfAborted();
+				reportError("crew: the project's own helpers; not told", error, context);
+				return had;
+			}
+		});
+
+		part.contribute(HarnessPlugins, [
+			memoryWords(),
+			defineExtension({
+				name: crewPlugin.id("way-of-working"),
+				sections: [principles, helpers],
+				hooks: [
+					hook(ToolTask, {
+						// Its subagents too: the change would skip the lander all the same.
+						beforeTool: async ({ name, arguments: args }, api, context) => {
+							if (REFUSED.includes(name)) {
+								const now = await standing();
+								if (now === undefined) return { block: UNKNOWN_PROJECT };
+								if (now === "ultimate") return { block: NO_EDITS };
+							}
+							// Pi Roam gives a helper all its starter's tools when none are named. A fork needs them for its cache.
+							if (name === SPAWN && args.tools === undefined && args.context !== "fork") {
+								const now = await standing();
+								if (now === "ultimate" || now === "member") return { arguments: { ...args, tools: EDIT } };
+							}
+							const targets = targetsOf(name, args);
+							if (targets.length === 0 && !(await isGlobal(context))) return undefined;
+							// The server knows the project, also where @ultimate is hidden or its plugin fails in this session.
+							const call = { ...callOf(api), needs: needsOf(name, args), targets };
+							const why = await reach(async (at, ctx) => at.refusal(call, ctx), context);
+							return why === "" ? undefined : { block: why };
+						},
+						// Pi Roam names every session of the agent network, whoever asks. A throw here would let them through.
+						afterTool: async ({ name }, result, api, context) => {
+							if (name !== LIST || result.isError === true) return undefined;
+							try {
+								const { sessions, ...rest } = result.structuredOutput as ListPage;
+								const known = await reach(
+									async (at, ctx) =>
+										at.known({ ...callOf(api), sessions: sessions.map(({ session }) => session) }, ctx),
+									context,
+								);
+								const left = sessions.flatMap((row) => {
+									// Whoever may only be replied to wrote here, with their name.
+									const found = known.find(({ session }) => session === row.session);
+									if (found === undefined) return row.may === "reply" ? [row] : [];
+									const { named, project } = found;
+									if (project !== "") return [{ ...row, name: `${row.name} (project ${project})` }];
+									return [named || row.may === "reply" ? row : { ...row, name: "" }];
+								});
+								return { ...result, ...answered({ sessions: left, ...rest }) };
+							} catch (error) {
+								context.abortSignal?.throwIfAborted();
+								const text = error instanceof Error ? error.message : String(error);
+								return { isError: true, output: [{ type: "text", text }] };
+							}
+						},
+					}),
+				],
+			}),
+		]);
+
+		switchedTools(
+			part,
+			CrewToolsKind,
+			crewTools(session, async (conversation, context) => harness.value?.location(conversation, context)),
+		);
+		switchesTools(part, CrewToolsKind, {
+			description:
+				"Crew: run a long test in the background and be woken by its result; roles for subagents (reviewer, tester, worker, designer, scout).",
+			names: CREW_SWITCHES,
+			seed: "Crew",
+			scope: "main",
+		});
+	});
+});
+
+/** The @ultimate `holding` has in effect here, as the agents read it. */
+function ultimateOf(holding: Holding | undefined | null) {
+	// The slot named after a kind holds that kind's things.
+	const nearest = holding?.things.get(StandingKind.name)?.at(-1) as HeldThing<typeof StandingKind> | undefined;
+	return nearest === undefined ? undefined : withTicks(nearest.ref, "read");
+}

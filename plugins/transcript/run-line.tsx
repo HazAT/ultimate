@@ -1,0 +1,232 @@
+// A run of the agent's work as one line that unfolds in the chat. Below the line, while the run goes on: the step it is on,
+// its phase and its newest thoughts. An error of ours costs that one line, and Pi Roam's own shows there.
+import { useMessages, useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { ToolCards } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+import { duration } from "../shared/duration.ts";
+import { Guard } from "../shared/guard.tsx";
+import { Chevron } from "../shared/icons.tsx";
+import { messages } from "./messages.ts";
+import styles from "./run-line.module.css";
+import type { Run, RunLineProps, RunStep } from "./run-line-part.ts";
+import { CurrentStep, Thoughts, UnfoldedStep } from "./run-steps.tsx";
+import { categoryOf, countsOf, currentStep, hasFailed, plainThought } from "./run-words.ts";
+
+export const OurRunLine = (props: RunLineProps) => (
+	<Guard fallback={props.children} what="a run's line">
+		<Line {...props} />
+	</Guard>
+);
+
+/** The steps of the runs a person unfolded, for the page's life: a line leaves the list and comes back as it was. */
+const unfolded = new Set<string>();
+
+function Line({ run: source, root, conversation }: RunLineProps) {
+	const { t } = useMessages(messages);
+	const run = useSyncExternalStore(source.subscribe, source.get);
+	const { working, steps } = run;
+	const [open, setOpen] = useState(() => steps.some(({ id }) => unfolded.has(id)));
+	const toggle = (next: boolean) => {
+		for (const { id } of steps) unfolded.delete(id);
+		if (next && steps[0] !== undefined) unfolded.add(steps[0].id);
+		setOpen(next);
+	};
+	const tucking = useTucking(working);
+	const live = working || tucking;
+	const head = useRef<HTMLButtonElement>(null);
+	const list = useId();
+	const current = working ? currentStep(run) : undefined;
+	const phase = useLast(working ? (current === undefined ? "thought" : phaseOf(current)) : undefined);
+	const thoughts = useMemo(
+		() =>
+			steps
+				.flatMap((step) => (step.kind === "thought" ? [{ id: step.id, text: plainThought(step.text) }] : []))
+				.filter(({ text }) => text !== "")
+				.slice(-5),
+		[steps],
+	);
+	/** Folds from the list's end, and keeps the line under the pointer. */
+	const foldFrom = (from: Element) => {
+		const scroller = from.closest("[data-transcript-scroller]");
+		const bottom = Math.min(
+			from.getBoundingClientRect().bottom,
+			scroller?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
+		);
+		flushSync(() => toggle(false));
+		head.current?.focus({ preventScroll: true });
+		if (scroller && head.current) scroller.scrollTop += head.current.getBoundingClientRect().bottom - bottom;
+	};
+	return (
+		<div
+			className={styles.run}
+			data-open={open ? "" : undefined}
+			data-ultimate-run={working ? "working" : "settled"}
+			ref={root as React.Ref<HTMLDivElement>}
+		>
+			<button
+				aria-controls={open ? list : undefined}
+				aria-expanded={open}
+				className={styles.head}
+				onClick={() => toggle(!open)}
+				ref={head}
+				type="button"
+			>
+				<span aria-hidden className={styles.mark}>
+					{working && !open ? <span className={styles.dot} /> : null}
+					<Chevron />
+				</span>
+				<span className={styles.words}>
+					<span className={working ? styles.shimmer : styles.worked}>
+						{t(working ? "runWorking" : "runWorked")}
+					</span>
+					<span className={styles.counts}>
+						<Counts run={run} />
+					</span>
+					<Time run={run} />
+				</span>
+			</button>
+			<output className={styles.hidden}>{live ? t(working ? "runWorking" : "runWorked") : ""}</output>
+			{open && steps.length > 0 ? (
+				<div className={styles.list} id={list}>
+					{steps.map((step) => (
+						<UnfoldedStep conversation={conversation} key={step.id} step={step} />
+					))}
+					<button
+						aria-label={t("foldRun")}
+						className={styles.foot}
+						onClick={(event) => foldFrom(event.currentTarget)}
+						type="button"
+					>
+						<Chevron />
+					</button>
+				</div>
+			) : null}
+			{live ? (
+				<div className={styles.live} data-tucking={tucking ? "" : undefined}>
+					<div>
+						{open ? null : (
+							<div className={styles.stepBox}>
+								<CurrentStep conversation={conversation} step={current} told={thoughts.length > 0} />
+							</div>
+						)}
+						<div className={styles.phase}>
+							<span>{t("phase", phase ?? "thought")}</span>
+						</div>
+						{open || thoughts.length === 0 ? null : <Thoughts thoughts={thoughts} />}
+					</div>
+				</div>
+			) : null}
+		</div>
+	);
+}
+
+const phaseOf = (step: RunStep) => (step.kind === "call" ? categoryOf(step.call) : "thought");
+
+/** The last value that was there. */
+function useLast<T>(value: T | undefined): T | undefined {
+	const last = useRef(value);
+	useEffect(() => {
+		if (value !== undefined) last.current = value;
+	});
+	return value ?? last.current;
+}
+
+/** True for the moment in which what stood below a working line folds up into the finished one. */
+function useTucking(working: boolean): boolean {
+	const [was, setWas] = useState(working);
+	const [tucking, setTucking] = useState(false);
+	if (was !== working) {
+		setWas(working);
+		setTucking(!working && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+	}
+	useEffect(() => {
+		if (!tucking) return;
+		const timer = setTimeout(() => setTucking(false), 220);
+		return () => clearTimeout(timer);
+	}, [tucking]);
+	return tucking;
+}
+
+/** What the run did, counted. A finished one says more: other tools by their own words, how many steps, what failed. */
+function Counts({ run }: { readonly run: Run }) {
+	const { working, steps } = run;
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const cards = useRegistry(ToolCards);
+	const counts = useMemo(() => countsOf(steps), [steps]);
+	const parts: { readonly key: string; readonly words: string; readonly failed?: true }[] = [];
+	for (const [category, count] of working ? counts.slice(0, 4) : counts) {
+		if (working || category !== "tool") {
+			parts.push({ key: category, words: t("count", category, count) });
+			continue;
+		}
+		const tools = Map.groupBy(
+			steps.flatMap((step) => (step.kind === "call" && categoryOf(step.call) === "tool" ? [step.call.name] : [])),
+			(name) => name,
+		);
+		let unnamed = 0;
+		for (const [name, { length }] of tools) {
+			const summary = cards?.get(name)?.value.card.summary?.(length, "later");
+			if (summary === undefined) {
+				unnamed += length;
+				continue;
+			}
+			const { message } = summary;
+			parts.push({ key: name, words: text(message.params.length > 0 ? message : { ...message, params: [length] }) });
+		}
+		// A tool whose plugin has no words for it: its name is for agents.
+		if (unnamed > 0) parts.push({ key: "calls", words: t("count", "tool", unnamed) });
+	}
+	if (working && counts.length > 4) parts.push({ key: "more", words: t("runMore", counts.length - 4) });
+	if (!working && steps.length > 1) {
+		parts.push({ key: "steps", words: t("runSteps", steps.length) });
+		const failed = steps.filter(hasFailed).length;
+		if (failed > 0) parts.push({ key: "failed", words: t("failedCount", failed), failed: true });
+	}
+	// On a phone a part stands only where the line has room for it, those before it, what failed and the time: so many letters.
+	const between = " · ";
+	const room = (words: string) => between.length + words.length;
+	let letters = t("runWorked").length + 1 + (tookOf(run)?.length ?? 0);
+	for (const { words, failed } of parts) if (failed) letters += room(words);
+	return parts.map(({ key, words, failed }) => {
+		if (!failed) letters += room(words);
+		return (
+			<span
+				className={failed ? undefined : styles.count}
+				key={key}
+				style={working || failed ? undefined : ({ "--letters": letters } as React.CSSProperties)}
+			>
+				<span className={styles.between}>{between}</span>
+				<span className={failed ? styles.failed : working ? styles.tick : undefined} key={words}>
+					{words}
+				</span>
+			</span>
+		);
+	});
+}
+
+/** How long a finished run took. */
+const tookOf = ({ working, startedAt, endedAt }: Run) =>
+	working || startedAt === undefined || endedAt === undefined ? undefined : duration(endedAt - startedAt);
+
+/** The run's time; while it works written into the element each second, without a render. */
+function Time({ run }: { readonly run: Run }) {
+	const { working, startedAt } = run;
+	const element = useRef<HTMLSpanElement>(null);
+	useEffect(() => {
+		if (!working || startedAt === undefined) return;
+		const write = () => {
+			if (element.current !== null) element.current.textContent = duration(Date.now() - startedAt);
+		};
+		write();
+		const timer = setInterval(write, 1000);
+		return () => clearInterval(timer);
+	}, [working, startedAt]);
+	if (startedAt === undefined) return null;
+	return (
+		<span className={styles.time} key={working ? "counting" : "total"} ref={element}>
+			{tookOf(run)}
+		</span>
+	);
+}

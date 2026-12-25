@@ -1,0 +1,96 @@
+// What the global @ultimate may do in a run, decided on the server by what that run answers: nothing for somebody who is no
+// owner, what needs the owner's yes only on a message or an answer they typed themselves, and other sessions on an owner's
+// word, their schedule, or to follow up what it wrote there before.
+import {
+	type Ctx,
+	isChordError,
+	PI_WORKSPACE,
+	type PiRoamPrincipal,
+	type SessionId,
+	Workspace,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { GlobalNow, type GlobalUltimate } from "../agent/contract.server.ts";
+import { mainOf } from "../shared/agents.ts";
+import { type Asking, hasWritten } from "./asker.ts";
+import type { Needs, Right } from "./own.ts";
+import { isOwner, ownersBehind } from "./owners.ts";
+
+type Root = Ctx<PiRoamPrincipal>;
+
+/** How long `ultimate.agent` may take to say which session is the global one, in ms, while it doesn't run. */
+const READY = { readyTimeout: 2_000 };
+
+/** The global @ultimate, if `session` is it. */
+export async function globalAt(
+	session: SessionId,
+	host: ServerRuntime["host"],
+	root: Root,
+): Promise<GlobalUltimate | undefined> {
+	try {
+		const now = await (await root.get(GlobalNow, {}, READY)).read({}, root);
+		return now?.session === session ? now : undefined;
+	} catch (error) {
+		root.abortSignal?.throwIfAborted();
+		// Nobody can say. Only a session with the power over all of this Pi could be it.
+		if (await isAdmin(session, host, root)) throw error;
+		return undefined;
+	}
+}
+
+/** Whether `session`'s agents are Admin of all of this Pi. */
+const isAdmin = (session: SessionId, host: ServerRuntime["host"], root: Root) =>
+	host.root(
+		async (as) => {
+			try {
+				return withTicks(await as.get(Workspace, { workspace: PI_WORKSPACE }), "share") !== undefined;
+			} catch (error) {
+				if (isChordError(error, "forbidden")) return false;
+				throw error;
+			}
+		},
+		root,
+		{ principal: { kind: "worker", session } },
+	);
+
+const ASKING: Asking = {
+	working: true,
+	unseen: "crew: this call was not found in its conversation, so nobody can say whose wish it is; try it again",
+	refused: (why) => new Error(why),
+};
+
+/** Why the global @ultimate `global` may not make call `task`, which needs `needs` and turns to `others`; empty: it may. */
+export async function globalRefusal(
+	{ session, maker }: GlobalUltimate,
+	conversation: ConversationKey,
+	task: number,
+	needs: Needs,
+	others: readonly { readonly session: SessionId; readonly right: Right }[],
+	root: Root,
+): Promise<string> {
+	const owners = await ownersBehind({ session, conversation }, task, ASKING, root);
+	if (typeof owners === "string") return `crew: ${owners}`;
+	const { people, typed } = owners;
+	if (needs === "yes") {
+		// Whoever made it, or any owner once that person is none.
+		const theirs = (await isOwner(maker, root)) ? typed.has(maker) : typed.size > 0;
+		if (!theirs)
+			return "crew: this needs the owner's yes: a message here or an answer to your question by the owner who made you. Ask them, and don't do it another way";
+	}
+	if (needs === "asked" && typed.size === 0)
+		return "crew: only an owner's message sets up a schedule. Tell them what you would set up";
+	if (people.size > 0) return "";
+	for (const { session: other, right } of others) {
+		if (other === session) continue;
+		const main = await mainOf(other, root).catch(() => undefined);
+		if (
+			right === "stop" ||
+			main === undefined ||
+			!(await hasWritten(session, { session: other, conversation: main }, root))
+		)
+			return `crew: no owner asked for this run, so it only follows up what you started, and session ${other} is none you wrote to. Tell the owner what you wanted to do there`;
+	}
+	return "";
+}

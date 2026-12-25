@@ -1,0 +1,52 @@
+/* Ultimate's mark where Pi Roam's page draws its own (`PiMark`: an inline picture without a name or a token). The rule
+ * asks for exactly that picture: once Pi Roam draws another one, that one shows, and our page test fails. */
+svg[viewBox="0 0 4 4"][shape-rendering="crispEdges"]:has(
+		> rect[fill="rgb(228 138 122)"][width="3"]:first-child + rect + rect + rect + rect:last-child
+	) {
+	background: url("./mark.svg") center / contain no-repeat;
+
+	& > rect {
+		visibility: hidden;
+	}
+}
+
+/* "Show me around": its outline in our purple instead of the logo's colours. An image, as Pi Roam's own is one. */
+a[data-onboarding-show-around] {
+	--chip-edge: linear-gradient(var(--u-brand), var(--u-brand));
+}
+
+/* The Plugins page: the mark's U after the title of Ultimate's core and of each plugin that needs it, those `boundaries.mjs`
+ * names. A row's link names its plugin; that of a refused or shadowed folder doesn't, so it has none. The U is a picture
+ * without words, in room of its own: a title too long for its row ends in "…" before it. */
+[data-chrome-plugins-group]
+	a:is(
+		[href^="/-/plugin/ultimate.agent?"],
+		[href^="/-/plugin/ultimate.bar?"],
+		[href^="/-/plugin/ultimate.branches?"],
+		[href^="/-/plugin/ultimate.crew?"],
+		[href^="/-/plugin/ultimate.functions?"],
+		[href^="/-/plugin/ultimate.goals?"],
+		[href^="/-/plugin/ultimate.loader?"],
+		[href^="/-/plugin/ultimate.setup?"],
+		[href^="/-/plugin/ultimate.shell?"],
+		[href^="/-/plugin/ultimate.subagents?"],
+		[href^="/-/plugin/ultimate.transcript?"],
+		[href^="/-/plugin/ultimate.unread?"]
+	)
+	[class$="_rows_label"] {
+	position: relative;
+	box-sizing: border-box;
+	inline-size: fit-content;
+	max-inline-size: 100%;
+	padding-inline-end: 1.125rem;
+
+	&::after {
+		content: "";
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 0;
+		inline-size: 0.625rem;
+		background: var(--u-brand);
+		mask: url("./letter.svg") center / contain no-repeat;
+	}
+}

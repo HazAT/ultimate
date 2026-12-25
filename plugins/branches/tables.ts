@@ -1,0 +1,294 @@
+// The plugin's tables with every version since the first that ran somewhere (docs/data.md): never change a shipped one.
+import {
+	arr,
+	type ColumnsOf,
+	EpochMs,
+	evolveTable,
+	int,
+	json,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	type RowOf,
+	SessionId,
+	str,
+	type Table,
+	type TableDefinition,
+	union,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
+import { ApprovalColumn } from "./approval.ts";
+import {
+	type BranchHue,
+	BranchId,
+	type BranchState,
+	CHECK_MINUTES,
+	Check,
+	type Cleanup,
+	type Logged,
+	Outcome,
+	PREFIX,
+	RepositoryId,
+	Step,
+	SubmissionId,
+} from "./contract.ts";
+import { Said } from "./own.ts";
+import { branchesPlugin } from "./plugin.ts";
+import { StopColumn, StopColumnV1 } from "./stops.ts";
+
+/** A table as a store that holds it uses it. */
+export type Opened<D> = D extends TableDefinition<infer C, infer K> ? Table<C, K> : never;
+
+/** An outcome as version 1 stored it. */
+const OutcomeV1 = obj({
+	submission: SubmissionId,
+	outcome: oneOf("landed", "failed"),
+	reason: str(),
+	landed: str(),
+	at: EpochMs,
+});
+
+export const RepositoriesV1 = branchesPlugin.table("repositories", {
+	version: 1,
+	columns: {
+		repository: RepositoryId,
+		folder: str(),
+		/** The git folder every worktree of the repository shares. */
+		common: str(),
+		/** The plugin's own folder for it: the lander's worktree, and the branches' where the owner names no other. */
+		root: str(),
+		target: str(),
+		checks: json(arr(str()), { version: 1 }),
+		setup: json(arr(str()), { version: 1 }),
+	},
+	key: ["repository"],
+});
+
+/** No session yet: an index column is never optional. */
+export const NO_SESSION = "" as SessionId;
+
+export const BranchesV1 = branchesPlugin.table("branches", {
+	version: 1,
+	columns: {
+		branch: BranchId,
+		repository: RepositoryId,
+		project: WorkspaceId,
+		session: SessionId,
+		title: str(),
+		prompt: str(),
+		gitBranch: str(),
+		worktree: str(),
+		/** The commit it starts from. */
+		base: str(),
+		model: json(ModelChoiceOrNull, { version: 1 }),
+		startedBy: SessionId,
+		/** The tool call that started it. */
+		call: str(),
+		state: str<BranchState>(),
+		problem: str(),
+		/** See `Starting`. */
+		prepared: int(),
+		making: int(),
+		last: json(union([OutcomeV1, nul()]), { version: 1 }),
+		startedAt: EpochMs,
+		changedAt: EpochMs,
+	},
+	key: ["branch"],
+	indexes: {
+		by_repository: ["repository", "branch"],
+		by_session: ["session", "branch"],
+		by_call: ["startedBy", "call", "branch"],
+	},
+});
+
+/** Version 2: isolation, the worktrees' folder, the branches' prefix, a limit per check, the push. */
+export const Repositories = evolveTable(RepositoriesV1, (t) =>
+	t
+		.json(
+			"checks",
+			json(arr(Check), {
+				version: 2,
+				migrate: (old) => (old as string[]).map((command) => ({ command, minutes: CHECK_MINUTES })),
+			}),
+		)
+		.add("isolate", int({ default: 1 }))
+		.add("worktrees", str({ default: "" }))
+		.add("prefix", str({ default: PREFIX }))
+		.add("push", str({ default: "" }))
+		/** 1 once its thing was deleted, 2 once the lander's worktree is gone too: it goes with its last branch. */
+		.add("removed", int({ default: 0 })),
+);
+export type RepositoryRow = RowOf<ColumnsOf<typeof Repositories>>;
+
+/** Version 2: the cleanup. Branches finished before it wait for theirs. */
+export const BranchesV2 = evolveTable(BranchesV1, (t) =>
+	t
+		.json(
+			"last",
+			json(union([Outcome, nul()]), {
+				version: 2,
+				migrate: (old) =>
+					old === null ? null : { ...(old as Outcome), push: { state: "none", reason: "" } as const },
+			}),
+		)
+		.add("cleanup", str<Cleanup["state"]>({ default: "none" }))
+		/** Why it was kept last; stays while it is looked at again, so that nobody is told the same twice. */
+		.add("kept", str({ default: "" }))
+		.add("work", str({ default: "" }))
+		/** See `Finished`. */
+		.add("discard", str({ default: "" }))
+		.add("tip", str({ default: "" }))
+		/** Counts the times its cleanup was asked for. */
+		.add("asked", int({ default: 0 }))
+		.rows(({ state }) => (state === "landed" || state === "closed" ? { cleanup: "waiting" as const } : {}))
+		.index("by_cleanup", ["cleanup", "branch"]),
+);
+/** Version 3: who had it started, whether its session was deleted, whether an owner has to agree. */
+export const BranchesV3 = evolveTable(BranchesV2, (t) =>
+	t
+		.add("askedBy", str({ default: "" }))
+		.add("gone", int({ default: 0 }))
+		/**
+		 * 1 once someone who is no owner had a role in the Pi at its start, a submission or a landing: from then on it needs
+		 * an owner's yes, also when that person is gone.
+		 */
+		.add("guarded", int({ default: 0 })),
+);
+/** Version 4: its topic, the conversation it was started in, and that its session stopped. */
+export const BranchesV4 = evolveTable(BranchesV3, (t) =>
+	t
+		.add("topic", str({ default: "" }))
+		/** The thread it was started in, which hears of it; empty: the main conversation. */
+		.add("conversation", str({ default: "" }))
+		/** Missing: started before version 4, and not looked at since. */
+		.add("stop", opt(StopColumnV1))
+		.index("by_state", ["state", "branch"]),
+);
+/** Version 5: the other machine it works on, and its name then; both empty: This device. */
+export const BranchesV5 = evolveTable(BranchesV4, (t) =>
+	t
+		.add("machine", str({ default: "" }))
+		.add("machineName", str({ default: "" }))
+		/** The commits its git branch here got from there; missing: none. */
+		.add("taken", opt(json(arr(str()), { version: 1 }))),
+);
+/** Version 6: whether the starter of one that stopped hears of it. */
+export const BranchesV6 = evolveTable(BranchesV5, (t) => t.json("stop", StopColumn));
+/** Version 7: the branch it waits for, by its own or its starter's word; empty: none. */
+export const Branches = evolveTable(BranchesV6, (t) => t.add("waitsFor", str<BranchId | "">({ default: "" })));
+export type BranchRow = RowOf<ColumnsOf<typeof Branches>>;
+
+/**
+ * The colour of each branch that was open since there are any, in the order they were given (`given`). A table of its own, no version of
+ * another, for the same reason as `Notes`.
+ */
+export const Hues = branchesPlugin.table("hues", {
+	version: 1,
+	columns: { branch: BranchId, repository: RepositoryId, hue: str<BranchHue>(), given: int() },
+	key: ["branch"],
+	indexes: { by_repository: ["repository", "given"] },
+});
+
+/** What was said in a finished branch's session, kept for the archiving at `archivedAt` (`chats.ts`); it goes with its session. */
+export const Chats = branchesPlugin.table("chats", {
+	version: 1,
+	columns: { session: SessionId, archivedAt: EpochMs, said: json(arr(Said), { version: 1 }) },
+	key: ["session"],
+});
+
+/**
+ * The note a branch was concluded with last, by its session, with which it goes. A table of its own, no version of another:
+ * the code before it still opens the store, so a revert can take it back.
+ */
+export const Notes = branchesPlugin.table("notes", {
+	version: 1,
+	columns: {
+		session: SessionId,
+		at: EpochMs,
+		note: str(),
+		/** The session that started the branch, where that one wrote it: nobody else was told it. Else empty. */
+		starter: SessionId,
+	},
+	key: ["session"],
+});
+
+/** Settled ones stay, so that a repeated call answers what it did. Their ids sort in the order they were made. */
+export const SubmissionsV1 = branchesPlugin.table("submissions", {
+	version: 1,
+	columns: {
+		submission: SubmissionId,
+		repository: RepositoryId,
+		branch: BranchId,
+		/** The tool call that made it. */
+		call: str(),
+		commit: str(),
+		target: str(),
+		divergence: str(),
+		/** 1 until it is settled. */
+		open: int(),
+		/** 1 once the lander took it. */
+		landing: int(),
+		step: str(),
+		/** See `Landing`. */
+		merged: str(),
+		submittedAt: EpochMs,
+	},
+	key: ["submission"],
+	indexes: { by_open: ["repository", "open", "submission"], by_branch: ["branch", "submission"] },
+});
+/** Version 2: `landed` is 1 once the target has it, while the push may still run. */
+export const SubmissionsV2 = evolveTable(SubmissionsV1, (t) => t.add("landed", int({ default: 0 })));
+/** Version 3: an owner's approval. */
+export const SubmissionsV3 = evolveTable(SubmissionsV2, (t) =>
+	t
+		/** `waiting` while the owners are asked (`approval.ts`); empty while it is the lander's. */
+		.add("gate", str<"" | "waiting">({ default: "" }))
+		/** Missing: nobody was asked yet. */
+		.add("approval", opt(ApprovalColumn))
+		/** The conversation and the call that submitted it; empty: before version 3. */
+		.add("conversation", str({ default: "" }))
+		.add("toolCall", str({ default: "" })),
+);
+/** Version 4: the last lines of what refused it. */
+export const Submissions = evolveTable(SubmissionsV3, (t) => t.add("output", str({ default: "" })));
+export type SubmissionRow = RowOf<ColumnsOf<typeof Submissions>>;
+
+/**
+ * What the lander did with each submission (`log.ts`). Tables of their own, no version of another, for the same reason as
+ * `Notes`.
+ */
+export const Landings = branchesPlugin.table("landings", {
+	version: 1,
+	columns: {
+		submission: SubmissionId,
+		repository: RepositoryId,
+		branch: BranchId,
+		commit: str(),
+		target: str(),
+		submittedAt: EpochMs,
+		startedAt: EpochMs,
+		endedAt: EpochMs,
+		/** 1 until it is settled. */
+		open: int(),
+		outcome: str<Logged["outcome"]>(),
+		reason: str(),
+		landed: str(),
+		push: str<Logged["push"]["state"]>(),
+		pushReason: str(),
+		tries: int(),
+		steps: json(arr(Step), { version: 1 }),
+	},
+	key: ["submission"],
+	indexes: { by_open: ["repository", "open", "submission"] },
+});
+export type LandingRow = RowOf<ColumnsOf<typeof Landings>>;
+
+/** The end of what a landing's commands printed, by the step's place in its row: read only when somebody opens it. */
+export const Outputs = branchesPlugin.table("outputs", {
+	version: 1,
+	columns: { submission: SubmissionId, step: int(), repository: RepositoryId, text: str() },
+	key: ["submission", "step"],
+	indexes: { by_repository: ["repository", "submission", "step"] },
+});

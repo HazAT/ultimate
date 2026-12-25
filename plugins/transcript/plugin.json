@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.transcript",
+	"version": "0.1.0",
+	"title": "Ultimate transcript",
+	"description": "How a chat looks: a run as one line that unfolds, a card for each tool call, folded messages between agents, answers and the message box.",
+	"icon": "view_agenda",
+	"requires": ["pi.coding", "pi.transcript", "ultimate.agent"]
+}

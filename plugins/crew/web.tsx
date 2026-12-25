@@ -1,0 +1,92 @@
+// The page's side: the project's agents, the tools' switches in Settings, the test tool's card, and how a run ended.
+import { agentTool, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { CheckRow, CodeText, GroupIcon, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import {
+	type CardCall,
+	type EntryRendererProps,
+	entryRenderer,
+	type Label,
+	toolCard,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import type { ComponentProps } from "react";
+import { EventCard, EventCode } from "../shared/event-card.tsx";
+import { guarded, saying } from "../shared/guard.tsx";
+import { AgentsKind, AgentsView } from "./agents.ts";
+import { AgentsPage } from "./agents-view.tsx";
+import { CREW_SWITCHES, CrewToolsKind, type TestEnd, TestResult } from "./contract.ts";
+import { FamiliesKind } from "./families.ts";
+import { FamiliesMake, FamiliesSettings } from "./families-view.tsx";
+import { messages } from "./messages.ts";
+import { duration } from "./words.ts";
+
+const FAMILY = ["family", "own"] as const;
+const broken = saying(messages.message("broken"));
+const Agents = guarded<ComponentProps<typeof AgentsPage>>("the project's agents", AgentsPage, broken);
+const Families = guarded<ComponentProps<typeof FamiliesSettings>>("the model families", FamiliesSettings, broken);
+const OwnFamilies = guarded<ComponentProps<typeof FamiliesMake>>("the project's model families", FamiliesMake, broken);
+
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	switchesPage(self, CrewToolsKind, {
+		title: messages.message("kindTitle"),
+		icon: GroupIcon,
+		makeRow: CheckRow,
+		note: messages.message("note"),
+		hiddenLine: messages.message("hidden"),
+		switches: CREW_SWITCHES,
+		labels: {
+			test: { label: messages.message("test"), line: messages.message("testLine") },
+			cancel: { label: messages.message("cancel") },
+			role: { label: messages.message("role") },
+		},
+	});
+	thingPage(self, AgentsKind, {
+		title: messages.message("agents"),
+		icon: GroupIcon,
+		views: [{ id: AgentsView, title: messages.message("agents"), area: "main", component: Agents, read: FAMILY }],
+	});
+	thingPage(self, FamiliesKind, {
+		title: messages.message("familiesTitle"),
+		icon: GroupIcon,
+		views: [],
+		configuration: true,
+		settings: { component: Families, read: ["families"] },
+		make: { component: OwnFamilies },
+		hiddenLine: messages.message("familiesHidden"),
+	});
+	toolCard(self, agentTool(CrewToolsKind.name, "test"), { describe });
+	entryRenderer(self, TestResult, guarded("a test run's end", TestEnded, broken));
+});
+
+function describe({ args }: CardCall): Label {
+	const command = args.kind === "object" ? args.value.command : undefined;
+	return typeof command === "string"
+		? { kind: "command", verb: messages.message("cardStarted", command), object: command }
+		: { kind: "command", verb: messages.message("cardStartedPlain") };
+}
+
+/** How a run ended: the verdict, the command, and the end of its output folded away. */
+function TestEnded({ entry }: EntryRendererProps<TestEnd>) {
+	const { t } = useMessages(messages);
+	const { outcome, reason, command, ms, tail } = entry.data;
+	const time = duration(ms);
+	return (
+		<EventCard
+			data={{ "data-crew-test": outcome }}
+			lead={{
+				text: command,
+				full: (
+					<EventCode>
+						<CodeText code={command} language="bash" />
+					</EventCode>
+				),
+			}}
+			output={{ label: t("output"), text: tail, open: outcome === "failed" }}
+			state={
+				outcome === "passed" ? t("passed", time) : outcome === "failed" ? t("failed", reason, time) : t("cutOff")
+			}
+			tone={outcome === "passed" ? "positive" : outcome === "failed" ? "negative" : "warning"}
+		/>
+	);
+}

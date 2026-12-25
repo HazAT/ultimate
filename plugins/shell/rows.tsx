@@ -1,0 +1,300 @@
+// The rows of @ultimate, a coordinator and the lander: Pi Roam's row, and below it a line of ours that says how it stands.
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { NeurologyIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
+import { reasonOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { useContext, useMemo } from "react";
+import type { Step } from "../branches/contract.ts";
+import { Label, useStopReason } from "../branches/contract.web.ts";
+import { Elapsed } from "../shared/elapsed.tsx";
+import { unmarked } from "../shared/first-words.ts";
+import { Check } from "../shared/icons.tsx";
+import { useMarked, useReadTo } from "../unread/contract.web.ts";
+import { AskingNow, BranchTile, LanderTile, LandingAt, MinuteNow, TestingNow, UnreadOf } from "./marks.tsx";
+import { messages } from "./messages.ts";
+import { shellPlugin } from "./plugin.ts";
+import type { OurBranch, Ours, ThingRow, WorkspaceRow } from "./projects.ts";
+import styles from "./rail.module.css";
+import { isFinished, type State, stateOf } from "./states.ts";
+import { useStill } from "./still.ts";
+import tree from "./tree.module.css";
+
+/** Somebody hanging on the line. */
+export type Item = {
+	readonly branch: OurBranch;
+	/** Its session's row: none before it is made, nor once it is archived. */
+	readonly row: WorkspaceRow | undefined;
+	readonly state: State;
+};
+
+type LanderProps = {
+	readonly row: ThingRow;
+	readonly model: RailModel;
+	/** What it has, and what it landed last. */
+	readonly handed: readonly Item[];
+	readonly landed: Item | undefined;
+};
+
+/** The lander: whether it lands, how many wait, when it last landed something. It opens its log. */
+export function Lander({ row, model, handed, landed }: LanderProps) {
+	const { t } = useMessages(messages);
+	const shown = useMemo<RailModel>(() => {
+		const { menus } = model;
+		return {
+			...model,
+			look: (each) => ({ ...model.look(each), lead: "icon", icon: LANDER_MARK, mark: undefined, line: undefined }),
+			menus: {
+				...menus,
+				// Moving, hiding or deleting the repository is no act on the lander: its settings have those.
+				menu: (each, levels) => {
+					const menu = menus.menu(each, levels);
+					if (menu.kind !== "ready") return menu;
+					const settings = menu.items.filter(({ icon }) => icon === "settings");
+					return {
+						...menu,
+						items: settings.map((item) => ({ ...item, title: messages.message("landerSettings") })),
+						end: [],
+					};
+				},
+			},
+		};
+	}, [model]);
+	const name = t("lander");
+	const named = useMemo(() => ({ ...row, name }), [row, name]);
+	const lands = handed.some(({ state }) => state === "landing");
+	const waiting = handed.filter(({ state }) => state === "submitted").length;
+	return (
+		<div className={`${styles.standing} ${styles.lander}`}>
+			<div className={styles.entry} data-ultimate-row="lander" data-ultimate-state={lands ? "landing" : "idle"}>
+				<LandingAt value={lands ? new Set([row.workspace]) : NOWHERE}>
+					<RailRowView model={shown} row={named} />
+				</LandingAt>
+				<p className={styles.below}>
+					<Word state={lands ? "landing" : "idle"} />
+					{waiting === 0 ? null : <span>{t("queue", waiting)}</span>}
+					{landed === undefined ? null : <TimeAgo at={endedAt(landed)} className={styles.age} />}
+				</p>
+			</div>
+		</div>
+	);
+}
+const LANDER_MARK = { kind: "row", component: LanderTile } as const;
+const NOWHERE: ReadonlySet<WorkspaceId> = new Set();
+
+/** When `item` landed or was concluded. A kept one is looked at again at each start of the server, which is no news. */
+export function endedAt({ branch, row }: Pick<Item, "branch" | "row">) {
+	if (branch.state === "landed" && branch.last) return branch.last.at;
+	return row?.presence.kind === "present" ? row.presence.touchedAt : branch.changedAt;
+}
+
+/** `model` for @ultimate's row, whose menu also opens its memory. */
+export function useStandingModel(
+	model: RailModel,
+	workspace: WorkspaceId,
+	thing: Ours["memory"],
+	title: "memory" | "globalMemory",
+): RailModel {
+	const href = useLinks().href({ kind: "thing", workspace, thing });
+	return useMemo(() => {
+		const { menus } = model;
+		const memory = {
+			id: shellPlugin.id("memory"),
+			title: messages.message(title),
+			icon: NeurologyIcon,
+			danger: false,
+			kind: "link",
+			href,
+		} as const;
+		return {
+			...model,
+			menus: {
+				...menus,
+				menu: (row, levels) => {
+					const menu = menus.menu(row, levels);
+					return menu.kind === "ready" ? { ...menu, items: [memory, ...menu.items] } : menu;
+				},
+			},
+		};
+	}, [model, href, title]);
+}
+
+/** How many are stuck: also where they are out of sight. */
+export function Stuck({ count }: { readonly count: number }) {
+	const { t } = useMessages(messages);
+	return count === 0 ? null : <span className={tree.failed}>{t("stuckCount", count)}</span>;
+}
+
+type StandingProps = { readonly row: WorkspaceRow; readonly model: RailModel; readonly stuck: number };
+
+export function Standing({ row, model, stuck }: StandingProps) {
+	const asking = useContext(AskingNow);
+	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
+	return (
+		<div className={styles.standing}>
+			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state}>
+				<RailRowView model={model} row={row} />
+				<p className={styles.below}>
+					<Word state={state} />
+					<Stuck count={stuck} />
+					<Since row={row} state={state} />
+				</p>
+				<Wanted row={row} state={state} />
+				<Reasons row={row} />
+			</div>
+		</div>
+	);
+}
+
+/** A coordinator, at work or finished: below its row its label, state and age, then why it is stuck, what it asks, what it waits for or how far its landing is. */
+export function Coordinator({ item, model }: { readonly item: Item; readonly model: RailModel }) {
+	const { branch, row, state } = item;
+	const wanted = useWanted(row, state);
+	const { t } = useMessages(messages);
+	const stopReason = useStopReason();
+	const name = row?.name ?? branch.title;
+	const kept = branch.cleanup.state === "kept";
+	const ended = !isFinished(branch.state) ? undefined : branch.state === "landed" ? "landed" : "concluded";
+	/** Why it stopped, else why it could not start, else why its session's run failed. */
+	const whyStuck = () => {
+		if (branch.stopped) return stopReason(branch.stopped.reason);
+		if (branch.problem !== "") return branch.problem.split("\n")[0];
+		const reason = row?.presence.kind === "present" ? reasonOf(row.presence) : undefined;
+		return reason && t("failedBy", reason);
+	};
+	// An answer nobody read yet is the mark's to say.
+	const said = ended !== undefined && state === "unread" ? ended : state;
+	const why = useSameHeight(
+		state === "landing"
+			? undefined
+			: state === "waitsFor"
+				? (branch.other ?? t("anotherBranch"))
+				: state === "stuck"
+					? whyStuck()
+					: wanted,
+		state === "stuck" || state === "waits",
+	);
+	return (
+		<div
+			className={row === undefined ? styles.still : styles.entry}
+			data-ultimate-branch={row === undefined ? state : branch.state}
+			data-ultimate-row="branch"
+			data-ultimate-state={state}
+		>
+			{row === undefined ? (
+				<>
+					<BranchTile hue={branch.hue} state={state} />
+					<span className={styles.stillName}>{name}</span>
+				</>
+			) : (
+				<RailRowView model={model} row={row} />
+			)}
+			<p className={styles.below}>
+				<span className={styles.said}>
+					<Label {...branch} />
+					{kept && said === ended ? null : <Word state={said} />}
+					{kept ? <span className={styles.state}>{t("kept")}</span> : null}
+				</span>
+				{state === "landing" ? null : row === undefined || ended !== undefined ? (
+					<TimeAgo at={endedAt(item)} className={styles.age} />
+				) : (
+					<Since row={row} state={state} />
+				)}
+			</p>
+			{state === "landing" ? <Landing steps={branch.item?.steps ?? []} /> : null}
+			{why ? <p className={styles.why}>{unmarked(why)}</p> : null}
+			<Reasons row={row} />
+		</div>
+	);
+}
+
+/** Where a landing is: which step of how many, what that does, and for how long already. */
+function Landing({ steps }: { readonly steps: readonly Step[] }) {
+	const { t } = useMessages(messages);
+	const at = steps.findIndex(({ state }) => state === "running");
+	const step = steps[at];
+	// The line is there from the start, so that no row moves with the first step.
+	if (step === undefined) return <p className={styles.below}>…</p>;
+	const words = t(`step_${step.kind}`);
+	return (
+		<p className={styles.below} data-ultimate-step={at + 1}>
+			<span aria-label={t("stepOf", at + 1, steps.length)} className={tree.place} role="img">
+				{at + 1}/{steps.length}
+			</span>
+			<span className={styles.state}>{step.command === "" ? words : `${words}: ${step.command}`}</span>
+			<Elapsed className={styles.age} since={step.at} />
+		</p>
+	);
+}
+
+/** `why`, the lines below a row; while rows stay where they are, what stood there before if it took other room. */
+function useSameHeight(why: string | undefined, long: boolean): string | undefined {
+	const { shown } = useStill({ why, long });
+	return !shown.why === !why && shown.long === long ? why : shown.why;
+}
+
+/** What `row`'s session, which is in `state`, wants of this person. */
+function useWanted(row: WorkspaceRow | undefined, state: State): string | undefined {
+	const { t } = useMessages(messages);
+	const need = useContext(AskingNow).you.get(row?.workspace as WorkspaceId);
+	if (state !== "waits" || need === undefined) return undefined;
+	return need.landing ? t("yourYes") : need.text;
+}
+
+/** What `row`'s session wants of this person, as a line below its row. */
+export function Wanted({ row, state }: { readonly row: WorkspaceRow; readonly state: State }) {
+	const wanted = useWanted(row, state);
+	return wanted === undefined ? null : <p className={styles.why}>{wanted}</p>;
+}
+
+/** Why answers in `row`'s session are unread for this person, in their agent's words. */
+export function Reasons({ row }: { readonly row: WorkspaceRow | undefined }) {
+	const { reasons = [], ids = [] } = useContext(UnreadOf).get(row?.workspace as WorkspaceId) ?? {};
+	const { t } = useMessages(messages);
+	const { see } = useMarked();
+	const readTo = useReadTo();
+	// The rows below stay where they are while somebody is about to press one.
+	const { shown } = useStill(reasons.join(" · "));
+	if (shown === "" || row === undefined) return null;
+	const read = () => {
+		see(ids);
+		if (row.presence.kind === "present") readTo(row.workspace, row.presence.summary?.answeredAt);
+	};
+	return (
+		<div className={styles.reason} data-read={ids.length === 0 ? "" : undefined}>
+			<p className={styles.why}>{shown}</p>
+			<button
+				aria-label={t("markRead", row.name)}
+				className={styles.read}
+				onClick={read}
+				title={t("markReadLine")}
+				type="button"
+			>
+				<Check />
+			</button>
+		</div>
+	);
+}
+
+/** A state in words; a new answer is the mark's to say, and that somebody waits for this person the number's. */
+export function Word({ state }: { readonly state: State }) {
+	const { t } = useMessages(messages);
+	if (state === "waits") return null;
+	return (
+		<span className={styles.state} data-state={state}>
+			{t(state === "unread" ? "idle" : state)}
+		</span>
+	);
+}
+
+/** How long the test has run while `row`'s session waits for it, else its age. */
+function Since({ row, state }: { readonly row: WorkspaceRow; readonly state: State }) {
+	const since = useContext(TestingNow)[row.workspace];
+	return state === "testing" && since !== undefined ? (
+		<TimeAgo at={since} className={styles.age} />
+	) : (
+		<Touched row={row} />
+	);
+}
+
+export const Touched = ({ row }: { readonly row: WorkspaceRow }) =>
+	row.presence.kind === "present" ? <TimeAgo at={row.presence.touchedAt} className={styles.age} /> : null;

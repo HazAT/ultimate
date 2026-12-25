@@ -1,0 +1,49 @@
+// What only this plugin's server and worker share.
+import {
+	bool,
+	EpochMs,
+	method,
+	nul,
+	obj,
+	oneOf,
+	Server,
+	Session,
+	SessionId,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
+import { AutomationId, Fullness, ScheduleId } from "./contract.ts";
+import { automationsPlugin } from "./plugin.ts";
+
+/** For a session's own agents: the list of the project the session is in, made first when there is none and `make`. */
+export const ListOf = automationsPlugin.remote("list-of", {
+	version: 3, // when the newest request was sent
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		open: method(obj({ make: bool() }), union([ScheduleId, nul()])),
+		/** Gives @ultimate its nudge to compact, if this session is one and has none yet. */
+		nudge: method(obj({})),
+		/** How full the context of its main conversation is now. */
+		measured: method(Fullness),
+	},
+});
+
+/** On @ultimate's own worker, for the server alone: has it look back and compact by itself. */
+export const BySelf = automationsPlugin.remote("by-self", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: {
+		/**
+		 * Sends it to the main conversation if that is at rest, its newest request is the one of `askedAt`, and it is not
+		 * yet `until`. `busy`: it works, or is being compacted. The same `id` again sends nothing more.
+		 */
+		send: method(
+			obj({ automation: AutomationId, id: str(), askedAt: EpochMs, until: EpochMs }),
+			oneOf("sent", "busy", "over"),
+		),
+	},
+});

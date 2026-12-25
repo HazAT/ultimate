@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.branches",
+	"version": "0.12.0",
+	"title": "Branches",
+	"description": "An agent hands a change to a new session in its own git worktree; a lander merges it, runs the project's checks and fast-forwards the target branch, then the worktree is removed.",
+	"icon": "call_split",
+	"requires": ["pi.sessions", "pi.coding", "pi.environments", "ultimate.agent"]
+}

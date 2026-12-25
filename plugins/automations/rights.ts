@@ -1,0 +1,166 @@
+// Who may do what, by Pi Roam's own rules, read as the server. A person writes to a session with Send on its agent
+// thing and changes others' work there with Configure (Editor). An agent writes to its own session, and to another one
+// only where Agent to agent lets it start.
+import {
+	type Ctx,
+	callerKeyOf,
+	type Host,
+	idOf,
+	isChordError,
+	type PersonId,
+	type PiRoamPrincipal,
+	type SessionId,
+	ThingsList,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
+import { SessionAccess } from "@earendil-works/pi-roam/v1/server";
+import type { Actor, Automation, By } from "./contract.ts";
+
+/** Someone a right is asked for: an `Actor` without the names. */
+export type Party =
+	| { readonly kind: "person"; readonly person: PersonId }
+	| { readonly kind: "agent"; readonly session: SessionId; readonly asker: PersonId | null };
+
+const partyOf = (actor: Actor): Party =>
+	actor.kind === "person" ? actor : { ...actor, asker: actor.asker?.person ?? null };
+
+/** Whether `who` has `tick` on the agents of `session` now; nobody has any on an archived or removed one. */
+async function holds(
+	tick: "read" | "send" | "configure",
+	who: Party,
+	session: SessionId,
+	root: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	const party = who.kind === "person" ? who : ({ kind: "agent", session: who.session } as const);
+	const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf(party) });
+	return access.answer.value?.ticks.includes(tick) === true;
+}
+
+const personAs = (person: PersonId): Party => ({ kind: "person", person });
+
+/** Whether Agent to agent lets the agent of `from` start with `to` by its tool `verb`, asked as that agent. */
+function mayStart(
+	host: Pick<Host<PiRoamPrincipal>, "root">,
+	from: SessionId,
+	to: SessionId,
+	verb: "send" | "answer",
+	root: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	return host.root(
+		async (ctx) => {
+			const things = await ctx.get(ThingsList, { workspace: from, kind: MessagesKind.name, from: "" });
+			const listed = await things.list.watch(ctx);
+			await listed.stop();
+			const nearest = listed.value.rows.findLast((row) => !row.hidden);
+			const thing = nearest === undefined ? undefined : idOf(MessagesKind, nearest);
+			if (thing === undefined) return false;
+			const network = withTicks(await ctx.get(MessagesKind.contract, { workspace: from, thing }), "use");
+			if (network === undefined || network.disabled.value.includes(verb)) return false;
+			for (let cursor: string | undefined; ; ) {
+				const page = await network.list(cursor === undefined ? {} : { cursor }, ctx);
+				if (page.sessions.some((row) => row.may === "start" && row.session === to)) return true;
+				if (page.next === undefined) return false;
+				cursor = page.next;
+			}
+		},
+		root,
+		{ principal: { kind: "worker", session: from } },
+	);
+}
+
+/** `answer`, and `false` for a refusal; every other failure says nothing about the right and is thrown. */
+async function unlessRefused(answer: Promise<boolean>): Promise<boolean> {
+	try {
+		return await answer;
+	} catch (error) {
+		if (isChordError(error, "forbidden")) return false;
+		throw error;
+	}
+}
+
+/**
+ * Whether `party` may write to `session` now. An agent asked by a person needs that person's right there beside its
+ * own: a schedule reaches no further than the one who asked for it.
+ */
+export function mayWrite(
+	host: Pick<Host<PiRoamPrincipal>, "root">,
+	party: Party,
+	session: SessionId,
+	root: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	return unlessRefused(
+		(async () => {
+			if (party.kind === "person") return holds("send", party, session, root);
+			if (party.asker !== null && !(await holds("send", personAs(party.asker), session, root))) return false;
+			return party.session === session || mayStart(host, party.session, session, "send", root);
+		})(),
+	);
+}
+
+/** Whether `party` may know that `session` answered: as `mayWrite`, for reading. */
+export function mayWatch(
+	host: Pick<Host<PiRoamPrincipal>, "root">,
+	party: Party,
+	session: SessionId,
+	root: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	return unlessRefused(
+		(async () => {
+			if (party.kind === "person") return holds("read", party, session, root);
+			if (party.asker !== null && !(await holds("read", personAs(party.asker), session, root))) return false;
+			return (await holds("read", party, session, root)) || mayStart(host, party.session, session, "answer", root);
+		})(),
+	);
+}
+
+/** Whether `party` passes `may`; for an agent, whether the person it acts for does too. */
+function both(party: Party, may: (who: Party) => Promise<boolean>): Promise<boolean> {
+	return unlessRefused(
+		(async () => {
+			if (party.kind === "agent" && party.asker !== null && !(await may(personAs(party.asker)))) return false;
+			return may(party);
+		})(),
+	);
+}
+
+/**
+ * Whether `party` may change or stop `automation`: whoever set it last, its maker while they can still read the
+ * session, and the session's Editors. An agent doesn't lend its own Editor's right to a Participant who asks.
+ */
+export const mayManage = (party: Party, { madeBy, setBy, session }: Automation, root: Ctx<PiRoamPrincipal>) =>
+	both(
+		party,
+		async (who) =>
+			isBy(setBy, who) ||
+			(isBy(madeBy, who) && (await holds("read", who, session, root))) ||
+			holds("configure", who, session, root),
+	);
+
+/** Whether `party` may see `automation`: whoever it runs for, and everyone who may read its session. */
+export const maySee = (party: Party, { setBy, session }: Automation, root: Ctx<PiRoamPrincipal>) =>
+	both(party, async (who) => isBy(setBy, who) || holds("read", who, session, root));
+
+/** Whether `by` still holds the right its automation runs on; a plugin acting for nobody is trusted server code. */
+export async function stillMay(
+	host: Pick<Host<PiRoamPrincipal>, "root">,
+	by: By,
+	session: SessionId,
+	watched: SessionId | null,
+	root: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	const actor = by.kind === "plugin" ? by.for : by;
+	if (actor === null) return true;
+	const party = partyOf(actor);
+	return (
+		(await mayWrite(host, party, session, root)) && (watched === null || (await mayWatch(host, party, watched, root)))
+	);
+}
+
+/** Whether `by` is `party`: the person, also through an agent they asked, or the agent. */
+export function isBy(by: By, party: Party): boolean {
+	const actor = by.kind === "plugin" ? by.for : by;
+	if (actor === null) return false;
+	if (party.kind === "agent") return actor.kind === "agent" && actor.session === party.session;
+	return (actor.kind === "person" ? actor.person : actor.asker?.person) === party.person;
+}

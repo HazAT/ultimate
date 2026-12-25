@@ -1,0 +1,200 @@
+# Branches
+
+An agent hands a piece of work to a *branch*: a new session with its own git worktree and its own chat. The branch commits and
+submits. The *lander* then merges that commit with the target branch, runs the project's checks on the result, and only if they pass moves the
+target forward. Whoever started the branch hears what became of it, the worktree is removed and the session archived.
+
+So several agents can change one repository at the same time, and `main` only ever gets what passed the checks.
+
+## Set up a repository
+
+It needs git 2.36 or newer on the device the Pi runs on ("This device").
+
+A project gets one **Repository**: from the note under its message box, or with **+ New here** in its Settings. A project below another one uses
+the outer one's, unless it gets its own. Its settings:
+
+| Setting | What it is | Default |
+| --- | --- | --- |
+| `folder` | the repository on This device; can't be changed later | |
+| `target` | the branch to land on | `main` |
+| `checks` | shell commands run in order on the merged result, each with a limit in minutes | none; 30 minutes |
+| `setup` | shell commands run in each new worktree, such as installing packages; the lander's own worktree gets them too | none |
+| `push` | a remote the target is pushed to after each landing, never by force | none |
+| `isolate` | whether each branch gets a worktree of its own | on |
+| `worktrees` | where new worktrees go | `~/.local/share/ultimate-branches/<repository>/` |
+| `prefix` | what the git branches' names start with | `ultimate/` |
+
+A change of `isolate`, `worktrees` or `prefix` counts for branches started from then on. With **isolation off** a branch works in the repository's own
+folder. There is nothing to land then: it ends with a note of what it did.
+
+## Starting
+
+People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode:
+
+| Tool | What it does |
+| --- | --- |
+| `start { title, topic?, prompt, machine? }` | starts a branch. It knows only its `prompt` |
+| `submit { divergence }` | from the branch: hands its commit to the lander, and says how the result differs from the task |
+| `conclude { branch?, note }` | ends a branch that won't land. A branch that was only to assess something ends itself so, with its report as the note |
+| `wait { branch?, for }` | records that a branch can't go on before another one has landed |
+| `tell { text }` | from the branch: leaves its starter a note that wakes nobody |
+| `list {}` | the branches, with the reason why one was refused, stopped or waits |
+| `chat { branch, after? }` | for @ultimate: what was said in a finished branch |
+
+- **`topic`** is the label people know a branch by: at most 24 characters, unlike that of every other open branch. One that is taken or left out is
+  replaced by the first words of the title, with a number if those are taken too. Each branch also gets one of eight colours.
+- **`title`** has at most 36 characters, so that the sidebar shows it whole; a longer one is refused and nothing starts. The detail belongs in the
+  `prompt` and in the divergence. Branches from before keep their longer titles. Markdown's signs are taken out: titles show, and are committed, as they are typed.
+- **The title and the divergence** become the message of the merge commit, for good and perhaps in public. Agents are told so; nothing checks it.
+- **Its model** is the one set for coordinators under "Model families" (`ultimate.crew`). Without one it is that of the session that starts it, or the project's default where that isn't offered.
+  While the one set isn't offered, nothing starts.
+- **A call cut off by a restart** may have started its branch all the same: `list` before starting it again.
+
+## Landing
+
+One submission at a time per repository:
+
+1. The lander puts its own worktree on the target's tip and merges exactly the commit that was submitted. The setup commands run before that, and only when this worktree is made anew: what a branch adds to the
+   project's packages, a check has to install itself.
+2. It runs the checks on the result. A check is stopped at its limit or after 5 minutes without output. Each has a memory limit ([crew](../crew/README.md#memory)). One that changes a tracked file fails.
+3. If the target moved meanwhile, it starts over, ten times at most.
+4. It moves the target forward to that merge. Where the target is checked out, git moves the files too, and refuses if a local change or an untracked file is in
+   the way.
+5. It pushes the target, if a remote is set. A failed push leaves the landing as it is; the next landing pushes both.
+
+**Refused?** The branch gets the reason and the end of the output, fixes the cause, commits and submits again. Its starter isn't woken for that.
+
+**In the history** a landing is one merge commit: its subject is the branch's title, below it the divergence. `git log --first-parent <target>` lists
+the landings, `git revert -m 1 <commit>` takes one back whole. For a Private branch, or one that somebody in the project may not open, it says only
+"Merge a branch into `<target>`"; its own commits land with their messages as they are.
+
+**The repository's page** shows what lands now, what waits, and the last 200 landings: each step with its time, the end of what the commands
+printed, the commits and the changed lines. `ultimate.shell` has a row for it in the sidebar.
+
+Git needs a name and an email in its settings. The repository's git hooks don't run in a landing.
+
+**After a crash or a restart** a start goes on where it was, a landing begins again from what git says, and no message is lost or sent twice. After
+five crashes in a row the submission fails.
+
+## Approvals: an owner's yes
+
+Pi Roam doesn't say which person caused an agent's run. So a branch lands by itself only if nobody but owners had a role anywhere in the Pi when it
+started, submitted and landed. Otherwise it waits for an owner, before the lander runs a setup command or check for it, as the checks run its code with the
+rights of the server's user. A branch that needed a yes once needs one for good.
+
+- Every owner gets the question in their Inbox, with the commit, the changed files, the divergence, the commands that will run and the push. The first
+  answer counts. An Admin who is no owner isn't asked, and no agent can answer.
+- It also names who wrote last in the session that started the branch. That is a hint, no proof of who asked.
+- A yes covers this commit, target, checks, setup and push. If one of them changes, or the branch submits again, the question is asked anew.
+- A no goes back to the branch in the owner's words. No answer within a week counts as a no.
+- Other submissions don't wait for it.
+
+## When a branch stops
+
+A branch has stopped when its session works no more and nothing of it is on the way to the target.
+
+| What happened | Its starter hears | An owner's Inbox |
+| --- | --- | --- |
+| Its run failed | at once | at once |
+| It ended its turn without submitting | after a minute | 10 minutes later, if nobody took care of it |
+| The same, after an answer to a person who wrote to it | once that talk rested for 10 minutes | nothing |
+| A person stopped it | after a minute | nothing |
+| Its landing was refused and it works on that | nothing | nothing |
+
+- **No stop** is waiting for a person's answer, a test run of `ultimate.crew`, a subagent, a branch it started, or another branch it was said to wait for.
+- **In the Inbox**, **Try again** tells the branch to go on. **Leave it** changes nothing, and nobody is asked about this stop again.
+- **Settling it** is up to whoever started the branch: conclude it, tell its session what to do, or record with `wait` what it waits for. After 10 minutes without that the sidebar calls it stuck.
+- Each stop is told once, also after a restart.
+
+**Waiting for another branch.** The branch itself or its starter says so with `wait`. It then doesn't count as stopped, and it is woken once the
+other one landed, stopped, was concluded, could not start, or had its session archived or deleted. A refused landing doesn't end the wait, since that branch is trying its repair. Two
+that would wait for each other are refused.
+
+**Notes** (`tell`) stand in the starter's chat and start no run: the agent there reads them with the next request. A question left as a note may lie for
+long, so what somebody must decide goes as a message.
+
+## Cleanup
+
+Once a branch landed or was concluded and its session is idle, the session is archived, then its worktree and git branch are removed.
+
+**It is kept, with the reason, while anything in it isn't on the target:** uncommitted changes, untracked files, commits, or a git repository inside it with
+work of its own. Then either its session commits and submits, or an Editor discards exactly what was shown to them.
+
+**Ignored files go with the worktree** (`node_modules`, build output, a `.env`), and so do commits that only git's reflog still knows.
+
+A restored session has its chat and can answer, but no worktree: more work needs a new branch. Deleting the Repository cleans up its branches by the
+same rules.
+
+## A finished branch's chat
+
+`chat` gives @ultimate what people and agents wrote in a landed or concluded branch, with the task, the questions and answers, and the note it
+was concluded with. No tool calls, output or pictures, and nothing of its threads and subagents. It comes in parts of about 30,000 characters;
+`next` of one is the `after` of the next.
+
+- The session stays archived. The words were copied into this plugin's store right before, and go once the session is deleted.
+- Only @ultimate reads it, only in its own project, and only while everybody who reads @ultimate's chat may open that session. Of a Private branch nothing
+  is kept. Ultimate above the projects names a `project` and may read what that project's @ultimate could.
+- A session that a person archived by hand can't be read, also after it was restored.
+
+## On another machine
+
+`start` with `machine` has the branch work on another machine of the Pi, such as an SSH host. It needs git and a POSIX shell.
+
+- The server sends a whole clone there as a git bundle and runs the setup commands in it. The clone has no remote and gets no sign-in.
+- On `submit` the commits come back as a bundle of 256 MiB at most, and land as any other. **The checks run on This device**: what only the
+  other machine can test, the agent tests there before it submits.
+- Out of reach: a start is tried for 15 minutes, a submission is refused and can be sent again, a cleanup waits. Nothing else waits for that machine.
+- With isolation off, a branch can't work on another machine.
+- Which machines: those the starting session's agents have Work on. To rule one out, hide it at the project or take that right away.
+- Bundles are held in memory, so a repository of gigabytes doesn't fit.
+
+## Who may do what
+
+By their role in the project:
+
+| Who | May |
+| --- | --- |
+| Viewer | see the target, and the branches and landings whose session they may open |
+| Editor | also conclude those branches, and discard a kept one's work |
+| Admin | also make and configure the repository, and see its folder, worktrees, commands and their output |
+| Owner of the Pi | also say yes to a landing |
+| The project's agents | start branches; submit, conclude and leave notes from their own; conclude those they started, or have them wait |
+
+Making, configuring and discarding also need the person's Use of This device, since the commands run there as the server's user.
+
+- **The server decides what reaches a reader.** Without Admin rights nobody gets commands, paths or what a command printed. Whoever may not open a branch's session sees
+  nothing of it. In a chat whose readers may not all open that session, agents get only its id and state.
+- **One exception:** whoever started a branch also reads the last 12 lines of the check that refused it, and so does everyone who reads that chat.
+- **The system prompt and the tools** on the card at the top of a branch's chat, their sizes too, are for Editors. The tools an agent calls directly are those it started with. Those
+  of its scripts are today's, as nothing keeps which they were at the start; the card says so. A Pi Roam without `upstream/prompt-stays.patch` still sends the prompt itself, unshown,
+  to the browser of everyone who may read a session.
+- **The repository on GitHub:** everyone who sees the project gets its `owner/name` and whether it is public, private or internal. That comes from GitHub's command line `gh`; without it
+  nothing is claimed.
+
+## What it does not protect
+
+**An agent with bash on This device can write to the repository, `main` included, without the lander.** The lander is the agreed way, not a wall. A yes
+protects from what lands through it, not from what an agent, or a Participant who asks one, can do on This device anyway. And the checks run the branch's
+code with the server's rights.
+
+## Limits
+
+- The lander, its checks and the push run on This device only.
+- A commit whose content reached the target another way (a rebase, a squash) counts as not landed, so its branch is kept.
+- A program an agent left running may still write into the worktree in the moment before it is removed. That is lost.
+- Changes hidden from git (`git update-index --assume-unchanged`, `--skip-worktree`) aren't seen.
+- **Another program that lands on the same repository** has to take the same lock: SQLite's `BEGIN EXCLUSIVE` on `ultimate-landing.lock.db` in the repository's common git
+  directory, held while it compares and moves the target. The lander waits two minutes for it, then the landing fails. Plain git commands don't take it; one in that same instant can leave files staged in
+  the checkout. Never delete the file.
+- If a branch still `starting` or in the lander's queue should end, `conclude` says that it can't yet.
+
+## For other plugins
+
+`contract.ts` has the kind `RepositoryKind` with the live lists of branches, the queue and the log, and no server or React import.
+`GET /x/ultimate.branches/preview/<port>/<id>` leads to a preview made with this repository's `scripts/lab preview`, or says that it has ended. It asks only ports 4850 to 4899. Whoever reaches
+the Pi may open such a link; the preview itself decides who gets in.
+
+## When it is off
+
+No branch can be started, submitted or landed. Worktrees, commits and what was stored stay, and go on once it is on again. In old chats the cards about branches
+become plain text, and `ultimate.crew` logs an error.

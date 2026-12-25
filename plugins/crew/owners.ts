@@ -1,0 +1,71 @@
+// Which owners of this Pi stand behind a run of the global Ultimate, read by the server from what Pi Roam recorded.
+import { type Ctx, callerKeyOf, type PersonId, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { drawnInput, inputAuthor, inputChat } from "@earendil-works/pi-roam/v1/harness";
+import { OwnerAccess } from "@earendil-works/pi-roam/v1/server";
+import { type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
+import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { Fired, type FiredData } from "../automations/contract.ts";
+import { type Asking, answeredBy, inputOf } from "./asker.ts";
+
+type Root = Ctx<PiRoamPrincipal>;
+
+export const isOwner = async (person: PersonId, root: Root) =>
+	(await root.get(OwnerAccess, { callerKey: callerKeyOf({ kind: "person", person }) })).owner.value;
+
+/** Whether owners alone said the `count` chat messages last written before those of `entries` at `at`, newest first. */
+async function ownersSaid(entries: readonly EntryRecord[], at: number, count: number, root: Root): Promise<boolean> {
+	const said = entries.slice(at + 1).filter(({ kind }) => kind === ChatEntry.kind);
+	// Some are further back than this run answers: nobody looked at who wrote those.
+	if (said.length < count) return false;
+	for (const { data } of said.slice(0, count))
+		if (!(await isOwner((data as ChatData).author.person, root))) return false;
+	return true;
+}
+
+const NO_OWNER =
+	"somebody who is no owner of this Pi wrote what this run answers, so no tool runs in it. Tell them that you work for the owners only";
+
+const CHAT =
+	"the message this run answers brought along what people here said to each other, and not only owners of this Pi, as far as can be told. So no tool runs in it. Tell the owner that, and to send you what they want once more";
+
+/** The owners a run answers, and those among them who typed it themselves; a report beside that takes nothing from it. */
+export type Owners = { readonly people: ReadonlySet<PersonId>; readonly typed: ReadonlySet<PersonId> };
+
+/** The owners behind the run of tool call `task`; the refusal's words where somebody else, or nobody, is. */
+export async function ownersBehind(
+	mine: Parameters<typeof answeredBy>[0],
+	task: number,
+	asking: Asking,
+	root: Root,
+): Promise<Owners | string> {
+	const people = new Set<PersonId>();
+	const typed = new Set<PersonId>();
+	const { entries, first } = await answeredBy(mine, task, asking, root);
+	for (const [at, entry] of entries.entries()) {
+		const author = inputAuthor(entry);
+		// What people here said to each other, brought along by this message.
+		const chat = inputChat(entry);
+		if (chat !== undefined && !(await ownersSaid(entries, at, chat.messages, root))) return CHAT;
+		let person = author?.kind === "person" ? author.person : undefined;
+		let isTyped = chat !== undefined;
+		if (entry.kind === Fired.kind) {
+			const fired = drawnInput(entry)?.data as FiredData | undefined;
+			if (!fired?.person) return "nobody's word stands behind this schedule, so nothing is done on it. Say so";
+			person = fired.person;
+		} else if (chat === undefined) {
+			const said = await inputOf(entry, asking, root).catch(() => undefined);
+			root.abortSignal?.throwIfAborted();
+			if (said !== undefined) {
+				person = said.person;
+				isTyped = true;
+			}
+		}
+		if (person === undefined) continue;
+		if (!(await isOwner(person, root))) return NO_OWNER;
+		// What a stopped or failed run left behind is read again, but nobody asks for it any more.
+		if (entry.id < first) continue;
+		people.add(person);
+		if (isTyped) typed.add(person);
+	}
+	return { people, typed };
+}

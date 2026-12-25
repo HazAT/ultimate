@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.crew",
+	"version": "0.5.0",
+	"title": "Crew",
+	"description": "How agents work in a project with @ultimate: shared principles, roles for subagents (reviewer, tester, worker, designer, scout), and a test tool whose result wakes the agent.",
+	"icon": "group",
+	"requires": ["pi.sessions", "pi.subagents", "ultimate.agent"]
+}

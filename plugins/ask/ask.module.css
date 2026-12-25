@@ -1,0 +1,1140 @@
+/* The answer card. Elanor's tokens only, so that it holds without `ultimate.shell` too.
+ * Distances: 0.5rem from one thing to the next; to the edge below as much as to the edge beside. */
+.ask {
+	--brand: var(--semantic-color-text-link);
+	--line: var(--semantic-color-border-secondary);
+	--quiet: var(--semantic-color-text-secondary);
+	--ground: var(--semantic-color-background-canvas);
+	--soft: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 60%, transparent);
+	/* Amber. */
+	--waits: light-dark(oklch(0.555 0.163 48.998), oklch(0.879 0.169 91.605));
+	/* Holds its hidden labels: else they stand below it and make whatever is around it scroll too. */
+	position: relative;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary-font-size) / 1.625 var(--semantic-font-family-ui);
+	overflow-wrap: anywhere;
+}
+
+.ask :is(button, textarea) {
+	margin: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	text-align: start;
+}
+
+.ask button:not(:disabled) {
+	cursor: pointer;
+}
+
+.ask :is(button, .previewBody):focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
+.ask svg {
+	flex: none;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Markdown in the card: as its words, not in the size of an answer. */
+.markdown,
+.preview {
+	--semantic-typography-prose-primary-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-prose-primary-font-size: 1em;
+	--semantic-typography-prose-primary-line-height: inherit;
+	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
+}
+
+:is(.markdown, .preview) :is(p, ul, ol, li) {
+	font-size: inherit;
+	line-height: inherit;
+}
+
+:is(.markdown, .preview) :is(p, ul, ol, pre) {
+	margin-block: 0.5em;
+}
+
+:is(.markdown, .preview) li {
+	margin-block: 0.125em;
+}
+
+.markdown {
+	min-inline-size: 0;
+	color: inherit;
+}
+
+/* A block of code keeps the colours of its words. */
+.markdown :where(:not(pre, pre *)) {
+	color: inherit;
+}
+
+.markdown a {
+	/* Over the button that reaches across its row. */
+	position: relative;
+	z-index: 1;
+	color: var(--brand);
+}
+
+.markdown > * > :first-child {
+	margin-block-start: 0;
+}
+
+.markdown > * > :last-child {
+	margin-block-end: 0;
+}
+
+.card {
+	overflow: hidden;
+	margin-block-start: 0.75rem;
+	border: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--u-card, var(--semantic-color-background-surface)) 60%, transparent);
+}
+
+.card:first-child {
+	margin-block-start: 0;
+}
+
+/* In a chat its words stand from what is above and from the card as an answer does (`../transcript/transcript.css`). */
+.ask:not([data-ask-away]) > :has(+ .card) {
+	margin-block: calc((1cap - 1lh) / 2);
+	font: var(--semantic-typography-prose-primary);
+}
+
+.ask:not([data-ask-away]) > * + .card {
+	margin-block-start: var(--ultimate-gap-part, 0.75rem);
+}
+
+/* The Inbox's sheet or pane is its frame already: the card is only set off from the text above. */
+.ask[data-ask-away] .card {
+	overflow: visible;
+	border-width: 0;
+	border-radius: 0;
+	background: none;
+}
+
+.ask[data-ask-away] :is(.head, .questions, .note, .foot, .settled, .pictures) {
+	padding-inline: 0;
+}
+
+/* Send stays in reach while the questions scroll by. */
+.ask[data-ask-away] .foot {
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 2;
+	padding-block-end: 0.5rem;
+	background: var(--ground);
+}
+
+.head,
+.who {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+}
+
+.head {
+	padding: 0.5rem 0.75rem;
+}
+
+.head svg,
+.who svg {
+	color: var(--brand);
+}
+
+.waits {
+	margin-inline-start: auto;
+	color: var(--waits);
+	text-align: end;
+}
+
+/* Questions */
+.questions {
+	display: grid;
+	/* Not as wide as the longest closed question, which stays on one line. */
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.125rem;
+	padding-inline: 0.375rem;
+}
+
+.question {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.line {
+	position: relative;
+	display: flex;
+	box-sizing: border-box;
+	align-items: center;
+	gap: 0.625rem;
+	inline-size: 100%;
+	padding: 0.5rem 0.625rem;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.ask :is(.number, .mark) {
+	display: flex;
+	flex: none;
+	box-sizing: border-box;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	padding: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-code);
+	transition:
+		background-color 150ms,
+		border-color 150ms,
+		color 150ms;
+}
+
+.mark > span {
+	display: flex;
+}
+
+.ask .number {
+	border: 1px dashed color-mix(in oklab, var(--quiet) 40%, transparent);
+	color: var(--quiet);
+}
+
+.ask .question[data-current] .number {
+	border: 1px solid color-mix(in oklab, currentColor 30%, transparent);
+	color: var(--semantic-color-text-primary);
+}
+
+.ask .question .number[data-answered] {
+	border: 0;
+	background: color-mix(in oklab, var(--brand) 15%, transparent);
+	color: var(--brand);
+}
+
+.question[data-current] .line {
+	align-items: start;
+}
+
+/* The number or the mark is the button, and its whole row presses it; the row's words can hold a link. */
+.ask .question:not([data-current]) .number::after,
+.ask .mark::after,
+.ask .unfold > button::after {
+	position: absolute;
+	inset: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	content: "";
+}
+
+/* Over the option's frame too. */
+.ask .mark::after {
+	inset: -1px;
+}
+
+/* Pressed, an option stands lower (`ultimate.shell`): its press still counts where it began. */
+.ask .option:active .mark::after {
+	inset-block: -3px;
+}
+
+.ask :is(.question:not([data-current]) .number, .mark, .unfold > button):focus-visible {
+	outline: none;
+}
+
+.ask :is(.question:not([data-current]) .number, .mark, .unfold > button):focus-visible::after {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
+.ask .question[data-current] .number {
+	cursor: default;
+}
+
+.number svg {
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+}
+
+.mark svg {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}
+
+.number svg,
+.mark svg {
+	transition:
+		scale 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+		opacity 200ms;
+
+	@starting-style {
+		opacity: 0;
+		scale: 0.4;
+	}
+}
+
+.text {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: color-mix(in oklab, currentColor 85%, transparent);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.375;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.question[data-current] .text {
+	flex: 1;
+	/* Its first line stands beside the number. */
+	padding-block: 0.0625rem;
+	overflow: visible;
+	color: inherit;
+	white-space: normal;
+}
+
+.given {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.375rem;
+	/* A long question leaves its answer room. */
+	max-inline-size: 50%;
+	margin-inline-start: auto;
+}
+
+.tag,
+.any {
+	flex: none;
+	color: var(--brand);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+}
+
+.any {
+	color: var(--quiet);
+	line-height: 1.25rem;
+}
+
+.words {
+	overflow: hidden;
+	color: color-mix(in oklab, currentColor 80%, transparent);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fold {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows 200ms ease-out;
+}
+
+.question[data-current] .fold {
+	grid-template-rows: 1fr;
+}
+
+.folded {
+	min-block-size: 0;
+	overflow: hidden;
+}
+
+.inside {
+	container-type: inline-size;
+	padding: 0 0.625rem 0.625rem;
+}
+
+/* Options */
+.options {
+	display: grid;
+	align-content: start;
+	gap: 0.5rem;
+}
+
+.options[data-confirm] {
+	grid-template-columns: 1fr 1fr;
+}
+
+.options[data-confirm] .option[data-custom] {
+	grid-column: 1 / -1;
+}
+
+.option {
+	min-inline-size: 0;
+	border: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--ground) 40%, transparent);
+	transition:
+		background-color 150ms,
+		border-color 150ms;
+}
+
+.option[data-pick] {
+	border-color: color-mix(in oklab, var(--brand) 25%, transparent);
+}
+
+.option[data-chosen]:is(*, :hover) {
+	border-color: color-mix(in oklab, var(--brand) 50%, transparent);
+	background: color-mix(in oklab, var(--brand) 10%, transparent);
+}
+
+/* A line is as high as its mark, so one line stands in the middle and several keep the mark at the first. */
+.ask .choice {
+	position: relative;
+	display: flex;
+	box-sizing: border-box;
+	align-items: start;
+	gap: 0.625rem;
+	inline-size: 100%;
+	padding: 0.5rem 0.625rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	line-height: 1.25rem;
+}
+
+.ask .mark {
+	border: 1px solid var(--line);
+	background: color-mix(in oklab, var(--ground) 60%, transparent);
+	color: var(--quiet);
+}
+
+/* Round says that one can be chosen. */
+.mark:not([data-multi]) {
+	border-radius: 50%;
+}
+
+.ask .option[data-chosen] .choice .mark {
+	border-color: var(--brand);
+	background: var(--brand);
+	color: var(--ground);
+}
+
+.said {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.label {
+	display: flex;
+	gap: 0.5rem;
+	justify-content: space-between;
+}
+
+.option[data-custom]:not([data-chosen]) .label {
+	color: var(--quiet);
+}
+
+.detail {
+	margin-block-start: 0.125rem;
+	color: var(--quiet);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1.375;
+}
+
+.pick {
+	flex: none;
+	color: var(--brand);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-code);
+}
+
+.other {
+	padding: 0 0.625rem 0.625rem 2.5rem;
+}
+
+/* Previews */
+.beside {
+	display: grid;
+	gap: 0.5rem;
+}
+
+.previews {
+	position: relative;
+	min-inline-size: 0;
+	min-block-size: 6rem;
+}
+
+.preview {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	border: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--ground) 70%, transparent);
+}
+
+.previewHead {
+	padding: 0.25rem 0.625rem;
+	border-block-end: 1px solid color-mix(in oklab, var(--line) 60%, transparent);
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+}
+
+.previewBody {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+	padding: 0.5rem 0.625rem;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.quiet {
+	color: var(--quiet);
+}
+
+@container (width >= 32rem) {
+	.beside {
+		grid-template-columns: 1fr 1fr;
+	}
+
+	.preview {
+		position: absolute;
+		inset: 0;
+	}
+}
+
+/* Scale */
+.scale {
+	display: flex;
+	gap: 0.25rem;
+}
+
+.ask .step {
+	flex: 1;
+	min-inline-size: 0;
+	block-size: 2.25rem;
+	padding: 0;
+	border: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--ground) 40%, transparent);
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-secondary-font-size) / 1 var(--semantic-font-family-code);
+	text-align: center;
+	transition:
+		background-color 150ms,
+		border-color 150ms,
+		color 150ms,
+		scale 150ms;
+}
+
+.ask .step[data-below] {
+	border-color: color-mix(in oklab, var(--brand) 30%, transparent);
+	background: color-mix(in oklab, var(--brand) 15%, transparent);
+	color: var(--semantic-color-text-primary);
+}
+
+.ask .step[aria-pressed="true"] {
+	border-color: var(--brand);
+	background: var(--brand);
+	color: var(--ground);
+}
+
+.ends {
+	display: flex;
+	justify-content: space-between;
+	margin-block-start: 0.5rem;
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+}
+
+/* Fields */
+.box {
+	display: flex;
+	box-sizing: border-box;
+	align-items: end;
+	inline-size: 100%;
+	border: 1px solid var(--line);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--ground) 40%, transparent);
+}
+
+.box:focus-within {
+	border-color: color-mix(in oklab, var(--semantic-color-text-primary) 25%, transparent);
+	box-shadow: inset 0 -2px color-mix(in oklab, var(--brand) 70%, transparent);
+}
+
+.ask .field {
+	box-sizing: border-box;
+	flex: 1;
+	field-sizing: content;
+	min-inline-size: 0;
+	min-block-size: 2rem;
+	max-block-size: 12rem;
+	padding: 0.375rem 0.625rem;
+	outline: none;
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.25rem;
+	resize: none;
+}
+
+.field::placeholder {
+	color: var(--quiet);
+	opacity: 1;
+}
+
+.ask .up {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	margin: 0.25rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-text-primary);
+	color: var(--ground);
+}
+
+.ask .up:disabled {
+	opacity: 0.5;
+}
+
+.note {
+	padding: 0.5rem 0.75rem 0;
+}
+
+/* Locked while the answer is on its way. */
+.question:disabled :is(.line, .choice, .step),
+.box:has(:disabled:not(.up)) {
+	opacity: 0.5;
+}
+
+/* The foot */
+.foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.keys,
+.hint {
+	display: flex;
+	align-items: center;
+}
+
+.keys {
+	flex-wrap: wrap;
+	gap: 0.25rem 0.625rem;
+	color: color-mix(in oklab, var(--quiet) 90%, transparent);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+}
+
+.hint {
+	gap: 0.25rem;
+}
+
+.hint kbd {
+	display: inline-flex;
+	box-sizing: border-box;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: 1rem;
+	block-size: 1rem;
+	padding-inline: 0.25rem;
+	border-radius: 0.125rem;
+	background: var(--semantic-color-background-fill-secondary);
+	font: inherit;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: end;
+	gap: 0.375rem;
+	margin-inline-start: auto;
+}
+
+.ask :is(.dismiss, .send) {
+	box-sizing: border-box;
+	block-size: 2rem;
+	padding-inline: 0.75rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.ask .send {
+	position: relative;
+	overflow: hidden;
+	border: 1px solid transparent;
+	background: var(--u-foreground, var(--semantic-color-text-primary));
+	color: var(--ground);
+	isolation: isolate;
+	touch-action: manipulation;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+
+.ask :is(.dismiss, .send[data-ask-send="answering"]):disabled {
+	opacity: 0.5;
+}
+
+.ask .send:not([data-ask-send="answering"]) {
+	border-color: color-mix(in oklab, var(--brand) 50%, transparent);
+	background: color-mix(in oklab, var(--brand) 10%, transparent);
+	color: var(--semantic-color-text-primary);
+}
+
+/* Send is a key, as every button that does something (`ultimate.shell`'s touch.css). */
+.ask .send {
+	overflow: visible;
+	margin-block-end: 2px;
+	box-shadow: 0 2px 0 color-mix(in oklab, var(--u-foreground, var(--semantic-color-text-primary)) 50%, var(--ground));
+	transition:
+		translate 90ms ease-out,
+		box-shadow 90ms ease-out;
+
+	/* Down, it still takes the press where it stood. */
+	&::after {
+		position: absolute;
+		inset: -2px 0;
+		content: "";
+	}
+
+	&:is(:active, :disabled) {
+		translate: 0 2px;
+		box-shadow: none;
+		transition-duration: 0ms;
+	}
+}
+
+.fill {
+	border-radius: inherit;
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: color-mix(in oklab, var(--ground) 25%, transparent);
+	transform-origin: left;
+}
+
+.send[data-ask-send="undo"] .fill {
+	background: color-mix(in oklab, var(--brand) 25%, transparent);
+}
+
+.faces {
+	display: grid;
+}
+
+.faces > span {
+	display: flex;
+	grid-area: 1 / 1;
+	align-items: center;
+	justify-content: center;
+	gap: 0.375rem;
+}
+
+.faces > [data-hidden] {
+	visibility: hidden;
+}
+
+.failed {
+	inline-size: 100%;
+	margin: 0;
+	color: var(--semantic-color-text-negative);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+/* Settled */
+.settled {
+	padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.who {
+	margin-block-end: 0.125rem;
+}
+
+.who time {
+	flex: none;
+	margin-inline-start: auto;
+}
+
+.name {
+	color: var(--brand);
+	font-weight: 600;
+}
+
+.row {
+	display: flex;
+	gap: 0.5rem;
+	padding-block: 0.375rem;
+	line-height: 1.375;
+}
+
+.row:last-child {
+	padding-block-end: 0;
+}
+
+.at {
+	min-inline-size: 1rem;
+	padding-block-start: 0.125rem;
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.375 var(--semantic-font-family-code);
+}
+
+.asked {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.ask .unfold {
+	position: relative;
+	display: flex;
+	align-items: start;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.unfold > button {
+	padding: 0;
+}
+
+.unfold svg {
+	margin-block-start: 0.125rem;
+	color: var(--quiet);
+	transition: rotate 150ms;
+}
+
+.unfold > [aria-expanded="true"] svg,
+.closed[aria-expanded="true"] svg {
+	rotate: 90deg;
+}
+
+.offered {
+	display: grid;
+	/* A preview's long line of code scrolls in its own box. */
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.375rem;
+	margin-block: 0.5rem;
+	padding-inline-start: 0.75rem;
+	border-inline-start: 1px solid var(--line);
+	color: var(--quiet);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.offered [data-given] {
+	color: var(--brand);
+	font-weight: 500;
+}
+
+.skipped,
+.answer {
+	display: block;
+	margin-block-start: 0.125rem;
+}
+
+.skipped {
+	color: var(--quiet);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.answer {
+	color: var(--brand);
+	white-space: pre-wrap;
+}
+
+.saidNote {
+	margin: 0.125rem 0 0;
+	padding-block-start: 0.5rem;
+	border-block-start: 1px solid color-mix(in oklab, var(--line) 60%, transparent);
+	white-space: pre-wrap;
+}
+
+.ask .closed {
+	display: flex;
+	box-sizing: border-box;
+	align-items: center;
+	gap: 0.5rem;
+	inline-size: 100%;
+	min-block-size: 2.25rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--u-card, var(--semantic-color-background-surface)) 60%, transparent);
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+}
+
+.closed > span {
+	flex: none;
+}
+
+.closed > .first {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 80%, transparent);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-ui);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.closed > .reopen {
+	margin-inline-start: auto;
+}
+
+.closed[aria-expanded="true"] .reopen {
+	display: none;
+}
+
+.unfolded {
+	padding-block-start: 0.5rem;
+}
+
+.way {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	margin-block-start: 0.5rem;
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+	text-decoration: none;
+}
+
+/* Pictures */
+.pictures {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+	gap: 0.5rem;
+	margin: 0;
+	padding: 0.75rem;
+	border-block-end: 1px solid color-mix(in oklab, var(--line) 60%, transparent);
+	list-style: none;
+}
+
+.pictures[data-count="one"] {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.pictures li {
+	min-inline-size: 0;
+}
+
+.ask .picture {
+	display: block;
+	box-sizing: border-box;
+	inline-size: 100%;
+	block-size: 7rem;
+	overflow: hidden;
+	padding: 0;
+	border: 1px solid color-mix(in oklab, var(--line) 80%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--soft);
+}
+
+.pictures[data-count="one"] .picture {
+	block-size: auto;
+	min-block-size: 7rem;
+}
+
+.picture img {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	object-fit: cover;
+	object-position: top;
+}
+
+.pictures[data-count="one"] img {
+	max-block-size: 24rem;
+	object-fit: contain;
+}
+
+.pictureName {
+	display: block;
+	overflow: hidden;
+	margin-block-start: 0.25rem;
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.missing {
+	color: var(--quiet);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.ask .quietButton {
+	padding: 0;
+	color: var(--brand);
+}
+
+/* A finger leaves no hover behind. */
+@media (hover: hover) {
+	.question:not([data-current]) .line:hover {
+		background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 40%, transparent);
+	}
+
+	.option:hover {
+		background: var(--soft);
+	}
+
+	.option:not([data-pick]):hover {
+		border-color: var(--line);
+	}
+
+	.ask .option:not([data-chosen]) .choice:hover .mark {
+		border-color: color-mix(in oklab, var(--semantic-color-text-primary) 30%, transparent);
+		color: var(--semantic-color-text-primary);
+	}
+
+	.ask .step:not([data-below]):hover {
+		border-color: var(--line);
+		background: var(--soft);
+		color: var(--semantic-color-text-primary);
+	}
+
+	.ask .dismiss:hover:not(:disabled) {
+		background: var(--semantic-color-background-fill-secondary);
+	}
+
+	.unfold:hover {
+		color: var(--brand);
+	}
+
+	.closed:hover {
+		background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 40%, transparent);
+	}
+}
+
+/* An answer's line in the transcript. The message's bubble gives way to it, and the sender's line, which it says
+ * itself. On attributes of Pi Roam's own tests: without them, it only stands in a bubble again. */
+.reply {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-inline-size: 0;
+	margin: calc((var(--ultimate-line, 1lh) - 1lh) / 2) 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+}
+
+.reply svg {
+	flex: none;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.reply > span {
+	flex: none;
+}
+
+.reply > .gist {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 80%, transparent);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Outweighs what `ultimate.transcript` gives the reader's own messages. */
+:root :has(> * > [data-transcript-drawn] > .reply) {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+:root :has(> [data-transcript-drawn] > .reply) {
+	inline-size: 100%;
+	max-inline-size: none;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+
+:has(> [data-transcript-drawn] > .reply) > :not([data-transcript-drawn]) {
+	display: none;
+}
+
+/* A finger's size. */
+@media (width < 48rem) {
+	.way,
+	.ask .closed {
+		min-block-size: 2.75rem;
+	}
+
+	.ask .choice {
+		padding-block: 0.75rem;
+	}
+
+	/* The card is frame enough around an open question, and its options get the width. */
+	.questions {
+		padding-inline: 0;
+	}
+
+	.line,
+	.inside {
+		padding-inline: 0.75rem;
+	}
+
+	.ask[data-ask-away] :is(.line, .inside) {
+		padding-inline: 0;
+	}
+
+	.question:not([data-current]) .line {
+		min-block-size: 2.75rem;
+	}
+
+	/* A closed question has its line, its answer the next one. */
+	.question:not([data-current]) .line:has(.given) {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0 0.625rem;
+	}
+
+	.question:not([data-current]) .line:has(.given) > .number {
+		grid-row: span 2;
+	}
+
+	.given {
+		max-inline-size: 100%;
+		margin-inline-start: 0;
+	}
+
+	/* The finger's room reaches over what is around it, so that the answer stays at its question. */
+	.ask .unfold {
+		margin-block: -0.8125rem;
+		padding-block: 0.8125rem;
+	}
+
+	.ask :is(.step, .dismiss, .send) {
+		block-size: 2.75rem;
+	}
+
+	.ask .send {
+		padding-inline: 1rem;
+	}
+
+	/* A browser zooms into a focused field with smaller text. */
+	.ask .field {
+		padding-block: 0.75rem;
+		font-size: 1rem;
+	}
+
+	.ask .up {
+		inline-size: 2.25rem;
+		block-size: 2.25rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ask * {
+		transition: none;
+	}
+}

@@ -1,0 +1,297 @@
+{
+	"build": "202612211633",
+	"sha": "dadd95045c6902b9c05c4f19a0e35bd7c788c553",
+	"patches": "e622fce36350f37e29f3c10b327df12900a960bd88c8a1b8a55c466f899b4d5e",
+	"before": "4dcca146ada89268d44d981734b8e7309d44d47d6f734ff34f9c22a2b314d048",
+	"after": "4badba15b2acb5f81ae7b14eb19fb964dc5d87cdc0b1919824181ade4c850141",
+	"files": {
+		"node_modules/@earendil-works/chord/dist/delta/diff.d.ts.map": {
+			"before": "9c98d8bb6f1bc9efef3d7d3dc6e39a17ef33a5444745f8f17ed6b502dbe0be47",
+			"after": "dc669b60fda7f7158758111b6d35ffb6865de6f85adab422a9006cdecb7e8936"
+		},
+		"node_modules/@earendil-works/chord/dist/delta/diff.js": {
+			"before": "acd945425d83fd133f364ab6283edf205009600025caa7fa6593030f98159726",
+			"after": "1878fc3afcd46f0dc576fde181537618ed624dd20a7c43f653e3659b5efb5b2d"
+		},
+		"node_modules/@earendil-works/chord/dist/delta/diff.js.map": {
+			"before": "eb85851701283c7df9189370d7bf78096a62e9aba157c58cb85cb6567d41ccda",
+			"after": "5b7573753a47a46e5c85a6b4fa19fd4fabbdfa2bcc999d0baa1cfbd295b3a0a2"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/compaction.js": {
+			"before": "5be53169f4a71ba9fce9aa9db171a48303839f875aca445b93780b14c7ff4375",
+			"after": "51d0a6a34049f978d2da02299af03f9428af1634d6d7eb7b96f3fd6e61502f2f"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/compaction.js.map": {
+			"before": "fb7d573c3ad68be35cd119b0c2a27ab315943db069d4327885f2f69b5c5a7e8e",
+			"after": "7e0f8604bf33910c5018ac47be73abe6cc2a601978a65a68a3c6e5edf6126009"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/generation.d.ts.map": {
+			"before": "c13f3d9c6d3eddce21d77ba9d2aeb4fe438e31c42f2c8bea659130949afa0e6e",
+			"after": "2ce394a1bb116e649ec4aabae0076a432d995b098492a1f95d9faa65984e04cb"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/generation.js": {
+			"before": "b61e397e5cc47ea5e7df189b4c93146d5a4112436f0d109ab58d260bd95daef2",
+			"after": "08c21239be0504d1af8364ddefade918c8450abc15a2dbb2c5845c8910c73f1d"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/generation.js.map": {
+			"before": "c4a62c7b743c1cfaef7ab100d90eaf0cf6ccec3467935c90017690fcd127a6ea",
+			"after": "9231c9993dbbc8cdf0788ba7326d369f14f2ce9abc71100edd10cebc86136f18"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/provider.d.ts": {
+			"before": "2bbfc022c3b7825b0ea614ed56ac0237c04beee4b036abe2f34dd430563850d6",
+			"after": "086d1808efadc6359e2351baf5e39797a13b5112f76d269ea2490bcf23711dae"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/provider.d.ts.map": {
+			"before": "ae1742048ccf37ba9c96599f5e3fed4e46bbcb76bf2a56dea28ac628f9753d3c",
+			"after": "87340731bf91357a580a9a1be281051fb28beb9502050d3a4e04b90c654caab7"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/provider.js": {
+			"before": "fafc49bed7124570bb9aaad979f46752b288348d80298ce866fb872fc2de175c",
+			"after": "d3fb4e190ee2315d5167cfff5e635201fc033c50e94a8c1ebec1deee5e322d5d"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/provider.js.map": {
+			"before": "afbaac79b3bc1ff06156d9271ef2c5ac757f5dbb4d4e5ee5a4e67dd18830c92d",
+			"after": "25cd3b170648daf94eae27dd2cb8dc46ab295d1c3c01e16f5e911a609e7421eb"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/scheduler.d.ts": {
+			"before": "d898b15cc73710f3598c292c416f9c0ecf51555922af4cd77abc54cc20d13fe7",
+			"after": "4f7743e75fb13ab1501074bd711e855f21a90ec7e6d3e568fa4f9b1b53baa258"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/scheduler.d.ts.map": {
+			"before": "2532e26363c1b5e87ba0b2b61fb9b20ba12c641aabd5859a738a04bbb3e328ef",
+			"after": "fed57905aa714eb54e09a546135bc3d8bdff561b845a6bdac90c9b020ebc7511"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/scheduler.js": {
+			"before": "d7399be6edc48c56827a5d1e2c0432df5a009681c2337a5091d0270500858aca",
+			"after": "b0b70b497d52805d93f57e21a0118e5cbe29b16d0faa5c5ec61908b8c3e0814f"
+		},
+		"node_modules/@earendil-works/pi-durable/dist/harness/scheduler.js.map": {
+			"before": "741a6d0e16f761c0a5821138a52f8fc2b3b5ba852030ae4c7f395b7ae8e925ab",
+			"after": "ddc2960fe6f19254dc22a7516003a3f06dadf54dbdf3901154fbce303439f6bd"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/main.js": {
+			"before": "abc9f35f574c2db8614c34f479eb2a4c65f98f67517bd612c3dd5e520dad5b11",
+			"after": "d60c41f37cc9c4fee702aa2bc737d7cedc40e7b2aa8704d5dece3f28a6b33bd3"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/control/installed-packages.d.ts": {
+			"before": null,
+			"after": "ba0da9ef6ac726afe1911df5066397e9ab5c8828102e5cc301f8e2968b91b387"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/control/installed-packages.d.ts.map": {
+			"before": null,
+			"after": "39784062ee43fe51f4ba2b0d6256319cee6c421912b8cd9c5c84ec85acd4c9c7"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/control/installed-packages.js": {
+			"before": null,
+			"after": "6e4ab930179f46df6771175099bb3e502504befe048c9b745c47f58de5e35615"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/control/plugin-states.d.ts": {
+			"before": "66f31a398a814965c0284abefd39e2cf3ae44b2b9eb456e62f0b12916c835d1e",
+			"after": "3823613a2cc76d853a6470a5922e471e7b98c0fbce026002f9df3d2158a70627"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/control/plugin-states.d.ts.map": {
+			"before": "3fce6719235cf6aa1bfb08a243af5736f575a0bcc97f278ae07327fb63a2f748",
+			"after": "9f43ce048aecda9edfef01704ab98bdabdca9caef335afc10f72d3832d7679fc"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/control/plugin-states.js": {
+			"before": "f029762f919fd5f03fe7af8a12f380f27b7a325f9798c71674d315b2fb66c1e0",
+			"after": "5bb5d17f1ce93a219167c75ab2cf34e65326c6a7d54ea695d8a7e5c57599e894"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/sessions/contract.d.ts": {
+			"before": "68fc24c58afbf91783e83c02edca34b646674b48e556beca04607ca53753c189",
+			"after": "f28ac516b6998c7e0c76879be90ca33658aa8acaa914f9252340f97fa2872a4d"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/sessions/contract.d.ts.map": {
+			"before": "dec6813ee50ef8c35511736fc74df80a2ec7d98e300737d6f66f1386cc28b10d",
+			"after": "12360be8a0a4152099858adbdbb206d572f0d80d93c8ae88c79b7aab19ccac95"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/sessions/contract.js": {
+			"before": "7e92c01956f26df19d728cf910a985cee5adc0c0280a6693d53891d1e0fae6b7",
+			"after": "94dbc84991a0a910e9806af441863657fee5dba0051681e2962a234ac02ee6c6"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/sign-in/contract.server.d.ts": {
+			"before": "27ce9b00ccaffa4ffa4b1921cc7b2665df49dd6af4ea9556bace43b5c98d01d7",
+			"after": "3a11f0755c087a3e26f79e80e190fb887a2b0feb56981fc8e135be48fa5f0b5e"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/sign-in/contract.server.d.ts.map": {
+			"before": "271f98d62183cc23e2e4db5152f619be856e2839f860c50103843ae3053568c7",
+			"after": "2645d8004e8015802ffda7ef4a484d5917b1017a946e630c00195cae80f19dcb"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/sign-in/contract.server.js": {
+			"before": "4df9fef653f02d8d4e51dcb3ed5fcc958f2a676b827ec2771f2d431f53a7eaa1",
+			"after": "507a0473fe478f225e7504762605faa3b37b5adbeb41e5b25c7c837def14ca8b"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/transcript/contract.web.d.ts": {
+			"before": "5b81be425fac3ed2a1eb06d66367a6bb5e106147e1faefe24713b676ce74344e",
+			"after": "b10462f5f3d5d3b4d98603b38ecbd882e05b793f0c0450629594e299b8abe7d4"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/transcript/contract.web.d.ts.map": {
+			"before": "4b9820ecb950cefcca56e147739cf398c08b4f1594ac808f5b319c49089cda92",
+			"after": "c483d7d6456371e598600c91104990989aa88747ddedb732b50e4817117700d9"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/transcript/contract.web.js": {
+			"before": "497f8e918c3852aebbeec2de57105bb6ce5b32c4c065ff7df4c06d448e1b955e",
+			"after": "495f5d2b0754ed5d6e8c32872c4f586c3331bb4e7ce04eb58d06fd6046569295"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/transcript/messages.d.ts": {
+			"before": "f35c03af562aea710ee43ff4b40089e0b6065317dbb1ef93ed83f57dfe494518",
+			"after": "ee4fce9e64e91ed7b1c82b102063b0568ef7aea3a0ed74812ae3a5926a6cc67d"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/transcript/messages.d.ts.map": {
+			"before": "4b19a7f472b9ad0367ee4e02a768987b35146668f190e234e2f281919b4abc3c",
+			"after": "be7d690759c788a8909717e712f5d50d65e21fa0bf831d69ff8f205a0ee5ac02"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/transcript/messages.js": {
+			"before": "24b5ef36af7b4f883cbe23600c86e2c213cef3fb7d2f4ef44ac4a4307cbd3ce0",
+			"after": "a2a6f479f963b2ecbd5504d6f3495db4ae6b294899a1853d9f20dd4cbcef5491"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/worker.js": {
+			"before": "07fbba6b4c049e6d1881892c7a46bfd3ea672cca1103ccad670e575e74ed1b69",
+			"after": "a756c83411af96ee60a253c7077fe5d79af5b7191a015a649d96dd5b8c4cdccb"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/control/installed-packages.ts": {
+			"before": null,
+			"after": "df435b37d1070bf7a59c1a6593c9915b539f1a62b76be13455a420fb2922abeb"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/control/plugin-states.ts": {
+			"before": "ea502f01eda1abd56cef0168c82872371611bbb6aa06c801b2686bbf1597e1c8",
+			"after": "6af57c85eb2e574215fff9940ca042023aad7faf703b8c00899f28b431774b67"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/control/plugins-object.ts": {
+			"before": "643880a0c54caddce06a865e6b9e6f9592504156df9fbfe443690970b6771dcc",
+			"after": "b15df3851fc18987f2a43db08e460aeb313a8fd94d82726f6c4f847df726d7a1"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/sessions/contract.ts": {
+			"before": "39ea9c2afa202a0fc21883c9017ccf200c4853695a23afa657251116f3818b34",
+			"after": "f11936d4c7e68226b76ab99b2262b14393ae343cd237836f7bbf9e59a91b6c1e"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/sessions/image-references.ts": {
+			"before": "87135a1e89b27fdcacfd9108c8441ccc851edec1cd93cdffebd22050558313c5",
+			"after": "41efa70ea189ebc3b15c4fa66675f4eaff55a9bb7cdb0401e59cd586bdb82fdd"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/sign-in/contract.server.ts": {
+			"before": "c142090ae7e66ea2d62fe8df577266167c0e20716f72249d781d03e20df7c25f",
+			"after": "b98654d79ece7b76c4a0d2c7e41a39f9cfbf53243570347dd74b813cdeb50228"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/sign-in/flow.ts": {
+			"before": "0e753142142b173ae1670f7f6f5250815f7796794d73822c514a5b7e4f92a493",
+			"after": "f595667dda020b48caa12b02414457bab73e5be7a03e74c981d3b17408975e7e"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/sign-in/names.ts": {
+			"before": null,
+			"after": "e392f128629faf4042ab68ef933580ac57e3a692f455819a473d19b143325f50"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/sign-in/relayed.ts": {
+			"before": "0935e62ac4124d80b88b95feccbbed8398f830911ce253533130bc577c1881cf",
+			"after": "f33fd1d9d8aad923e65df97646bb52f4410464086be4fb4e6dfc19aec6dad60c"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/sign-in/server.ts": {
+			"before": "b60cdb24e095aa73d9e92e55a4396c3f18b2367c2f1b360d860f4444bd8f6bbc",
+			"after": "bb9f9523543d61cda13a655e955ed84ab8854201a411a1c2a21fd253b7d12781"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/sign-in/sign-ins.ts": {
+			"before": "09799aedfb9a62d8e6f5fc3601337309d419aa250e93579d6126e713e30c5903",
+			"after": "d3e86d9eac719be0dccf9ede393ef92a1fcaca9568e753b71f7561899c1f2124"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/composer.tsx": {
+			"before": "3396af75c83b3c18234ad74a16c953610c2a9b2f3df5bf2525c2000f27294d9c",
+			"after": "4899d22a324337f4253afdd163b76df1839d2484ca94a2a10d58a35068cb88cb"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/contract.web.ts": {
+			"before": "cab6d94bc3c2707b4dcb31349a82d0266329b47d5db704526564da29c242c850",
+			"after": "74c2225adbb130c52633eba9010f45e8eea785e8c8c97114edb5acf04735b6da"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/conversation-figures.ts": {
+			"before": "058dec71cbaffae88510a89dd111a66e923b8af497f4d4cf201496f2e0d77d9f",
+			"after": "d3674d7b6dea09fc91b499a8e87edafa6438c4b6e85ac2bf4fea4b9562087aaf"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/draft.ts": {
+			"before": "e3a7df9d0a02bffae6852746426501ad4d0ab1d03cafbb18ebd84bd27a2fb024",
+			"after": "579993ac60ab6d183fc3b477b16d2fb1e334974e27441be8dad52febefb3279a"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/handed-sends.tsx": {
+			"before": "dc0617f204f33301e761e4b43de64ba8d7fb17ad079a856425062e50e558f1b2",
+			"after": "3c4b0f9d023f9de9bbdf91e4e5408c431e1987a48adcc79e83721136dc564073"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/messages.ts": {
+			"before": "71309c046a778c781b42f45e73f6d2126167db0378d87d14047c8b94b1de946d",
+			"after": "7ca46f47e5aa34c00f7c9c22501b07948deaa2178f567dab7bd312d09fcb7bf6"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/rows.ts": {
+			"before": "b051ba3d8d41b1909e0d9f6bdc88bcbb5e3179e3c4d509883fa9c692e54a79b3",
+			"after": "7589e84fd961e106777628da41f71c877631ae7bf44b5957743c362894f820a0"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/rows/activity-row.tsx": {
+			"before": "5bbeccf17562ff8cb850de03b8d8f5d511d9623f69b6cf28a00b36989da944cd",
+			"after": "759280f9877f41d91ba6b19546c9d33f22700a0cdb4f0f58e2f8ac8003d2feba"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/rows/row-view.tsx": {
+			"before": "1a4556347a656c0c859e66fab9238c3f46bdc01bda3b1b627fa97856a7f3985f",
+			"after": "befcd22cb707764aa07ef4cbd6fffc31b066ccf015d5115cba531146914bb7ec"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/rows/run-row.tsx": {
+			"before": null,
+			"after": "709b929d8016e66e5aa3a659a1ebc8babec093f1fd87f37a6dfea79dee5b1583"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/rows/turn-row.tsx": {
+			"before": null,
+			"after": "7b587754da55c946bf0ca4ae1e071b3735ad7e90edc28e04b4a5b605c14f0e63"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/rows/user-row.tsx": {
+			"before": "8e7acd36c388b8ce85f7914e6c1ae0abdd4cfb4c073d39a8309c402c8adfeff3",
+			"after": "0eb3595509955842c5d271247520ca4e2a2a8b8bd2ecee19cb5664b7acff87df"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/run-source.ts": {
+			"before": null,
+			"after": "5603c4e90d0bed6e5a7b4fad311aab16a4575ac05bd8f1815d717211f733c7ec"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/run-times.ts": {
+			"before": null,
+			"after": "7a74c140070d99d300fe78970b698f1deea966e5b69950ef36d9aa2d3a44d8fd"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/streaming-steps.ts": {
+			"before": "2a8cead0acc219716157052d81860f5bd4ae589e496f49f2c6fceccfb237214c",
+			"after": "a46e6ac9963841688c438e8bcbeb994c957297df9d7beee5f46ca20b1cf96b3a"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/transcript-view.tsx": {
+			"before": "e2724219f4db9d1cf9f73e540d3c3e3bc75c714f9e152a7489fab45570d9c67e",
+			"after": "f338bc741bfb8a0bbea0007b3b2be12dc346fc51413a1d5dc6219504cd3dc5b4"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/uploads.ts": {
+			"before": "88882f103c68b846320d53557e780ce5d79df09e9fd60831328a6321220868fb",
+			"after": "48c384d155fd3a7c407c849215f9601b12560dad41a12b6f6d1f90fc8c8eb5ab"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/web.tsx": {
+			"before": "9078d8554a586f0af36309ecfbf17112f9453b97a38f72e40ffd2cbaf3695298",
+			"after": "6ea20ef5456fc2fa02117a728840f5d4ebfb8dc49d26e59d26b2eddbe01673ac"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/translations/catalogs/de/transcript.ts": {
+			"before": "9eab6e54da501fcf766aad295098b468dadc9dc25dd3be4d86d57c3683f20b74",
+			"after": "81a7cfc406a1bd50350273269dfc4a8d729789bb71084f2fad1dbb3997b177c9"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/translations/catalogs/es/transcript.ts": {
+			"before": "1b480206e603ea08419c99ba4d65d13c43fec249cb1ef8894740555395a1c0de",
+			"after": "e8ce7ef540eb2ea72b73cea4d820099a9efa1826ffb22737e42be3d46833f836"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/translations/catalogs/fr/transcript.ts": {
+			"before": "c992933162cf00abefbe192145c45904ab911bcbaa0a84e411d584980ec0bb0a",
+			"after": "0a1e0023e60d14604a3475daa967e8dd0dd79b818d65b17655be900ab71f80b6"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/translations/catalogs/ja/transcript.ts": {
+			"before": "f1cf62cd2813c0d43879448b1d88f2233b2f8c972c7230137a68b9d362c20fcb",
+			"after": "f24411baac8811cdca5a56c280b62a8d3788b681fba12353dacc7cd81eff0161"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/translations/catalogs/ko/transcript.ts": {
+			"before": "c0c4a3f94504db9e44aa47a8cb6a862d1e60bfa48db5342172de4dd20e88b421",
+			"after": "5aaf5705fb5fe3cecd69eec3ee702c3dae9faff7347fbf260f7493cb3b477f8f"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/translations/catalogs/zh-Hans/transcript.ts": {
+			"before": "cb81ce67f3e99a0d67a929e318a3e30b128e074943d5fa83641c089069701cdb",
+			"after": "df9469b3761e972892b2c35f54d0af0951e200a35afea93de3cc8a4a1b5b80d3"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/translations/catalogs/zh-Hant/transcript.ts": {
+			"before": "5d307149a7a70d92894b8806241a834f8242e9541eaedf2e59b7d4ed7b071ed8",
+			"after": "06daf8d0ecc54d7ff5c667860d0d112e74c28edaad86add4ff19555c0071ce7d"
+		}
+	}
+}

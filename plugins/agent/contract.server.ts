@@ -1,0 +1,64 @@
+// For other plugins' server code: which session is a project's @ultimate or the global one, and what @ultimate is.
+import {
+	arr,
+	type Ctx,
+	method,
+	nul,
+	obj,
+	PersonId,
+	type PiRoamPrincipal,
+	SessionId,
+	type Static,
+	union,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { StandingId } from "./contract.ts";
+import { agentPlugin } from "./plugin.ts";
+
+export { type Doing, type NowPart, NowParts } from "./contract.now.ts";
+export { isStanding, type ProjectHere, projectsHere, ultimateIn } from "./projects.ts";
+export { ULTIMATE, ULTIMATE_PURPOSE } from "./prompt.ts";
+
+/** The global @ultimate: its session, and the owner who made it, whose words it acts on. */
+export const GlobalUltimate = obj({ session: SessionId, maker: PersonId });
+export type GlobalUltimate = Static<typeof GlobalUltimate>;
+
+export const GlobalNow = agentPlugin.local("global-now", {
+	version: 1,
+	params: {},
+	/** `null`: there is none, or it has no session. */
+	members: { read: method(obj({}), union([GlobalUltimate, nul()])) },
+});
+
+/** The places with an @ultimate that has had its session made, the global one's among them. */
+export const Ultimates = agentPlugin.local("ultimates", {
+	version: 1,
+	params: {},
+	members: { places: arr(WorkspaceId) },
+});
+
+/**
+ * The model people set for an @ultimate or a coordinator that starts at `place`; `null`: none is set. Refused while the one
+ * set isn't offered there: then nothing starts on another one.
+ */
+export type MainModel = (
+	who: "ultimate" | "coordinator",
+	place: WorkspaceId,
+	ctx: Ctx<PiRoamPrincipal>,
+) => Promise<ModelChoice | null>;
+
+/** Whoever has such a setting (`ultimate.crew`), the first by its plugin's name. */
+export const MainModels = agentPlugin.registry<MainModel, MainModel>("main-models", { version: 1 });
+
+/** The global @ultimate for `ultimate.setup`, which makes it part of this Pi. Trusted: no caller is checked here. */
+export const GlobalSession = agentPlugin.local("global-session", {
+	version: 1,
+	params: {},
+	members: {
+		/** Has `standing`, the global one's thing, have its session: made for owner `person`, or back from the archive. */
+		keep: method(obj({ standing: StandingId, person: PersonId }), obj({ session: SessionId })),
+		/** Takes the power over this Pi from the session of every global one and archives it. Their memory stays. */
+		retire: method(obj({})),
+	},
+});

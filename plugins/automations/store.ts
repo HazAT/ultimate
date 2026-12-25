@@ -1,0 +1,684 @@
+// The plugin's store: every automation, the one loop that waits for the next one due, and the persisted job that
+// delivers a fire. Server code of this plugin only: it checks no caller.
+import { isDeepStrictEqual } from "node:util";
+import {
+	and,
+	arr,
+	bool,
+	type ColumnsOf,
+	type Context,
+	EpochMs,
+	epochNow,
+	epochOf,
+	eq,
+	evolveTable,
+	type FacetHost,
+	int,
+	type JobHandle,
+	json,
+	method,
+	nul,
+	obj,
+	opt,
+	PersonId,
+	type PiRoamPrincipal,
+	queries,
+	query,
+	type RowOf,
+	reportError,
+	SessionId,
+	type Static,
+	sleep,
+	str,
+	type Tx,
+	union,
+	uuidv7,
+	withCancel,
+} from "@earendil-works/pi-roam/v1";
+import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
+import { deliver } from "../shared/deliver.ts";
+import { bySelfAt, NUDGE_TEXT, tooLateAt } from "./by-self.ts";
+import {
+	AUTOMATIONS_MAX,
+	Automation,
+	AutomationId,
+	By,
+	Fullness,
+	FullnessV1,
+	Name,
+	type Problem,
+	ScheduleId,
+	type State,
+	Text,
+} from "./contract.ts";
+import { deliver as deliverFire } from "./delivery.ts";
+import { BySelf } from "./own.ts";
+import { automationsPlugin } from "./plugin.ts";
+import { nextOf, REARM, Schedule, ScheduleError, ScheduleV1 } from "./schedule.ts";
+
+/** An index column is never optional: the last instant there is, and no session. */
+const NEVER = epochOf(8_640_000_000_000_000);
+const NONE = "" as SessionId;
+
+/** The loop looks at the clock this often: a timer stands still while the machine sleeps. */
+const LONGEST_SLEEP = 30_000;
+/** While somebody types or an agent works, whether it may compact by itself is looked at again this often. */
+const BY_SELF_SLEEP = 10_000;
+/** Somebody types until this long after their last key. */
+const TYPING_MS = 60_000;
+/** And this often at the sessions somebody waits for: a read of the server's memory. */
+const ANSWER_SLEEP = 2_000;
+
+export const RowsV1 = automationsPlugin.table("automations", {
+	version: 1,
+	columns: {
+		automation: AutomationId,
+		list: ScheduleId,
+		/** What makes it the same one when it is made again: a tool call, or a plugin's own key. */
+		key: str(),
+		session: SessionId,
+		sessionName: str(),
+		name: str(),
+		text: str(),
+		schedule: json(ScheduleV1, { version: 1 }),
+		state: str<State>(),
+		problem: str<Problem>(),
+		/** `NEVER` while no clock says it. A bar's: when @ultimate compacts by itself. */
+		nextAt: EpochMs,
+		/** The session whose answer it waits for, and its newest answer's time when it began to; else `NONE`. */
+		watched: SessionId,
+		waiting: int(),
+		seen: EpochMs,
+		/** Its fires so far: a fire's number is part of its message's request id. */
+		fires: int(),
+		/** The newest fire a pause called off: up to it, none is sent any more. */
+		calledOff: int(),
+		/** 0 before the first. */
+		sentAt: EpochMs,
+		madeBy: json(By, { version: 1 }),
+		setBy: json(By, { version: 1 }),
+		madeAt: EpochMs,
+	},
+	key: ["automation"],
+	indexes: {
+		by_list: ["list", "automation"],
+		by_key: ["key", "automation"],
+		by_session: ["session", "automation"],
+		by_watched: ["watched", "automation"],
+		by_waiting: ["waiting", "automation"],
+		by_next: ["nextAt", "automation"],
+	},
+});
+/** Version 2: those that watch how full their session's context is, and the one that shows a bar instead of sending. */
+export const RowsV2 = evolveTable(RowsV1, (t) =>
+	t
+		.json("schedule", json(Schedule, { version: 2, migrate: (old) => old as Schedule }))
+		.add("bar", int({ default: 0 }))
+		/** 1 while its hint shows. */
+		.add("shown", int({ default: 0 }))
+		/** 0 once its line was passed, until the context has fallen well below it. */
+		.add("armed", int({ default: 1 }))
+		/** What was measured last; `null`: nothing yet. */
+		.add("fullness", opt(json(FullnessV1, { version: 1 }))),
+);
+/** Version 3: with what was measured, when the newest request was sent, from which the cache's hour counts. */
+export const Rows = evolveTable(RowsV2, (t) =>
+	t.json("fullness", json(Fullness, { version: 2, migrate: (old) => ({ ...(old as Fullness), askedAt: null }) })),
+);
+type Row = RowOf<ColumnsOf<typeof Rows>>;
+
+const DeliverJob = automationsPlugin.job("deliver", {
+	version: 1,
+	args: obj({ automation: AutomationId, fire: int({ min: 1 }) }),
+	result: obj({}),
+	persist: { resume: "rerun" },
+});
+
+/** Sends what a person chose on a bar, as their message. */
+const PressJob = automationsPlugin.job("press", {
+	version: 1,
+	args: obj({ session: SessionId, id: str(), text: str(), person: PersonId, name: str() }),
+	result: obj({}),
+	persist: { resume: "rerun" },
+});
+
+/** Has @ultimate look back and compact by itself, for its newest request of `askedAt`. */
+const BySelfJob = automationsPlugin.job("by-self", {
+	version: 1,
+	args: obj({ automation: AutomationId, askedAt: EpochMs }),
+	result: obj({}),
+	persist: { resume: "rerun" },
+});
+
+const ID = { automation: AutomationId };
+const One = obj(ID);
+const OrNone = union([Automation, nul()]);
+const MADE = {
+	list: ScheduleId,
+	key: str(),
+	session: SessionId,
+	sessionName: str(),
+	name: Name,
+	text: Text,
+	schedule: Schedule,
+	by: By,
+};
+const Made = obj(MADE);
+type Made = Static<typeof Made>;
+/** An automation with the list it is in. */
+const Listed = obj({ list: ScheduleId, automation: Automation });
+type Listed = Static<typeof Listed>;
+
+/** A bar that is shown. */
+const BarRow = obj({ automation: AutomationId, fullness: Fullness, bySelfAt: union([EpochMs, nul()]) });
+
+export const AutomationsStore = automationsPlugin.local("store", {
+	version: 2,
+	params: {},
+	members: {
+		automations: queries(Automation, { ofList: obj({ list: ScheduleId }) }),
+		bars: queries(BarRow, { of: obj({ session: SessionId }) }),
+		/** Those that send something and are on or paused by themselves, of every list, the next first; at most `limit`. */
+		everywhere: method(obj({ limit: int({ min: 1 }) }), arr(Automation)),
+		one: method(One, union([Listed, nul()])),
+		byKey: method(obj({ key: str() }), union([Listed, nul()])),
+		/** The one of this key, made if there is none; `null` when its list is full. */
+		make: method(Made, OrNone),
+		/** Makes the one of this key, or brings it in line (`Automations.ensure`); `null` when its list is full. */
+		ensure: method(obj({ ...MADE, bar: opt(bool()), paused: opt(bool()) }), OrNone),
+		/** Changes what is given; `by` is who it runs for from now on. `null`: gone. */
+		update: method(obj({ ...ID, name: opt(Name), text: opt(Text), schedule: opt(Schedule), by: By }), OrNone),
+		pause: method(One, OrNone),
+		/** One that is done stays so. */
+		resume: method(obj({ ...ID, by: By }), OrNone),
+		/** Fires it now, beside its schedule. */
+		run: method(One, OrNone),
+		remove: method(One),
+		/** How full the context of `session` is now: fires what watches it, or shows its bar. */
+		measured: method(obj({ session: SessionId, fullness: Fullness })),
+		/** Takes a bar away, and sends `text` as the person's message if there is one; nothing if it is gone already. */
+		press: method(obj({ ...ID, person: PersonId, name: str(), text: union([str(), nul()]) })),
+		/** Somebody types in `session` right now. */
+		typing: method(obj({ session: SessionId })),
+		/** A session was deleted: its automations go, and those waiting for its answer pause. */
+		forget: method(obj({ session: SessionId })),
+		/** A session may have moved: its automations belong in `list` now. */
+		rehome: method(obj({ session: SessionId, list: ScheduleId })),
+		empty: method(obj({ list: ScheduleId })),
+	},
+});
+
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(AutomationsStore, (_params, self) => {
+		const rows = self.table(Rows);
+		const things = self.get(Things, {});
+		const runtime = self.registry(ServerRuntime);
+
+		let moved = Promise.withResolvers<void>();
+		/** Wakes the loop: what it waits for may have changed. */
+		const wake = () => {
+			moved.resolve();
+			moved = Promise.withResolvers();
+		};
+		const byKey = (key: string) => query(Rows).where((row) => eq(row.key, key));
+		const inList = (list: ScheduleId) => query(Rows).where((row) => eq(row.list, list));
+		const waiting = query(Rows).where((row) => eq(row.waiting, 1));
+		const byNext = query(Rows).orderBy((row) => row.nextAt);
+		const firstOf = async (tx: Tx, key: string) => (await tx.page(rows, byKey(key), 1)).items[0];
+
+		/** The newest answer's time of each of `sessions`; one that is archived or gone is left out. */
+		const answersOf = async (sessions: readonly SessionId[], ctx: Context) => {
+			const facts = await things.factsOf({ rows: [...new Set(sessions)] }, ctx);
+			return new Map(
+				facts.map(({ row, summary }) => [
+					row as string,
+					// The sessions plugin's own summary, which the wire carries as `unknown()`.
+					(summary as SessionSummary | null)?.answeredAt ?? epochOf(0),
+				]),
+			);
+		};
+		const seenOf = async (schedule: Schedule | undefined, ctx: Context) =>
+			schedule?.kind === "answer"
+				? ((await answersOf([schedule.session], ctx)).get(schedule.session) ?? epochOf(0))
+				: epochOf(0);
+
+		/** The columns of `schedule` waiting from `now` on. */
+		const armed = (schedule: Schedule, now: number, seen: EpochMs) => ({
+			state: "on" as const,
+			problem: "none" as const,
+			nextAt: nextOf(schedule, now) ?? NEVER,
+			watched: schedule.kind === "answer" ? schedule.session : NONE,
+			waiting: schedule.kind === "answer" ? 1 : 0,
+			seen,
+			armed: 1,
+		});
+		const resting = { nextAt: NEVER, waiting: 0, shown: 0 } as const;
+
+		const jobs: JobHandle<{ automation: AutomationId; fire: number }, unknown, undefined> = self.job(DeliverJob, {
+			run: async ({ automation, fire }, ctx) => {
+				await deliverFire(
+					{ automation, fire },
+					{
+						get: (at) =>
+							self.tx(async (tx) => {
+								const row = await tx.get(rows, { automation });
+								return row === undefined || fire <= row.calledOff ? undefined : automationOf(row);
+							}, at),
+						gone: (session, at) => forget(session, at),
+						settled: rehome,
+						sent: (at) =>
+							self.tx(async (tx) => {
+								if ((await tx.get(rows, { automation })) !== undefined)
+									tx.update(rows, { automation }, { sentAt: epochNow() });
+							}, at),
+						paused: (problem, at) =>
+							self.tx(async (tx) => {
+								if ((await tx.get(rows, { automation })) !== undefined)
+									tx.update(rows, { automation }, { ...resting, state: "paused", problem });
+							}, at),
+					},
+					runtime.value.host,
+					ctx,
+				);
+				return {};
+			},
+			finish: async (outcome, tx) => {
+				const { automation, fire } = outcome.args;
+				// Cut off by crashes, which say nothing about the message: it still has to arrive, under its own number.
+				if (outcome.kind === "failed") return void tx.start(jobs, { automation, fire }, { key: automation });
+				// Fired again meanwhile: those fires are one message.
+				const row = await tx.get(rows, { automation });
+				if (row !== undefined && row.fires > fire)
+					tx.start(jobs, { automation, fire: row.fires }, { key: automation });
+			},
+		});
+		/** In `tx`: one more fire of `row`, with `set` in the same commit. One delivery at a time per automation. */
+		const fire = (tx: Tx, { automation, fires }: Row, set: Partial<Row>) => {
+			tx.update(rows, { automation }, { ...set, fires: fires + 1 });
+			tx.start(jobs, { automation, fire: fires + 1 }, { key: automation });
+		};
+
+		const presses = self.job(PressJob, {
+			run: async ({ session, id, text, ...by }, ctx) => {
+				await deliver({ session, id, text }, { kind: "person", ...by }, ctx);
+				return {};
+			},
+			finish: (outcome, tx) => {
+				if (outcome.kind === "failed") tx.start(presses, outcome.args);
+			},
+		});
+
+		/** When somebody typed last, by session: nobody has to know that after a restart. */
+		const typedAt = new Map<SessionId, number>();
+		const bySelf = self.job(BySelfJob, {
+			run: async ({ automation, askedAt }, ctx) => {
+				const until = tooLateAt(askedAt);
+				for (; epochNow() < until; await sleep(BY_SELF_SLEEP, ctx)) {
+					// Pressed, dismissed, paused, measured anew: each calls it off.
+					const row = await self.tx((tx) => tx.get(rows, { automation }), ctx);
+					if (row?.shown !== 1 || row.fullness?.askedAt !== askedAt) break;
+					const { session } = row;
+					if (epochNow() - (typedAt.get(session) ?? 0) < TYPING_MS) continue;
+					try {
+						const [place] = await things.archivedOf({ workspaces: [session] }, ctx);
+						if (place === undefined || place.archived) break;
+						const id = `${automation}:self:${askedAt}`;
+						const sent = await runtime.value.host.root(
+							async (root) =>
+								(await root.get(BySelf, { session })).send({ automation, id, askedAt, until }, root),
+							ctx,
+						);
+						if (sent === "busy") continue;
+						if (sent === "sent")
+							await self.tx(async (tx) => {
+								if ((await tx.get(rows, { automation })) !== undefined)
+									tx.update(rows, { automation }, { shown: 0, nextAt: NEVER });
+							}, ctx);
+						break;
+					} catch (error) {
+						if (ctx.abortSignal?.aborted) throw error;
+						reportError("automations: compacting by itself; tried again", error, ctx);
+					}
+				}
+				return {};
+			},
+			finish: (outcome, tx) => {
+				if (outcome.kind === "failed") tx.start(bySelf, outcome.args, { key: outcome.args.automation });
+			},
+		});
+
+		/** Looks at how full the context of `row` was last, after its line or that changed. */
+		const weigh = (tx: Tx, row: Row): void => {
+			const { automation, schedule, state, fullness } = row;
+			if (schedule.kind !== "context" || state !== "on" || fullness === undefined) return;
+			const { tokens, window } = fullness;
+			const nextAt = bySelfAt(fullness) ?? NEVER;
+			// Just compacted: whatever is left, people are asked again only once it has grown.
+			const percent = tokens === null ? 0 : (tokens / window) * 100;
+			if (percent < schedule.above) {
+				// A line near the bottom has less than that below it.
+				const again = Math.max(schedule.above - REARM, schedule.above / 2);
+				const armed = row.armed === 1 || percent < again ? 1 : 0;
+				if (armed !== row.armed || row.shown === 1)
+					tx.update(rows, { automation }, { armed, shown: 0, nextAt: NEVER });
+			} else if (row.armed === 1) {
+				if (row.bar === 1) tx.update(rows, { automation }, { armed: 0, shown: 1, nextAt, sentAt: epochNow() });
+				else fire(tx, row, { armed: 0 });
+			} else if (row.shown === 1) tx.update(rows, { automation }, { nextAt });
+		};
+
+		/** Session `session` was deleted: its automations go, and those waiting for its answer pause. */
+		const forget = (session: SessionId, ctx: Context) =>
+			self.tx(async (tx) => {
+				tx.deleteWhere(rows, (row) => eq(row.session, session));
+				tx.updateWhere(rows, (row) => and(eq(row.watched, session), eq(row.waiting, 1)), {
+					...resting,
+					state: "paused",
+					problem: "watched",
+				});
+			}, ctx);
+		/** How many more `list` takes, before anything `tx` itself writes. */
+		const roomIn = async (tx: Tx, list: ScheduleId) =>
+			AUTOMATIONS_MAX - (await tx.page(rows, inList(list), AUTOMATIONS_MAX)).items.length;
+		/** Puts `session`'s automations in `list`, the one of the project it is in now, while there is room. */
+		const rehome = (session: SessionId, list: ScheduleId, ctx: Context) =>
+			self.tx(async (tx) => {
+				const moved: AutomationId[] = [];
+				for await (const row of tx.rows(
+					rows,
+					query(Rows).where((row) => eq(row.session, session)),
+				))
+					if (row.list !== list) moved.push(row.automation);
+				if (moved.length === 0) return;
+				for (const automation of moved.slice(0, await roomIn(tx, list))) tx.update(rows, { automation }, { list });
+			}, ctx);
+
+		/** Fires everything due and answers how long nothing can be. */
+		const look = async (ctx: Context): Promise<number> => {
+			const watched: Row[] = await self.tx(async (tx) => {
+				const found: Row[] = [];
+				for await (const row of tx.rows(rows, waiting)) found.push(row);
+				return found;
+			}, ctx);
+			if (watched.length > 0) {
+				const answers = await answersOf(
+					watched.map((row) => row.watched),
+					ctx,
+				);
+				const missing = [...new Set(watched.map((row) => row.watched))].filter((session) => !answers.has(session));
+				if (missing.length > 0) {
+					// Archived ones may come back; one that isn't named was deleted while this plugin was off.
+					const known = (await things.archivedOf({ workspaces: missing }, ctx)).map(
+						({ workspace }) => workspace as string,
+					);
+					for (const session of missing) if (!known.includes(session)) await forget(session, ctx);
+				}
+				for (const { automation, watched: session } of watched)
+					await self.tx(async (tx) => {
+						const row = await tx.get(rows, { automation });
+						if (row?.waiting === 1 && row.watched === session && (answers.get(session) ?? 0) > row.seen)
+							fire(tx, row, { ...resting, state: "done" });
+					}, ctx);
+			}
+			for (;;) {
+				const wait = await self.tx(async (tx) => {
+					const [row] = (await tx.page(rows, byNext, 1)).items;
+					if (row === undefined) return LONGEST_SLEEP;
+					const now = epochNow();
+					if (row.nextAt > now) return row.nextAt - now;
+					if (row.bar === 1) {
+						const { automation, fullness } = row;
+						const askedAt = fullness?.askedAt ?? null;
+						tx.update(rows, { automation }, { nextAt: NEVER });
+						if (askedAt !== null) tx.start(bySelf, { automation, askedAt }, { key: automation });
+						return 0;
+					}
+					// However many times it missed, this is one fire: the next time lies after now.
+					fire(
+						tx,
+						row,
+						row.schedule.kind === "once"
+							? { ...resting, state: "done" }
+							: following(row.schedule, now, row.nextAt),
+					);
+					return 0;
+				}, ctx);
+				if (wait > 0) return Math.min(wait, watched.length > 0 ? ANSWER_SLEEP : LONGEST_SLEEP);
+			}
+		};
+		self.onLive(async (ctx) => {
+			for (;;) {
+				const { promise } = moved;
+				let wait = LONGEST_SLEEP;
+				try {
+					wait = await look(ctx);
+				} catch (error) {
+					if (ctx.abortSignal?.aborted) return;
+					reportError("automations: looking for what is due; tried again", error, ctx);
+				}
+				const { context, cancel } = withCancel(ctx);
+				await Promise.race([sleep(wait, context).catch(() => {}), promise]);
+				cancel();
+				if (ctx.abortSignal?.aborted) return;
+			}
+		});
+
+		/** Runs `change` on the automation in one commit; `null` when it is gone. */
+		const changed = async (
+			automation: AutomationId,
+			ctx: Context,
+			change: (tx: Tx, row: Row) => Partial<Row> | undefined,
+		): Promise<Automation | null> => {
+			const now = await self.tx(async (tx) => {
+				const row = await tx.get(rows, { automation });
+				if (row === undefined) return null;
+				const set = change(tx, row);
+				if (set !== undefined) tx.update(rows, { automation }, set);
+				const now = { ...row, ...set };
+				if (set !== undefined) weigh(tx, now);
+				return automationOf(now);
+			}, ctx);
+			wake();
+			return now;
+		};
+		const newRow = ({ by, ...made }: Made, seen: EpochMs): Row => {
+			const now = epochNow();
+			return {
+				...made,
+				...armed(made.schedule, now, seen),
+				automation: uuidv7() as string as AutomationId,
+				bar: 0,
+				shown: 0,
+				fires: 0,
+				calledOff: 0,
+				sentAt: epochOf(0),
+				madeBy: by,
+				setBy: by,
+				madeAt: now,
+			};
+		};
+
+		return {
+			automations: self.queries(
+				rows,
+				{ map: automationOf },
+				{ ofList: ({ list }: { list: ScheduleId }) => inList(list) },
+			),
+			bars: self.queries(
+				rows,
+				{
+					map: ({ automation, fullness, nextAt }) => ({
+						automation,
+						fullness: fullness!,
+						bySelfAt: nextAt === NEVER ? null : nextAt,
+					}),
+				},
+				{
+					of: ({ session }: { session: SessionId }) =>
+						query(Rows).where((row) => and(eq(row.session, session), eq(row.shown, 1))),
+				},
+			),
+			everywhere: ({ limit }, ctx) =>
+				self.tx(async (tx) => {
+					const all = (await tx.page(rows, byNext, limit)).items.map(automationOf);
+					return all.filter(({ bar, state, problem }) => !bar && (state === "on" || problem !== "none"));
+				}, ctx),
+			one: ({ automation }, ctx) => self.tx(async (tx) => listed(await tx.get(rows, { automation })), ctx),
+			byKey: ({ key }, ctx) => self.tx(async (tx) => listed(await firstOf(tx, key)), ctx),
+			make: async (made, ctx) => {
+				const seen = await seenOf(made.schedule, ctx);
+				const row = await self.tx(async (tx) => {
+					const known = await firstOf(tx, made.key);
+					if (known !== undefined) return known;
+					if ((await roomIn(tx, made.list)) === 0) return null;
+					const fresh = newRow(made, seen);
+					tx.put(rows, fresh);
+					return fresh;
+				}, ctx);
+				wake();
+				return row === null ? null : automationOf(row);
+			},
+			ensure: async ({ paused, bar = false, ...made }, ctx) => {
+				const seen = await seenOf(made.schedule, ctx);
+				const row = await self.tx(async (tx) => {
+					const known = await firstOf(tx, made.key);
+					if (known === undefined) {
+						if ((await roomIn(tx, made.list)) === 0) return null;
+						const fresh = { ...newRow(made, seen), bar: bar ? 1 : 0 };
+						const row: Row = paused === true ? { ...fresh, ...resting, state: "paused" } : fresh;
+						tx.put(rows, row);
+						return row;
+					}
+					if (known.list !== made.list && (await roomIn(tx, made.list)) === 0) return null;
+					const { by, ...fields } = made;
+					const again = !isDeepStrictEqual(known.schedule, made.schedule);
+					const rest = paused === true || (paused === undefined && known.state === "paused");
+					const wakes = again ? !rest : paused === false && known.state === "paused";
+					const set: Partial<Row> = {
+						...fields,
+						bar: bar ? 1 : 0,
+						setBy: by,
+						...(wakes ? armed(made.schedule, epochNow(), seen) : {}),
+						...(rest && (again || known.state === "on") ? { ...resting, state: "paused" as const } : {}),
+						...(rest && known.state === "on" ? { calledOff: known.fires } : {}),
+					};
+					const now: Row = { ...known, ...set };
+					if (!isDeepStrictEqual(known, now)) tx.update(rows, { automation: known.automation }, set);
+					return now;
+				}, ctx);
+				wake();
+				return row === null ? null : automationOf(row);
+			},
+			update: async ({ automation, by, schedule, ...texts }, ctx) => {
+				const seen = await seenOf(schedule, ctx);
+				return changed(automation, ctx, (_tx, row) => ({
+					...texts,
+					setBy: by,
+					...(schedule === undefined ? {} : { schedule }),
+					// A paused one stays paused, one that is done goes on.
+					...(schedule === undefined || row.state === "paused" ? {} : armed(schedule, epochNow(), seen)),
+				}));
+			},
+			pause: ({ automation }, ctx) =>
+				changed(automation, ctx, (_tx, row) => ({
+					calledOff: row.fires,
+					...(row.state === "on" ? { ...resting, state: "paused" } : {}),
+				})),
+			resume: async ({ automation, by }, ctx) => {
+				const found = await self.tx((tx) => tx.get(rows, { automation }), ctx);
+				const seen = await seenOf(found?.schedule, ctx);
+				return changed(automation, ctx, (_tx, row) =>
+					row.state === "paused" ? { ...armed(row.schedule, epochNow(), seen), setBy: by } : undefined,
+				);
+			},
+			run: ({ automation }, ctx) =>
+				changed(automation, ctx, (tx, row) => {
+					fire(tx, row, {});
+					return undefined;
+				}),
+			remove: ({ automation }, ctx) =>
+				self.tx(async (tx) => {
+					tx.delete(rows, { automation });
+					return null;
+				}, ctx),
+			measured: async ({ session, fullness }, ctx) => {
+				await self.tx(async (tx) => {
+					const watching: Row[] = [];
+					for await (const row of tx.rows(
+						rows,
+						query(Rows).where((row) => eq(row.session, session)),
+					))
+						if (row.schedule.kind === "context") watching.push(row);
+					for (const row of watching) {
+						tx.update(rows, { automation: row.automation }, { fullness });
+						weigh(tx, { ...row, fullness });
+					}
+				}, ctx);
+				wake();
+				return null;
+			},
+			typing: async ({ session }) => {
+				typedAt.set(session, epochNow());
+				return null;
+			},
+			press: ({ automation, person, name, text }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(rows, { automation });
+					if (row?.shown !== 1) return null;
+					tx.update(rows, { automation }, { shown: 0, nextAt: NEVER });
+					const id = `${automation}:press:${uuidv7()}`;
+					if (text !== null) tx.start(presses, { session: row.session, id, text, person, name });
+					return null;
+				}, ctx),
+			forget: async ({ session }, ctx) => {
+				await forget(session, ctx);
+				return null;
+			},
+			rehome: async ({ session, list }, ctx) => {
+				await rehome(session, list, ctx);
+				return null;
+			},
+			empty: ({ list }, ctx) =>
+				self.tx(async (tx) => {
+					tx.deleteWhere(rows, (row) => eq(row.list, list));
+					return null;
+				}, ctx),
+		};
+	});
+}
+
+/** The columns of `schedule` after its fire planned for `due`: a line may have no further date. */
+function following(schedule: Schedule, now: number, due: number): Partial<Row> {
+	try {
+		return { nextAt: nextOf(schedule, now, due) ?? NEVER };
+	} catch (error) {
+		if (error instanceof ScheduleError) return { nextAt: NEVER, state: "done" };
+		throw error;
+	}
+}
+
+const listed = (row: Row | undefined): Listed | null =>
+	row === undefined ? null : { list: row.list, automation: automationOf(row) };
+
+function automationOf(row: Row): Automation {
+	const { automation, session, sessionName, name, text, schedule, bar, state, problem, nextAt, sentAt } = row;
+	const { madeBy, setBy, madeAt } = row;
+	return {
+		automation,
+		session,
+		sessionName,
+		name,
+		// Told as it is now, whatever an earlier version stored.
+		text: bar === 1 ? NUDGE_TEXT : text,
+		schedule,
+		bar: bar === 1,
+		state,
+		problem,
+		nextAt: nextAt === NEVER ? null : nextAt,
+		sentAt: sentAt === 0 ? null : sentAt,
+		madeBy,
+		setBy,
+		madeAt,
+	};
+}

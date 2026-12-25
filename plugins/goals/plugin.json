@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.goals",
+	"version": "0.3.0",
+	"title": "Goals",
+	"description": "What a project's @ultimate works toward: the goal in a person's words, its criteria, the decisions on the way, and hands-off work with a reminder while that person is away.",
+	"icon": "task_alt",
+	"requires": ["pi.sessions", "ultimate.agent", "ultimate.automations"]
+}

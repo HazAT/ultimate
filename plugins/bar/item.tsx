@@ -1,0 +1,32 @@
+// One item of our own: a press opens `detail`. Behind ⋯ on a phone the detail stands there itself.
+import { Popover, usePopup } from "@earendil-works/pi-roam/v1/web";
+import { createContext, type ReactNode, useContext } from "react";
+import { phonePanel, usePhonePlace } from "../shared/phone-panel.ts";
+import styles from "./bar.module.css";
+
+/** Whether what is drawn here is in an open panel already. */
+export const InPanel = createContext(false);
+
+export function Item(props: { readonly name: string; readonly detail: ReactNode; readonly children: ReactNode }) {
+	const popup = usePopup();
+	const place = usePhonePlace();
+	if (useContext(InPanel))
+		return (
+			<section>
+				<h3 className={styles.title}>{props.name}</h3>
+				{props.detail}
+			</section>
+		);
+	return (
+		<Popover.Root popup={popup}>
+			<Popover.Trigger aria-label={props.name} className={styles.item}>
+				{props.children}
+			</Popover.Trigger>
+			<Popover.Portal>
+				<Popover.Positioner align="start" side="top" sideOffset={4} {...place}>
+					<Popover.Popup className={`${styles.detail} ${phonePanel}`}>{props.detail}</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
+	);
+}

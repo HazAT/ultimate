@@ -1,0 +1,201 @@
+import type { PluginsStatus } from "@earendil-works/pi-roam/v1/control";
+import { shellPlugin } from "./plugin.ts";
+
+/** Pi Roam gives the reason of a failed run as a short code: `model_error`. */
+const spoken = (code: string) => code.replaceAll("_", " ");
+const FAILED_BY: Readonly<Record<string, string>> = {
+	model_error: "Fehler vom Modell",
+	no_model: "kein Modell",
+	interrupted: "unterbrochen",
+	restart_limit: "zu viele Neustarts",
+	turn_limit: "zu viele Schritte",
+};
+
+export const messages = shellPlugin.messages({
+	en: {
+		app: "Ultimate",
+		rail: "Sessions",
+		newSession: "New session",
+		new: "New",
+		other: "New project or thing",
+		newAny: "New session, project or thing",
+		line: "Working for @ultimate",
+		lander: "Lander",
+		queue: (count: number) => `queue ${count}`,
+		handed: "Submitted to the lander",
+		landerSettings: "Repository settings",
+		stepOf: (at: number, of: number) => `Step ${at} of ${of}`,
+		step_prepare: "preparing the worktree",
+		step_setup: "setup",
+		step_merge: "merging",
+		step_check: "checking",
+		step_move: "moving the target",
+		step_push: "pushing",
+		landedTitle: "Landed",
+		concludedTitle: "Concluded",
+		landed: "landed",
+		concluded: "concluded",
+		kept: "kept",
+		sessions: "Sessions",
+		more: (count: number) => `+${count} more`,
+		fewer: "fewer",
+		notAvailable: "Not available",
+		starting: "starting",
+		working: "working",
+		testing: "testing",
+		waitsFor: "waits for",
+		anotherBranch: "another branch",
+		waits: "needs you",
+		yourYes: "Your yes to land it",
+		asked: "asked someone else",
+		stuckCount: (count: number) => `${count} stuck`,
+		failedCount: (count: number) => `${count} failed`,
+		helpers: (count: number) => `${count} ${count === 1 ? "helper" : "helpers"}`,
+		helpersOf: (name: string) => `Helpers of ${name}`,
+		thinking: "thinking",
+		compacting: "compacting",
+		done: "done",
+		quiet: "quiet",
+		idle: "idle",
+		submitted: "queued",
+		waiting: "asked an owner",
+		landing: "landing",
+		failed: "failed",
+		stuck: "stuck",
+		failedBy: spoken,
+		memory: "Project memory",
+		onGithub: (name: string) => `Open ${name} on GitHub`,
+		public: "public",
+		private: "private",
+		internal: "internal",
+		globalMemory: "Ultimate's memory",
+		unread: "new answer",
+		unreadCount: (count: number) => `${count} unread for you`,
+		agentsWorking: (count: number) => `${count} ${count === 1 ? "agent" : "agents"} working`,
+		markRead: (name: string) => `Mark ${name} as read`,
+		markReadLine: "Mark as read. Shift+Esc: everything",
+		tabs: "Tabs",
+		closeTab: (name: string) => `Close ${name}`,
+		unseen: "New",
+		add: "Add",
+		addView: "Add a view",
+		newThing: "New…",
+		tabLanded: (title: string) => `“${title}” landed.`,
+		tabConcluded: (title: string) => `“${title}” is concluded.`,
+		unsent: "You hadn't sent this to it yet:",
+		close: "Close",
+		offline: "Offline",
+		connecting: "Connecting…",
+		pluginsAre: (now: Exclude<PluginsStatus, { kind: "none" }>) => {
+			switch (now.kind) {
+				case "failed":
+					return `${now.count} ${now.count === 1 ? "plugin" : "plugins"} failed`;
+				case "policy":
+					return "Device policy has a problem";
+				case "restart":
+					return "Restart needed";
+				case "changed":
+					return `${now.count} ${now.count === 1 ? "plugin" : "plugins"} changed`;
+				case "updates":
+					return `${now.count} plugin ${now.count === 1 ? "update" : "updates"}`;
+			}
+		},
+		yourSettings: "Your settings",
+		zoom: "Zoom with two fingers",
+		zoomHint:
+			"Lets you enlarge the page on a touch screen; it can then shift a little under your finger. Works at once.",
+	},
+	de: {
+		app: "Ultimate",
+		rail: "Sitzungen",
+		newSession: "Neue Sitzung",
+		new: "Neu",
+		other: "Neues Projekt oder Ding",
+		newAny: "Neue Sitzung, neues Projekt oder Ding",
+		line: "Arbeiten für @ultimate",
+		lander: "Lander",
+		queue: (count: number) => `${count} in der Schlange`,
+		handed: "Beim Lander eingereicht",
+		landerSettings: "Einstellungen des Repositorys",
+		stepOf: (at: number, of: number) => `Schritt ${at} von ${of}`,
+		step_prepare: "bereitet den Worktree vor",
+		step_setup: "Einrichtung",
+		step_merge: "merget",
+		step_check: "prüft",
+		step_move: "bewegt das Ziel",
+		step_push: "pusht",
+		landedTitle: "Gelandet",
+		concludedTitle: "Abgeschlossen",
+		landed: "gelandet",
+		concluded: "abgeschlossen",
+		kept: "behalten",
+		sessions: "Sitzungen",
+		more: (count: number) => `+${count} weitere`,
+		fewer: "weniger",
+		notAvailable: "Nicht verfügbar",
+		starting: "startet",
+		working: "arbeitet",
+		testing: "testet",
+		waitsFor: "wartet auf",
+		anotherBranch: "einen anderen Branch",
+		waits: "braucht dich",
+		yourYes: "Dein Ja zum Landen",
+		asked: "fragt jemand anderen",
+		stuckCount: (count: number) => `${count} ${count === 1 ? "steckt" : "stecken"} fest`,
+		failedCount: (count: number) => `${count} gescheitert`,
+		helpers: (count: number) => `${count} Helfer`,
+		helpersOf: (name: string) => `Helfer von ${name}`,
+		thinking: "denkt nach",
+		compacting: "fasst zusammen",
+		done: "fertig",
+		quiet: "still",
+		idle: "bereit",
+		submitted: "eingereiht",
+		waiting: "fragt einen Eigentümer",
+		landing: "landet",
+		failed: "gescheitert",
+		stuck: "steckt fest",
+		failedBy: (code: string) => FAILED_BY[code] ?? spoken(code),
+		memory: "Projektgedächtnis",
+		onGithub: (name: string) => `${name} auf GitHub öffnen`,
+		public: "öffentlich",
+		private: "privat",
+		internal: "intern",
+		globalMemory: "Gedächtnis von Ultimate",
+		unread: "neue Antwort",
+		unreadCount: (count: number) => `${count} ungelesen für dich`,
+		agentsWorking: (count: number) => `${count} ${count === 1 ? "Agent arbeitet" : "Agenten arbeiten"}`,
+		markRead: (name: string) => `${name} als gelesen markieren`,
+		markReadLine: "Als gelesen markieren. Umschalt+Esc: alles",
+		tabs: "Tabs",
+		closeTab: (name: string) => `${name} schließen`,
+		unseen: "Neu",
+		add: "Hinzufügen",
+		addView: "Ansicht hinzufügen",
+		newThing: "Neu…",
+		tabLanded: (title: string) => `„${title}“ ist gelandet.`,
+		tabConcluded: (title: string) => `„${title}“ ist abgeschlossen.`,
+		unsent: "Das hattest du ihm noch nicht geschickt:",
+		close: "Schließen",
+		offline: "Offline",
+		connecting: "Verbindet…",
+		pluginsAre: (now: Exclude<PluginsStatus, { kind: "none" }>) => {
+			switch (now.kind) {
+				case "failed":
+					return `${now.count} ${now.count === 1 ? "Plugin" : "Plugins"} gescheitert`;
+				case "policy":
+					return "Problem mit der Geräterichtlinie";
+				case "restart":
+					return "Neustart nötig";
+				case "changed":
+					return `${now.count} ${now.count === 1 ? "Plugin" : "Plugins"} geändert`;
+				case "updates":
+					return `${now.count} ${now.count === 1 ? "Plugin-Update" : "Plugin-Updates"}`;
+			}
+		},
+		yourSettings: "Deine Einstellungen",
+		zoom: "Mit zwei Fingern zoomen",
+		zoomHint:
+			"Damit kannst du die Seite auf einem Touchscreen vergrößern; sie kann sich dann unter dem Finger etwas verschieben. Wirkt sofort.",
+	},
+});

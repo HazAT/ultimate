@@ -1,0 +1,234 @@
+// What stands below a run's line: the step it is on and its newest thoughts while it works, and all its steps unfolded.
+import { Markdown } from "@earendil-works/elanor-markdown/react";
+import { Collapsible } from "@earendil-works/elanor-react";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { useMessages, useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { type CardCall, type ToolCall, ToolCards } from "@earendil-works/pi-roam/v1/web/transcript";
+import { memo, useLayoutEffect, useRef, useState } from "react";
+import { useLine } from "../functions/contract.web.ts";
+import { commandWords } from "../shared/command-words.ts";
+import { Guard } from "../shared/guard.tsx";
+import { Check, Chevron, CircleDashed, LoaderCircle } from "../shared/icons.tsx";
+import { messages } from "./messages.ts";
+import styles from "./run-line.module.css";
+import type { RunStep } from "./run-line-part.ts";
+import { commandOf, isRunning, plainThought } from "./run-words.ts";
+import { ToolCallView } from "./tool-call.tsx";
+
+/** A call in a line: a command after its "$", another tool in its card's words. `over`: it is, whatever `call` says. */
+function CallWords({ call, over = false }: { readonly call: CardCall; readonly over?: boolean }) {
+	const text = useMessageText();
+	const card = useRegistry(ToolCards)?.get(call.name)?.value.card;
+	const command = commandOf(call);
+	if (command !== undefined)
+		return (
+			<>
+				<span className={styles.verb}>$</span> <span className={styles.command}>{commandWords(command)}</span>
+			</>
+		);
+	const label = (isRunning(call) && !over ? card?.running?.(call) : undefined) ?? card?.describe?.(call);
+	if (label === undefined) return <span className={styles.verb}>{call.name}</span>;
+	const { object } = label;
+	const words = text(label.verb);
+	const at = object === undefined ? -1 : words.indexOf(object);
+	const extra = label.extra === undefined ? "" : ` · ${text(label.extra)}`;
+	if (object === undefined || at === -1)
+		return (
+			<>
+				<span className={styles.verb}>{words}</span> {object}
+				{extra}
+			</>
+		);
+	return (
+		<>
+			<span className={styles.verb}>{words.slice(0, at)}</span>
+			{object}
+			<span className={styles.verb}>{words.slice(at + object.length)}</span>
+			{extra}
+		</>
+	);
+}
+
+/** A call in its plain line, where it has one. */
+function CurrentCall({ call, over, conversation }: OfStep & { readonly call: ToolCall; readonly over: boolean }) {
+	return useLine(call.session, conversation, call.toolCall) ?? <CallWords call={call} over={over} />;
+}
+
+type OfStep = { readonly conversation: ConversationKey };
+
+/** The step the agent is on, the one before it rolling out above. `told`: its thought is readable below. */
+export function CurrentStep({
+	step,
+	told,
+	conversation,
+}: OfStep & { readonly step: RunStep | undefined; readonly told: boolean }) {
+	const id = step?.id;
+	const [shown, setShown] = useState<{ now: RunStep | undefined; before: RunStep | undefined }>({
+		now: step,
+		before: undefined,
+	});
+	// Between two steps the last one stays, as done.
+	if (step !== undefined && step !== shown.now)
+		setShown({ now: step, before: id === shown.now?.id ? shown.before : shown.now });
+	const { now, before } = shown;
+	return (
+		<div className={styles.step}>
+			{before === undefined ? null : (
+				<div aria-hidden className={styles.stepOut} key={`out ${before.id}`}>
+					<StepLine conversation={conversation} done step={before} told={told} />
+				</div>
+			)}
+			<div className={styles.stepIn} key={now?.id ?? "none"}>
+				<StepLine conversation={conversation} done={step === undefined} step={now} told={told} />
+			</div>
+		</div>
+	);
+}
+
+function StepLine(
+	props: OfStep & { readonly step: RunStep | undefined; readonly done: boolean; readonly told: boolean },
+) {
+	const { t } = useMessages(messages);
+	const { step, done, told } = props;
+	if (step === undefined) return <span className={styles.shimmer}>{t("stepStarting")}</span>;
+	const running = step.kind === "call" && !step.streaming && step.call.status === "running";
+	return (
+		<>
+			<span className={styles.sign} data-sign={done ? "done" : running ? "running" : "writing"}>
+				{done ? <Check /> : running ? <LoaderCircle /> : <CircleDashed />}
+			</span>
+			{step.kind === "call" ? (
+				<span className={styles.stepWords}>
+					<CurrentCall call={step.call} conversation={props.conversation} over={done} />
+				</span>
+			) : (
+				<span className={styles.stepWords} data-thought="">
+					{(!told && plainThought(step.text).split("\n").at(-1)) || t(done ? "reasoned" : "reasoning")}
+				</span>
+			)}
+		</>
+	);
+}
+
+const EASED = { duration: 450, easing: "cubic-bezier(0.4, 0, 0.1, 1)", composite: "add" } as const;
+
+/** The newest thoughts, up to five lines: they roll in from below, the earlier ones stand dimmed above. */
+export function Thoughts({
+	thoughts,
+}: {
+	readonly thoughts: readonly { readonly id: string; readonly text: string }[];
+}) {
+	const view = useRef<HTMLDivElement>(null);
+	const lines = useRef<HTMLDivElement>(null);
+	const last = useRef<{ line: HTMLElement | null; fromEnd: number; height: number }>(undefined);
+	const words = thoughts.map(({ text }) => text).join("\n");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: measured anew whenever the words change.
+	useLayoutEffect(() => {
+		const [box, all] = [view.current!, lines.current!];
+		const fromEnd = (line: HTMLElement) => all.offsetHeight - line.offsetTop;
+		const before = last.current;
+		const risen = before?.line?.isConnected ? fromEnd(before.line) - before.fromEnd : 0;
+		const rolled = Math.min(risen, all.offsetHeight - box.offsetHeight);
+		const height = box.offsetHeight;
+		const grown = height - (before?.height ?? height);
+		const line = all.lastElementChild as HTMLElement | null;
+		last.current = { line, fromEnd: line === null ? 0 : fromEnd(line), height };
+		if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		if (rolled > 0) all.animate([{ transform: `translateY(${rolled}px)` }, { transform: "none" }], EASED);
+		if (grown > 0) box.animate([{ marginBottom: `${-grown}px` }, { marginBottom: "0px" }], EASED);
+	}, [words]);
+	return (
+		<div className={styles.thoughts} data-ultimate-thoughts="">
+			<div className={styles.thoughtsView} ref={view}>
+				<div className={styles.thoughtsLines} ref={lines}>
+					{thoughts.map(({ id, text }, at) => (
+						<p data-newest={at === thoughts.length - 1 ? "" : undefined} key={id}>
+							<FadingWords text={text} />
+						</p>
+					))}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+/** Words that may still be fading in; the ones before them are one plain text, so a long thought stays cheap. */
+const FADING = 40;
+
+function FadingWords({ text }: { readonly text: string }) {
+	const words = text.match(/\S+\s*/g) ?? [];
+	const shown = useRef(0);
+	const from = shown.current;
+	useLayoutEffect(() => {
+		shown.current = words.length;
+	});
+	const plain = Math.max(0, words.length - FADING);
+	const stagger = Math.min(12, 160 / Math.max(1, words.length - from));
+	return (
+		<>
+			{words.slice(0, plain).join("")}
+			{words.slice(plain).map((word, at) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: a word is its place in a text that only grows.
+				<Word delay={Math.round(Math.max(0, plain + at - from) * stagger)} key={plain + at} text={word} />
+			))}
+		</>
+	);
+}
+
+/** Its delay is the one it came with. */
+function Word({ text, delay }: { readonly text: string; readonly delay: number }) {
+	const [came] = useState(delay);
+	return (
+		<span className={styles.word} style={{ animationDelay: `${came}ms` }}>
+			{text}
+		</span>
+	);
+}
+
+/** One step of the unfolded run. An error in a call's card costs that card. */
+export const UnfoldedStep = memo(function UnfoldedStep(props: {
+	readonly step: RunStep;
+	readonly conversation: ConversationKey;
+}) {
+	const { step, conversation } = props;
+	if (step.kind !== "call")
+		return step.kind === "thought" ? (
+			<Thought step={step} />
+		) : (
+			<div className={styles.note} data-ultimate-step="note">
+				<Markdown text={step.text} />
+			</div>
+		);
+	return (
+		<div className={styles.unfolded} data-ultimate-step={step.call.name}>
+			<Guard
+				fallback={
+					<div className={styles.plain}>
+						<CallWords call={step.call} />
+					</div>
+				}
+				what="a call's card"
+			>
+				<ToolCallView call={step.call} conversation={conversation} />
+			</Guard>
+		</div>
+	);
+});
+
+function Thought({ step }: { readonly step: Extract<RunStep, { readonly text: string }> }) {
+	const { t } = useMessages(messages);
+	return (
+		<Collapsible.Root className={styles.unfolded} data-ultimate-step="thought">
+			<Collapsible.Trigger className={styles.thoughtHead}>
+				<Chevron />
+				<span className={step.streaming ? styles.shimmer : undefined}>
+					{t(step.streaming ? "reasoning" : "thought")}
+				</span>
+				<span className={styles.preview}>{plainThought(step.text).split("\n")[0]}</span>
+			</Collapsible.Trigger>
+			<Collapsible.Panel className={styles.thoughtBody}>
+				<Markdown text={step.text} />
+			</Collapsible.Panel>
+		</Collapsible.Root>
+	);
+}

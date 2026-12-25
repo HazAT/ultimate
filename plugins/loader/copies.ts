@@ -1,0 +1,47 @@
+// Copies of the Pi's stored data. A plugin's new version may move its tables to a version the old code refuses, and Pi
+// Roam has no way back (its docs/data.md), so a load that may do that is preceded by one. They hold the Pi's sign-ins: 0700.
+import { existsSync } from "node:fs";
+import { chmod, mkdir, readdir, rename, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { backup, DatabaseSync } from "node:sqlite";
+
+/** How many copies stay. */
+export const KEPT = 3;
+
+/** The names of our copies: when, then the commit. A folder of any other name there is somebody's own. */
+const OURS = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-[0-9a-f]{7}(\.partial)?$/;
+
+/**
+ * Copies every store in data folder `data` (the server's and each session's) into a new folder of `into`, each as it is at
+ * one moment, and drops our oldest copies; the new one's path. A folder there without `.partial` is always a whole copy.
+ */
+export async function copyStores(data: string, into: string, commit: string): Promise<string> {
+	const made = join(into, `${new Date().toISOString().replace(/[:.]/g, "-")}-${commit.slice(0, 7)}`);
+	const partial = `${made}.partial`;
+	await mkdir(into, { recursive: true, mode: 0o700 });
+	for (const left of await readdir(into))
+		if (OURS.test(left) && left.endsWith(".partial")) await rm(join(into, left), { recursive: true, force: true });
+	const sessions = existsSync(join(data, "workers")) ? await readdir(join(data, "workers")) : [];
+	for (const store of ["server", ...sessions.map((session) => join("workers", session))]) {
+		const from = join(data, store, "store.sqlite");
+		if (!existsSync(from)) continue;
+		const to = join(partial, store, "store.sqlite");
+		await mkdir(dirname(to), { recursive: true, mode: 0o700 });
+		const database = new DatabaseSync(from, { readOnly: true });
+		try {
+			// One moment held for the whole copy: without it, it begins again at each write of a busy session.
+			database.exec("BEGIN");
+			database.prepare("SELECT count(*) FROM sqlite_master").get();
+			await backup(database, to);
+			await chmod(to, 0o600);
+		} finally {
+			database.close();
+		}
+	}
+	await rename(partial, made);
+	// Their names begin with the time.
+	const all = (await readdir(into)).filter((each) => OURS.test(each)).sort();
+	for (const old of all.slice(0, -KEPT))
+		if (join(into, old) !== made) await rm(join(into, old), { recursive: true, force: true });
+	return made;
+}

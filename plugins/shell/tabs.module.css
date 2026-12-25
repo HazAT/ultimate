@@ -1,0 +1,447 @@
+/* The tabs, as flat as Pi Roam's own (its layout/tab-bar.module.css and, for a phone, coding.module.css), which stand beside them:
+ * the same heights, hairlines and colours. The rules for the window's title row are Pi Roam's too. */
+.band {
+	--edge: var(--semantic-color-border-secondary);
+
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	flex: none;
+	min-inline-size: 0;
+	background: var(--semantic-color-background-surface);
+}
+
+/* On a phone nothing around gives these. */
+.band[data-strip] {
+	align-items: center;
+}
+
+.band[data-strip]:not([data-in-bar]) {
+	--tab-height: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
+}
+
+/* The strip meets the title bar, as Pi Roam's does, and so does the chat where the tabs stand in it. */
+[data-coding-session][data-coding-session]:has([data-ultimate-strip]) {
+	padding-block-start: 0;
+}
+
+/* Its foot, under the tabs: the shown one covers it. */
+.band::after {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset-inline: 0;
+	inset-block-end: 0;
+	border-block-end: 1px solid var(--edge);
+	pointer-events: none;
+}
+
+.tabs {
+	display: flex;
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+.tabs:not(:has(~ .end)) {
+	margin-inline-end: auto;
+}
+
+.list {
+	flex: 0 1 auto;
+	flex-wrap: nowrap;
+	gap: 0;
+	min-inline-size: 0;
+	border-block-end: 0;
+}
+
+.scroller {
+	--fade: var(--semantic-dimension-size-scroll-area-fade);
+	--fade-left: 0px;
+	--fade-right: 0px;
+
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scroll-padding-inline: var(--fade);
+	scrollbar-width: none;
+}
+
+.scroller::-webkit-scrollbar {
+	display: none;
+}
+
+.scroller[data-cut~="left"] {
+	--fade-left: var(--fade);
+}
+
+.scroller[data-cut~="right"] {
+	--fade-right: var(--fade);
+}
+
+/* Never over the ring of the keyboard's focus. */
+@media (forced-colors: none) {
+	.scroller:is([data-cut~="left"], [data-cut~="right"]):not(:has(:focus-visible)) {
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			black var(--fade-left),
+			black calc(100% - var(--fade-right)),
+			transparent
+		);
+	}
+}
+
+.row {
+	display: flex;
+	inline-size: max-content;
+}
+
+.tab {
+	--app-region: no-drag;
+
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	box-sizing: border-box;
+	block-size: var(--tab-height);
+	max-inline-size: 15rem;
+	color: var(--semantic-color-text-secondary);
+
+	/* What a tile stands on (rail.module.css). */
+	--row: var(--semantic-color-background-surface);
+}
+
+.tab::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-block-start: 1px solid var(--edge);
+	border-inline-end: 1px solid var(--edge);
+	pointer-events: none;
+}
+
+.tab[data-active] {
+	--row: var(--semantic-color-background-canvas);
+	background: var(--row);
+}
+
+@media (hover: hover) {
+	.tab:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+/* Pi Roam's own tabs too: its rule for this asks for its own band. */
+.band[data-focused] :is(.tab, [data-pane-tab])[data-active] {
+	color: var(--semantic-color-text-primary);
+}
+
+.band[data-focused] :is(.tab, [data-pane-tab])[data-active]::before {
+	border-block-start-color: var(--semantic-color-background-fill-selected);
+}
+
+.link:active > * {
+	translate: 0 1px;
+}
+
+.link {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	align-self: stretch;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	margin-inline: 0;
+	padding: 0 0.75rem;
+	color: inherit;
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.tab[data-active] .link:not(:last-child) {
+	padding-inline-end: 0.125rem;
+}
+
+.link::after {
+	content: none;
+}
+
+.tab:has(> .link:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * (var(--semantic-dimension-border-width-focus-ring) + 1px));
+}
+
+.link:focus-visible {
+	outline: none;
+}
+
+/* As many whole cells as they need. */
+.tab:is([data-kind="ultimate"], [data-kind="coordinator"]) {
+	inline-size: calc-size(auto, round(up, size, var(--u-cell)));
+	max-inline-size: none;
+}
+
+/* What the last cell leaves over stands on both sides. */
+.tab:is([data-kind="ultimate"], [data-kind="coordinator"]) .link {
+	justify-content: center;
+}
+
+/* In the list behind ⋯, in the middle of its column of icons. */
+.icon {
+	--row: var(--semantic-color-background-surface);
+
+	display: grid;
+	place-items: center;
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* A desktop's list has lines of text, and the tile is as high as one. */
+@media (width >= 48rem) {
+	.icon > :first-child {
+		inline-size: 1.125rem;
+		block-size: 1.125rem;
+		font-size: var(--semantic-typography-ui-tertiary-font-size);
+	}
+
+	.icon svg {
+		inline-size: 0.6875rem;
+		block-size: 0.6875rem;
+	}
+}
+
+/* There a title is only text: this draws the wordmark over Ultimate's (`branches/starter.module.css`). A screen reader says the text. */
+[data-pane-pick] > :has(> [data-ultimate-name]) + * {
+	font-size: 0;
+}
+
+[data-pane-pick] > :has(> [data-ultimate-name]) + *::before {
+	content: "ULTIMATE" / "";
+	color: var(--semantic-color-text-link);
+	font: 600 var(--semantic-typography-ui-primary-font-size) / 1.25rem var(--semantic-font-family-ui);
+	letter-spacing: 0.2em;
+}
+
+.title {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tab[data-pending] .title {
+	font-style: italic;
+}
+
+.close {
+	flex: none;
+	margin-inline-end: 0.125rem;
+	color: inherit;
+}
+
+/* Another tab's × comes over its name's end under the pointer, so that no room waits for it; a finger closes the shown one. */
+.tab:not([data-active]) .close {
+	display: none;
+}
+
+@media (hover: hover) {
+	.tab:not([data-active]):is(:hover, :focus-within) .close {
+		position: absolute;
+		inset-inline-end: 0;
+		display: inline-flex;
+		background: var(--semantic-color-background-surface);
+	}
+}
+
+.unseen,
+.unopened {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: 0.125rem;
+	background: var(--semantic-color-icon-information);
+}
+
+.unopened {
+	position: absolute;
+	inset-block-start: 0.25rem;
+	inset-inline-end: 0.25rem;
+}
+
+/* Where a dragged tab goes. */
+.insert {
+	flex: none;
+	align-self: center;
+	inline-size: var(--semantic-dimension-border-width-medium);
+	block-size: calc(var(--tab-height) - 2 * var(--semantic-dimension-space-padding-x-small));
+	border-radius: 0.125rem;
+	background: var(--semantic-color-border-primary);
+}
+
+.end {
+	position: relative;
+	display: flex;
+	flex: none;
+	align-items: center;
+	align-self: center;
+	margin-inline: var(--semantic-dimension-space-padding-x-small) auto;
+}
+
+/* In the window's title row the band fills the row over its group, its tabs at the row's foot; the window is dragged by the
+ * band's empty parts. */
+[data-title-row="up"] .band[data-top-band] {
+	--app-region: drag;
+
+	box-sizing: border-box;
+	block-size: var(--title-row-block-size, auto);
+	margin-block-start: calc(-1 * var(--title-row-block-size, 0px));
+	padding-block-start: max(0px, var(--title-row-block-size, 0px) - var(--tab-height));
+	padding-left: var(--band-clear-left, 0px);
+	padding-right: var(--band-clear-right, 0px);
+}
+
+[data-title-row="up"] .band[data-top-band] > .tabs {
+	flex-shrink: 1000;
+}
+
+[data-title-row="up"] .band[data-top-band] > :is(.end, [data-pane-group-menu]) {
+	flex-shrink: 1;
+	min-inline-size: 0;
+}
+
+[data-title-row="up"] .band[data-top-band] > .end {
+	margin-inline-start: min(25%, var(--semantic-dimension-space-padding-x-small));
+	overflow: hidden;
+}
+
+[data-title-row="up"] .band[data-top-band] > [data-pane-group-menu] {
+	--host-menu-margin: calc(0 * var(--titlebar-area-height));
+
+	margin-inline: min(25%, var(--semantic-dimension-space-padding-x-small));
+	margin-block-end: var(--host-menu-margin, var(--semantic-dimension-space-padding-x-small));
+	overflow-x: clip;
+}
+
+[data-title-row="up"] .band[data-top-band] > .end :focus-visible {
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+[data-title-row="down"] .band[data-top-band] {
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.goodbye {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.375rem 0.5rem 0.375rem 0.75rem;
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	background: color-mix(in oklab, var(--u-success) 8%, var(--u-background));
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.goodbye[data-ultimate-goodbye="concluded"] {
+	background: var(--semantic-color-background-surface);
+}
+
+.goodbye p {
+	flex: 1;
+	min-inline-size: 0;
+	max-block-size: 7.5rem;
+	margin: 0;
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+}
+
+.goodbye q {
+	display: block;
+	color: var(--semantic-color-text-primary);
+	white-space: pre-wrap;
+}
+
+/* In a phone's title bar (title-bar.module.css), whose foot is theirs. The tabs take all the room there is, so that + and ⋯
+ * stand still. */
+.band[data-in-bar] {
+	--tab-padding: 0.5rem;
+
+	flex: 1 1 0;
+	background: none;
+}
+
+.band[data-in-bar]::after {
+	content: none;
+}
+
+.band[data-in-bar] :is(.tabs, .list, .scroller) {
+	flex: 1 1 0;
+}
+
+.band[data-in-bar] .scroller {
+	--fade: 0.625rem;
+
+	container-type: inline-size;
+}
+
+/* The one shown is never wider than what can be seen: its name gives way. ⋯ closes it. */
+.band[data-in-bar] .scroller .tab {
+	max-inline-size: max(5rem, 100cqi - 2 * var(--fade));
+}
+
+.band[data-in-bar] .tab .link:is(*, :not(:last-child)) {
+	padding-inline: var(--tab-padding);
+}
+
+/* No room for whole cells. */
+.band[data-in-bar] .tab:is([data-kind="ultimate"], [data-kind="coordinator"]) {
+	inline-size: auto;
+	min-inline-size: 2.5rem;
+}
+
+/* On the narrowest phones the label needs it more. */
+@container (width < 8rem) {
+	.band[data-in-bar] .tab .link:is(*, :not(:last-child)) {
+		gap: 0.25rem;
+		padding-inline: 0.25rem;
+	}
+}
+
+.band[data-in-bar] .link > [data-ultimate-label] {
+	min-inline-size: 0;
+}
+
+.band[data-in-bar] .close {
+	display: none;
+}
+
+.band[data-in-bar] > [data-icon-button] {
+	inline-size: 2.25rem;
+	block-size: 2.75rem;
+	margin: 0;
+}
+
+@media (prefers-contrast: more) {
+	.band {
+		--edge: var(--semantic-color-border-primary);
+	}
+}
+
+@media (forced-colors: active) {
+	.band .tab:not([data-active])::before {
+		border-block-start: 0;
+	}
+
+	.band .tab[data-active]::before {
+		border-color: CanvasText;
+		forced-color-adjust: none;
+	}
+
+	.band[data-focused] .tab[data-active]::before {
+		border-color: Highlight;
+	}
+}

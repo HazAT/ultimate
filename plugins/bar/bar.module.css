@@ -1,0 +1,261 @@
+/* The frame gives up the bar's height, so nothing is ever under the bar; the safe area below belongs to the bar alone. Without
+ * the frame, should Pi Roam rename it, there is no bar rather than one over the message box. */
+:root:has([data-frame]):has([data-ultimate-bar]) {
+	--u-bar: calc(24px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+:root:has([data-ultimate-bar]) [data-frame] {
+	--frame-block-size: calc(100dvh - var(--u-bar));
+	--safe-area-inset-bottom: 0px;
+	block-size: calc(100dvh - var(--u-bar));
+	/* Elanor's layout is at least the window's height. */
+	min-block-size: 0;
+}
+/* The bar stands between the message box and a phone's edge, so the room Pi Roam keeps free for that edge goes. */
+@media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+	:root:has([data-ultimate-bar]) [data-frame] [data-main-foot] {
+		--dock-room: 0px;
+	}
+}
+.bar {
+	position: fixed;
+	inset-inline: 0;
+	inset-block-end: 0;
+	box-sizing: border-box;
+	block-size: var(--u-bar);
+	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+	padding-inline: 6px;
+	display: none;
+	align-items: flex-start;
+	gap: 8px;
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	background: var(--u-sidebar, var(--semantic-color-background-surface));
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 23px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+:root:has([data-frame]) .bar {
+	display: flex;
+}
+/* A phone's keyboard is up: the room is the message's. */
+:root:has([data-frame]):has([data-ultimate-bar]):has([data-composer][data-keyboard-up]) {
+	--u-bar: 0px;
+	& .bar {
+		display: none;
+	}
+}
+@media print {
+	:root:has([data-frame]) .bar {
+		display: none;
+	}
+}
+/* What doesn't fit wraps onto a second line, which is cut off; ⋯ shows it. */
+.left {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	display: flex;
+	flex-wrap: wrap;
+	block-size: 23px;
+	overflow: hidden;
+	column-gap: 2px;
+}
+/* Gives way first. */
+.project {
+	flex: 0 1000 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.right {
+	display: flex;
+	flex: none;
+	gap: 2px;
+}
+.slot:empty {
+	display: none;
+}
+.bar[data-offline] .slot {
+	opacity: 0.5;
+}
+.item {
+	all: unset;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	block-size: 23px;
+	padding-inline: 6px;
+	cursor: pointer;
+}
+@media (hover: hover) {
+	.item:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+.item[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+.item:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+/* Room for what they usually say, so that nothing beside them moves. */
+.agents {
+	min-inline-size: 8ch;
+}
+.rate {
+	min-inline-size: 9ch;
+	text-align: end;
+}
+.spark {
+	flex: none;
+	opacity: 0.6;
+	overflow: visible;
+}
+.detail {
+	box-sizing: border-box;
+	max-inline-size: min(28rem, calc(100vw - 1rem));
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.6;
+}
+.table {
+	border-spacing: 0;
+	& th {
+		font-weight: normal;
+	}
+	& tr > * {
+		padding: 0 0 0 14px;
+		text-align: end;
+	}
+	& tr > :first-child {
+		padding: 0;
+		text-align: start;
+	}
+	& tbody {
+		color: var(--semantic-color-text-primary);
+	}
+}
+.note {
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-ui);
+	margin: 6px 0 0;
+}
+.stack {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+}
+/* A phone's panels are as wide as the message box, and what is in them too. Behind ⋯ each item shows its details at once. */
+@media (width < 48rem) {
+	.detail :is(.table, .limits) {
+		inline-size: 100%;
+	}
+	/* No room for four columns: the tokens go below the name and its price, as in a chat's own costs (`../context`). */
+	.table,
+	.table tbody {
+		display: grid;
+		gap: 8px;
+	}
+	.table thead {
+		display: none;
+	}
+	.table tr {
+		display: grid;
+		column-gap: 1ch;
+		grid-template-columns: auto 1fr auto;
+		& > * {
+			padding: 0;
+			text-align: start;
+			white-space: nowrap;
+		}
+		& > td {
+			grid-row: 2;
+			color: var(--semantic-color-text-secondary);
+		}
+		& > :first-child {
+			grid-column: 1 / 3;
+			white-space: normal;
+		}
+		& > td:last-child {
+			grid-area: 1 / 3;
+			color: inherit;
+		}
+	}
+	.stack {
+		gap: 14px;
+		& > * {
+			inline-size: 100%;
+		}
+	}
+}
+.title {
+	margin: 0 0 6px;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	font-weight: 600;
+}
+.gauge {
+	display: block;
+	block-size: 5px;
+	overflow: hidden;
+	border-radius: 0.125rem;
+	background: var(--u-hatch, color-mix(in srgb, currentColor 22%, transparent));
+	color: var(--tone, inherit);
+	& > span {
+		display: block;
+		block-size: 100%;
+		background: currentColor;
+		opacity: 0.7;
+	}
+}
+.said {
+	color: var(--tone, inherit);
+}
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	& .gauge {
+		inline-size: 24px;
+	}
+}
+.chip + .chip {
+	margin-inline-start: 6px;
+}
+.chip[data-stale] {
+	opacity: 0.55;
+}
+.chip,
+.limits > * {
+	&[data-tone="warning"] {
+		--tone: var(--semantic-color-text-warning);
+	}
+	&[data-tone="error"] {
+		--tone: var(--semantic-color-text-negative);
+	}
+}
+.limits {
+	display: grid;
+	gap: 8px;
+	inline-size: min(18rem, calc(100vw - 3rem));
+}
+.plan,
+.limit {
+	display: flex;
+	gap: 8px;
+	& > :last-child {
+		margin-inline-start: auto;
+	}
+}
+.plan > :first-child,
+.limit {
+	color: var(--semantic-color-text-primary);
+}
+.plan > :nth-child(2) {
+	text-transform: capitalize;
+}

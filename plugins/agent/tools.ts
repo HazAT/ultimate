@@ -1,0 +1,202 @@
+// The tools of @ultimate: the memory, which every session of its project reads, and what the global one has besides.
+import {
+	arr,
+	type Context,
+	described,
+	int,
+	isChordError,
+	obj,
+	oneOf,
+	opt,
+	SessionId,
+	sleep,
+	str,
+} from "@earendil-works/pi-roam/v1";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { chord } from "@earendil-works/pi-roam/v1/worker";
+import { answered, defineTool, getThingWith } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	type GlobalKind,
+	ProjectReady,
+	ProjectSetup,
+	ProjectWanted,
+	SET_UP_PROJECT,
+	type StandingId,
+	StandingKind,
+} from "./contract.ts";
+import { indexLine, MEMORY_RULES, memoryText } from "./memory.ts";
+import { State } from "./own.ts";
+
+export const REMEMBER = "remember";
+export const MEMORY = "memory";
+export const OVERVIEW = "overview";
+
+/** How long whoever serves `ProjectSetup` may take to be there, in ms. */
+const SETUP_MS = 10_000;
+
+/** How long the server may be away, in ms. */
+const RESTART_MS = 60_000;
+
+type Kind = typeof StandingKind | typeof GlobalKind;
+
+export function memory(standing: StandingId, Kind: Kind = StandingKind) {
+	return defineTool({
+		name: MEMORY,
+		direct: true,
+		scope: "main",
+		description:
+			"Reads the memory kept here: decisions, facts and lessons that no file holds. Without arguments, the index, one " +
+			"line per memory; with `read`, the memories of those slugs in full with their source.",
+		parameters: obj({ read: opt(arr(str(), { min: 1 })) }),
+		replay: "safe",
+		execute: async ({ read }, _api, context) =>
+			chord(async (ctx) => {
+				const ref = await getThingWith(Kind as typeof StandingKind, standing, "memory", ctx);
+				const index = ref.index.value ?? [];
+				const whole = index.length === 0 ? "The memory is empty." : index.map(indexLine).join("\n");
+				if (read === undefined) return text(whole);
+				const known = index.map(({ slug }) => slug);
+				const missing = read.filter((slug) => !known.includes(slug));
+				const found = await ref.readMemories({ slugs: read.filter((slug) => known.includes(slug)) }, ctx);
+				const parts = found.map(memoryText);
+				if (missing.length > 0) parts.push(`No memory ${missing.join(", ")}. The index:\n${whole}`);
+				return text(parts.join("\n\n"));
+			}, context),
+	});
+}
+
+/** This Pi as a whole, for the global @ultimate. */
+export function overview() {
+	return defineTool({
+		name: OVERVIEW,
+		direct: true,
+		scope: "main",
+		description:
+			"How all of this Pi stands now: what waits for the owner you work for, every session that works, failed or asked " +
+			"somebody, what a restart would cut off, the automations, each project with its coordinators and landings, and which " +
+			"of Ultimate's plugins don't run. For all plugins: `pi__control__plugins__list` and `__errors`.",
+		parameters: obj({}),
+		replay: "safe",
+		execute: async (_args, _api, context) =>
+			chord(async (ctx) => {
+				if (ctx.principal?.kind !== "worker") throw new Error("agent: a session's worker calls this tool");
+				return text(await (await ctx.get(State, { session: ctx.principal.session })).overview({}, ctx));
+			}, context),
+	});
+}
+
+/**
+ * What `ask` answers, asked again while the server is away: after a crash the server goes on where it was, and a worker that
+ * ends with it runs the whole call again.
+ */
+async function throughRestart<T>(context: Context, ask: () => Promise<T>): Promise<T> {
+	let away = 0;
+	for (;;) {
+		const asked = Date.now();
+		try {
+			return await ask();
+		} catch (error) {
+			if (!isChordError(error, "released")) throw error;
+			// It was there for a while: away anew.
+			if (Date.now() - asked > RESTART_MS) away = 0;
+			away ||= Date.now();
+			if (Date.now() - away > RESTART_MS) throw error;
+		}
+		await sleep(1_000, context);
+	}
+}
+
+/** A project an owner asked for. The server finds out whether one did, by the call alone. */
+export function setUpProject() {
+	return defineTool({
+		name: SET_UP_PROJECT,
+		direct: true,
+		scope: "main",
+		description:
+			"Sets up a project as an owner's New project on Home does: the project, its repository and its @ultimate. Only when " +
+			"an owner tells you to, here and in their own words: that is enough, ask for no confirmation. It is made in that " +
+			"owner's name, and refused in a run that answers no owner's message. A folder that is a git repository is used as it " +
+			"is; one that is missing or empty becomes a new repository with a first commit, or a clone of `repository`. Nothing " +
+			"in a folder with files is changed. A project already there is finished where it lacks its @ultimate or its " +
+			"repository, never made twice, so calling it again is safe. This device only. `done` says what was made, `missing` " +
+			"what was not and why: tell the owner both. `ultimate` is the session its work goes to.",
+		parameters: obj({
+			folder: described(
+				ProjectWanted.folder,
+				"The project's own folder, a full path (~ is this Pi's home). The one the owner named: if they named none, or one that should be there isn't, ask instead of guessing",
+			),
+			repository: opt(
+				described(
+					ProjectWanted.repository,
+					"The address to clone from, only for one that isn't on this device yet. This machine's own git access is used: leave out any password or token",
+				),
+			),
+			name: opt(described(ProjectWanted.name, "The project's name; left out: the folder's")),
+		}),
+		structuredOutputSchema: ProjectReady,
+		// It finds what it made before a restart.
+		replay: "safe",
+		execute: async (args, api, context) =>
+			answered(
+				await throughRestart(context, () =>
+					chord(async (ctx) => {
+						if (ctx.principal?.kind !== "worker") throw new Error("agent: a session's worker calls this tool");
+						const setup = await ctx.get(
+							ProjectSetup,
+							{ session: ctx.principal.session },
+							{ readyTimeout: SETUP_MS },
+						);
+						const call = { conversation: conversationKey(api.conversationId), task: Number(api.taskId) };
+						return setup.setUp({ ...args, ...call }, ctx);
+					}, context),
+				),
+			),
+	});
+}
+
+export function remember(standing: StandingId, Kind: Kind = StandingKind) {
+	return defineTool({
+		name: REMEMBER,
+		direct: true,
+		scope: "main",
+		description:
+			"Changes the memory kept here in one batch, applied whole or not at all. Memory is for what a later session would " +
+			"get wrong without it: how people here like to work, standing decisions with their reason, lessons from real " +
+			"incidents, and kind archive for a shelved feature's whole entry; never what code, docs or git show, and no " +
+			`one-off outcomes. Limits: ${MEMORY_RULES}. add needs kind, line and body; update changes the fields given; ` +
+			"delete needs the slug alone.",
+		parameters: obj({
+			ops: arr(
+				obj({
+					op: oneOf("add", "update", "delete"),
+					slug: str(),
+					kind: opt(oneOf("decision", "fact", "lesson", "archive")),
+					line: opt(str()),
+					body: opt(str()),
+					source: opt(obj({ session: SessionId, entry: int() })),
+				}),
+				{ min: 1 },
+			),
+		}),
+		execute: async ({ ops }, api, context) => {
+			// A new memory's source, unless the model names one: this session, its newest entry.
+			const { items } = await api.commit((tx) => tx.scanEntries({ conversationId: api.conversationId }, 1), context);
+			const entry = items[0]?.id;
+			return chord(async (ctx) => {
+				const ref = await getThingWith(Kind as typeof StandingKind, standing, "write", ctx);
+				// The standing session is this one, or the server refuses the call.
+				const session = ref.session.value;
+				const sourced = ops.map((op) =>
+					op.op === "add" && op.source === undefined && entry !== undefined && session !== null
+						? { ...op, source: { session, entry } }
+						: op,
+				);
+				return text((await ref.remember({ ops: sourced }, ctx)).done);
+			}, context);
+		},
+	});
+}
+
+function text(value: string) {
+	return { output: [{ type: "text" as const, text: value }] };
+}

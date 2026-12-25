@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.claude-code",
+	"version": "0.3.0",
+	"title": "Claude Code",
+	"description": "A model provider that sends requests through the claude command installed on the Pi's machine, with that command's own login.",
+	"icon": "terminal",
+	"requires": ["pi.providers", "pi.shell-env"]
+}

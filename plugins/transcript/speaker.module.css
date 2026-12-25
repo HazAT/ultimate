@@ -1,0 +1,33 @@
+/* Who is speaking. Not part of the text: a selection over a chat leaves it out. */
+.line {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-inline-size: 0;
+	block-size: 1.5rem;
+	/* It counts as high as its tile (`transcript.css`). */
+	margin-block: -0.125rem;
+	line-height: 1.5rem;
+	user-select: none;
+}
+
+.name {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	/* As on a tab: a session's title can be a whole sentence. */
+	max-inline-size: 14rem;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.role {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}

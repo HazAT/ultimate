@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.context",
+	"version": "0.1.0",
+	"title": "Context and costs",
+	"description": "How full a chat's context is, what the chat cost and what its prompt holds, under the message box.",
+	"icon": "layers",
+	"requires": ["pi.harness", "pi.providers", "pi.sessions", "pi.transcript"]
+}

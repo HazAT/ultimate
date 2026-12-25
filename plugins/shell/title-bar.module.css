@@ -1,0 +1,122 @@
+/* A phone's one row at the top (title-bar.tsx): as high as a finger needs, on every page, so that it stands still between one
+ * with tabs and one without. */
+[data-frame] > header[data-standalone-phone-bar]:has(.me) {
+	--bar-row: 2.75rem;
+
+	block-size: calc(var(--bar-row) + 1px);
+	min-block-size: 0;
+}
+
+[data-frame] > header[data-standalone-phone-bar]:has(.me) :is([data-coding-rail-open], [data-account]) {
+	block-size: var(--bar-row);
+}
+
+/* One surface from edge to edge, so that only the tab shown stands out. */
+[data-frame] > header[data-standalone-phone-bar]:has(.tabs) {
+	gap: 0;
+	background: var(--semantic-color-background-surface);
+}
+
+/* The tabs reach over the bar's hairline: the one shown is open to its chat. */
+.tabs {
+	--tab-height: calc(var(--bar-row) + 1px);
+
+	display: flex;
+	flex: 1 1 0;
+	align-self: flex-start;
+	min-inline-size: 0;
+	block-size: var(--tab-height);
+}
+
+.tabs [data-title-bar-item] {
+	flex: 1 1 0;
+	gap: 0;
+	min-inline-size: 0;
+}
+
+.me {
+	display: flex;
+	flex: none;
+}
+
+.said {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.button {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+
+	position: relative;
+	inline-size: var(--bar-row);
+	block-size: var(--bar-row);
+	padding: 0;
+}
+
+/* On the initial's edge: what is wrong as its own sign, what can wait as a dot. */
+.sign {
+	--tone: var(--semantic-color-icon-information);
+
+	position: absolute;
+	inset-block-start: 0.1875rem;
+	inset-inline-end: 0.0625rem;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+	border-radius: 0.125rem;
+	background: var(--semantic-color-background-canvas);
+	color: var(--tone);
+}
+
+.sign svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.sign[data-tone="error"] {
+	--tone: var(--semantic-color-icon-negative);
+}
+
+.sign[data-tone="warning"] {
+	--tone: var(--semantic-color-icon-warning);
+}
+
+.sign[data-tone="quiet"] {
+	inset-block-start: 0.375rem;
+	inset-inline-end: 0.3125rem;
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	border: 2px solid var(--semantic-color-background-canvas);
+	background: var(--tone);
+}
+
+/* A page's sign before its name, as Pi Roam's. */
+.mark {
+	display: inline-flex;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.name {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mark svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.other {
+	display: flex;
+	padding-block: 0.25rem;
+}

@@ -1,0 +1,23 @@
+// For other plugins' pages: something to do about how full a chat's context is, shown on the bar that says so.
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import type { ComponentType, ReactNode } from "react";
+import { contextPlugin } from "./plugin.ts";
+
+/** `name`: why the bar stands out, in a few words. `card`: what stands first in what a press on it opens; `close` closes that. */
+export type Hint = { readonly name: string; readonly card: (close: () => void) => ReactNode };
+
+/** Draws `children`, with a hint while there is one for this conversation. */
+export type HintProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly children: (hint: Hint | undefined) => ReactNode;
+};
+
+/** One plugin has it; of several, the first. */
+export const ContextHint = contextPlugin.registry<ComponentType<HintProps>, ComponentType<HintProps> | undefined>(
+	"hint",
+	{
+		version: 1,
+	},
+);

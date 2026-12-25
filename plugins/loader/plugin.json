@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.loader",
+	"version": "0.3.0",
+	"title": "Loader",
+	"description": "Where a project's repository holds this Pi's own plugins: loads what landed there by itself, after a copy of the stored data, and tells @ultimate when it fails.",
+	"icon": "refresh",
+	"requires": ["pi.sessions", "pi.coding", "ultimate.agent"]
+}

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.reader",
+	"version": "0.1.0",
+	"title": "Reader mode",
+	"description": "On a phone, a button that hides everything but the conversation, and one that brings it back.",
+	"icon": "menu_book",
+	"requires": ["pi.sessions", "pi.transcript"]
+}

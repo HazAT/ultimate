@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.bar",
+	"version": "0.1.0",
+	"title": "Status bar",
+	"description": "A line along the bottom of the page that other plugins add to: agents at work, tokens per second and what a project used.",
+	"icon": "bottom_panel_open",
+	"requires": ["pi.sessions", "pi.chrome", "ultimate.agent"]
+}

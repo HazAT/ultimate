@@ -1,0 +1,112 @@
+// Questions on the page: the card where the agent asked and in the Inbox, what an answer leaves in the transcript, and
+// the tool's switch in Settings.
+import { defineFacet, type JsonObject, type Static, Translations } from "@earendil-works/pi-roam/v1";
+import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { CheckRow, ForumIcon, type RequestFormProps, requestForm, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import {
+	type EntryRendererProps,
+	entryRenderer,
+	type ItemCall,
+	toolCard,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { guarded, saying } from "../shared/guard.tsx";
+import styles from "./ask.module.css";
+import { AskCard } from "./ask-card.tsx";
+import {
+	type AnswerData,
+	AnswerEntry,
+	ASK,
+	type AskId,
+	AskRequest,
+	AskToolsKind,
+	type ClosedData,
+	ClosedEntry,
+	gist,
+} from "./contract.ts";
+import { Back } from "./icons.tsx";
+import { messages } from "./messages.ts";
+import { useLabels } from "./question.tsx";
+
+const broken = saying(messages.message("broken"));
+
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	switchesPage(self, AskToolsKind, {
+		title: messages.message("kindTitle"),
+		icon: ForumIcon,
+		makeRow: CheckRow,
+		note: messages.message("note"),
+		hiddenLine: messages.message("hidden"),
+		switches: [ASK],
+		labels: { [ASK]: { label: messages.message("toolAsk"), line: messages.message("toolAskLine") } },
+	});
+	toolCard(self, ASK, {
+		describe: () => ({ kind: "tool", verb: messages.message("asked") }),
+		running: () => ({ kind: "tool", verb: messages.message("asking") }),
+		standalone: true,
+		item: guarded("a question", CallCard, broken),
+	});
+	requestForm(self, AskRequest, guarded("a question in the Inbox", InboxCard, broken), {
+		icon: ForumIcon,
+		title: messages.message("question"),
+		description: AskTitle,
+		keepDraft: true,
+	});
+	entryRenderer(self, AnswerEntry, guarded("an answer", Answered, broken));
+	entryRenderer(self, ClosedEntry, guarded("a closed question", Closed, broken));
+});
+
+function CallCard({ call: { session, args, details } }: { readonly call: ItemCall }) {
+	const ask = (details as JsonObject | undefined)?.ask as AskId | undefined;
+	const text = args.kind === "object" && typeof args.value.text === "string" ? args.value.text : undefined;
+	return ask === undefined ? null : <AskCard ask={ask} session={session} text={text} />;
+}
+
+type Asked = Static<typeof AskRequest.input>;
+
+/** Said anew from the question itself: what is stored may be older than how a title is made today. */
+const AskTitle = ({ input: { text, questions } }: { readonly input: Asked }) => gist(text, questions);
+
+function InboxCard({ request, input }: RequestFormProps<Asked, Static<typeof AskRequest.answer>>) {
+	return <AskCard ask={request} away session={input.session} text={input.text} />;
+}
+
+/** Under its card, an answer is one quiet line: the card has the words. */
+function Answered({ entry, committed }: EntryRendererProps<AnswerData>) {
+	const { t } = useMessages(messages);
+	const labelOf = useLabels();
+	const { ask, reply, questions } = entry.data;
+	const words = reply.answers.map(({ question, answer }) => {
+		const asked = questions.find(({ text }) => text === question);
+		return [answer]
+			.flat()
+			.map((label) => (asked ? labelOf(asked, label) : label))
+			.join(", ");
+	});
+	const author = inputAuthor(committed);
+	return (
+		<div className={styles.reply} data-ask-reply={ask} data-ultimate-event="">
+			<Back />
+			<span>{t("answered", author?.kind === "person" ? author.name : "")}</span>
+			<span className={styles.gist}>
+				{[...words, ...(reply.note === undefined ? [] : [reply.note])].join(" · ")}
+			</span>
+		</div>
+	);
+}
+
+/** That a question closed without an answer: the agent reads it with its next message. */
+function Closed({ entry }: EntryRendererProps<ClosedData>) {
+	const { t } = useMessages(messages);
+	const { how, name, gist } = entry.data;
+	// The card above says it, and the message itself is right below that.
+	if (how === "talked") return null;
+	return (
+		<div className={styles.reply} data-ask-gone={how} data-ultimate-event="">
+			<Back />
+			<span>{how === "dismissed" ? t("dismissed", name) : t("expired")}</span>
+			<span className={styles.gist}>{gist}</span>
+		</div>
+	);
+}

@@ -1,0 +1,24 @@
+.place {
+	display: inline-flex;
+}
+
+.choice {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.elapsed {
+	font-variant-numeric: tabular-nums;
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: flex-start;
+	max-inline-size: min(22rem, calc(100vw - 2rem));
+}
+
+.writing {
+	opacity: 0.4;
+}

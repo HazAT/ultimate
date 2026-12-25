@@ -1,0 +1,796 @@
+/* A tool call's card, and its line inside a script's card. */
+.card {
+	min-inline-size: 0;
+	overflow: hidden;
+	border: 1px solid color-mix(in oklab, var(--u-line) 80%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--u-card) 50%, transparent);
+	color: var(--u-muted);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-code-secondary-font-size);
+	line-height: 1.5;
+	text-align: start;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+}
+
+.trigger {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: center;
+	box-sizing: border-box;
+	column-gap: 0.5rem;
+	min-inline-size: 0;
+	min-block-size: 2rem;
+	margin: 0;
+	padding: 0 0.625rem;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.trigger:hover {
+	background: color-mix(in oklab, var(--u-accent) 40%, transparent);
+}
+
+.trigger:focus-visible,
+.action:focus-visible,
+.picture:focus-visible,
+.card [tabindex="0"]:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+/* The chevron, the last sign of a head. */
+.trigger > svg {
+	flex: none;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	color: color-mix(in oklab, var(--u-muted) 70%, transparent);
+	transition: rotate 150ms;
+}
+
+.trigger[data-panel-open] > svg {
+	rotate: 90deg;
+}
+
+/* The tool's sign, and on its corner how the call stands. */
+.glyph {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	color: var(--u-muted);
+}
+
+.glyph > svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+:is([data-status="pending"], [data-status="parked"]) > .head .glyph {
+	color: color-mix(in oklab, var(--u-muted) 50%, transparent);
+}
+
+[data-status="running"] > .head .glyph {
+	color: var(--u-brand);
+}
+
+[data-status="error"] > .head .glyph {
+	color: var(--u-error);
+}
+
+:is([data-status="interrupted"], [data-status="cancelled"]) > .head .glyph {
+	color: var(--u-warning);
+}
+
+.badge {
+	position: absolute;
+	inset: auto -0.25rem -0.25rem auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	border-radius: 0.125rem;
+	background: currentColor;
+	box-shadow: 0 0 0 1.5px var(--u-card);
+}
+
+.badge > svg {
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	color: var(--u-card);
+	stroke-width: 4;
+}
+
+.pulse {
+	position: absolute;
+	inset: auto -0.125rem -0.125rem auto;
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	border-radius: 0.125rem;
+	background: var(--u-brand);
+	box-shadow: 0 0 0 1.5px var(--u-card);
+	animation: pulse 1.2s ease-in-out infinite;
+}
+
+.name {
+	flex: none;
+	color: var(--u-foreground);
+	font-weight: 500;
+}
+
+.title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.meta {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+}
+
+.folder {
+	max-inline-size: 12rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.action {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	margin: 0 0.375rem 0 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0.125rem;
+	background: none;
+	color: var(--u-muted);
+	cursor: pointer;
+}
+
+.action:hover {
+	background: var(--u-accent);
+	color: var(--u-foreground);
+}
+
+.action > svg {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}
+
+/* A helper's second line: its task, until the card is open. */
+.under {
+	order: 1;
+	flex-basis: 100%;
+	box-sizing: border-box;
+	overflow: hidden;
+	padding: 0 0 0.5rem 1.375rem;
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-code-secondary-font-size);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.trigger:has(> .under) {
+	padding-block-start: 0.5rem;
+	row-gap: 0.125rem;
+}
+
+.trigger[data-panel-open]:has(> .under) {
+	padding-block-end: 0.5rem;
+}
+
+.trigger[data-panel-open] > .under {
+	display: none;
+}
+
+/* A sentence, not code; its row keeps its height. */
+.said {
+	color: var(--u-foreground);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1;
+}
+
+.person {
+	color: var(--u-foreground);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	font-weight: 500;
+}
+
+.pill {
+	border: 1px solid color-mix(in oklab, currentColor 25%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0 0.375rem;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1rem;
+}
+
+.pill::before {
+	display: inline-block;
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	margin-inline-end: 0.375rem;
+	border-radius: 0.125rem;
+	background: currentColor;
+	vertical-align: 0.0625rem;
+	content: "";
+}
+
+.pill[data-tone="brand"] {
+	color: var(--u-brand);
+}
+
+.pill[data-tone="brand"]::before {
+	animation: pulse 1.2s ease-in-out infinite;
+}
+
+.pill[data-tone="done"] {
+	color: var(--u-success);
+}
+
+/* What an opened card shows. */
+.panel {
+	border-block-start: 1px solid color-mix(in oklab, var(--u-line) 80%, transparent);
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	padding: 0.5rem 0.625rem;
+	overflow-wrap: anywhere;
+}
+
+.label {
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.section[data-tone="faint"],
+.faint {
+	color: var(--u-faint);
+}
+
+.section[data-tone="error"],
+.ending[data-tone="error"],
+.pill[data-tone="error"],
+.diagnostic[data-tone="error"],
+.error {
+	color: var(--u-error);
+}
+
+.section[data-tone="warning"],
+.ending[data-tone="warning"],
+.pill:is([data-tone="interrupted"], [data-tone="cancelled"]),
+.diagnostic[data-tone="warn"] {
+	color: var(--u-warning);
+}
+
+.strong {
+	color: color-mix(in oklab, var(--u-foreground) 90%, transparent);
+}
+
+.brand,
+.pipe {
+	color: var(--u-brand);
+}
+
+.joint {
+	color: var(--u-faint);
+}
+
+.aside {
+	padding-inline-start: 0.25rem;
+	color: var(--u-faint);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.gone {
+	text-decoration: line-through;
+}
+
+.prose {
+	margin: 0;
+	color: color-mix(in oklab, var(--u-foreground) 90%, transparent);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.625;
+	white-space: pre-wrap;
+}
+
+.section[data-tone="error"] .prose {
+	color: inherit;
+}
+
+.list {
+	margin: 0;
+	padding-inline-start: 1.25rem;
+	color: color-mix(in oklab, var(--u-foreground) 90%, transparent);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.625;
+}
+
+/* What a tool printed. The 8 colours of a terminal, readable on its ground in both themes. */
+.output,
+.terminal {
+	--ansi-0: var(--u-faint);
+	--ansi-1: var(--u-error);
+	--ansi-2: var(--u-success);
+	--ansi-3: var(--u-warning);
+	--ansi-4: light-dark(oklch(0.5 0.15 255), oklch(0.75 0.11 255));
+	--ansi-5: light-dark(oklch(0.5 0.18 325), oklch(0.77 0.12 325));
+	--ansi-6: light-dark(oklch(0.5 0.09 210), oklch(0.79 0.09 210));
+	--ansi-7: var(--u-foreground);
+	max-block-size: 20rem;
+	margin: 0;
+	overflow: auto;
+	background: var(--u-terminal);
+	color: color-mix(in oklab, var(--u-foreground) 88%, transparent);
+	font: inherit;
+	line-height: 1.55;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.output[data-tone="error"] {
+	color: color-mix(in oklab, var(--u-error) 92%, var(--u-foreground));
+}
+
+.output {
+	border-radius: 0.125rem;
+	padding: 0.5rem 0.625rem;
+}
+
+.terminal {
+	padding: 0.5rem 0.75rem;
+}
+
+.caret,
+.code[data-writing] [data-code-block]:last-child .line:last-child::after {
+	display: inline-block;
+	inline-size: 0.375rem;
+	block-size: 0.875rem;
+	margin-inline-start: 1px;
+	background: var(--u-brand);
+	vertical-align: middle;
+	content: "";
+	animation: pulse 1.2s ease-in-out infinite;
+}
+
+/* A command, step by step. */
+.step {
+	display: flex;
+	gap: 0.5rem;
+}
+
+.step > div,
+.step > code {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.operator {
+	flex: none;
+	inline-size: 1rem;
+	color: var(--u-faint);
+}
+
+.shell {
+	display: block;
+	color: var(--u-foreground);
+	font: inherit;
+	line-height: 1.6;
+	white-space: pre-wrap;
+}
+
+.heredoc {
+	margin-block-start: 0.25rem;
+	border-inline-start: 1px solid color-mix(in oklab, var(--u-line) 80%, transparent);
+}
+
+.heredoc > .faint {
+	padding-inline: 0.75rem;
+}
+
+/* Code and changes: every line whole, the box scrolls. */
+.code,
+.changes {
+	max-block-size: 24rem;
+	overflow: auto;
+	background: var(--u-terminal);
+	color: color-mix(in oklab, var(--u-foreground) 90%, transparent);
+	line-height: 1.6;
+}
+
+.code {
+	padding: 0.5rem 0.75rem;
+}
+
+.line {
+	display: block;
+	inline-size: max-content;
+	white-space: pre;
+}
+
+.line::before {
+	display: inline-block;
+	position: sticky;
+	inset-inline-start: -0.75rem;
+	box-sizing: border-box;
+	inline-size: calc(var(--digits) + 1rem);
+	padding-inline-end: 1rem;
+	background: var(--u-terminal);
+	color: var(--u-faint);
+	text-align: end;
+	content: attr(data-line) / "";
+}
+
+.changes {
+	max-block-size: 28rem;
+	padding-block: 0.25rem;
+}
+
+.changes > span {
+	display: block;
+	inline-size: max-content;
+	min-inline-size: 100%;
+}
+
+.change {
+	display: flex;
+	white-space: pre;
+}
+
+.change[data-type="add"] {
+	background: color-mix(in oklab, var(--u-diff-add) 10%, transparent);
+}
+
+.change[data-type="del"] {
+	background: color-mix(in oklab, var(--u-diff-del) 10%, transparent);
+}
+
+.change[data-type="add"] > :not(.numbers),
+.added {
+	color: var(--u-diff-add);
+}
+
+.change[data-type="del"] > :not(.numbers),
+.removed {
+	color: var(--u-diff-del);
+}
+
+.change:is([data-type="hunk"], [data-type="gap"]) {
+	padding-inline: 0.75rem;
+	color: var(--u-muted);
+}
+
+.change[data-type="hunk"] {
+	background: color-mix(in oklab, var(--u-secondary) 40%, transparent);
+}
+
+.numbers {
+	display: flex;
+	flex: none;
+	padding-inline-start: 0.75rem;
+	color: var(--u-faint);
+}
+
+.numbers::before,
+.numbers::after {
+	inline-size: var(--digits);
+	text-align: end;
+}
+
+.numbers::before {
+	content: attr(data-old) / "";
+}
+
+.numbers::after {
+	margin-inline-start: 0.5rem;
+	content: attr(data-new) / "";
+}
+
+.sign {
+	flex: none;
+	inline-size: 1.5rem;
+	text-align: center;
+	user-select: none;
+}
+
+.change > :last-child {
+	padding-inline-end: 1rem;
+}
+
+/* What a call was given, by name. */
+.facts {
+	display: grid;
+	grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+	gap: 0.25rem 0.75rem;
+	max-block-size: 24rem;
+	margin: 0;
+	overflow: auto;
+}
+
+.facts > div {
+	display: contents;
+}
+
+.facts dt {
+	overflow: hidden;
+	color: var(--u-faint);
+	text-overflow: ellipsis;
+}
+
+.facts dd {
+	margin: 0;
+	color: color-mix(in oklab, var(--u-foreground) 85%, transparent);
+}
+
+.facts dd[data-text] {
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-code-secondary-font-size);
+	white-space: pre-wrap;
+}
+
+/* A script: its code folds, its calls are lines. */
+.fold > * > :first-child {
+	border-block-start: 0;
+	padding: 0.375rem 0.625rem;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.fold {
+	border-block-end: 1px solid color-mix(in oklab, var(--u-line) 80%, transparent);
+}
+
+.inner {
+	min-inline-size: 0;
+	line-height: 1.7;
+}
+
+.inner > .head > .trigger {
+	min-block-size: 0;
+	padding: 0;
+}
+
+.inner > .head > .trigger > .name {
+	font-weight: 400;
+}
+
+.inner > .panel {
+	margin-block: 0.25rem 0.5rem;
+	border: 1px solid color-mix(in oklab, var(--u-line) 80%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	overflow: hidden;
+	line-height: 1.5;
+}
+
+.stillRunning > span {
+	flex: none;
+	inline-size: 0.75rem;
+	color: var(--u-success);
+	text-align: center;
+}
+
+[data-status="running"] > .head .stillRunning > span {
+	color: var(--u-brand);
+	animation: pulse 1.2s ease-in-out infinite;
+}
+
+.stillRunning {
+	display: flex;
+	gap: 0.5rem;
+	color: var(--u-faint);
+	line-height: 1.7;
+}
+
+/* Pages found and fetched. */
+.pages {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pages > li {
+	display: flex;
+	gap: 0.625rem;
+	padding: 0.5rem 0.625rem;
+}
+
+.pages > li + li {
+	border-block-start: 1px solid color-mix(in oklab, var(--u-line) 60%, transparent);
+}
+
+.pages > li > div {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.number {
+	flex: none;
+	inline-size: 1rem;
+	color: var(--u-faint);
+	text-align: end;
+}
+
+.pageTitle {
+	display: block;
+	overflow: hidden;
+	color: var(--u-foreground);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+a.pageTitle:hover {
+	text-decoration: underline;
+}
+
+.source {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	color: var(--u-muted);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	text-decoration: none;
+}
+
+.source > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.source > svg {
+	flex: none;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}
+
+.excerpt {
+	display: -webkit-box;
+	margin: 0.25rem 0 0;
+	overflow: hidden;
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-code-secondary-font-size);
+	line-height: 1.375;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
+
+.content > * > :first-child {
+	border-block-start: 0;
+	padding: 0.375rem 0 0;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.content > * > :last-child:not(:first-child) {
+	border: 0;
+}
+
+.pageText {
+	max-block-size: 24rem;
+	margin-block-start: 0.375rem;
+	overflow-y: auto;
+	border: 1px solid color-mix(in oklab, var(--u-line) 70%, transparent);
+	border-radius: 0.125rem;
+	background: var(--u-background);
+	padding: 0.5rem 0.75rem;
+	color: var(--u-foreground);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.625;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.pictures {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.picture {
+	display: block;
+	overflow: hidden;
+	margin: 0;
+	border: 1px solid color-mix(in oklab, var(--u-line) 80%, transparent);
+	border-radius: 0.125rem;
+	background: var(--u-terminal);
+	padding: 0;
+	cursor: zoom-in;
+}
+
+.picture:hover {
+	border-color: color-mix(in oklab, var(--u-brand) 60%, transparent);
+}
+
+.picture > img {
+	display: block;
+	inline-size: auto;
+	max-inline-size: 100%;
+	block-size: auto;
+	max-block-size: 12rem;
+	object-fit: contain;
+}
+
+.shimmer {
+	animation: pulse 1.6s ease-in-out infinite;
+}
+
+.hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	user-select: none;
+}
+
+@keyframes pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+/* On a phone a card is a row between two hairlines. */
+@media (width < 45rem) {
+	.card {
+		border-inline-width: 0;
+		border-radius: 0;
+	}
+
+	/* The words need its room; the opened card names it. */
+	.folder,
+	.lines {
+		display: none;
+	}
+}
+
+/* A finger's size. */
+@media (pointer: coarse) {
+	.trigger {
+		min-block-size: 2.75rem;
+	}
+
+	.inner > .head > .trigger {
+		min-block-size: 2.25rem;
+	}
+
+	.action {
+		inline-size: 2.75rem;
+		block-size: 2.75rem;
+		margin: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:is(.pulse, .caret, .shimmer, .stillRunning > span, .pill::before),
+	.code[data-writing] .line::after {
+		animation: none;
+	}
+}

@@ -1,0 +1,338 @@
+/* A project's tree: the line from @ultimate's tile one cell in (`rail.module.css`), and everybody on it. */
+.tree {
+	--tree-line: color-mix(in oklab, var(--u-line) 85%, var(--u-foreground));
+
+	position: relative;
+	display: flex;
+	flex-direction: column;
+}
+
+/* The line, over the rows' fills; the marks stand on it. It starts behind the first one. */
+.tree::before {
+	content: "";
+	position: absolute;
+	z-index: 1;
+	inset-block: 1.5rem calc(var(--one-line) / 2);
+	inset-inline-start: var(--u-cell);
+	inline-size: 1px;
+	background: var(--tree-line);
+	pointer-events: none;
+}
+
+.tree[data-bare]::before {
+	display: none;
+}
+
+.line,
+.list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tree .list {
+	gap: 0;
+}
+
+:is(.tree, .rows) [data-ultimate-row] {
+	--row: var(--u-sidebar);
+}
+
+:is(.tree, .rows) [data-ultimate-row]:has([data-active]) {
+	--row: var(--u-accent);
+}
+
+@media (hover: hover) {
+	:is(.tree, .rows) [data-ultimate-row]:has(a):not(:has([data-active])):hover {
+		--row: color-mix(in oklab, var(--u-accent) 60%, var(--u-sidebar));
+	}
+}
+
+/* On a filled row, and on the band of a folded project's name, the faint and the coloured words need a little more. */
+.foldedLine,
+.helper:hover,
+:is(.tree, .rows) [data-ultimate-row]:is(:hover, :has([data-active])) {
+	--u-faint: var(--semantic-color-text-secondary);
+	--u-amber: light-dark(oklch(0.5 0.15 48.998), oklch(0.879 0.169 91.605));
+	--u-brand: light-dark(oklch(0.48 0.18 300), oklch(0.75 0.13 300));
+	--semantic-color-text-negative: light-dark(oklch(0.52 0.19 25), oklch(0.7 0.17 25));
+}
+
+.failed {
+	white-space: nowrap;
+}
+
+.failed {
+	color: var(--semantic-color-text-negative);
+}
+
+/* A folded project says below its name who is stuck in it. */
+.foldedLine {
+	/* Over the row's own fill, which reaches into it. */
+	position: relative;
+	z-index: 1;
+	pointer-events: none;
+	padding-block-end: var(--pad);
+}
+
+/* Helpers: their fold stands on the line, their marks at the text's edge. */
+.helpers {
+	position: relative;
+}
+
+.fold,
+.more,
+.label {
+	all: unset;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+.fold,
+.more,
+.helper {
+	min-block-size: var(--u-cell);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
+.fold {
+	position: relative;
+	z-index: 2;
+	gap: 0.375rem;
+	inline-size: 100%;
+	padding-inline: calc(var(--u-cell) - 0.375rem) var(--rail-row-end);
+	white-space: nowrap;
+}
+
+.fold > svg,
+.label svg {
+	flex: none;
+	inline-size: 0.8125rem;
+	block-size: 0.8125rem;
+	background: var(--u-sidebar);
+}
+
+.fold > svg {
+	margin-inline-end: calc(var(--u-cell) - 0.8125rem);
+}
+
+.fold[aria-expanded="false"] > svg,
+.label:not([data-panel-open]) svg {
+	rotate: -90deg;
+}
+
+.fold[aria-expanded="true"] {
+	position: absolute;
+	inset-block-start: 0;
+	inline-size: 2rem;
+	padding-inline-end: 0;
+}
+
+.fold:is([aria-expanded="false"]):hover {
+	background: color-mix(in oklab, var(--u-accent) 60%, transparent);
+}
+
+:is(.fold, .more, .label:not(.empty)):hover {
+	color: var(--semantic-color-text-primary);
+}
+
+:is(.fold, .helper, .more, .label):focus-visible {
+	outline: 1px solid var(--semantic-color-focus-ring);
+	outline-offset: -1px;
+}
+
+.pips {
+	display: flex;
+	gap: 0.1875rem;
+}
+
+.helper {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	padding-inline: var(--text) var(--rail-row-end);
+	color: var(--semantic-color-text-secondary);
+	text-decoration: none;
+}
+
+.helper:hover {
+	background: color-mix(in oklab, var(--u-accent) 60%, transparent);
+}
+
+.helperMark {
+	flex: none;
+}
+
+.helperName {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	max-inline-size: 60%;
+	overflow: hidden;
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 80%, transparent);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-ui);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.step {
+	flex: 0 1000 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.helper[data-ultimate-state="failed"] .step {
+	color: var(--semantic-color-text-negative);
+}
+
+.more {
+	padding-inline-start: calc(var(--text) + 0.8125rem);
+}
+
+/* The headings of what ended and of people's own sessions. */
+.label {
+	position: relative;
+	z-index: 2;
+	inline-size: 100%;
+	min-block-size: var(--one-line);
+	padding-inline: calc(var(--u-cell) - 0.375rem) var(--rail-row-end);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
+.label svg {
+	margin-inline-end: calc(var(--u-cell) - 0.4375rem);
+}
+
+.empty {
+	cursor: default;
+	padding-inline-start: var(--text);
+}
+
+.number {
+	margin-inline-start: 0.375rem;
+	color: var(--u-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.number + [data-ultimate-count] {
+	margin-inline-start: 0.375rem;
+}
+
+.place {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.finished {
+	display: flex;
+	flex-direction: column;
+}
+
+/* Open at the tree's end, its rows draw the line themselves, down to the last one's tile. */
+.ended:last-child > .finished {
+	position: relative;
+	z-index: 2;
+	background: var(--u-sidebar);
+}
+
+.ended:last-child .branch {
+	position: relative;
+}
+
+.ended:last-child .branch::before {
+	content: "";
+	position: absolute;
+	z-index: 1;
+	inset-block: 0;
+	inset-inline-start: var(--u-cell);
+	inline-size: 1px;
+	background: var(--tree-line);
+	pointer-events: none;
+}
+
+.ended:last-child .branch:last-child::before {
+	inset-block-end: auto;
+	block-size: 1rem;
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+}
+
+/* A one-line row's dot has nothing to say while it rests. */
+.rows [data-state="idle"] {
+	visibility: hidden;
+}
+
+.end {
+	display: flex;
+	gap: 0.5rem;
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
+/* The project's things: rows of one line as those above them. */
+[data-coding-level] :has(> [data-coding-thing]) {
+	grid-template-columns: var(--mark) minmax(0, 1fr) auto;
+	column-gap: 0.75rem;
+	min-block-size: var(--one-line);
+	border-radius: 0;
+}
+
+[data-coding-level] :has(> [data-coding-thing]) svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.moreEnded {
+	justify-content: flex-start;
+	padding-inline-start: var(--text);
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
+.sessions {
+	border-block-start: 1px solid var(--u-line);
+	margin-block-start: -1px;
+}
+
+@media (width < 48rem) {
+	.moreEnded {
+		min-block-size: var(--one-line);
+	}
+
+	/* A cell and a half, and the half below each is a finger's too. */
+	.fold,
+	.helper,
+	.more {
+		position: relative;
+		z-index: 1;
+		min-block-size: calc(1.5 * var(--u-cell));
+	}
+
+	.tree .list {
+		gap: 0.25rem;
+	}
+
+	:is(.fold, .helper, .more)::after {
+		content: "";
+		position: absolute;
+		inset: 0 0 -0.25rem;
+	}
+
+	.fold[aria-expanded="true"] {
+		inline-size: 2.75rem;
+	}
+
+	/* Beside how many are stuck a long state gives way. */
+	.tree [data-ultimate-row="standing"]:has(.failed) > p > :first-child:not(.failed) {
+		max-inline-size: 55%;
+	}
+}

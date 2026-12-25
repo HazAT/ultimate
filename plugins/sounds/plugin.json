@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.sounds",
+	"version": "0.1.0",
+	"title": "Sounds",
+	"description": "Short, soft tones when an agent waits on you or answers and when a branch lands or fails. Off until you switch it on.",
+	"icon": "bolt",
+	"requires": ["pi.preferences", "pi.sessions"]
+}

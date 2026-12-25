@@ -1,0 +1,954 @@
+/* The transcript and the composer as Ultimate draws them, on the attributes Pi Roam's own parts carry. They are its test
+ * hooks, not an API: where one goes, that part only looks as Pi Roam draws it. */
+
+/* The colours, from Pi Roam's own where `ultimate.shell`, whose `:root:root:root` wins in any order, doesn't set them. */
+:where(:root) {
+	--u-background: var(--semantic-color-background-canvas);
+	--u-foreground: var(--semantic-color-text-primary);
+	--u-card: var(--semantic-color-background-surface);
+	--u-secondary: var(--semantic-color-background-fill-secondary);
+	--u-muted: var(--semantic-color-text-secondary);
+	--u-faint: var(--semantic-color-text-secondary);
+	--u-accent: var(--semantic-color-background-fill-secondary-hover);
+	--u-line: var(--semantic-color-border-secondary);
+	--u-brand: var(--semantic-color-text-link);
+	--u-success: var(--semantic-color-text-positive);
+	--u-warning: var(--semantic-color-text-warning);
+	--u-error: var(--semantic-color-text-negative);
+	--u-amber: var(--semantic-color-text-warning);
+	--u-diff-add: var(--semantic-color-text-positive);
+	--u-diff-del: var(--semantic-color-text-negative);
+	--u-terminal: var(--semantic-color-background-fill-secondary);
+}
+
+/* The line of a run, or of a step on its own: a chevron, the words, the time right after them, all small and in the code face. */
+[data-transcript-activity],
+[data-transcript-step-row],
+[data-transcript-thought-row],
+[data-transcript-sender] {
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+[data-transcript-sender]:not([data-ultimate-message]) svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	margin-inline-end: 0.375rem;
+}
+
+:is([data-transcript-activity], [data-transcript-step-row], [data-transcript-thought-row]) :is(code, svg + *, time) {
+	font-size: inherit;
+}
+
+/* The transcript draws its comet itself instead of through `WorkingMark`: here is our dot (`../shell/working-dot.tsx`) again. The
+ * roots outweigh the comet's rules for a chosen theme. */
+:root:root:root [data-transcript-working] > [data-working] {
+	background: linear-gradient(var(--u-brand) 0 0) center / 0.4375rem 0.4375rem no-repeat;
+	inline-size: 0.75rem;
+	animation: ultimate-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ultimate-pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root:root:root [data-transcript-working] > [data-working] {
+		animation: none;
+	}
+}
+
+/* A failed answer or run: its own words in red, not a filled box. */
+[data-transcript-scroller] [data-notice="negative"] {
+	background: none;
+	padding: 0 0 0 1.375rem;
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1.5;
+
+	& > :first-child {
+		inline-size: 0.875rem;
+		block-size: 0.875rem;
+		margin: 0.125em 0.5rem 0 -1.375rem;
+	}
+
+	& > :not(:first-child),
+	& > :not(:first-child) > div {
+		margin: 0;
+		padding-block: 0;
+		padding-inline-start: 0;
+		font: inherit;
+	}
+
+	/* As a sentence, which opens to it (failures.tsx). */
+	& > :has(+ [data-ultimate-failure]) {
+		display: none;
+	}
+
+	& > [data-ultimate-failure] {
+		grid-column: 1 / -1;
+	}
+
+	/* Over what a finger reaches of that. */
+	& [data-notice-action] {
+		position: relative;
+		z-index: 1;
+	}
+
+	/* As a card's head, no text under 12 px on a phone. */
+	@media (width < 48rem) {
+		font-size: var(--semantic-typography-code-secondary-font-size);
+	}
+}
+
+/* It says once more what one above it says. */
+[data-row-key][data-ultimate-told] {
+	display: none;
+}
+
+/* The reader's own message: a bordered box at the end, narrower than the column, so that it stands apart. Other people's stay at
+ * their side, under their name. */
+[data-transcript-user="own"]:has(> div) {
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 80%);
+}
+
+/* A card of ours is as wide as all of them. */
+[data-transcript-user="own"]:has(
+		> div > [data-transcript-drawn] > :is([data-ultimate-event], [data-ultimate-handoff])
+	) {
+	grid-template-columns: 0 auto minmax(0, 1fr);
+}
+
+[data-transcript-user="own"]
+	> :first-child:not(:has(> [data-transcript-drawn] > :is([data-ultimate-event], [data-ultimate-handoff]))) {
+	inline-size: 100%;
+	max-inline-size: none;
+	border: 1px solid var(--u-line);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: color-mix(in oklab, var(--u-secondary) 60%, var(--u-background));
+	padding: 0.625rem 0.75rem;
+}
+
+[data-transcript-user] p:not(:is([data-ultimate-event], [data-ultimate-handoff]) *) {
+	font-size: var(--semantic-typography-prose-primary-font-size);
+	line-height: var(--semantic-typography-prose-primary-line-height);
+}
+
+:is([data-transcript-user], [data-transcript-answer-foot]) time {
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+}
+
+/* An answer. */
+[data-transcript-markdown] {
+	letter-spacing: -0.003em;
+}
+
+[data-transcript-markdown] :is(h1, h2, h3, h4, h5, h6) {
+	font-size: var(--semantic-typography-prose-primary-font-size);
+	font-weight: 600;
+	line-height: 1.35;
+	letter-spacing: -0.012em;
+}
+
+/* Pi Roam draws "#" as a second-level heading. */
+[data-transcript-markdown] h2 {
+	font-size: var(--semantic-typography-heading-app-6-font-size);
+}
+
+/* The room between an answer's parts. A heading has more above it, a rule as much on both sides. */
+[data-transcript-markdown] > div > * + *,
+[data-transcript-markdown] :is(li, blockquote) > * + :is(p, ul, ol, blockquote, pre, details, div) {
+	margin-block-start: 0.75rem;
+}
+
+[data-transcript-markdown] > div > * + [role="separator"],
+[data-transcript-markdown] > div > [role="separator"] + * {
+	margin-block-start: 1.25rem;
+}
+
+[data-transcript-markdown] :not(:first-child):is(h2, h3, h4, h5, h6) {
+	margin-block-start: 1.4em;
+}
+
+[data-transcript-markdown] li {
+	margin-block: 0;
+	padding-block: 0.2em;
+}
+
+[data-transcript-markdown] :not(pre) > code {
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 1px 0.25rem;
+	color: var(--semantic-color-text-primary);
+	font-size: 0.867em;
+	line-height: 1.43;
+	letter-spacing: 0;
+}
+
+[data-transcript-markdown] div:has(> table) {
+	border: 1px solid color-mix(in oklab, var(--u-line) 80%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+[data-transcript-markdown] :is(th, td):is(*, :first-child, :last-child) {
+	padding: 0.375rem 0.75rem;
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.43;
+	letter-spacing: 0;
+}
+
+[data-transcript-markdown] thead {
+	background: color-mix(in oklab, var(--u-secondary) 50%, transparent);
+}
+
+:is([data-transcript-markdown], [data-step-code]) [data-code-snippet] {
+	--semantic-dimension-space-padding-x-large: 0.75rem;
+	--semantic-color-background-fill-secondary: var(--u-terminal);
+	border: 1px solid color-mix(in oklab, var(--u-line) 80%, transparent);
+}
+
+[data-transcript-markdown] [data-code-snippet] pre code {
+	font-size: var(--semantic-typography-code-secondary-font-size);
+	line-height: 1.6;
+	letter-spacing: 0;
+}
+
+/* A run's steps: each call a card, in the code face; thoughts between them quiet. */
+[data-transcript-step] {
+	font-size: var(--semantic-typography-code-secondary-font-size);
+}
+
+[data-transcript-step]:not([data-transcript-step="thought"], [data-transcript-step="note"]) {
+	margin-block-end: 0.5rem;
+	padding-block-end: 0;
+	border: 1px solid color-mix(in oklab, var(--u-line) 80%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--u-card) 50%, transparent);
+}
+
+:root [data-transcript-steps] [data-transcript-step]::before {
+	content: none;
+}
+
+[data-transcript-step] > h3 button :is(span, bdi, code) {
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-code-secondary-font-size);
+}
+
+[data-transcript-step] > h3 bdi {
+	color: var(--semantic-color-text-secondary);
+}
+
+[data-transcript-step] > h3 button > span > span + span {
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+:is([data-transcript-step="thought"], [data-transcript-step="note"]) > h3 :is(svg, button > span > :first-child) {
+	color: var(--semantic-color-text-secondary);
+}
+
+[data-transcript-step][data-status="failed"] > h3 button > span + span {
+	color: var(--semantic-color-text-negative);
+}
+
+/* Something that happened to the conversation. */
+[data-transcript-marker],
+[data-threads-start-here],
+:root [data-transcript-edge] {
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+/* The start of the conversation: between two dashed rules, as the fork line (`../branches/handoff-card.module.css`). */
+:root [data-transcript-edge="start"] {
+	gap: 0.75rem;
+	block-size: 1.25rem;
+	margin-block: calc((var(--ultimate-line) - 1.25rem) / 2);
+	white-space: nowrap;
+
+	&::before,
+	&::after {
+		flex: 1;
+		min-inline-size: 1rem;
+		border-block-start: 1px dashed var(--semantic-color-border-secondary);
+		content: "";
+	}
+}
+
+/* A fork line right below says it already. */
+[data-row-key="edge"]:has(> [data-transcript-edge="start"]):has(+ * [data-ultimate-fork]) {
+	display: none;
+}
+
+/* Its content just changed: laid out also out of sight, or the browser's tab can crash (`changed-rows.ts`). */
+[data-transcript-scroller] [data-row-key][data-ultimate-changed],
+[data-row-key][data-ultimate-changed] [data-ultimate-step] {
+	content-visibility: visible;
+}
+
+/* The room between the parts of a chat, from letter to letter or edge: a line of type takes back what is above and below its
+ * letters, so that these three are what one sees. `near`: what belongs together, as a name and what it says. `part`: the
+ * parts of one turn. `turn`: between turns. */
+[data-transcript],
+[data-transcript-handed] {
+	--ultimate-gap-near: 0.5rem;
+	--ultimate-gap-part: 0.875rem;
+	--ultimate-gap-turn: 1.25rem;
+	/* What a line with a sign counts as: its sign (`../shared/event-card.module.css`, `run-line.module.css`). */
+	--ultimate-line: 0.875rem;
+	/* Lines that follow each other are a cell high; below zero it is taken from the room of a part. */
+	--ultimate-gap-line: calc(1.5rem - var(--ultimate-line) - var(--ultimate-gap-part));
+
+	@media (pointer: coarse) {
+		--ultimate-gap-turn: 1.5rem;
+		/* And here as high as a finger. */
+		--ultimate-gap-line: calc(2.75rem - var(--ultimate-line));
+	}
+}
+
+/* Each row says how much it needs, and of two the larger holds: their margins collapse. So only lines (below) ask what is
+ * next to them, and a row that draws nothing changes nothing. The second selector is a chat still loading, drawn as the list will be. */
+[data-transcript-scroller] [data-row-key],
+[data-transcript-handed] > :first-child > :first-child > * {
+	display: flow-root;
+	margin-block: var(--ultimate-gap-part);
+	padding-block: 0;
+}
+
+/* What somebody says or was told, and what happened to the conversation. */
+[data-transcript-scroller]
+	[data-row-key]:where(
+		:has(
+				> [data-transcript-user],
+				> * > [data-transcript-user],
+				[data-ultimate-handoff],
+				[data-transcript-edge],
+				[data-transcript-marker]:not([data-transcript-marker="stopped"])
+			):not(:has([data-ultimate-event], [data-ultimate-message]))
+	),
+[data-transcript-handed] > :first-child > :first-child > * {
+	margin-block: var(--ultimate-gap-turn);
+}
+
+/* The end of a turn. */
+[data-transcript-scroller] [data-row-key]:where(:has([data-transcript-answer-foot])) {
+	margin-block-end: var(--ultimate-gap-turn);
+}
+
+/* Who is speaking (speaker.tsx) opens a turn, near to what it says. */
+[data-transcript-scroller] [data-row-key^="turn:"] {
+	margin-block: var(--ultimate-gap-turn) calc(var(--ultimate-gap-near) - var(--ultimate-gap-part));
+}
+
+/* Folded lines that follow each other: news, messages of agents, runs, calls. */
+[data-transcript-scroller]
+	[data-row-key]:where(
+		:has(
+				[data-ultimate-event="line"],
+				[data-ultimate-message="folded"],
+				[data-ultimate-run="settled"]:not([data-open]),
+				[data-transcript-activity],
+				[data-transcript-step-row]
+			)
+	)
+	+ [data-row-key]:where(
+		:has(
+				[data-ultimate-event="line"],
+				[data-ultimate-message="folded"],
+				[data-ultimate-run],
+				[data-transcript-activity],
+				[data-transcript-step-row]
+			)
+	) {
+	margin-block-start: var(--ultimate-gap-line);
+}
+
+/* Such a line is pressed over the room around it, not what stands there. */
+[data-transcript-scroller]
+	[data-row-key]:where(
+		:has(
+				[data-ultimate-event],
+				[data-ultimate-message],
+				[data-ultimate-run="settled"],
+				[data-transcript-activity],
+				[data-transcript-step-row]
+			)
+	) {
+	position: relative;
+	z-index: 1;
+}
+
+/* What tells only the agent something draws nothing here: the margins around it meet through it. */
+[data-transcript-scroller] [data-row-key]:is(:empty, :has(> [data-transcript-entry]:only-child:empty)) {
+	display: block;
+	margin-block: 0;
+	content-visibility: visible;
+}
+
+/* The chat's ends. The last row stands as far from the message box as the parts of a turn from each other. */
+[data-transcript-scroller] > [data-selectable] {
+	display: flow-root;
+
+	& > :first-child,
+	& > [data-row-key="edge"] + :has([data-ultimate-fork]) {
+		margin-block-start: 0;
+	}
+
+	& > :last-child:not(:has([data-context-foot])) {
+		margin-block-end: var(--ultimate-gap-part);
+	}
+}
+
+/* Type without the room above and below its letters. A block of code or a table has an edge of its own. */
+[data-transcript-answer] [data-transcript-markdown] {
+	margin-block: calc((1cap - 1lh) / 2);
+
+	&:has(> div > div:first-child) {
+		margin-block-start: 0;
+	}
+
+	&:has(> div > div:last-child) {
+		margin-block-end: 0;
+	}
+}
+
+[data-transcript-scroller] :is([data-notice="negative"], [data-transcript-marker]) {
+	margin-block: calc((var(--ultimate-line) - 1lh) / 2);
+}
+
+/* Less room above the first row. Pi Roam's fade is as high as that room, so that the start is clear of it. */
+[data-transcript-scroller] > [data-selectable],
+[data-transcript-handed] > :first-child > :first-child {
+	padding-block-start: 1.125rem;
+}
+
+:root [data-transcript-scroller] + div {
+	block-size: 1.125rem;
+}
+
+/* An answer with no run before it: Pi Roam makes it as high as its own line of a run, which stood there. Ours is another. */
+[data-transcript-answer] {
+	--semantic-dimension-size-large: 0px;
+}
+
+/* The row under an answer counts as high as its icons: what else of them a finger presses lies over the room around it. */
+[data-transcript-answer] [data-transcript-answer-foot] {
+	--over: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
+	margin-block: calc(var(--ultimate-gap-near) + var(--over)) var(--over);
+	padding-block-end: 0;
+}
+
+/* Pi Roam's own cards, framed as our sections are (`../shared/event-card.module.css`): a question or another request, its
+ * answer as an agent reads it, and what a subagent, another session's agent or a plugin
+ * says in words. */
+[data-transcript-entry] [data-reveal-border],
+:is([data-transcript-user="subagent"], [data-transcript-user="agent"], [data-transcript-user="plugin"])
+	> :first-child:not(:has(> [data-transcript-drawn] > :is([data-ultimate-event], [data-ultimate-handoff]))) {
+	border: 1px solid var(--u-line);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--u-secondary) 20%, transparent);
+}
+
+[data-transcript-entry] [data-reveal-border] {
+	gap: 0.625rem;
+	padding: 0 0 0.75rem;
+
+	/* One the reader can answer stands out. */
+	&:has(button) {
+		border-color: color-mix(in oklab, var(--u-brand) 40%, transparent);
+		background: color-mix(in oklab, var(--u-brand) 5%, transparent);
+	}
+
+	& > * {
+		margin-inline: 0.75rem;
+	}
+
+	/* The head: what is asked for, and how it stands. */
+	& > :first-child {
+		margin: 0;
+		padding: 0.5rem 0.75rem;
+
+		&:not(:last-child) {
+			border-block-end: 1px solid color-mix(in oklab, var(--u-line) 60%, transparent);
+		}
+
+		& :is(span, output) {
+			font-family: var(--semantic-font-family-code);
+			font-size: var(--semantic-typography-ui-tertiary-font-size);
+			font-weight: 400;
+			line-height: 1.5;
+		}
+
+		& :is(svg, span:has(> svg)) {
+			inline-size: 0.875rem;
+			block-size: 0.875rem;
+			color: var(--u-brand);
+		}
+	}
+
+	&:has(button) > :first-child > :is(span, output):last-child {
+		color: color-mix(in oklab, var(--u-amber) 90%, var(--u-foreground));
+	}
+
+	& li {
+		font-size: var(--semantic-typography-ui-secondary-font-size);
+	}
+
+	& :is(h3, p) {
+		font-family: var(--semantic-font-family-ui);
+		font-size: var(--semantic-typography-ui-secondary-font-size);
+		font-weight: 400;
+		line-height: 1.625;
+		letter-spacing: 0;
+	}
+
+	/* The choices, each a row of its own. */
+	& label:has([role="radio"], [role="checkbox"]) {
+		display: flex;
+		border: 1px solid color-mix(in oklab, var(--u-line) 70%, transparent);
+		border-radius: var(--semantic-dimension-radius-small);
+		background: color-mix(in oklab, var(--u-background) 40%, transparent);
+		padding: 0.375rem 0.625rem;
+
+		& span {
+			font-size: var(--semantic-typography-ui-secondary-font-size);
+		}
+
+		&:hover {
+			border-color: var(--u-line);
+			background: color-mix(in oklab, var(--u-secondary) 60%, transparent);
+		}
+
+		&:has([data-checked]) {
+			border-color: color-mix(in oklab, var(--u-brand) 50%, transparent);
+			background: color-mix(in oklab, var(--u-brand) 10%, transparent);
+		}
+	}
+
+	& [role="radiogroup"] > div {
+		gap: 0.375rem;
+	}
+}
+
+:is([data-transcript-user="subagent"], [data-transcript-user="agent"], [data-transcript-user="plugin"]):has(
+		> :first-child > [data-transcript-sender]
+	):not(:has(:is([data-ultimate-event], [data-ultimate-handoff]))) {
+	grid-template-columns: minmax(0, 1fr);
+
+	/* Pi Roam keeps room for the time behind the last words. */
+	& [data-transcript-agent-output] > div::after {
+		content: none;
+	}
+
+	/* The sender and the time are its head, whatever the time's words. */
+	& > :first-child {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 0 0.5rem;
+		inline-size: 100%;
+		max-inline-size: none;
+		padding: 0;
+
+		& > * {
+			grid-column: 1 / -1;
+			margin: 0;
+			padding-inline: 0.75rem;
+		}
+
+		& > [data-transcript-sender] {
+			grid-row: 1;
+			grid-column: 1;
+			align-self: center;
+			line-height: 1.5;
+		}
+
+		& > :not([data-transcript-sender], :has(> time)) {
+			padding-block: 0.625rem;
+			border-block-start: 1px solid color-mix(in oklab, var(--u-line) 60%, transparent);
+		}
+
+		& > :has(> time) {
+			position: static;
+			grid-row: 1;
+			grid-column: 2;
+			align-self: center;
+			padding-block: 0.5rem;
+
+			&::before {
+				content: none;
+			}
+		}
+
+		& time {
+			font-family: var(--semantic-font-family-code);
+			font-size: var(--semantic-typography-ui-tertiary-font-size);
+		}
+
+		/* Ours (message-head.tsx), a card's head: its button reaches under the time, or the note of a message still queued. */
+		& > [data-ultimate-message] {
+			--tone: var(--semantic-color-text-link);
+			display: contents;
+			margin: 0;
+
+			& > * {
+				display: grid;
+				grid-row: 1;
+				grid-column: 1 / -1;
+				grid-template-columns: subgrid;
+			}
+
+			& [data-ultimate-sender] {
+				color: var(--semantic-color-text-primary);
+				font: inherit;
+				white-space: normal;
+			}
+
+			&[data-ultimate-message="folded"] [data-ultimate-sender] {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+
+			&[data-outcome="failed"] {
+				--tone: var(--semantic-color-text-negative);
+			}
+		}
+
+		& > [data-ultimate-message] ~ :has(> :is(time, [data-transcript-note])) {
+			position: static;
+			grid-row: 1;
+			grid-column: 2;
+			align-self: start;
+			margin-block: calc((var(--ultimate-line) - 1.5em) / 2);
+			border: 0;
+			padding: 0;
+			line-height: 1.5;
+
+			&::before {
+				content: none;
+			}
+		}
+
+		& > [data-ultimate-message="folded"] ~ :not(:has(> :is(time, [data-transcript-note]))),
+		& > [data-ultimate-message="drawn"] ~ [id]:not([data-ultimate-words]),
+		& > [data-ultimate-message] ~ [data-truncated] + div {
+			display: none;
+		}
+
+		/* As the head's, no text under 12 px on a phone. */
+		@media (width < 48rem) {
+			& > [data-ultimate-message] ~ :has(> :is(time, [data-transcript-note])) > * {
+				font-size: var(--semantic-typography-code-secondary-font-size);
+			}
+		}
+
+		/* A line as that of our news (`../shared/event-card.module.css`): only what it unfolds to is framed. */
+		&:has(> [data-ultimate-message]) {
+			border: 0;
+			background: none;
+		}
+
+		&
+			> [data-ultimate-message]:not([data-ultimate-message="folded"])
+			~ :not(:has(> :is(time, [data-transcript-note])), [data-truncated] + div) {
+			border: 1px solid var(--u-line);
+			border-radius: var(--semantic-dimension-radius-small);
+			background: color-mix(in oklab, var(--u-secondary) 20%, transparent);
+			padding: 0.625rem 0.75rem;
+		}
+
+		/* Its Markdown: room between paragraphs, none above the first heading. */
+		& > [data-ultimate-words] {
+			& :is(p, ul, ol, pre, div) + p {
+				margin-block-start: 0.625rem;
+			}
+
+			& > div > :first-child {
+				margin-block-start: 0;
+			}
+		}
+
+		/* Unfolded it is whole, without Pi Roam's own "Show more". */
+		& > [data-ultimate-message] ~ [data-truncated] {
+			max-block-size: none;
+			mask-image: none;
+		}
+	}
+
+	& :is([data-transcript-markdown], p) {
+		font-size: var(--semantic-typography-ui-secondary-font-size);
+		line-height: 1.625;
+	}
+}
+
+/* What an agent made or showed, a helper it started: Pi Roam's item cards (Elanor's `FileCard`), which carry no attribute
+ * in common. */
+[data-transcript-scroller] [class*="file-card-module_root"] {
+	background: color-mix(in oklab, var(--u-secondary) 20%, transparent);
+
+	& [class*="file-card-module_icon"] {
+		inline-size: 0.875rem;
+		block-size: 0.875rem;
+		color: var(--u-brand);
+	}
+
+	& :is([class*="file-card-module_title"], [class*="file-card-module_description"]) {
+		font-family: var(--semantic-font-family-code);
+		font-size: var(--semantic-typography-ui-tertiary-font-size);
+	}
+}
+
+/* Pi Roam marks an answer that was cut off as "Stopped", whoever cut it. After a person's stop comes a message, or
+ * nothing. Where the agent's own work or answer follows, the run went on by itself: a restart of the Pi cut it off. */
+[data-row-key^="stop:"]:has(
+		+ *
+			:is(
+				[data-transcript-activity],
+				[data-transcript-answer],
+				[data-transcript-thought-row],
+				[data-transcript-step-row],
+				[data-transcript-call]
+			)
+	)
+	[data-transcript-marker="stopped"]
+	> :first-child {
+	--semantic-dimension-size-x-small: 0;
+	--semantic-dimension-space-gap-x-small: 0;
+	visibility: hidden;
+	font-size: 0;
+
+	&::after {
+		visibility: visible;
+		content: "Interrupted, then went on by itself";
+		font-size: var(--semantic-typography-ui-tertiary-font-size);
+	}
+
+	&:lang(de)::after {
+		content: "Unterbrochen, dann von selbst weitergemacht";
+	}
+}
+
+/* What a run's line is made of. A settled one shows its item in front in the flow, as Pi Roam's own place for it is as
+ * wide as the line; a running one rolls as it does there. */
+:is([data-transcript-activity], [data-transcript-step-row], [data-transcript-thought-row]) {
+	gap: 0.375rem;
+}
+
+:is([data-transcript-activity], [data-transcript-step-row], [data-transcript-thought-row]):is(button)::before,
+:is([data-transcript-activity], [data-transcript-step-row], [data-transcript-thought-row]):is(button):hover::before {
+	background: none;
+}
+
+/* Its end: the time and the chevron, each a part of the line. */
+:is([data-transcript-activity], [data-transcript-step-row], [data-transcript-thought-row]) > [aria-hidden]:last-child {
+	display: contents;
+
+	& > span {
+		flex: none;
+		color: var(--u-faint);
+		font-family: var(--semantic-font-family-code);
+		font-size: var(--semantic-typography-ui-tertiary-font-size);
+	}
+
+	& > svg {
+		inline-size: 0.75rem;
+		block-size: 0.75rem;
+		order: -1;
+	}
+}
+
+:is([data-transcript-activity], [data-transcript-step-row], [data-transcript-thought-row]):not([data-active])
+	> :not([aria-hidden], [data-transcript-working]) {
+	flex: 0 1 auto;
+	align-self: center;
+	mask-image: none;
+
+	/* The track's own shift, an inline style, has no box to act on. */
+	& > * {
+		display: contents;
+	}
+
+	& > * > [aria-hidden] {
+		display: none;
+	}
+}
+
+/* The dot of a running one stands where the chevron does, and gives way to it under the pointer. */
+[data-transcript-activity] > [data-transcript-working] {
+	inline-size: 0.75rem;
+	margin: 0;
+}
+
+[data-transcript-activity][data-active]:not(:hover) > [aria-hidden]:last-child > svg,
+[data-transcript-activity][data-active]:hover > [data-transcript-working] {
+	display: none;
+}
+
+/* What the agent thinks, under its line. */
+[data-transcript-thought] {
+	margin-inline-start: 0.3125rem;
+	border-inline-start: 1px solid color-mix(in oklab, var(--u-brand) 50%, transparent);
+	padding-inline-start: 0.75rem;
+
+	& [role="presentation"] {
+		color: color-mix(in oklab, var(--u-foreground) 90%, transparent);
+		line-height: 1.25rem;
+	}
+}
+
+/* With a mouse, lines stand as close as the sections around them. */
+@media not (pointer: coarse) {
+	:has(> :is([data-transcript-activity], [data-transcript-step-row], [data-transcript-thought-row])) {
+		--semantic-dimension-size-large: 1.75rem;
+		--semantic-dimension-size-medium: 1.75rem;
+	}
+}
+
+/* It counts as high as its sign, as every line does. */
+[data-transcript-scroller] :is([data-transcript-activity], [data-transcript-step-row], [data-transcript-thought-row]) {
+	--over: calc((var(--ultimate-line) - var(--semantic-dimension-size-large)) / 2);
+	margin-block-start: var(--over);
+
+	&:last-child {
+		margin-block-end: var(--over);
+	}
+}
+
+/* The composer: as wide as the text above it, a raised field with a bright line at its foot while one writes. */
+:root [data-main-foot],
+:root [data-composer] {
+	--transcript-composer-hang: 0;
+	--transcript-composer-hang-inset: 0px;
+	--composer-indent: 0.375rem;
+}
+
+/* Its text stands as far in as that of a message, in the size of one. */
+[data-composer] [data-message] {
+	font: var(--semantic-typography-prose-primary);
+}
+
+[data-composer] [data-composer-field] {
+	--semantic-color-background-fill-secondary: var(--u-card);
+	--semantic-color-background-fill-secondary-hover: var(--u-card);
+	border-radius: var(--semantic-dimension-radius-medium);
+	overflow: hidden;
+}
+
+[data-composer] [data-composer-field]:focus-within {
+	border-color: color-mix(in oklab, var(--u-foreground) 25%, transparent);
+}
+
+[data-composer] [data-composer-field]::after {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline: 0;
+	block-size: 2px;
+	background: var(--u-brand);
+	content: "";
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity var(--semantic-transition-feedback);
+}
+
+[data-composer] [data-composer-field]:focus-within::after {
+	opacity: 0.7;
+}
+
+/* While the box's own agent works (work-band.tsx), a band of light glides there from edge to edge instead.
+   Transform only, so the compositor moves it while the page works. */
+[data-composer]:has(+ [data-composer-below] [data-ultimate-at-work]) [data-composer-field] {
+	&::before {
+		position: absolute;
+		inset-block-end: 0;
+		inset-inline-start: 0;
+		inline-size: 40%;
+		block-size: 2px;
+		background: linear-gradient(90deg, transparent, var(--u-brand), transparent);
+		content: "";
+		pointer-events: none;
+	}
+
+	&::after {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	[data-composer] [data-composer-field]::before {
+		animation: ultimate-glide 2.4s ease-in-out infinite alternate;
+	}
+}
+
+@keyframes ultimate-glide {
+	from {
+		transform: translateX(-50%);
+	}
+
+	to {
+		transform: translateX(200%);
+	}
+}
+
+/* Enter sends, and the arrow says so: filled like Ultimate's once there is something to send. */
+[data-composer-send]:not(:disabled, [data-disabled]) {
+	--semantic-color-icon-information: var(--u-background);
+	color: var(--u-background);
+
+	/* A key (`ultimate.shell`'s touch.css). */
+	&::before {
+		inline-size: 1.5rem;
+		block-size: 1.5rem;
+		background: var(--u-foreground);
+		box-shadow: 0 2px 0 color-mix(in oklab, var(--u-foreground) 55%, var(--u-background));
+		translate: 0 -1px;
+	}
+
+	& > svg {
+		translate: 0 -1px;
+	}
+
+	&:active::before {
+		background: var(--u-foreground);
+		box-shadow: none;
+		translate: 0 1px;
+	}
+}
+
+@media not (pointer: coarse) {
+	[data-composer] :is([data-composer-send], [data-composer-stop], [data-composer-attach]) {
+		inline-size: 1.75rem;
+		block-size: 1.75rem;
+	}
+}
+
+/* The row under the message box takes no room while all it holds is hidden, as the marks the greeting and the context's bar
+   leave there. Pi Roam does so only for a row with nothing in it. */
+[data-composer-below]:not(:has(> * > :not([hidden]))) {
+	display: none;
+}
+
+/* On a phone it is close to the message box and to what is below. With the keyboard up it is hidden, and the room is Pi Roam's. */
+@media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+	[data-main-foot] [data-composer]:not([data-keyboard-up]) {
+		gap: 0.25rem;
+		padding-block-end: 0.125rem;
+	}
+}
+
+[data-composer-footer] {
+	font-family: var(--semantic-font-family-code);
+}
+
+[data-composer-footer] :is(button, span) {
+	font-family: inherit;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+/* A browser zooms into a focused field with smaller text. */
+@media (pointer: coarse) {
+	[data-composer] [data-message] {
+		font-size: 1rem;
+	}
+}

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.functions",
+	"version": "0.1.0",
+	"title": "Functions",
+	"description": "Small fixed prompts a cheap model answers: a plain line for a command, a short name for a session, and a project's own.",
+	"icon": "bolt",
+	"requires": ["pi.providers", "pi.sessions", "ultimate.agent"]
+}

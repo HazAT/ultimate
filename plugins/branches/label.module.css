@@ -1,0 +1,84 @@
+/* The colours a branch can have (`labels.ts`). None is a state's: those are red (25), amber (84), green (155) and purple (300). */
+.hue {
+	--hue-text: var(--semantic-color-text-secondary);
+}
+
+.hue[data-hue="sky"] {
+	--hue-text: light-dark(oklch(0.5 0.12 235), oklch(0.8 0.11 230));
+}
+
+.hue[data-hue="orange"] {
+	--hue-text: light-dark(oklch(0.52 0.14 50), oklch(0.8 0.12 58));
+}
+
+.hue[data-hue="teal"] {
+	--hue-text: light-dark(oklch(0.5 0.09 190), oklch(0.83 0.11 188));
+}
+
+.hue[data-hue="pink"] {
+	--hue-text: light-dark(oklch(0.53 0.19 355), oklch(0.79 0.13 355));
+}
+
+.hue[data-hue="lime"] {
+	--hue-text: light-dark(oklch(0.5 0.11 122), oklch(0.85 0.15 122));
+}
+
+.hue[data-hue="indigo"] {
+	--hue-text: light-dark(oklch(0.5 0.19 268), oklch(0.74 0.13 268));
+}
+
+.hue[data-hue="sand"] {
+	--hue-text: light-dark(oklch(0.48 0.045 75), oklch(0.8 0.045 80));
+}
+
+.hue[data-hue="plum"] {
+	--hue-text: light-dark(oklch(0.5 0.17 328), oklch(0.75 0.14 328));
+}
+
+.label {
+	display: inline-block;
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	overflow: hidden;
+	padding-inline: 0.375rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--hue-text) 14%, transparent);
+	/* On its own tint the colour alone is too light in the light theme. */
+	color: light-dark(color-mix(in oklab, var(--hue-text) 82%, black), var(--hue-text));
+	font: 500 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-ui);
+	text-overflow: ellipsis;
+	vertical-align: bottom;
+	white-space: nowrap;
+}
+
+/* Its starter may write it small. */
+.label::first-letter {
+	text-transform: uppercase;
+}
+
+.tiled {
+	display: inline-flex;
+	gap: 0.375rem;
+	align-items: center;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	vertical-align: bottom;
+}
+
+/* The sidebar's tile, as high as a line of text. */
+.tile {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--hue-text) 14%, transparent);
+	color: light-dark(color-mix(in oklab, var(--hue-text) 82%, black), var(--hue-text));
+}
+
+.tile svg {
+	inline-size: 0.6875rem;
+	block-size: 0.6875rem;
+}

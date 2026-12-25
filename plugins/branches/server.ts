@@ -1,0 +1,206 @@
+// The server side: the repository kind over the plugin's store, and the cleanup of a deleted session.
+import { mkdir, realpath, rm } from "node:fs/promises";
+import {
+	type Caller,
+	type Ctx,
+	callerKeyOf,
+	constant,
+	contribute,
+	defineFacet,
+	type PiRoamPrincipal,
+	type SessionId,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import {
+	callerOf,
+	OneThing,
+	ServerRuntime,
+	serveRequestTypes,
+	Things,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
+import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
+import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
+import { MainModels } from "../agent/contract.server.ts";
+import { BusyWork } from "../loader/contract.server.ts";
+import { repositoryAt } from "../shared/git.ts";
+import { answered, conclude, isProject, seenBranch, start, submit, tell, wait } from "./branches.ts";
+import { serveChats } from "./chats.ts";
+import {
+	type BranchId,
+	CHECK_MINUTES,
+	type CheckInput,
+	PREFIX,
+	type RepositoryInput,
+	RepositoryKind,
+	type RepositorySettings,
+} from "./contract.ts";
+import { checkBranch, checkPrefix, checkRemote, removeWorktree } from "./git.ts";
+import { OnGithub, serveGithub } from "./github.ts";
+import { serveLanded } from "./landed-files.ts";
+import { serveLines } from "./landed-lines.ts";
+import { integrationIn, withLander } from "./landing.ts";
+import { refused } from "./own.ts";
+import { OwnersNow, serveOwners } from "./owners.ts";
+import { withoutPaths } from "./plain.ts";
+import { branchesPlugin } from "./plugin.ts";
+import { servePreview } from "./preview.ts";
+import { recordOf } from "./record.ts";
+import { wordsOf } from "./reports.ts";
+import { LandingApproval, StoppedRequest } from "./request.ts";
+import { Seen, serveSight } from "./sight.ts";
+import { serveStore } from "./store.ts";
+import { BranchesStore } from "./stored.ts";
+import { serveTold } from "./told.ts";
+
+const DEFAULTS = { target: "main", checks: [], setup: [], isolate: true, worktrees: "", prefix: PREFIX, push: "" };
+const NONE: RepositorySettings = { ...DEFAULTS, folder: "", target: "" };
+
+export default defineFacet((host, self) => {
+	serveStore(host);
+	serveOwners(host);
+	serveSight(host);
+	serveChats(host);
+	serveGithub(host);
+	serveRequestTypes(self, [LandingApproval, StoppedRequest]);
+	// A yes ends with the flag of who said it, for good.
+	contribute(host, branchesPlugin.id("flags"), (self) => {
+		const store = self.get(BranchesStore, {});
+		self.on(
+			self.get(OwnersNow, {}).owners,
+			async ({ value }, ctx) => void (await store.owned({ owners: value }, ctx)),
+		);
+	});
+	self.contribute(SessionRemoved, async (session, ctx) => {
+		await (await ctx.get(BranchesStore, {})).close({ session }, ctx);
+	});
+	serveTold(host);
+	servePreview(host);
+	serveLanded(host);
+	serveLines(host);
+	self.contribute(BusyWork, async (ctx) => (await ctx.get(BranchesStore, {})).busy({}, ctx));
+	thingServer(host, RepositoryKind, {
+		implement: ({ thing: repository, workspace, caller, granted, self }) => {
+			const store = self.get(BranchesStore, {});
+			const runtime = self.registry(ServerRuntime);
+			const modelSet = self.registry(MainModels);
+			const edit = granted.has("edit");
+			const settings = self.liveQuery(store.settings.one, { repository }, { first: 1 });
+			const seen = self.get(Seen, { repository, caller: callerKeyOf(caller), edit: edit ? "edit" : "" });
+			return {
+				settings: () => self.derive([settings], ([{ rows }]) => rows[0] ?? NONE),
+				target: () => self.derive([settings], ([{ rows }]) => rows[0]?.target ?? ""),
+				github: () => self.get(OnGithub, { repository }).github,
+				branches: () => self.list("branches", seen.branches).value,
+				queue: () => self.list("queue", seen.queue).value,
+				log: () => self.list("log", seen.log).value,
+				mine: () => {
+					const session = caller.kind === "agent" ? caller.session : undefined;
+					if (session === undefined) return constant(null);
+					const row = self.liveQuery(store.branches.ofSession, { repository, session }, { first: 1 });
+					return self.derive([row], ([{ rows }]) => {
+						const [own] = rows;
+						if (own === undefined) return null;
+						return {
+							...withoutPaths(own),
+							startedBy: "" as SessionId,
+							waitsFor: own.waitsFor && ("" as BranchId),
+							// Its agent works there.
+							worktree: own.worktree,
+							machine: own.machine,
+						};
+					});
+				},
+				start: (args, ctx) =>
+					runtime.value.host.root((root) => start(repository, caller, args, modelSet.value, root), ctx),
+				submit: (args, ctx) =>
+					runtime.value.host.root((root) => submit(repository, caller, args, runtime.value.host, root), ctx),
+				configure: async (changes, ctx) => {
+					await usesDevice(workspace, caller, ctx);
+					const settings = await store.repository({ repository }, ctx);
+					if (settings === null) throw refused("this repository was removed");
+					return store.configure({ repository, ...(await usable(checked(settings.folder, changes))) }, ctx);
+				},
+				conclude: (args, ctx) =>
+					runtime.value.host.root((root) => conclude(repository, caller, args, edit, root), ctx),
+				wait: (args, ctx) => runtime.value.host.root((root) => wait(repository, caller, args, root), ctx),
+				tell: (args, ctx) => runtime.value.host.root((root) => tell(repository, caller, args, root), ctx),
+				record: ({ submission }, ctx) =>
+					runtime.value.host.root((root) => recordOf(repository, caller, submission, edit, root), ctx),
+				discard: async ({ branch, work }, ctx) => {
+					await usesDevice(workspace, caller, ctx);
+					if ((await seenBranch(repository, caller, branch, edit, ctx)) === undefined)
+						throw refused("there is no such branch");
+					await usesDevice(workspace, caller, ctx, (await store.where({ branch }, ctx))?.machine);
+					const discarded = await store.discard({ branch, work }, ctx);
+					return answered(repository, caller, discarded, edit, ctx);
+				},
+			};
+		},
+		making: async ({ thing: repository, workspace, input, by }, ctx) => {
+			await usesDevice(workspace, callerOf(by), ctx);
+			if (!(await isProject(workspace, ctx)))
+				throw refused("a repository is made in a project, where its branches' sessions go");
+			const { folder: typed, ...given } = input;
+			const { folder, common } = await usable(repositoryAt(typed));
+			const settings = await usable(checked(folder, { ...given, target: given.target ?? DEFAULTS.target }));
+			await (await ctx.get(BranchesStore, {})).add({ repository, ...DEFAULTS, folder, common, ...settings }, ctx);
+		},
+		// Its branches are cleaned up as finished ones; what holds work nobody landed stays on the disk.
+		deleted: async (repository, ctx) => {
+			const store = await ctx.get(BranchesStore, {});
+			const settings = await store.repository({ repository }, ctx);
+			if (settings === null) return;
+			await store.retire({ repository }, ctx);
+			const integration = integrationIn(settings.root);
+			await withLander(settings, ctx, async () => {
+				await removeWorktree(settings.folder, integration);
+				await rm(`${integration}.ready`, { force: true });
+			});
+			await store.remove({ repository }, ctx);
+		},
+	});
+});
+
+/** Refuses `caller` unless it may run commands on This device, or on `machine`, at `workspace`, by Pi Roam's own machine rule. */
+async function usesDevice(
+	workspace: WorkspaceId,
+	caller: Caller,
+	ctx: Ctx<PiRoamPrincipal>,
+	machine = "",
+): Promise<void> {
+	const device = (machine as ThingId) || (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
+	checkMachine(device, caller, await machineAnswer(await ctx.get(Things, {}), workspace, device, caller, ctx));
+}
+
+/** The settings given, as stored; throws what git or the disk says about one that can't work in `folder`. */
+async function checked(folder: string, { checks, worktrees, ...given }: Omit<RepositoryInput, "folder">) {
+	if (given.target !== undefined) await checkBranch(folder, given.target);
+	if (given.prefix !== undefined) await checkPrefix(folder, given.prefix);
+	if (given.push) await checkRemote(folder, given.push);
+	return {
+		...given,
+		...(checks === undefined ? {} : { checks: checks.map(checkOf) }),
+		...(worktrees === undefined ? {} : { worktrees: worktrees && (await folderAt(worktrees)) }),
+	};
+}
+
+const checkOf = (check: CheckInput) =>
+	typeof check === "string"
+		? { command: check, minutes: CHECK_MINUTES }
+		: { command: check.command, minutes: check.minutes ?? CHECK_MINUTES };
+
+/** Folder `path`, made if it isn't there, as git spells it. */
+async function folderAt(path: string): Promise<string> {
+	await mkdir(path, { recursive: true, mode: 0o700 });
+	return realpath(path);
+}
+
+/** What git says about the owner's input, as a refusal in words. */
+function usable<T>(answer: Promise<T>): Promise<T> {
+	return answer.catch((error) => {
+		throw refused(wordsOf(error));
+	});
+}
