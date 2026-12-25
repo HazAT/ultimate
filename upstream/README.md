@@ -2,6 +2,7 @@
 
 Every plugin loads on an unchanged Pi Roam, 1.10.0 as pi.dev's installer brings it and 1.11.0 from npm. A few things can only be done in Pi Roam itself. The patches here do them, and they are what we would ask
 Pi Roam's makers for. Ultimate's installer brings them to a Pi Roam from pi.dev, as finished files in a copy of it (`scripts/install/README.md`). By hand they go into a checkout of Pi Roam's source (below).
+Two of them are here a second time, for Pi Roam's `main` ("For Pi Roam's `main`" below).
 They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil Inc.: [its licence](LICENSE).
 
 ## The patches
@@ -22,20 +23,28 @@ All of them are loaded on the maintainer's Pi.
 
 ## Which version each one fits
 
-Checked on 2026-12-24 against the source of what pi.dev's installer brought that day (build 202612211633, commit `dadd95045c`, which calls itself 1.10.0), against
-the release 1.11.0 (the tag `v1.11.0`) and against that day's `main` (`906b29b89`). The installer's build and `main` move on: a patch that fits here may no longer fit tomorrow.
+Checked on 2026-12-24 against the source of what pi.dev's installer brought that day (build 202612211633, commit `dadd95045c`, which calls itself 1.10.0) and against
+the release 1.11.0 (the tag `v1.11.0`). The installer's build moves on: a patch that fits here may no longer fit tomorrow.
 
-| Patch | pi.dev's build 202612211633, and 1.11.0 | `main` of 2026-12-24 |
-| --- | --- | --- |
-| run-line, prompt-stays, lost-message, renamed-person | fits | fits |
-| turn-head, after run-line | its code fits, its changes to the docs want message-foot before it | the same |
-| message-foot | its code fits, its changes to the docs don't | the same |
-| wait-for-model | fits | fits with `git am -3` |
-| drafts-stay | fits | its code fits, its tests don't |
-| needs-install | fits | doesn't fit, and isn't needed: there, Apply on the Plugins page takes the mark away once npm has installed the packages |
+| Patch | pi.dev's build 202612211633, and 1.11.0 |
+| --- | --- |
+| run-line, prompt-stays, lost-message, renamed-person, wait-for-model, drafts-stay, needs-install | fits |
+| turn-head, after run-line | its code fits, its changes to the docs want message-foot before it |
+| message-foot | its code fits, its changes to the docs don't |
 
 - **All nine fit together** on that build's commit and on 1.11.0, applied in the order of the first table, message-foot and turn-head by their code alone.
 - **The tag `v1.10.0`** is an older source than that build, though both call themselves 1.10.0. Pi Roam's folder had another name there, and only `lost-message.patch` fits.
+
+## For Pi Roam's `main`
+
+Seven of the nine are in `main` since 2026-12-25, or not needed there any more: run-line, message-foot, turn-head (as `RunHead`), prompt-stays, renamed-person, lost-message, needs-install. The other two are in [`main/`](main/),
+made for `main` with their docs and tests:
+
+- [1-wait-for-model.patch](main/1-wait-for-model.patch)
+- [2-drafts-stay.patch](main/2-drafts-stay.patch)
+
+They are for a Pi that runs from a checkout of `main`, and only for that: `scripts/patches` and a release don't look into that folder. In such a checkout, installed and built: `git am -3 <this folder>/main/*.patch`,
+then a restart. Checked against `746c6e14f4` and `62dbe67f45`; `main` moves on every day.
 
 ## The sets for pi.dev's builds
 
@@ -53,14 +62,15 @@ git am <this folder>/run-line.patch      # and the others you want; the exceptio
 - **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. `lost-message.patch` and `wait-for-model.patch` need that restart. For the
   others `pi-roam apply` is enough. Nothing has to be built or installed.
 - **message-foot, turn-head:** take the code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/message-foot.patch`, then commit it. turn-head doesn't fit without run-line.
-- **On `main`:** `git am -3 <this folder>/wait-for-model.patch`, and for drafts-stay
-  `git apply --3way --exclude='apps/roam/plugins/transcript/test/*' <this folder>/drafts-stay.patch`, then commit it. Some of Pi Roam's own tests of drafts and uploads fail after that: they still call the old code.
+- **On `main`** take the two in `main/` instead (above).
 - **To go back:** `git revert` the commit, then the same again.
 - **A restart** ends commands and background tests under way; the agents are told and go on. An answer being written is begun again.
 
 A plugin that uses a patch has to load without it too. A new patch is one small commit with its file and a row here, and says in its message why no plugin can do it.
 
 ## What each one leaves open
+
+The two for `main` leave the same open as their older versions.
 
 - **run-line:** a plugin replaces the part `RunLine`. If it fails, Pi Roam's own line shows.
 - **turn-head:** a plugin contributes the part `TurnHead`; without one there is no such row. A turn whose beginning isn't loaded yet has none, until the entries above it come.
