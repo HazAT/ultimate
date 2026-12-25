@@ -9,7 +9,7 @@ import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { TranscriptColumn, type TranscriptProps, useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ComponentType, useLayoutEffect } from "react";
-import { Starter, TiledLabel, useBranchOf } from "../branches/contract.web.ts";
+import { ChangesKey, Starter, TiledLabel, useBranchOf } from "../branches/contract.web.ts";
 import { useTask } from "../crew/contract.web.ts";
 import { EventCode } from "../shared/event-card.tsx";
 import { failureWords } from "../shared/failure.ts";
@@ -37,7 +37,9 @@ export function HeadedTranscript({
 		<>
 			{revealPlacement === "side" && conversation !== undefined ? (
 				<GuardedHead conversation={conversation} key={conversation} session={session} />
-			) : null}
+			) : (
+				<ChangesKey at="chat" session={session} />
+			)}
 			<BuiltIn {...props} />
 		</>
 	);
