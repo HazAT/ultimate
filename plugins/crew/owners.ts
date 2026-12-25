@@ -5,7 +5,7 @@ import { OwnerAccess } from "@earendil-works/pi-roam/v1/server";
 import { type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { Fired, type FiredData } from "../automations/contract.ts";
-import { type Asking, answeredBy, inputOf } from "./asker.ts";
+import { type Asking, answeredBy, askerOf, inputOf } from "./asker.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -68,4 +68,20 @@ export async function ownersBehind(
 		if (isTyped) typed.add(person);
 	}
 	return { people, typed };
+}
+
+/** The one owner whose own words the run of call `task` answers, with nobody else's among them but what `asking` passes over. */
+export async function ownerAsking(
+	mine: Parameters<typeof answeredBy>[0],
+	task: number,
+	asking: Asking,
+	root: Root,
+): Promise<PersonId> {
+	const { person } = await askerOf(mine, task, asking, root);
+	if (!(await isOwner(person, root))) throw asking.refused("whoever wrote what this run answers is none");
+	// Not what a run left behind that failed or was stopped.
+	const owners = await ownersBehind(mine, task, asking, root);
+	if (typeof owners === "string" || !owners.typed.has(person))
+		throw asking.refused("this run answers no message of theirs; one before it was stopped or failed");
+	return person;
 }

@@ -43,7 +43,8 @@ stands for the namespaces that only change what agents get at a place; Ultimate 
 For the Pi's owners. It knows the whole instance, helps run it, and passes project work on to that project's @ultimate.
 
 - `ultimate.setup` makes it once there is a model. It then can't be removed; an owner can switch the plugins off.
-- It has a memory of its own, `overview` (what works, waits or failed anywhere) and `set_up_project` (a project with its repository and @ultimate, when an owner asks for it).
+- It has a memory of its own, `overview` (what works, waits or failed anywhere), `set_up_project` (a project with its repository and @ultimate) and `repository_settings` (a project's checks, setup commands,
+  push and target). The last two work only when an owner asks for it ([setup](../setup/README.md)).
 - **Its session is Private and Admin of the whole Pi.** Every owner reads it, also one who becomes an owner later. So can a person who is Admin of the whole Pi
   without being an owner, as Pi Roam lets them into every Private session: give nobody that role who shouldn't read it.
 - What it may do in a run is decided by `ultimate.crew` ("The global Ultimate"). **Without that plugin nothing limits it.** To take Ultimate off a Pi, use the installer's `undo`,

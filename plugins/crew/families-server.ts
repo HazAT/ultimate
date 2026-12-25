@@ -21,7 +21,7 @@ import { ownWorker } from "../shared/admit.ts";
 import { FAMILY_FIELDS, Families, FamiliesKind, familyOf, NO_FAMILIES, ROW_NAMES, type RowName } from "./families.ts";
 import { messages } from "./messages.ts";
 import { forgetMoved, serveMoved } from "./moved.ts";
-import { ModelOf } from "./own.ts";
+import { FamiliesStore, ModelOf } from "./own.ts";
 import { helperAt } from "./own-agents.ts";
 import { crewPlugin } from "./plugin.ts";
 
@@ -84,6 +84,20 @@ export function serveFamilies(host: FacetHost<PiRoamPrincipal>): void {
 			},
 		},
 	});
+	host.serve(FamiliesStore, ({ thing }, self) => {
+		const models = Models.at(self, thing as IdOf<typeof FamiliesKind>);
+		return {
+			change: async ({ from, to }, ctx) => {
+				let isSet = false;
+				await models.update((now) => {
+					isSet = ROW_NAMES.every((row) => !Object.hasOwn(to, row) || isSame(now[row], from[row]));
+					return isSet ? { ...now, ...to } : now;
+				}, ctx);
+				if (isSet && Object.hasOwn(to, "ultimate")) changed();
+				return isSet;
+			},
+		};
+	});
 	host.serve(
 		ModelOf,
 		({ session }, _principal, _admitted, self) => {
@@ -94,24 +108,34 @@ export function serveFamilies(host: FacetHost<PiRoamPrincipal>): void {
 	);
 }
 
+const isSame = (a: ModelChoice | null, b: ModelChoice | null) =>
+	a?.provider === b?.provider && a?.model === b?.model && a?.thinking === b?.thinking;
+
 /** The whole Pi's families `thing`, as the server. */
 async function atPi(thing: IdOf<typeof FamiliesKind>, ctx: Root) {
 	const workspace = await (await ctx.get(Things, {})).pi({}, ctx);
 	return withTicks(await ctx.get(FamiliesKind.contract, { workspace, thing }), "edit")!;
 }
 
-/** What is set for `row` at `place`, and where, in words for an agent; nothing where the setting is switched off. */
-async function setAt(row: RowName, place: WorkspaceId, root: Root): Promise<{ model: ModelChoice | null; at: string }> {
+/** The setting that counts at `place`; `undefined` where it is switched off. */
+export async function inEffectAt(place: WorkspaceId, root: Root) {
 	const { list } = await root.get(ThingsList, { workspace: place, kind: FamiliesKind.name, from: "" });
 	const listed = await list.watch(root);
 	await listed.stop();
 	const found = listed.value.rows.findLast((each) => !each.hidden);
 	const thing = found && idOf(FamiliesKind, found);
-	if (thing === undefined) return { model: null, at: "" };
+	return thing && { thing, workspace: found!.from ?? place, isPis: found!.fixed };
+}
+
+/** What is set for `row` at `place`, and where, in words for an agent; nothing where the setting is switched off. */
+async function setAt(row: RowName, place: WorkspaceId, root: Root): Promise<{ model: ModelChoice | null; at: string }> {
+	const found = await inEffectAt(place, root);
+	if (found === undefined) return { model: null, at: "" };
+	const { thing, isPis } = found;
 	const held = withTicks(await root.get(FamiliesKind.contract, { workspace: place, thing }), "read")!;
 	return {
 		model: held.families.value[row],
-		at: `Model families in ${found?.fixed ? "this Pi's settings" : "the project's settings"}`,
+		at: `Model families in ${isPis ? "this Pi's settings" : "the project's settings"}`,
 	};
 }
 
@@ -128,7 +152,7 @@ async function modelOf(role: string, session: WorkspaceId, root: Root): Promise<
 	if (model === null || (await isOffered(session, "own", model, root))) return model;
 	throw invalid(
 		"args",
-		`crew: a ${role} runs on ${model.model}, the model people set for the family "${family}", and this session is not offered that model now. Nothing was started. Try once more in a minute. If it stays so, go on without the ${role} and tell the person: they sign in to its provider, or set another model under ${at}. Don't start it on another model yourself`,
+		`crew: a ${role} runs on ${model.model}, the model people set for the family "${family}", and this session is not offered that model now. Nothing was started. Try once more in a minute. If it stays so, go on without the ${role} and tell the person: they sign in to its provider, or set another model under ${at}; an owner can also tell you which. Don't start it on another model yourself`,
 	);
 }
 
@@ -138,7 +162,7 @@ const mainModel: MainModel = async (who, place, root) => {
 	if (model === null || (await isOffered(place, "new", model, root))) return model;
 	throw invalid(
 		"args",
-		`crew: ${who === "ultimate" ? "Ultimate" : "a coordinator"} runs on ${model.model}, the model people set for it, and new sessions here are not offered that model now. Nothing was started. Try once more in a minute. If it stays so, tell the person: they sign in to its provider, or set another model under ${at}`,
+		`crew: ${who === "ultimate" ? "Ultimate" : "a coordinator"} runs on ${model.model}, the model people set for it, and new sessions here are not offered that model now. Nothing was started. Try once more in a minute. If it stays so, tell the person: they sign in to its provider, or set another model under ${at}; an owner can also tell you which`,
 		{ message: messages.message("mainModelGone", model.model) },
 	);
 };

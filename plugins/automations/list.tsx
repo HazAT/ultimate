@@ -24,6 +24,7 @@ import { Broken, Guard } from "../shared/guard.tsx";
 import type { Actor, AutomationId, By, Schedule, ScheduleKind, Shown } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { intervalOf } from "./schedule.ts";
+import "./list.css";
 
 type Props = ThingViewProps<typeof ScheduleKind, ["automations"]>;
 
@@ -81,7 +82,7 @@ function AutomationRow({
 				data={{ "data-automations-row": automation, "data-automations-state": state }}
 				description={[words.schedule(row.schedule), now, unmarked(sessionName) || session].join(" · ")}
 				disabled={!may || action.pending}
-				label={name}
+				label={<span style={WHOLE}>{name}</span>}
 				more={{
 					label: t("actions", name),
 					onChoose: () => onOpen(automation),
@@ -204,6 +205,9 @@ function AutomationSheet({
 
 /** The percentages offered; an agent may set another. */
 const ABOVE = [20, 30, 40, 50, 60, 70, 80];
+
+/** A long name goes on in a second line: its end may be what tells two apart. */
+const WHOLE = { overflowWrap: "anywhere", whiteSpace: "normal" } as const;
 
 /** A long message scrolls in its row, so the sheet's acts stay in reach. */
 const MESSAGE = { display: "block", maxHeight: "10rem", overflowY: "auto", whiteSpace: "pre-wrap" } as const;

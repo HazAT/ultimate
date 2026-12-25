@@ -29,7 +29,8 @@ folder. There is nothing to land then: it ends with a note of what it did.
 
 ## Starting
 
-People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode:
+People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode. A branch's own session calls
+`submit`, `conclude` and `tell` directly, under the same names; a script can still call them:
 
 | Tool | What it does |
 | --- | --- |
@@ -43,7 +44,7 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 
 - **`topic`** is the label people know a branch by: at most 24 characters, unlike that of every other open branch. One that is taken or left out is
   replaced by the first words of the title, with a number if those are taken too. Each branch also gets one of eight colours.
-- **`title`** has at most 36 characters, so that the sidebar shows it whole; a longer one is refused and nothing starts. The detail belongs in the
+- **`title`** has at most 36 characters, so that the sidebar shows it whole. Agents are told so; one of more than 40 is refused and nothing starts. The detail belongs in the
   `prompt` and in the divergence. Branches from before keep their longer titles. Markdown's signs are taken out: titles show, and are committed, as they are typed.
 - **The title and the divergence** become the message of the merge commit, for good and perhaps in public. Agents are told so; nothing checks it.
 - **Its model** is the one set for coordinators under "Model families" (`ultimate.crew`). Without one it is that of the session that starts it, or the project's default where that isn't offered.
@@ -158,6 +159,7 @@ By their role in the project:
 | Editor | also conclude those branches, and discard a kept one's work |
 | Admin | also make and configure the repository, and see its folder, worktrees, commands and their output |
 | Owner of the Pi | also say yes to a landing |
+| Ultimate, above the projects | read and change these settings for an owner who asks it to, in that owner's name ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) |
 | The project's agents | start branches; submit, conclude and leave notes from their own; conclude those they started, or have them wait |
 
 Making, configuring and discarding also need the person's Use of This device, since the commands run there as the server's user.

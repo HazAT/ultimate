@@ -1,10 +1,12 @@
 // What the server and the worker share: a session's test runs, and which other sessions its agents may turn to.
 import {
+	agentTool,
 	arr,
 	type Brand,
 	bool,
 	int,
 	lit,
+	map,
 	method,
 	nul,
 	obj,
@@ -14,10 +16,13 @@ import {
 	SessionId,
 	type Static,
 	str,
+	ThingId,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey, Location, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, Location, ModelChoice, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
+import { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { AutomationId } from "../automations/contract.ts";
+import { Families, FamiliesKind, ROW_NAMES } from "./families.ts";
 import { crewPlugin } from "./plugin.ts";
 
 export type RunId = Brand<string, "ultimate.crew.run">;
@@ -84,6 +89,85 @@ export const ModelOf = crewPlugin.remote("model-of", {
 	methods: {
 		/** The one set for helper `role`; `null`: its starter's. Refused while the one set isn't offered to the session. */
 		model: method(obj({ role: str() }), union([ModelChoice, nul()])),
+	},
+});
+
+/** The tool that sets the models of the model families for an owner who asks. */
+export const SET_FAMILIES = agentTool(FamiliesKind.name, "set");
+
+/** What changes in one row; what is left out stays. `model`: its name or id; `null` empties the row. */
+const Change = opt(
+	obj({
+		model: opt(union([str({ min: 1, max: 200 }), nul()])),
+		provider: opt(str({ max: 200 })),
+		thinking: opt(ThinkingLevel),
+	}),
+);
+export const Wanted = obj({
+	ultimate: Change,
+	coordinator: Change,
+	review: Change,
+	fast: Change,
+	tiny: Change,
+	design: Change,
+});
+export type Wanted = Static<typeof Wanted>;
+
+/** Where the owner said that it should count. */
+export const Place = oneOf("pi", "project");
+
+/** A model as an owner reads it. One that this session isn't offered has no provider here: its readers may not know of that. */
+const Named = union([
+	obj({
+		name: str(),
+		thinking: ThinkingLevel,
+		providerName: str(),
+		provider: opt(ProviderId),
+		model: opt(ModelId),
+	}),
+	nul(),
+]);
+export type Named = Static<typeof Named>;
+
+export const FamiliesSet = obj({
+	/** For which places. */
+	where: str(),
+	changed: arr(
+		obj({
+			row: oneOf(...ROW_NAMES),
+			/** Who runs on it. */
+			agents: str(),
+			before: Named,
+			after: Named,
+			/** From when on, and for whom. */
+			counts: str(),
+		}),
+	),
+});
+export type FamiliesSet = Static<typeof FamiliesSet>;
+
+/** The server's own hold on the families `thing`: several rows in one step. */
+export const FamiliesStore = crewPlugin.local("families-store", {
+	version: 1,
+	params: { thing: ThingId },
+	members: {
+		/** Sets the rows of `to`, and nothing if one of them is no longer as in `from`. Answers whether it did. */
+		change: method(obj({ from: Families, to: map(union([ModelChoice, nul()])) }), bool()),
+	},
+});
+
+/** For session `session`'s own worker: what its agent sets because an owner asks. */
+export const Asked = crewPlugin.remote("asked", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/** `conversation` and `task` name the tool call: the server looks up itself whose message its run answers. */
+		setFamilies: method(
+			obj({ conversation: ConversationKey, task: int(), changes: Wanted, place: opt(Place) }),
+			FamiliesSet,
+		),
 	},
 });
 

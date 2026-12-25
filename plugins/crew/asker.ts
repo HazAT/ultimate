@@ -46,6 +46,8 @@ export type Asking = {
 	 * (a helper, a test, a branch) is passed over beside one. Without it both are refused.
 	 */
 	readonly working?: boolean;
+	/** Such a report is refused all the same: nothing but the person's own words may stand in the run. */
+	readonly alone?: boolean;
 	/** Why, when the call isn't found under way in the conversation. */
 	readonly unseen: string;
 	readonly refused: (why: string) => Error;
@@ -137,7 +139,7 @@ export async function answeredBy(
 /** `entry` as a message a person typed; `undefined`: no input. Refused for any other input. */
 export async function inputOf(
 	entry: EntryRecord,
-	{ working, refused }: Asking,
+	{ working, alone, refused }: Asking,
 	root: Ctx<PiRoamPrincipal>,
 ): Promise<Asker | undefined> {
 	const message = entry.model?.find((each) => each.role === "user");
@@ -150,7 +152,7 @@ export async function inputOf(
 		const reply = await replyOf(entry.data as JsonObject, root);
 		if (reply !== undefined) return { ...reply, message: entry.id };
 	}
-	if (working && isReport(author)) return undefined;
+	if (working && !alone && isReport(author)) return undefined;
 	// Inputs of other kinds carry what a page, a widget or a thread's agent wrote, also in a person's name.
 	const isAnswer = working === true && entry.kind === AnswerEntry.kind;
 	if (author?.kind !== "person" || (entry.kind !== INPUT_ENTRY && !isAnswer))

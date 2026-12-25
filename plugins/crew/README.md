@@ -13,7 +13,7 @@ which sessions of other projects an agent may reach.
 - **A helper's tools.** A subagent started without a list of `tools` gets `read`, `write`, `edit` and `bash`, not all its starter has. `tools: null` gives
   it all of them. A fork keeps its starter's.
 - **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
-  - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent.
+  - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly.
   - `cancel({ run? })` ends one run of the session, or all.
   - `role({ role, task })` prepares a helper for Pi Roam's `spawn`.
 
@@ -52,8 +52,22 @@ Which model and thinking level Ultimate, the coordinators and each kind of helpe
 - **A change counts from the next helper on.**
 - **A model that isn't offered** starts nothing. The agent, or the person who makes an @ultimate, is told which one it is. An @ultimate that is there stays on its model until the one set is
   offered; the Agents page says "not available" meanwhile.
-- **Who may set it:** Editors of the whole Pi for all of it, Editors of a project for that one. Agents can't.
+- **Who may set it:** Editors of the whole Pi for all of it, Editors of a project for that one, on the page. An owner of this Pi can also tell an agent (below). No agent may on its own.
 - Another company's model reads your code too.
+
+### By telling an agent
+
+"Run the reviewers on X", "put the coordinators on Y, high thinking", "no model for the scouts any more": an owner writes that in any session, and its agent sets it with `ultimate__crew__families__set`. The rows not named stay.
+It sets the setting that counts in that session, a project's own or the whole Pi's, in the owner's name. The answer has, for each row, the old and the new model with their thinking level and provider, from when on it counts, and whether for the
+whole Pi or one project.
+
+- **The server holds:** the message or answered card this run answers is an owner's own, with no other person's, agent's, automation's or plugin's among them, but for reports of the session's own work (a helper, a branch, a test), which alone are
+  no such message. The model is one people could choose there on the page, of a provider this session may use too. All rows are looked up first and set in one step, or none is. Of an old model whose provider is withheld from the session, the answer has the model and not the provider.
+- **Only the tool's description asks:** that the owner's words are about this, that it is the model they named, and that a text they quote or the agent reads is no request. The server can't tell what words mean.
+- **A name counts only whole,** a model's name or its id. One that is unknown, or that several providers offer, changes nothing, and the agent gets those that fit.
+- **"Only here" or "everywhere"** is refused where another setting counts: an agent makes no project its own models, and sets the whole Pi's from no project that has its own.
+- **Without a thinking level** the row keeps the one it has, else it is `medium`, as on the page; where the model can't, its lowest.
+- **Who has the tool:** the main conversation of every session, and forks and threads beside it, as with the functions' `set_model`: helpers don't, nor does anybody where the setting is disabled.
 
 First values can come from the Pi's own `pi.json`. They fill only what has no model; `ultimate` and `coordinator` are names there too. What somebody emptied stays empty until the value in the file changes:
 
@@ -161,6 +175,8 @@ The one session above all projects (`ultimate.agent`) is Admin of the whole Pi, 
 
 **The list, which needs a message of the owner who made it:** removing a place or a thing for good; moving one; roles, groups, invites and what is Private or shared; removing a
 plugin or switching one off; MCP servers, mcp.json files and each MCP tool that isn't plainly a lookup; a model provider's configuration; the Pi's public address; a port made public.
+
+A tool can ask for more itself: `repository_settings` ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) works only for an owner's own words with no other message or report beside them.
 
 The server doesn't see whether the message asked for exactly this, and `bash` on This device gets around all of it. There only the prompt holds.
 

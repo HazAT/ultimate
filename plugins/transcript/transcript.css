@@ -282,9 +282,9 @@
 	display: none;
 }
 
-/* Its content just changed: laid out also out of sight, or the browser's tab can crash (`changed-rows.ts`). */
+/* What is in it changed out of sight: laid out there too, or the browser's tab can crash (`changed-rows.ts`). */
 [data-transcript-scroller] [data-row-key][data-ultimate-changed],
-[data-row-key][data-ultimate-changed] [data-ultimate-step] {
+[data-row-key] [data-ultimate-step][data-ultimate-changed] {
 	content-visibility: visible;
 }
 
@@ -426,6 +426,48 @@
 
 :root [data-transcript-scroller] + div {
 	block-size: 1.125rem;
+}
+
+/* The arrow to the chat's end: at the text's end, where it covers the fewest words. */
+[data-transcript-scroller] ~ :has(> [data-transcript-to-end]) {
+	--side: max(0.75rem, (100% - var(--semantic-dimension-size-max-width-content-medium)) / 2);
+
+	align-items: flex-end;
+	padding-inline: var(--side);
+
+	@container (inline-size > 42rem) {
+		--side: max(2rem, (100% - var(--semantic-dimension-size-max-width-content-medium)) / 2);
+	}
+}
+
+/* The line over the chat's foot, with the helpers or who is here, stands on a ground of its own, so that no words show beside
+ * it. The ground is the list's: the arrow stands on it. In reader mode there is no such line. */
+:root:not([data-ultimate-reader="all"], [data-ultimate-reader="text"])
+	[data-transcript]:has(+ * :is([data-subagents-bar], [data-ultimate-share-line] [data-coding-here])) {
+	& [data-transcript-scroller] ~ :has(> [data-transcript-to-end])::before {
+		position: absolute;
+		z-index: -1;
+		inset-block-end: 0;
+		inset-inline: max(0px, (100% - var(--semantic-dimension-size-max-width-content-medium)) / 2 - 2rem);
+		block-size: calc(var(--transcript-dock-overlap, 0px) + var(--ultimate-gap-part));
+		background: linear-gradient(transparent, var(--semantic-color-background-canvas) var(--ultimate-gap-part));
+		content: "";
+	}
+
+	& + * [data-main-foot] > :has(> [data-ultimate-share-line])::before {
+		display: none;
+	}
+
+	/* With a message box nothing else stands at that line's end but, rarely, an agent's rights: the arrow does. */
+	&:has(+ * [data-composer]):not(:has(+ * [data-coding-elevated])) {
+		& [data-transcript-scroller] ~ :has(> [data-transcript-to-end]) {
+			padding-block-end: calc((var(--transcript-dock-overlap, 0px) - var(--semantic-dimension-size-medium)) / 2);
+		}
+
+		& + * [data-main-foot] > * > :has(> [data-subagents-bar]) {
+			margin-inline-end: calc(var(--semantic-dimension-size-medium) + var(--semantic-dimension-space-gap-small));
+		}
+	}
 }
 
 /* An answer with no run before it: Pi Roam makes it as high as its own line of a run, which stood there. Ours is another. */

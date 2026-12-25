@@ -89,6 +89,10 @@ export function Failures() {
 			drawn = now;
 			// Before the browser paints Pi Roam's.
 			flushSync(() => setShown(now));
+			// The chat is shorter now, and one at its end moved up with it. Its list has to hear of that at once: by the
+			// browser's own event the message box may have come, and then the list takes it for the reader leaving the end.
+			for (const list of document.querySelectorAll("[data-transcript-scroller]"))
+				list.dispatchEvent(new Event("scroll"));
 		};
 		const rows = new MutationObserver(look);
 		rows.observe(document.body, { childList: true, subtree: true });

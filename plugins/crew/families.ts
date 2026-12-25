@@ -53,7 +53,7 @@ export const helpersIn = (family: FamilyName) =>
 export const FamiliesKind = crewPlugin.thing("families", {
 	version: 2, // Ultimate's and the coordinators' models
 	override: true,
-	// People alone: agents get no way to change what they run on. And none in a session, whose maker is its Admin.
+	// Made by people alone. An agent changes one only as an owner who asks (`asked.ts`). And none in a session, whose maker is its Admin.
 	make: { atLeast: editor, for: "people" },
 	appliesOnlyBelow: true,
 	// Hiding it at a place takes its models from the helpers there.

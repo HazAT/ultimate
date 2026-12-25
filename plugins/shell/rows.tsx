@@ -129,16 +129,27 @@ type StandingProps = { readonly row: WorkspaceRow; readonly model: RailModel; re
 export function Standing({ row, model, stuck }: StandingProps) {
 	const asking = useContext(AskingNow);
 	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
+	const wanted = useWanted(row, state);
+	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
+	const { shown, still } = useStill(wanted);
+	const asks = stuck === 0 ? (shown ?? wanted) : undefined;
 	return (
 		<div className={styles.standing}>
 			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state}>
 				<RailRowView model={model} row={row} />
 				<p className={styles.below}>
-					<Word state={state} />
+					{asks === undefined ? (
+						<Word state={state} />
+					) : (
+						// That it waits for this person has no word: what it asks stands there.
+						<span className={styles.asks} data-short={still && shown === undefined ? "" : undefined}>
+							{asks}
+						</span>
+					)}
 					<Stuck count={stuck} />
 					<Since row={row} state={state} />
 				</p>
-				<Wanted row={row} state={state} />
+				{stuck === 0 || shown === undefined ? null : <p className={styles.why}>{shown}</p>}
 				<Reasons row={row} />
 			</div>
 		</div>

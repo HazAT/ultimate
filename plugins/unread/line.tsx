@@ -95,6 +95,9 @@ const rowBelow = (after: number) =>
 			`[data-transcript] [data-row-key="a:${after}"]${` + ${OWN}`.repeat(own)} + [data-row-key]:not(${OWN})`,
 	);
 
+/** A message of the reader's own with the context it was sent into below it (`ultimate.context`), on touch always. */
+const WITH_FOOT = `${OWN}:has([data-context-foot] > *)`;
+
 function Line({ after }: { readonly after: number }) {
 	const { t } = useMessages(messages);
 	const word = t("new");
@@ -102,6 +105,11 @@ function Line({ after }: { readonly after: number }) {
 		const above = rowBelow(after).map((row) => `${row}::before`);
 		return styled(`${rowBelow(after).join()} {
 			margin-block-start: var(--ultimate-gap-turn, 0px);
+		}
+		@media (hover: none) {
+			${WITH_FOOT} + :is(${rowBelow(after).join()}) {
+				margin-block-start: calc(1.25rem + var(--ultimate-gap-part, 0.75rem));
+			}
 		}
 		${above.join()} {
 			display: block;

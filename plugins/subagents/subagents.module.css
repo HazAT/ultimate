@@ -5,7 +5,8 @@
 	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
 }
 
-/* Reader mode's button floats over the line's end. It makes room for itself only where Share stands beside the line. */
+/* Without a message box, as for who may only read, reader mode's button floats over the line's end. It makes room for itself
+ * only where Share stands beside the line. */
 :has(> [data-ultimate-reader-controls="shell"]) :not(:has(~ [data-coding-here])) > .line {
 	padding-inline-end: calc(var(--semantic-dimension-size-medium) + 2 * var(--semantic-dimension-space-gap-small));
 }

@@ -1,0 +1,6 @@
+/* An automation's sheet shows its name and when it runs whole, where Pi Roam cuts both off. */
+[data-automations-sheet] :is(h1, h2, h3),
+[data-automations-sheet] :is(h1, h2, h3) + span {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}

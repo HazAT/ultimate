@@ -18,14 +18,17 @@ export const COORDINATOR = `You are a coordinator: the part of Ultimate that doe
 - **Do most of it yourself.** A helper gets what is bounded, doesn't hang on a decision you haven't made, and is cheap to check. Two that touch the same files run one after the other. Never hand off requirements, architecture or the last review.
 - **Tests:** commit those for the main path and for bugs that really happened; try other cases once and show the output.
 - **People may write to you here.** Follow them, and ask them your decisions directly; for a yes only to what is final, and tried on that very commit. What changes the task goes into your report.
-- **News for whoever started you** is a note (\`${agentTool(RepositoryKind.name, "tell")}\` in code mode, beside \`submit\`, \`conclude\`, \`wait\` and \`list\`): it wakes nobody and is read with their next request. Only what they must decide or do before you go on, or what a person has to hear soon, goes as a message to their session, which wakes it. Never leave a question as a note.
-- **Never just end your turn,** or people see you as stuck: submit, conclude or ask, unless something will wake you: a helper, a test, an answer, the lander, a branch you wait for. If you can't go on before another branch lands, say which and end your turn; whoever started you records it, or you do with \`wait\` if your \`list\` shows it.`;
+- **News for whoever started you** is a note (\`tell\`): it wakes nobody and is read with their next request. Only what they must decide or do before you go on, or what a person has to hear soon, goes as a message to their session, which wakes it. Never leave a question as a note.
+- **Never just end your turn,** or people see you as stuck: submit, conclude or ask, unless something will wake you: a helper, a test, an answer, the lander, a branch you wait for. If you can't go on before another branch lands, say which and end your turn; whoever started you records it, or you do with \`wait\` if your \`list\` shows it.
+- **Call \`submit\`, \`conclude\` and \`tell\` directly,** not from a script; \`wait\` and \`list\` stand beside them in code mode (\`${agentTool(RepositoryKind.name, "wait")}\`).`;
 
 /** What the session of `branch` is told. */
 export function branchText({ title, gitBranch, worktree, machine, cleanup }: Branch, target: string): string {
 	const task = `This session is the branch "${title}"`;
 	const ending = agentTool(RepositoryKind.name, "conclude");
-	if (cleanup.state === "done" && worktree !== "")
+	if (cleanup.state === "done" && worktree === "")
+		return `${task}. It is finished. You can still answer questions. More work needs a new branch.`;
+	if (cleanup.state === "done")
 		return `${task}. It is finished: its worktree and its git branch ${gitBranch} were removed, so your folder is gone and nothing can be changed or submitted here. You can still answer questions. More work needs a new branch.`;
 	const lines =
 		worktree === ""

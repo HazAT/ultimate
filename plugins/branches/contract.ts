@@ -235,14 +235,16 @@ export const WAITING = "waiting for an owner's approval";
 
 /** The most characters of a label: about what a sidebar's row holds beside a state and an age. */
 export const LABEL_LENGTH = 24;
-/** The most characters of the title an agent gives a new branch: what a sidebar's row shows whole. Older ones are longer. */
+/** The most characters agents are told a new branch's title may have: what a sidebar's row shows whole. */
 export const TITLE_LENGTH = 36;
+/** Up to this many are taken all the same: a refusal has the whole brief sent again. Older branches' titles are longer. */
+export const TITLE_LIMIT = 40;
 
 /** Identifies one tool call, so that the same call again changes nothing. */
 const Call = str({ min: 1, max: 200 });
 
 export const StartArgs = {
-	/** The tool `start` takes fewer: `TITLE_LENGTH`. */
+	/** The tool `start` takes fewer: `TITLE_LIMIT`. */
 	title: str({ min: 1, max: 120 }),
 	topic: opt(
 		described(
@@ -383,6 +385,9 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 	},
 	input: RepositoryInput,
 });
+
+/** Whether a session whose branch is `mine` is a coordinator with work of its own: it calls the tools for that directly. */
+export const isCoordinator = (mine: Branch | null) => mine !== null && mine.cleanup.state !== "done";
 
 export type RepositoryId = IdOf<typeof RepositoryKind>;
 export const RepositoryId = str<RepositoryId>();
