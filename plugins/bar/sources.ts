@@ -11,6 +11,8 @@ export type Source = {
 	readonly url: string;
 	/** `undefined`: this sign-in has nothing to ask with. */
 	readonly headers: (auth: RequestAuth["auth"]) => Record<string, string> | undefined;
+	/** Whose plan it is, to show one plan once; `undefined`: the sign-in doesn't say. */
+	readonly account: (auth: RequestAuth["auth"]) => string | undefined;
 	/** `undefined`: the answer names no limit. */
 	readonly read: (answer: unknown) => Told | undefined;
 };
@@ -26,6 +28,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
 				? { authorization: `Bearer ${apiKey}`, "chatgpt-account-id": account, originator: "pi" }
 				: undefined;
 		},
+		account: ({ apiKey }) => apiKey && accountIn(apiKey),
 		read: codex,
 	},
 	// As the coding agents ask that Google lets use the plan.
@@ -35,6 +38,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
 			const authorization = headers?.Authorization;
 			return authorization ? { authorization } : undefined;
 		},
+		account: () => undefined,
 		read: google,
 	},
 };

@@ -7,6 +7,7 @@ import {
 	KindName,
 	num,
 	obj,
+	oneOf,
 	Server,
 	type Static,
 	str,
@@ -47,12 +48,19 @@ export const Numbers = barPlugin.remote("numbers", {
 export const Limit = obj({ name: str(), used: num(), reached: bool(), resetsAt: EpochMs });
 export type Limit = Static<typeof Limit>;
 
-/** What a provider's service said last of its plan, and when. `failed`: it was asked again since and told nothing. */
-export const Reading = obj({ thing: ThingId, plan: str(), at: EpochMs, failed: bool(), limits: arr(Limit) });
+/**
+ * How the last question about a plan went: "told", "failed", or "closed", as Pi Roam hands out no sign-in of a provider
+ * that has a configuration.
+ */
+export const Check = oneOf("told", "failed", "closed");
+
+/** What a provider's service said last of its plan, and when (`NO_TIME`: nothing yet). */
+export const Reading = obj({ thing: ThingId, plan: str(), at: EpochMs, check: Check, limits: arr(Limit) });
+export type Reading = Static<typeof Reading>;
 
 /**
  * How much is used of the plans that model providers of `workspace` are signed in to, for a person who may open them
- * there. Claude Code's isn't here: its own plugin has it.
+ * there; one plan once, however many of them share its account. Claude Code's isn't here: its own plugin has it.
  */
 export const Plans = barPlugin.remote("plans", {
 	version: 1,
@@ -67,7 +75,7 @@ export const Plans = barPlugin.remote("plans", {
 				name: str(),
 				plan: str(),
 				at: EpochMs,
-				failed: bool(),
+				check: Check,
 				limits: arr(Limit),
 			}),
 		),

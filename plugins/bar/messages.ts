@@ -46,6 +46,7 @@ export const messages = barPlugin.messages({
 		resetsIn: (at: number, ms: number) => `resets ${moment(at, ms)}, in ${left(ms)}`,
 		limitsNote: "As each provider last reported it.",
 		notRenewed: "The last check didn't work.",
+		closed: "Its limits can't be read: it has settings of its own in Pi Roam, such as a changed model.",
 		usedName: "Tokens and cost",
 		sent: "sent",
 		written: "written",
@@ -82,6 +83,8 @@ export const messages = barPlugin.messages({
 		resetsIn: (at: number, ms: number) => `neu ab ${moment(at, ms)}, in ${left(ms)}`,
 		limitsNote: "So hat es jeder Anbieter zuletzt gemeldet.",
 		notRenewed: "Die letzte Abfrage hat nicht geklappt.",
+		closed:
+			"Die Limits lassen sich nicht lesen: Der Anbieter hat in Pi Roam eigene Einstellungen, etwa ein geändertes Modell.",
 		usedName: "Tokens und Kosten",
 		sent: "gesendet",
 		written: "geschrieben",

@@ -35,7 +35,9 @@ So two people can see different totals; the details say how many sessions are in
 - **How often:** at most every 5 minutes for a provider, whatever number of sessions use it, and once when a page first shows a provider that was never asked. While nobody uses it, nobody is asked.
 - **Neither address is a documented one.** If it changes or refuses, the last figures stay with their age and the line "The last check didn't work"; the server's log says why. Answers don't wait
   for it.
-- **A provider with a configuration of its own in Pi Roam** (an address, a header, a changed model) can't be asked: Pi Roam then keeps its sign-in to itself. An API key has no plan and no limits.
+- **A provider with a configuration of its own in Pi Roam** (an address, a header, a changed model) can't be asked: Pi Roam then keeps its sign-in to itself. Beside another provider of the same service
+  that can be asked it isn't shown, and after its answers that one is asked, as both most likely run on one plan. Alone it says that its limits can't be read. An API key has no plan and no limits.
+- **Two providers on one ChatGPT account** show its plan once.
 - **Google AI Ultra** can be signed in to from Pi Roam 1.12 on.
 - **One more service** is an entry in `sources.ts` and a name in `limits.tsx`.
 

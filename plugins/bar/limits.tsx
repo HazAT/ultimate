@@ -1,12 +1,12 @@
 // How much of each subscription's limits is used, every plan in one place. In the bar a plan has its sign and the limit that
 // is nearest its end; alone it has the room to name it, with the week's always beside it. A press shows all of them.
-import { idOf, type KindName, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { idOf, type KindName, PI_WORKSPACE, type Static, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useComponent, useHeld, useMessages, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
 import { useEffect, useState } from "react";
 import { ClaudeModels } from "../claude-code/contract.ts";
 import styles from "./bar.module.css";
-import { type Limit, Plans } from "./contract.ts";
+import { type Check, type Limit, Plans } from "./contract.ts";
 import type { BarItemProps } from "./contract.web.ts";
 import { Item } from "./item.tsx";
 import { messages } from "./messages.ts";
@@ -28,7 +28,7 @@ type Plan = {
 	readonly name: string;
 	readonly plan: string;
 	readonly at: number;
-	readonly failed: boolean;
+	readonly check: Static<typeof Check>;
 	readonly limits: readonly Limit[];
 };
 
@@ -42,7 +42,7 @@ function useClaude(place: WorkspaceId): readonly Plan[] {
 	if (row === undefined || hold.kind !== "ready") return [];
 	const { usage, cli } = hold.held.data;
 	const { at, windows: limits } = usage;
-	return [{ id: row.thing, kind: ClaudeModels.name, name: row.name, plan: cli.plan, at, failed: false, limits }];
+	return [{ id: row.thing, kind: ClaudeModels.name, name: row.name, plan: cli.plan, at, check: "told", limits }];
 }
 
 /** Those whose service the server asks (`plans.ts`). */
@@ -65,7 +65,9 @@ export function Limits({ project }: BarItemProps) {
 	const Mark = useComponent(ProviderMark);
 	const pi = useWorkspace(project === undefined ? PI_WORKSPACE : undefined, INFO);
 	const place = project ?? (pi.kind === "ready" ? pi.held.data.info.workspace : PI_WORKSPACE);
-	const known = [...useClaude(place), ...useAsked(place)].filter(({ limits }) => limits.length > 0);
+	const known = [...useClaude(place), ...useAsked(place)].filter(
+		({ limits, check }) => limits.length > 0 || check === "closed",
+	);
 	const plans = known
 		.toSorted((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (a.name < b.name ? -1 : 1))
 		.map((plan) => {
@@ -75,17 +77,18 @@ export function Limits({ project }: BarItemProps) {
 			const [nearest] = limits.toSorted((a, b) => b.share - a.share);
 			// Two sign-ins to one service are told apart by the names people gave them.
 			const twice = known.filter(({ kind }) => kind === plan.kind).length > 1;
-			return { ...plan, limits, nearest: nearest!, title: twice ? plan.name : (NAMES[plan.kind] ?? plan.name) };
+			return { ...plan, limits, nearest, title: twice ? plan.name : (NAMES[plan.kind] ?? plan.name) };
 		});
-	const [only, more] = plans;
-	if (only === undefined) return null;
-	const week = only.limits.find(({ name }) => name === WEEK);
+	if (plans.length === 0) return null;
+	const told = plans.flatMap(({ nearest, ...plan }) => (nearest === undefined ? [] : [{ ...plan, nearest }]));
+	const [only, more] = told;
+	const week = only?.limits.find(({ name }) => name === WEEK);
 	const shown =
-		more === undefined
+		only !== undefined && more === undefined
 			? only.limits
 					.filter((each) => each === week || (each === only.nearest && each.share > (week?.share ?? -1)))
 					.map((limit, at) => ({ ...only, limit, sign: at === 0, named: true }))
-			: plans.map((plan) => ({ ...plan, limit: plan.nearest, sign: true, named: false }));
+			: told.map((plan) => ({ ...plan, limit: plan.nearest, sign: true, named: false }));
 	const sign = (kind: KindName) => (Mark === undefined ? null : <Mark kind={kind} size="12px" />);
 	return (
 		<Item
@@ -99,7 +102,7 @@ export function Limits({ project }: BarItemProps) {
 									{plan.title}
 								</span>
 								<span>{plan.plan}</span>
-								<span>{ago(now - plan.at, locale)}</span>
+								<span>{plan.limits.length === 0 ? null : ago(now - plan.at, locale)}</span>
 							</div>
 							{plan.limits.map((each) => (
 								<div data-limit={each.name} data-tone={each.tone} key={each.name}>
@@ -113,7 +116,7 @@ export function Limits({ project }: BarItemProps) {
 									)}
 								</div>
 							))}
-							{plan.failed ? <div>{t("notRenewed")}</div> : null}
+							{plan.check === "told" ? null : <div>{t(plan.check === "closed" ? "closed" : "notRenewed")}</div>}
 						</div>
 					))}
 					<p className={styles.note}>{t("limitsNote")}</p>
@@ -121,6 +124,14 @@ export function Limits({ project }: BarItemProps) {
 			}
 			name={t("limitsName")}
 		>
+			{/* No figure of any plan: its sign is there to press for the reason. */}
+			{only !== undefined
+				? null
+				: plans.map(({ id, kind }) => (
+						<span className={styles.chip} data-stale key={id}>
+							{sign(kind)}–
+						</span>
+					))}
 			{shown.map(({ id, kind, title, at, limit, sign: signed, named }) => (
 				<span
 					className={styles.chip}

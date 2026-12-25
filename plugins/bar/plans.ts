@@ -1,6 +1,7 @@
 // How much is used of the plans whose service has to be asked (`sources.ts`). It is asked after an answer that such a
 // provider gave, with the provider's own sign-in, which stays in this process and goes to that service alone. The last
 // figures are kept until newer ones come.
+import { createHash } from "node:crypto";
 import {
 	allow,
 	BACKGROUND_CONTEXT,
@@ -17,13 +18,14 @@ import {
 	obj,
 	type PiRoamPrincipal,
 	reportError,
+	type Static,
 	str,
 	ThingId,
 	WorkspaceId,
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { type BuiltInModelProvider, builtInKindOf } from "@earendil-works/pi-roam/v1/providers";
+import { type BuiltInModelProvider, builtInKindOf, NO_CONFIG } from "@earendil-works/pi-roam/v1/providers";
 import { callerOfPrincipal, givesTo, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ownWorker } from "../shared/admit.ts";
 import { Plans, Reading } from "./contract.ts";
@@ -37,8 +39,9 @@ const PATIENCE = 15_000;
 /** A provider nobody asked about for so long is gone. */
 const FORGET = 60 * 24 * 60 * 60_000;
 
-/** `reading.at` is `NO_TIME` until the service told anything. */
-const Kept = obj({ type: str(), askedAt: EpochMs, reading: Reading });
+/** `account`: a fingerprint of the one it was signed in to when it was read last; empty: not known. */
+const Kept = obj({ type: str(), account: str(), askedAt: EpochMs, reading: Reading });
+type Kept = Static<typeof Kept>;
 
 const Readings = barPlugin.document("plans", {
 	version: 1,
@@ -113,14 +116,17 @@ export function servePlans(host: FacetHost<PiRoamPrincipal>): void {
 				await self.tx(async (tx) => {
 					const { of } = await tx.draft(readings);
 					const askedAt = epochNow();
-					const before = of[thing]?.reading ?? { thing, plan: "", at: NO_TIME, failed: false, limits: [] };
-					if (typeof told === "string" && !before.failed)
-						console.warn(`ultimate.bar: no new limits of ${type}: ${told}`);
-					const reading =
-						typeof told === "string"
-							? { ...before, limits: [...before.limits], failed: true }
-							: { thing, plan: told.plan, at: askedAt, failed: false, limits: told.limits };
-					of[thing] = { type, askedAt, reading };
+					if (typeof told !== "string") {
+						const { account, plan, limits } = told;
+						of[thing] = { type, account, askedAt, reading: { thing, plan, at: askedAt, check: "told", limits } };
+					} else {
+						const known = of[thing];
+						const before = known?.reading ?? { thing, plan: "", at: NO_TIME, check: "told", limits: [] };
+						const check = told === CLOSED ? "closed" : "failed";
+						if (before.check !== check) console.warn(`ultimate.bar: no new limits of ${type}: ${told}`);
+						const reading = { ...before, limits: [...before.limits], check: check as Reading["check"] };
+						of[thing] = { type, account: known?.account ?? "", askedAt, reading };
+					}
 					for (const [old, each] of Object.entries(of)) if (each.askedAt < askedAt - FORGET) delete of[old];
 				}, BACKGROUND_CONTEXT);
 			} finally {
@@ -146,11 +152,27 @@ export function servePlans(host: FacetHost<PiRoamPrincipal>): void {
 		({ session }, _principal, _admitted, self) => {
 			const given = givesTo(self, session, { kind: "agent", session });
 			const asking = self.get(Asking, {});
+			const runtime = self.registry(ServerRuntime);
+			const typeOf = (thing: string) => {
+				const provider = given.value[thing];
+				return provider?.ticks.includes("use") ? TYPES.get(provider.kind) : undefined;
+			};
 			return {
 				answered: async ({ thing }, ctx) => {
-					const provider = given.value[thing];
-					const type = provider?.ticks.includes("use") ? TYPES.get(provider.kind) : undefined;
-					if (type !== undefined) await asking.used({ workspace: session, thing, type }, ctx);
+					const type = typeOf(thing);
+					if (type === undefined) return {};
+					const workspace = session;
+					const others = Object.keys(given.value).filter((each) => each !== thing && typeOf(each) === type);
+					// One that can't be asked itself may share its plan with others that can.
+					const readable = await runtime.value.host.root(async (root) => {
+						const found: ThingId[] = [];
+						if (others.length === 0 || !(await isConfigured({ workspace, thing, type }, root))) return found;
+						for (const each of others as ThingId[])
+							if (!(await isConfigured({ workspace, thing: each, type }, root))) found.push(each);
+						return found;
+					}, ctx);
+					for (const each of readable.length > 0 ? readable : [thing])
+						await asking.used({ workspace, thing: each, type }, ctx);
 					return {};
 				},
 			};
@@ -174,12 +196,16 @@ export function servePlans(host: FacetHost<PiRoamPrincipal>): void {
 				for (const { thing, kind } of value) await asking.first({ workspace, thing, type: TYPES.get(kind)! }, ctx);
 			});
 			return {
-				plans: self.derive([open, asking.of], ([open, of]) =>
-					open.flatMap(({ thing, kind, name }) => {
-						const reading = of[thing]?.reading;
-						return reading === undefined || reading.at === NO_TIME ? [] : [{ ...reading, kind, name }];
-					}),
-				),
+				plans: self.derive([open, asking.of], ([open, of]) => {
+					const known = open.flatMap(({ thing, kind, name }) => {
+						const kept = of[thing];
+						return kept === undefined ? [] : [{ kind, name, kept }];
+					});
+					const all = known.map(({ kept }) => kept);
+					return known
+						.filter(({ kept }) => isShown(kept, all))
+						.map(({ kind, name, kept }) => ({ ...kept.reading, kind, name }));
+				}),
 			};
 		},
 		{
@@ -189,23 +215,46 @@ export function servePlans(host: FacetHost<PiRoamPrincipal>): void {
 	);
 }
 
+/** Whether a page shows `kept`, of `all` it may show: a plan once, by the provider that can be asked and has the newest figures. */
+function isShown(kept: Kept, all: readonly Kept[]): boolean {
+	const { reading } = kept;
+	const others = all.filter((each) => each !== kept && each.type === kept.type && each.reading.at !== NO_TIME);
+	// Whose plan it is isn't known. Beside figures of another provider of that service it most likely is the same.
+	if (reading.at === NO_TIME) return reading.check === "closed" && others.length === 0;
+	const order = [kept, ...others.filter(({ account }) => account !== "" && account === kept.account)].toSorted(
+		({ reading: a }, { reading: b }) =>
+			Number(a.check === "closed") - Number(b.check === "closed") || b.at - a.at || (a.thing < b.thing ? -1 : 1),
+	);
+	return order[0] === kept;
+}
+
+const providerOf = ({ workspace, thing, type }: Asked, ctx: Ctx<PiRoamPrincipal>) => {
+	const Kind: BuiltInModelProvider = builtInKindOf(type)!;
+	return ctx.get(Kind.contract, { workspace, thing: thing as never });
+};
+
+/** Whether somebody gave it an address, a header or a changed model: then Pi Roam hands its sign-in to nobody but itself. */
+const isConfigured = async (asked: Asked, ctx: Ctx<PiRoamPrincipal>) =>
+	withTicks(await providerOf(asked, ctx), "configure")?.config.value.revision !== NO_CONFIG;
+
+const CLOSED = "Pi Roam hands out no sign-in of a provider that has a configuration";
+
 /** Why a service told nothing, in words of our own. */
 class Refused extends Error {}
 
 /** What the service says of the plan that `thing` is signed in to. */
-async function tell({ workspace, thing, type }: Asked, ctx: Ctx<PiRoamPrincipal>): Promise<Told> {
-	const { url, headers, read } = SOURCES[type]!;
-	const Kind: BuiltInModelProvider = builtInKindOf(type)!;
-	const provider = await ctx.get(Kind.contract, { workspace, thing: thing as never });
+async function tell(asked: Asked, ctx: Ctx<PiRoamPrincipal>): Promise<Told & { readonly account: string }> {
+	const { url, headers, account, read } = SOURCES[asked.type]!;
+	const provider = await providerOf(asked, ctx);
 	const { method, status } = provider.info.value;
-	if (method !== "oauth" || status !== "signedIn") throw new Refused("nobody is signed in");
-	// Pi Roam refuses this for a provider somebody configured, as with an address of its own. So a sign-in never goes to a
-	// service it isn't for.
+	if (method !== "oauth") throw new Refused("it is signed in without a plan");
+	if (await isConfigured(asked, ctx)) throw new Refused(CLOSED);
+	if (status !== "signedIn") throw new Refused("nobody is signed in");
+	// Pi Roam refuses it for a configured one too, so a sign-in never goes to a service it isn't for.
 	const allowed = await withTicks(provider, "use")
 		?.authorize({}, ctx)
 		.catch(() => undefined);
-	if (allowed === undefined)
-		throw new Refused("Pi Roam doesn't hand out the sign-in, as when the provider is configured");
+	if (allowed === undefined) throw new Refused("Pi Roam didn't hand out the sign-in");
 	const sent = headers(allowed.auth);
 	if (sent === undefined) throw new Refused("the sign-in has nothing to ask with");
 	const answer = await fetch(url, {
@@ -216,5 +265,9 @@ async function tell({ workspace, thing, type }: Asked, ctx: Ctx<PiRoamPrincipal>
 	if (!answer.ok) throw new Refused(`the service said ${answer.status}`);
 	const told = read(await answer.json().catch(() => undefined));
 	if (told === undefined) throw new Refused("the service's answer names no limit");
-	return told;
+	const whose = account(allowed.auth);
+	return {
+		...told,
+		account: whose === undefined ? "" : createHash("sha256").update(whose).digest("hex").slice(0, 16),
+	};
 }

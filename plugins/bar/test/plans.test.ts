@@ -67,8 +67,8 @@ const plansOf = async (who: PagePerson, workspace: WorkspaceId, count: number) =
 	}, context);
 };
 
-const answered = (principal: PiRoamPrincipal) =>
-	w.server.host.root(async (ctx) => (await ctx.get(Answered, { session })).answered({ thing: ours }, ctx), context, {
+const answered = (principal: PiRoamPrincipal, thing = ours) =>
+	w.server.host.root(async (ctx) => (await ctx.get(Answered, { session })).answered({ thing }, ctx), context, {
 		principal,
 	});
 
@@ -128,6 +128,28 @@ it("an answer right after a question asks nothing, and a provider with settings 
 	});
 	await plansOf(stranger, other, 0);
 	await new Promise((resolve) => setTimeout(resolve, 500));
+	assert.equal(asked(), 1);
+});
+
+it("a provider with a changed model isn't shown beside another on the same plan, and alone it says why", async () => {
+	const changed = async (workspace: WorkspaceId, name: string) => {
+		const thing = await signedIn(workspace, name);
+		await w.asOwner(async (ctx) => {
+			const provider = await ctx.get(Codex.contract, { workspace, thing: thing as never });
+			const { rows } = await until(provider.models, ({ rows }) => rows.length > 0, within("models", ctx));
+			const change = { model: rows[0]!.model, patch: { contextWindow: 800_000 } };
+			await withTicks(provider, "configure")!.setOverride(change, ctx);
+		});
+		return thing;
+	};
+	await answered({ kind: "worker", session }, await changed(w.project, "Long context"));
+	assert.deepEqual(
+		(await plansOf(w.owner, w.project, 1)).map(({ name }) => name),
+		["Ours"],
+	);
+	await changed(other, "Alone");
+	const [alone] = await plansOf(stranger, other, 1);
+	assert.deepEqual([alone!.name, alone!.check, alone!.limits], ["Alone", "closed", []]);
 	assert.equal(asked(), 1);
 });
 
