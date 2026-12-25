@@ -1,5 +1,5 @@
 import { watch } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import {
   arch,
   cpus,
@@ -22,7 +22,7 @@ import { watchRoots } from './watch-roots.ts'
 import { exec as run } from '../lib/exec.ts'
 import { deadline } from '../lib/timers.shared.ts'
 import { corePath } from '../lib/layers.ts'
-import { meansNone, rebuiltOnOpen } from '../lib/errors.shared.ts'
+import { isMissing, meansNone, rebuiltOnOpen } from '../lib/errors.shared.ts'
 import { closeOnWatchError } from '../lib/watch.ts'
 import type { Cancel } from '../lib/timers.shared.ts'
 
@@ -72,6 +72,18 @@ async function bytes(path: string) {
   } catch {
     return 0
   }
+}
+async function sharesUserUltimate(projectRoot: string, userHome: string) {
+  for (const suffix of ['.ultimate', '']) {
+    try {
+      return (
+        (await realpath(join(projectRoot, suffix))) === (await realpath(join(userHome, suffix)))
+      )
+    } catch (error) {
+      if (!isMissing(error)) throw error
+    }
+  }
+  return false
 }
 export async function createSystem(
   host: PreparedHost,
@@ -199,10 +211,20 @@ export async function createSystem(
       chain = chain.then(() => refresh(true)).catch(reportError)
     })
   }
+  const sharedUserUltimate = await sharesUserUltimate(host.projectRoot, host.userHome)
+  const projectConfigRoots = sharedUserUltimate
+    ? [
+        join(host.userHome, '.ultimate/settings.json'),
+        join(host.userHome, '.ultimate/trust.json'),
+        join(host.userHome, '.ultimate/AGENTS.md'),
+        join(host.userHome, '.ultimate/CLAUDE.md'),
+        join(host.userHome, '.ultimate/README.md'),
+      ]
+    : [join(host.projectRoot, '.ultimate')]
   const unwatch = watchRepo((watcher) => {
     const sourceRootsExcludingStorageHome = [
       host.ultimateRoot,
-      join(host.projectRoot, '.ultimate'),
+      ...projectConfigRoots,
       join(host.userHome, '.ultimate/extensions'),
       join(host.userHome, '.ultimate/skills'),
       join(host.projectRoot, '.agents/skills'),
@@ -211,7 +233,7 @@ export async function createSystem(
     const secretsClearMissingSecretNotices = secrets
     watcher.add([...sourceRootsExcludingStorageHome, secretsClearMissingSecretNotices])
     const stopRoots = watchRoots(
-      [join(host.projectRoot, '.ultimate')],
+      projectConfigRoots,
       (root) => {
         watcher.add(root)
         schedule()
