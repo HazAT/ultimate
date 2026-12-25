@@ -27,8 +27,9 @@ Everyone who may read a chat sees all of this. It shows nothing the reader could
 It replaces parts of Pi Roam's page (`RunLine`, `SenderLine`), fills one (`TurnHead`), gives its share button (`SessionHere`) another place, and restyles the rest with CSS. A failure's notice is no such part: our words are put into it on the page (`failures.tsx`), and `../shared/failure.ts` reads the sentence out of what providers send. Everything is drawn from what the page has already; no model is asked for a summary. Only a longer command's plain line comes from one, by [`ultimate.functions`](../functions/README.md). Commands are read with the parser `unbash`; one it
 can't read stays as written. The colours come from [`ultimate.shell`](../shell/README.md), and from Pi Roam where that is off. If a part fails, Pi Roam's own shows there.
 
-- **A message whose content changes out of sight is laid out at once** (`changed-rows.ts`). Pi Roam skips messages out of sight, and with a screen reader or the like on, Chromium's tab can crash over one
-  that changed while skipped, as when a code block gets its colours. Whoever adds `content-visibility: auto` somewhere has to do the same there.
+- **What changes out of sight is laid out at once**, a message or a run's step (`changed-rows.ts`). Pi Roam skips messages out of sight, and with a screen reader or the like on, Chromium's tab can crash over one
+  that changed while skipped, as when a code block gets its colours. Whoever adds `content-visibility: auto` somewhere has to do the same there, and never switch it on what is in sight: in a zoomed page its text moves by
+  part of a pixel each time, which flickers.
 - **A sign of another plugin in the message box** goes into the element `data-ultimate-box-signs` with `createPortal`, as reader mode's does: an `IconButton`, `density="default"`,
   `hierarchy="tertiary"`. A session's own box has one, a helper's and a thread's too. On a phone there is room for two beside the microphone.
 - **For whoever changes the CSS:** the order of the plugins' style sheets isn't yours to choose. A rule that has to win over another plugin's needs the stronger selector.

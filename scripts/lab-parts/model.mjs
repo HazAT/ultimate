@@ -116,6 +116,19 @@ export const SCRIPTS = [
 		],
 	},
 	{
+		name: "STEPS <count>",
+		about: "thinks and runs a command in turn, that many times, about 4 s each: to look at a run at work, folded or opened",
+		match: /\bSTEPS (\d+)/,
+		steps: ([, count]) => [
+			...Array.from({ length: Number(count) }, (_, at) => ({
+				pace: 40,
+				think: `Step ${at + 1}: ${THOUGHTS[at % THOUGHTS.length]}`,
+				calls: [bash(COMMANDS[at % COMMANDS.length](at + 1))],
+			})),
+			{ pace: 60, say: "All steps are done. **Nothing** in the greeting changed, and the check passes as before." },
+		],
+	},
+	{
 		name: "MARK <reason>",
 		about: "works for 8 s, time to go elsewhere, then marks its answer as meant for people",
 		match: /\bMARK (.+)/,
@@ -283,6 +296,18 @@ const ask = () => [
 		],
 	},
 	{ say: "Thank you, I use that." },
+];
+
+const THOUGHTS = [
+	"the check imports the greeting, so I read both before I change either of them, and compare what each one expects of a name.",
+	"that took longer than it should.\n\nI look at what the command wrote, line by line, to see where it waited.",
+	"one case is left open: a greeting without any name. The check says nothing about it, and I want to see it with my own eyes.",
+];
+const COMMANDS = [
+	(at) => `cd "$PWD" && wc -l greet.mjs && node check.mjs && echo 'step ${at}'`,
+	(at) => `for each in 1 2 3 4 5 6; do echo "line $each of step ${at}"; sleep 0.3; done && cat greet.mjs | head -3`,
+	() => "ls",
+	(at) => `grep -n greet check.mjs && echo 'step ${at}' && ${at % 8 === 4 ? "exit 3" : "sleep 1"}`,
 ];
 
 const usageOf = (tokens) => ({ prompt_tokens: tokens - 60, completion_tokens: 60, total_tokens: tokens });
