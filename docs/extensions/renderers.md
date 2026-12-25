@@ -45,7 +45,7 @@ to that rendering. Return `core` to leave it unchanged, wrap it to decorate it, 
 ## Link renderers
 
 `Markdown` (from `@/components/markdown/markdown.solid.tsx`) shows messages and reports. Contribute its link,
-inline-code and code-block renderers as plain components under `link`, `inlineCode` or `codeBlocks` in
+inline-code, image and code-block renderers as plain components under `link`, `inlineCode`, `image` or `codeBlocks` in
 `web.solid.tsx`. Read props where you use them, as in any Solid component.
 
 `link` renders the links in Markdown. It receives `{ href, children, core }`; `core` starts as the default link, which asks
@@ -56,7 +56,8 @@ code and links) into `#conversation-<id>[-<entry>]` links, and `MentionText` doe
 `conversations` renders those of known conversations as their feature chip, others stay text. `card <n>`,
 `card #<n>` and `message <n>` (a space or tab between) become `#message-<n>` links the same way; `inbox` renders those of messages to the user as links to the
 card, others stay text. `project:my-app@desk` and a quote's source line become `#project=…` links (`parseProject(href)` reads
-one back); `projects` renders them as project chips. Text inside a sent quote is never linked.
+one back); `projects` renders them as project chips. Text inside a sent quote is never linked. `coding-tools` renders
+a link to an image file in a project folder (`[cart](/Users/me/my-app/out/cart.png)`) as that image, like `image` below.
 
 ```tsx
 export const DocsLink: LinkRenderer = (props) => (
@@ -65,6 +66,15 @@ export const DocsLink: LinkRenderer = (props) => (
   </Show>
 )
 ```
+
+## Image renderers
+
+`image` renders the images in Markdown outside links. It receives `{ src, name, at, core }`: `src` as written, `name`
+the alt text (else "image"), `at` the image's place for distinct labels, and `core`, the default image that zooms on
+click. They compose like link renderers: return `core` for images you leave alone. `coding-tools` shows an image by
+the absolute path of a file in a project folder or its worktrees (`![cart](/Users/me/my-app/out/cart.png)`), which
+the browser cannot load from the page's origin, through its `project-image` action; a missing file, one outside the
+project folders or one that is not image bytes keeps the image as written.
 
 ## Inline code renderers
 

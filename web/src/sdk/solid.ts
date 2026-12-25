@@ -151,6 +151,7 @@ export type {
   DocumentItem,
   DocumentProps,
   EntryRecord,
+  ImageRenderer,
   InlineCodeRenderer,
   JsonValue,
   LinkRenderer,

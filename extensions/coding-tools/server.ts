@@ -2,7 +2,7 @@ import type { ConversationId, JsonObject } from '@earendil-works/pi-durable'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
 import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
 import { bool, num, obj, opt, str } from '@earendil-works/pi-schema'
@@ -38,8 +38,11 @@ import {
   CancelledDoc,
   Committed,
   EditorUrlAction,
+  ProjectImageAction,
   SetEditorUrlAction,
 } from './refs.ts'
+import { projectImage } from './project-image.ts'
+import { IMAGE_FILE } from './project-image.shared.ts'
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { defineEffect } from '../../lib/effect.ts'
@@ -288,6 +291,14 @@ export const actions = {
       saved = editorUrl(settings)
     })
     return saved
+  }),
+  'project-image': implementAction(ProjectImageAction, async (args, { host }) => {
+    const path = args && typeof args === 'object' && !Array.isArray(args) ? args.path : undefined
+    if (typeof path !== 'string' || !isAbsolute(path) || !IMAGE_FILE.test(path))
+      throw new Error(
+        'Expected { path }: the absolute path of a .png, .jpg, .jpeg, .gif or .webp file',
+      )
+    return projectImage(path, await host.projects())
   }),
   cancel: implementAction(CancelAction, async (args, { host, conversationId }) => {
     const callId =
