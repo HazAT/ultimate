@@ -25,6 +25,9 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
   that finished before there were colours is grey. The band with a project's name has a colour of its own; from the seventh project on they repeat.
 - **A purple square and a number** at the end of a project's name: how many agents work there now, @ultimate, coordinators, people's sessions, helpers and threads, folded or open. It counts the sessions you see in that
   project, each by what its own row already says; who rests, waits, tests or is stuck, a pinned session and the lander, which is code, are not in it. While the project is folded, the amber number for all of it stands before that one.
+- **Another machine:** what works on another one than this Pi's own says so with a small screen and the machine's name: a coordinator, also a finished one, a session, a helper that works elsewhere than its session, and below the
+  project's name each machine its open branches and sessions work on now, folded or open. Work on this device says nothing. While a branch waits to start there because the machine does not answer, the screen is struck through and
+  words say it. Otherwise nothing is said of whether it can be reached: Pi Roam doesn't know that for sure.
 - **The repository** on GitHub stands below the project's name, with whether it is private or public if GitHub says so.
 - **Project memory** opens from the menu of @ultimate's row. **New session** is the + beside Sessions.
 - **Ultimate**, the session above all projects, has one row on top, for owners.
@@ -73,7 +76,7 @@ On a phone, rows and headings in the sidebar are at least 44 px high, and ⋯ is
 ## Who sees what
 
 Every row comes from a list Pi Roam or another plugin gives this reader. A branch shows only to those who may open its session, or, before it has one, the session that started it. Of a Private session, neither the row nor
-its helpers are shown or counted to others. A + shows only where you may make something.
+its helpers are shown or counted to others. A machine's name comes from Pi Roam's list of those this reader may see; for any other, or one that was removed, it says "another machine". A + shows only where you may make something.
 
 ## How it works
 
@@ -84,6 +87,7 @@ design tokens (`look.css`). If a part fails, Pi Roam's own shows until the page 
 
 - The other plugins fill the sidebar: without `ultimate.branches` it has no coordinators and no lander, without `ultimate.crew` a testing session shows as `idle`, without `ultimate.unread` only questions are counted.
 - Two people can see a project in different colours, if they don't see the same projects.
+- Tabs, and rows Pi Roam draws (Pinned, projects without @ultimate), don't name a machine. One that is only reached by `ssh` from a command isn't known.
 - The installed app's name and icon, the page while it loads and the signed-out page stay Pi Roam's.
 - A Pi Roam update can break what goes by its names: the model of its sidebar, `data-*` attributes, message keys, the address of a helper's tab, the drawing of its mark. Mostly Pi Roam's own shows then.
 

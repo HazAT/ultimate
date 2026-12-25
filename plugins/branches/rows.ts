@@ -76,6 +76,7 @@ export function branchOf(row: BranchRow): Branch {
 		gitBranch,
 		worktree,
 		machine: row.machineName,
+		machineId: row.machine,
 		startedBy,
 		state,
 		problem,

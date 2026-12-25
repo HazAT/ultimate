@@ -145,6 +145,7 @@ was concluded with. No tool calls, output or pictures, and nothing of its thread
 - On `submit` the commits come back as a bundle of 256 MiB at most, and land as any other. **The checks run on This device**: what only the
   other machine can test, the agent tests there before it submits.
 - Out of reach: a start is tried for 15 minutes, a submission is refused and can be sent again, a cleanup waits. Nothing else waits for that machine.
+- The card of the start and the sidebar ([`ultimate.shell`](../shell/README.md)) name the machine, to those who may see it.
 - With isolation off, a branch can't work on another machine.
 - Which machines: those the starting session's agents have Work on. To rule one out, hide it at the project or take that right away.
 - Bundles are held in memory, so a repository of gigabytes doesn't fit.

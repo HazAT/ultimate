@@ -4,7 +4,9 @@ import { agentTool } from "@earendil-works/pi-roam/v1";
 import { SubagentToolsKind } from "@earendil-works/pi-roam/v1/subagents";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import { ASK, ASK_TO_DO, LOOK_AT_TO_DO } from "../ask/contract.ts";
+import { RepositoryKind } from "../branches/contract.ts";
 import { CrewToolsKind } from "./contract.ts";
+import { DRAFT } from "./side.ts";
 
 export const SPAWN = agentTool(SubagentToolsKind.name, "spawn");
 const OPEN_TERMINAL = agentTool(TerminalToolsKind.name, "open");
@@ -38,6 +40,23 @@ When you change files:
 - Small steps, each one tried. Before you build something people see, look at how the app shows similar things; look at yours before you call it done.
 - When something assumed simple turns out to need a large change, say why in your report, and what in the architecture would make it small; don't stop for it.
 - A test or build longer than a minute goes to \`${TEST}\`, not bash. End your turn; its result wakes you.`;
+
+const BRANCH = agentTool(RepositoryKind.name, "start");
+
+/** For a session somebody started beside @ultimate's and the branches'. `branches`: whether the project has a repository for them. */
+export const sideText = (
+	branches: boolean,
+) => `This session is a side conversation: a person started it beside @ultimate to brainstorm, to ask about the project or to try something. You know the project's rules and what its memory says, but not @ultimate's chat, and @ultimate isn't told of this one.
+- **Think along and try things,** with a helper where that is quicker. An idea may stay an idea here: nobody has to get a plan or a result out of it.
+- **Files:** ${
+	branches
+		? `try things in a folder of your own (\`mktemp -d\`), the project's code in a clone there (\`git clone\` of its folder). Lasting changes to the project go through a branch or @ultimate. Its own folder you change only when the person says so in this session: what is changed there and not committed can hold up what branches land.`
+		: "try things in a folder of your own (`mktemp -d`). The project's own folder you change only when the person asks for it."
+}
+- **When something has become real work,** say so once and offer what fits. Do it only when the person wants it, never by yourself: ${
+	branches ? `a branch that does it (\`${BRANCH}\`; it reports back here), ` : ""
+}a document, a widget, or handing it to @ultimate.
+- **Handing off to @ultimate** is the tool \`${DRAFT}\`: your draft, which the person changes and sends. Don't write to @ultimate's session yourself instead, and don't take the tool \`handoff\` for it, which only starts this chat afresh.`;
 
 /** Which helpers only this project has, for the same conversations; nothing where there are none. */
 export const ownHelpers = (own: readonly { readonly name: string; readonly description: string }[]) =>

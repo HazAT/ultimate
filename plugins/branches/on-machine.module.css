@@ -1,0 +1,26 @@
+/* A quiet fact: the sign as small as a repository's lock, the name in the face of what somebody named. In a full line a long name
+ * gives way before what stands beside it. */
+.machine {
+	display: inline-flex;
+	flex: 0 1000000 auto;
+	gap: 0.25rem;
+	align-items: center;
+	min-inline-size: calc-size(max-content, min(size, 3rem));
+	max-inline-size: 100%;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-ui);
+	vertical-align: bottom;
+	white-space: nowrap;
+}
+
+.machine svg {
+	flex: none;
+	inline-size: 0.6875rem;
+	block-size: 0.6875rem;
+}
+
+.machine > span {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
