@@ -328,6 +328,22 @@
 	color: var(--semantic-color-icon-secondary);
 }
 
+/* Owner and name where both fit whole. Else the name wraps, and only that last line shows. */
+.repoName {
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-end;
+	block-size: 1lh;
+	overflow: hidden;
+}
+
+.repoName > span {
+	max-inline-size: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .repoEnd {
 	display: flex;
 	align-items: center;

@@ -36,7 +36,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 - **Another machine:** what works on another one than this Pi's own says so with a small screen and the machine's name: a coordinator, also a finished one, a session, a helper that works elsewhere than its session, and below the
   project's name each machine its open branches and sessions work on now, folded or open. Work on this device says nothing. While a branch waits to start there because the machine does not answer, the screen is struck through and
   words say it. Otherwise nothing is said of whether it can be reached: Pi Roam doesn't know that for sure.
-- **GitHub**, the last row of a project whose repository is there, opens it in a new tab. It says whether it is private or public, if GitHub says so, and its whole name under the pointer. A press anywhere on the band above is the project's own.
+- **Its repository on GitHub** is the last row of a project that has one there, and opens it in a new tab. It says `owner/name` where that fits whole, else the name alone, and whether it is private or public, if GitHub says so. Under the pointer stands the whole name. A press anywhere on the band above is the project's own.
 - **Project memory** opens from the menu of @ultimate's row. **New session** is the + beside Sessions.
 - **Ultimate**, the session above all projects, has one row on top, for owners.
 
