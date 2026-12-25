@@ -211,10 +211,10 @@ function AutomationSheet({
 								{t("tells")} {look.rule}
 							</p>
 							<Setup>
-								<LookRows held={held} look={look} row={row} />
+								{row.mayRead ? <LookRows held={held} look={look} row={row} /> : null}
 								{rows}
 							</Setup>
-							<LookRuns held={held} look={look} row={row} />
+							{row.mayRead ? <LookRuns held={held} look={look} row={row} /> : null}
 						</>
 					)}
 					<ErrorLine text={action.error} />

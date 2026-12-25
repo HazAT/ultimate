@@ -176,7 +176,7 @@ export const Attempt = obj({
 export type Attempt = Static<typeof Attempt>;
 
 /** An automation for one reader, with what their role lets them do. The server checks each call again. */
-export const Shown = obj({ ...AUTOMATION, mayUse: bool(), mayRemove: bool() });
+export const Shown = obj({ ...AUTOMATION, mayRead: bool(), mayUse: bool(), mayRemove: bool() });
 export type Shown = Static<typeof Shown>;
 
 /** The person an agent acts for, as its session's worker read it from the transcript. */

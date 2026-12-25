@@ -146,7 +146,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				const store = await root.get(AutomationsStore, {});
 				const key = `call:${party.kind === "person" ? party.person : party.session}:${call}`;
 				const known = await store.byKey({ key }, root);
-				if (known !== null) return known.automation;
+				if (known !== null) return readable(known.automation, party, root);
 				await writer(party, made.session, root);
 				await checked(party, made.schedule, root);
 				// A session tells how full it is only where its project has a list.
@@ -161,7 +161,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				const looks = look === undefined ? {} : { look };
 				const automation = await store.make({ ...made, ...looks, list, key, sessionName, by }, root);
 				if (automation === null) throw wrong("this list is full: delete some first");
-				return automation;
+				return readable(automation, party, root);
 			}),
 		update: (
 			{
@@ -195,7 +195,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 					...(look === undefined ? {} : { look }),
 					...(startOver === undefined ? {} : { startOver }),
 				};
-				return there(await store.update({ automation, ...texts, ...looks, by }, root));
+				return readable(there(await store.update({ automation, ...texts, ...looks, by }, root)), party, root);
 			}),
 		pause: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => {
@@ -212,7 +212,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				if (found.schedule.kind !== "once") await checked(party, found.schedule, root);
 				const by = await actorOf(party, root);
 				if (found.look !== null) await looker(by, found.session, root);
-				return there(await store.resume({ automation, by }, root));
+				return readable(there(await store.resume({ automation, by }, root)), party, root);
 			}),
 		run: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => {
@@ -225,7 +225,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 					throw refused(
 						"it sends in a person's name, and nobody asked for this run, so it waits for its own time",
 					);
-				return there(await store.run({ automation }, root));
+				return readable(there(await store.run({ automation }, root)), party, root);
 			}),
 		remove: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => {

@@ -115,6 +115,24 @@ it("lets news through that no model could judge, and says so", async () => {
 	assert.notEqual(found?.line, "");
 });
 
+it("sends nothing a pause called off, though it was resumed before the model answered", async () => {
+	const { automation } = await make(w.owner, { question: "Is it more than five?" });
+	await until(automation, ([one]) => one?.outcome === "nothing");
+	writeFileSync(site, "2");
+	await w.pass(MINUTE);
+	await until(automation, ([one]) => one?.outcome === "judging");
+	await w.list(w.owner, (list, ctx) => list.pause({ automation }, ctx));
+	await w.list(w.owner, (list, ctx) => list.resume({ automation }, ctx));
+	assert.equal((await until(automation, ([one]) => one?.outcome === "passed"))[0]?.sentAt, null);
+	writeFileSync(site, "3");
+	await w.pass(MINUTE);
+	await until(automation, ([one]) => one?.sentAt != null);
+	assert.deepEqual(
+		(await w.firedData(1)).map(({ news }) => news?.items.map(({ title }) => title)),
+		[["Now 3"]],
+	);
+});
+
 it("only an agent that a person asked sets, changes or resumes a script", async () => {
 	const ed = await w.person("Ed", "editor");
 	const refused = /only an agent that runs commands there/;

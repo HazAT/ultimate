@@ -139,22 +139,25 @@ export function LookRuns({ held, row, look }: Props) {
 	const [runs, setRuns] = useState<readonly Run[]>();
 	const [hasOlder, setHasOlder] = useState(false);
 	const { automation } = row;
-	const load = async (before?: number) => {
+	/** Reads the newest page and on to the run `down`, so that all shown is as it is now. */
+	const load = async (down: number) => {
 		if (read === undefined) return;
-		const answer = await overlap((ctx) =>
-			read.runs({ automation, ...(before === undefined ? {} : { before }) }, ctx),
-		);
-		if (answer.kind !== "done") return;
-		const { runs: found, more } = answer.value;
-		setRuns((known = []) => {
-			const has = new Set(found.map(({ run }) => run));
-			return [...found, ...known.filter(({ run }) => !has.has(run))].sort((a, b) => b.run - a.run);
+		const answer = await overlap(async (ctx) => {
+			let { runs: found, more } = await read.runs({ automation }, ctx);
+			while (more && found.at(-1)!.run > down) {
+				const next = await read.runs({ automation, before: found.at(-1)!.run }, ctx);
+				found = [...found, ...next.runs];
+				more = next.more;
+			}
+			return { found, more };
 		});
-		// A look at the newest says nothing of the older ones that are shown already.
-		if (before !== undefined || runs === undefined) setHasOlder(more);
+		if (answer.kind !== "done") return;
+		setRuns(answer.value.found);
+		setHasOlder(answer.value.more);
 	};
+	const last = runs?.at(-1)?.run;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `changes` says that there is something new.
-	useEffect(() => void load(), [look.changes]);
+	useEffect(() => void load(last ?? Number.POSITIVE_INFINITY), [look.changes]);
 	return (
 		<section className={styles.runs}>
 			<h3 className={styles.kind}>{t("runs")}</h3>
@@ -168,7 +171,7 @@ export function LookRuns({ held, row, look }: Props) {
 				</ul>
 			)}
 			{hasOlder ? (
-				<Button data-automations-older="" hierarchy="secondary" onClick={() => void load(runs?.at(-1)?.run)}>
+				<Button data-automations-older="" hierarchy="secondary" onClick={() => void load((last ?? 0) - 1)}>
 					{t("older")}
 				</Button>
 			) : null}

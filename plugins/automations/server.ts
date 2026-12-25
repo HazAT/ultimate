@@ -70,6 +70,7 @@ function shownTo(party: Party, roles: Roles, automation: Automation): Shown | un
 		sessionName: place?.name ?? automation.sessionName,
 		madeBy: namedFor(madeBy, roles),
 		setBy: namedFor(setBy, roles),
+		mayRead: place !== undefined,
 		mayRemove: own || edits,
 		mayUse: (own && place?.role === "participant") || edits,
 	};
@@ -166,7 +167,7 @@ export default defineFacet((host, self) => {
 					const rows = self.liveQuery(store.automations.ofList, { list }, { first: AUTOMATIONS_MAX });
 					if (caller.kind === "server")
 						return self.derive([rows], ([{ rows }]) =>
-							rows.map((row) => ({ ...row, mayUse: true, mayRemove: true })),
+							rows.map((row) => ({ ...row, mayRead: true, mayUse: true, mayRemove: true })),
 						);
 					// Held as the caller: the sessions they have a role in, live.
 					const places = self.get(RolePlaces, {

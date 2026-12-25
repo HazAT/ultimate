@@ -64,7 +64,7 @@ import { toJudge, type Verdict, verdictIn } from "./judge.ts";
 import { type Looked, runScript } from "./look.ts";
 import { BySelf, Judging } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { mayLook, stillMay } from "./rights.ts";
+import { mayLook, personOf, stillMay } from "./rights.ts";
 import { keepRun, lastOf, type RunRow, Runs, runOf, runsOf } from "./runs.ts";
 import { nextOf, REARM, Schedule, ScheduleError, ScheduleV1 } from "./schedule.ts";
 
@@ -150,6 +150,8 @@ const StoredLook = obj({ script: str(), rule: str(), question: union([str(), nul
 export const Rows = evolveTable(RowsV3, (t) =>
 	t
 		.add("look", opt(json(StoredLook, { version: 1 })))
+		/** The newest fire whose news a pause called off. */
+		.add("newsOff", int({ default: 0 }))
 		/** What its script answered as seen, as JSON; empty: nothing yet. */
 		.add("known", str({ default: "" }))
 		/** Its newest run, in short. */
@@ -190,8 +192,16 @@ const LookJob = automationsPlugin.job("look", {
 /** Has a run's news judged where that is asked for, and sends them if they count. */
 const NewsJob = automationsPlugin.job("news", {
 	version: 1,
-	/** With what was asked and wanted when they were found: another script may have come since. */
-	args: obj({ automation: AutomationId, run: int(), fire: int(), text: str(), question: union([str(), nul()]) }),
+	/** With what was asked and wanted when they were found: another script may have come since, and the run be dropped. */
+	args: obj({
+		automation: AutomationId,
+		run: int(),
+		fire: int(),
+		text: str(),
+		question: union([str(), nul()]),
+		news: arr(News),
+		more: int(),
+	}),
 	result: obj({}),
 	persist: { resume: "rerun" },
 });
@@ -498,22 +508,22 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				const changes = row.changes + 1;
 				tx.update(rows, { automation }, { known, failures: 0, last: lastOf(kept), changes, ...quiet });
 				const { question } = row.look;
-				if (isNew) tx.start(newsJobs, { automation, run: kept.run, fire, text: row.text, question });
+				if (isNew) tx.start(newsJobs, { automation, run: kept.run, fire, text: row.text, question, news, more });
 			},
 		});
 
 		const newsJobs: JobHandle<Static<(typeof NewsJob)["args"]>, unknown, undefined> = self.job(NewsJob, {
-			run: async ({ automation, run, fire, text, question }, ctx) => {
+			run: async ({ automation, run, fire, text, question, news, more }, ctx) => {
 				const read = (at: Context) =>
 					self.tx(async (tx) => {
 						const row = await tx.get(rows, { automation });
 						const kept = await tx.get(runs, { automation, run });
-						return row === undefined || kept === undefined ? undefined : { row, kept };
+						// Paused since, though resumed again: the news stays in the list.
+						return row === undefined || fire <= row.newsOff ? undefined : { row, kept };
 					}, at);
 				const found = await read(ctx);
 				if (found === undefined) return {};
-				let { outcome, line } = found.kept;
-				const { news, more } = found.kept;
+				let { outcome, line } = found.kept ?? { outcome: "judging" as const, line: "" };
 				if (outcome === "judging") {
 					const { session } = found.row;
 					({ outcome, line } =
@@ -529,10 +539,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					{
 						get: async (at) => {
 							const now = await read(at);
-							// Paused since: the news stays in the list.
-							if (now === undefined || (now.row.state === "paused" && fire <= now.row.calledOff))
-								return undefined;
-							return automationOf(now.row);
+							return now && automationOf(now.row);
 						},
 						gone: (session, at) => forget(session, at),
 						settled: rehome,
@@ -767,6 +774,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				setBy: by,
 				madeAt: now,
 				known: "",
+				newsOff: 0,
 				changes: 0,
 				failures: 0,
 				quietSince: now,
@@ -853,6 +861,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const set: Partial<Row> = {
 						...texts,
 						setBy: by,
+						...takenOver(row, by),
 						...(schedule === undefined ? {} : { schedule }),
 						// A paused one stays paused, one that is done goes on.
 						...(schedule === undefined || row.state === "paused" ? {} : armed(schedule, epochNow(), seen)),
@@ -872,13 +881,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			pause: ({ automation }, ctx) =>
 				changed(automation, ctx, (_tx, row) => ({
 					calledOff: row.fires,
+					newsOff: row.fires,
 					...(row.state === "on" ? { ...resting, state: "paused" } : {}),
 				})),
 			resume: async ({ automation, by }, ctx) => {
 				const found = await self.tx((tx) => tx.get(rows, { automation }), ctx);
 				const seen = await seenOf(found?.schedule, ctx);
 				return changed(automation, ctx, (_tx, row) =>
-					row.state === "paused" ? { ...armed(row.schedule, epochNow(), seen), setBy: by } : undefined,
+					row.state === "paused"
+						? { ...armed(row.schedule, epochNow(), seen), setBy: by, ...takenOver(row, by) }
+						: undefined,
 				);
 			},
 			run: ({ automation }, ctx) =>
@@ -971,6 +983,10 @@ function following(schedule: Schedule, now: number, due: number): Partial<Row> {
 		throw error;
 	}
 }
+
+/** What `by` changes for a message under way in another's name: it must not arrive in theirs. News is in nobody's. */
+const takenOver = (row: Row, by: By): Partial<Row> =>
+	row.look === undefined && personOf(row.setBy) !== personOf(by) ? { calledOff: row.fires } : {};
 
 const listed = (row: Row | undefined): Listed | null =>
 	row === undefined ? null : { list: row.list, automation: automationOf(row) };

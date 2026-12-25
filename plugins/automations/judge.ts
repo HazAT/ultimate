@@ -36,7 +36,11 @@ export function verdictIn(said: string): Verdict {
 	const [, word, line] = /^["'`*]*(nothing|update|relevant)["'`*]*\s*:["'`*]*\s*([\s\S]*)$/i.exec(said.trim()) ?? [];
 	const outcome = OUTCOMES[word?.toLowerCase() as keyof typeof OUTCOMES];
 	if (outcome === undefined) return { outcome: "passed", line: "The model gave no answer of the kind asked for." };
+	// Two verdicts are none.
+	if (/^\W*(?:nothing|update|relevant)\W*:/im.test(line ?? ""))
+		return { outcome: "passed", line: "The model gave more than one answer." };
 	// Where nobody is woken, the reason is all people see.
-	if (!line?.trim() && outcome !== "relevant") return { outcome: "passed", line: "The model gave no reason." };
+	if (!/[\p{L}\p{N}]/u.test(line ?? "") && outcome !== "relevant")
+		return { outcome: "passed", line: "The model gave no reason." };
 	return { outcome, line: line!.replace(/\s+/g, " ").trim().slice(0, 500) };
 }

@@ -105,7 +105,7 @@ export const messages = automationsPlugin.messages({
 		failed: "Could not look",
 		failures: (count: number) => (count === 1 ? "Could not look" : `Could not look, ${count} times in a row`),
 		woke: "agent woken",
-		unjudged: (why: string) => `No model judged this, so the agent got it: ${why}`,
+		unjudged: (why: string) => `No model judged this, so it counts as news for the agent: ${why}`,
 		moreNews: (count: number) => `and ${count} more, left out`,
 		namesYou: "names one of you",
 		times: "When it looked",
@@ -206,7 +206,7 @@ export const messages = automationsPlugin.messages({
 		failures: (count: number) =>
 			count === 1 ? "Konnte nicht nachsehen" : `Konnte ${count}-mal hintereinander nicht nachsehen`,
 		woke: "Agent geweckt",
-		unjudged: (why: string) => `Das hat kein Modell beurteilt, also bekam es der Agent: ${why}`,
+		unjudged: (why: string) => `Das hat kein Modell beurteilt, also gilt es als Neues für den Agenten: ${why}`,
 		moreNews: (count: number) => `und ${count} weitere, weggelassen`,
 		namesYou: "nennt jemanden von euch",
 		times: "Wann sie nachgesehen hat",
