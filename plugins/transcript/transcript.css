@@ -282,9 +282,9 @@
 	display: none;
 }
 
-/* Its content just changed: laid out also out of sight, or the browser's tab can crash (`changed-rows.ts`). */
+/* What is in it changed out of sight: laid out there too, or the browser's tab can crash (`changed-rows.ts`). */
 [data-transcript-scroller] [data-row-key][data-ultimate-changed],
-[data-row-key][data-ultimate-changed] [data-ultimate-step] {
+[data-row-key] [data-ultimate-step][data-ultimate-changed] {
 	content-visibility: visible;
 }
 
