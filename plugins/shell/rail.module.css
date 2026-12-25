@@ -656,6 +656,29 @@
 	overflow: hidden;
 }
 
+/* What it asks takes a second line where it needs one, beside its age. */
+.standing .below:has(.asks) {
+	align-items: flex-start;
+	flex-wrap: nowrap;
+	block-size: auto;
+}
+
+.asks {
+	display: -webkit-box;
+	min-inline-size: 0;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+}
+
+.asks[data-short] {
+	-webkit-line-clamp: 1;
+	line-clamp: 1;
+}
+
 /* The mark of a session a person started, in the colour of what it does. */
 .node {
 	inline-size: 0.5625rem;
