@@ -6,7 +6,7 @@ import { after, before, it } from "node:test";
 import { callAnswer } from "@earendil-works/pi-roam/v1/testing";
 import { ULTIMATE } from "../../agent/prompt.ts";
 import { EDITING_PRINCIPLES, PRINCIPLES } from "../prompt.ts";
-import { answered, code, resultsOf, sectionsOf, World } from "./world.ts";
+import { answered, code, resultsOf, World } from "./world.ts";
 
 const w = new World();
 before(() => w.open());
@@ -17,7 +17,8 @@ const tagged = (key: string, text: string) => `<${key}>\n${text}\n</${key}>`;
 it("gives the principles to a project with @ultimate, @ultimate alone its own section and the guard", async () => {
 	const before = await w.session(["Hello."]);
 	await w.say(before, "Hi");
-	let sections = sectionsOf(await w.entries(before, "an answer", answered("Hello.")));
+	await w.entries(before, "an answer", answered("Hello."));
+	let sections = await w.sections(before);
 	assert.equal(sections.has("principles"), false);
 
 	const write = (file: string) => callAnswer("write", { path: join(w.folder, file), content: "x" });
@@ -27,7 +28,7 @@ it("gives the principles to a project with @ultimate, @ultimate alone its own se
 	await w.setModel(ultimate, model);
 	await w.say(ultimate, "Change it");
 	const entries = await w.entries(ultimate, "@ultimate's answer", answered("I can't."));
-	sections = sectionsOf(entries);
+	sections = await w.sections(ultimate);
 	assert.equal(sections.get("principles"), tagged("principles", PRINCIPLES));
 	assert.equal(sections.get("ultimate"), tagged("ultimate", ULTIMATE));
 	assert.equal(resultsOf(entries).filter((text) => text.includes("@ultimate doesn't edit files")).length, 2);
@@ -35,7 +36,8 @@ it("gives the principles to a project with @ultimate, @ultimate alone its own se
 
 	const other = await w.session([write("other"), "Written."]);
 	await w.say(other, "Write it");
-	sections = sectionsOf(await w.entries(other, "an answer", answered("Written.")));
+	await w.entries(other, "an answer", answered("Written."));
+	sections = await w.sections(other);
 	assert.equal(sections.get("principles"), tagged("principles", EDITING_PRINCIPLES));
 	assert.equal(sections.has("ultimate"), false);
 	assert.equal(existsSync(join(w.folder, "other")), true);

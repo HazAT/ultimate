@@ -338,7 +338,7 @@
 }
 
 /* Who is speaking (speaker.tsx) opens a turn, near to what it says. */
-[data-transcript-scroller] [data-row-key^="turn:"] {
+[data-transcript-scroller] :is([data-row-key^="turn:"], [data-row-key^="head:"]) {
 	margin-block: var(--ultimate-gap-turn) calc(var(--ultimate-gap-near) - var(--ultimate-gap-part));
 }
 
@@ -747,6 +747,7 @@
 [data-row-key^="stop:"]:has(
 		+ *
 			:is(
+				[data-ultimate-run],
 				[data-transcript-activity],
 				[data-transcript-answer],
 				[data-transcript-thought-row],

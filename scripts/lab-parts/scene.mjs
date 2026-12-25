@@ -38,7 +38,8 @@ export function serverErrors(lab) {
 			.subarray(from)
 			.toString()
 			.split(/\n(?!error: {2,})/) // An error's stack belongs to its first line.
-			.filter((line) => line.startsWith("error: "))
+			// Pi Roam after 1.12 logs the second at every session that ends while its Session Info is followed: no error.
+			.filter((line) => line.startsWith("error: ") && !line.includes('"pi.debug.followed-tasks","error":"Error: session closed'))
 			.map((text) => ({ from: "server", text: text.slice(7).replaceAll("\nerror: ", "\n").slice(0, 600) }));
 	};
 }

@@ -6,7 +6,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { until, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
-import { roamSource } from "../contracts.mjs";
+import { roamFile } from "../contracts.mjs";
 import { eventually, log, remember } from "./labs.mjs";
 import { as } from "./people.mjs";
 
@@ -74,8 +74,8 @@ function remote(lab) {
 export async function addMachine(lab, where) {
 	if (lab.machines?.[where] !== undefined) return lab.machines[where];
 	const { address, signIn: signInWith, hostKey, folder } = where === "remote" ? remote(lab) : await container(lab);
-	const { SshHost } = await roamSource("plugins/ssh/contract.ts");
-	const { SshDraft } = await roamSource("plugins/ssh/own.ts");
+	const { SshHost } = await roamFile("plugins/ssh/contract.ts");
+	const { SshDraft } = await roamFile("plugins/ssh/own.ts");
 	const made = await as("Owner", async (ctx) => {
 		const draft = await ctx.get(SshDraft, { workspace: lab.project, machine: "" });
 		const signIn = await signInWith(draft, ctx);

@@ -9,7 +9,7 @@ import { Guard } from "../shared/guard.tsx";
 import { Chevron } from "../shared/icons.tsx";
 import { messages } from "./messages.ts";
 import styles from "./run-line.module.css";
-import type { Run, RunLineProps, RunStep } from "./run-line-part.ts";
+import { nameOf, type Run, type RunLineProps, type RunStep } from "./run-line-part.ts";
 import { CurrentStep, Thoughts, UnfoldedStep } from "./run-steps.tsx";
 import { categoryOf, countsOf, currentStep, hasFailed, plainThought } from "./run-words.ts";
 
@@ -26,10 +26,10 @@ function Line({ run: source, root, conversation }: RunLineProps) {
 	const { t } = useMessages(messages);
 	const run = useSyncExternalStore(source.subscribe, source.get);
 	const { working, steps } = run;
-	const [open, setOpen] = useState(() => steps.some(({ id }) => unfolded.has(id)));
+	const [open, setOpen] = useState(() => steps.some((step) => unfolded.has(nameOf(step))));
 	const toggle = (next: boolean) => {
-		for (const { id } of steps) unfolded.delete(id);
-		if (next && steps[0] !== undefined) unfolded.add(steps[0].id);
+		for (const step of steps) unfolded.delete(nameOf(step));
+		if (next && steps[0] !== undefined) unfolded.add(nameOf(steps[0]));
 		setOpen(next);
 	};
 	const tucking = useTucking(working);
@@ -41,7 +41,7 @@ function Line({ run: source, root, conversation }: RunLineProps) {
 	const thoughts = useMemo(
 		() =>
 			steps
-				.flatMap((step) => (step.kind === "thought" ? [{ id: step.id, text: plainThought(step.text) }] : []))
+				.flatMap((step) => (step.kind === "thought" ? [{ id: nameOf(step), text: plainThought(step.text) }] : []))
 				.filter(({ text }) => text !== "")
 				.slice(-5),
 		[steps],
@@ -90,7 +90,7 @@ function Line({ run: source, root, conversation }: RunLineProps) {
 			{open && steps.length > 0 ? (
 				<div className={styles.list} id={list}>
 					{steps.map((step) => (
-						<UnfoldedStep conversation={conversation} key={step.id} step={step} />
+						<UnfoldedStep conversation={conversation} key={nameOf(step)} step={step} />
 					))}
 					<button
 						aria-label={t("foldRun")}
