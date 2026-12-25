@@ -44,7 +44,7 @@ made for `main` with their docs and tests:
 - [2-drafts-stay.patch](main/2-drafts-stay.patch)
 
 They are for a Pi that runs from a checkout of `main`, and only for that: `scripts/patches` and a release don't look into that folder. In such a checkout, installed and built: `git am -3 <this folder>/main/*.patch`,
-then a restart. Checked against `746c6e14f4` and `62dbe67f45`; `main` moves on every day.
+then a restart. Checked against `746c6e14f4`, `62dbe67f45` and `d6296ed4e3`; `main` moves on every day.
 
 ## The sets for pi.dev's builds
 
