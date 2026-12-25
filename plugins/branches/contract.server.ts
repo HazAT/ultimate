@@ -2,6 +2,7 @@
 // leaves.
 import {
 	arr,
+	bool,
 	Caller,
 	CallerKey,
 	type Ctx,
@@ -18,7 +19,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ListsBefore, RepositoryChanges, RepositoryId } from "./contract.ts";
+import { BranchId, ListsBefore, RepositoryChanges, RepositoryId } from "./contract.ts";
 import { branchesPlugin } from "./plugin.ts";
 
 export { NoteEntry } from "./news.ts";
@@ -35,6 +36,21 @@ export const RepositoryConfiguring = branchesPlugin.local("configuring", {
 	members: {
 		/** Refused where one of the lists given isn't as in `from` any more. */
 		configure: method(obj({ by: Caller, at: WorkspaceId, changes: RepositoryChanges, from: ListsBefore })),
+	},
+});
+
+/**
+ * The coordinators at work that `session`'s agent may see, for server code. `private`: somebody who reads `session` may not open
+ * that one, so nothing of it belongs into an answer there.
+ */
+export const Coordinators = branchesPlugin.local("coordinators", {
+	version: 1,
+	params: { session: SessionId },
+	members: {
+		list: method(
+			obj({}),
+			arr(obj({ branch: BranchId, title: str(), session: union([SessionId, nul()]), private: bool() })),
+		),
 	},
 });
 

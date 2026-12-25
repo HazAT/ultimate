@@ -8,6 +8,7 @@ summaries and restarts. A Pi can also have one such session above all projects, 
 - **Get one:** an owner of the Pi makes it, with "+ New" in the project or from the note under its message box. New projects get theirs from `ultimate.setup`. There is at most one per project.
 - **Its model** is set under "Model families" in the settings (`ultimate.crew`), for the whole Pi or one project; without that it starts on the place's Session defaults. You can pick another in its chat.
 - **It sets how the project lands itself:** checks, setup commands, push, target ([setup](../setup/README.md#a-projects-repository-settings-by-its-ultimate)). The Repository's Settings show it.
+- **So it does** with the project's skills, session defaults and functions, and it puts a coordinator whose model fails on another one ([setup](../setup/README.md#a-projects-other-settings-and-a-coordinators-model-by-its-ultimate)).
 - **Talk to it** as to any agent. Changes to files it hands to branches (`ultimate.branches`), questions and reviews to helpers (`ultimate.crew`).
 - **Project memory** is a page of its own: decisions, facts and lessons that no file holds, each with the conversation it was learned in. **Forget** deletes one for everyone.
   To have something kept, say it: "Remember that we write British English."

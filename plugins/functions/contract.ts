@@ -42,6 +42,15 @@ export const Settings = obj({
 export type Settings = Static<typeof Settings>;
 export const NO_SETTINGS: Settings = { model: null, classifier: null, off: [] };
 
+/** `settings` with the functions of `on` switched on or off. */
+export const switched = (settings: Settings, on: Readonly<Record<string, boolean>>): Settings => ({
+	...settings,
+	off: [
+		...settings.off.filter((name) => !Object.hasOwn(on, name)),
+		...Object.keys(on).filter((name) => on[name] === false),
+	],
+});
+
 /** Why a kind's model isn't asked until `until`: it failed several times in a row. */
 const Pause = obj({ kind: Kind, until: num(), why: str() });
 
@@ -64,7 +73,7 @@ export type Own = Static<typeof Own>;
 export const FunctionsKind = functionsPlugin.thing("tools", {
 	version: 1,
 	override: true,
-	// People alone hold what chooses who is sent what; an agent sets the model only as an owner who asks (`asked.ts`). And not in a session, whose maker is its Admin.
+	// People alone hold what chooses who is sent what; an agent sets the model only as an owner who asks (`asked.ts`), and @ultimate switches functions through `ultimate.setup`. And not in a session, whose maker is its Admin.
 	make: { atLeast: editor, for: "people" },
 	appliesOnlyBelow: true,
 	placeAtLeast: { people: editor, agents: admin },
