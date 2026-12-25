@@ -1,6 +1,6 @@
-// A project an owner told Ultimate to set up, and who may read and change a repository's settings. Whether an owner asked, and
-// who, the server reads from what Pi Roam recorded of the run that asks; the agent says only what is wanted. What an owner asked
-// for is done in their name, as on their page.
+// A project an owner told Ultimate to set up, and who may read and change a project's settings and its coordinators' models.
+// Whether an owner asked, and who, the server reads from what Pi Roam recorded of the run that asks; the agent says only what is
+// wanted. What an owner asked for is done in their name, as on their page.
 import { basename } from "node:path";
 import {
 	BACKGROUND_CONTEXT,
@@ -22,6 +22,8 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, ultimateIn } from "../agent/contract.server.ts";
 import {
+	CONFIGURE,
+	COORDINATOR,
 	type ProjectReady,
 	ProjectSetup,
 	REPOSITORY_SETTINGS,
@@ -32,11 +34,13 @@ import {
 } from "../agent/contract.ts";
 import { othersHere } from "../branches/contract.server.ts";
 import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
-import { type Asking, ownerAsking, ownersBehind } from "../crew/contract.server.ts";
+import { type Asking, chosenAt, ownerAsking, ownersBehind } from "../crew/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
+import { coordinatorOf, isSameModel, type MayModel } from "./coordinator.ts";
 import { type Prepared, plain, prepare } from "./folder.ts";
 import { foundIn } from "./found.ts";
 import { folderOf, setUpProject } from "./project.ts";
+import { projectSettings } from "./project-settings.ts";
 import { isChange, repositoryBy, repositoryFor, repositoryIn } from "./repository.ts";
 import { type Alone, as, type Host, inTurn, projectsIn, type Root, thingIn } from "./steps.ts";
 import { SetupStore } from "./store.ts";
@@ -64,14 +68,14 @@ const SETTING: Asking = {
 };
 
 /** A project's own @ultimate, where somebody who is no owner could have it act: then only an owner's word changes them. */
-const OWN: Asking = {
+const own = (tool: string): Asking => ({
 	...ASKING,
-	tool: REPOSITORY_SETTINGS,
+	tool,
 	refused: (why) =>
 		refused(
-			`somebody who is no owner has a role in this Pi, so these settings are changed only for an owner's own message or answer here: ${why}. Nothing was changed. Ask an owner with your question tool, and name the change word for word`,
+			`somebody who is no owner has a role in this Pi, so this is changed only for an owner's own message or answer here: ${why}. Nothing was changed. Ask an owner with your question tool, and name the change word for word`,
 		),
-};
+});
 
 type Wanted = { readonly folder: string; readonly repository?: string; readonly name?: string };
 
@@ -79,6 +83,8 @@ type Wanted = { readonly folder: string; readonly repository?: string; readonly 
 export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone): void {
 	/** One after the other, so that two calls for one folder make one project, and a change tells what it replaced. */
 	const next = inTurn();
+	/** Apart, so that a session that answers late holds up no project's settings. */
+	const nextCoordinator = inTurn();
 	host.serve(
 		ProjectSetup,
 		({ session }, _principal, _admitted, self) => {
@@ -102,6 +108,23 @@ export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone
 							as(owner, runtime.value.host, root, (as) => repositoryFor(owner, wanted, as, root)),
 						);
 					}, ctx),
+				coordinator: ({ conversation, task, wanted }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const project = await ofUltimate(session, root);
+						const may = mayModel({ session, conversation }, task, COORDINATOR, project, root);
+						return nextCoordinator(() => coordinatorOf({ session, project }, wanted, may, root));
+					}, ctx),
+				configure: ({ conversation, task, wanted }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const project = await ofUltimate(session, root);
+						const mine = { session, conversation };
+						const model = mayModel(mine, task, CONFIGURE, project, root);
+						const change = async () => {
+							if (await othersHere(root)) await ownerAsking(mine, task, own(CONFIGURE), root);
+						};
+						const name = await nameOf(project, root);
+						return next(() => projectSettings({ session, project }, name, wanted, { change, model }, root));
+					}, ctx),
 			};
 		},
 		{ admit: ownWorker },
@@ -114,6 +137,42 @@ const isGlobal = async (session: SessionId, root: Root) =>
 async function onlyUltimate(session: SessionId, root: Root): Promise<void> {
 	if (!(await isGlobal(session, root)))
 		throw refused("only Ultimate, the session above all projects, sets up projects");
+}
+
+/** The project whose own @ultimate `session` is. */
+async function ofUltimate(session: SessionId, root: Root): Promise<WorkspaceId> {
+	const project = (await root.get(Workspace, { workspace: session })).info.value.parent;
+	if (!project || (await ultimateIn(project, root)) !== session)
+		throw refused("only a project's own @ultimate reads and changes this");
+	return project;
+}
+
+/**
+ * Refuses `model` unless an owner's own words stand behind the run of call `task`, or, while nobody but owners has a role here,
+ * people chose it for agents already: another company than they chose never reads what they do by an agent's wish alone.
+ */
+function mayModel(
+	mine: { readonly session: SessionId; readonly conversation: ConversationKey },
+	task: number,
+	tool: string,
+	project: WorkspaceId,
+	root: Root,
+): MayModel {
+	return async (model, alone) => {
+		try {
+			await ownerAsking(mine, task, own(tool), root);
+			return;
+		} catch (error) {
+			if (!isChordError(error, "forbidden") || (await othersHere(root))) throw error;
+		}
+		const chosen = (await chosenAt(project, root)).some((each) => isSameModel(each, model));
+		const why =
+			alone ?? (chosen ? "" : "only a model that people here chose under Model families is set, and this is none");
+		if (why !== "")
+			throw refused(
+				`without an owner's own message or answer here, ${why}. Nothing was changed. Ask an owner with your question tool, and name the model and its provider, which then reads what is said and read there`,
+			);
+	};
 }
 
 /** The settings of the project `mine` is in: its @ultimate reads and changes them, a coordinator reads them. */
@@ -136,7 +195,7 @@ async function ofOwnProject(
 	const place = { project, name: await nameOf(project, root) };
 	return next(async () => {
 		// Only once it is its turn: a role may be given while it waits.
-		if (isChange(wanted) && (await othersHere(root))) await ownerAsking(mine, task, OWN, root);
+		if (isChange(wanted) && (await othersHere(root))) await ownerAsking(mine, task, own(REPOSITORY_SETTINGS), root);
 		return repositoryBy(session, place, wanted, root);
 	});
 }

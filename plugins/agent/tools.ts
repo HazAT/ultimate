@@ -19,7 +19,11 @@ import { type ConversationKey, conversationKey } from "@earendil-works/pi-roam/v
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
+	CONFIGURE,
+	COORDINATOR,
+	CoordinatorNow,
 	type GlobalKind,
+	ModelFields,
 	ProjectReady,
 	ProjectSetup,
 	ProjectWanted,
@@ -27,6 +31,8 @@ import {
 	RepositoryFields,
 	RepositoryNow,
 	SET_UP_PROJECT,
+	SettingsNow,
+	SettingsWanted,
 	type StandingId,
 	StandingKind,
 } from "./contract.ts";
@@ -243,6 +249,52 @@ export function ownRepositorySettings() {
 		replay: "safe",
 		execute: async (wanted, api, context) =>
 			answered(await onServer(api, context, (setup, call, ctx) => setup.repository({ ...call, wanted }, ctx))),
+	});
+}
+
+const MODEL = {
+	model: opt(described(ModelFields.model, "Its name or id")),
+	provider: opt(described(ModelFields.provider, "Its name or id, where several offer that model")),
+	thinking: opt(ModelFields.thinking),
+};
+
+/** The model of a coordinator of this project's, for its own @ultimate. */
+export function coordinatorModel() {
+	return defineTool({
+		name: COORDINATOR,
+		scope: "main",
+		description:
+			"The model a coordinator of this project is on, and how its run stands. Given a `model`, `provider` or `thinking`, it is " +
+			"changed first; one whose last run failed is told to go on. By yourself only after its model failed to answer, and only to a model " +
+			"people chose under Model families; any other one when an owner asks for it here. The new provider reads its whole " +
+			"chat, code included. Tell the people here the old model (`before`), the new one (`now`), its provider and the `notes`.",
+		parameters: obj({
+			branch: described(str({ min: 1, max: 200 }), "Its id, its session's, or its whole title"),
+			...MODEL,
+		}),
+		structuredOutputSchema: CoordinatorNow,
+		// No `replay`: people may have chosen something else since.
+		execute: async (wanted, api, context) =>
+			answered(await onServer(api, context, (setup, call, ctx) => setup.coordinator({ ...call, wanted }, ctx))),
+	});
+}
+
+/** What else of this project is set, for its own @ultimate. */
+export function configureProject() {
+	return defineTool({
+		name: CONFIGURE,
+		scope: "main",
+		description:
+			"Reads this project's other settings, and changes the one part you give; what you leave out stays. `skills`: whether agents " +
+			"here get the skills of the home folder (`home`) and the project's own (`project`). `sessions`: what new sessions start with, " +
+			"the model by name or id, `thinking`, and `folder`, a full path. `functions`: which of Ultimate's functions are on, `{ <name>: true or false }`. By yourself you set only a model people " +
+			"chose under Model families, any other one when an owner asks for it here. Tell the people here the old value " +
+			"(`before`), the new one (`now`) and the `notes`: whom it reaches and from when on.",
+		parameters: SettingsWanted,
+		structuredOutputSchema: SettingsNow,
+		// No `replay`, as above.
+		execute: async (wanted, api, context) =>
+			answered(await onServer(api, context, (setup, call, ctx) => setup.configure({ ...call, wanted }, ctx))),
 	});
 }
 

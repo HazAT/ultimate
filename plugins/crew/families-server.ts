@@ -4,10 +4,8 @@ import {
 	contribute,
 	type FacetHost,
 	type IdOf,
-	idOf,
 	invalid,
 	type PiRoamPrincipal,
-	ThingsList,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -18,6 +16,7 @@ import { listOffers } from "@earendil-works/pi-roam/v1/server/providers";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type MainModel, MainModels } from "../agent/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
+import { inEffectAt } from "./choose.ts";
 import { FAMILY_FIELDS, Families, FamiliesKind, familyOf, NO_FAMILIES, ROW_NAMES, type RowName } from "./families.ts";
 import { messages } from "./messages.ts";
 import { forgetMoved, serveMoved } from "./moved.ts";
@@ -115,16 +114,6 @@ const isSame = (a: ModelChoice | null, b: ModelChoice | null) =>
 async function atPi(thing: IdOf<typeof FamiliesKind>, ctx: Root) {
 	const workspace = await (await ctx.get(Things, {})).pi({}, ctx);
 	return withTicks(await ctx.get(FamiliesKind.contract, { workspace, thing }), "edit")!;
-}
-
-/** The setting that counts at `place`; `undefined` where it is switched off. */
-export async function inEffectAt(place: WorkspaceId, root: Root) {
-	const { list } = await root.get(ThingsList, { workspace: place, kind: FamiliesKind.name, from: "" });
-	const listed = await list.watch(root);
-	await listed.stop();
-	const found = listed.value.rows.findLast((each) => !each.hidden);
-	const thing = found && idOf(FamiliesKind, found);
-	return thing && { thing, workspace: found!.from ?? place, isPis: found!.fixed };
 }
 
 /** What is set for `row` at `place`, and where, in words for an agent; nothing where the setting is switched off. */
