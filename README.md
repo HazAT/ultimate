@@ -99,6 +99,14 @@ command and a short name for the session. Passwords, keys and text inside comman
 - **A Private session** sends only to the provider its own chat runs on.
 - **To turn it off:** Pi Roam's Settings, Functions, "No model". A project that has settings of its own for this needs the same there. You can also choose another model, or switch off only one of the two. [What exactly is sent](plugins/functions/README.md#what-is-sent-and-to-whom).
 
+## What agents look up on the web
+
+**Agents look up what is current without asking you:** before they adopt a library or name a version, for example. They use the web search your Pi Roam has, such as Radius's once you chose one there, and without one they read public pages with `curl` or `gh`.
+
+- **Cost and data:** a search may cost, through Radius up to $0.005 per search or page read (looked up in December 2026). What the agent searches for goes to that service. Agents are told to put nothing private into it, but nothing enforces that.
+- **To stop Radius's search:** set web search to "Off" for your organization at Radius, or switch off "Add Radius tools to Pi" in Pi Roam's Settings, Radius, which takes Radius's other tools away too. Another search stops when you remove its MCP server.
+- **Pages read with `curl`** no switch stops: agents have a shell. Write "Don't look anything up on the web" into the project's `AGENTS.md`; that is asked of them, not enforced.
+
 ## The plugins
 
 Each one can be switched off on Pi Roam's Plugins page. Chats and the other plugins keep working.
