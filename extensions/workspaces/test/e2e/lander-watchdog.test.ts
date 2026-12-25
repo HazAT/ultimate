@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { runLanderCheck } from '../../lander.ts'
@@ -47,6 +47,27 @@ it("runs a check without the host's NODE_ENV", async () => {
       join(directory, 'tmp'),
     )
     expect(result).toMatchObject({ tail: 'NODE_ENV=unset' })
+  } finally {
+    vi.unstubAllEnvs()
+    await removeTemp(directory)
+  }
+})
+
+it('runs a check with the bash on PATH', async () => {
+  const directory = await temp('ultimate-lander-bash-')
+  const bin = join(directory, 'bin')
+  await mkdir(bin)
+  await writeFile(join(bin, 'bash'), '#!/bin/sh\necho "bash from PATH"\n', { mode: 0o755 })
+  vi.stubEnv('PATH', `${bin}:${process.env.PATH}`)
+  try {
+    const result = await runLanderCheck(
+      directory,
+      'true',
+      context,
+      join(directory, 'pids'),
+      join(directory, 'tmp'),
+    )
+    expect(result).toMatchObject({ tail: 'bash from PATH' })
   } finally {
     vi.unstubAllEnvs()
     await removeTemp(directory)

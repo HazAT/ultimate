@@ -181,7 +181,7 @@ async function snapshot(cwd: string) {
 const shell = (command: string) => ['-c', `unset NODE_ENV\n${command}`]
 
 async function noAffectedTests(select: string, commit: string, cwd: string, signal: AbortSignal) {
-  const { stdout } = await exec('/bin/bash', shell(`${select} ${commit}`), {
+  const { stdout } = await exec('bash', shell(`${select} ${commit}`), {
     cwd,
     signal,
     timeout: 120000,
@@ -327,7 +327,7 @@ export default function tester(
       silent()
       try {
         exitCode = (
-          await runGroup('/bin/bash', shell(command), {
+          await runGroup('bash', shell(command), {
             cwd,
             pidFile: join(directory, `${process.pid}-${run}.pid`),
             signal: AbortSignal.any([signal, idle.signal]),

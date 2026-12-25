@@ -131,6 +131,23 @@ it('delivers a pass and a failure with its failing lines, each as one input', as
   expect(JSON.stringify(failed.model)).toContain('failed (exit 1)')
 })
 
+it('runs a test command with the bash on PATH', async () => {
+  const bin = join(directory, 'bin')
+  await mkdir(bin)
+  await writeFile(join(bin, 'bash'), '#!/bin/sh\necho "bash from PATH"\n', { mode: 0o755 })
+  vi.stubEnv('PATH', `${bin}:${process.env.PATH}`)
+  try {
+    const server = await boot()
+    const id = await create(server)
+    await callTest(server, id, await nodeTest('passes.test.mjs', ''))
+    const [passed] = await delivered(server, id, 1)
+    expect(passed.data).toMatchObject({ status: 'passed', exitCode: 0 })
+    expect(passed.data.tail).toContain('bash from PATH')
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 it('joins an identical request to the running one, and reuses a pass of the same files without running', async () => {
   const server = await boot()
   const [first, second] = [await create(server), await create(server)]
