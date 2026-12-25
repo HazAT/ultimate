@@ -137,7 +137,7 @@ They work on any Pi Roam, also with the core switched off.
 | Plugin | What it does | Without it |
 | --- | --- | --- |
 | [ask](plugins/ask/README.md) | Question cards with several questions, the agent's pick, pictures and undo | Pi Roam's own question |
-| [automations](plugins/automations/README.md) | Wakes an agent later, on a schedule or once another one answered | Nothing is sent, and goals get no reminder |
+| [automations](plugins/automations/README.md) | Wakes an agent later: on a schedule, once another one answered, or when a script found news | Nothing is sent, and goals get no reminder |
 | [threads](plugins/threads/README.md) | Takes one answer further in a side conversation | No side conversations |
 | [context](plugins/context/README.md) | How full a chat's context is and what it cost | Pi Roam's own figures |
 | [sounds](plugins/sounds/README.md) | Soft tones for questions, answers and landings; off until you switch them on | Silence |

@@ -42,6 +42,12 @@ export const SCRIPTS = [
 		match: /SCRIPT (\[[\s\S]*\])/,
 		steps: ([, json]) => JSON.parse(json),
 	},
+	{
+		name: "news of an automation",
+		about: "what an automation that looks first wakes the session with: tells the people so",
+		match: /looked and found news\.[\s\S]*?"title": "([^"]+)"/,
+		steps: ([, title]) => [{ say: `There is news you wanted to hear of: **${title}**. I did nothing outside. Shall I go on with it?` }],
+	},
 	...BUSY,
 	{
 		name: "START ok|note|break|ask|work|fail <title>",
