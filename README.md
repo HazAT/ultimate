@@ -17,6 +17,8 @@ overview. You can invite others to a project and give them a role.
 **This is early.** Everything is version 0.x and changes often. Its maker works with it on Linux, and the installer was tried on that one machine only. Nobody has tried it on a
 Mac or on an ARM machine yet, nor on a machine that isn't the maker's. Please [say so](CONTRIBUTING.md) when something breaks.
 
+This branch changes many times a day. The command that installs the whole of Ultimate brings the last release, not the newest commit here.
+
 ## What it looks like
 
 These pictures show a made-up project with scripted answers, on a Pi Roam as the installer leaves it.
