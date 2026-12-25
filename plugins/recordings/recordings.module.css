@@ -58,7 +58,7 @@
 }
 
 /* The length and the number say more than what it is, which its picture shows. */
-@container (inline-size < 12rem) {
+@container (inline-size < 14rem) {
 	.thumb + .what .name {
 		display: none;
 	}
