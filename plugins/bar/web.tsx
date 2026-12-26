@@ -15,7 +15,7 @@ export default defineFacet((host, self) => {
 	self.contribute(BarItems, [
 		{ id: "agents", side: "left", order: 10, phone: true, component: Agents },
 		{ id: "used", side: "left", order: 20, component: Spent },
-		{ id: "runs", side: "left", order: 30, component: Running },
+		{ id: "runs", side: "right", order: 5, component: Running },
 		{ id: "limits", side: "right", order: 10, component: Limits },
 	]);
 });

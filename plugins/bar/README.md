@@ -7,12 +7,12 @@ A line along the bottom of every page: agents at work, tokens per second, what t
 - **`3 agents`, a small curve, `42 tok/s`:** conversations at work, subagents and threads included, the last 30 seconds, and what they write, on average over the last 10.
 - **`↑262k ↓4.2k ≈$0.55`:** tokens sent and written, and the cost at list prices. A press opens it by provider. "(sub)" marks one that runs on a subscription.
   No amount is a bill.
-- **`Pi Roam main 9980760 patched  Ultimate 6f3f653`,** for owners: the code that runs, not what lies in the folders by now. A release shows its number (`1.12.0`), and `→` leads to what waits to be
-  loaded. A press shows for Pi Roam, Ultimate and every other source of plugins the commit with its title and date, or the version, the patches on top, what isn't loaded or committed yet, and copies all of it
-  for a bug report. That text has folders and titles of commits in it, so read it before you post it.
 - **A sign and `34%`,** on the right: how much is used of each subscription this Pi can ask about, Claude, ChatGPT (Codex) and Google AI Ultra. With several, each has its sign and the limit that is
   nearest its end. One alone also says which limit that is, with the week's always beside it. Amber from 80%, red from 95%, dimmed when the reading is older than 6 hours. A press shows every limit
   of every plan with its reset, in your time zone. A provider without a first reading isn't there.
+- **`9980760 6f3f653`,** at the right end, for owners: Pi Roam's commit and, in Ultimate's colour, Ultimate's. It is the code that runs, not what lies in the folders by now. A release shows its number (`1.12.0`), `→` says that
+  something newer waits to be loaded, and `?` that nobody knows. A press shows for Pi Roam, Ultimate and every other source of plugins the commit with its title and date, or the version, the patches on top, what isn't loaded or
+  committed yet, and copies all of it for a bug report. That text has folders and titles of commits in it, so read it before you post it.
 - **Which project:** the one the page is in. Outside any project it counts everything.
 - **On a phone** agents and tokens per second stay, with the project's sign and name; the rest is behind ⋯, which shows the costs and limits in full at once. The bar goes while the keyboard is up.
 

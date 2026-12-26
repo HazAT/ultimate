@@ -1,4 +1,4 @@
-// What this Pi runs, for its owners: Pi Roam's version and Ultimate's commit in the bar, every plugin source behind a press.
+// What this Pi runs, for its owners: in the bar Pi Roam's commit and Ultimate's, told apart by colour; all else behind a press.
 import { CopyButton } from "@earendil-works/elanor-react";
 import { useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect } from "react";
@@ -35,19 +35,23 @@ export function Running() {
 	if (hold.kind !== "ready") return null;
 	const { runs } = hold.held.data;
 	if (runs === null) return null;
-	const { next } = runs.roam;
+	const { git, now, next } = runs.roam;
 	const ours = runs.sources.find(({ ultimate }) => ultimate);
+	const names = [`Pi Roam ${told(now, git)}`, ...(next === null ? [] : [told(next)])];
+	const isUnknown = git && now.commit === null;
 	return (
 		<Item detail={<Details held={hold.held} runs={runs} />} name={t("runsName")}>
-			<span className={styles.chip}>
-				Pi Roam {told(runs.roam.now, runs.roam.git)}
-				{next === null ? "" : ` → ${told(next)}`}
+			<span title={names.join(" → ")}>
+				{isUnknown ? "?" : nameOf(now).replace("main ", "")}
+				{next === null ? "" : " →"}
 			</span>
 			{ours === undefined ? null : (
-				<span className={styles.chip}>
-					Ultimate {versionOf(ours) || t("unknown")}
-					{ours.edited ? ` ${t("edited")}` : ""}
-					{ours.next === null ? "" : ` → ${short(ours.next.id)}`}
+				<span
+					className={styles.ours}
+					title={`Ultimate ${versionOf(ours) || t("unknown")}${ours.edited ? ` ${t("edited")}` : ""}${ours.next === null ? "" : ` → ${short(ours.next.id)}`}`}
+				>
+					{versionOf(ours) || "?"}
+					{ours.next === null ? "" : " →"}
 				</span>
 			)}
 		</Item>
@@ -125,7 +129,7 @@ function Run(props: { readonly name: string; readonly version: string; readonly 
 		<div className={styles.run} data-bar-run={props.name}>
 			<div>
 				<span>{props.name}</span>
-				<span>{props.version}</span>
+				<span className={props.name === "Ultimate" ? styles.ours : undefined}>{props.version}</span>
 			</div>
 			{props.children}
 		</div>

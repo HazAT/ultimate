@@ -292,6 +292,10 @@
 		margin-inline-start: auto;
 	}
 }
+/* Ultimate's version, beside Pi Roam's in the bar's own colour. */
+.ours {
+	color: var(--semantic-color-text-link);
+}
 /* What somebody wrote. */
 .wrote {
 	font-family: var(--semantic-font-family-ui);
