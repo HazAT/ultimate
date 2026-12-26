@@ -81,3 +81,19 @@
 [data-transcript-sender]:has(+ [data-transcript-drawn] [data-ultimate-wish]) {
 	display: none;
 }
+
+/* A chat's name can be a whole sentence: what is asked for needs the line more. */
+.who {
+	display: inline-block;
+	max-inline-size: 14rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	vertical-align: bottom;
+	white-space: nowrap;
+}
+
+@media (width < 48rem) {
+	.who {
+		max-inline-size: 9rem;
+	}
+}

@@ -200,7 +200,7 @@ export function WishEntry({ entry }: EntryRendererProps<WishData>) {
 			}
 			data={{ "data-ultimate-wish": session }}
 			Icon={MailIcon}
-			label={info?.present ? `${name} · ${unmarked(info.name)}` : name}
+			label={<span className={styles.who}>{info?.present ? `${name} · ${unmarked(info.name)}` : name}</span>}
 			lead={{ text, line: firstWords(text), full: <Words text={text} /> }}
 			state=""
 			tone="link"
