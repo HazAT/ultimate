@@ -1,6 +1,6 @@
 // The page's side: the functions' settings. What a line looks like is the transcript's.
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { BoltIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { AutoAwesomeIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentProps } from "react";
 import { guarded, saying } from "../shared/guard.tsx";
 import { FunctionsKind } from "./contract.ts";
@@ -19,7 +19,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	thingPage(self, FunctionsKind, {
 		title: messages.message("title"),
-		icon: BoltIcon,
+		icon: AutoAwesomeIcon,
 		views: [],
 		configuration: true,
 		settings: { component: Settings, read: ["settings", "pauses"] },
