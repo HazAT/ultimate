@@ -17,10 +17,10 @@ import {
 	SessionId,
 	type Static,
 	str,
-	ThingsList,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { nearest } from "../shared/things.ts";
 import { BranchId, BranchState, Cleanup, type RepositoryId, RepositoryKind } from "./contract.ts";
 import { branchesPlugin } from "./plugin.ts";
 
@@ -32,13 +32,9 @@ export async function repositoryOf(
 	workspace: WorkspaceId,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly repository: RepositoryId; readonly place: WorkspaceId } | undefined> {
-	const things = await ctx.get(ThingsList, { workspace, kind: RepositoryKind.name, from: "" });
-	// The list is sent only while followed: one look, then let go.
-	const listed = await things.list.watch(ctx);
-	await listed.stop();
-	const nearest = listed.value.rows.findLast((row) => !row.hidden);
-	const repository = nearest === undefined ? undefined : idOf(RepositoryKind, nearest);
-	return repository === undefined ? undefined : { repository, place: nearest?.from ?? workspace };
+	const row = await nearest(workspace, RepositoryKind.name, "", ctx);
+	const repository = row && idOf(RepositoryKind, row);
+	return repository && { repository, place: row.from ?? workspace };
 }
 
 /** The most branches an agent is listed. */
