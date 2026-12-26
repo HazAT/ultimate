@@ -1,10 +1,13 @@
 # Ultimate for Pi Roam
 
 These are the plugins of [Ultimate](https://github.com/HazAT/ultimate/tree/roam) and the command that installs them. That page says what Ultimate is and
-[has the command](https://github.com/HazAT/ultimate/tree/roam#install). Run it on the machine Pi Roam is installed on, by its own installer or from npm.
+[has the command](https://github.com/HazAT/ultimate/tree/roam#install), which `npx ultimate` runs too. Run it on the machine Pi Roam is to run on.
 
-It starts Pi Roam if it doesn't run, installs Ultimate's plugins, sees that they run, and prints a link that signs you
+First it says what it will install where. Where Pi Roam is missing it installs it with pi.dev's own installer (`--yes`: no questions, no enrollment with Radius); a Pi Roam that is there, of that installer
+or of npm, is only checked, never updated. It starts Pi Roam if it doesn't run, installs Ultimate's plugins, sees that they run, and ends with how both stand and a link that signs you
 in. There, choose a model provider; the rest sets itself up. **It gives this code full access to that Pi, and its agent Ultimate becomes the Pi's Admin.**
+
+- **`ultimate status`:** how both stand, changing nothing: Pi Roam's version and build, with our patches or not, whether it runs, whether this command installed it; Ultimate's release and how many of its plugins run; what fails.
 
 - **Update:** run the same command again, or `ultimate update` (below). Running it twice, or again after it was cut off, doubles nothing.
   Where the new version brings or changes packages, it restarts Pi Roam and says so.
@@ -18,7 +21,8 @@ in. There, choose a model provider; the rest sets itself up. **It gives this cod
   - An update by pi.dev's installer replaces the copy without a word. Run the command again to have the patches back.
 - **Another Pi than the default one:** put `-s -- --pi <name>` after `sh`.
 - **Take it off:** `~/.local/share/ultimate-roam/ultimate/ultimate undo`. It takes Ultimate's rights first, then the plugins, then the patches. `undo --patches`
-  takes off only the patches. If you remove the
+  takes off only the patches. `undo --all` also takes off Pi Roam with pi.dev's installer (`--uninstall --yes`), and the folder `~/.local/share/ultimate-roam`, but only where this command installed Pi Roam:
+  it notes that in `~/.local/share/ultimate-roam/pi-roam-installed` before it begins. The Pis' data stays, as pi.dev's uninstall keeps it. If you remove the
   plugins on Pi Roam's Plugins page instead, its session keeps those rights and nothing limits it any more.
 - **What stays after that:** projects, sessions, models, and what Ultimate remembered. Claude Code's plugin too, if it was on, as sessions may use its models.
 
