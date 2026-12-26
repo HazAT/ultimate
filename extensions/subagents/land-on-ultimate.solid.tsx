@@ -22,9 +22,9 @@ export function LandOnUltimate() {
       writingAs('app', () => switchConversation(value, { replace: true }))
       return
     }
-    writingAs('app', () => api.action(StandingAction, { name: 'ultimate' }))
-      .then((id) => writingAs('app', () => switchConversation(id, { replace: true })))
-      .catch((error: unknown) => console.error('Could not open @ultimate', error))
+    writingAs('app', () => api.action(StandingAction, { name: 'ultimate' })).catch(
+      (error: unknown) => console.error('Could not open @ultimate', error),
+    )
   })
   return null
 }

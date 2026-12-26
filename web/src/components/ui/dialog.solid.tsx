@@ -13,6 +13,7 @@ import { cn } from 'cn'
 import { omit } from 'solid-js'
 import type { ComponentProps } from 'solid-js'
 import { writingAs } from '../../sdk/hooks.ts'
+import { resolveChildren } from './children.ts'
 import { dialogStyles } from './dialog-styles.ts'
 
 function Dialog(props: ComponentProps<typeof DialogRoot>) {
@@ -47,7 +48,7 @@ function DialogContent<Payload>(
       >
         {(state) => (
           <>
-            {typeof props.children === 'function' ? props.children(state) : props.children}
+            {resolveChildren(props.children, state)}
             {props.showCloseButton !== false && (
               <DialogClose aria-label="Close" class={dialogStyles.close}>
                 <X aria-hidden="true" />

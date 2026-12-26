@@ -26,6 +26,7 @@ import {
   hasAddCommand,
   listWorktrees,
   removeCheckout as removeCheckoutWithoutForce,
+  shellWord,
   treeName,
   treePath,
 } from './tree.ts'
@@ -168,6 +169,16 @@ async function onlyIgnored(workspace: WorkspaceIndex['items'][string]) {
   )
   const matched = new Set(ignored?.split('\n'))
   return paths.every((path) => matched.has(path))
+}
+async function clearInterruptedRemoval(workspace: WorkspaceIndex['items'][string]) {
+  const { source, path, branch, base } = workspace
+  const holdsOnlyIgnoredFiles = !(await onDisk(path)) || (await onlyIgnored(workspace))
+  if (!holdsOnlyIgnoredFiles || (await git(source, 'rev-parse', `refs/heads/${branch}`)) !== base)
+    throw new Error(
+      `The checkout at ${path} lost its .git file, and ${holdsOnlyIgnoredFiles ? `its branch ${branch} has moved` : 'it holds files Git does not ignore'}, so nothing was deleted. Move that folder away, then run: git -C ${shellWord(source)} worktree remove ${shellWord(path)}`,
+    )
+  await rm(path, { recursive: true, force: true })
+  await git(source, 'worktree', 'remove', path)
 }
 async function registeredCheckout(
   workspace: WorkspaceIndex['items'][string],
@@ -357,6 +368,14 @@ export function workspaces(host: Host) {
             if (reservedAddInterrupted) {
               await clearCheckout(workspace.source, workspace.path)
               registered = await findRegistered()
+            }
+            const removalInterrupted =
+              pathReservedBeforeCrash &&
+              registered?.branch === workspace.branch &&
+              !(await onDisk(join(workspace.path, '.git')))
+            if (removalInterrupted) {
+              await clearInterruptedRemoval(workspace)
+              registered = undefined
             }
             if (registered) {
               if (!pathReservedBeforeCrash || registered.branch !== workspace.branch)

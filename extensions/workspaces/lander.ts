@@ -601,7 +601,7 @@ export function createLander(
     hint: string,
   ) => {
     try {
-      await rewriteTree(path, 'merge', '--no-edit', '-m', message, commit)
+      await rewriteTree(path, 'merge', '--ff', '--no-edit', '-m', message, commit)
       return false
     } catch (error) {
       const conflicts = await git(path, 'diff', '--name-only', '--diff-filter=U')

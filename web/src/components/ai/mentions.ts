@@ -8,7 +8,7 @@ export type ProjectReference = {
 }
 
 export const projectPattern =
-  /project:(?:"(?<quoted>[^"\n]+)"|(?<project>[\w.-]*\w))(?:@(?<machine>[\w.-]*\w))?(?: · conversation #(?<conversation>\d+) · message #(?<entry>\d+))?/
+  /project:(?:"(?<quoted>[^"\n]+)"|(?<project>[\w.-]*\w))(?:@(?:"(?<quotedMachine>[^"\n]+)"|(?<machine>[\w.-]*\w)))?(?: · conversation #(?<conversation>\d+) · message #(?<entry>\d+))?/
 
 const mentionPattern = new RegExp(
   String.raw`(?<![\w/#&\x60-])${projectPattern.source}|(?<![\w/#&])#(?<id>\d{3,})(?:\/(?<at>\d+))?(?![\w/])|(?<![\w/#&-])(?:card[ \t]#?|message[ \t])(?<message>\d+)(?![\w/]|[.,]\d)`,
@@ -18,21 +18,32 @@ const codePattern = /^(`{3,}(?=[^`\n]*$)|~{3,})[\s\S]*?(?:^\1[`~]*[ \t]*$|$(?![\
 
 export function codeIn(text: string) {
   const spans = [...text.matchAll(codePattern)]
-  return (at: number) => spans.some((span) => at >= span.index && at < span.index + span[0].length)
+  return (at: number) => {
+    let low = 0
+    let high = spans.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (spans[middle].index <= at) low = middle + 1
+      else high = middle
+    }
+    const span = spans[low - 1]
+    return span !== undefined && at < span.index + span[0].length
+  }
 }
 
 export function projectReference(groups: Record<string, string | undefined>): ProjectReference {
-  const { quoted, project, machine, conversation, entry } = groups
+  const { quoted, project, quotedMachine, machine, conversation, entry } = groups
+  const machineName = quotedMachine ?? machine
   return {
     project: (quoted ?? project)!,
-    ...(machine && { machine }),
+    ...(machineName && { machine: machineName }),
     ...(conversation && { conversation: Number(conversation), entry: Number(entry) }),
   }
 }
 
 export function projectText({ project, machine, conversation, entry }: ProjectReference) {
   const name = /^[\w.-]*\w$/.test(project) ? project : `"${project}"`
-  const at = machine ? `@${machine}` : ''
+  const at = machine ? `@${/^[\w.-]*\w$/.test(machine) ? machine : `"${machine}"`}` : ''
   return `project:${name}${at}${conversation ? ` · conversation #${conversation} · message #${entry}` : ''}`
 }
 

@@ -44,6 +44,11 @@ The first model request waits for preparation, and every tool call needs a ready
 tool except `message` and `ask` is blocked with the reason, so the model can still explain and ask. Failed setup keeps its output tail; the next tool
 call retries checkout and setup, so fixing the cause takes effect in the same conversation.
 
+A crash can stop Git halfway through removing the checkout of a failed setup: Git still lists it, but its `.git` and
+tracked files are gone. The resumed preparation rebuilds it only when its branch is where the preparation put it and
+the folder holds nothing but ignored files (`node_modules`); otherwise it deletes nothing and its error names the
+command that clears the way. A crash while `git worktree add` still writes files is not repaired.
+
 ### Recreation and release
 
 A removed checkout is recreated at the same path on the next model request or tool call. A leftover folder there

@@ -130,7 +130,26 @@ function mountRegionBeforePaint(region: 'sidebar' | 'panels') {
   )
 }
 
-function Overlay(props: {
+function canScrollHorizontally(target: EventTarget | null, boundary: Element, deltaX: number) {
+  let element =
+    target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+  while (element && element !== boundary) {
+    const overflowX = getComputedStyle(element).overflowX
+    if (
+      (overflowX === 'auto' || overflowX === 'scroll' || overflowX === 'overlay') &&
+      element.scrollWidth > element.clientWidth &&
+      (deltaX > 0
+        ? element.scrollLeft > 0
+        : element.scrollLeft + element.clientWidth < element.scrollWidth - 1)
+    ) {
+      return true
+    }
+    element = element.parentElement
+  }
+  return false
+}
+
+export function Overlay(props: {
   side: 'left' | 'right'
   open: boolean
   onClose: () => void
@@ -141,24 +160,38 @@ function Overlay(props: {
   const [drag, setDrag] = createSignal<number>()
   let touch: { x: number; y: number; swipe?: boolean } | undefined
   const sign = () => (props.side === 'left' ? -1 : 1)
-  const start = (event: TouchEvent) => {
+  const cancel = () => {
+    touch = undefined
+    setDrag(undefined)
+  }
+  const start = (event: TouchEvent & { currentTarget: HTMLElement }) => {
+    if (
+      event.touches.length !== 1 ||
+      canScrollHorizontally(event.target, event.currentTarget, sign())
+    ) {
+      cancel()
+      return
+    }
     const { clientX: x, clientY: y } = event.touches[0]
     touch = { x, y }
   }
   const move = (event: TouchEvent) => {
+    if (event.touches.length !== 1) {
+      cancel()
+      return
+    }
     const from = touch
     if (!from) return
     const dx = event.touches[0].clientX - from.x
     const dy = event.touches[0].clientY - from.y
     const firstClearMovement = from.swipe === undefined && Math.hypot(dx, dy) > 8
-    if (firstClearMovement) from.swipe = Math.abs(dx) > Math.abs(dy)
+    if (firstClearMovement) from.swipe = Math.abs(dx) > Math.abs(dy) && dx * sign() > 0
     if (from.swipe) setDrag(Math.max(0, dx * sign()) * sign())
   }
   const end = () => {
     const dragged = drag()
     if (dragged !== undefined && Math.abs(dragged) > 64) props.onClose()
-    touch = undefined
-    setDrag(undefined)
+    cancel()
   }
   return (
     <div class={cn('fixed inset-0 z-40', !props.open && 'pointer-events-none')} inert={!props.open}>
@@ -178,7 +211,7 @@ function Overlay(props: {
           drag() !== undefined && 'transition-none',
           props.class,
         )}
-        onTouchCancel={end}
+        onTouchCancel={cancel}
         onTouchEnd={end}
         onTouchMove={move}
         onTouchStart={start}

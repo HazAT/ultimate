@@ -39,6 +39,7 @@ import {
 } from '@earendil-works/pi-durable'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { agentDefinitions } from '../../lib/agents.ts'
+import { pace } from '../../lib/timers.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
 import { safeToRerun } from '../../lib/replay.ts'
 import { apiSource, apiSummaries } from '../../lib/api-files.ts'
@@ -138,14 +139,18 @@ function localReads(host: ExtensionHost, context: Context) {
     const records =
       options.conversationId === undefined
         ? await conversations()
-        : [{ id: id(options.conversationId) }]
+        : [{ id: id(options.conversationId), parent: undefined }]
     const matches: unknown[] = []
     for (const conversation of records) {
+      const withoutInherited = conversation.parent
+        ? { minEntryId: offsetEntryId(conversation.parent.at, 1) }
+        : {}
       let cursor: Cursor | undefined
       do {
+        await pace(0, context.abortSignal)
         const found = await host.harness().conversation(conversation.id, context)
         if (!found) throw new Error(`Unknown conversation #${conversation.id}`)
-        const page = await found.entries({}, 100, cursor, context)
+        const page = await found.entries(withoutInherited, 100, cursor, context)
         for (const entry of page.items) {
           const hit = searchHit(entry, text, options)
           if (hit) matches.push(hit)

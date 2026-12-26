@@ -27,7 +27,7 @@ import { App } from '../../web/src/app/App.solid.tsx'
 import { ExtensionErrors, ReportedErrorCard } from '../../web/src/app/error-stack.solid.tsx'
 import { PageBoundary } from '../../web/src/app/page-failure.solid.tsx'
 import { CommandPalette } from '../../web/src/app/palette.solid.tsx'
-import { Panels } from '../../web/src/app/shell.solid.tsx'
+import { Overlay, Panels } from '../../web/src/app/shell.solid.tsx'
 import { registry, store, uiState } from '../../web/src/sdk/client.ts'
 import { RenderedPoint } from '../../web/src/sdk/contribution.solid.tsx'
 import { definePoint, ErrorReport, provide } from '../../web/src/sdk/types.ts'
@@ -347,4 +347,134 @@ it('shows a reload card instead of halting when core page code throws', async ()
   flush()
   expect(container.querySelector('output')?.textContent).toBe('1')
   expect(agent.snapshot().some((entry) => entry.label === 'Reload page')).toBe(true)
+})
+
+function dispatchTouch(
+  target: EventTarget,
+  type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel',
+  points: Array<{ clientX: number; clientY: number }>,
+) {
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'touches', { value: points })
+  target.dispatchEvent(event)
+  flush()
+}
+
+function setHorizontalScroll(
+  element: HTMLElement,
+  metrics: { scrollWidth: number; clientWidth: number; scrollLeft: number },
+) {
+  element.style.overflowX = 'auto'
+  Object.defineProperty(element, 'scrollWidth', { configurable: true, value: metrics.scrollWidth })
+  Object.defineProperty(element, 'clientWidth', { configurable: true, value: metrics.clientWidth })
+  Object.defineProperty(element, 'scrollLeft', {
+    configurable: true,
+    writable: true,
+    value: metrics.scrollLeft,
+  })
+}
+
+it('yields right-overlay swipe-to-close while a horizontally scrollable child can still scroll left', () => {
+  const onClose = vi.fn<() => void>()
+  const container = renderSolid(() => (
+    <Overlay onClose={onClose} open side="right">
+      <div data-outside>outside</div>
+      <div data-scroller>
+        <code data-inner>wide code</code>
+      </div>
+    </Overlay>
+  ))
+  const aside = container.querySelector('aside')!
+  const scroller = container.querySelector<HTMLElement>('[data-scroller]')!
+  const inner = container.querySelector<HTMLElement>('[data-inner]')!
+  const outside = container.querySelector<HTMLElement>('[data-outside]')!
+  setHorizontalScroll(scroller, { scrollWidth: 600, clientWidth: 200, scrollLeft: 80 })
+
+  dispatchTouch(inner, 'touchstart', [{ clientX: 100, clientY: 50 }])
+  dispatchTouch(inner, 'touchmove', [{ clientX: 180, clientY: 50 }])
+  expect(aside.style.transform).toBe('')
+  dispatchTouch(inner, 'touchend', [])
+  expect(onClose).not.toHaveBeenCalled()
+
+  scroller.scrollLeft = 0
+  dispatchTouch(inner, 'touchstart', [{ clientX: 100, clientY: 50 }])
+  dispatchTouch(inner, 'touchmove', [{ clientX: 70, clientY: 50 }])
+  dispatchTouch(inner, 'touchmove', [{ clientX: 190, clientY: 50 }])
+  expect(aside.style.transform).toBe('')
+  dispatchTouch(inner, 'touchend', [])
+  expect(onClose).not.toHaveBeenCalled()
+
+  dispatchTouch(inner, 'touchstart', [{ clientX: 100, clientY: 50 }])
+  dispatchTouch(inner, 'touchmove', [{ clientX: 180, clientY: 50 }])
+  expect(aside.style.transform).toBe('translateX(80px)')
+  dispatchTouch(inner, 'touchend', [])
+  expect(onClose).toHaveBeenCalledTimes(1)
+
+  dispatchTouch(outside, 'touchstart', [{ clientX: 100, clientY: 50 }])
+  dispatchTouch(outside, 'touchmove', [{ clientX: 180, clientY: 50 }])
+  expect(aside.style.transform).toBe('translateX(80px)')
+  dispatchTouch(outside, 'touchend', [])
+  expect(onClose).toHaveBeenCalledTimes(2)
+})
+
+it('yields left-overlay swipe-to-close while a horizontally scrollable child can still scroll right', () => {
+  const onClose = vi.fn<() => void>()
+  const container = renderSolid(() => (
+    <Overlay onClose={onClose} open side="left">
+      <div data-scroller>
+        <code data-inner>wide code</code>
+      </div>
+    </Overlay>
+  ))
+  const aside = container.querySelector('aside')!
+  const scroller = container.querySelector<HTMLElement>('[data-scroller]')!
+  const inner = container.querySelector<HTMLElement>('[data-inner]')!
+  setHorizontalScroll(scroller, { scrollWidth: 600, clientWidth: 200, scrollLeft: 0 })
+
+  dispatchTouch(inner, 'touchstart', [{ clientX: 200, clientY: 50 }])
+  dispatchTouch(inner, 'touchmove', [{ clientX: 120, clientY: 50 }])
+  expect(aside.style.transform).toBe('')
+  dispatchTouch(inner, 'touchend', [])
+  expect(onClose).not.toHaveBeenCalled()
+
+  scroller.scrollLeft = 400
+  dispatchTouch(inner, 'touchstart', [{ clientX: 200, clientY: 50 }])
+  dispatchTouch(inner, 'touchmove', [{ clientX: 120, clientY: 50 }])
+  expect(aside.style.transform).toBe('translateX(-80px)')
+  dispatchTouch(inner, 'touchend', [])
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+it('ignores multi-touch gestures and cancels an active drag when a second finger lands', () => {
+  const onClose = vi.fn<() => void>()
+  const container = renderSolid(() => (
+    <Overlay onClose={onClose} open side="right">
+      <div data-body>content</div>
+    </Overlay>
+  ))
+  const aside = container.querySelector('aside')!
+  const body = container.querySelector<HTMLElement>('[data-body]')!
+
+  dispatchTouch(body, 'touchstart', [
+    { clientX: 100, clientY: 50 },
+    { clientX: 140, clientY: 50 },
+  ])
+  dispatchTouch(body, 'touchmove', [
+    { clientX: 200, clientY: 50 },
+    { clientX: 240, clientY: 50 },
+  ])
+  expect(aside.style.transform).toBe('')
+  dispatchTouch(body, 'touchend', [])
+  expect(onClose).not.toHaveBeenCalled()
+
+  dispatchTouch(body, 'touchstart', [{ clientX: 100, clientY: 50 }])
+  dispatchTouch(body, 'touchmove', [{ clientX: 180, clientY: 50 }])
+  expect(aside.style.transform).toBe('translateX(80px)')
+  dispatchTouch(body, 'touchstart', [
+    { clientX: 180, clientY: 50 },
+    { clientX: 210, clientY: 60 },
+  ])
+  expect(aside.style.transform).toBe('')
+  dispatchTouch(body, 'touchend', [])
+  expect(onClose).not.toHaveBeenCalled()
 })

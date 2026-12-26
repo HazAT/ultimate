@@ -1,5 +1,5 @@
 import { basename, join } from 'node:path'
-import { readFile, readdir, writeFile, rename } from 'node:fs/promises'
+import { readFile, readdir, realpath, writeFile, rename } from 'node:fs/promises'
 import type { ConversationSummary } from '../shared/protocol.ts'
 import { alive, readOwner } from '../lib/lock.ts'
 import { debounce } from '../lib/timers.shared.ts'
@@ -42,7 +42,9 @@ export async function projects(userHome: string, currentHome: string): Promise<P
   const homes = entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(directory, entry.name))
-  if (!homes.includes(currentHome)) homes.push(currentHome)
+  const real = await Promise.all(homes.map((home) => realpath(home)))
+  const here = homes[real.indexOf(await realpath(currentHome))] ?? currentHome
+  if (!homes.includes(here)) homes.push(here)
   const listed = await Promise.all(
     homes.toSorted().map(async (home) => {
       const project = await readJson<{ root: string; name: string; openedAt: number }>(
@@ -53,7 +55,7 @@ export async function projects(userHome: string, currentHome: string): Promise<P
         ...project,
         name: project?.name ?? basename(home),
         home,
-        current: home === currentHome,
+        current: home === here,
         ...(lock?.port && alive(lock.pid)
           ? { running: { pid: lock.pid, url: `http://127.0.0.1:${lock.port}` } }
           : {}),

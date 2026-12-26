@@ -398,6 +398,8 @@ async function fixture(sendGate?: {
       text.includes('HOLDONREPORT')
     )
       return fauxAssistantMessage([fauxToolCall('hold', {})], { stopReason: 'toolUse' })
+    if (last.role === 'user' && text === 'NOCONTENT')
+      return fauxAssistantMessage([fauxText('(no content)')])
     if (last.role === 'user' && text.startsWith('Message from') && text.includes('\nASK'))
       return fauxAssistantMessage([fauxText('Scope changed. Proceed?\n1. Yes\n2. No')])
     return fauxAssistantMessage([fauxText(last.role === 'toolResult' ? 'Done' : `Answer: ${text}`)])
@@ -1826,6 +1828,16 @@ it("reports a branch's final answer while its background command runs", async ()
   await b.later('Done; the dev server keeps running')
   await until(async () => (await b.from()).length === 2)
   expect((await b.from())[1]).toMatchObject({ report: true })
+})
+it('routes nothing when a branch ends its turn with only Claude Code\'s "(no content)" placeholder', async () => {
+  // #236141 started a background job and ended its turn with only "(no content)"; that placeholder woke its starter.
+  const f = await fixture()
+  const b = await branched(f)
+  await f.opened.harness.commit(async (tx) => {
+    ;(await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)).started[b.id] = ['benchmark']
+  }, context)
+  await b.later('NOCONTENT')
+  expect(await b.from()).toHaveLength(1)
 })
 it("leaves a branch's final answer as a note while its pending test runs, then reports once it ends", async () => {
   const f = await fixture()

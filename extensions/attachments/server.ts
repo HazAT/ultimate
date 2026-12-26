@@ -81,7 +81,7 @@ export function safeName(name: string) {
   const cleaned = basename(name.replaceAll('\\', '/'))
     .replace(/(?![\u0080-\u009f])[\p{Cc}`]/gu, '')
     .trim()
-  return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned.slice(0, 200) : 'file'
+  return cleaned && !['.', '..', unfinished].includes(cleaned) ? cleaned.slice(0, 200) : 'file'
 }
 
 export async function sweep(home: string, now = Date.now(), startedAt = now) {
