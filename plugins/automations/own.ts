@@ -3,10 +3,12 @@ import {
 	arr,
 	bool,
 	EpochMs,
+	int,
 	method,
 	nul,
 	obj,
 	oneOf,
+	opt,
 	PersonId,
 	type RequestId,
 	Server,
@@ -15,6 +17,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AutomationId, Fullness, ScheduleId } from "./contract.ts";
 import { automationsPlugin } from "./plugin.ts";
 
@@ -26,12 +29,30 @@ export const ListOf = automationsPlugin.remote("list-of", {
 	admission: obj({}),
 	methods: {
 		open: method(obj({ make: bool() }), union([ScheduleId, nul()])),
-		/** Who answered a question of Pi Roam's own; refused if nobody can say. */
+		/** Who answered a question of Pi Roam's own; refused if nobody can say. Only for workers of the code before `AskedBy`. */
 		answerers: method(obj({ request: str<RequestId>() }), arr(PersonId)),
 		/** Gives @ultimate its nudge to compact, if this session is one and has none yet. */
 		nudge: method(obj({})),
 		/** How full the context of its main conversation is now. */
 		measured: method(Fullness),
+	},
+});
+
+/** For a session's own agents: whose word stands behind one of their tool calls, read by the server. */
+export const AskedBy = automationsPlugin.remote("asked-by", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/**
+		 * Of tool call `task` of `conversation`: `asker` lends the run its rights, `also` only limit it (`shared/asked.ts`,
+		 * `askersOf`). Refused if nobody can say who answered a question of Pi Roam's own among it.
+		 */
+		askers: method(
+			obj({ conversation: ConversationKey, task: int() }),
+			obj({ asker: opt(PersonId), also: opt(arr(PersonId)) }),
+		),
 	},
 });
 
