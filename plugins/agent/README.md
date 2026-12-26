@@ -47,6 +47,8 @@ For the Pi's owners. It knows the whole instance, helps run it, and passes proje
 - `ultimate.setup` makes it once there is a model. It then can't be removed; an owner can switch the plugins off.
 - It has a memory of its own, `overview` (what works, waits or failed anywhere), `set_up_project` (a project with its repository and @ultimate) and `repository_settings` (a project's checks, setup commands,
   push and target). The last two work only when an owner asks for it ([setup](../setup/README.md)).
+- **Each project's @ultimate writes to it** whenever that is worth it, with `ultimate__agent__standing__report`: work done or failed, something for the owner or another project. Each message wakes it, several in a row too; it answers only where needed.
+  Pi Roam lets nobody else start with its Private session: they may only answer a message of its. Who may write to that @ultimate counts there as `ultimate.crew` says.
 - **Its session is Private and Admin of the whole Pi.** Every owner reads it, also one who becomes an owner later. So can a person who is Admin of the whole Pi
   without being an owner, as Pi Roam lets them into every Private session: give nobody that role who shouldn't read it.
 - **It updates the Pi,** Pi Roam and Ultimate, when an owner asks, with the installer's `ultimate update`, and goes back with `ultimate back`. Its steps are in [docs/update.md](docs/update.md) (`ultimate.agent:update`).
