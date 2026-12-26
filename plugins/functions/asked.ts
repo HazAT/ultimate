@@ -45,7 +45,7 @@ export function serveAsked(host: FacetHost<PiRoamPrincipal>): void {
 					runtime.value.host.root(async (root) => {
 						const person = await ownerAsking({ session, conversation }, task, ASKING, root);
 						const row = await nearest(session, FunctionsKind.name, "", root);
-						const thing = row && !row.hidden ? idOf(FunctionsKind, row) : undefined;
+						const thing = row && idOf(FunctionsKind, row);
 						if (row === undefined || thing === undefined)
 							throw invalid("args", "functions: they are disabled here, so there is no model to set");
 						const workspace = row.from ?? session;

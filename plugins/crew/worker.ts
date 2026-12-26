@@ -13,7 +13,6 @@ import {
 	type PiRoamPrincipal,
 	type Reference,
 	reportError,
-	ThingsList,
 	until,
 	withAbortSignal,
 	withTicks,
@@ -47,6 +46,7 @@ import { StandingKind } from "../agent/contract.ts";
 import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
 import { limitSession } from "../shared/memory-group.ts";
 import { isRewritten } from "../shared/rewritten.ts";
+import { nearest } from "../shared/things.ts";
 import { serveCrossMentions, serveCrossWorker } from "./at-worker.ts";
 import { commandLimit } from "./command-limit.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
@@ -147,12 +147,7 @@ export default defineFacet((host, self) => {
 		/** Whether the server lists a thing of `kind` in effect here. */
 		const listed = (kind: KindName) =>
 			runtime.host.root(
-				async (ctx) => {
-					const things = await ctx.get(ThingsList, { workspace: session, kind, from: "" });
-					const found = await things.list.watch(ctx);
-					await found.stop();
-					return found.value.rows.some((row) => !row.hidden);
-				},
+				async (ctx) => (await nearest(session, kind, "", ctx)) !== undefined,
 				withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT),
 			);
 		const standing = standingOf(session, {

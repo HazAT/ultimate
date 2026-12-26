@@ -10,13 +10,13 @@ import {
 	type PersonId,
 	type PiRoamPrincipal,
 	type SessionId,
-	ThingsList,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
+import { nearest } from "../shared/things.ts";
 import type { Actor, Automation, By } from "./contract.ts";
 
 /** Someone a right is asked for: an `Actor` without the names. */
@@ -51,11 +51,8 @@ function mayStart(
 ): Promise<boolean> {
 	return host.root(
 		async (ctx) => {
-			const things = await ctx.get(ThingsList, { workspace: from, kind: MessagesKind.name, from: "" });
-			const listed = await things.list.watch(ctx);
-			await listed.stop();
-			const nearest = listed.value.rows.findLast((row) => !row.hidden);
-			const thing = nearest === undefined ? undefined : idOf(MessagesKind, nearest);
+			const row = await nearest(from, MessagesKind.name, "", ctx);
+			const thing = row && idOf(MessagesKind, row);
 			if (thing === undefined) return false;
 			const network = withTicks(await ctx.get(MessagesKind.contract, { workspace: from, thing }), "use");
 			if (network === undefined || network.disabled.value.includes(verb)) return false;
