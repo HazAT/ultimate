@@ -47,7 +47,7 @@ it('assembles a video from ordered pieces and names its path only after the last
   const first = await piece(0, PIECE_BYTES)
   expect(first.path).toBeUndefined()
   const folder = join(ctx.host.home, 'attachments', first.id)
-  expect(await readdir(folder)).toEqual(['.partial'])
+  expect(await readdir(join(ctx.host.home, 'attachments'))).toEqual([`${first.id}.partial`])
   await expect(piece(0, 3, first.id)).rejects.toThrow(`Expected the piece at ${PIECE_BYTES}, got 0`)
   const last = await piece(PIECE_BYTES, clip.length, first.id)
   expect(last.path).toBe(join(folder, 'IMG_0001.MOV'))
@@ -89,12 +89,12 @@ it('removes an upload a restart interrupted, never one still running', async () 
   const startedAt = Date.now() + 1000
   const running = await actions.upload({ name: 'b.mp4', size: 6, offset: 0, data }, ctx)
   await utimes(
-    join(ctx.host.home, 'attachments', running.id, '.partial'),
+    join(ctx.host.home, 'attachments', `${running.id}.partial`),
     startedAt / 1000 + 1,
     startedAt / 1000 + 1,
   )
   await sweep(ctx.host.home, Date.now(), startedAt)
-  expect(await readdir(join(ctx.host.home, 'attachments'))).toEqual([running.id])
+  expect(await readdir(join(ctx.host.home, 'attachments'))).toEqual([`${running.id}.partial`])
   expect(interrupted.path).toBeUndefined()
 })
 
@@ -107,6 +107,26 @@ it('removes uploads older than 30 days and keeps newer ones', async () => {
     await mkdir(join(host.home, 'attachments', name), { recursive: true })
   await sweep(host.home, now)
   expect(await readdir(join(host.home, 'attachments'))).toEqual([fresh])
+})
+
+it('keeps a finished file named .partial through a restart sweep and a cancel', async () => {
+  const ctx = await context()
+  const data = Buffer.from('abc').toString('base64')
+  const sent = await actions.upload({ name: '.partial', size: 3, offset: 0, data }, ctx)
+  await sweep(ctx.host.home, Date.now(), Date.now() + 1000)
+  await actions.cancel({ id: sent.id }, ctx)
+  expect(await readFile(sent.path!, 'utf8')).toBe('abc')
+})
+
+it('rejects a piece for a canceled upload and leaves nothing behind', async () => {
+  const ctx = await context()
+  const data = Buffer.from('abc').toString('base64')
+  const open = await actions.upload({ name: 'a.mp4', size: 6, offset: 0, data }, ctx)
+  await actions.cancel({ id: open.id }, ctx)
+  await expect(
+    actions.upload({ name: 'a.mp4', size: 6, offset: 3, data, id: open.id }, ctx),
+  ).rejects.toThrow('This upload was canceled or has finished.')
+  expect(await readdir(join(ctx.host.home, 'attachments'))).toEqual([])
 })
 
 it('references files in the prompt as lines the transcript reads back as chips', () => {
