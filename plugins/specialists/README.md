@@ -38,7 +38,8 @@ what it is for, its measures, what was tried. Read `designs/hardware.md` first.
 - **`sign`:** `star` (left out), `pen`, `film`, `cube`, `game`, `music`, `camera`, `book`, `chart`, `code`, `globe` or `wrench`.
 - **`family`:** the model family its new chats start on, `review`, `fast`, `tiny` or `design` ([crew](../crew/README.md#model-families)). Left out, or where none is set, they start as new sessions of the project do.
 - **`skills`:** the names of the skills it is told of. Others aren't listed to it. One that isn't found is named to it as missing.
-- **`tools`:** any of `read`, `bash`, `write`, `edit`, and tool groups by the name agents see, such as `mcp__printer` or `pi__canvas__board`: all of a group or none. It gets none that a session of the project wouldn't have.
+- **`tools`:** any of `read`, `bash`, `write`, `edit`, and tool groups by the name agents see, such as `mcp__printer` or `pi__canvas__board`, or
+  single tools of a group ([below](#single-tools-of-a-group)). It gets none that a session of the project wouldn't have. One that isn't found is named to it as missing.
 - **`writes`:** folders from the repository's top, in which `write` and `edit` work and whose files it may commit. Never the whole repository, and none that starts with a dot. Left out: none.
 - **The text:** what it does and how, what to read first, what a finished piece looks like. Say it where a skill tells its agent to build what is missing: this one asks for it instead.
 - **Limits:** the first 20 files by name, 20,000 bytes each. No other fields, each on one line.
@@ -48,6 +49,20 @@ that name brings it back.
 
 **Every one also has** scripts, the questions to people, its own memory, the project's memory to read, the project's `AGENTS.md`, what was said in its chat before a summary, and the way to @ultimate. A tool of a server that connects later
 comes with its next request.
+
+### Single tools of a group
+
+Name single tools where a group can do more than the work needs, such as a server that searches the web and also manages keys and bills:
+
+```md
+tools: read, mcp__acme__web_search, mcp__acme__web_fetch
+```
+
+- **The full name, letter by letter,** as a script calls it after `tools.`. Of a large group `api("mcp__acme")` lists only what follows `mcp__acme__`.
+- **It has those alone.** It is told of them, a search for tools shows it no others, and a call of any other is refused. A helper it starts with the whole group sees the others, and is refused them too.
+- **A name gives nothing that only starts like it:** `mcp__acme__get` doesn't give `mcp__acme__get__all`. Only where a plugin named a whole group just like another group's tool, that name gives both.
+- **It may still read of the others,** in what the server says of itself. Its calls go out with the server's one sign-in: the limit is the session's, the server doesn't know it.
+- The group named too gives all of it.
 
 ## What a chat is about
 
@@ -68,7 +83,7 @@ from them what helps it use the tool.
 
 | | |
 | --- | --- |
-| Only the tools its file names | the server and the session refuse others, in threads and to helpers too |
+| Only the tools its file names | the session refuses others, in threads and to helpers too |
 | `write` and `edit` only in its folders | refused elsewhere, also through a link |
 | Other files, by `bash` | **only asked.** With `bash` it can change and read whatever your user can, as every agent with a shell |
 | That it asks @ultimate instead of building | only asked |

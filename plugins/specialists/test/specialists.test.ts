@@ -25,7 +25,7 @@ import { answered, code, resultsOf, World } from "../../crew/test/world.ts";
 import { SpecialistChats } from "../contract.chats.ts";
 import { type SpecialistId, type SpecialistsId, SpecialistsKind, Wish } from "../contract.ts";
 import { specialistIn } from "../definition.ts";
-import { onlySkills } from "../narrow.ts";
+import { isGiven, onlySkills } from "../narrow.ts";
 import { SubjectOf } from "../own.ts";
 
 const w = new World();
@@ -77,7 +77,12 @@ before(async () => {
 	git("config", "user.name", "Test");
 	git("config", "user.email", "test@example.com");
 	put(".pi/specialists/designer.md", FILE);
-	put(".pi/specialists/composer.md", FILE.replace("Designer", "Composer").replace("writes: designs\n", ""));
+	put(
+		".pi/specialists/composer.md",
+		FILE.replace("Designer", "Composer")
+			.replace("edit", "edit, pi__canvas__board__make, pi__canvas__board__gone")
+			.replace("writes: designs\n", ""),
+	);
 	put("code.txt", "code\n");
 	git("add", "-A");
 	git("commit", "--quiet", "-m", "start");
@@ -376,6 +381,23 @@ it("commits the files a chat names, if they are its own and in its folders, and 
 	await during(designer, () => put(inside, "cube(5);"));
 	await assert.rejects(commit(designer, inside), /not checked out/);
 	git("checkout", "--quiet", "main");
+});
+
+it("gives a single tool of a group alone, and says so", async () => {
+	assert.ok(isGiven(["mcp__a"], "mcp__a__get__all"));
+	assert.ok(isGiven(["mcp__a__get"], "mcp__a__get"));
+	for (const other of ["mcp__a__get__all", "mcp__a__get_all", "mcp__a__put", "mcp__a", "mcp__ab__get"])
+		assert.equal(isGiven(["mcp__a__get"], other), false, other);
+	const names = 'return Object.keys(tools).filter((name) => name.startsWith("pi__canvas"))';
+	const make = 'return await tools.pi__canvas__board__make({ name: "Board" })';
+	await w.setModel(composer, await w.model([code(names), code(make), "Made."]));
+	await w.say(composer, "Go");
+	const [listed, made] = resultsOf(await w.entries(composer, "the board", answered("Made.")));
+	assert.match(listed!, /\[[\\"]*pi__canvas__board__make[\\"]*\]/);
+	assert.match(made!, /board/);
+	const told = (await w.sections(composer)).get("codemode")!;
+	assert.match(told, /^- pi__canvas__board: you have only pi__canvas__board__make\./m);
+	assert.match(told, /not found here: pi__canvas__board__gone\./);
 });
 
 it("refuses a chat other tools, and write and edit outside its folders", async () => {
