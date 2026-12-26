@@ -93,8 +93,11 @@ export function buildOf(install, pid) {
 	return name !== undefined && names(stdout, install, name) ? name : undefined;
 }
 
-/** Removes what is ours and nobody needs: copies neither in use nor named by `current`, and what a run that was cut off left. The names of the copies it removed, and of those still in use. */
-export function clean(install) {
+/**
+ * Removes what is ours and nobody needs: copies neither in use, named by `current` nor in `kept` (the build an update left, for `ultimate back`),
+ * and what a run that was cut off left. The names of the copies it removed, and of those still in use.
+ */
+export function clean(install, kept = []) {
 	const { root, builds } = install;
 	for (const name of readdirSync(root)) {
 		const [, kind, pid] = /^(current\.new|\.staging)[.-](\d+)$/.exec(name) ?? [];
@@ -107,7 +110,7 @@ export function clean(install) {
 	const removed = [];
 	const inUse = [];
 	for (const name of readdirSync(builds)) {
-		if (!COPY.test(name) || name === now) continue;
+		if (!COPY.test(name) || name === now || kept.includes(name)) continue;
 		// In doubt it stays.
 		if (lines === undefined || lines.some((line) => names(line, install, name) !== false)) {
 			inUse.push(name);

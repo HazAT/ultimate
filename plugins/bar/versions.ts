@@ -384,8 +384,9 @@ function readJournal(file: string): Update | null {
 	try {
 		const told = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
 		const pair = (value: unknown) => {
-			const { build = "", commit = "" } = (value ?? {}) as Record<string, unknown>;
-			return { build: String(build), commit: String(commit) };
+			// `null`: Pi Roam not of pi.dev's, or a change that leaves Ultimate as it is.
+			const { build, commit } = (value ?? {}) as Record<string, unknown>;
+			return { build: String(build ?? ""), commit: String(commit ?? "") };
 		};
 		return {
 			step: String(told.step ?? ""),

@@ -6,7 +6,7 @@ These are the plugins of [Ultimate](https://github.com/HazAT/ultimate/tree/roam)
 It starts Pi Roam if it doesn't run, installs Ultimate's plugins, sees that they run, and prints a link that signs you
 in. There, choose a model provider; the rest sets itself up. **It gives this code full access to that Pi, and its agent Ultimate becomes the Pi's Admin.**
 
-- **Update:** run the same command again. Running it twice, or again after it was cut off, doubles nothing.
+- **Update:** run the same command again, or `ultimate update` (below). Running it twice, or again after it was cut off, doubles nothing.
   Where the new version brings or changes packages, it restarts Pi Roam and says so.
 - **If this Pi has Claude Code's plugin or others of these from another address,** the command takes that address off and brings them itself. Their settings and data stay.
   If that address also has plugins that aren't ours, or all of Ultimate, it changes nothing and says what to do.
@@ -23,6 +23,42 @@ in. There, choose a model provider; the rest sets itself up. **It gives this cod
 - **What stays after that:** projects, sessions, models, and what Ultimate remembered. Claude Code's plugin too, if it was on, as sessions may use its models.
 
 What it sets up, and what it leaves alone, is in `plugins/setup/README.md`.
+
+## Update and back
+
+`~/.local/share/ultimate-roam/ultimate/ultimate update` brings Pi Roam and Ultimate to their newest, with a copy of the stored data first; `ultimate back` goes back to both as they were.
+Ultimate above all projects does it when an owner asks ([its guide](../plugins/agent/docs/update.md)), and anybody can in a terminal.
+
+- **`update [--pi-roam <build>] [--ultimate <version>]`:** the versions you were shown. If either isn't the newest any more it refuses, as it does with changes in its folder, and changes nothing.
+  Pi Roam is updated only where pi.dev's installer brought it, and only to a build a release of Ultimate has patches for; until then Ultimate alone is.
+- **It returns at once,** and goes on in a process of its own: a restart of Pi Roam ends every process Pi Roam started, an agent's shell too. In this order:
+  a copy of the data, Ultimate's newest release, pi.dev's installer, the command `ultimate` of the new release (the plugins, the patched copy, one restart), a look at what runs.
+- **`--status`** says how it stands, with the end of the log. Run again after it was cut off, it carries on from the step it was at.
+- **`back`** points Pi Roam at the build it ran before and Ultimate at the release before, and restarts. The data stays as it is now. That build of Pi Roam stays on the disk until the next update, which pi.dev's
+  installer would otherwise have removed.
+- **`back --data`** also puts back the data as it was right before the update, with the Pi stopped. Everything written since, every session's and the server's, goes aside to `<data>.put-aside-<time>` beside it.
+- **What it keeps,** in the Pi's state folder (`pi-roam paths`), `ultimate-update/`: `journal.json`, the `log`, and in `copies/` the last two copies of the data, which hold the Pi's sign-ins (0700).
+
+The journal is what the status bar reads, and what a Pi's own way of switching Pi Roam may write too, so that it shows that one as well:
+
+```json
+{
+	"command": "update",
+	"step": "ultimate",
+	"pid": 4242,
+	"started": "2026-12-26T19:08:53.843Z",
+	"from": { "build": "202612251826-ultimate-2b82ea16", "commit": "<the release's commit>", "version": "2026.12.3" },
+	"to": { "build": "202612261900", "commit": "<the release's commit>", "version": "2026.12.4" },
+	"withoutPatches": false,
+	"copy": "<state>/ultimate-update/copies/2026-12-26T19-08-54-054Z-d3f731f",
+	"outcome": null,
+	"summary": null
+}
+```
+
+`command` is `update` or `back`. `step` is the one under way: `copy`, `pull`, `pi-roam`, `ultimate`, `check` (`back`: `back`, `ultimate`, `check`), and `done`. `outcome` is `null` while it runs or was cut off (`pid` alive or not), then
+`updated`, `back` or `failed`, with `summary` in words and `ended`. `build` is the folder of pi.dev's install Pi Roam runs from, a patched copy by its name; `from.build` is `null` where Pi Roam came another way, `to.build` where it stays.
+`back --data` adds `data: true` and `aside`.
 
 ## Which release this is
 

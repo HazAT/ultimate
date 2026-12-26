@@ -1,6 +1,7 @@
 #!/bin/sh
 # Turns a Pi Roam on this machine into Ultimate, updates it, or takes it off again:
-# ultimate [--without-patches] [--pi <name>], ultimate undo [--patches] [--pi <name>]
+# ultimate [--without-patches] [--pi <name>], ultimate undo [--patches] [--pi <name>],
+# ultimate update [--pi-roam <build>] [--ultimate <version>] [--status] [--pi <name>], ultimate back [--data] [--status] [--pi <name>]
 # It needs git and an installed Pi Roam, of its own installer or of npm; no npm. It fetches the plugins into a folder of its
 # own and leaves the rest to `ultimate.mjs` there. In a function, so that a download cut off runs nothing.
 set -eu
@@ -37,6 +38,11 @@ main() {
 	[ -x "$node" ] || node=$(command -v node || true)
 	[ -n "$node" ] || fail "Node is missing, which Pi Roam from npm runs on. Install Node 26.15.1 or newer, then run this again."
 
+	# They fetch for themselves, from where this one stands (update.mjs).
+	case ${1:-} in update | back)
+		[ -e "$folder/ultimate/update.mjs" ] || fail "this Ultimate has no update yet. Run it once without a command, which brings the newest."
+		PI_ROAM=$pi exec "$node" "$folder/ultimate/update.mjs" "$@" </dev/null ;;
+	esac
 	if [ "${1:-}" != undo ] || [ ! -e "$folder/ultimate/ultimate.mjs" ]; then
 		mkdir -p "$folder"
 		if [ -e "$folder/ultimate/.git" ]; then
