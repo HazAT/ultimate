@@ -46,6 +46,12 @@ type Found = {
 	readonly listed: ListedSource | undefined;
 };
 
+/** The commit Pi Roam's checkout was at when this process started; empty: not known, or no checkout. */
+export async function roamStarted(): Promise<string> {
+	notes.roam ??= await commitAt(PI_ROAM_CODE.root, Date.now() - process.uptime() * 1_000);
+	return notes.roam;
+}
+
 export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 	let told: Told | null = null;
 	const observers = new Set<FollowObserver<unknown>>();
@@ -114,8 +120,7 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 			});
 
 			const pass = async () => {
-				if (notes.roam === undefined)
-					notes.roam = await commitAt(PI_ROAM_CODE.root, Date.now() - process.uptime() * 1_000);
+				await roamStarted();
 				const news = new Map<string, Note>();
 				for (const found of sources()) {
 					if (!isLoaded(found)) continue;
@@ -133,7 +138,7 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 				notes.lookedAt = Date.now();
 				const failing = failingOf();
 				told = {
-					roam: await roamNow(notes.roam, runtime.value),
+					roam: await roamNow(await roamStarted(), runtime.value),
 					sources: await Promise.all(
 						sources().map((found) =>
 							sourceNow(found, notes.sources.get(found.folder), waiting(found.rows, []), failing),
@@ -210,7 +215,7 @@ async function roamNow(commit: string, { plugins, home }: ServerRuntime): Promis
 }
 
 /** pi.dev's folder of a build, and ours of one with our patches (`scripts/install/patches.mjs`). */
-const BUILD = /^(.*)\/pi-roam\/(\d{12})(-ultimate-[0-9a-f]+)?\/node_modules\/@earendil-works\/pi-roam$/;
+export const BUILD = /^(.*)\/pi-roam\/(\d{12})(-ultimate-[0-9a-f]+)?\/node_modules\/@earendil-works\/pi-roam$/;
 
 /** Pi Roam's code in `root` without git. */
 function built(root: string, version: string): Code {
