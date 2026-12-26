@@ -9,8 +9,9 @@ Delegate bounded work to child conversations with `subagent`, configure them fro
   `lib/images.ts`); the instruction carries them as image blocks. A child whose model reads no images is refused,
   and a refused start creates no child.
 - `wait {id}` returns the latest answer; `list` shows your children.
-- `stop {id}` stops the child's current work and pending instructions, even before its run starts. It lists the paths left
-  uncommitted in the child's worktree; nothing is committed or deleted.
+- `stop {id}` stops the child's current work, pending instructions (even before its run starts), and any background
+  commands started by the child or its owned descendants without waking them. It lists the paths left uncommitted in
+  the child's worktree; nothing is committed or deleted.
 - `land {id}` fast-forwards a worktree child's commits into your checkout; `discard {id}` removes its clean, idle
   checkout and keeps its branch. See [workspaces](../workspaces/README.md).
 

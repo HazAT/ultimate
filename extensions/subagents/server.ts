@@ -62,6 +62,7 @@ import { implementAction } from '../../lib/actions.ts'
 import { exec } from '../../lib/exec.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
+import { BackgroundEndedEntry, CodingToolsApi } from '../coding-tools/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import type { DeliveredMessage } from '../entries/api.ts'
 import { ConversationsApi, Marks, Thread } from '../conversations/api.ts'
@@ -562,6 +563,7 @@ export default function subagents(
 ) {
   const conversations = host.need(ConversationsApi)
   const workspaces = host.need(WorkspacesApi)
+  const codingTools = host.need(CodingToolsApi)
   host.want(ChildFailures)
   const failures = () => host.want(ChildFailures)
   const residentDefinitions = async () =>
@@ -1152,32 +1154,59 @@ export default function subagents(
           const info = details(id, index.agents[String(id)].background)
           await api.details(info, context)
           if (args.action === 'stop') {
-            const live = await api.snapshot(LiveDoc, id, context)
-            const state = await api.snapshot(Subagents, api.conversationId, context)
-            const continuations = await api.commit(
-              async (tx) => (await failures()?.continuations(tx, api.conversationId, id)) ?? [],
-              context,
-            )
-            const seen = await api.commit((tx) => latestEntry(tx, id), context)
+            const savedBackgroundStops = await api.memo<TaskId[]>('stopBackground', context)
+            const initial =
+              savedBackgroundStops !== undefined
+                ? undefined
+                : await api.commit(async (tx) => {
+                    const live = await tx.doc(LiveDoc, id)
+                    const inbox = await tx.doc(InboxDoc, id)
+                    const state = await tx.doc(Subagents, api.conversationId)
+                    const continuations =
+                      (await failures()?.continuations(tx, api.conversationId, id)) ?? []
+                    const seen = await latestEntry(tx, id)
+                    const stopTask = await codingTools.stopBackground(tx, [id])
+                    return {
+                      target: {
+                        seen: seen ?? null,
+                        run: live.run?.taskId ?? null,
+                        inputs: [...(live.run?.inputs ?? [])],
+                        queuedBackground: inbox.items.flatMap((item) =>
+                          item.mode !== 'write' && item.entry?.kind === BackgroundEndedEntry.kind
+                            ? [item.id]
+                            : [],
+                        ),
+                        continuations,
+                        reporters: Object.values(state.actions).flatMap((action) =>
+                          action.conversationId === id ? [action.reporter] : [],
+                        ),
+                      },
+                      backgroundStops: stopTask === undefined ? [] : [stopTask],
+                    }
+                  }, context)
+            const backgroundStops = [
+              ...(savedBackgroundStops ??
+                (await api.memo('stopBackground', initial!.backgroundStops, context))),
+            ]
             const memoized = await api.memo(
               'stopTarget',
-              {
-                seen: seen ?? null,
-                run: live?.run?.taskId ?? null,
-                inputs: live?.run?.inputs ?? [],
-                continuations,
-                reporters: Object.values(state?.actions ?? {}).flatMap((action) =>
-                  action.conversationId === id ? [action.reporter] : [],
-                ),
+              initial?.target ?? {
+                seen: null,
+                run: null,
+                inputs: [],
+                queuedBackground: [],
+                continuations: [],
+                reporters: [],
               },
               context,
             )
             const capturedBeforeChildFailures = memoized as typeof memoized & {
-              watchdogs?: typeof continuations
+              watchdogs?: typeof memoized.continuations
             }
             const capturedStopTarget = {
               ...memoized,
               continuations: memoized.continuations ?? capturedBeforeChildFailures.watchdogs ?? [],
+              queuedBackground: memoized.queuedBackground ?? [],
             }
             if (capturedStopTarget.seen !== null)
               await api.commit(
@@ -1199,12 +1228,17 @@ export default function subagents(
                 ].map((request) => tx.submissionByRequest(id, request)),
               )
             }, context)
-            for (const submission of submissions)
-              if (submission?.status === 'queued')
-                await host.harness().abortSubmission(submission.id, context, id)
+            for (const submissionId of [
+              ...submissions.flatMap((submission) =>
+                submission?.status === 'queued' ? [submission.id] : [],
+              ),
+              ...capturedStopTarget.queuedBackground,
+            ])
+              await host.harness().abortSubmission(submissionId, context, id)
             const inputs = new Set([
               ...capturedStopTarget.inputs,
               ...submissions.flatMap((submission) => (submission ? [submission.id] : [])),
+              ...capturedStopTarget.queuedBackground,
             ])
             while (true) {
               const run = (await api.snapshot(LiveDoc, id, context))?.run
@@ -1219,7 +1253,23 @@ export default function subagents(
               }, context)
               await host.harness().abortTask(run.taskId, context)
               await api.waitForTask(run.taskId, context)
+              const late = await api.commit(async (tx) => {
+                const inbox = await tx.doc(InboxDoc, id)
+                const queued = inbox.items.flatMap((item) =>
+                  item.mode !== 'write' && item.entry?.kind === BackgroundEndedEntry.kind
+                    ? [item.id]
+                    : [],
+                )
+                const stopTask = await codingTools.stopBackground(tx, [id])
+                return { queued, stopTask }
+              }, context)
+              if (late.stopTask !== undefined) backgroundStops.push(late.stopTask)
+              for (const submissionId of late.queued) {
+                inputs.add(submissionId)
+                await host.harness().abortSubmission(submissionId, context, id)
+              }
             }
+            for (const stopTask of backgroundStops) await api.waitForTask(stopTask, context)
             await api.commit(async (tx) => {
               const stopped = [...inputs, ...capturedStopTarget.inputs]
               let last: EntryId | undefined

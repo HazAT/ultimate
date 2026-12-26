@@ -40,14 +40,15 @@ document lists the groups that still run: the commit that reports a group's end 
 counts a conversation with a group there as under way, so a landing leaves it open until the run after the exit.
 Concluding emits `conversations.concluded` with the conversation and every conversation it owns; the
 `stop-background` reactor takes their groups from the document into a durable effect that stops them and removes
-their files. Each open stops the groups an earlier process started and drops them from the document, so a restart
+their files. `CodingToolsApi.stopBackground(tx, conversations)` (`api.ts`) runs the same path inside a caller's
+transaction for `conversations` and their owned descendants (used by `subagent stop`). Each open stops the groups an earlier process started and drops them from the document, so a restart
 ends every background process; the agent starts it again. A pid is signalled only while its pid file still names it with the start time it recorded.
 
 When a background group ends on its own or is killed, the process that started it writes one
 `coding-tools.background-ended` entry (`refs.ts`) to the conversation, keyed by the group's name: the command, the
 exit code or signal, the log path and its last 20 lines. It is submitted as input: it starts a run in an idle
 conversation and steers a busy one, so the agent hears of the exit instead of polling the log. It is skipped once the
-conversation or an owner is concluded, so the groups a conclusion stops wake nobody. The watch is the group's own `ended` promise, nothing durable: a restart
+group has already been taken from `BackgroundGroups` or the conversation or an owner is concluded, so the groups a conclusion or subagent stop kills wake nobody. The watch is the group's own `ended` promise, nothing durable: a restart
 stops every background group anyway, so no exit outlives the process to report. The transcript shows it as a
 collapsed `&` card with the exit status, opening on the log tail.
 
