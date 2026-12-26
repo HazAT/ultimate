@@ -22,9 +22,11 @@ import { drawnInput, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { callAnswer, type PagePerson, person, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { RepositoryKind } from "../../branches/contract.ts";
 import { answered, code, resultsOf, World } from "../../crew/test/world.ts";
+import { SpecialistChats } from "../contract.chats.ts";
 import { type SpecialistId, type SpecialistsId, SpecialistsKind, Wish } from "../contract.ts";
 import { specialistIn } from "../definition.ts";
 import { onlySkills } from "../narrow.ts";
+import { SubjectOf } from "../own.ts";
 
 const w = new World();
 const DESIGNER = "designer" as SpecialistId;
@@ -144,6 +146,53 @@ it("starts chats for Editors of the project alone, one that nobody wrote in agai
 			within("without the Private one", ctx),
 		);
 	});
+});
+
+it("says what a chat is about only to who may open it, and lets only Editors start one and its own agents name it", async () => {
+	const chats = (ctx: Root) => ctx.get(SpecialistChats, { project: w.project });
+	const start = (who: PagePerson, subject: string) =>
+		as(who, async (ctx) => (await (await chats(ctx)).start({ id: DESIGNER, subject }, ctx)).session);
+	/** Waits until `who` sees chats of the Designer about `subjects`, the newest first, and may start one or not. */
+	const sees = (who: PagePerson, canStart: boolean, ...subjects: string[]) =>
+		as(who, async (ctx) => {
+			const { specialists } = await chats(ctx);
+			const is = (all: typeof specialists.value) => {
+				const one = all.find(({ id }) => id === DESIGNER);
+				return one?.canStart === canStart && one.chats.map(({ subject }) => subject).join() === subjects.join();
+			};
+			await until(specialists, is, within(`${subjects} for a reader`, ctx));
+		});
+	const viewer = await member("Vic", "viewer", w.project);
+	const stand = await start(w.owner, "stand");
+	assert.equal(await start(w.owner, " stand "), stand);
+	assert.notEqual(await chat(w.owner, DESIGNER), stand);
+	const box = await start(w.owner, "box");
+	assert.notEqual(box, stand);
+	for (const subject of ["a\nb", " "]) await assert.rejects(start(w.owner, subject), refused(/invalid/));
+	await sees(w.owner, true, "box", "stand");
+	await sees(viewer, false, "box", "stand");
+	await assert.rejects(start(viewer, "lid"), refused(/forbidden/));
+
+	await (await thingsStore(w.server.host, context)).setPrivate({ workspace: box, private: true }, context);
+	await sees(viewer, false, "stand");
+	await sees(w.owner, true, "box", "stand");
+	const guest = await member("Gwen", "editor", stand);
+	await as(guest, async (ctx) => assert.deepEqual((await chats(ctx)).specialists.value, []));
+	await assert.rejects(start(guest, "lid"), refused(/forbidden/));
+
+	const name = (from: SessionId, session: SessionId, subject: string) =>
+		w.server.host.root(async (ctx) => (await ctx.get(SubjectOf, { session })).set({ subject }, ctx), context, {
+			principal: { kind: "worker", session: from },
+		});
+	await assert.rejects(name(designer, stand, "mine"), refused(/forbidden/));
+	await as(w.owner, (ctx) => assert.rejects(ctx.get(SubjectOf, { session: stand }), refused(/forbidden/)));
+	await name(stand, stand, "phone <stand>");
+	await sees(viewer, false, "phone <stand>");
+	await w.setModel(stand, await w.model(["Heard."]));
+	await w.say(stand, "Hello");
+	await w.entries(stand, "the answer", answered("Heard."));
+	assert.match((await w.sections(stand)).get("chat_subject")!, /"phone \\u003cstand>"/);
+	assert.equal((await w.sections(composer)).has("chat_subject"), false);
 });
 
 it("lets a chat write its own specialist's memory alone, @ultimate read all, and people of the project read and forget", async () => {

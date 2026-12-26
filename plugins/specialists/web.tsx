@@ -7,7 +7,7 @@ import { guarded, saying } from "../shared/guard.tsx";
 import { AskToBuild, Greeting, PlainWish, WishEntry, wishCard } from "./chat.tsx";
 import { SpecialistsKind, SpecialistsView, Wish } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER, SET_SUBJECT } from "./names.ts";
+import { ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER } from "./names.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { SignOf } from "./signs.tsx";
 import { READ, SpecialistsPage } from "./view.tsx";
@@ -49,7 +49,6 @@ export default defineFacet((_host, self) => {
 		[RECALL, "recalled"],
 		[COMMIT, "committed"],
 		[LOOK, "looked"],
-		[SET_SUBJECT, "subjectSet"],
 	] as const)
 		toolCard(self, tool, { describe: () => ({ kind: "tool", verb: messages.message(words) }) });
 	entryRenderer(self, Wish, guarded("what a specialist asks for", WishEntry, PlainWish));

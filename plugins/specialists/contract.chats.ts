@@ -1,5 +1,6 @@
 // For a plugin of the project itself, in a repository of its own: which chats with a specialist are about one of its things, and a
-// new one about it. Small and of its own, as such a plugin has a copy of it: a change to what is in here breaks the copies out there.
+// new one about it. Such a
+// plugin holds a copy of an older day: a change to what is in here is a new version that still serves the ones before (`evolve`, `accepts`).
 import { arr, bool, method, obj, Server, SessionId, type Static, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { specialistsPlugin } from "./plugin.ts";
 

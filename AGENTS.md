@@ -20,7 +20,7 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
 - `scripts/lab`: a throwaway Pi of your worktree's plugins to test on, with people and a scripted model. Use it before
   any Pi somebody works on (`scripts/README.md`).
 - **`package.json` at the top** names the plugins that need none of the others, so that this repository's address installs those alone. A plugin that
-  comes to need another one of ours leaves that list. The whole of Ultimate is installed from `plugins/`.
+  comes to need another one of ours leaves that list. Its `exports` are the contracts a plugin in another repository can depend on; copies of older versions are out there, so a changed one has to serve those too. The whole of Ultimate is installed from `plugins/`.
 - **Code from another project** (`plugins/claude-code/cli`) keeps its licence, its formatting and a README that says where it is from and what was changed.
 - `plugins/shared/`: code several plugins import by relative path (each gets its own copy at build): running commands
   and git, their memory limit, telling a session something, who may hold what a session's own agents are served, the page's error boundary (every part of ours on a page stands in one), what puts a part of ours in place of Pi Roam's, its notes and its card of sections. No

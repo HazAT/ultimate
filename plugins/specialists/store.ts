@@ -61,7 +61,7 @@ const CHAT = {
 	called: str(),
 	at: EpochMs,
 };
-const ChatsV1 = specialistsPlugin.table("chats", {
+export const ChatsV1 = specialistsPlugin.table("chats", {
 	version: 1,
 	columns: CHAT,
 	key: ["session"],
