@@ -8,7 +8,7 @@ costs nothing, several run side by side, and everything stays on this machine un
 ```sh
 scripts/lab up                      # about 25 s; prints the places: home (`/`), project, chat, ultimate
 scripts/lab look busy               # pictures on desktop and phone, light and dark: read the "sheet" picture
-scripts/lab check                   # the main flows as a table, about 2.5 minutes; exit 1 when one fails
+scripts/lab check                   # the main flows as a table, about 5 minutes; exit 1 when one fails
 scripts/lab apply                   # after an edit in plugins/
 scripts/lab down                    # ends it and removes everything
 ```
@@ -141,14 +141,14 @@ container. Sign-ins are 0600 files in that folder and are never printed.
 ## The other scripts
 
 - `check.sh`: which plugin may use which, types and lint of all of `plugins/` (it installs their packages if they are missing or old), then the core tests of the plugins a change touches and of those
-  that use them. The lander runs it. `core-tests.mjs` picks the tests by what differs from `roam`: none for docs, all for `plugins/shared`, `package.json` or anything it can't work
-  out. `check.sh --all` runs all of them.
+  that use them. The lander runs it. `core-tests.mjs` picks the tests by what differs from `roam`: none for docs and for plugins without core tests, for a file of `plugins/shared` those of the plugins
+  that reach it, all for `package.json`, the tests' own parts or anything it can't work out. A change that picks none is checked in seconds. `check.sh --all` runs all of them.
 - `run-tests.sh`: runs those tests for `check.sh`, and is what `npm test` in `plugins/` runs too (all of them, or `PLUGINS=<glob of folders>`). Only one test run goes on at a time on a machine, whoever starts it;
   another one waits and says so. With that wait it can take longer than the 10 minutes an agent's command has: agents run both scripts with `ultimate__crew__tools__test`, or with a `timeout` of 1800.
   It runs as many test files at once as the memory it may use allows, one per GB less one, and says how many.
   A run that still goes on after 12 minutes (`TEST_MINUTES`; waiting doesn't count) hangs: `time-limit.mjs` ends it with all it started and names the test files that were still running.
 - **A single test file** needs no lock. In `plugins/`: `node --import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts --test --test-timeout=120000
-  crew/test/<file>.test.ts`. Those that open a page also want `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN=/usr/bin/chromium`.
+  crew/test/<file>.test.ts`.
 
 These work with a Pi that runs from a checkout, and take their client from there, so that both are of one version. `scripts/lab run <script> …` takes your lab's. For another one name `ROAM_PI` (its name), `ROAM_ORIGIN` (its address) and `ROAM_SOURCE` (the checkout, `~/Projects/pi`
 without it). Where no Pi is named they stop and say so:
@@ -156,7 +156,6 @@ without it). Where no Pi is named they stop and say so:
 - `roam-e2e`: sends an agent a prompt and prints what it called and answered (below).
 - `ultimate-project --name <name> --folder <repository> [--target main] [--check <command>]… [--minutes 30] [--setup <command>]… [--push <remote>] [--model <provider>/<model>]`: makes a project
   with its repository and @ultimate, as the owner. `--status <project name>` prints its session, memory, branches and queue as JSON.
-- `public-address <host[:port]>`: adds a host name to the Pi's Public address.
 - `owner.mjs`, `session.mjs`, `project.mjs`, `contracts.mjs`, `named-pi.mjs`, `scratch.mjs`: parts these scripts and the lab share.
 
 ## install, release: how people get Ultimate

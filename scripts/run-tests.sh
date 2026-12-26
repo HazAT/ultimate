@@ -19,8 +19,7 @@ fi
 AT_ONCE=$(node -p 'Math.max(1, Math.min(os.availableParallelism() - 1, Math.floor(Math.min(process.constrainedMemory() || Infinity, os.totalmem()) / 2 ** 30) - 1))')
 echo "Test files at once: $AT_ONCE"
 
-# A run that hangs would hold the lock for good. The whole core takes 4 minutes, and took up to 9 on a busy machine.
-export PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN="${CHROMIUM_BIN:-/usr/bin/chromium}"
+# A run that hangs would hold the lock for good. The whole core takes about 3 minutes, most of it the loader's packages test.
 node ../scripts/time-limit.mjs "${TEST_MINUTES:-12}" node --disable-warning=ExperimentalWarning \
 	--import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts \
 	--test --test-concurrency="$AT_ONCE" --test-timeout=120000 "${PLUGINS:-*}/test/*.test.ts" 9>&-

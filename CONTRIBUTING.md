@@ -9,7 +9,7 @@ cd ultimate-roam
 
 Changes go to the branch `roam`, pull requests too: `main` holds another program, the Ultimate app.
 
-You need Linux, as the scripts use `flock`, and Node 26.15.1 or newer. For the tests that open a page, Chromium (`CHROMIUM_BIN`, default `/usr/bin/chromium`).
+You need Linux, as the scripts use `flock`, and Node 26.15.1 or newer.
 
 ```sh
 (cd plugins && npm ci --ignore-scripts)
@@ -18,7 +18,7 @@ scripts/check.sh          # types, lint, and the core tests of the plugins you c
 
 `(cd plugins && npm run format)` puts the code in shape.
 
-To try a change on a throwaway Pi with people, a project and a scripted model, on Linux with systemd, you also need a built checkout of
+To try a change on a throwaway Pi with people, a project and a scripted model, on Linux with systemd, you also need Chromium (`ROAM_CHROMIUM`, default `/usr/bin/chromium`) and a built checkout of
 [Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) (its `docs/developing.md`, "Setup, once"). The lab takes the daemon from `packages/env/bin/` there: copy in the folder `bin/` of the npm package
 `@earendil-works/pi-env` of the same version.
 

@@ -1,5 +1,6 @@
 // Which plugins' tests a change needs, for `check.sh`: prints a glob of their folders for `run-tests.sh`'s PLUGINS, `*` for the whole
-// core, or nothing. The reason goes to stderr. Whatever it can't work out is `*`, never fewer tests.
+// core, or nothing. The reason goes to stderr. Whatever it can't work out is `*`, never fewer tests. A file of `plugins/shared`
+// counts for each plugin whose files reach it, however far.
 //
 // The change is all that differs from where this checkout left `roam`, uncommitted and new files too. Both landers check a
 // detached worktree of the repository on `roam` with the branch merged or fast-forwarded, before `roam` moves, so there it is
@@ -19,17 +20,17 @@ const answer = (glob, why) => {
 };
 const all = (why) => answer("*", `all of them, as ${why}`);
 
-/** The files `file` imports by a relative path, or names by `new URL`. */
+/** The files `file` imports by a relative path, or names by `new URL`: code and stylesheets. */
 function importsOf(file) {
 	const found = readFileSync(file, "utf8").matchAll(/(?:\bfrom|\bimport|\bimport\(|\bnew URL\()\s*["'](\.[^"']*)["']/g);
-	return [...found].map(([, path]) => resolve(dirname(file), path)).filter((path) => /\.tsx?$/.test(path) && existsSync(path));
+	return [...found].map(([, path]) => resolve(dirname(file), path)).filter((path) => /\.(tsx?|css)$/.test(path) && existsSync(path));
 }
 
 /** Every file of plugin `name`, its tests too, and all they import, however far. */
 function reach(name) {
 	const own = readdirSync(join(plugins, name), { recursive: true }).map((file) => join(plugins, name, file));
 	const seen = new Set(own.filter((file) => /\.tsx?$/.test(file)));
-	for (const file of seen) for (const next of importsOf(file)) seen.add(next);
+	for (const file of seen) if (/\.tsx?$/.test(file)) for (const next of importsOf(file)) seen.add(next);
 	return new Set([...seen].map((file) => relative(plugins, file)));
 }
 
@@ -44,23 +45,33 @@ try {
 	if (bases[0] === head && changed.length === 0) all("nothing differs from roam, so there is no change to go by");
 
 	const names = readdirSync(plugins).filter((name) => existsSync(join(plugins, name, "plugin.json")));
+	const reaches = new Map(names.map((name) => [name, reach(name)]));
 	const touched = [];
 	for (const file of changed) {
 		if (file === "LICENSE" || file.endsWith(".md") || /^(upstream|pictures|\.ultimate)\//.test(file)) continue;
 		if (file.startsWith("scripts/") && !/^scripts\/(check\.sh|run-tests\.sh|core-tests\.mjs|time-limit\.mjs)$/.test(file)) continue;
 		const [top, name, ...rest] = file.split("/");
-		// `shared`, the packages, the tests' own parts, this script, and any other file.
+		const own = [name, ...rest].join("/");
+		// A file of `shared` stands for the plugins that reach it: each of them is touched, as if its own code changed.
+		if (top === "plugins" && name === "shared" && /\.(tsx?|css)$/.test(file) && existsSync(join(root, file))) {
+			touched.push(...names.filter((plugin) => reaches.get(plugin).has(own)).map((plugin) => `${plugin}/${own}`));
+			continue;
+		}
+		// The packages, the tests' own parts, this script, a removed file of `shared`, and any other file.
 		if (top !== "plugins" || rest.length === 0 || !names.includes(name)) all(`${file} changed`);
-		touched.push([name, ...rest].join("/"));
+		touched.push(own);
 	}
 	if (touched.length === 0) answer("", "none, as no plugin's code changed");
 	const picked = names.filter((name) => {
-		const files = reach(name);
+		const files = reaches.get(name);
 		const uses = new Set([...files].map((file) => file.split("/")[0]));
 		// Using one file of a plugin is using the plugin: what runs behind its contract counts too. Only its tests' files count one by one.
 		return touched.some((file) => files.has(file) || uses.has(file.split("/")[0]) && !/^[^/]+\/test\//.test(file) || file.startsWith(`${name}/`));
 	});
-	answer(`@(${picked.join("|")})`, `those of ${picked.join(", ")}`);
+	// Most plugins have no core tests: those picked alone take no lock and start nothing.
+	const tested = picked.filter((name) => readdirSync(join(plugins, name), { recursive: true }).some((file) => /^test\/[^/]+\.test\.ts$/.test(file)));
+	if (tested.length === 0) answer("", `none, as ${picked.join(", ")} ${picked.length === 1 ? "has" : "have"} no core tests`);
+	answer(`@(${tested.join("|")})`, `those of ${tested.join(", ")}`);
 } catch (error) {
 	all(`the change could not be worked out: ${error.message}`);
 }

@@ -79,8 +79,7 @@ It depends on how the `claude` command talks to other programs. An update of the
 
 ## Development
 
-The tests use a stand-in for the command (`test/fake-claude.mjs`): no login, no network. In `plugins/`, for this plugin alone:
-`PLUGINS=claude-code npm test`. `cli/` comes from another project: `cli/README.md`.
+A lab's `claude` is a stand-in for the command (`test/fake-claude.mjs`): no login, no network. `cli/` comes from another project: `cli/README.md`.
 
 ## License
 
