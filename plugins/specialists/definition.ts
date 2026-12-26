@@ -72,8 +72,8 @@ function read(id: string, content: string): Definition {
 	const tools = listOf(fields.get("tools"));
 	if (tools.length === 0 || tools.some((tool) => !/^[a-z][\w-]{0,99}$/i.test(tool)))
 		throw new Fault(
-			`It needs tools: ${FILES.join(", ")}, and tool groups by the name agents see, such as mcp__blender.`,
-			`Sie braucht Werkzeuge (tools): ${FILES.join(", ")} und Werkzeuggruppen mit dem Namen, den Agenten sehen, etwa mcp__blender.`,
+			`It needs tools: ${FILES.join(", ")}, and tool groups or single tools by the full name agents see, such as mcp__blender or mcp__blender__render.`,
+			`Sie braucht Werkzeuge (tools): ${FILES.join(", ")} und Werkzeuggruppen oder einzelne Werkzeuge mit dem vollen Namen, den Agenten sehen, etwa mcp__blender oder mcp__blender__render.`,
 		);
 	const skills = listOf(fields.get("skills"));
 	if (skills.some((skill) => skill.length > 64 || /[<>`\p{C}]/u.test(skill)))

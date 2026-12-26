@@ -18,6 +18,7 @@ import {
 	configure,
 	defineExtension,
 	type ExecutionEnv,
+	type Extension,
 	hook,
 	section,
 	ToolTask,
@@ -39,7 +40,7 @@ import { StandingKind } from "../agent/contract.ts";
 import { isRewritten } from "../shared/rewritten.ts";
 import { type Mine, SpecialistsKind } from "./contract.ts";
 import { ASK_ULTIMATE } from "./names.ts";
-import { givenOf, isGiven, namesOf, onlyGroups, onlySkills } from "./narrow.ts";
+import { givenOf, isGiven, missingTools, namesOf, onlyGroups, onlySkills } from "./narrow.ts";
 import { SubjectOf } from "./own.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { identity, memoryText, specialistText, subjectText, ultimateText } from "./prompt.ts";
@@ -134,13 +135,13 @@ export default defineFacet((host) => {
 		});
 
 		/** A section of `key` that a specialist's chat has in another form, or not at all. */
-		const other = (key: string, words: (now: Mine, text: () => Text) => Text) =>
+		const other = (key: string, words: (now: Mine, text: () => Text, extensions: readonly Extension[]) => Text) =>
 			wrapSection(key, (base) => ({
 				...base,
 				render: (input, context) => {
 					const now = mine();
 					const text = async () => base.render(input, context);
-					return !now || isSubagent(input.conversationId) ? text() : words(now, text);
+					return !now || isSubagent(input.conversationId) ? text() : words(now, text, input.agent.extensions);
 				},
 			}));
 
@@ -205,17 +206,18 @@ export default defineFacet((host) => {
 				wraps: [
 					other("identity", ({ is }) => identity(is)),
 					...BUILDERS.map((key) => other(key, () => undefined)),
-					other("codemode", async ({ is }, text) => {
+					other("codemode", async ({ is }, text, extensions) => {
 						const all = await text();
-						return all && onlyGroups(all, namesOf(is));
+						return (
+							all &&
+							[onlyGroups(all, namesOf(is), extensions), ...notFound(missingTools(is.tools, extensions))].join(
+								"\n",
+							)
+						);
 					}),
 					other("skills", async ({ is }, text) => {
 						const { text: own, missing } = onlySkills(await text(), is.skills);
-						const said =
-							missing.length === 0
-								? []
-								: [`Named in your file, but not found here: ${missing.join(", ")}. Say so when you need one.`];
-						return [...(own === undefined ? [] : [own]), ...said].join("\n") || undefined;
+						return [...(own === undefined ? [] : [own]), ...notFound(missing)].join("\n") || undefined;
 					}),
 				],
 				hooks: [
@@ -355,6 +357,12 @@ export default defineFacet((host) => {
 		});
 	});
 });
+
+/** What a specialist is told of `missing`, skills or tools its file names. */
+const notFound = (missing: readonly string[]) =>
+	missing.length === 0
+		? []
+		: [`Named in your file, but not found here: ${missing.join(", ")}. Say so when you need one.`];
 
 /** Now, as `claim` takes it. */
 const sinceNow = () => (Date.now() - CLOCK_MS) * 1000;
