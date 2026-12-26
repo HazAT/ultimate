@@ -18,6 +18,9 @@
 			"plugins/threads"
 		]
 	},
+	"exports": {
+		"./specialists/contract.chats": "./plugins/specialists/contract.chats.ts"
+	},
 	"engines": {
 		"node": ">=26.15.1"
 	},
