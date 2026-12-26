@@ -50,6 +50,7 @@ import {
 	Automation,
 	AutomationId,
 	By,
+	ByV1,
 	Fullness,
 	FullnessV1,
 	Last,
@@ -70,7 +71,7 @@ import { type Looked, runScript } from "./look.ts";
 import { BySelf, Judging } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { Report } from "./report.ts";
-import { mayLook, mayWrite, personOf, stillMay } from "./rights.ts";
+import { mayLook, mayWrite, peopleOf, personOf, stillMay } from "./rights.ts";
 import { keepRun, lastOf, type RunRow, Runs, runOf, runsOf } from "./runs.ts";
 import { nextOf, REARM, Schedule, ScheduleError, ScheduleV1 } from "./schedule.ts";
 
@@ -126,8 +127,8 @@ export const RowsV1 = automationsPlugin.table("automations", {
 		calledOff: int(),
 		/** 0 before the first. */
 		sentAt: EpochMs,
-		madeBy: json(By, { version: 1 }),
-		setBy: json(By, { version: 1 }),
+		madeBy: json(ByV1, { version: 1 }),
+		setBy: json(ByV1, { version: 1 }),
 		madeAt: EpochMs,
 	},
 	key: ["automation"],
@@ -187,7 +188,7 @@ export const RowsV4 = evolveTable(RowsV3, (t) =>
 		.add("neededAskedAt", int({ default: 0 })),
 );
 /** Version 5: those whose news goes to a person's Inbox. All there were before wake their agent. */
-export const Rows = evolveTable(RowsV4, (t) =>
+export const RowsV5 = evolveTable(RowsV4, (t) =>
 	t
 		.json(
 			"look",
@@ -199,6 +200,9 @@ export const Rows = evolveTable(RowsV4, (t) =>
 		/** The fire whose failure a person was told of; below 0, it was a sign-in that is gone. 0: none since a look went well. */
 		.add("told", int({ default: 0 })),
 );
+const behind = () => json(By, { version: 2, migrate: (old) => old as By }); // the others an agent acts for
+/** Version 6: with everybody whose word stood behind the run that made or set it. */
+export const Rows = evolveTable(RowsV5, (t) => t.json("madeBy", behind()).json("setBy", behind()));
 type Row = RowOf<ColumnsOf<typeof Rows>>;
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -319,7 +323,7 @@ type Listed = Static<typeof Listed>;
 const BarRow = obj({ automation: AutomationId, fullness: Fullness, bySelfAt: union([EpochMs, nul()]) });
 
 export const AutomationsStore = automationsPlugin.local("store", {
-	version: 4, // where news goes, and how to sign in again
+	version: 5, // the others an agent acts for
 	params: {},
 	members: {
 		automations: queries(Automation, { ofList: obj({ list: ScheduleId }) }),
@@ -526,10 +530,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			tx.update(rows, { automation }, { ...last, changes: row.changes + 1 });
 		};
 
+		const callOf = (automation: AutomationId, kind: Report["kind"], mark: number) => `${automation}:${kind}:${mark}`;
 		/** In `tx`: has a person told `kind` of `row`; `mark` tells it from others of its kind. */
 		const tell = (tx: Tx, row: Row, kind: Report["kind"], mark: number, says: Partial<Report>) => {
 			const { automation, session, name, look } = row;
-			const call = `${automation}:${kind}:${mark}`;
+			const call = callOf(automation, kind, mark);
 			const none = { run: 0, line: "", judged: false, news: [], more: 0, over: "", count: 0, pausesAt: null };
 			const report = { session, automation, name, rule: look?.rule ?? "", kind, ...none, ...says };
 			const signIn = kind === "signedOut" ? (look?.signIn ?? null) : null;
@@ -700,8 +705,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			}
 			if (outcome !== "relevant" && outcome !== "passed") return;
 			const kept = (await read(ctx))?.kept ?? found.kept;
-			// Where it goes was settled as it was known what it is.
-			if (kept !== undefined && kept.card !== "") return;
+			// Where it goes was settled as it was known what it is. A card that only says that it ended holds no news.
+			if (kept?.card === callOf(automation, "news", run)) return;
 			const over = kept?.over ?? "";
 			const says = { text, news, more, line, judged: outcome === "relevant", over };
 			await sendNews(
@@ -1250,7 +1255,8 @@ function following(schedule: Schedule, now: number, due: number): Partial<Row> {
 
 /** What `by` changes for a message under way in another's name: it must not arrive in theirs. News is in nobody's. */
 const takenOver = (row: Row, by: By): Partial<Row> =>
-	row.look === undefined && personOf(row.setBy) !== personOf(by) ? { calledOff: row.fires } : {};
+	row.look === undefined && !isDeepStrictEqual(standsOn(row.setBy), standsOn(by)) ? { calledOff: row.fires } : {};
+const standsOn = (by: By) => [personOf(by), ...peopleOf(by)];
 
 const listed = (row: Row | undefined): Listed | null =>
 	row === undefined ? null : { list: row.list, automation: automationOf(row) };

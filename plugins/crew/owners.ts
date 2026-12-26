@@ -47,11 +47,14 @@ export async function ownersBehind(
 		const chat = inputChat(entry);
 		if (chat !== undefined && !(await ownersSaid(entries, at, chat.messages, root))) return CHAT;
 		let person = author?.kind === "person" ? author.person : undefined;
+		// The others on whose right an automation runs.
+		let also: readonly PersonId[] = [];
 		let isTyped = chat !== undefined;
 		if (entry.kind === Fired.kind) {
 			const fired = drawnInput(entry)?.data as FiredData | undefined;
 			if (!fired?.person) return "nobody's word stands behind this schedule, so nothing is done on it. Say so";
 			person = fired.person;
+			also = fired.also ?? [];
 		} else if (chat === undefined) {
 			const said = await inputOf(entry, asking, root).catch(() => undefined);
 			root.abortSignal?.throwIfAborted();
@@ -61,10 +64,10 @@ export async function ownersBehind(
 			}
 		}
 		if (person === undefined) continue;
-		if (!(await isOwner(person, root))) return NO_OWNER;
+		for (const each of [person, ...also]) if (!(await isOwner(each, root))) return NO_OWNER;
 		// What a stopped or failed run left behind is read again, but nobody asks for it any more.
 		if (entry.id < first) continue;
-		people.add(person);
+		for (const each of [person, ...also]) people.add(each);
 		if (isTyped) typed.add(person);
 	}
 	return { people, typed };
