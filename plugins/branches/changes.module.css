@@ -203,3 +203,34 @@
 		min-block-size: 2.75rem;
 	}
 }
+
+/* Pi Roam's own line of a file in the pane (`changes-folded.ts`), whose room unfolds it as its chevron does. */
+[data-ultimate-folds] [data-vcs-file] > header {
+	cursor: pointer;
+
+	&:hover {
+		background: var(--semantic-color-background-fill-secondary-hover);
+	}
+
+	/* The path takes all the room beside it: only its words open the file, a finger's height tall. */
+	& [data-vcs-open-file] {
+		pointer-events: none;
+
+		& > span,
+		&::after {
+			align-self: stretch;
+			align-content: center;
+			pointer-events: auto;
+		}
+	}
+
+	/* Folded it is all there is: one line, and one border below. */
+	&:last-child {
+		border-block-end: 0;
+		border-radius: inherit;
+
+		& [data-vcs-whole] {
+			display: none;
+		}
+	}
+}
