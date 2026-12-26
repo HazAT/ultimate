@@ -2,7 +2,7 @@
 // whose session one is, what one waits for, what a branch asks an owner, which sessions of branches a reader may open, the
 // key to its changes, and the sign of a project.
 export { ChangesKey } from "./changes-key.tsx";
-export { CoordinatorSign, hueClass, Label, Sign, TiledLabel } from "./label.tsx";
+export { CoordinatorSign, hueClass, Label, Sign, shownHue, TiledLabel } from "./label.tsx";
 export { type Elsewhere, isAway, type Machines, OnMachine, useElsewhere } from "./on-machine.tsx";
 export { type ProjectLook, ProjectSign, useProjectLooks } from "./project-sign.tsx";
 export { LandingApproval, StoppedRequest } from "./request.ts";

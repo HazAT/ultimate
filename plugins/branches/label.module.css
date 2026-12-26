@@ -35,6 +35,11 @@
 	--hue-text: light-dark(oklch(0.5 0.17 328), oklch(0.75 0.14 328));
 }
 
+/* Every coordinator's, while `ONE_COLOUR` in label.tsx is on: Ultimate's own. */
+.hue[data-hue="ultimate"] {
+	--hue-text: light-dark(oklch(0.52 0.18 300), oklch(0.75 0.13 300));
+}
+
 .label {
 	display: inline-block;
 	flex: 0 1 auto;
