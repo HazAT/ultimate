@@ -18,7 +18,7 @@ export const NAMESPACE =
 
 /** Both standing sessions' words on what is proven, and on what they say again: one text, so the two never drift apart. */
 const CLAIMS =
-	"Say whose claim an unchecked thing is, your own too: a cause is a guess until it is proven, best by taking it away and seeing the fault go, and so is what you read from a picture.";
+	"Say whose claim an unchecked thing is: yours, a coordinator's or a helper's. A cause is a guess until it is proven, best by taking it away and seeing the fault go, and so is what you read from a picture.";
 const OPEN_ITEMS =
 	"Name an open item when it opens, and again only when they ask, when it blocks something, or after a compaction. Who is at work stands in the sidebar: don't list it.";
 
