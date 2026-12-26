@@ -14,6 +14,7 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isToRead } from "../automations/contract.web.ts";
 import { RepositoryKind } from "../branches/contract.ts";
+import { TO_READ } from "../shared/questions.ts";
 import { LastActive, Loudness, On, type Volume } from "./contract.ts";
 import { hear, listenFrom } from "./hear.ts";
 import { soundsPlugin } from "./plugin.ts";
@@ -89,8 +90,8 @@ function Questions({ volume }: { readonly volume: Volume }) {
 		if (inbox === undefined) return;
 		void overlap((ctx) => inbox.plain.actionablePage({ limit: 100 }, ctx)).then((page) => {
 			if (page.kind !== "done") return;
-			// News is quiet.
-			for (const { request, raisedAt } of page.value.rows.filter((row) => !isToRead(row)))
+			// News and notes are quiet.
+			for (const { request, raisedAt } of page.value.rows.filter((row) => !isToRead(row) && !TO_READ.has(row.type)))
 				void hear("waits", request, raisedAt, volume);
 		});
 	}, [inbox, revision, overlap, volume]);

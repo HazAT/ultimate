@@ -8,6 +8,9 @@ import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
  */
 export const INBOX_ONLY: ReadonlySet<string> = new Set(["ultimate.automations.report", "ultimate.ask.plugin-run"]);
 
+/** The types of requests in a chat that nobody waits for: a note of an agent's, only for people to read or do (`ultimate.ask`). */
+export const TO_READ: ReadonlySet<string> = new Set(["ultimate.ask.note"]);
+
 /** Whether `session`'s agents asked people something that is still open, requests of the types `but` aside. */
 export function asksPeople(
 	session: SessionId,
@@ -20,7 +23,8 @@ export function asksPeople(
 			const requests = await as.get(SessionRequests, { session });
 			for (let after: string | undefined; ; ) {
 				const page = await requests.page({ closed: false, limit: 100, ...(after && { after }) }, as);
-				if (page.rows.some(({ type }) => !but.includes(type) && !INBOX_ONLY.has(type))) return true;
+				if (page.rows.some(({ type }) => !but.includes(type) && !INBOX_ONLY.has(type) && !TO_READ.has(type)))
+					return true;
 				if (page.next === undefined) return false;
 				after = page.next;
 			}

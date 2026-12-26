@@ -7,7 +7,7 @@ import { type RequestFormProps, useAction, useHeld, useMessages } from "@earendi
 import type { EntryRendererProps, ItemCall } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useState } from "react";
 import { EventCard, type Tone } from "../shared/event-card.tsx";
-import { Talk } from "../shared/icons.tsx";
+import { Note, Talk } from "../shared/icons.tsx";
 import styles from "./ask.module.css";
 import { Time, ToChat } from "./ask-card.tsx";
 import { useHandOver } from "./contract.web.ts";
@@ -23,6 +23,7 @@ import {
 	type TodoId,
 	type TodoState,
 	type TodoView,
+	WORDS_MAX,
 } from "./todo.ts";
 import { Hand, Terminal } from "./todo-icons.tsx";
 import { type Chat, InChat } from "./todo-message.tsx";
@@ -70,13 +71,21 @@ function TodoCard(props: {
 	const { view } = hold.held.data;
 	const { state } = view;
 	const live = state.kind === "open" || state.kind === "starting" || state.kind === "running";
-	const body = <Body held={hold.held} onShow={() => show({ session, todo })} view={view} />;
+	const body = <Body held={hold.held} onShow={() => show({ session, todo })} todo={todo} view={view} />;
 	return (
 		<section className={styles.ask} data-ask-away={away ? "" : undefined} data-todo={todo}>
 			{live || away ? (
 				<div className={styles.card} data-todo-state={state.kind}>
 					<div className={styles.head}>
-						{view.run !== null ? <Terminal /> : view.message !== null ? <Talk /> : <Hand />}
+						{view.run !== null ? (
+							<Terminal />
+						) : view.message !== null ? (
+							<Talk />
+						) : view.note ? (
+							<Note />
+						) : (
+							<Hand />
+						)}
 						<State view={view} />
 						{"at" in state ? <Time at={state.at} /> : null}
 					</div>
@@ -108,16 +117,17 @@ function Folded({ view, children }: { readonly view: TodoView; readonly children
 }
 
 /** How it stands, in the colour of that. */
-function State({ view: { state, mayEnd, to } }: { readonly view: TodoView }) {
+function State({ view: { state, mayEnd, to, note } }: { readonly view: TodoView }) {
 	const { t, locale } = useMessages(messages);
 	const wordsOf = useWords();
 	if (state.kind === "open") {
 		const names = new Intl.ListFormat(locale, { type: "disjunction" }).format(to);
+		if (note) return <span className={own.news}>{mayEnd ? t("noteForYou") : t("noteFor", names)}</span>;
 		return <span className={own.waits}>{mayEnd ? t("forYou") : t("awaiting", names)}</span>;
 	}
 	return (
-		<span className={own.state} data-tone={toneOf(state)}>
-			{wordsOf(state)}
+		<span className={own.state} data-tone={note ? "neutral" : toneOf(state)}>
+			{wordsOf(state, note)}
 		</span>
 	);
 }
@@ -125,7 +135,9 @@ function State({ view: { state, mayEnd, to } }: { readonly view: TodoView }) {
 /** Says how a to-do stands. */
 function useWords() {
 	const { t } = useMessages(messages);
-	return (state: TodoState): string => {
+	return (state: TodoState, note = false): string => {
+		if (note && state.kind === "done") return t("notedBy", state.name);
+		if (state.kind === "done" && state.quiet === true) return t("doneQuietlyBy", state.name);
 		switch (state.kind) {
 			case "open":
 				return t("forYou");
@@ -155,19 +167,30 @@ function toneOf(state: TodoState): Tone {
 	return state.exitCode === 0 ? "positive" : "negative";
 }
 
-type Parts = { readonly held: HeldTodo; readonly view: TodoView; readonly onShow: () => void };
+type Parts = {
+	readonly held: HeldTodo;
+	readonly todo: TodoId;
+	readonly view: TodoView;
+	readonly onShow: () => void;
+};
 
 /** What to do, why, and the keys for it. */
-function Body({ held, onShow, view }: Parts) {
+function Body({ held, onShow, todo, view }: Parts) {
 	const { t } = useMessages(messages);
-	const { message, run, title, why } = view;
-	const actions = (chat?: Chat) => <Actions chat={chat} held={held} onShow={onShow} view={view} />;
+	const { message, run, title, why, state } = view;
+	const actions = (chat?: Chat) => <Actions chat={chat} held={held} onShow={onShow} todo={todo} view={view} />;
 	return (
 		<>
 			<div className={own.told}>
 				<p className={own.title}>{title}</p>
 				<Words text={why} />
 			</div>
+			{"words" in state && state.words !== undefined ? (
+				<div className={own.wrote} data-todo-words="">
+					<p className={own.wroteBy}>{t("wrote", state.name)}</p>
+					<p className={own.wroteWords}>{state.words}</p>
+				</div>
+			) : null}
 			{run === null ? null : (
 				<div className={own.command}>
 					<div className={own.code}>
@@ -195,17 +218,24 @@ const sizeNow = () => ({
 	rows: Math.min(40, Math.max(10, Math.floor(innerHeight / 24))),
 });
 
-function Actions({ chat, held, onShow, view }: Parts & { readonly chat: Chat }) {
+function Actions({ chat, held, onShow, todo, view }: Parts & { readonly chat: Chat }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const [failed, setFailed] = useState(false);
+	const [words, setWords] = useDraft(todo);
 	const handOver = useHandOver();
 	const { state, run, message, mayRun, mayEnd, mine } = view;
 	const plain = run === null && message === null;
-	const act = async (call: "done" | "dismiss") => {
+	const act = async (call: "done" | "dismiss", quiet = false) => {
 		setFailed(false);
-		const { kind } = await action.run((ctx) => held.plain[call]({}, ctx));
+		const said = words.trim() === "" ? {} : { words };
+		const { kind } = await action.run((ctx) =>
+			call === "done"
+				? held.plain.done({ ...(quiet ? { quiet } : {}), ...said }, ctx)
+				: held.plain.dismiss(said, ctx),
+		);
 		if (kind === "failed") setFailed(true);
+		else setWords("");
 	};
 	const start = async ({ machine, folder }: TodoCommand) => {
 		setFailed(false);
@@ -225,107 +255,168 @@ function Actions({ chat, held, onShow, view }: Parts & { readonly chat: Chat }) 
 	const acts = mayEnd || (mine && lasts);
 	if (run === null && !acts) return <div className={own.end} />;
 	return (
-		<div className={styles.foot}>
-			{why === undefined ? null : (
-				<p className={styles.failed} role="alert">
-					{why}
-				</p>
-			)}
-			{run === null ? null : (
-				<p className={own.sees} data-todo-sees={run.sees}>
-					{t(run.sees)}
-				</p>
-			)}
-			{mayEnd && run !== null && !mayRun ? <p className={own.sees}>{t("noRight")}</p> : null}
-			{mayEnd && message !== null && chat !== undefined ? (
-				<p className={own.sees}>{chat === null ? t("noChat") : t("yours", chat.name)}</p>
+		<>
+			{mayEnd && !view.note ? (
+				<div className={own.words}>
+					<div className={styles.box}>
+						<textarea
+							aria-label={t("wordsLabel")}
+							className={own.field}
+							data-todo-field=""
+							disabled={action.pending}
+							maxLength={WORDS_MAX}
+							onChange={(event) => setWords(event.target.value)}
+							placeholder={t("wordsPlaceholder")}
+							rows={1}
+							value={words}
+						/>
+					</div>
+				</div>
 			) : null}
-			<span className={styles.actions}>
+			<div className={styles.foot}>
+				{why === undefined ? null : (
+					<p className={styles.failed} role="alert">
+						{why}
+					</p>
+				)}
+				{run === null ? null : (
+					<p className={own.sees} data-todo-sees={run.sees}>
+						{t(run.sees)}
+					</p>
+				)}
+				{mayEnd && run !== null && !mayRun ? <p className={own.sees}>{t("noRight")}</p> : null}
+				{mayEnd && message !== null && chat !== undefined ? (
+					<p className={own.sees}>{chat === null ? t("noChat") : t("yours", chat.name)}</p>
+				) : null}
+				<span className={styles.actions}>
+					{mayEnd && view.note ? (
+						<button
+							className={styles.send}
+							data-ask-send="answering"
+							data-todo-noted=""
+							disabled={action.pending}
+							onClick={() => void act("done")}
+							title={t("notedHint")}
+							type="button"
+						>
+							{t("noted")}
+						</button>
+					) : null}
+					{mayEnd && !view.note ? (
+						<button
+							className={styles.dismiss}
+							data-todo-dismiss=""
+							disabled={action.pending}
+							onClick={() => void act("dismiss")}
+							title={t("dismissHint")}
+							type="button"
+						>
+							{t("dismiss")}
+						</button>
+					) : null}
+					{mayEnd && !view.note ? (
+						<button
+							className={styles.dismiss}
+							data-todo-quiet=""
+							disabled={action.pending}
+							onClick={() => void act("done", true)}
+							title={t("quietHint")}
+							type="button"
+						>
+							{t("doneQuietly")}
+						</button>
+					) : null}
+					{mayEnd && !plain ? (
+						<button
+							className={styles.dismiss}
+							data-todo-done=""
+							disabled={action.pending}
+							onClick={() => void act("done")}
+							type="button"
+						>
+							{t(run === null ? "done" : "alreadyDone")}
+						</button>
+					) : null}
+					{run !== null && mayRun ? (
+						<button
+							className={styles.send}
+							data-ask-send="answering"
+							data-todo-run=""
+							disabled={action.pending}
+							onClick={() => void start(run)}
+							title={t("runHint")}
+							type="button"
+						>
+							<span className={own.run}>
+								<Terminal />
+								{t("run")}
+							</span>
+						</button>
+					) : null}
+					{mayEnd && message?.chat && chat ? (
+						<button
+							className={styles.send}
+							data-ask-send="answering"
+							data-todo-hand-over=""
+							onClick={() => handOver({ session: message.chat!, text: message.text })}
+							title={t("handOverHint")}
+							type="button"
+						>
+							<span className={own.run}>
+								<Talk />
+								{t("handOver")}
+							</span>
+						</button>
+					) : null}
+					{mayEnd && plain && !view.note ? (
+						<button
+							className={styles.send}
+							data-ask-send="answering"
+							data-todo-done=""
+							disabled={action.pending}
+							onClick={() => void act("done")}
+							type="button"
+						>
+							{t("done")}
+						</button>
+					) : null}
+					{mine && lasts ? (
+						<button
+							className={styles.send}
+							data-ask-send="answering"
+							data-todo-show=""
+							onClick={onShow}
+							type="button"
+						>
+							{t("show")}
+						</button>
+					) : null}
+				</span>
 				{mayEnd ? (
-					<button
-						className={styles.dismiss}
-						data-todo-dismiss=""
-						disabled={action.pending}
-						onClick={() => void act("dismiss")}
-						title={t("dismissHint")}
-						type="button"
-					>
-						{t("dismiss")}
-					</button>
+					<p className={own.tells} data-todo-tells="">
+						{t(view.note ? "notedTells" : "tells")}
+					</p>
 				) : null}
-				{mayEnd && !plain ? (
-					<button
-						className={styles.dismiss}
-						data-todo-done=""
-						disabled={action.pending}
-						onClick={() => void act("done")}
-						type="button"
-					>
-						{t(run === null ? "done" : "alreadyDone")}
-					</button>
+				{failed ? (
+					<p className={styles.failed} role="alert">
+						{t("failed")}
+					</p>
 				) : null}
-				{run !== null && mayRun ? (
-					<button
-						className={styles.send}
-						data-ask-send="answering"
-						data-todo-run=""
-						disabled={action.pending}
-						onClick={() => void start(run)}
-						title={t("runHint")}
-						type="button"
-					>
-						<span className={own.run}>
-							<Terminal />
-							{t("run")}
-						</span>
-					</button>
-				) : null}
-				{mayEnd && message?.chat && chat ? (
-					<button
-						className={styles.send}
-						data-ask-send="answering"
-						data-todo-hand-over=""
-						onClick={() => handOver({ session: message.chat!, text: message.text })}
-						title={t("handOverHint")}
-						type="button"
-					>
-						<span className={own.run}>
-							<Talk />
-							{t("handOver")}
-						</span>
-					</button>
-				) : null}
-				{mayEnd && plain ? (
-					<button
-						className={styles.send}
-						data-ask-send="answering"
-						data-todo-done=""
-						disabled={action.pending}
-						onClick={() => void act("done")}
-						type="button"
-					>
-						{t("done")}
-					</button>
-				) : null}
-				{mine && lasts ? (
-					<button
-						className={styles.send}
-						data-ask-send="answering"
-						data-todo-show=""
-						onClick={onShow}
-						type="button"
-					>
-						{t("show")}
-					</button>
-				) : null}
-			</span>
-			{failed ? (
-				<p className={styles.failed} role="alert">
-					{t("failed")}
-				</p>
-			) : null}
-		</div>
+			</div>
+		</>
 	);
+}
+
+/** What somebody typed for the agent on this device, kept until it is sent, also across a reload. */
+function useDraft(todo: TodoId): readonly [string, (words: string) => void] {
+	const key = `ultimate.ask.todo-words:${todo}`;
+	const [words, set] = useState(() => localStorage.getItem(key) ?? "");
+	const change = (next: string) => {
+		set(next);
+		if (next === "") localStorage.removeItem(key);
+		else localStorage.setItem(key, next);
+	};
+	return [words, change] as const;
 }
 
 /** Under its card, how it ended: with what the agent got of the output. */

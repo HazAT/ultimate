@@ -9,7 +9,7 @@ import type { Branch } from "../branches/contract.ts";
 import { LandingApproval, SessionsNow, StoppedRequest } from "../branches/contract.web.ts";
 import { TestsNow } from "../crew/contract.web.ts";
 import { firstSentence, unmarked } from "../shared/first-words.ts";
-import { INBOX_ONLY } from "../shared/questions.ts";
+import { INBOX_ONLY, TO_READ } from "../shared/questions.ts";
 import { useMarked } from "../unread/contract.web.ts";
 import type { OurBranch, Ours, WorkspaceRow } from "./projects.ts";
 
@@ -22,8 +22,13 @@ const SINCE = ["since"] as const;
 type Need = { readonly landing: boolean; readonly text: string; readonly count: number };
 type Needs = ReadonlyMap<WorkspaceId, Need>;
 
-/** What the Inbox holds for this person: `needs` by session, `alone` what no session's row says, and all of it. */
-type InInbox = { readonly needs: Needs; readonly alone: ForYou; readonly all: ForYou };
+/** What the Inbox holds for this person: `needs` by session, `notes` to read by session, `alone` what no session's row says, and all of it. */
+type InInbox = {
+	readonly needs: Needs;
+	readonly notes: ReadonlyMap<WorkspaceId, number>;
+	readonly alone: ForYou;
+	readonly all: ForYou;
+};
 
 /** The sessions whose agent asked something this person can answer. That a branch stopped is no question: it is stuck. */
 export function useInbox(): InInbox {
@@ -48,14 +53,17 @@ export function useInbox(): InInbox {
 		}).then((reply) => {
 			if (!shown || reply.kind !== "done") return;
 			const needs = new Map<WorkspaceId, Need>();
+			const notes = new Map<WorkspaceId, number>();
 			const rows = reply.value;
 			const countOf = (some: typeof rows): ForYou => {
-				const news = some.filter(isToRead).length;
+				const news = some.filter((row) => isToRead(row) || TO_READ.has(row.type)).length;
 				return { waits: some.length - news, news };
 			};
 			// Newest first.
 			for (const { type, description, conversation } of rows)
-				if (conversation && !INBOX_ONLY.has(type) && type !== StoppedRequest.name) {
+				if (conversation && TO_READ.has(type))
+					notes.set(conversation.session, (notes.get(conversation.session) ?? 0) + 1);
+				else if (conversation && !INBOX_ONLY.has(type) && type !== StoppedRequest.name) {
 					const newest = needs.get(conversation.session);
 					const need = newest ?? {
 						landing: type === LandingApproval.name,
@@ -65,7 +73,7 @@ export function useInbox(): InInbox {
 					needs.set(conversation.session, { ...need, count: need.count + 1 });
 				}
 			const alone = rows.filter(({ type, conversation }) => !conversation || INBOX_ONLY.has(type));
-			setInbox({ needs, alone: countOf(alone), all: countOf(rows) });
+			setInbox({ needs, notes, alone: countOf(alone), all: countOf(rows) });
 		});
 		return () => {
 			shown = false;
@@ -78,7 +86,7 @@ const NONE: ReadonlySet<WorkspaceId> = new Set();
 /** What there is for this person: how much waits for their answer or their doing, and how many marked answers are only to be read. */
 export type ForYou = { readonly waits: number; readonly news: number };
 export const NOTHING_FOR_YOU: ForYou = { waits: 0, news: 0 };
-const EMPTY: InInbox = { needs: new Map(), alone: NOTHING_FOR_YOU, all: NOTHING_FOR_YOU };
+const EMPTY: InInbox = { needs: new Map(), notes: new Map(), alone: NOTHING_FOR_YOU, all: NOTHING_FOR_YOU };
 
 /** The same at a session, and why its answers are marked, the newest first. */
 type Unread = ForYou & {
@@ -88,13 +96,17 @@ type Unread = ForYou & {
 export type Unreads = ReadonlyMap<WorkspaceId, Unread>;
 const NONE_UNREAD: Unread = { ...NOTHING_FOR_YOU, reasons: [], ids: [] };
 
-/** `needs` with the answers marked as meant for this person (`ultimate.unread`; none without it). */
-export function useUnreads(needs: Needs): Unreads {
+/** `needs` and `notes` with the answers marked as meant for this person (`ultimate.unread`; none without it). */
+export function useUnreads(needs: Needs, notes: ReadonlyMap<WorkspaceId, number>): Unreads {
 	const { marked } = useMarked();
 	return useMemo(() => {
 		const unreads = new Map<WorkspaceId, Unread>(
 			[...needs].map(([session, { count }]) => [session, { ...NONE_UNREAD, waits: count }]),
 		);
+		for (const [session, count] of notes) {
+			const at = unreads.get(session) ?? NONE_UNREAD;
+			unreads.set(session, { ...at, news: at.news + count });
+		}
 		for (const { id, session, reason } of marked ?? []) {
 			const { waits, news, reasons, ids } = unreads.get(session) ?? NONE_UNREAD;
 			unreads.set(session, {
@@ -105,7 +117,7 @@ export function useUnreads(needs: Needs): Unreads {
 			});
 		}
 		return unreads;
-	}, [needs, marked]);
+	}, [needs, notes, marked]);
 }
 
 /** How many open goals wait for this person: none where @ultimate asks them already, as both are one matter. */

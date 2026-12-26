@@ -22,6 +22,7 @@ import {
 	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { guarded, saying } from "../shared/guard.tsx";
+import { Note } from "../shared/icons.tsx";
 import styles from "./ask.module.css";
 import { AskCard } from "./ask-card.tsx";
 import {
@@ -39,7 +40,15 @@ import { Back } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import { askPlugin } from "./plugin.ts";
 import { useLabels } from "./question.tsx";
-import { ASK_TO_DO, DoRequest, LOOK_AT_TO_DO, PluginRunRequest, RunRequest, TodoEndEntry } from "./todo.ts";
+import {
+	ASK_TO_DO,
+	DoRequest,
+	LOOK_AT_TO_DO,
+	NoteRequest,
+	PluginRunRequest,
+	RunRequest,
+	TodoEndEntry,
+} from "./todo.ts";
 import { CallTodo, InboxTodo, TodoEnd, TodoTitle } from "./todo-card.tsx";
 import { Hand } from "./todo-icons.tsx";
 import { TakeWords } from "./todo-message.tsx";
@@ -78,6 +87,7 @@ export default defineFacet((_host, self) => {
 	for (const type of [RunRequest, PluginRunRequest])
 		requestForm(self, type, inboxTodo, { ...todo, title: todoMessages.message("runTitle") });
 	requestForm(self, DoRequest, inboxTodo, { ...todo, title: todoMessages.message("doTitle") });
+	requestForm(self, NoteRequest, inboxTodo, { ...todo, icon: Note, title: todoMessages.message("noteTitle") });
 	toolCard(self, ASK_TO_DO, {
 		describe: () => ({ kind: "tool", verb: todoMessages.message("asked") }),
 		running: () => ({ kind: "tool", verb: todoMessages.message("asking") }),
