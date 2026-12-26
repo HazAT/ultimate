@@ -261,9 +261,13 @@
 	display: flex;
 	flex-direction: column;
 	justify-content: flex-end;
-	max-block-size: 5lh;
+	max-block-size: calc(var(--lines, 5) * 1lh);
 	overflow: hidden;
-	mask-image: linear-gradient(to top, black 4lh, transparent 5lh);
+	mask-image: linear-gradient(
+		to top,
+		black calc((var(--lines, 5) - 1) * 1lh),
+		transparent calc(var(--lines, 5) * 1lh)
+	);
 	font-size: var(--semantic-typography-ui-secondary-font-size);
 	line-height: 1.25rem;
 }
@@ -282,10 +286,6 @@
 	& > p[data-newest] {
 		color: color-mix(in oklab, var(--u-foreground) 90%, transparent);
 	}
-}
-
-.word {
-	animation: fade-in 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Unfolded. */
@@ -524,12 +524,6 @@
 @keyframes tuck-room {
 	to {
 		margin-block-start: 0;
-	}
-}
-
-@keyframes fade-in {
-	from {
-		opacity: 0;
 	}
 }
 

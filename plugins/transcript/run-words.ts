@@ -79,10 +79,10 @@ export const isRunning = (call: CardCall) => RUNNING.has(call.status);
 export const hasFailed = (step: RunStep) =>
 	step.kind === "call" && (step.call.status === "error" || step.call.status === "interrupted");
 
-/** The step the agent is on: the newest call not over yet, else the thought being written. */
+/** The step the agent is on: the newest call not over yet, else the thought or the words being written. */
 export const currentStep = ({ steps }: Run) =>
 	steps.findLast((step) => step.kind === "call" && isRunning(step.call)) ??
-	steps.findLast((step) => step.kind === "thought" && step.streaming);
+	steps.findLast((step) => step.kind !== "call" && step.streaming);
 
 /** A thought as plain words, a line per paragraph. */
 export const plainThought = (text: string) =>

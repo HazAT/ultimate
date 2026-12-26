@@ -39,12 +39,18 @@ export const Text = str({ min: 1, max: 20_000 });
 export const AUTOMATIONS_MAX = 200;
 
 const Person = obj({ kind: lit("person"), person: PersonId, name: str() });
-/** A session's agent, and the person it acted for (`null`: nobody, or another session's agent). */
-const Agent = obj({
+const Someone = obj({ person: PersonId, name: str() });
+const AGENT = {
 	kind: lit("agent"),
 	session: SessionId,
 	name: str(),
-	asker: union([obj({ person: PersonId, name: str() }), nul()]),
+	/** The person on whose rights it acted; `null`: nobody's, as after another session's agent. */
+	asker: union([Someone, nul()]),
+};
+const Agent = obj({
+	...AGENT,
+	/** The others whose word it went by: it goes only as far as each of them may too. Without an `asker` they lend it nothing. */
+	also: opt(arr(Someone)),
 });
 export const Actor = union([Person, Agent]);
 export type Actor = Static<typeof Actor>;
@@ -52,6 +58,14 @@ export type Actor = Static<typeof Actor>;
 /** Who set an automation; for a plugin's, on whose behalf (`null`: the plugin's own, as trusted server code). */
 export const By = union([Person, Agent, obj({ kind: lit("plugin"), name: str(), for: union([Actor, nul()]) })]);
 export type By = Static<typeof By>;
+
+/** Before an agent could act for several people, as versions 1 of the stored columns and 4 of the contracts have it: never to be changed. */
+export const ActorV1 = union([Person, obj(AGENT)]);
+export const ByV1 = union([
+	Person,
+	obj(AGENT),
+	obj({ kind: lit("plugin"), name: str(), for: union([ActorV1, nul()]) }),
+]);
 
 /** `done`: it fired and won't again. */
 export const State = oneOf("on", "paused", "done");
@@ -182,6 +196,9 @@ const AUTOMATION = {
 };
 export const Automation = obj(AUTOMATION);
 export type Automation = Static<typeof Automation>;
+const V4 = { ...AUTOMATION, madeBy: ByV1, setBy: ByV1 };
+/** As version 4 of the contracts had it. */
+export const AutomationV4 = obj(V4);
 
 /** What a script did when it was tried: as a run, with what it would be given next time, as JSON. */
 export const Attempt = obj({
@@ -200,65 +217,72 @@ export const Attempt = obj({
 export type Attempt = Static<typeof Attempt>;
 
 /** An automation for one reader, with what their role lets them do. The server checks each call again. */
-export const Shown = obj({ ...AUTOMATION, mayRead: bool(), mayUse: bool(), mayRemove: bool() });
+const MAY = { mayRead: bool(), mayUse: bool(), mayRemove: bool() };
+export const Shown = obj({ ...AUTOMATION, ...MAY });
 export type Shown = Static<typeof Shown>;
 
-/** The person an agent acts for, as its session's worker read it from the transcript. */
-const Asker = { asker: opt(PersonId) };
+/** `automation` for a holder of version 4, which knows one person behind an agent. */
+export function toV4<T extends Automation>(automation: T): T {
+	const alone = <B extends By>(by: B): B => {
+		if (by.kind === "plugin") return by.for === null ? by : { ...by, for: alone(by.for) };
+		if (by.kind === "person") return by;
+		const { also: _, ...agent } = by;
+		return agent as B;
+	};
+	return { ...automation, madeBy: alone(automation.madeBy), setBy: alone(automation.setBy) };
+}
+
+/** The person an agent acts for, and the others whose word it goes by, as its session's worker read them from the transcript. */
+const Asker = { asker: opt(PersonId), also: opt(arr(PersonId)) };
+const AskerV4 = { asker: opt(PersonId) };
 const One = { automation: AutomationId };
 
-/**
- * A place's automations: one per place, the nearest applies. The ticks open the list; what a caller may do with one
- * automation is decided by their role at the session it sends to (`rights.ts`), at each call and at each fire.
- */
-export const ScheduleKind = automationsPlugin.thing("schedule", {
+const UPDATE = {
+	...One,
+	name: opt(Name),
+	text: opt(Text),
+	schedule: opt(Schedule),
+	look: opt(union([LookInput, nul()])),
+	startOver: opt(bool()),
+};
+const CREATE = {
+	session: SessionId,
+	name: Name,
+	text: Text,
+	schedule: Schedule,
+	look: opt(LookInput),
+	call: str({ min: 1, max: 200 }),
+};
+const RUNS = { ...One, before: opt(int()) };
+const FOUND = obj({ runs: arr(Run), more: bool() });
+const ATTEMPT = { session: SessionId, look: LookInput, seen: opt(str()) };
+
+const ScheduleKindV4 = automationsPlugin.thing("schedule", {
 	version: 4, // where news goes, and how to sign in again
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
 		/** For people: those of sessions the reader has a role in, and those that run on the reader's right. */
-		automations: whileFollowed(arr(Shown)),
+		automations: whileFollowed(arr(obj({ ...V4, ...MAY }))),
 	},
 	methods: {
-		/** For agents: those both they and the person they act for may see. */
-		list: method(obj(Asker), arr(Automation)),
+		/** For agents: those both they and the people they act for may see. */
+		list: method(obj(AskerV4), arr(AutomationV4)),
 		/** The same `call` again answers the automation it made. */
-		create: method(
-			obj({
-				session: SessionId,
-				name: Name,
-				text: Text,
-				schedule: Schedule,
-				look: opt(LookInput),
-				call: str({ min: 1, max: 200 }),
-				...Asker,
-			}),
-			Automation,
-		),
+		create: method(obj({ ...CREATE, ...AskerV4 }), AutomationV4),
 		/** `look: null` takes the script away. `startOver`: the script is given nothing seen, as the first time. */
-		update: method(
-			obj({
-				...One,
-				name: opt(Name),
-				text: opt(Text),
-				schedule: opt(Schedule),
-				look: opt(union([LookInput, nul()])),
-				startOver: opt(bool()),
-				...Asker,
-			}),
-			Automation,
-		),
-		pause: method(obj({ ...One, ...Asker }), Automation),
-		resume: method(obj({ ...One, ...Asker }), Automation),
+		update: method(obj({ ...UPDATE, ...AskerV4 }), AutomationV4),
+		pause: method(obj({ ...One, ...AskerV4 }), AutomationV4),
+		resume: method(obj({ ...One, ...AskerV4 }), AutomationV4),
 		/** Sends it now, beside its schedule. */
-		run: method(obj({ ...One, ...Asker }), Automation),
-		remove: method(obj({ ...One, ...Asker })),
+		run: method(obj({ ...One, ...AskerV4 }), AutomationV4),
+		remove: method(obj({ ...One, ...AskerV4 })),
 		/** What it found, the newest first; `before`: older than that run. */
-		runs: method(obj({ ...One, before: opt(int()), ...Asker }), obj({ runs: arr(Run), more: bool() })),
+		runs: method(obj({ ...RUNS, ...AskerV4 }), FOUND),
 		/** The script of one that looks. */
-		script: method(obj({ ...One, ...Asker }), str()),
+		script: method(obj({ ...One, ...AskerV4 }), str()),
 		/** Runs a script once, for an agent, and says what would have come of it. Nothing is kept or sent. */
-		attempt: method(obj({ session: SessionId, look: LookInput, seen: opt(str()), ...Asker }), Attempt),
+		attempt: method(obj({ ...ATTEMPT, ...AskerV4 }), Attempt),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["automations", "list"], atLeast: viewer },
@@ -270,6 +294,32 @@ export const ScheduleKind = automationsPlugin.thing("schedule", {
 	},
 	input: obj({}),
 });
+
+/** Version 5: an agent may act for several people. */
+const ScheduleKindV5 = ScheduleKindV4.evolve((e) =>
+	e
+		.state("automations", whileFollowed(arr(Shown)))
+		.method("list", obj(Asker), arr(Automation))
+		.method("create", obj({ ...CREATE, ...Asker }), Automation)
+		.method("update", obj({ ...UPDATE, ...Asker }), Automation)
+		.method("pause", obj({ ...One, ...Asker }), Automation)
+		.method("resume", obj({ ...One, ...Asker }), Automation)
+		.method("run", obj({ ...One, ...Asker }), Automation)
+		.method("remove", obj({ ...One, ...Asker }), nul())
+		.method("runs", obj({ ...RUNS, ...Asker }), FOUND)
+		.method("script", obj({ ...One, ...Asker }), str())
+		.method("attempt", obj({ ...ATTEMPT, ...Asker }), Attempt),
+);
+
+/**
+ * A place's automations: one per place, the nearest applies. The ticks open the list; what a caller may do with one
+ * automation is decided by their role at the session it sends to (`rights.ts`), at each call and at each fire.
+ * Version 6: who may only read here still stops what is theirs.
+ */
+export const ScheduleKind = ScheduleKindV5.evolve(
+	(e) => e.addTick("stop", { label: messages.message("tickStop"), gives: ["pause", "remove"] }),
+	{ for: { stop: "people" }, atLeast: { stop: viewer } },
+);
 
 export type ScheduleId = IdOf<typeof ScheduleKind>;
 export const ScheduleId = str<ScheduleId>();
@@ -325,7 +375,7 @@ export const ScheduleView = automationsPlugin.view("schedule");
 
 /**
  * The message a fire puts in a session, as the transcript draws it. `person`: on whose right it was sent, so what an
- * agent sets up because of it runs on theirs too (`null`: on no person's). `bySelf`: it has @ultimate compact its full
+ * agent sets up because of it runs on theirs too (`null`: on no person's); `also`: the others who have to hold it. `bySelf`: it has @ultimate compact its full
  * context, and the page says so in the reader's language. `news`: it brings those, and stands on nobody's right; `by`: who
  * handed them over from their Inbox.
  */
@@ -334,6 +384,7 @@ export type FiredData = {
 	name: string;
 	text: string;
 	person: PersonId | null;
+	also?: PersonId[];
 	bySelf?: true;
 	news?: { items: News[]; more: number; line: string; judged: boolean; by?: string };
 };

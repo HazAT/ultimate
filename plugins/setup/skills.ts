@@ -1,8 +1,9 @@
 // The skills of a project with @ultimate: its own alone, not those of the home folder. It is Pi Roam's own setting, made at
 // the project, so its Settings show it and people change it there.
-import { idOf, ThingsList, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
+import { idOf, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import { SkillsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { makeThing, ThingKinds, Things, thingIdFor } from "@earendil-works/pi-roam/v1/server";
+import { nearest } from "../shared/things.ts";
 import { setupPlugin } from "./plugin.ts";
 import type { Host, Root } from "./steps.ts";
 
@@ -15,13 +16,10 @@ export async function ownSkills(project: WorkspaceId, host: Host, root: Root): P
 	const [state] = await things.archivedOf({ workspaces: [project] }, root);
 	// Later, once it is restored, or once Pi Roam's part for skills runs.
 	if (state?.archived !== false || !(await host.registry(ThingKinds, root)).value.has(SkillsKind.name)) return false;
-	const { list } = await root.get(ThingsList, { workspace: project, kind: SkillsKind.name, from: "" });
-	const watch = await list.watch(root);
-	await watch.stop();
-	const row = watch.value.rows.at(-1);
+	const row = await nearest(project, SkillsKind.name, "", root);
 	const thing = row && idOf(SkillsKind, row);
 	// None apply there, or the project has its own setting.
-	if (row === undefined || thing === undefined || row.hidden || row.from === null) return true;
+	if (row === undefined || thing === undefined || row.from === null) return true;
 	const above = withTicks(await root.get(SkillsKind.contract, { workspace: project, thing }), "read")!;
 	const input = { user: false, project: above.project.value };
 	const by = { kind: "plugin", plugin: setupPlugin.name } as const;

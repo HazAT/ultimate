@@ -6,7 +6,7 @@
 // `pi-roam/<build>-ultimate-<set>`; its installer replaces it with the next update and prunes it as any other.
 import { spawn, spawnSync } from "node:child_process";
 import {
-	constants, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statfsSync, symlinkSync,
+	constants, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statfsSync, statSync, symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -63,10 +63,34 @@ function running() {
 	if (status !== 0) return undefined;
 	return stdout.split("\n").filter((line) => Number.parseInt(line, 10) !== process.pid);
 }
-/** The build that process runs from, if it is one of pi.dev's folder. */
-export function buildOf(pid) {
+/** Which folder a path leads to, whatever links it goes through; undefined where that can't be seen. */
+const folderAt = (path) => {
+	try {
+		const { dev, ino } = statSync(path, { bigint: true });
+		return `${dev}:${ino}`;
+	} catch {
+		return undefined;
+	}
+};
+/**
+ * Whether a command line names this install's build `name`: another install on this machine may have one of the same name.
+ * Undefined where it names one that can't be found.
+ */
+function names(line, { builds }, name) {
+	const own = folderAt(join(builds, name));
+	const found = [...line.matchAll(`/pi-roam/${name}/`)].map(({ index }) => {
+		const before = line.slice(0, index);
+		// Nothing says where in the line the path begins, as folders may have spaces in their names.
+		const folders = [...before.matchAll("/")].map((slash) => folderAt(`${before.slice(slash.index)}/pi-roam/${name}`)).filter((folder) => folder !== undefined);
+		return folders.length === 0 ? undefined : folders.includes(own);
+	});
+	return found.includes(true) || (found.includes(undefined) ? undefined : false);
+}
+/** The build that process runs from, if it is one of this install. */
+export function buildOf(install, pid) {
 	const { stdout = "" } = spawnSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" });
-	return /\/pi-roam\/(\d{12}(?:-ultimate-[0-9a-f]{8})?)\/node_modules\//.exec(stdout)?.[1];
+	const name = /\/pi-roam\/(\d{12}(?:-ultimate-[0-9a-f]{8})?)\/node_modules\//.exec(stdout)?.[1];
+	return name !== undefined && names(stdout, install, name) ? name : undefined;
 }
 
 /** Removes what is ours and nobody needs: copies neither in use nor named by `current`, and what a run that was cut off left. The names of the copies it removed, and of those still in use. */
@@ -84,7 +108,8 @@ export function clean(install) {
 	const inUse = [];
 	for (const name of readdirSync(builds)) {
 		if (!COPY.test(name) || name === now) continue;
-		if (lines === undefined || lines.some((line) => line.includes(`/pi-roam/${name}/`))) {
+		// In doubt it stays.
+		if (lines === undefined || lines.some((line) => names(line, install, name) !== false)) {
 			inUse.push(name);
 			continue;
 		}

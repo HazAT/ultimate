@@ -13,7 +13,8 @@ const OURS = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-[0-9a-f]{7}(\.partial)?$/;
 
 /**
  * Copies every store in data folder `data` (the server's and each session's) into a new folder of `into`, each as it is at
- * one moment, and drops our oldest copies; the new one's path. A folder there without `.partial` is always a whole copy.
+ * one moment; the new one's path. A folder there without `.partial` is always a whole copy. The older ones stay until
+ * `dropOldCopies`: a load that is called off after its copy takes only that one back.
  */
 export async function copyStores(data: string, into: string, commit: string): Promise<string> {
 	const made = join(into, `${new Date().toISOString().replace(/[:.]/g, "-")}-${commit.slice(0, 7)}`);
@@ -21,6 +22,8 @@ export async function copyStores(data: string, into: string, commit: string): Pr
 	await mkdir(into, { recursive: true, mode: 0o700 });
 	for (const left of await readdir(into))
 		if (OURS.test(left) && left.endsWith(".partial")) await rm(join(into, left), { recursive: true, force: true });
+	// Whole ones of loads that were cut off don't pile up.
+	await dropOldCopies(into);
 	const sessions = existsSync(join(data, "workers")) ? await readdir(join(data, "workers")) : [];
 	for (const store of ["server", ...sessions.map((session) => join("workers", session))]) {
 		const from = join(data, store, "store.sqlite");
@@ -39,9 +42,12 @@ export async function copyStores(data: string, into: string, commit: string): Pr
 		}
 	}
 	await rename(partial, made);
+	return made;
+}
+
+/** Drops all of our copies in `into` but the last `KEPT`. */
+export async function dropOldCopies(into: string): Promise<void> {
 	// Their names begin with the time.
 	const all = (await readdir(into)).filter((each) => OURS.test(each)).sort();
-	for (const old of all.slice(0, -KEPT))
-		if (join(into, old) !== made) await rm(join(into, old), { recursive: true, force: true });
-	return made;
+	for (const old of all.slice(0, -KEPT)) await rm(join(into, old), { recursive: true, force: true });
 }

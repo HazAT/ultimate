@@ -28,7 +28,7 @@ import { unnamed } from "./setter.ts";
 import { AutomationsStore } from "./store.ts";
 
 type Texts = { readonly name?: string; readonly text?: string; readonly schedule?: Schedule };
-type AskedFor = { readonly asker?: PersonId };
+type AskedFor = { readonly asker?: PersonId; readonly also?: readonly PersonId[] };
 
 const refused = (why: string) => forbidden(`automations: ${why}`);
 const wrong = (why: string) => invalid("args", `automations: ${why}`);
@@ -47,10 +47,14 @@ function unworded(automation: Automation): Automation {
 /** The same for a run; why a look failed stays, as an agent is asked to repair it. */
 function unwordedRun(run: Run): Run {
 	if (run.outcome === "nothing" || run.outcome === "failed" || run.sentAt !== null) return run;
-	return { ...run, line: NOT_HANDED, news: [], more: run.news.length + run.more, over: "" };
+	// News that doesn't count makes no card: if there is one, it only says that the automation has ended.
+	const inbox = run.inbox && (run.outcome === "relevant" || run.outcome === "passed");
+	const line = inbox ? NOT_HANDED : NOT_TOLD;
+	return { ...run, inbox, line, news: [], more: run.news.length + run.more, over: "" };
 }
 const NOT_HANDED =
 	"Its news went to a person and is not given to you: they hand it over from their Inbox if they want to.";
+const NOT_TOLD = "Nobody was given its news, nor are you.";
 
 function jsonIn(text: string): unknown {
 	try {
@@ -67,14 +71,19 @@ const ONLY_A_BAR =
 /** Why a script wasn't taken. */
 const NO_SCRIPT =
 	"a script runs by itself on This device, so only an agent that runs commands there sets, changes or resumes one, and only in a run that a person asked for. Tell the people here so; one of them can ask for it in a message";
+/** What else to say to an agent that is refused, where it may be for want of somebody else's right than its asker's. */
+const otherwise = (party: Party) =>
+	party.kind === "agent" && party.also.length > (party.asker === null ? 1 : 0)
+		? ". This run goes by the words of more than one person, so it does only what each of them may; one who may do this can ask for it in a message of their own"
+		: "";
 /** The kinds of time a script can be looked at. */
 const CLOCKS = ["once", "every", "cron"];
 
 /** The methods of list `list` for `caller`. */
 export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<PiRoamPrincipal>, "root">) {
-	const partyFor = ({ asker }: AskedFor): Party => {
+	const partyFor = ({ asker, also = [] }: AskedFor): Party => {
 		if (caller.kind === "person") return { kind: "person", person: caller.person };
-		if (caller.kind === "agent") return { kind: "agent", session: caller.session, asker: asker ?? null };
+		if (caller.kind === "agent") return { kind: "agent", session: caller.session, asker: asker ?? null, also };
 		throw refused("server code uses the plugin's server contract");
 	};
 	const actorOf = async (party: Party, root: Ctx<PiRoamPrincipal>): Promise<Actor> => {
@@ -84,9 +93,11 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 			name: (await people.named({ person }, root))?.name ?? "",
 		});
 		if (party.kind === "person") return { kind: "person", ...(await personOf(party.person)) };
-		const { session, asker } = party;
+		const { session } = party;
 		const name = await nameOf(session, root);
-		return { kind: "agent", session, name, asker: asker === null ? null : await personOf(asker) };
+		const asker = party.asker === null ? null : await personOf(party.asker);
+		const also = await Promise.all(party.also.map(personOf));
+		return { kind: "agent", session, name, asker, ...(also.length === 0 ? {} : { also }) };
 	};
 	/** Refuses a schedule that can't be, and one waiting for a session `party` may not read. */
 	const checked = async (party: Party, schedule: Schedule, root: Ctx<PiRoamPrincipal>) => {
@@ -101,7 +112,8 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 			throw refused(`you may not read the answers of session ${schedule.session}`);
 	};
 	const writer = async (party: Party, session: SessionId, root: Ctx<PiRoamPrincipal>) => {
-		if (!(await mayWrite(host(), party, session, root))) throw refused(`you may not write to session ${session}`);
+		if (!(await mayWrite(host(), party, session, root)))
+			throw refused(`you may not write to session ${session}${otherwise(party)}`);
 	};
 	/** Refuses a script of `by` for `session`, which they may not have run. */
 	const looker = async (by: By, session: SessionId, root: Ctx<PiRoamPrincipal>) => {
@@ -118,7 +130,9 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 		const found = await store.one({ automation }, root);
 		// The same words for one that is gone and one that isn't the caller's to know of.
 		if (found === null || !(await mayManage(party, found.automation, root)))
-			throw refused(`${automation} is no automation you may change here: its maker and the session's Editors may`);
+			throw refused(
+				`${automation} is no automation you may change here: its maker and the session's Editors may${otherwise(party)}`,
+			);
 		return { store, found: found.automation };
 	};
 	/** The store, for somebody who may see `automation`. */
@@ -156,13 +170,14 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 			{
 				call,
 				asker,
+				also,
 				look,
 				...made
 			}: Required<Texts> & AskedFor & { session: SessionId; call: string; look?: LookInput },
 			ctx: Ctx<PiRoamPrincipal>,
 		) =>
 			asServer(ctx, async (root) => {
-				const party = partyFor(asker === undefined ? {} : { asker });
+				const party = partyFor({ ...(asker && { asker }), ...(also && { also }) });
 				const store = await root.get(AutomationsStore, {});
 				const key = `call:${party.kind === "person" ? party.person : party.session}:${call}`;
 				const known = await store.byKey({ key }, root);
@@ -187,6 +202,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 			{
 				automation,
 				asker,
+				also,
 				look,
 				startOver,
 				...texts
@@ -194,7 +210,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 			ctx: Ctx<PiRoamPrincipal>,
 		) =>
 			asServer(ctx, async (root) => {
-				const party = partyFor(asker === undefined ? {} : { asker });
+				const party = partyFor({ ...(asker && { asker }), ...(also && { also }) });
 				const { store, found } = await mine(automation, party, root);
 				await writer(party, found.session, root);
 				const { schedule } = texts;
@@ -221,7 +237,9 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 			asServer(ctx, async (root) => {
 				const party = partyFor(asked);
 				const { store } = await mine(automation, party, root);
-				return readable(there(await store.pause({ automation }, root)), party, root);
+				const paused = await readable(there(await store.pause({ automation }, root)), party, root);
+				// Theirs to stop, though somebody may have set it since from a session they have no role in.
+				return { ...paused, madeBy: unnamed(paused.madeBy), setBy: unnamed(paused.setBy) };
 			}),
 		resume: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => {
@@ -262,17 +280,23 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				const store = await seen(automation, party, root);
 				const found = await store.runs({ automation, ...(before === undefined ? {} : { before }) }, root);
 				if (party.kind === "person") return found;
-				const toInbox = (await store.one({ automation }, root))?.automation.look?.to === "inbox";
-				return { ...found, runs: found.runs.map((run) => (toInbox || run.inbox ? unwordedRun(run) : run)) };
+				// One whose script was taken away says no more for whom its news was.
+				const toAgent = (await store.one({ automation }, root))?.automation.look?.to === "agent";
+				return { ...found, runs: found.runs.map((run) => (toAgent && !run.inbox ? run : unwordedRun(run))) };
 			}),
 		script: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => (await seen(automation, partyFor(asked), root)).script({ automation }, root)),
 		attempt: (
-			{ session, look, seen: given = "", asker }: { session: SessionId; look: LookInput; seen?: string } & AskedFor,
+			{
+				session,
+				look,
+				seen: given = "",
+				...asked
+			}: { session: SessionId; look: LookInput; seen?: string } & AskedFor,
 			ctx: Ctx<PiRoamPrincipal>,
 		) =>
 			asServer(ctx, async (root) => {
-				const party = partyFor(asker === undefined ? {} : { asker });
+				const party = partyFor(asked);
 				if (party.kind !== "agent") throw refused(NO_SCRIPT);
 				await writer(party, session, root);
 				const by = await actorOf(party, root);

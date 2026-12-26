@@ -295,7 +295,9 @@ export default defineFacet((host) => {
 				rename: async ({ conversation, title }, ctx) => {
 					const { durable } = await open(ctx);
 					await durable.commit(async (tx) => {
-						(await rowOf(tx, conversation)).title = title.trim();
+						const row = await rowOf(tx, conversation);
+						// A thread without a name is in no list.
+						row.title = title.trim() || row.title;
 					}, ctx);
 					return null;
 				},

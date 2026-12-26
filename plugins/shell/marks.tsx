@@ -177,21 +177,24 @@ export function HeadSign({ row }: { readonly row: RailRow }) {
 	return <ProjectSign look={look} name={row.name} quiet={!here} />;
 }
 
-/** Its end, drawn. The agents' number keeps its room, so that the other one stands still. */
+/** Its end, drawn. What there is for this person stands last, so that it keeps its place whoever works. */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
 	const { forYou, working } = useContext(HeadNow);
 	return (
 		<span className={styles.headEnd}>
+			{working === 0 ? null : (
+				<span
+					aria-label={t("agentsWorking", working)}
+					className={styles.working}
+					data-ultimate-working={working}
+					role="img"
+				>
+					<Dot state="working" />
+					{working > 99 ? "99+" : working}
+				</span>
+			)}
 			<Folded of={forYou} />
-			<span className={styles.working}>
-				{working === 0 ? null : (
-					<span aria-label={t("agentsWorking", working)} data-ultimate-working={working} role="img">
-						<Dot state="working" />
-						{working > 99 ? "99+" : working}
-					</span>
-				)}
-			</span>
 		</span>
 	);
 }

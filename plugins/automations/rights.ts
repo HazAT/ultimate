@@ -10,22 +10,38 @@ import {
 	type PersonId,
 	type PiRoamPrincipal,
 	type SessionId,
-	ThingsList,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
+import { nearest } from "../shared/things.ts";
 import type { Actor, Automation, By } from "./contract.ts";
 
 /** Someone a right is asked for: an `Actor` without the names. */
 export type Party =
 	| { readonly kind: "person"; readonly person: PersonId }
-	| { readonly kind: "agent"; readonly session: SessionId; readonly asker: PersonId | null };
+	/** `asker`: whose rights its run has; `null`: nobody's. `also`: the others whose word it goes by, who have to hold a right too. */
+	| {
+			readonly kind: "agent";
+			readonly session: SessionId;
+			readonly asker: PersonId | null;
+			readonly also: readonly PersonId[];
+	  };
 
 const partyOf = (actor: Actor): Party =>
-	actor.kind === "person" ? actor : { ...actor, asker: actor.asker?.person ?? null };
+	actor.kind === "person"
+		? actor
+		: {
+				kind: "agent",
+				session: actor.session,
+				asker: personOf(actor),
+				also: (actor.also ?? []).map(({ person }) => person),
+			};
+/** Everybody whose right `party`, an agent, needs beside its own. */
+const behind = ({ asker, also }: Extract<Party, { readonly kind: "agent" }>) =>
+	asker === null ? also : [asker, ...also];
 
 /** Whether `who` has `tick` on the agents of `session` now; nobody has any on an archived or removed one. */
 async function holds(
@@ -51,11 +67,8 @@ function mayStart(
 ): Promise<boolean> {
 	return host.root(
 		async (ctx) => {
-			const things = await ctx.get(ThingsList, { workspace: from, kind: MessagesKind.name, from: "" });
-			const listed = await things.list.watch(ctx);
-			await listed.stop();
-			const nearest = listed.value.rows.findLast((row) => !row.hidden);
-			const thing = nearest === undefined ? undefined : idOf(MessagesKind, nearest);
+			const row = await nearest(from, MessagesKind.name, "", ctx);
+			const thing = row && idOf(MessagesKind, row);
 			if (thing === undefined) return false;
 			const network = withTicks(await ctx.get(MessagesKind.contract, { workspace: from, thing }), "use");
 			if (network === undefined || network.disabled.value.includes(verb)) return false;
@@ -82,8 +95,8 @@ async function unlessRefused(answer: Promise<boolean>): Promise<boolean> {
 }
 
 /**
- * Whether `party` may write to `session` now. An agent asked by a person needs that person's right there beside its
- * own: a schedule reaches no further than the one who asked for it.
+ * Whether `party` may write to `session` now. An agent asked by people needs the right of each of them there beside its
+ * own: a schedule reaches no further than those who asked for it.
  */
 export function mayWrite(
 	host: Pick<Host<PiRoamPrincipal>, "root">,
@@ -94,7 +107,7 @@ export function mayWrite(
 	return unlessRefused(
 		(async () => {
 			if (party.kind === "person") return holds("send", party, session, root);
-			if (party.asker !== null && !(await holds("send", personAs(party.asker), session, root))) return false;
+			for (const asker of behind(party)) if (!(await holds("send", personAs(asker), session, root))) return false;
 			return party.session === session || mayStart(host, party.session, session, "send", root);
 		})(),
 	);
@@ -110,17 +123,17 @@ export function mayWatch(
 	return unlessRefused(
 		(async () => {
 			if (party.kind === "person") return holds("read", party, session, root);
-			if (party.asker !== null && !(await holds("read", personAs(party.asker), session, root))) return false;
+			for (const asker of behind(party)) if (!(await holds("read", personAs(asker), session, root))) return false;
 			return (await holds("read", party, session, root)) || mayStart(host, party.session, session, "answer", root);
 		})(),
 	);
 }
 
-/** Whether `party` passes `may`; for an agent, whether the person it acts for does too. */
+/** Whether `party` passes `may`; for an agent, whether each person it acts for does too. */
 function both(party: Party, may: (who: Party) => Promise<boolean>): Promise<boolean> {
 	return unlessRefused(
 		(async () => {
-			if (party.kind === "agent" && party.asker !== null && !(await may(personAs(party.asker)))) return false;
+			if (party.kind === "agent") for (const asker of behind(party)) if (!(await may(personAs(asker)))) return false;
 			return may(party);
 		})(),
 	);
@@ -179,16 +192,28 @@ export async function mayLook(by: By, session: SessionId, root: Ctx<PiRoamPrinci
 	);
 }
 
+/** Everybody whose right an automation of `by` needs, the person it runs for first if there is one. */
+export function peopleOf(by: By): PersonId[] {
+	const actor = by.kind === "plugin" ? by.for : by;
+	if (actor === null) return [];
+	if (actor.kind === "person") return [actor.person];
+	return [...(actor.asker === null ? [] : [actor.asker]), ...(actor.also ?? [])].map(({ person }) => person);
+}
+
 /** The person an automation of `by` runs for. */
 export function personOf(by: By): PersonId | null {
 	const actor = by.kind === "plugin" ? by.for : by;
 	return (actor?.kind === "person" ? actor.person : actor?.asker?.person) ?? null;
 }
 
-/** Whether `by` is `party`: the person, also through an agent they asked, or the agent. */
+/**
+ * Whether `by` is `party`: the agent, or the person, also through an agent they asked. Of the others an agent went by, only
+ * one who stood alone behind it: they limit what it does, and own nothing of what somebody else asked for.
+ */
 export function isBy(by: By, party: Party): boolean {
 	const actor = by.kind === "plugin" ? by.for : by;
 	if (actor === null) return false;
 	if (party.kind === "agent") return actor.kind === "agent" && actor.session === party.session;
-	return (actor.kind === "person" ? actor.person : actor.asker?.person) === party.person;
+	const [one, another] = peopleOf(by);
+	return (personOf(by) ?? (another === undefined ? one : undefined)) === party.person;
 }

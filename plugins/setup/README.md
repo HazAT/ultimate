@@ -38,7 +38,7 @@ only to the provider its chat runs on. Settings, Functions chooses another model
 - **The same company, where a provider passes on models of several,** such as OpenRouter: only Claude goes with Claude, GPT with GPT and Gemini with Gemini, by the models' names. With any other model there is none, as nobody can tell for
   certain who answers it: open models, `gpt-oss` too, are run by many.
 - **None** where nothing fits. Home says so. It is looked for again when Pi Roam starts and when a provider or a project is added, so Radius or Codex connected later is taken then.
-- **Once:** a person's choice stays, "no model" too. The setup's own stays as well when Radius or Codex is connected later, or new sessions get another model. Only when its provider is removed, the setup chooses anew; a Radius that is signed out stays.
+- **Once:** a person's choice stays, "no model" too. The setup's own stays as well when Radius or Codex is connected later, or new sessions get another model. Only when its provider is removed, the setup chooses anew, or none where nothing fits; a Radius that is signed out stays.
 - **Whom it tells:** the first page says it before a provider is chosen, and Home names the model and its provider as long as the setup's choice stands, with the way to change it. Only owners see that.
 - **Claude Code** gets it too in the third case, although each call starts a `claude` process: it ends after about a second, and a session starts one at a time.
 - A provider's plan or bill counts these calls as any other.
@@ -47,10 +47,13 @@ only to the provider its chat runs on. Settings, Functions chooses another model
 
 - **An owner of a Pi without a model** sees the choice of a provider. Where the `claude` command is found, one press uses it, or it says what is missing.
   "Not now" hides that on this device. It needs [Claude Code's plugin](../claude-code/README.md).
-- **Then** Ultimate, the sessions, Pi Roam's tour, the projects, a new project, the model of new sessions, and that of the functions.
+- **Then** Ultimate to start with, whose press opens the chat of the one above all projects, then the projects, a new project, the model of new sessions, that of the functions, and the way to this Pi's settings.
+  Where Ultimate is archived, a press opens its page, which brings it back; where it has no chat, a press starts one; where an owner removed one made by hand, a press makes it.
 - **Everybody else** sees the projects shared with them.
 
-Pi Roam's own Home stays under "Switch app".
+**It stands in for Pi Roam's own Home,** wherever that is opened: as Start app, from "Switch app", with the U below the sidebar, by an old link, at the end of the tour. "Switch app" lists "Home" and "Ultimate Home", as
+Pi Roam lets no plugin take another's app off that list; both open this one. **Pi Roam's own Home** is there too, as "Pi Roam Home". What it has besides is also in the Pi's Settings, the gear below the sidebar: the model providers and adding one ("New here"), Session defaults, Radius
+with opening this Pi from anywhere, and Backup. The sessions are in the sidebar, and the tour starts below a new session's message box.
 
 **An empty chat of @ultimate** says what it is for and offers things to press. A press only writes into the message box; nothing is sent by itself. No agent reads that greeting, and it goes with the
 first message.
@@ -177,4 +180,4 @@ sessions people start there. The project's own skills stay. Ultimate above all p
 
 ## When it is off
 
-Its Home is gone, and new projects are set up by hand. What it made stays, Ultimate with its rights and the projects' setting of skills too.
+Its Home is gone, Pi Roam's own is back in its place, and new projects are set up by hand. What it made stays, Ultimate with its rights and the projects' setting of skills too.

@@ -73,9 +73,9 @@ function AutomationRow({
 	const action = useAction(held);
 	const id = useId();
 	const { automation, state, session, sessionName, look } = row;
-	const write = held.can.write;
 	const on = state === "on";
-	const may = write !== undefined && state !== "done" && (on ? row.mayRemove : row.mayUse);
+	const { stop, write } = held.can;
+	const act = state === "done" ? undefined : on ? row.mayRemove && stop?.pause : row.mayUse && write?.resume;
 	const next = row.bar ? "bySelfNext" : "next";
 	const now = on ? (row.nextAt === null ? t("waiting") : t(next, words.time(row.nextAt))) : words.state(row);
 	return (
@@ -102,9 +102,9 @@ function AutomationRow({
 				aria-labelledby={id}
 				checked={on}
 				data-automations-row={automation}
-				disabled={!may || action.pending}
-				onCheckedChange={(next) => {
-					if (may) void action.run((ctx) => (next ? write.resume : write.pause)({ automation }, ctx));
+				disabled={!act || action.pending}
+				onCheckedChange={() => {
+					if (act) void action.run((ctx) => act({ automation }, ctx));
 				}}
 			>
 				<Switch.Thumb />
@@ -125,7 +125,7 @@ function AutomationSheet({
 	const action = useAction(held);
 	const [asking, setAsking] = useState(false);
 	const { automation, schedule, session, madeBy, setBy, look } = row;
-	const write = held.can.write;
+	const { stop, write } = held.can;
 	const made = words.by(madeBy);
 	const set = words.by(setBy);
 	const rows = (
@@ -178,7 +178,7 @@ function AutomationSheet({
 					plain
 				/>
 			)}
-			{write === undefined || !row.mayRemove || row.bar || look !== null ? null : (
+			{stop === undefined || !row.mayRemove || row.bar || look !== null ? null : (
 				<ActionRow
 					danger
 					data={{ "data-automations-delete": automation }}
@@ -218,12 +218,12 @@ function AutomationSheet({
 						</>
 					)}
 					<ErrorLine text={action.error} />
-					{asking && write !== undefined ? (
+					{asking && stop !== undefined ? (
 						<ConfirmSheet
 							act={t("remove")}
 							onClose={() => setAsking(false)}
 							onConfirm={async (ctx) => {
-								await write.remove({ automation }, ctx);
+								await stop.remove({ automation }, ctx);
 								close();
 							}}
 							text={t(look === null ? "removeText" : "removeLook")}

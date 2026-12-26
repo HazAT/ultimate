@@ -32,19 +32,22 @@ export function serveFollowing(host: FacetHost<PiRoamPrincipal>): void {
 		const { places } = self.get(Ultimates, {});
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
-			/** The commit each project was read at last; `""`: it can't be read, and that was said. */
-			const known = new Map<WorkspaceId, string>();
+			const known = new Map<WorkspaceId, Known>();
 			while (!ctx.abortSignal?.aborted) {
 				for (const project of places.value)
 					try {
 						known.set(
 							project,
-							await runtime.value.host.root((root) => look(project, known.get(project), root), ctx),
+							await runtime.value.host.root(
+								(root) => look(project, known.get(project) ?? NOTHING_READ, root),
+								ctx,
+							),
 						);
 					} catch (error) {
 						if (ctx.abortSignal?.aborted) return;
-						if (known.get(project) !== "") reportError("specialists: reading a project's files", error, ctx);
-						known.set(project, "");
+						if (known.get(project)?.commit !== "")
+							reportError("specialists: reading a project's files", error, ctx);
+						known.set(project, NOTHING_READ);
 					}
 				await sleep(EVERY, ctx).catch(() => {});
 			}
@@ -52,16 +55,26 @@ export function serveFollowing(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
-/** Has the store say what landed in `project`, unless it is as at commit `known`; the commit it is at. */
-async function look(project: WorkspaceId, known: string | undefined, root: Root): Promise<string> {
+/** The commit a project was read at last, `""`: it can't be read, and that was said; and the folder of its repository then. */
+type Known = { readonly commit: string; readonly folder: string };
+const NOTHING_READ: Known = { commit: "", folder: "" };
+
+/** Has the store say what landed in `project` and where it is, unless both are as `known`; how it is now. */
+async function look(project: WorkspaceId, known: Known, root: Root): Promise<Known> {
+	const folder = (await (await root.get(OwnCommits, { workspace: project }, READY)).folder({}, root)) ?? "";
 	const files = await root.get(LandedFiles, { workspace: project }, READY);
-	const landed = await files.read({ folder: FOLDER, suffix: ".md", ...FILES, ...(known ? { known } : {}) }, root);
-	if (landed === null) return known ?? "";
-	if (landed.files === null) return landed.commit;
+	const isSame = known.commit !== "" && known.folder === folder;
+	const landed = await files.read(
+		{ folder: FOLDER, suffix: ".md", ...FILES, ...(isSame && { known: known.commit }) },
+		root,
+	);
+	if (landed === null) return known;
+	const now = { commit: landed.commit, folder };
+	if (landed.files === null) return now;
 	const store = await root.get(SpecialistsStore, {});
 	const read = landed.files.map(specialistIn);
 	const had = await store.known.all.page({}, ALL, root);
-	if (read.length === 0 && !had.items.some((row) => row.project === project)) return landed.commit;
+	if (read.length === 0 && !had.items.some((row) => row.project === project)) return now;
 	await store.landed({ project, read }, root);
 	const row = await nearest(project, SpecialistsKind.name, "here", root);
 	let thing = row && idOf(SpecialistsKind, row);
@@ -70,7 +83,6 @@ async function look(project: WorkspaceId, known: string | undefined, root: Root)
 		const args = { workspace: project, name: "Specialists", input: {}, by };
 		thing = (await makeThing(await root.get(Things, {}), SpecialistsKind, args, root)).thing;
 	}
-	const folder = await (await root.get(OwnCommits, { workspace: project }, READY)).folder({}, root);
-	await store.home({ thing, project, folder: folder ?? "" }, root);
-	return landed.commit;
+	await store.home({ thing, project, folder }, root);
+	return now;
 }

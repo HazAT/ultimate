@@ -1,10 +1,22 @@
 {
 	"build": "202612251826",
 	"sha": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
-	"patches": "f5a9e60850c266c24bc3afeebdb16670b90297693a8524ce2bf85e4d3118f7a9",
+	"patches": "b0f6a3cb066ebfe200f8188e1c30acf481719bb8485834374055bffaf1c42572",
 	"before": "e4ed1df6c4c2438ee99de5d30fbd96437b8eef83b130ee381ebd8cebf514b6f2",
-	"after": "7e48304df60909a06c88bca621f72c1736ff3a92233ff5aee797e55530d23c25",
+	"after": "d8c426a7a7d8d21063e63d7d797b1653f7ed39ba1d8e1fe13bd57342938da179",
 	"files": {
+		"node_modules/@earendil-works/chord/dist/node/http/node.d.ts.map": {
+			"before": "06cae70cafae19f6ce6894c39f156f4b4acaa24ece2f8044ea6302e997e78cc1",
+			"after": "dda77fb496496cbad781b63f9dd9f4de304b029bdefbe831c2b75c1241b89a0d"
+		},
+		"node_modules/@earendil-works/chord/dist/node/http/node.js": {
+			"before": "081e6bfd77cf6aec1b70dcff0f14f3dfc53b601340269cc125a421ffb77179d7",
+			"after": "0ea8da9874daf80f4ee8ec921105ee5de00d352ef99958c4071e4e458cbe1b62"
+		},
+		"node_modules/@earendil-works/chord/dist/node/http/node.js.map": {
+			"before": "e5c78f1a85efd10e8288e2a9c9aa1d700f10aaf780b7634b747ef189a1bd1f06",
+			"after": "3b77bf6770cedb424ba5a811672f62e2a570835412b2d1910b2bb5386ff4c911"
+		},
 		"node_modules/@earendil-works/pi-durable/dist/harness/compaction.js": {
 			"before": "fd30f637972ae547b2eca2e41dcd2a79b76c84cd999475d4a08fe56a22ab3025",
 			"after": "2c996935d7788c15800befabd5cf9fe3775b8eecbf9dd528c5be3c56224a72c1"
@@ -59,7 +71,7 @@
 		},
 		"node_modules/@earendil-works/pi-roam/dist/main.js": {
 			"before": "e512cf45780f212d40792582ebda4cf4e0f38c317bd26aad151a0400c4ba8f57",
-			"after": "afdafc92bf5584fe7ab11fed3e34cbf55e92d1b46d9ee15ea0a4fc7bb11f66b9"
+			"after": "4fed28b6eed526fac5e3fe7ce1630c28589071a7dc1e43fc0b2c5a7a08e9fdf5"
 		},
 		"node_modules/@earendil-works/pi-roam/dist/plugins/sessions/contract.d.ts": {
 			"before": "8611b414e09d88299cdb9ca9f1872562d7651b842bad5c1b80f952d5e0fcf201",
@@ -215,7 +227,7 @@
 		},
 		"node_modules/@earendil-works/pi-roam/plugins/transcript/uploads.ts": {
 			"before": "88882f103c68b846320d53557e780ce5d79df09e9fd60831328a6321220868fb",
-			"after": "48c384d155fd3a7c407c849215f9601b12560dad41a12b6f6d1f90fc8c8eb5ab"
+			"after": "eda6880438e469e41a974a79c5b0096b9380b2f1a2ab7270651fb6ca4cd78a10"
 		},
 		"node_modules/@earendil-works/pi-roam/plugins/transcript/web.tsx": {
 			"before": "9078d8554a586f0af36309ecfbf17112f9453b97a38f72e40ffd2cbaf3695298",

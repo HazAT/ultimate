@@ -35,7 +35,9 @@ export function RowsWithAskers({ BuiltIn, ...props }: Wraps<RowListProps>) {
 	const { children } = props;
 	// Every list of rows on the page comes by here.
 	return Array.isArray(children) && children.length > 0 && children.every(isRow) ? (
-		<Rows BuiltIn={BuiltIn} {...props} rows={children} />
+		<Guard fallback={<BuiltIn {...props} />} what="who asks, in the Inbox's rows">
+			<Rows BuiltIn={BuiltIn} {...props} rows={children} />
+		</Guard>
 	) : (
 		<BuiltIn {...props} />
 	);

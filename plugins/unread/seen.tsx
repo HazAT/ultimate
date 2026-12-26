@@ -27,9 +27,16 @@ function Unseen({ ids }: { readonly ids: string[] }) {
 	const asked = ids.join();
 	useEffect(() => {
 		let before = false;
+		/** One telling at a time. Without a connection it stays under way, and one that failed is tried anew at the next look. */
+		let telling = false;
 		const timer = setInterval(() => {
 			const now = isShown(sign.current?.parentElement);
-			if (now && before) see(asked.split(","));
+			if (now && before && !telling) {
+				telling = true;
+				void see(asked.split(",")).finally(() => {
+					telling = false;
+				});
+			}
 			before = now;
 		}, LOOK);
 		return () => clearInterval(timer);

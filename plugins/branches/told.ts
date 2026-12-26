@@ -11,7 +11,6 @@ import {
 	type PiRoamPrincipal,
 	reportError,
 	type SessionId,
-	ThingsList,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -21,8 +20,9 @@ import { type Doing, GlobalNow, NowParts, projectsHere } from "../agent/contract
 import { type StandingId, StandingKind } from "../agent/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { asksPeople } from "../shared/questions.ts";
+import { nearest } from "../shared/things.ts";
 import { ArchivedNow, chatOf } from "./chats.ts";
-import { Coordinators } from "./contract.server.ts";
+import { BranchStarter, Coordinators } from "./contract.server.ts";
 import type { Branch, BranchId, RepositoryId } from "./contract.ts";
 import { type Chat, LISTED, type Listed, refused, repositoryOf, type Said, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -79,6 +79,10 @@ export function serveTold(host: FacetHost<PiRoamPrincipal>): void {
 					session: branch.session,
 					private: listed.private,
 				})),
+	}));
+	host.serve(BranchStarter, ({ session }) => ({
+		read: async (_args, root) =>
+			(await (await root.get(BranchesStore, {})).workedOn({ session }, root))?.branch.startedBy || null,
 	}));
 	// Registries are read from an object's `self`.
 	contribute(host, branchesPlugin.id("now"), (part) => {
@@ -315,11 +319,8 @@ async function namedOf(session: SessionId, named: string, root: Root): Promise<L
 
 /** The @ultimate in effect at `workspace`: the nearest there or above. */
 async function ultimateAt(workspace: WorkspaceId, root: Root): Promise<StandingId | undefined> {
-	const things = await root.get(ThingsList, { workspace, kind: StandingKind.name, from: "" });
-	const listed = await things.list.watch(root);
-	await listed.stop();
-	const nearest = listed.value.rows.findLast((row) => !row.hidden);
-	return nearest && idOf(StandingKind, nearest);
+	const row = await nearest(workspace, StandingKind.name, "", root);
+	return row && idOf(StandingKind, row);
 }
 
 const WORDS: Readonly<Record<Branch["state"], string>> = {

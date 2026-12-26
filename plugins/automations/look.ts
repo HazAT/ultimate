@@ -66,9 +66,14 @@ function whyIn(ended: string, said: string): string {
 	return [ended, said.slice(-WHY).trim()].filter(Boolean).join(": ");
 }
 
-/** At most one byte more than allowed, also where the script wrote the file itself. */
+/** At most one byte more than allowed, also where the script wrote the file itself; nothing where there is none. */
 async function printed(path: string): Promise<Buffer> {
-	const file = await open(path, "r");
+	const file = await open(path, "r").catch((error: NodeJS.ErrnoException) => {
+		// It never began, or took the file away: how it ended says more.
+		if (error.code === "ENOENT") return undefined;
+		throw error;
+	});
+	if (file === undefined) return Buffer.alloc(0);
 	try {
 		const { buffer, bytesRead } = await file.read(Buffer.alloc(PRINTED + 1), 0, PRINTED + 1, 0);
 		return buffer.subarray(0, bytesRead);

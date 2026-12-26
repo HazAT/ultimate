@@ -33,12 +33,16 @@ export async function hear(cue: Cue, id: string, at: number, volume: Volume): Pr
 	}
 }
 
-/** Takes `event` for this tab; `false` when another has it. The lock is what makes two tabs take turns. */
-function claimed(event: string): Promise<boolean> {
-	return navigator.locks.request(CLAIMS, () => {
+/**
+ * Takes `event` for this tab; `false` when another has it. The lock is what makes two tabs take turns; a page over plain
+ * HTTP has none, and there two tabs may both sound.
+ */
+async function claimed(event: string): Promise<boolean> {
+	const claim = () => {
 		const claims = (localStorage.getItem(CLAIMS) ?? "").split("\n");
 		if (claims.includes(event)) return false;
 		localStorage.setItem(CLAIMS, [...claims, event].slice(-CLAIMS_KEPT).join("\n"));
 		return true;
-	});
+	};
+	return navigator.locks === undefined ? claim() : navigator.locks.request(CLAIMS, claim);
 }
