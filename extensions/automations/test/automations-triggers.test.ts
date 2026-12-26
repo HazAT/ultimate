@@ -439,7 +439,7 @@ it('rolls back a fire and its cursor together, then retries exactly once', async
   expect((await f.record(a.id)).fires).toBe(1)
 })
 
-it('uses context hysteresis and catches a missed crossing on open once', async () => {
+it('fires once per context crossing and catches a missed crossing on open once', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   const f = await fixture()
   await f.harness.commit(async (tx) => {
@@ -453,8 +453,7 @@ it('uses context hysteresis and catches a missed crossing on open once', async (
     [79, 0, true],
     [81, 1, false],
     [85, 1, false],
-    [75, 1, false],
-    [69, 1, true],
+    [79, 1, true],
     [81, 2, false],
   ] as const) {
     await f.usage(percent)
@@ -636,55 +635,29 @@ it('nudges only the standing @ultimate, not a coordinator or another standing ag
   expect(record.condition?.nudged).toEqual([f.target])
 })
 
-it('re-arms context conditions below scaled hysteresis, on compaction, and when update changes threshold', async () => {
+it('re-arms a context condition below its line and evaluates a changed one at once', async () => {
   const f = await fixture()
   await f.standing('ultimate', f.target)
-  const other = await f.harness.commit(async (tx) => {
-    const child = await tx.createConversation({ ownership: { kind: 'ownerless' } })
-    await configure(tx, child.id, {})
-    return child.id
-  }, context)
-  const a = (await f.action('create', {
+  const { id } = (await f.action('create', {
     name: 'Low threshold',
-    condition: { metric: 'context', of: `@ultimate`, above: 10 },
-  })) as Automation
-  await f.usage(11)
-  await until(async () => (await f.record(a.id)).fires === 1)
-  expect((await f.record(a.id)).condition?.armed).toBe(false)
-
-  // Scaled hysteresis lets above: 10 re-arm below 5% instead of an unreachable < 0%.
-  await f.usage(4)
-  await until(async () => (await f.record(a.id)).condition?.armed === true)
-  await f.usage(11)
-  await until(async () => (await f.record(a.id)).fires === 2)
-  expect((await f.record(a.id)).condition?.armed).toBe(false)
-
-  // Unrelated compaction does not re-arm; watched compaction does.
-  await f.emit('conversations.compacted', { conversation: other, entry: 1 })
-  await f.settle()
-  expect((await f.record(a.id)).condition?.armed).toBe(false)
-  await f.emit('conversations.compacted', { conversation: f.target, entry: 2 })
-  await f.settle()
-  expect((await f.record(a.id)).condition?.armed).toBe(true)
-
-  // Updating with the same target and threshold keeps armed: false.
-  await f.usage(15)
-  await until(async () => (await f.record(a.id)).fires === 3)
-  expect((await f.record(a.id)).condition?.armed).toBe(false)
-  await f.action('update', {
-    id: a.id,
     condition: { metric: 'context', of: '@ultimate', above: 10 },
-  })
-  expect((await f.record(a.id)).condition?.armed).toBe(false)
-  expect((await f.record(a.id)).fires).toBe(3)
-
-  // Changing above re-arms and evaluates against current usage.
-  await f.usage(40)
-  await until(async () => (await f.record(a.id)).condition?.value === 40)
-  await f.action('update', {
-    id: a.id,
-    condition: { metric: 'context', of: '@ultimate', above: 22 },
-  })
-  expect((await f.record(a.id)).fires).toBe(4)
-  expect((await f.record(a.id)).condition?.armed).toBe(false)
+  })) as Automation
+  const measure = async (percent: number) => {
+    await f.usage(percent)
+    await until(async () => (await f.record(id)).condition?.value === percent)
+    return (await f.record(id)).fires
+  }
+  const save = async (above: number) => {
+    await f.action('update', { id, condition: { metric: 'context', of: '@ultimate', above } })
+    return (await f.record(id)).fires
+  }
+  expect(await measure(11)).toBe(1)
+  expect(await measure(6)).toBe(1)
+  expect(await measure(11)).toBe(2)
+  await f.emit('conversations.compacted', { conversation: f.target, entry: 1 })
+  await f.settle()
+  expect(await measure(40)).toBe(2)
+  expect(await save(10)).toBe(2)
+  expect(await save(22)).toBe(3)
+  expect(await save(22)).toBe(3)
 })

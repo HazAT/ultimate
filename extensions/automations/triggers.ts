@@ -155,8 +155,7 @@ export function triggers(
     if (usage.percent === undefined) return
     const condition = a.condition
     condition.value = usage.percent
-    const rearmBelowPercent = condition.above - Math.min(10, condition.above / 2)
-    if (usage.percent < rearmBelowPercent) condition.armed = true
+    if (usage.percent < condition.above) condition.armed = true
     if (usage.percent < condition.above || !condition.armed) return
     const count = (n: number) =>
       Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
@@ -219,17 +218,6 @@ export function triggers(
           ? standing[value.slice(1)]
           : null
         : value
-    if (event.name === Compacted.name) {
-      const compacted = (event.data as { conversation: ConversationId }).conversation
-      for (const a of Object.values(state.automations)) {
-        if (!a.enabled || !a.condition || a.id === NUDGE || a.condition.armed) continue
-        const of = a.condition.of
-        const matches = STANDING.test(of)
-          ? Object.hasOwn(standing, of.slice(1)) && standing[of.slice(1)] === compacted
-          : of === `#${compacted}`
-        if (matches) a.condition.armed = true
-      }
-    }
     for (const a of Object.values(state.automations)) {
       if (!a.enabled || a.event?.name !== event.name || event.id <= a.event.sinceEvent) continue
       const answeredBeforeCreation =
