@@ -103,7 +103,8 @@ function StepLine(
 				</span>
 			) : (
 				<span className={styles.stepWords} data-thought="">
-					{(!told && plainThought(step.text).split("\n").at(-1)) || t(done ? "reasoned" : "reasoning")}
+					{(!told && plainThought(step.text).split("\n").at(-1)) ||
+						t(step.kind === "note" ? "toolWriting" : done ? "reasoned" : "reasoning")}
 				</span>
 			)}
 		</>
@@ -152,36 +153,48 @@ export function Thoughts({
 	);
 }
 
-/** Words that may still be fading in; the ones before them are one plain text, so a long thought stays cheap. */
-const FADING = 40;
+/** How many of the parts a thought came in may still be fading in; what came before them is one plain text. */
+const FADING = 6;
+const FADE = { duration: 450, easing: "cubic-bezier(0.22, 1, 0.36, 1)" } as const;
 
+/**
+ * Words that fade in as they come. Their elements stay and only the texts in them change: with an element that comes or goes the
+ * browser looks through the page for each `:has()` of all style sheets, and that with every word of every agent on it.
+ */
 function FadingWords({ text }: { readonly text: string }) {
-	const words = text.match(/\S+\s*/g) ?? [];
-	const shown = useRef(0);
-	const from = shown.current;
+	const [{ length, parts }, setCame] = useState<{
+		readonly length: number;
+		readonly parts: readonly { readonly from: number; readonly at: number }[];
+	}>({ length: 0, parts: [] });
+	if (text.length !== length)
+		setCame({
+			length: text.length,
+			parts: [
+				...parts.filter(({ from }) => from < text.length),
+				...(text.length > length ? [{ from: length, at: performance.now() }] : []),
+			].slice(-FADING),
+		});
+	const fading = useRef<HTMLSpanElement>(null);
 	useLayoutEffect(() => {
-		shown.current = words.length;
-	});
-	const plain = Math.max(0, words.length - FADING);
-	const stagger = Math.min(12, 160 / Math.max(1, words.length - from));
+		if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		const now = performance.now();
+		[...fading.current!.children].forEach((element, at) => {
+			for (const each of element.getAnimations()) each.cancel();
+			const part = parts[at];
+			if (part === undefined || now - part.at >= FADE.duration) return;
+			element.animate({ opacity: [0, 1] }, FADE).currentTime = now - part.at;
+		});
+	}, [parts]);
 	return (
 		<>
-			{words.slice(0, plain).join("")}
-			{words.slice(plain).map((word, at) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: a word is its place in a text that only grows.
-				<Word delay={Math.round(Math.max(0, plain + at - from) * stagger)} key={plain + at} text={word} />
-			))}
+			{text.slice(0, parts[0]?.from)}
+			<span ref={fading}>
+				{Array.from({ length: FADING }, (_, at) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: the elements stay, the parts move through them.
+					<span key={at}>{parts[at] === undefined ? "" : text.slice(parts[at].from, parts[at + 1]?.from)}</span>
+				))}
+			</span>
 		</>
-	);
-}
-
-/** Its delay is the one it came with. */
-function Word({ text, delay }: { readonly text: string; readonly delay: number }) {
-	const [came] = useState(delay);
-	return (
-		<span className={styles.word} style={{ animationDelay: `${came}ms` }}>
-			{text}
-		</span>
 	);
 }
 

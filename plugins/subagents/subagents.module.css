@@ -508,6 +508,17 @@
 		order: 1;
 	}
 
+	/* What it does right now has the whole width, and the time stands beside the name. */
+	[data-subagents-state="working"] .name {
+		flex: 1 1 8rem;
+	}
+
+	.doing {
+		flex: 0 0 100%;
+		order: 1;
+		min-inline-size: 0;
+	}
+
 	/* In the time's place, below the name. */
 	@media (hover: hover) {
 		.act {
@@ -515,6 +526,54 @@
 			translate: none;
 		}
 	}
+}
+
+/* On the card of its start in a chat, which is a grid: what it does below the name, how it ended beside it. */
+.now {
+	grid-area: 2 / 2 / auto / -1;
+	pointer-events: none; /* It is the card that is pressed. */
+	padding-block-end: 0.625rem;
+}
+
+/* The room it had, once it is done: as high as that is (`live-work.module.css`, with the padding above). */
+.folding {
+	grid-area: 2 / 1;
+	block-size: 0;
+	animation: fold 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes fold {
+	from {
+		block-size: 7rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.folding {
+		animation: none;
+	}
+}
+
+.waiting {
+	max-inline-size: none;
+}
+
+.ended {
+	display: flex;
+	grid-area: 1 / 3;
+	gap: 1ch;
+	margin-inline-start: 0.75rem;
+}
+
+/* In what the name and how it stands leave. */
+.why {
+	flex: 1;
+	inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-code);
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* The head of a tab. */

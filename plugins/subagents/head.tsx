@@ -19,6 +19,7 @@ import { Return } from "../shared/icons.tsx";
 import { Section } from "../shared/section-card.tsx";
 import { styled } from "../shared/styled.ts";
 import { useModelNames } from "./list.tsx";
+import { LiveCards } from "./live-cards.tsx";
 import { messages } from "./messages.ts";
 import { Role, Standing, Tile } from "./parts.tsx";
 import { failureOf, stateOf, useReport } from "./standing.ts";
@@ -40,6 +41,7 @@ export function HeadedTranscript({
 			) : (
 				<ChangesKey at="chat" session={session} />
 			)}
+			{conversation === undefined ? null : <LiveCards conversation={conversation} session={session} />}
 			<BuiltIn {...props} />
 		</>
 	);
