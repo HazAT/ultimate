@@ -159,3 +159,80 @@ export const Runs = barPlugin.remote("runs", {
 		look: method(obj({})),
 	},
 });
+
+/**
+ * What is newer than the Pi Roam this Pi runs, as last seen (`at`; `NO_TIME`: never). `kind`: "checkout" of its source,
+ * which goes by its `main`; "build" of pi.dev's, which goes by its stable channel; "other", which nobody asks about.
+ */
+export const RoamNews = obj({
+	kind: oneOf("checkout", "build", "other"),
+	at: EpochMs,
+	/** The running build and the stable channel's newest; empty of a checkout. */
+	build: str(),
+	newestBuild: str(),
+	/** The commit of `main` that runs, below what was put on top, and the newest one; `null`: not known. */
+	running: union([Commit, nul()]),
+	newest: union([Commit, nul()]),
+	/** How many commits came since `running`, and the newest few of them; -1: not known. */
+	count: int(),
+	newer: arr(Commit),
+});
+export type RoamNews = Static<typeof RoamNews>;
+
+/** A release of Ultimate, as its `release.json` lists it (`scripts/install/README.md`). */
+export const Release = obj({ version: str(), asOf: str(), at: EpochMs, landings: int(), titles: arr(str()) });
+export type Release = Static<typeof Release>;
+
+/**
+ * What is newer than the Ultimate this Pi runs, as last seen. `kind`: "release" goes by the branch its folder was
+ * fetched from; "checkout" of the source, which is updated where it is made; "other", which nobody asks about.
+ */
+export const UltimateNews = obj({
+	kind: oneOf("release", "checkout", "other"),
+	at: EpochMs,
+	/** The release that runs and the newest, by number; a release that has none by its commit. */
+	version: str(),
+	newest: str(),
+	/** Whether the newest is another one than what runs. */
+	behind: bool(),
+	/** The releases since the one that runs, newest first, as far as the newest lists them. */
+	releases: arr(Release),
+	/** The builds of pi.dev's the newest release has patches for. */
+	builds: arr(str()),
+});
+export type UltimateNews = Static<typeof UltimateNews>;
+
+/**
+ * What `ultimate update` wrote last (`scripts/install/README.md`): the step it is at, from what to what, and how it
+ * ended; `outcome` is empty while it runs. `at`: when it wrote it.
+ */
+export const Update = obj({
+	step: str(),
+	from: obj({ build: str(), commit: str() }),
+	to: obj({ build: str(), commit: str() }),
+	outcome: str(),
+	summary: str(),
+	at: EpochMs,
+});
+export type Update = Static<typeof Update>;
+
+/** For owners only, as `Runs`. It asks at most every 6 hours while an owner holds it, and on `check`. */
+export const Versions = barPlugin.remote("versions", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		/** When it asked last, whatever came of it (`NO_TIME`: never), and why that failed; empty: it didn't. */
+		checkedAt: EpochMs,
+		failed: str(),
+		roam: union([RoamNews, nul()]),
+		ultimate: union([UltimateNews, nul()]),
+		/** `null`: no update was ever run here. */
+		update: union([Update, nul()]),
+	},
+	methods: {
+		/** Asks now, whenever it asked last. */
+		check: method(obj({})),
+	},
+});
