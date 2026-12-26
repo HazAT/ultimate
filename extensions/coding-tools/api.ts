@@ -21,7 +21,8 @@ export const CodingToolsApi = defineApi<CodingToolsService>()('coding-tools')
 
 /**
  * On the root: the background groups each conversation started that still run, by conversation → group names. A
- * group leaves when it ends, when its conversation or an owner concludes, or when the process that started it exits.
+ * group leaves when it ends, when `stopBackground` takes it, when its conversation or an owner concludes, or when the
+ * process that started it exits.
  */
 export const BackgroundGroups = defineDoc<{ started: Record<string, string[]> }>({
   kind: BackgroundGroupsDoc.kind,
