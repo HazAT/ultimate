@@ -17,6 +17,11 @@
 	color: var(--waits);
 }
 
+/* A note waits for nobody: the colour of something to read. */
+.news {
+	color: var(--u-news, var(--semantic-color-icon-information));
+}
+
 .state[data-tone="positive"] {
 	color: var(--semantic-color-text-positive);
 }

@@ -25,7 +25,7 @@ import { askPlugin } from "./plugin.ts";
 import { checkQuestions } from "./questions.ts";
 import { askedBy } from "./raise.ts";
 import { type AskRow, AskStore, serveStore, takesAnswer } from "./store.ts";
-import { DoRequest, PluginRunRequest, RunRequest } from "./todo.ts";
+import { DoRequest, NoteRequest, PluginRunRequest, RunRequest } from "./todo.ts";
 import { serveToDos, serveTodo } from "./todo-server.ts";
 import { serveTodoStore, TodoStore } from "./todo-store.ts";
 import { closedText } from "./words.ts";
@@ -34,7 +34,7 @@ const Switches = askPlugin.thingValue(AskToolsKind, "switches", switchesValue([A
 
 export default defineFacet((host, self) => {
 	serveToolSwitches(host, AskToolsKind, [ASK], Switches);
-	serveRequestTypes(self, [AskRequest, RunRequest, PluginRunRequest, DoRequest]);
+	serveRequestTypes(self, [AskRequest, RunRequest, PluginRunRequest, DoRequest, NoteRequest]);
 	serveStore(host);
 	serveTodoStore(host);
 	serveTodo(host);

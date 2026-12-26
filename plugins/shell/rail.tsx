@@ -60,9 +60,9 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const { ours, activity, loading } = useOurs(model);
 	const { ids: order, here, foldOf, turn } = useOrder(activity, nav);
 	const global = useGlobal(model);
-	const { needs: you, alone, all } = useInbox();
+	const { needs: you, notes, alone, all } = useInbox();
 	const asking = useMemo<Asking>(() => ({ you, all: new Set(you.keys()) }), [you]);
-	const unreads = useUnreads(you);
+	const unreads = useUnreads(you, notes);
 	const inRows = forYouIn(
 		unreads,
 		unreads.keys(),

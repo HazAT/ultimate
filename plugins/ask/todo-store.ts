@@ -77,10 +77,16 @@ const ASKED = {
 	/** Those Pi Roam lets answer it. */
 	to: arr(obj({ person: PersonId, name: str() })),
 };
-const TodoAsked = obj({
+const ASKED_V2 = {
 	...ASKED,
 	/** What they are to say in session `chat`. */
 	message: opt(obj({ text: str(), chat: SessionId })),
+};
+const AskedV2 = obj(ASKED_V2);
+const TodoAsked = obj({
+	...ASKED_V2,
+	/** Only for people to read or do: its end wakes nobody. */
+	note: opt(bool()),
 });
 
 const Someone = { person: PersonId, name: str() };
@@ -122,14 +128,14 @@ export const TodosV1 = askPlugin.table("todos", {
 	indexes: { by_session: ["session", "todo"] },
 });
 /** Version 2: words for another chat. `chat`: its session; empty: none. */
-const TodoTable = evolveTable(TodosV1, (t) =>
+const TodosV2 = evolveTable(TodosV1, (t) =>
 	t
 		.add("chat", str({ default: "" }))
 		.json(
 			"asked",
-			json(TodoAsked, {
+			json(AskedV2, {
 				version: 2, // a message for another chat
-				migrate: (old) => old as Static<typeof TodoAsked>,
+				migrate: (old) => old as Static<typeof AskedV2>,
 			}),
 		)
 		.json(
@@ -140,6 +146,16 @@ const TodoTable = evolveTable(TodosV1, (t) =>
 			}),
 		)
 		.index("by_chat", ["chat", "todo"]),
+);
+/** Version 3: a note, whose end wakes nobody. */
+const TodoTable = evolveTable(TodosV2, (t) =>
+	t.json(
+		"asked",
+		json(TodoAsked, {
+			version: 3, // a note
+			migrate: (old) => old as Static<typeof TodoAsked>,
+		}),
+	),
 );
 type Row = RowOf<ColumnsOf<typeof TodoTable>>;
 type Command = NonNullable<Row["asked"]["run"]>;
@@ -293,8 +309,8 @@ export function serveTodoStore(host: FacetHost<PiRoamPrincipal>): void {
 					const { state } = row;
 					if (["open", "starting", "running", "closed"].includes(state.kind)) return true;
 					await close(row, root);
-					// A plugin that asked follows the request itself.
-					if (row.asked.conversation !== NOWHERE) await tell(row, state as Ended, root);
+					// A plugin that asked follows the request itself; nobody waits for a note.
+					if (row.asked.conversation !== NOWHERE && row.asked.note !== true) await tell(row, state as Ended, root);
 					return true;
 				};
 				await untilDone(`ask: ending ${todo}`, () => asServer(end, ctx), ctx);
@@ -606,7 +622,8 @@ export function serveTodoStore(host: FacetHost<PiRoamPrincipal>): void {
 					))
 						if (
 							(state.kind === "open" || state.kind === "starting" || state.kind === "running") &&
-							asked.conversation === conversation
+							asked.conversation === conversation &&
+							asked.note !== true
 						)
 							open.push({ todo, title: asked.title, by: state.kind === "open" ? "" : state.name });
 					return open;

@@ -7,7 +7,7 @@ import { type RequestFormProps, useAction, useHeld, useMessages } from "@earendi
 import type { EntryRendererProps, ItemCall } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useState } from "react";
 import { EventCard, type Tone } from "../shared/event-card.tsx";
-import { Talk } from "../shared/icons.tsx";
+import { Note, Talk } from "../shared/icons.tsx";
 import styles from "./ask.module.css";
 import { Time, ToChat } from "./ask-card.tsx";
 import { useHandOver } from "./contract.web.ts";
@@ -76,7 +76,15 @@ function TodoCard(props: {
 			{live || away ? (
 				<div className={styles.card} data-todo-state={state.kind}>
 					<div className={styles.head}>
-						{view.run !== null ? <Terminal /> : view.message !== null ? <Talk /> : <Hand />}
+						{view.run !== null ? (
+							<Terminal />
+						) : view.message !== null ? (
+							<Talk />
+						) : view.note ? (
+							<Note />
+						) : (
+							<Hand />
+						)}
 						<State view={view} />
 						{"at" in state ? <Time at={state.at} /> : null}
 					</div>
@@ -108,16 +116,17 @@ function Folded({ view, children }: { readonly view: TodoView; readonly children
 }
 
 /** How it stands, in the colour of that. */
-function State({ view: { state, mayEnd, to } }: { readonly view: TodoView }) {
+function State({ view: { state, mayEnd, to, note } }: { readonly view: TodoView }) {
 	const { t, locale } = useMessages(messages);
 	const wordsOf = useWords();
 	if (state.kind === "open") {
 		const names = new Intl.ListFormat(locale, { type: "disjunction" }).format(to);
+		if (note) return <span className={own.news}>{mayEnd ? t("noteForYou") : t("noteFor", names)}</span>;
 		return <span className={own.waits}>{mayEnd ? t("forYou") : t("awaiting", names)}</span>;
 	}
 	return (
-		<span className={own.state} data-tone={toneOf(state)}>
-			{wordsOf(state)}
+		<span className={own.state} data-tone={note ? "neutral" : toneOf(state)}>
+			{wordsOf(state, note)}
 		</span>
 	);
 }
@@ -125,7 +134,8 @@ function State({ view: { state, mayEnd, to } }: { readonly view: TodoView }) {
 /** Says how a to-do stands. */
 function useWords() {
 	const { t } = useMessages(messages);
-	return (state: TodoState): string => {
+	return (state: TodoState, note = false): string => {
+		if (note && state.kind === "done") return t("notedBy", state.name);
 		switch (state.kind) {
 			case "open":
 				return t("forYou");
@@ -241,7 +251,20 @@ function Actions({ chat, held, onShow, view }: Parts & { readonly chat: Chat }) 
 				<p className={own.sees}>{chat === null ? t("noChat") : t("yours", chat.name)}</p>
 			) : null}
 			<span className={styles.actions}>
-				{mayEnd ? (
+				{mayEnd && view.note ? (
+					<button
+						className={styles.send}
+						data-ask-send="answering"
+						data-todo-noted=""
+						disabled={action.pending}
+						onClick={() => void act("done")}
+						title={t("notedHint")}
+						type="button"
+					>
+						{t("noted")}
+					</button>
+				) : null}
+				{mayEnd && !view.note ? (
 					<button
 						className={styles.dismiss}
 						data-todo-dismiss=""
@@ -295,7 +318,7 @@ function Actions({ chat, held, onShow, view }: Parts & { readonly chat: Chat }) 
 						</span>
 					</button>
 				) : null}
-				{mayEnd && plain ? (
+				{mayEnd && plain && !view.note ? (
 					<button
 						className={styles.send}
 						data-ask-send="answering"

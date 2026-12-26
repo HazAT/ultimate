@@ -2,6 +2,7 @@
 import {
 	agentTool,
 	arr,
+	bool,
 	described,
 	invalid,
 	obj,
@@ -35,7 +36,7 @@ export const todoTool = (session: SessionId, where: Where) =>
 			"opens a terminal of their own and runs it, on a phone too; nothing runs before. With `message` and `chat`, one press " +
 			"opens that chat with the text in its message box, and they send it as their own words: never give them words to copy. Your run goes on: do what doesn't depend on it, then end your " +
 			"turn. How it ended wakes you, with the exit code and the end of what it showed. Never ask people whether they are done: " +
-			`look with \`${LOOK_AT_TO_DO}\`. For a decision or an approval use \`ask\`. Never put a secret into ` +
+			`look with \`${LOOK_AT_TO_DO}\`. With \`note\`, it is only for them to read or do in their own time, as news or a result to look at: nothing waits for it, and its end wakes nobody. For a decision or an approval use \`ask\`. Never put a secret into ` +
 			"any of this, and never ask people to write one into the chat: they type it into the terminal.",
 		parameters: obj({
 			title: described(
@@ -75,15 +76,23 @@ export const todoTool = (session: SessionId, where: Where) =>
 				),
 			),
 			to: opt(described(arr(PersonId, { min: 1 }), "The people it is for. Left out: everybody this session asks.")),
+			note: opt(
+				described(
+					bool(),
+					"true: a note, without `command` or `message`. Its card has one key, Noted, and its end wakes nobody.",
+				),
+			),
 		}),
 		// The server knows the call, and answers what it asked for.
 		replay: "safe",
-		execute: async ({ title, why, command, sees, folder, machine, message, chat, to }, api, context) => {
+		execute: async ({ title, why, command, sees, folder, machine, message, chat, to, note }, api, context) => {
 			if (title.trim() === "" || why.trim() === "") throw invalid("args", "ask: title or why is empty");
 			if (command === undefined && (sees ?? folder ?? machine) !== undefined)
 				throw invalid("args", "ask: sees, folder and machine go with a command");
 			if ((message === undefined) !== (chat === undefined))
 				throw invalid("args", "ask: message and chat go together");
+			if (note === true && (command ?? message) !== undefined)
+				throw invalid("args", "ask: a note has no command and no message: ask without `note`");
 			if (command !== undefined && message !== undefined)
 				throw invalid(
 					"args",
@@ -105,10 +114,15 @@ export const todoTool = (session: SessionId, where: Where) =>
 				...(run === undefined ? {} : { run }),
 				...(message === undefined || chat === undefined ? {} : { message: { text: message.trim(), chat } }),
 				...(to === undefined ? {} : { to }),
+				...(note === true ? { note } : {}),
 			};
 			const asked = await chord(async (ctx) => (await ctx.get(Todos, { session })).ask(given, ctx), context);
 			const withdraw = `${agentTool(Workspace.name, "withdraw")}({ request: "${asked.todo}" })`;
 			const at = run === undefined ? "" : ` It will run on ${asked.where}.`;
+			if (note === true) {
+				const text = `It waits in the Inbox of ${asked.to.join(", ")} as a note. Its end wakes nobody: don't wait for it. ${withdraw} takes it back.`;
+				return { output: [{ type: "text", text }], details: { todo: asked.todo } };
+			}
 			const text = `It waits in the Inbox of ${asked.to.join(", ")}.${at} How it ends wakes you: go on with what doesn't depend on it. ${LOOK_AT_TO_DO}({ request: "${asked.todo}" }) shows how it stands${run?.sees === "output" ? ", with its terminal" : ""}. ${withdraw} takes it back.`;
 			return { output: [{ type: "text", text }], details: { todo: asked.todo } };
 		},

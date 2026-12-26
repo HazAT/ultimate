@@ -48,9 +48,11 @@ export function endText(
 export function lookText(
 	title: string,
 	state: TodoState,
-	now?: { readonly output?: string; readonly quiet?: number },
+	now?: { readonly output?: string; readonly quiet?: number; readonly note?: boolean },
 ): string {
 	const who = ("name" in state && state.name) || "Somebody";
+	if (now?.note === true && state.kind === "open") return `Nobody has read your note yet: ${title}`;
+	if (now?.note === true && state.kind === "done") return `${who} read your note: ${title}`;
 	if (state.kind === "open" && (state.moved || state.failed !== undefined))
 		return `Somebody pressed Run, but it didn't run: ${title}\n${state.moved ? "Its machine or folder is another one by now, which their card shows." : `The terminal didn't open: ${state.failed}`}\nIt waits for them to press Run again. If that can't help, take it back and ask anew.`;
 	if (state.kind === "open") return `Nobody pressed Run or said that it is done yet: ${title}`;

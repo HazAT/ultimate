@@ -95,6 +95,8 @@ export const TodoView = obj({
 	mayEnd: bool(),
 	/** Whether the terminal is the reader's own: they opened it. */
 	mine: bool(),
+	/** Only for people to read or do: nobody waits for it, and its end wakes nobody. */
+	note: bool(),
 });
 export type TodoView = Static<typeof TodoView>;
 
@@ -105,7 +107,7 @@ export const READ_BYTES = 256 * 1024;
 
 /** What somebody has to do in session `session`, for everybody who may read its chat. */
 export const Todo = askPlugin.remote("todo", {
-	version: 3, // what a plugin asks for, of which no agent gets anything
+	version: 4, // a note, whose end wakes nobody
 	params: { session: SessionId, todo: TodoId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -157,6 +159,13 @@ export const DoRequest = askPlugin.request("do", {
 	...request,
 	answeredBy: { atLeast: participant },
 	title: todoMessages.message("doTitle"),
+});
+
+/** A note: only for people to read or do, and no agent waits for it. */
+export const NoteRequest = askPlugin.request("note", {
+	...request,
+	answeredBy: { atLeast: participant },
+	title: todoMessages.message("noteTitle"),
 });
 
 /** What its end leaves in the transcript, which wakes the agent. */
