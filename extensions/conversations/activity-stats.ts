@@ -9,6 +9,7 @@ import type {
 import { UsageDoc } from '@earendil-works/pi-durable'
 import { isInput } from '../../lib/entries.shared.ts'
 import { offsetEntryId, parseEntryId } from '../../lib/ids.shared.ts'
+import { pace } from '../../lib/timers.shared.ts'
 
 type Counts = { turns: number; calls: number; lastAt?: number }
 type Checkpoint = Counts & { entry: EntryId }
@@ -24,8 +25,10 @@ export async function activityStats(harness: Harness, ids: ConversationId[], con
       history.delete(id)
       continue
     }
+    const record = await harness.commit((tx) => tx.conversation(id), context)
+    const forkedAt = record?.parent?.at ?? parseEntryId(0)
     const tally: Checkpoint = {
-      ...(history.get(id) ?? { turns: 0, calls: 0, entry: parseEntryId(0) }),
+      ...(history.get(id) ?? { turns: 0, calls: 0, entry: forkedAt }),
     }
     const query: Omit<EntryQuery, 'conversationId'> = {
       minEntryId: offsetEntryId(tally.entry, 1),
@@ -33,10 +36,10 @@ export async function activityStats(harness: Harness, ids: ConversationId[], con
     }
     let cursor: Cursor | undefined
     do {
+      await pace(0, context.abortSignal)
       const page = await conversation.entries(query, 256, cursor, context)
       for (const entry of page.items) {
         tally.entry = entry.id
-        if (entry.conversationId !== id) continue
         if (isInput(entry)) tally.turns++
         const first = entry.model?.[0]
         if (first?.role === 'assistant')
