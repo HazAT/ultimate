@@ -1,7 +1,7 @@
 // Ultimate in Pi Roam's own page: the sidebar, the tabs, the sign of a working agent, colours, type, the mark and the browser tab.
 // How a chat looks is `ultimate.transcript`'s; everything else on the page is Pi Roam's.
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, HomeIcon, pageHold, RequestSheet, RowList } from "@earendil-works/pi-roam/v1/web";
+import { appView, HomeIcon, PageView, pageHold, RequestSheet, RowList } from "@earendil-works/pi-roam/v1/web";
 import { messages as chrome, TitleBarView } from "@earendil-works/pi-roam/v1/web/chrome";
 import { CodingScreenTitle, RailFootView, RailView, SessionStripView } from "@earendil-works/pi-roam/v1/web/coding";
 import { PaneTabBar } from "@earendil-works/pi-roam/v1/web/layout";
@@ -27,6 +27,7 @@ import { StartApp } from "./start.tsx";
 import { switchOf } from "./switch.tsx";
 import { OurStrip, OurTabBar } from "./tabs.tsx";
 import { OurTitleBar } from "./title-bar.tsx";
+import { PageWithUnavailable } from "./unavailable.tsx";
 import { WorkingDot } from "./working-dot.tsx";
 import { PageZoom } from "./zoom.tsx";
 
@@ -47,6 +48,7 @@ export default defineFacet((host, self) => {
 	wrapPart(host, shellPlugin.id("foot"), RailFootView, FootWithInbox);
 	wrapPart(host, shellPlugin.id("inbox-rows"), RowList, RowsWithAskers);
 	wrapPart(host, shellPlugin.id("inbox-sheet"), RequestSheet, SheetWithAsker);
+	wrapPart(host, shellPlugin.id("unavailable"), PageView, PageWithUnavailable);
 	// `chrome: "app"`: no empty title bar while it looks for @ultimate.
 	appView(self, {
 		id: START,
