@@ -84,6 +84,8 @@ function Details({ held, runs }: { readonly held: Held; readonly runs: Told }) {
 					version={versionOf(source) || t("unknown")}
 				>
 					<CommitLines commit={source.commit} />
+					{/* A tag stands in the head. */}
+					{source.version === "" || source.commit === null ? null : <div>{short(source.commit.id)}</div>}
 					{source.madeOf === "" || source.commit === null ? null : (
 						<div>{t("release", short(source.commit.id))}</div>
 					)}
