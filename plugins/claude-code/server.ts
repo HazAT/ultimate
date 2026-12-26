@@ -107,7 +107,7 @@ const CommandNow = obj({
 	version: str(),
 	path: str(),
 	checkedAt: EpochMs,
-	/** Its `CLAUDE_CONFIG_DIR`, and the plan it was logged in on last: with another one the usage is another login's. */
+	/** The folder of its login, where one is named, and the plan it was logged in on last: with another one the usage is another login's. */
 	configDir: str(),
 	plan: str(),
 });
@@ -239,7 +239,7 @@ function serveCli(host: FacetHost<PiRoamPrincipal>): void {
 			await self.tx(async (tx) => {
 				const draft = await tx.draft(found);
 				const known = await tx.draft(command);
-				const configDir = all.CLAUDE_CONFIG_DIR ?? "";
+				const configDir = all.PI_CLAUDE_CODE_CONFIG_DIR || all.CLAUDE_CONFIG_DIR || "";
 				const plan = state === "ready" ? (now.plan ?? "") : known.plan;
 				// Another login has other limits.
 				if (

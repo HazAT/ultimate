@@ -105,8 +105,8 @@ export default defineFacet((host) => {
 		};
 		const { tool: compact, tasks } = compacting(() => harness.value, isMain);
 
-		// When a context compacts by itself, in every session of a project with @ultimate. What somebody set for a
-		// conversation counts before it (Durable's `compactionPolicy`).
+		// When a context compacts by itself, in every session of a project with @ultimate and in the global one. What
+		// somebody set for a conversation counts before it (Durable's `compactionPolicy`).
 		const compaction = part.writable<RunSettings>({});
 		part.contribute(HarnessSettings, compaction);
 
@@ -134,6 +134,9 @@ export default defineFacet((host) => {
 			}),
 		]);
 
+		const followCompaction = async (_harness: unknown, context: Context) =>
+			followWindows(session, context, (windows) => compaction.set(compactionFor(windows)));
+
 		thingHarness(part, StandingKind, (things) => {
 			// The nearest applies (`override`).
 			const held = things.at(-1);
@@ -141,8 +144,7 @@ export default defineFacet((host) => {
 			if (held === undefined || read === undefined) return { tasks };
 			return {
 				tasks,
-				effect: async (_h, context) =>
-					followWindows(session, context, (windows) => compaction.set(compactionFor(windows))),
+				effect: followCompaction,
 				tools: [
 					memory(held.thing),
 					...(isStanding(read.session.value)
@@ -161,6 +163,7 @@ export default defineFacet((host) => {
 			if (held === undefined || read === undefined) return {};
 			return {
 				...(isStanding(read.session.value) && {
+					effect: followCompaction,
 					tools: [
 						memory(held.thing, GlobalKind),
 						remember(held.thing, GlobalKind),

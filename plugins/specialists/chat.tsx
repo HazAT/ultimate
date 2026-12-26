@@ -67,14 +67,21 @@ function Addressed({ name }: { readonly name: string }) {
 	useLayoutEffect(() => {
 		const box = at.current?.closest("[data-composer-below]")?.previousElementSibling?.querySelector(WORDS);
 		if (!box) return;
+		let [theirs, ours] = ["", ""];
 		const address = () => {
 			const words = box.getAttribute(ATTRIBUTE) ?? "";
-			if (words.includes("Ultimate")) box.setAttribute(ATTRIBUTE, words.replace("Ultimate", name));
+			if (words === ours || !words.includes("Ultimate")) return;
+			[theirs, ours] = [words, words.replace("Ultimate", name)];
+			box.setAttribute(ATTRIBUTE, ours);
 		};
 		address();
 		const watch = new MutationObserver(address);
 		watch.observe(box, { attributeFilter: [ATTRIBUTE] });
-		return () => watch.disconnect();
+		return () => {
+			watch.disconnect();
+			// For the next name to stand in.
+			if (ours !== "" && box.getAttribute(ATTRIBUTE) === ours) box.setAttribute(ATTRIBUTE, theirs);
+		};
 	}, [name]);
 	return <span hidden ref={at} />;
 }

@@ -55,15 +55,18 @@ export async function overviewOf(
 		const lines: string[] = [];
 		for (const { row, summary } of facts) {
 			const session = row as string as SessionId;
-			if (session === own) continue;
 			const { run, busy, reason } = (summary ?? { run: "idle", busy: 0 }) as Partial<SessionSummary>;
 			const does = doing.filter((each) => each.session === session);
-			const said = [
-				...(run === "busy" || (busy ?? 0) > 0 ? ["works now"] : []),
-				...(run === "failed" ? [`its run failed${reason === undefined ? "" : ` (${reason})`}`] : []),
-				...((await asksPeople(session, host, root)) ? ["asked people something"] : []),
-				...does.map(({ does, cut }) => `${does}${cut ? " (a restart cuts it off)" : ""}`),
-			];
+			// That it works itself while it asks is no news to it, but what is set up for it is.
+			const state =
+				session === own
+					? []
+					: [
+							...(run === "busy" || (busy ?? 0) > 0 ? ["works now"] : []),
+							...(run === "failed" ? [`its run failed${reason === undefined ? "" : ` (${reason})`}`] : []),
+							...((await asksPeople(session, host, root)) ? ["asked people something"] : []),
+						];
+			const said = [...state, ...does.map(({ does, cut }) => `${does}${cut ? " (a restart cuts it off)" : ""}`)];
 			if (said.length > 0) lines.push(`- ${nameOf(session)}: ${said.join("; ")}`);
 		}
 		return lines;

@@ -122,7 +122,11 @@ export async function setSmall(
 		}
 	}
 	// The chats' provider is gone, or its models are still loading: later.
-	return own === undefined || own.models.length === 0 ? null : "none";
+	if (own === undefined || own.models.length === 0) return null;
+	if (now === null) return "none";
+	// Its own choice goes with the provider: not while that only fails, and not where a person chose meanwhile.
+	const isRemoved = (await things.kindOf({ thing: now.provider }, root)) === null;
+	return isRemoved && (await first.offer({ model: null, instead: now }, root)) ? "none" : null;
 }
 
 /** How long a Radius that was just connected may take to list its models, in ms: nothing tells the setup when they come. */
