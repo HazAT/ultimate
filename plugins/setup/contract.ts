@@ -5,6 +5,9 @@ import { setupPlugin } from "./plugin.ts";
 /** Ultimate's Home, what the Pi's address opens. */
 export const HomeApp = setupPlugin.app("home");
 
+/** Pi Roam's own Home, whose own address leads to Ultimate's. */
+export const PiRoamHomeApp = setupPlugin.app("pi-roam-home");
+
 /** The model the setup chose for new sessions. `instead`: Claude Code's own pick, as its login doesn't list `WANTED`. */
 export const Chosen = obj({ provider: str(), model: str(), instead: bool() });
 export type Chosen = Static<typeof Chosen>;

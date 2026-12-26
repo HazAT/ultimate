@@ -51,8 +51,8 @@ only to the provider its chat runs on. Settings, Functions chooses another model
   Where Ultimate is archived, a press opens its page, which brings it back; where it has no chat, a press starts one; where an owner removed one made by hand, a press makes it.
 - **Everybody else** sees the projects shared with them.
 
-**It stands in for Pi Roam's own Home,** wherever that is opened: as Start app, from "Switch app", with the U below the sidebar, by an old link, at the end of the tour. "Switch app" still lists both, "Home" and "Ultimate Home", as
-Pi Roam lets no plugin take another's app off that list; both open this one. What Pi Roam's Home has besides is in the Pi's Settings, the gear below the sidebar: the model providers and adding one ("New here"), Session defaults, Radius
+**It stands in for Pi Roam's own Home,** wherever that is opened: as Start app, from "Switch app", with the U below the sidebar, by an old link, at the end of the tour. "Switch app" lists "Home" and "Ultimate Home", as
+Pi Roam lets no plugin take another's app off that list; both open this one. **Pi Roam's own Home** is there too, as "Pi Roam Home". What it has besides is also in the Pi's Settings, the gear below the sidebar: the model providers and adding one ("New here"), Session defaults, Radius
 with opening this Pi from anywhere, and Backup. The sessions are in the sidebar, and the tour starts below a new session's message box.
 
 **An empty chat of @ultimate** says what it is for and offers things to press. A press only writes into the message box; nothing is sent by itself. No agent reads that greeting, and it goes with the

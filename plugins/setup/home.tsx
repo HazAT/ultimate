@@ -17,6 +17,7 @@ import {
 	AddIcon,
 	AddThing,
 	type AppProps,
+	Apps,
 	ErrorLine,
 	homePath,
 	RowList,
@@ -29,6 +30,7 @@ import {
 	useLocate,
 	useMe,
 	useMessages,
+	useRegistry,
 	useThing,
 	useThings,
 	useWorkspace,
@@ -54,6 +56,19 @@ export function Home({ path, focus }: AppProps) {
 	const place = path.at(-1)?.workspace;
 	const target = focus ?? (place === undefined ? undefined : at(place));
 	if (target === undefined) return <AtHome />;
+	return <Onward target={target} />;
+}
+
+/** Whether what opens in Home next was opened from it. Of a page just loaded nobody knows: it was. */
+let fromHome = true;
+
+/** Home shows no place. A link opened from it goes on there; Switch app names the place one was at, and means Home. */
+function Onward({ target }: { readonly target: Target }) {
+	const [isLink] = useState(fromHome);
+	useLayoutEffect(() => {
+		if (!isLink) redirect(homePath([], HomeApp));
+	}, [isLink]);
+	if (!isLink) return null;
 	return target.kind === "workspace" ? <ToProject project={target.workspace} /> : <ToCoding target={target} />;
 }
 
@@ -66,15 +81,29 @@ const APP = ["app"] as const;
 export function InPlaceOfPiHome() {
 	const route = useRoute();
 	const start = useHeld(DefaultApp, {}, APP);
-	const app = start.kind === "ready" ? start.held.data.app : undefined;
-	const isThere = route.kind === "home" && (route.app?.app ?? app) === PiHome;
+	const isAtHome = route.kind === "home";
+	const at = isAtHome ? start.kind === "ready" && start.held.data.app : undefined;
+	const named = route.kind === "unknown" ? undefined : isAtHome ? route.app : route.face;
+	const app = named?.kind === "app" ? named.app : at;
+	const isPiHome = app === PiHome;
+	// An address on its way: where it leads is said by the next one.
+	const isOnTheWay = !isAtHome && (app === HomeApp || (route.kind === "at" && route.from === HomeApp));
 	useLayoutEffect(() => {
-		if (isThere) redirect(homePath([], HomeApp));
-	}, [isThere]);
+		if (isPiHome) redirect(homePath([], HomeApp));
+		else if (!isOnTheWay) fromHome = app === HomeApp;
+	}, [isPiHome, isOnTheWay, app]);
 	return null;
 }
 
-/** Home shows no place. One opened from it, as a project just made, goes on to its @ultimate, else to the Coding app. */
+/** Pi Roam's own Home, under a name of its own: by its own one leads here. */
+export function PiRoamHome(props: AppProps) {
+	const apps = useRegistry(Apps);
+	const Own = apps?.byId.get(PiHome)?.value.component;
+	if (apps === undefined) return null;
+	return Own === undefined ? <AtHome /> : <Own {...props} />;
+}
+
+/** A project, as one just made, goes on to its @ultimate, else to the Coding app. */
 function ToProject({ project }: { readonly project: WorkspaceId }) {
 	const links = useLinks();
 	const session = useUltimateOf(project);

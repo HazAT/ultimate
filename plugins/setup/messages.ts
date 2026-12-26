@@ -6,6 +6,7 @@ const named = (plan: string) => plan.slice(0, 1).toUpperCase() + plan.slice(1).r
 export const messages = setupPlugin.messages({
 	en: {
 		app: "Ultimate Home",
+		piRoamHome: "Pi Roam Home",
 		broken: "Ultimate's Home can't be shown. Every app is under Switch app.",
 		tagline: "Your agents, one conversation per project.",
 		first: "Pick a provider, the rest sets itself up. A small model also gets longer commands and a session's first message, to describe them in a few words: through Radius or OpenAI Codex if connected, else, if one fits, through your chats' provider. You can turn that off in Settings, Functions.",
@@ -87,6 +88,7 @@ export const messages = setupPlugin.messages({
 	},
 	de: {
 		app: "Ultimate Home",
+		piRoamHome: "Pi Roam Home",
 		broken: "Ultimates Startseite lässt sich nicht zeigen. Alle Apps stehen unter „App wechseln“.",
 		tagline: "Deine Agenten, ein Gespräch pro Projekt.",
 		first: "Wähle einen Anbieter, der Rest richtet sich selbst ein. Ein kleines Modell bekommt auch längere Befehle und die erste Nachricht einer Sitzung, um sie in wenigen Worten zu beschreiben: über Radius oder OpenAI Codex, wenn verbunden, sonst, wenn eines passt, über den Anbieter deiner Chats. Abschalten kannst du das in den Einstellungen unter Funktionen.",
