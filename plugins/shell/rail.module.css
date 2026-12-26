@@ -988,3 +988,17 @@
 .rail[data-ultimate-moving] .project[data-ultimate-here] {
 	z-index: 1;
 }
+
+/* An experiment (`ONE_COLOUR` in rail.tsx): every coordinator's tile and label in one grey instead of its branch's
+ * colour. The square in a tile's corner keeps the colour of its state. */
+.rail[data-one-colour] :is(.coordinatorTile, [data-ultimate-label]) {
+	--hue-text: var(--semantic-color-text-secondary);
+}
+
+.rail[data-one-colour="projects"] [data-ultimate-project-sign] {
+	--colour: var(--semantic-color-text-secondary);
+}
+
+.rail[data-one-colour="projects"] [data-ultimate-project-sign][data-quiet] {
+	--colour: color-mix(in oklab, var(--semantic-color-text-secondary) 75%, var(--u-sidebar));
+}

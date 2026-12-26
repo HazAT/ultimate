@@ -205,7 +205,10 @@ const atWork = (state: State): State => (state === "unread" ? "idle" : state);
 /** A coordinator's mark: a tile as @ultimate's in its label's colour, with what it does in its corner. */
 export function BranchTile({ hue, state }: Pick<OurBranch, "hue"> & { readonly state: State }) {
 	return (
-		<span className={`${styles.tile} ${styles.branchTile} ${hueClass}`} data-hue={hue ?? undefined}>
+		<span
+			className={`${styles.tile} ${styles.branchTile} ${styles.coordinatorTile} ${hueClass}`}
+			data-hue={hue ?? undefined}
+		>
 			<Branch />
 			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
 		</span>
