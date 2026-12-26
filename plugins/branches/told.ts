@@ -22,6 +22,7 @@ import { type StandingId, StandingKind } from "../agent/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { asksPeople } from "../shared/questions.ts";
 import { ArchivedNow, chatOf } from "./chats.ts";
+import { Coordinators } from "./contract.server.ts";
 import type { Branch, BranchId, RepositoryId } from "./contract.ts";
 import { type Chat, LISTED, type Listed, refused, repositoryOf, type Said, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -68,6 +69,17 @@ export function serveTold(host: FacetHost<PiRoamPrincipal>): void {
 				),
 		},
 	);
+	host.serve(Coordinators, ({ session }) => ({
+		list: async (_args, root) =>
+			(await toldTo(session, root))
+				.filter(({ branch }) => !isFinished(branch))
+				.map(({ branch, listed }) => ({
+					branch: branch.branch,
+					title: branch.title,
+					session: branch.session,
+					private: listed.private,
+				})),
+	}));
 	// Registries are read from an object's `self`.
 	contribute(host, branchesPlugin.id("now"), (part) => {
 		const runtime = part.registry(ServerRuntime);

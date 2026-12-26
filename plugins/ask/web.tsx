@@ -2,12 +2,23 @@
 // the tool's switch in Settings.
 import { defineFacet, type JsonObject, type Static, Translations } from "@earendil-works/pi-roam/v1";
 import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
-import { CheckRow, ForumIcon, type RequestFormProps, requestForm, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	CheckRow,
+	ForumIcon,
+	pageHold,
+	type RequestFormProps,
+	requestForm,
+	TerminalIcon,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
+	composerPart,
 	type EntryRendererProps,
 	entryRenderer,
 	type ItemCall,
+	SessionParts,
+	sidePart,
 	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { guarded, saying } from "../shared/guard.tsx";
@@ -26,12 +37,21 @@ import {
 } from "./contract.ts";
 import { Back } from "./icons.tsx";
 import { messages } from "./messages.ts";
+import { askPlugin } from "./plugin.ts";
 import { useLabels } from "./question.tsx";
+import { ASK_TO_DO, DoRequest, LOOK_AT_TO_DO, PluginRunRequest, RunRequest, TodoEndEntry } from "./todo.ts";
+import { CallTodo, InboxTodo, TodoEnd, TodoTitle } from "./todo-card.tsx";
+import { Hand } from "./todo-icons.tsx";
+import { TakeWords } from "./todo-message.tsx";
+import { todoMessages } from "./todo-messages.ts";
+import { TerminalName, TerminalTab, TodoTerminals, terminalRoute } from "./todo-shown.tsx";
+import { WaitingAnswers } from "./uploads.tsx";
+import "./vendor/xterm.css";
 
 const broken = saying(messages.message("broken"));
 
 export default defineFacet((_host, self) => {
-	self.contribute(Translations, messages.translations);
+	self.contribute(Translations, [...messages.translations, ...todoMessages.translations]);
 	switchesPage(self, AskToolsKind, {
 		title: messages.message("kindTitle"),
 		icon: ForumIcon,
@@ -53,6 +73,43 @@ export default defineFacet((_host, self) => {
 		description: AskTitle,
 		keepDraft: true,
 	});
+	const todo = { icon: Hand, description: TodoTitle } as const;
+	const inboxTodo = guarded("a to-do in the Inbox", InboxTodo, broken);
+	for (const type of [RunRequest, PluginRunRequest])
+		requestForm(self, type, inboxTodo, { ...todo, title: todoMessages.message("runTitle") });
+	requestForm(self, DoRequest, inboxTodo, { ...todo, title: todoMessages.message("doTitle") });
+	toolCard(self, ASK_TO_DO, {
+		describe: () => ({ kind: "tool", verb: todoMessages.message("asked") }),
+		running: () => ({ kind: "tool", verb: todoMessages.message("asking") }),
+		standalone: true,
+		item: guarded("a to-do", CallTodo, broken),
+	});
+	toolCard(self, LOOK_AT_TO_DO, {
+		describe: () => ({ kind: "tool", verb: todoMessages.message("looked") }),
+		running: () => ({ kind: "tool", verb: todoMessages.message("looking") }),
+	});
+	self.contribute(SessionParts, [
+		sidePart({
+			token: TodoTerminals,
+			title: todoMessages.message("terminal"),
+			icon: TerminalIcon,
+			component: guarded("a terminal", TerminalTab, broken),
+			route: terminalRoute,
+			tabName: guarded("a terminal's tab name", TerminalName),
+			// As Pi Roam's own terminals; only a card opens it.
+			placement: "below",
+			opens: "open",
+			keepMounted: true,
+		}),
+	]);
+	// It draws nothing: from here it reaches the message box.
+	composerPart(self, {
+		slot: "below",
+		part: askPlugin.id("message"),
+		component: guarded("a message for this chat", TakeWords),
+	});
+	pageHold(self, guarded("an answer waiting for its files", WaitingAnswers));
+	entryRenderer(self, TodoEndEntry, guarded("the end of a to-do", TodoEnd, broken));
 	entryRenderer(self, AnswerEntry, guarded("an answer", Answered, broken));
 	entryRenderer(self, ClosedEntry, guarded("a closed question", Closed, broken));
 });

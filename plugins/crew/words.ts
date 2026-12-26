@@ -14,13 +14,17 @@ export function endText({ outcome, reason, command, folder, ms, tail, log }: Tes
 		passed: `The test run passed (exit 0) in ${duration(ms)}.`,
 		failed: `The test run failed: ${reason}, after ${duration(ms)}.`,
 		"cut-off":
-			"The test run was cut off by a restart of Pi or of its Crew plugin and its processes were ended. It neither passed nor failed: start it again if you still need the result.",
+			reason !== ""
+				? `${reason}, a person here, stopped the test run after ${duration(ms)}. It neither passed nor failed. Don't start the same again unless they ask for it.`
+				: "The test run was cut off by a restart of Pi or of its Crew plugin and its processes were ended. It neither passed nor failed: start it again if you still need the result.",
 	}[outcome];
 	return [
 		head,
 		`Command: ${command}`,
 		`Folder: ${folder}`,
 		log === "" ? "There is no log file: it could not be written." : `Full output: ${log}`,
-		...(outcome === "cut-off" ? [] : [tail === "" ? "It printed nothing." : `The end of its output:\n${tail}`]),
+		...(outcome === "cut-off" && reason === ""
+			? []
+			: [tail === "" ? "It printed nothing." : `The end of its output:\n${tail}`]),
 	].join("\n");
 }

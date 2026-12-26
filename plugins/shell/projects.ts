@@ -13,17 +13,20 @@ import {
 	type ThingListRow,
 	ThingsList,
 	union,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { AgentKind, type SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentKind, SessionWorkspace, type SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
 import { namedContext, useHeldEach, useLocate, usePageSlot, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import type { RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useContext, useMemo } from "react";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { type Branch, type GithubRepository, type QueueItem, RepositoryKind } from "../branches/contract.ts";
+import { type ProjectLook, useProjectLooks } from "../branches/contract.web.ts";
 import { GoalsKind, type Waits } from "../goals/contract.ts";
-import { huesOf } from "./hues.ts";
+import { type Specialist, SpecialistsKind } from "../specialists/contract.ts";
+import type { Activity } from "./on-top.ts";
 import { shellPlugin } from "./plugin.ts";
 
 export type WorkspaceRow = Extract<RailRow, { readonly kind: "workspace" }>;
@@ -33,8 +36,8 @@ export type ThingRow = Extract<RailRow, { readonly kind: "thing" }>;
 /** A project with @ultimate. */
 export type Ours = {
 	readonly row: WorkspaceRow;
-	/** Of its colour (hues.ts). */
-	readonly hue: number;
+	/** Of its sign. */
+	readonly look: ProjectLook;
 	readonly ultimate: SessionId | null;
 	/** The project memory: the thing @ultimate's session belongs to. */
 	readonly memory: ThingId;
@@ -46,6 +49,9 @@ export type Ours = {
 	readonly lander: ThingRow | undefined;
 	/** Whom its open goal waits for; nobody without `ultimate.goals`. */
 	readonly goal: Waits;
+	/** Its specialists and the thing they are; none where it has no file of one. */
+	readonly specialists: readonly Specialist[];
+	readonly specialistsThing: ThingId | undefined;
 };
 /** A branch with what the lander's queue says of it. */
 export type OurBranch = Branch & {
@@ -62,10 +68,21 @@ const LIST = ["list"] as const;
 const SESSION = ["session"] as const;
 const BRANCHES = ["github", "branches", "queue"] as const;
 const WAITS = ["waits"] as const;
+const ROWS = ["children"] as const;
+const SPECIALISTS = ["specialists"] as const;
 const SUBAGENTS = ["subagents"] as const;
+const LOCATION = ["location"] as const;
 
-/** Our projects right below the rail's root, in the rail's order. */
-export function useOurs(model: RailModel): { readonly ours: readonly Ours[]; readonly loading: boolean } {
+type OurProjects = {
+	/** By name: the sidebar has an order of its own (on-top.ts). */
+	readonly ours: readonly Ours[];
+	/** Of the sessions this reader sees in each; `undefined` until all is known. */
+	readonly activity: ReadonlyMap<WorkspaceId, Activity> | undefined;
+	readonly loading: boolean;
+};
+
+/** Our projects right below the rail's root. */
+export function useOurs(model: RailModel): OurProjects {
 	const root = model.source.useLevel(model.root, model.rootPath);
 	const projects = useMemo(
 		() => (root.kind === "ready" ? model.level(root.value).places.filter(isProject) : []),
@@ -82,23 +99,55 @@ export function useOurs(model: RailModel): { readonly ours: readonly Ours[]; rea
 	const branches = useHeldEach(RepositoryKind.contract, repositories, BRANCHES);
 	const { things: goals } = useThingsOf(withUltimate, GoalsKind);
 	const waits = useHeldEach(GoalsKind.contract, goals, WAITS);
-	const hues = useMemo(() => huesOf(standings), [standings]);
+	const { things: specialists } = useThingsOf(withUltimate, SpecialistsKind);
+	const heldSpecialists = useHeldEach(SpecialistsKind.contract, specialists, SPECIALISTS);
+	const looks = useProjectLooks(useMemo(() => withUltimate.map(({ workspace }) => workspace), [withUltimate]));
+	// Its block reads the same rows: this asks the server for nothing more.
+	const levels = useHeldEach(
+		Workspace,
+		withUltimate.map(({ workspace }) => ({ workspace })),
+		ROWS,
+	);
+	const known = root.kind === "ready" && !loading && !levels.some(isLoading);
+	const activity = useMemo(
+		() =>
+			known
+				? new Map<WorkspaceId, Activity>(
+						withUltimate.map(({ workspace }, at) => {
+							const level = levels[at];
+							const rows = level?.kind === "ready" ? level.held.data.children.rows : [];
+							const sessions = rows.filter(({ kind }) => kind === SessionWorkspace.name);
+							const times = sessions.map(({ presence }) =>
+								presence.kind === "present" ? presence.touchedAt : 0,
+							);
+							return [
+								workspace,
+								{ at: Math.max(0, ...times), sessions: sessions.map((session) => session.workspace) },
+							];
+						}),
+					)
+				: undefined,
+		[known, withUltimate, levels],
+	);
 	const ours = useMemo(
 		() =>
 			projects.flatMap((row): Ours[] => {
 				const at = standings.findIndex(({ workspace }) => workspace === row.workspace);
 				const standing = sessions[at];
-				if (standing?.kind !== "ready") return [];
+				const look = looks.get(row.workspace);
+				if (standing?.kind !== "ready" || look === undefined) return [];
 				const repositoryAt = repositories.findIndex(({ workspace }) => workspace === row.workspace);
 				const found = repositoryRows.find(({ thing }) => thing === repositories[repositoryAt]?.thing);
 				const repository = branches[repositoryAt];
 				const data = repository?.kind === "ready" ? repository.held.data : undefined;
 				const queue = data?.queue.rows;
+				const specialistsAt = specialists.findIndex(({ workspace }) => workspace === row.workspace);
+				const theirs = heldSpecialists[specialistsAt];
 				const goal = waits[goals.findIndex(({ workspace }) => workspace === row.workspace)];
 				return [
 					{
 						row,
-						hue: hues.get(row.workspace)!,
+						look,
 						ultimate: standing.held.data.session,
 						memory: standings[at]!.thing,
 						lander: found && landerRow(row, found),
@@ -110,12 +159,26 @@ export function useOurs(model: RailModel): { readonly ours: readonly Ours[]; rea
 							return { ...branch, item, place, waits: item?.state === "waiting", other };
 						}),
 						goal: goal?.kind === "ready" ? goal.held.data.waits : "nobody",
+						specialists: theirs?.kind === "ready" ? theirs.held.data.specialists : [],
+						specialistsThing: specialists[specialistsAt]?.thing,
 					},
 				];
 			}),
-		[projects, standings, hues, repositories, repositoryRows, sessions, branches, goals, waits],
+		[
+			projects,
+			standings,
+			looks,
+			repositories,
+			repositoryRows,
+			sessions,
+			branches,
+			goals,
+			waits,
+			specialists,
+			heldSpecialists,
+		],
 	);
-	return { ours, loading: isLoading(root) || loading || sessions.some(isLoading) };
+	return { ours, activity, loading: isLoading(root) || loading || sessions.some(isLoading) };
 }
 
 /** The row of a project's repository, as Pi Roam's own rail makes one of a thing. */
@@ -163,8 +226,14 @@ const isProject = (row: RailRow): row is WorkspaceRow =>
 	row.kind === "workspace" && row.workspaceKind === Project.name && row.presence.kind === "present";
 
 /** The one thing of `Kind` living in each of `places`, as the kind's contract takes it; `loading` while some may come. */
-function useThingsOf<
-	K extends typeof StandingKind | typeof GlobalKind | typeof RepositoryKind | typeof GoalsKind | typeof AgentKind,
+export function useThingsOf<
+	K extends
+		| typeof StandingKind
+		| typeof GlobalKind
+		| typeof RepositoryKind
+		| typeof GoalsKind
+		| typeof SpecialistsKind
+		| typeof AgentKind,
 >(places: readonly Pick<WorkspaceRow, "workspace">[], Kind: K) {
 	const params = places.map(({ workspace }) => ({ workspace, kind: Kind.name, from: "here" as const }));
 	const lists = useHeldEach(ThingsList, params, LIST);
@@ -182,7 +251,7 @@ function useThingsOf<
 		[lists, places, Kind],
 	);
 }
-const isLoading = ({ kind }: { readonly kind: string }) => kind === "loading";
+export const isLoading = ({ kind }: { readonly kind: string }) => kind === "loading";
 
 /** The @ultimate this person opened last on this device: its session. */
 export const LastUltimate = shellPlugin.pageSlot<SessionId | null>("last-ultimate", {
@@ -191,7 +260,7 @@ export const LastUltimate = shellPlugin.pageSlot<SessionId | null>("last-ultimat
 });
 
 /**
- * The @ultimate to open first: the one used last, else the first in the sidebar's order, of those this person may open.
+ * The @ultimate to open first: the one used last, else the first by name, of those this person may open.
  * Without one the global Ultimate, for an owner. `null` without any, `undefined` while it loads.
  */
 export function useFirstUltimate(): SessionId | null | undefined {
@@ -252,4 +321,20 @@ export function useSubagents(sessions: readonly Pick<WorkspaceRow, "workspace">[
 		[things, agents],
 	);
 	return { of, loading: loading || agents.some(isLoading) };
+}
+
+/** The machine each of `sessions` works on, by its id; none for one whose agent this person can't read. */
+export function useMachinesOf(sessions: readonly Pick<WorkspaceRow, "workspace">[]): ReadonlyMap<WorkspaceId, string> {
+	const { things } = useThingsOf(sessions, AgentKind);
+	const agents = useHeldEach(AgentKind.contract, things, LOCATION);
+	return useMemo(
+		() =>
+			new Map(
+				agents.flatMap((agent, at) => {
+					const machine = agent.kind === "ready" ? agent.held.data.location?.machine : undefined;
+					return machine === undefined || !things[at] ? [] : [[things[at].workspace, machine]];
+				}),
+			),
+		[things, agents],
+	);
 }

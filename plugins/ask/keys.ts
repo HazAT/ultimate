@@ -46,7 +46,9 @@ export function useCardKeys(ask: string, root: HTMLElement | null, on: boolean, 
 		cards.push(card);
 		changed();
 		const listen = (event: KeyboardEvent) => {
-			if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+			// A browser that fills in a field sends a keydown without a key.
+			if (!event.key || event.defaultPrevented || event.isComposing) return;
+			if (event.metaKey || event.ctrlKey || event.altKey) return;
 			// Marks everything as read (`ultimate.unread`).
 			if (event.key === "Escape" && event.shiftKey) return;
 			if (newest() !== card || !reachable(root)) return;

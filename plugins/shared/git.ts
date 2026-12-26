@@ -33,9 +33,14 @@ type GitResult = { readonly code: number; readonly out: string; readonly err: st
 /**
  * Runs git in `cwd`, in a session of its own, so that a Ctrl+C or a crash of the server never cuts off a git that is
  * writing. `signal` ends it and what it started: with SIGTERM, on which git removes its locks, then with SIGKILL. It asks
- * nobody for a password, on a terminal or in a window.
+ * nobody for a password, on a terminal or in a window. `env` goes on top of its environment.
  */
-export function run(cwd: string, args: readonly string[], signal?: AbortSignal): Promise<GitResult> {
+export function run(
+	cwd: string,
+	args: readonly string[],
+	signal?: AbortSignal,
+	env: Readonly<Record<string, string>> = {},
+): Promise<GitResult> {
 	signal?.throwIfAborted();
 	return new Promise((resolve, reject) => {
 		const child = spawn("git", [...CONFIG, ...args], {
@@ -49,6 +54,7 @@ export function run(cwd: string, args: readonly string[], signal?: AbortSignal):
 				GIT_ASKPASS: "true",
 				SSH_ASKPASS_REQUIRE: "never",
 				GIT_EDITOR: "true",
+				...env,
 			},
 			detached: true,
 			stdio: ["ignore", "pipe", "pipe"],

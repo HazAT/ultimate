@@ -320,11 +320,11 @@
 	background: none;
 }
 
-:has(> [data-transcript-drawn] > .event) > * {
+:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > * {
 	grid-column: 1 / -1;
 }
 
-:has(> [data-transcript-drawn] > .event) > [data-transcript-sender="plugin"] {
+:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > [data-transcript-sender="plugin"] {
 	display: none;
 }
 
@@ -346,7 +346,7 @@
 	grid-template-columns: subgrid;
 }
 
-:has(> [data-transcript-drawn] > .event) > :has(> time) {
+:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > :has(> time) {
 	position: static;
 	display: block;
 	grid-row: 2;
@@ -357,11 +357,11 @@
 }
 
 /* It holds a line of an answer's size open there. */
-:has(> [data-transcript-drawn] > .event) > :has(> time)::before {
+:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > :has(> time)::before {
 	content: none;
 }
 
-:has(> [data-transcript-drawn] > .event) > * > time {
+:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > * > time {
 	display: block;
 	margin: calc((var(--ultimate-line, 1lh) - 1lh) / 2) 0;
 	color: var(--semantic-color-text-secondary);
@@ -371,7 +371,7 @@
 }
 
 /* That it is still queued stands near above it. */
-:has(> [data-transcript-drawn] > .event) > :has(> [data-transcript-note]) {
+:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > :has(> [data-transcript-note]) {
 	margin-block: calc((var(--ultimate-line, 1lh) - 1lh) / 2);
 	padding-block-end: var(--ultimate-gap-near, 0px);
 }
@@ -387,7 +387,7 @@
 @media (width < 48rem) {
 	.head,
 	.output,
-	:has(> [data-transcript-drawn] > .event) > * > time {
+	:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > * > time {
 		font-size: var(--semantic-typography-ui-tertiary-font-size);
 	}
 

@@ -19,7 +19,7 @@
 	background: none;
 }
 
-:has(> [data-transcript-drawn] > .handoff) > :not([data-transcript-drawn]) {
+:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .handoff) > :not([data-transcript-drawn]) {
 	display: none;
 }
 

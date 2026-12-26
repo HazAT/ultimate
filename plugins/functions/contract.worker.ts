@@ -11,6 +11,8 @@ export type FunctionCall = {
 	readonly input: string;
 	/** Whose cost it is, and whose provider counts for a Private session. */
 	readonly conversation: ConversationKey;
+	/** What the calling plugin adds to the function's prompt; never another's words, as those of `input` may be. */
+	readonly about?: string;
 	/** For a `classify` with choices: more of them, by name with their meaning, beside those in its file. */
 	readonly choices?: Readonly<Record<string, string>>;
 };

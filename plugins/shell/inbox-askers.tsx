@@ -1,0 +1,143 @@
+// In Pi Roam's Inbox: which project a request comes from and who asks there, in the place of Pi Roam's own line for it. The
+// Inbox has no part for that line, but it draws its rows in a `RowList` and what is opened in a `RequestSheet`, and both can be
+// replaced. A row is found by its props, `row` and `source`: where Pi Roam changes them, its own line stays.
+import type { RequestView } from "@earendil-works/pi-roam/v1";
+import type { RequestSheet } from "@earendil-works/pi-roam/v1/web";
+import type { RowListProps } from "@earendil-works/pi-roam/v1/web/kit";
+import {
+	type ComponentProps,
+	type ComponentType,
+	cloneElement,
+	isValidElement,
+	type ReactElement,
+	type ReactNode,
+} from "react";
+import { Label, ProjectSign, UltimateSign, Wordmark } from "../branches/contract.web.ts";
+import { unmarked } from "../shared/first-words.ts";
+import { Guard } from "../shared/guard.tsx";
+import { SpecialistSign } from "../specialists/contract.web.ts";
+import { type Asker, isElsewhere, useAsker, useKnown, type Who } from "./askers.ts";
+import styles from "./inbox-askers.module.css";
+
+type Wraps<Props> = Props & { readonly BuiltIn: ComponentType<Props> };
+
+/** What Pi Roam's row says of where it comes from: `title` in the first line, `by` before it, `context` below. */
+type Source = { readonly title: ReactNode; readonly context: string; readonly by: string | undefined };
+type Row = ReactElement<{ readonly row: RequestView; readonly source: Source }>;
+
+const isRow = (child: unknown): child is Row => {
+	if (!isValidElement<Partial<Row["props"]>>(child)) return false;
+	const { row, source } = child.props;
+	return typeof row?.request === "string" && typeof row.asker === "string" && typeof source?.context === "string";
+};
+
+export function RowsWithAskers({ BuiltIn, ...props }: Wraps<RowListProps>) {
+	const { children } = props;
+	// Every list of rows on the page comes by here.
+	return Array.isArray(children) && children.length > 0 && children.every(isRow) ? (
+		<Rows BuiltIn={BuiltIn} {...props} rows={children} />
+	) : (
+		<BuiltIn {...props} />
+	);
+}
+
+function Rows({ BuiltIn, rows, ...props }: Wraps<RowListProps> & { readonly rows: readonly Row[] }) {
+	const known = useKnown();
+	return (
+		<BuiltIn {...props}>
+			{rows.map((row) => (
+				<Guard fallback={row} key={row.key} what="who asks, in a row of the Inbox">
+					<WithAsker known={known} row={row} />
+				</Guard>
+			))}
+		</BuiltIn>
+	);
+}
+
+function WithAsker({ row, known }: { readonly row: Row; readonly known: ReturnType<typeof useKnown> }) {
+	const { row: request, source } = row.props;
+	const asker = useAsker(request, known);
+	if (asker === undefined) return row;
+	const context = asker !== "loading" && isElsewhere(request, asker) ? source.context : "";
+	return cloneElement(row, { source: { ...source, title: <AskerLine asker={asker} />, context, by: undefined } });
+}
+
+type SheetProps = ComponentProps<typeof RequestSheet>;
+
+export function SheetWithAsker({ BuiltIn, ...props }: Wraps<SheetProps>) {
+	const { state, requester } = props;
+	// Without a requester it is a card's in a chat, which says it by being there.
+	if (requester === undefined || state.shown === undefined) return <BuiltIn {...props} />;
+	return (
+		<BuiltIn
+			{...props}
+			requester={
+				<Guard fallback={requester} what="who asks, in the Inbox">
+					<Requester request={state.shown}>{requester}</Requester>
+				</Guard>
+			}
+		/>
+	);
+}
+
+/** `children`, Pi Roam's lines, keep their sign, the time and the way to the chat (inbox.css). */
+function Requester({ request, children }: { readonly request: RequestView; readonly children: ReactNode }) {
+	const asker = useAsker(request, useKnown());
+	const place = asker && (asker !== "loading" && isElsewhere(request, asker) ? "elsewhere" : "");
+	return (
+		<div data-ultimate-requester={place}>
+			{asker && <AskerLine asker={asker} />}
+			{children}
+		</div>
+	);
+}
+
+/** While it loads it keeps its place, empty: another line first would flash. */
+function AskerLine({ asker }: { readonly asker: Asker | "loading" }) {
+	if (asker === "loading") return <span className={styles.asker} data-ultimate-asker="" />;
+	const { project, who } = asker;
+	return (
+		<span className={styles.asker} data-ultimate-asker={who.kind}>
+			{project && (
+				<span className={styles.project} title={project.name}>
+					{project.look && <ProjectSign look={project.look} name={project.name} />}
+					<span className={styles.name}>{project.name}</span>
+				</span>
+			)}
+			<WhoAsks who={who} />
+		</span>
+	);
+}
+
+function WhoAsks({ who }: { readonly who: Who }) {
+	switch (who.kind) {
+		case "ultimate":
+			return (
+				<span className={styles.who}>
+					<UltimateSign />
+					<Wordmark />
+				</span>
+			);
+		case "branch": {
+			const { branch } = who;
+			return branch.topic === "" ? <Named name={branch.title} /> : <Label {...branch} />;
+		}
+		case "specialist": {
+			const { is, id } = who.specialist;
+			return (
+				<span className={styles.who}>
+					<SpecialistSign sign={is?.sign} />
+					<Named name={is?.name ?? id} />
+				</span>
+			);
+		}
+		case "named":
+			return <Named name={unmarked(who.name)} />;
+	}
+}
+
+const Named = ({ name }: { readonly name: string }) => (
+	<span className={styles.name} title={name}>
+		{name}
+	</span>
+);

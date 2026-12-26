@@ -13,7 +13,7 @@ import {
   type ToolResultMessage,
 } from "@earendil-works/pi-roam/v1/worker";
 import { supportsAdaptiveThinking, supportsDisabledThinking } from "./model-catalog.ts";
-import type { NativeContentBlock, NativeFrame, NativeMessage } from "./native-types.ts";
+import { isVisibleAnswer, type NativeContentBlock, type NativeFrame, type NativeMessage } from "./native-types.ts";
 
 export const TOOL_PREFIX = "mcp__pi__";
 export const NATIVE_REPLAY_DIAGNOSTIC = "claude-code.native-assistant.v1";
@@ -102,6 +102,12 @@ function wireToolName(name: string): string {
 
 export function prepareMessages(messages: Message[], model: Model<any>): Message[] {
   const toolCallIds = new Map<string, string>();
+  // Some providers count their calls anew in each answer. Claude Code drops a call whose ID the history had before.
+  const taken = new Set<string>();
+  const take = (message: AssistantMessage) => {
+    for (const block of message.content) if (block.type === "toolCall") taken.add(block.id);
+    return message;
+  };
   return pairToolCalls(messages).map((message) => {
     if (message.role === "toolResult") {
       const id = toolCallIds.get(message.toolCallId);
@@ -110,7 +116,7 @@ export function prepareMessages(messages: Message[], model: Model<any>): Message
     if (message.role !== "assistant") return message;
     toolCallIds.clear();
     if (message.provider === model.provider && message.api === model.api && message.model === model.id) {
-      return message;
+      return take(message);
     }
     // Reserve original IDs first so a normalized call cannot take a later
     // sibling's valid ID. Result order need not match call order.
@@ -121,7 +127,7 @@ export function prepareMessages(messages: Message[], model: Model<any>): Message
       if (mapped !== undefined) return mapped;
       const base = nativeToolUseId(raw);
       let id = base;
-      while (id !== raw && used.has(id)) {
+      while (taken.has(id) || (id !== raw && used.has(id))) {
         const tail = `_${++suffix}`;
         id = base.slice(0, 64 - tail.length) + tail;
       }
@@ -129,7 +135,7 @@ export function prepareMessages(messages: Message[], model: Model<any>): Message
       toolCallIds.set(raw, id);
       return id;
     }
-    return {
+    return take({
       ...message,
       diagnostics: message.diagnostics?.filter((item) => item.type !== NATIVE_REPLAY_DIAGNOSTIC),
       content: message.content.flatMap((block): AssistantMessage["content"] => {
@@ -141,7 +147,7 @@ export function prepareMessages(messages: Message[], model: Model<any>): Message
         const { thoughtSignature, ...toolCall } = block;
         return [{ ...toolCall, id }];
       }),
-    };
+    });
   });
 }
 
@@ -249,12 +255,14 @@ function canonicalAssistantContent(message: AssistantMessage): NativeContentBloc
   return blocks;
 }
 
-/** Claude Code drops a turn whose only answer is its own placeholder, so Pi's history must too. */
+/**
+ * Claude Code leaves an answer that shows nothing (only thinking, blank text or its own placeholder) out of a replayed
+ * history and joins the user messages around it, so Pi's history must too. Which ones it leaves out depends on its
+ * version; one that Pi never sends lines up with each.
+ */
 function assistantContent(message: AssistantMessage): NativeContentBlock[] {
   const blocks = nativeAssistantContent(message);
-  const visible = blocks.filter((block) => block.type === "text" || block.type === "tool_use");
-  const placeholder = visible.length > 0 && visible.every((block) => block.type === "text" && block.text === "(no content)");
-  return placeholder ? [] : blocks;
+  return isVisibleAnswer(blocks) ? blocks : [];
 }
 
 function nativeAssistantContent(message: AssistantMessage): NativeContentBlock[] {

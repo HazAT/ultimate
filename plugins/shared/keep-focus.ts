@@ -14,7 +14,9 @@ export type Focused = {
 /** A part drawn anew is back at once; one that comes later was opened again. */
 const AT_ONCE = 3_000;
 
-const fieldsOf = (root: HTMLElement) => [...root.querySelectorAll("textarea")];
+const fieldsOf = (root: HTMLElement) => [
+	...root.querySelectorAll<HTMLElement>("textarea, [contenteditable=true][role=textbox]"),
+];
 
 /** `slot`: the plugin's own, not stored; `part`: what `root` shows. */
 export function useKeepFocus(slot: PageSlot<Focused>, part: string, root: HTMLElement | null): void {
@@ -26,13 +28,20 @@ export function useKeepFocus(slot: PageSlot<Focused>, part: string, root: HTMLEl
 		if (was !== null && Date.now() - was.at < AT_ONCE) {
 			const field = fieldsOf(root)[was.field];
 			field?.focus({ preventScroll: true });
-			field?.setSelectionRange(was.start, was.end);
+			if (field instanceof HTMLTextAreaElement) field.setSelectionRange(was.start, was.end);
+			// One with chips in it gets the caret at its end.
+			else if (field !== undefined) {
+				getSelection()?.selectAllChildren(field);
+				getSelection()?.collapseToEnd();
+			}
 		}
 		return () => {
-			const at = fieldsOf(root).indexOf(document.activeElement as HTMLTextAreaElement);
+			const at = fieldsOf(root).indexOf(document.activeElement as HTMLElement);
 			const field = fieldsOf(root)[at];
-			if (field !== undefined)
-				kept.set({ field: at, start: field.selectionStart, end: field.selectionEnd, at: Date.now() });
+			if (field === undefined) return;
+			const [start, end] =
+				field instanceof HTMLTextAreaElement ? [field.selectionStart, field.selectionEnd] : [0, 0];
+			kept.set({ field: at, start, end, at: Date.now() });
 		};
 	}, [kept, root]);
 }

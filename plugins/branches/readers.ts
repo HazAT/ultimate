@@ -5,9 +5,9 @@ import { type Ctx, callerKeyOf, PI_WORKSPACE, type PiRoamPrincipal, type Session
 import { RolePersons } from "@earendil-works/pi-roam/v1/server";
 import { untilDone } from "../shared/deliver.ts";
 import { OpenSessions } from "./contract.server.ts";
-import { newsOf, privateNoteText, WAITED } from "./news.ts";
+import { newsKindOf, newsOf, privateNoteText, WAITED } from "./news.ts";
 import { isOwner } from "./owners.ts";
-import { newsKindOf, type Report } from "./reports.ts";
+import type { Report } from "./reports.ts";
 import { BranchesStore, type StoredBranch } from "./stored.ts";
 
 /** For everybody but owners who may read `session`: the sessions they may open. An owner may open all. */

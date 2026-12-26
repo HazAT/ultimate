@@ -4,11 +4,12 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 
 ## For people
 
-- **Who is speaking** stands above each turn of an agent: @ultimate, a coordinator by its label, a helper with its role, a thread, or the session by its title, with the sign and colour they have
+- **Who is speaking** stands above each turn of an agent: @ultimate, a coordinator by its label, a helper with its role, a specialist by its name, a thread, or the session by its title, with the sign and colour they have
   in the sidebar. Once per turn, not above each paragraph; it isn't part of what you copy.
-- **A run is one line.** While the agent works it says what it did so far and shows the step it is on with its newest thoughts. Done, one quiet line stays ("Worked · 3 reads · 1 command · 9 steps · 1m 3s"). A press unfolds the
+- **A run is one line.** While the agent works it begins with what the agent does right now ("Reading", "Scripting"), counts what it did so far and shows the step it is on with its newest thoughts. Done, one quiet line stays ("Worked · 3 reads · 1 command · 9 steps · 1m 3s"). A press unfolds the
   steps in the chat.
 - **Tool calls** are cards: a line with a sign, words, figures and time, which opens to what the tool was given and gave back. A command shows its programs, an edit its diff, a script its code and calls.
+- **Under an answer** its buttons and the time show while the mouse is on it or the keyboard is in that row; where nothing hovers, always. What is at work stays, as the button that stops reading aloud, and so do its threads.
 - **News** (a note, a landing, a test's end) and **messages between agents** are one line that unfolds in place: what happened, whose, the start of the words. What failed has a second line with why. What people write is never folded.
 - **A failure is told once**, as the provider's sentence: "The answer failed · Overloaded · tried 4 times". A press shows all that the provider sent. What holds no sentence stands there as it came.
 - **A band of light** along the foot of the message box says that the agent of this chat works, also while you type. With reduced motion it stands still.
@@ -17,14 +18,14 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **The arrow to the chat's end** shows once you scrolled up, at the right end of the helpers' line, or where that line isn't, at the text's right edge.
 - "Interrupted, then went on by itself" is a restart of the Pi; "Stopped" is somebody's stop.
 
-**The run's line and the cards need `upstream/run-line.patch` in Pi Roam.** Without it Pi Roam's own line stands there and opens the steps in a pane beside the chat. **Who is speaking needs `upstream/turn-head.patch`**; without it nothing
+**The run's line and the cards need the patch run-line (`upstream/README.md`) in Pi Roam.** Without it Pi Roam's own line stands there and opens the steps in a pane beside the chat. **Who is speaking needs the patch turn-head (`upstream/README.md`)**; without it nothing
 stands there. The rest works without either.
 
 Everyone who may read a chat sees all of this. It shows nothing the reader couldn't get from Pi Roam's own page.
 
 ## How it works
 
-It replaces parts of Pi Roam's page (`RunLine`, `SenderLine`), fills one (`TurnHead`), gives its share button (`SessionHere`) another place, and restyles the rest with CSS. A failure's notice is no such part: our words are put into it on the page (`failures.tsx`), and `../shared/failure.ts` reads the sentence out of what providers send. Everything is drawn from what the page has already; no model is asked for a summary. Only a longer command's plain line comes from one, by [`ultimate.functions`](../functions/README.md). Commands are read with the parser `unbash`; one it
+It replaces parts of Pi Roam's page (`RunLine`, `SenderLine`), fills one (`TurnHead`, after 1.12 `RunHead`), gives its share button (`SessionHere`) another place, and restyles the rest with CSS. A failure's notice is no such part: our words are put into it on the page (`failures.tsx`), and `../shared/failure.ts` reads the sentence out of what providers send. Everything is drawn from what the page has already; no model is asked for a summary. Only a longer command's plain line comes from one, by [`ultimate.functions`](../functions/README.md). Commands are read with the parser `unbash`; one it
 can't read stays as written. The colours come from [`ultimate.shell`](../shell/README.md), and from Pi Roam where that is off. If a part fails, Pi Roam's own shows there.
 
 - **What changes out of sight is laid out at once**, a message or a run's step (`changed-rows.ts`). Pi Roam skips messages out of sight, and with a screen reader or the like on, Chromium's tab can crash over one
@@ -38,7 +39,7 @@ can't read stays as written. The colours come from [`ultimate.shell`](../shell/R
 
 - What a script's calls answered, and their long arguments, Pi Roam doesn't keep. The card says so.
 - Pi Roam's own words are changed in English, and in German the message box's: `german-words.ts`.
-- A Pi Roam update can break it where it goes by names: message keys, `data-*` attributes, class names of its item cards, and the patches' `RunLine` and `TurnHead`.
+- A Pi Roam update can break it where it goes by names: message keys, `data-*` attributes, class names of its item cards, and the patches' `RunLine` and `TurnHead` (after 1.12 `RunHead`).
 
 ## When it is off
 

@@ -24,20 +24,23 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { processLock, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
 import { isClosed } from "../shared/closed.ts";
+import { refOf } from "../shared/git.ts";
 import { type Asked, awaitApproval, digestOf, NOBODY, NOT_ASKED, type Waiting } from "./approval.ts";
 import { type Bell, newBell } from "./asking.ts";
 import { ACTS, cleanUp, type Finished } from "./cleanup.ts";
 import { WakesLater } from "./contract.server.ts";
-import { type BranchHue, BranchId, type Outcome, RepositoryId, SubmissionId } from "./contract.ts";
+import { type BranchHue, BranchId, type Outcome, RepositoryId, type SettingName, SubmissionId } from "./contract.ts";
 import { Clone, newPatience, type Where } from "./elsewhere.ts";
 import { hueFor, labelFor } from "./labels.ts";
 import { type Landed, type Landing, landAll } from "./landing.ts";
 import { logEnd, loggedIn, loggedOf, newLog, outputsOf } from "./log.ts";
 import {
 	againText,
+	asideId,
 	concludedText,
 	keptText,
 	landedText,
+	newsKindOf,
 	noteText,
 	notLandedText,
 	notStartedText,
@@ -53,6 +56,7 @@ import { deliver, Report } from "./reports.ts";
 import {
 	AWAY_KEPT,
 	branchOf,
+	changesIn,
 	cleaning,
 	huesIn,
 	inState,
@@ -75,6 +79,7 @@ import { BranchesStore } from "./stored.ts";
 import {
 	Branches,
 	type BranchRow,
+	Changes,
 	Chats,
 	Hues,
 	Landings,
@@ -138,6 +143,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(BranchesStore, (_params, self) => {
 		const repositories = self.table(Repositories);
 		const branches = self.table(Branches);
+		const changes = self.table(Changes);
 		const submissions = self.table(Submissions);
 		const chats = self.table(Chats);
 		const notes = self.table(Notes);
@@ -207,17 +213,23 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					return reportError(`branches: sending the target for ${id}`, error, ctx);
 				}
 		};
-		/** Tells whoever started a branch, in the thread it was started in if it was one. */
+		/**
+		 * Tells whoever started a branch, in the thread it was started in if it was one. The main chat then gets the same as a
+		 * note, but for what the thread has to settle: @ultimate's `<now>` says that.
+		 */
 		const tellStarter = (
 			tx: Tx,
 			{ startedBy: session, conversation }: Pick<BranchRow, "startedBy" | "conversation">,
 			report: Pick<Report, "id" | "text">,
-		) =>
+		) => {
 			tell(tx, {
 				session,
 				...(conversation && { conversation: conversation as ConversationKey }),
 				...report,
 			});
+			if (conversation !== "" && !["stopped", "kept"].includes(newsKindOf(report)))
+				tell(tx, { session, id: asideId(report.id), text: report.text });
+		};
 
 		/** In `tx`: gives branch `row`, which has none yet, a colour; answers its label: `asked`, unless another open one has that. */
 		const labelled = async (tx: Tx, row: Pick<BranchRow, "branch" | "repository" | "title">, asked: string) => {
@@ -431,6 +443,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			tx.deleteWhere(landings, (row) => eq(row.repository, repository));
 			tx.deleteWhere(outputs, (row) => eq(row.repository, repository));
 			tx.deleteWhere(hues, (row) => eq(row.repository, repository));
+			tx.deleteWhere(changes, (row) => eq(row.repository, repository));
 			tx.deleteWhere(branches, (row) => eq(row.repository, repository));
 			tx.delete(repositories, { repository });
 		};
@@ -923,6 +936,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						query(Repositories).where((row) => eq(row.repository, repository)),
 				},
 			),
+			changed: self.queries(
+				changes,
+				{ map: ({ setting, by, at }) => ({ setting, by, at }) },
+				{ ofRepository: ({ repository }: { repository: RepositoryId }) => changesIn(repository) },
+			),
 			stored: self.queries(
 				branches,
 				{ map: storedOf },
@@ -999,11 +1017,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				}, ctx);
 			},
-			configure: ({ repository, isolate, ...changes }, ctx) =>
+			configure: ({ repository, by, from, isolate, ...given }, ctx) =>
 				ringing(
 					self.tx(async (tx) => {
+						const old = await tx.get(repositories, { repository });
+						if (old === undefined) return null;
+						for (const list of ["checks", "setup"] as const)
+							if (from && given[list] && JSON.stringify(from[list]) !== JSON.stringify(old[list]))
+								throw refused("somebody else changed these settings in the same moment: try again");
 						const switched = isolate === undefined ? {} : { isolate: isolate ? 1 : 0 };
-						tx.update(repositories, { repository }, { ...changes, ...switched });
+						const set = { ...given, ...switched };
+						tx.update(repositories, { repository }, set);
+						for (const setting of Object.keys(set) as SettingName[])
+							if (JSON.stringify(set[setting]) !== JSON.stringify(old[setting]))
+								tx.put(changes, { repository, setting, by, at: epochNow() });
 						return null;
 					}, ctx),
 				),
@@ -1112,6 +1139,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const [row] = (await tx.page(branches, ofSession(session), 1)).items;
 					return row === undefined ? null : storedOf(row);
+				}, ctx),
+			targetAt: ({ worktree }, ctx) =>
+				self.tx(async (tx) => {
+					for (const cleanup of ["none", "waiting", "kept"] as const)
+						for await (const row of tx.rows(branches, cleaning(cleanup))) {
+							const elsewhere = row.machine !== "";
+							// A clone's folder is stored from the home folder there.
+							const isIt = elsewhere ? worktree.endsWith(row.worktree.slice(1)) : worktree === row.worktree;
+							if (row.worktree === "" || !isIt) continue;
+							const repository = await tx.get(repositories, { repository: row.repository });
+							if (repository === undefined) continue;
+							return { ref: elsewhere ? `refs/remotes/${repository.target}` : refOf(repository.target) };
+						}
+					return { ref: "" };
 				}, ctx),
 			branch: ({ repository, branch }, ctx) =>
 				self.tx(async (tx) => {

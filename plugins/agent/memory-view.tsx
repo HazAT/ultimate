@@ -2,12 +2,12 @@
 // to the whole of it.
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Collapsible, IconButton } from "@earendil-works/elanor-react";
+import type { Context } from "@earendil-works/pi-roam/v1";
 import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ConfirmPopover,
 	DeleteIcon,
 	ErrorLine,
-	type Held,
 	NeurologyIcon,
 	RowNote,
 	SearchField,
@@ -20,7 +20,7 @@ import {
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { TitledPage } from "@earendil-works/pi-roam/v1/web/things";
 import { TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { unmarked } from "../shared/first-words.ts";
 import { Broken, Guard } from "../shared/guard.tsx";
 import type { GlobalKind, Memory, MemoryLine, MemorySource, StandingKind } from "./contract.ts";
@@ -30,7 +30,6 @@ import { type SESSION, StandingState } from "./standing.tsx";
 
 const INFO = ["info"] as const;
 const KINDS = ["decision", "fact", "lesson", "archive"] as const;
-type Can = Held<typeof StandingKind.contract, typeof SESSION>["can"];
 
 type Props = ThingViewProps<typeof StandingKind, typeof SESSION>;
 
@@ -69,15 +68,29 @@ function Shown({ held, isGlobal = false }: Pick<Props, "held"> & { readonly isGl
 			) : index === undefined ? null : index.length === 0 ? (
 				<RowNote>{t(isGlobal ? "globalEmpty" : "empty")}</RowNote>
 			) : (
-				<Index edit={edit} index={index} memory={memory} />
+				<MemoryIndex
+					forget={edit && (async (slug, ctx) => void (await edit.forget({ slug }, ctx)))}
+					index={index}
+					of={memory}
+					read={(slugs, ctx) => memory.readMemories({ slugs }, ctx)}
+				/>
 			)}
 		</TitledPage>
 	);
 }
 
-type Reading = { readonly memory: NonNullable<Can["memory"]>; readonly edit: Can["edit"] };
+type Reading = {
+	/** The held thing whose memories these are. */
+	readonly of: NonNullable<Parameters<typeof useAction>[0]>;
+	readonly read: (slugs: string[], ctx: Context) => Promise<readonly Memory[]>;
+	/** Left out for who may not. */
+	readonly forget: ((slug: string, ctx: Context) => Promise<void>) | undefined;
+	/** What forgetting one means; left out: what it means for the project's memory. */
+	readonly forgetLine?: string;
+};
 
-function Index({ index, ...can }: Reading & { readonly index: readonly MemoryLine[] }) {
+/** The memories of `index` by kind, to filter, read and forget. */
+export function MemoryIndex({ index, ...can }: Reading & { readonly index: readonly MemoryLine[] }) {
 	const { t } = useMessages(messages);
 	const [filter, setFilter] = useState("");
 	const words = filter.trim().toLowerCase();
@@ -115,7 +128,7 @@ function Index({ index, ...can }: Reading & { readonly index: readonly MemoryLin
 	);
 }
 
-function Line({ line, memory, edit }: Reading & { readonly line: MemoryLine }) {
+function Line({ line, of, read, forget, forgetLine }: Reading & { readonly line: MemoryLine }) {
 	const { slug } = line;
 	const [open, setOpen] = useState(false);
 	return (
@@ -129,10 +142,10 @@ function Line({ line, memory, edit }: Reading & { readonly line: MemoryLine }) {
 						</span>
 						<span className={open ? styles.words : `${styles.words} ${styles.clamped}`}>{line.line}</span>
 					</Collapsible.Trigger>
-					{edit === undefined ? null : <Forget edit={edit} slug={slug} />}
+					{forget === undefined ? null : <Forget forget={forget} line={forgetLine} slug={slug} />}
 				</div>
 				<Collapsible.Panel>
-					{open ? <Whole key={line.updated} memory={memory} slug={slug} /> : null}
+					{open ? <Whole key={line.updated} of={of} read={read} slug={slug} /> : null}
 				</Collapsible.Panel>
 			</Collapsible.Root>
 		</li>
@@ -140,13 +153,18 @@ function Line({ line, memory, edit }: Reading & { readonly line: MemoryLine }) {
 }
 
 /** Asked first: it is gone for everyone, and nothing brings it back. */
-function Forget({ edit, slug }: { readonly edit: NonNullable<Can["edit"]>; readonly slug: string }) {
+function Forget(props: {
+	readonly forget: NonNullable<Reading["forget"]>;
+	readonly line: string | undefined;
+	readonly slug: string;
+}) {
+	const { forget, line, slug } = props;
 	const { t } = useMessages(messages);
 	return (
 		<ConfirmPopover
 			act={t("forget")}
-			onConfirm={async (ctx) => void (await edit.forget({ slug }, ctx))}
-			text={t("forgetLine")}
+			onConfirm={(ctx) => forget(slug, ctx)}
+			text={line ?? t("forgetLine")}
 			title={t("forgetTitle", slug)}
 			trigger={
 				<IconButton
@@ -163,20 +181,22 @@ function Forget({ edit, slug }: { readonly edit: NonNullable<Can["edit"]>; reado
 	);
 }
 
-function Whole({ slug, memory }: { readonly slug: string; readonly memory: Reading["memory"] }) {
+function Whole({ slug, of, read: reads }: Pick<Reading, "of" | "read"> & { readonly slug: string }) {
 	const { t } = useMessages(messages);
-	const { overlap, error } = useAction(memory);
+	const { overlap, error } = useAction(of);
 	/** `null`: gone meanwhile. */
 	const [read, setRead] = useState<Memory | null>();
+	const asked = useRef(reads);
+	asked.current = reads;
 	useEffect(() => {
 		let shown = true;
-		void overlap((ctx) => memory.readMemories({ slugs: [slug] }, ctx)).then((answer) => {
+		void overlap((ctx) => asked.current([slug], ctx)).then((answer) => {
 			if (shown && answer.kind === "done") setRead(answer.value[0] ?? null);
 		});
 		return () => {
 			shown = false;
 		};
-	}, [memory, slug, overlap]);
+	}, [slug, overlap]);
 	if (error !== undefined) return <ErrorLine text={error} />;
 	if (!read) return <p className={`${styles.body} ${styles.quiet}`}>{t(read === null ? "gone" : "loading")}</p>;
 	return (

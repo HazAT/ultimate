@@ -12,6 +12,8 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
+import { MENTIONS_MAX } from "@earendil-works/pi-roam/v1/mentions";
+import { fits, Mentions } from "./said.ts";
 
 const Option = obj({
 	label: described(str({ min: 1, max: 300 }), "A few words; the reasoning goes in detail."),
@@ -74,20 +76,35 @@ export function checkQuestions(questions: readonly Question[]): Question[] {
 
 const Words = str({ min: 1, max: 20_000 });
 export const Reply = obj({
-	/** By the question's text; one skipped is left out. */
-	answers: arr(obj({ question: str(), answer: union([Words, arr(Words, { min: 1, max: 21 })]) }), { max: 50 }),
+	/** By the question's text; one skipped is left out. `mentions`: those in the words typed, the last of `answer`. */
+	answers: arr(
+		obj({
+			question: str(),
+			answer: union([Words, arr(Words, { min: 1, max: 21 })]),
+			mentions: opt(Mentions),
+		}),
+		{ max: 50 },
+	),
 	note: opt(Words),
+	noteMentions: opt(Mentions),
 });
 export type Reply = Static<typeof Reply>;
 
 /** Refuses a `reply` to anything but `questions`, or without a word in it. */
-export function checkReply({ answers, note }: Reply, questions: readonly Question[]): void {
+export function checkReply({ answers, note, noteMentions }: Reply, questions: readonly Question[]): void {
 	const asked = new Set(questions.map(({ text }) => text));
 	if (new Set(answers.map(({ question }) => question)).size < answers.length)
 		throw refused("a question answered twice");
 	if (answers.some(({ question }) => !asked.has(question))) throw refused("an answer to no question of this card");
 	const words = [...answers.flatMap(({ answer }) => answer), ...(note === undefined ? [] : [note])];
 	if (words.length === 0 || words.some((each) => each.trim() === "")) throw refused("an empty answer");
+	const said = [
+		...answers.map(({ answer, mentions }) => ({ text: [answer].flat().at(-1)!, mentions })),
+		{ text: note ?? "", mentions: noteMentions },
+	];
+	if (!said.every(fits)) throw refused("a mention that isn't in its words");
+	if (said.reduce((sum, { mentions = [] }) => sum + mentions.length, 0) > MENTIONS_MAX)
+		throw refused(`an answer mentions at most ${MENTIONS_MAX} things`);
 }
 
 function keysOf({ options = [] }: Question, labels: readonly string[]) {

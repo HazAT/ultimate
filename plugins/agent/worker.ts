@@ -38,9 +38,21 @@ import { indexLine } from "./memory.ts";
 import { indexIn, placeNote } from "./note.ts";
 import { State } from "./own.ts";
 import { agentPlugin } from "./plugin.ts";
-import { GLOBAL, GLOBAL_MEMORY_INTRO, IDENTITY, IDENTITY_DOCS, MEMORY_INTRO, ULTIMATE } from "./prompt.ts";
+import { GLOBAL, GLOBAL_MEMORY_INTRO, IDENTITY, IDENTITY_DOCS, MEMORY_INTRO, NAMESPACE, ULTIMATE } from "./prompt.ts";
 import { withoutSwitches } from "./switches.ts";
-import { MEMORY, memory, OVERVIEW, overview, REMEMBER, remember, repositorySettings, setUpProject } from "./tools.ts";
+import {
+	configureProject,
+	coordinatorModel,
+	MEMORY,
+	memory,
+	OVERVIEW,
+	overview,
+	ownRepositorySettings,
+	REMEMBER,
+	remember,
+	repositorySettings,
+	setUpProject,
+} from "./tools.ts";
 
 const MEMORY_KEY = "project_memory";
 
@@ -131,7 +143,13 @@ export default defineFacet((host) => {
 				tasks,
 				effect: async (_h, context) =>
 					followWindows(session, context, (windows) => compaction.set(compactionFor(windows))),
-				tools: [memory(held.thing), ...(isStanding(read.session.value) ? [remember(held.thing), compact] : [])],
+				tools: [
+					memory(held.thing),
+					...(isStanding(read.session.value)
+						? [remember(held.thing), ownRepositorySettings(), coordinatorModel(), configureProject(), compact]
+						: []),
+				],
+				...(isStanding(read.session.value) && { description: NAMESPACE }),
 				prompt: [standingSection(ULTIMATE), memorySection(held, MEMORY_INTRO)],
 				again: againWhen([read.session], isStanding),
 			};

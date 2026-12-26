@@ -1,0 +1,16 @@
+/* Rows of `section-card.tsx`, on the page's own ground: the chat's last lines fade out behind it. */
+.card {
+	max-block-size: 60svh;
+	overflow-y: auto;
+	border-color: var(--semantic-color-border-secondary);
+	background: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-secondary) 40%,
+		var(--semantic-color-background-canvas)
+	);
+
+	& > :first-child > *,
+	& > :first-child > * > button {
+		border-block-start: 0;
+	}
+}

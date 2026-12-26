@@ -368,7 +368,7 @@ export function ownLook({ name }: ToolCall): Look | undefined {
 		case "ultimate__goals__goals":
 			return GOALS[verb];
 		case "ultimate__automations__schedule":
-			return verb === "list" ? undefined : automation(verb);
+			return ["list", "try", "runs", "script"].includes(verb) ? undefined : automation(verb);
 		case "pi__subagents__tools":
 			return ["spawn", "send", "answer", "stop", "update"].includes(verb) ? helper(verb) : undefined;
 		case "pi__agent_to_agent__messages":

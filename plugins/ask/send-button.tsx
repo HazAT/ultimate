@@ -10,7 +10,8 @@ const HOLD_MS = 1_000;
 /** With reduced motion the fill moves in steps this long. */
 const STEP_MS = 250;
 
-export type Phase = "answering" | "undo" | "sending";
+/** `uploading`: it waits for its files. */
+export type Phase = "answering" | "uploading" | "undo" | "sending";
 
 /** Fills its button over `duration`, `done` ms of it gone already. */
 function Fill({ duration, done = 0 }: { readonly duration: number; readonly done?: number }) {
@@ -86,7 +87,7 @@ export function SendButton(props: {
 		const { left, right, top, bottom } = currentTarget.getBoundingClientRect();
 		if (clientX < left || clientX > right || clientY < top || clientY > bottom) stop();
 	};
-	const status = phase === "sending" ? t("sending") : t("undo");
+	const status = phase === "answering" ? t("undo") : t(phase);
 	return (
 		<button
 			aria-label={answering ? label : status}
@@ -98,7 +99,7 @@ export function SendButton(props: {
 					held.current = false;
 					return;
 				}
-				if (phase === "undo") onUndo();
+				if (phase === "undo" || phase === "uploading") onUndo();
 				else if (answering) onSend();
 			}}
 			onKeyDown={(event) => {
@@ -113,7 +114,7 @@ export function SendButton(props: {
 			onPointerLeave={stop}
 			onPointerMove={move}
 			onPointerUp={stop}
-			title={phase === "undo" ? t("undoHint") : t("sendHint")}
+			title={phase === "undo" || phase === "uploading" ? t("undoHint") : t("sendHint")}
 			type="button"
 		>
 			{holding ? <Fill duration={HOLD_MS} /> : null}

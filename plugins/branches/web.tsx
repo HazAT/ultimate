@@ -3,9 +3,12 @@
 import { agentTool, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { CallSplitIcon, Recommended, requestForm, thingPage, WarningIcon } from "@earendil-works/pi-roam/v1/web";
+import { ConversationPicker } from "@earendil-works/pi-roam/v1/web/sessions";
 import { composerPart, entryRenderer, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentProps } from "react";
 import { guarded, saying } from "../shared/guard.tsx";
+import { wrapPart } from "../shared/replace-parts.tsx";
+import { PickerWithKinds } from "./changes-kinds.tsx";
 import { LanderView, RepositoryKind } from "./contract.ts";
 import { LANDER_READ, LanderLog } from "./lander-log.tsx";
 import { LandingDescription, LandingForm } from "./landing-form.tsx";
@@ -26,7 +29,7 @@ const LanderPage = guarded<ComponentProps<typeof LanderLog>>(
 	saying(messages.message("broken")),
 );
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
 	thingPage(self, RepositoryKind, {
 		title: messages.message("kindTitle"),
 		icon: CallSplitIcon,
@@ -62,6 +65,7 @@ export default defineFacet((_host, self) => {
 			description: StoppedDescription,
 		},
 	);
+	wrapPart(host, branchesPlugin.id("kinds"), ConversationPicker, PickerWithKinds);
 	self.contribute(Recommended, [{ place: Project, kinds: [RepositoryKind] }]);
 	composerPart(self, { slot: "below", part: branchesPlugin.id("missing"), component: MissingRepository });
 	entryRenderer(self, NewsEntry, NewsCard);

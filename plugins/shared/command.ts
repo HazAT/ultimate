@@ -31,8 +31,17 @@ export async function runCommand(
 		pidFile,
 		signal,
 		limits,
+		memory: most,
 		onOutput: heard,
-	}: { cwd: string; pidFile: string; signal: AbortSignal; limits: Limits; onOutput?: (text: string) => void },
+	}: {
+		cwd: string;
+		pidFile: string;
+		signal: AbortSignal;
+		limits: Limits;
+		/** Bytes, where a command needs less than the usual limit. */
+		memory?: number;
+		onOutput?: (text: string) => void;
+	},
 ): Promise<Ran> {
 	signal.throwIfAborted();
 	const env = localEnv();
@@ -80,7 +89,7 @@ export async function runCommand(
 		writeFileSync(pidFile, `${pid} ${identity(pid)}`);
 		endsRather(process.pid, pid);
 		// Without a limit it runs all the same.
-		memory = await limitCommand(pid).catch(() => undefined);
+		memory = await limitCommand(pid, most).catch(() => undefined);
 		child.stdin.end("\n");
 		const failure = await ended;
 		const told = memory?.told() ?? "";

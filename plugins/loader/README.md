@@ -12,7 +12,7 @@ project's @ultimate. On any other Pi it does nothing.
   them would begin a landing's checks again and cut a test off. (So a `.ts` file in these folders must not import a `.tsx` file: page files don't wait.)
 - **Only what is committed:** while the plugins' folder has uncommitted changes, or a plugin elsewhere in this Pi was edited, it waits, and says so after a minute.
 - **Packages first:** if the lock file asks for others than are installed, it runs `npm ci --ignore-scripts` in a clone, 5 minutes at most, and swaps the result in. If that fails, the old packages and the old code
-  stay. Pi Roam's label "needs install" then goes only with `upstream/needs-install.patch`; without it, it stays until a restart and means nothing.
+  stay. Pi Roam's label "needs install" then goes only with the patch needs-install (`upstream/README.md`), or in Pi Roam 1.12; else it stays until a restart and means nothing.
 - **A copy first:** if code changed that may store data, every store is copied before the load. The last 3 copies are in `ultimate-loader/` in the Pi's state folder
   (`pi-roam paths`). **They hold the Pi's sign-ins:** never copy them elsewhere. Without a copy nothing is loaded.
 - **Once per commit:** one that fails isn't tried again; the next one is. A copy that failed is tried again every minute, packages with the next commit or start. What still isn't running after 3 minutes,
@@ -27,7 +27,7 @@ project's @ultimate. On any other Pi it does nothing.
 - `ultimate.agent` or `ultimate.branches` loaded but silent, as after going back past a change of stored data;
 - packages that could not be installed, and a load that has to wait or that Pi Roam could not do.
 
-**A session that was only cut off** by a load restarts by itself. If another session took the new code in the same load, the card says that there is nothing to repair; else it counts as a failure, since broken code looks the same. `upstream/lost-message.patch` removes one cause of that.
+**A session that was only cut off** by a load restarts by itself. If another session took the new code in the same load, the card says that there is nothing to repair; else it counts as a failure, since broken code looks the same. The patch lost-message (`upstream/README.md`), or Pi Roam 1.12, removes one cause of that.
 
 **What it doesn't see:** code that loads and does the wrong thing, other plugins that load and refuse their data, and everything while the server or the sessions' processes don't start. If it is broken itself, it can't say so: its repair is loaded
 by itself while its old code still runs, else somebody presses Apply.

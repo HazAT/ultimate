@@ -404,6 +404,7 @@
 		transition: opacity var(--semantic-transition-fade-content-duration);
 	}
 
+	[data-transcript-answer-foot]:has(:focus-visible, [data-popup-open]) > .figure[data-context-figure="message"],
 	:is([data-transcript-answer], [data-transcript-user]):hover .figure[data-context-figure="message"] {
 		opacity: 1;
 	}

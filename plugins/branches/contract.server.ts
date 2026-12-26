@@ -2,6 +2,8 @@
 // leaves.
 import {
 	arr,
+	bool,
+	Caller,
 	CallerKey,
 	type Ctx,
 	int,
@@ -17,10 +19,40 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { BranchId, ListsBefore, RepositoryChanges, RepositoryId } from "./contract.ts";
 import { branchesPlugin } from "./plugin.ts";
 
 export { NoteEntry } from "./news.ts";
+export { othersHere } from "./owners.ts";
 export { COORDINATOR, COORDINATOR_PURPOSE } from "./prompt.ts";
+
+/**
+ * Changes a repository's settings for `by`, an agent too, which the kind lets only people do. Whoever calls finds out whether
+ * they may; all else is as on the page: git's checks, and that `by` may run commands on This device at `at`.
+ */
+export const RepositoryConfiguring = branchesPlugin.local("configuring", {
+	version: 1,
+	params: { repository: RepositoryId },
+	members: {
+		/** Refused where one of the lists given isn't as in `from` any more. */
+		configure: method(obj({ by: Caller, at: WorkspaceId, changes: RepositoryChanges, from: ListsBefore })),
+	},
+});
+
+/**
+ * The coordinators at work that `session`'s agent may see, for server code. `private`: somebody who reads `session` may not open
+ * that one, so nothing of it belongs into an answer there.
+ */
+export const Coordinators = branchesPlugin.local("coordinators", {
+	version: 1,
+	params: { session: SessionId },
+	members: {
+		list: method(
+			obj({}),
+			arr(obj({ branch: BranchId, title: str(), session: union([SessionId, nul()]), private: bool() })),
+		),
+	},
+});
 
 /** The sessions caller `caller` may open now, live: those they are present in, and the archived ones they could restore. */
 export const OpenSessions = branchesPlugin.local("open-sessions", {
@@ -61,6 +93,48 @@ export const LandedFiles = branchesPlugin.local("landed-files", {
 		read: method(
 			FilesAsked,
 			union([nul(), obj({ commit: str(), files: union([arr(LandedFile), nul()]), more: int() })]),
+		),
+	},
+});
+
+/** A file that differs from the last commit. */
+const OpenFile = obj({
+	/** From the repository's top. */
+	path: str(),
+	/** Names this very state of it: when it was changed last, by the clock no program sets, in microseconds; of one that is `gone`, when its folder was. */
+	changed: int(),
+	/** It is deleted. */
+	gone: bool(),
+	/** Somebody put it into git's index, whole or in part. */
+	staged: bool(),
+});
+export type OpenFile = Static<typeof OpenFile>;
+
+/**
+ * Commits made on the target branch itself, past the checks, in the repository's own folder: for a plugin whose landed
+ * file gives an agent folders of its own. For server code, which decides who may, where, and whose a file is. `folders` are
+ * from the repository's top, without a slash at their ends.
+ */
+export const OwnCommits = branchesPlugin.local("own-commits", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	members: {
+		/** The repository's folder; `null`: no repository here. */
+		folder: method(obj({}), union([str(), nul()])),
+		/** What isn't committed in `folders`, ignored files aside. */
+		open: method(obj({ folders: arr(str({ min: 1 })) }), arr(OpenFile)),
+		/**
+		 * Commits `files` as they are on the disk, and nothing else: what others changed or staged stays theirs. Refused as a whole for
+		 * one outside `folders`, one that is staged or not as `changed` names it any more, during a merge, and while the target isn't checked out there.
+		 * It waits for a landing that moves the target now; one still being checked starts its checks again. It pushes nothing.
+		 */
+		commit: method(
+			obj({
+				folders: arr(str({ min: 1 })),
+				files: arr(obj({ path: str({ min: 1 }), changed: int() }), { min: 1 }),
+				message: str({ min: 1 }),
+			}),
+			obj({ commit: str() }),
 		),
 	},
 });

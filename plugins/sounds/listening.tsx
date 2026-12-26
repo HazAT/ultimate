@@ -12,6 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useEffect, useMemo, useState } from "react";
+import { isToRead } from "../automations/contract.web.ts";
 import { RepositoryKind } from "../branches/contract.ts";
 import { LastActive, Loudness, On, type Volume } from "./contract.ts";
 import { hear, listenFrom } from "./hear.ts";
@@ -83,7 +84,9 @@ function Questions({ volume }: { readonly volume: Volume }) {
 		if (inbox === undefined) return;
 		void overlap((ctx) => inbox.plain.actionablePage({ limit: 100 }, ctx)).then((page) => {
 			if (page.kind !== "done") return;
-			for (const { request, raisedAt } of page.value.rows) void hear("waits", request, raisedAt, volume);
+			// News is quiet.
+			for (const { request, raisedAt } of page.value.rows.filter((row) => !isToRead(row)))
+				void hear("waits", request, raisedAt, volume);
 		});
 	}, [inbox, revision, overlap, volume]);
 	return null;

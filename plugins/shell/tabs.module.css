@@ -215,22 +215,38 @@
 }
 
 /* There a title is only text: this draws the wordmark over Ultimate's (`branches/starter.module.css`). A screen reader says the text. */
-[data-pane-pick] > :has(> [data-ultimate-name]) + * {
+:is([data-pane-pick] > *):has(> [data-ultimate-name]) + * {
 	font-size: 0;
 }
 
-[data-pane-pick] > :has(> [data-ultimate-name]) + *::before {
+:is([data-pane-pick] > *):has(> [data-ultimate-name]) + *::before {
 	content: "ULTIMATE" / "";
 	color: var(--semantic-color-text-link);
 	font: 600 var(--semantic-typography-ui-primary-font-size) / 1.25rem var(--semantic-font-family-ui);
 	letter-spacing: 0.2em;
 }
 
-.title {
+.title,
+.project {
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* Whose @ultimate it is. */
+.project {
+	max-inline-size: 10rem;
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+/* As in the sidebar, for the one above all projects. */
+.wordmark {
+	color: var(--u-brand);
+	font-weight: 600;
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
 }
 
 .tab[data-pending] .title {
@@ -401,6 +417,30 @@
 .band[data-in-bar] .tab:is([data-kind="ultimate"], [data-kind="coordinator"]) {
 	inline-size: auto;
 	min-inline-size: 2.5rem;
+}
+
+/* The project's name takes what the others can spare: while it is shown they only peek out, else they have more than half. */
+.band[data-in-bar] .tab[data-kind="ultimate"] {
+	max-inline-size: 45%;
+}
+
+/* Then of its tile only the square stays, which says what @ultimate does. */
+.band[data-in-bar] .tab[data-kind="ultimate"]:not([data-active]) .link > :first-child {
+	inline-size: auto;
+	background: none;
+
+	& > :first-child {
+		display: none;
+	}
+
+	& > :last-child {
+		position: static;
+		outline: 0;
+	}
+}
+
+.band[data-in-bar] .tab[data-kind="ultimate"][data-active] {
+	max-inline-size: calc(100% - 3rem);
 }
 
 /* On the narrowest phones the label needs it more. */

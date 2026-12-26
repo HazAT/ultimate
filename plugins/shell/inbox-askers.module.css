@@ -1,0 +1,39 @@
+/* The project, then who asks there: in one line where both fit, else each whole in its own. */
+.asker {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.5rem;
+	min-inline-size: 0;
+	min-block-size: 1.3125rem;
+	color: var(--semantic-color-text-secondary);
+	font: 500 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-ui);
+}
+
+.asker > * {
+	max-inline-size: 100%;
+}
+
+.project,
+.who {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-inline-size: 0;
+}
+
+.project {
+	color: var(--semantic-color-text-primary);
+}
+
+.name {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A long name is cut before it takes a line of its own; a label stays whole. */
+.asker > .name {
+	flex: 1 1 7rem;
+}

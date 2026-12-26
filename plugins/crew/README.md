@@ -7,15 +7,53 @@ which sessions of other projects an agent may reach.
 
 - **Principles.** Each main conversation of such a project is told how work is done there and how to write to people. Subagents don't get that; a
   role tells them what they are part of. The rules for changing files go to everyone but @ultimate, which changes none.
+- **Looking things up.** The principles have agents check on the web what is current before they rely on memory, and helpers are told the same in a line. A helper has only `curl` and `gh` for it, unless its starter gives it more tools.
+  What it may cost and how to stop it: [the main page](../../README.md#what-agents-look-up-on-the-web). Ultimate above all projects may use an MCP search only in a run that answers an owner, as with every MCP tool that isn't plainly a lookup by its name.
 - **The guard.** `write` and `edit` are refused to @ultimate and its helpers, since changes go through branches. `bash` can still write: there only the
   prompt speaks against it, with one exception: repairing the Pi itself while no branch can land. While
   it can't be found out whether a session is @ultimate's, both tools are refused.
 - **A helper's tools.** A subagent started without a list of `tools` gets `read`, `write`, `edit` and `bash`, not all its starter has. `tools: null` gives
   it all of them. A fork keeps its starter's.
+- **A command ends after 10 minutes** where an agent gave it no `timeout`, on every machine, in every session of the Pi, for helpers and in code mode too. The agent gets the output so far and reads why. One that it gave a `timeout` keeps that, a longer one too.
+  What the command put into a process session of its own (`setsid`, a server that detaches itself) goes on, as after Stop. Terminals, `test` and the lander's checks have limits of their own.
 - **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
   - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly.
   - `cancel({ run? })` ends one run of the session, or all.
   - `role({ role, task })` prepares a helper for Pi Roam's `spawn`.
+
+## Side conversations
+
+A session somebody starts with the + beside "Sessions" is one, in a project with @ultimate: to brainstorm, to ask, to try something. Its start screen says so, with three keys that put the start of a message into
+the box. Its agent is told the same. It knows the project's rules and memory, not @ultimate's chat.
+
+- **Handing off.** "Hand off to @ultimate" below the message box, or the same in your own words, has the agent write a draft: what is wanted, what was decided, what is open. You change it in its card and send it. What you
+  changed stays in your browser until then. It arrives in @ultimate's chat as your message, with the way back to the session, which goes on as before. The agent isn't told whether you sent it.
+- **Who may:** people who may write both in the session and to @ultimate. A draft goes once, whoever sends it.
+- **In whose name:** the server takes the text and the sender from that person's own signed-in call. An agent can only draft. The code of plugins on the page runs as whoever is signed in, here as everywhere in Pi Roam. @ultimate is told that an agent wrote the draft.
+  It opens nothing that needs an owner's own typed words, as setting models or looking into another project.
+- **Who reads it:** everyone who can open @ultimate's chat, also when the session is Private; the card says so. The session's name isn't sent. Its id is, and the page shows the name only to who may open the session.
+- **Files are asked, not enforced:** the agent is told to try things in a scratch folder, to give lasting changes to a branch or @ultimate, and to change the project's own folder only when somebody says so there. `write` and `edit` work.
+  Changes there that aren't committed stop a landing that touches the same files, and have `ultimate.loader` wait.
+- **Sessions of branches, chats with a [specialist](../specialists/README.md), @ultimate's own, and projects without @ultimate** get none of this. Without a repository its agent isn't told of branches.
+- **The tool,** `draft_for_ultimate`, goes with the crew tools where those are switched off.
+
+## Writing to another agent with @
+
+In a session's main chat, a message that **begins** with `@` and another agent's name goes to that agent, as your message, and its answer comes back into this chat. Anywhere else in a message the name only says whom you mean, and the agent here answers.
+
+- **Whom:** the @ultimate of another project, this project's own from any other session of it, its open coordinators, and Ultimate above all projects. The list behind `@` has those you may write to, before people and files.
+- **The line above the message box** says where the message goes before you send it. "Ask the agent here instead" keeps it here. What you quote first doesn't change whom a message begins with. Nothing leaves for an agent the line didn't name.
+- **Whose words:** your page sends it over your own connection, by Pi Roam's rules for what you may do there. It counts there as if typed there. No agent can bring one about: the server only waits for the answer.
+- **One message, one answer.** Pi Roam records which answer settled which message, and only that one is taken, also when others write there, the agent is at work or the Pi restarts. Where one answer settles several messages, the card says so. Where none can be told for certain it says that.
+- **The answer wakes nobody.** The agent here reads it with the next message somebody sends.
+- **It asks back, fails, is stopped, archived or deleted:** the card says so. What follows a question of its stays in that chat.
+- **Who reads it:** the answer and that agent's name stand here only if everybody who may read this chat may open the other one, and that one isn't Private. Else the card says only that it answered, and whoever asked can bring the answer in. That of Ultimate above all projects is never shown by itself.
+- **There** the message ends with a chip that leads back; it names this chat only to those who may open it.
+- **The connection breaks:** the page tries for a minute, then puts the words back into the box. Sent again from there unchanged, in any tab and after a reload, it is the same message and doesn't arrive twice. Written anew it is another one.
+- **Files and pictures** go along if that agent can read them. If not, nothing is sent, and the message box says which one.
+- **In threads, on the start screen and on question cards** a name only names.
+
+Limits: an answer that comes while you are elsewhere marks nothing as unread. Pi Roam's own entries, its models among them, still stand in the list behind `@`.
 
 ## Helpers
 
@@ -53,6 +91,7 @@ Which model and thinking level Ultimate, the coordinators and each kind of helpe
 - **A model that isn't offered** starts nothing. The agent, or the person who makes an @ultimate, is told which one it is. An @ultimate that is there stays on its model until the one set is
   offered; the Agents page says "not available" meanwhile.
 - **Who may set it:** Editors of the whole Pi for all of it, Editors of a project for that one, on the page. An owner of this Pi can also tell an agent (below). No agent may on its own.
+  @ultimate may put one coordinator whose model fails on a model chosen here ([setup](../setup/README.md#a-projects-other-settings-and-a-coordinators-model-by-its-ultimate)).
 - Another company's model reads your code too.
 
 ### By telling an agent
@@ -116,7 +155,7 @@ In this project a query without an index is a P1.
 
 ## The Agents page
 
-Each project with @ultimate has a row "Agents" in the sidebar: @ultimate, coordinator (the agent of a branch), the five helpers and the project's own, each with what it is for, its tools and,
+Each project with @ultimate has a row "Agents" in the sidebar: @ultimate, coordinator (the agent of a branch), its specialists, each the way to its own page, the five helpers and the project's own, each with what it is for, its tools and,
 for helpers, its model. Everybody who sees the project sees that; the prompts are for Editors and up. A helper's role also stands in its first message, which everyone
 who may open its tab can read.
 
@@ -124,6 +163,10 @@ who may open its tab can read.
 
 - `test` may run only where the session's agents have Work on the machine, and on This device only. Elsewhere it says to use `bash`.
 - The agent's turn ends meanwhile. The result comes as a message to the conversation that started it: exit code, duration, the end of the output, the log file.
+- **While it runs, its chat says so,** in a card above the message box, for everybody who may read the chat: the command and for how long already, several at once each in a row. Unfolded it shows the whole
+  command, the last 4,000 characters of the output as they come, and the limit. The result takes its place in the chat. The sidebar names the command too. The card is drawn by `ultimate.subagents`.
+- **Stop** in that card is for who may stop the session's agent: Participants and up. The agent is told who stopped it, and that it neither passed nor failed. When the agent itself cancels a run, no message comes.
+- **An output is shown as it was printed,** without a terminal's codes. A secret in it is not masked, neither while the test runs nor in the result.
 - It is stopped at its time limit, 30 minutes unless given, 4 hours at most, and counts as failed then.
 - **A restart of the Pi, or a reload of this plugin, ends it.** It isn't started again; the agent is told that it neither passed nor failed.
 - Logs are in `~/.local/share/ultimate-crew/tests/`, 50 MB each at most, for 14 days.
@@ -176,11 +219,11 @@ The one session above all projects (`ultimate.agent`) is Admin of the whole Pi, 
 **The list, which needs a message of the owner who made it:** removing a place or a thing for good; moving one; roles, groups, invites and what is Private or shared; removing a
 plugin or switching one off; MCP servers, mcp.json files and each MCP tool that isn't plainly a lookup; a model provider's configuration; the Pi's public address; a port made public.
 
-A tool can ask for more itself: `repository_settings` ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) works only for an owner's own words with no other message or report beside them.
+A tool can ask for more itself: `repository_settings` ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) works here only for an owner's own words with no other message or report beside them.
 
 The server doesn't see whether the message asked for exactly this, and `bash` on This device gets around all of it. There only the prompt holds.
 
 ## When it is off
 
-No principles, roles, model families (each @ultimate keeps its model, coordinators take their starter's), own agents of a project, background tests, memory limit for sessions or Agents page; helpers get all their starter's tools. **The guard on @ultimate and both sections above are gone too:** Pi Roam's own
+No principles, side conversations with their handoff, messages to other agents with @ (what is on its way there arrives, and its answer comes once it is on again), roles, model families (each @ultimate keeps its model, coordinators take their starter's), own agents of a project, background tests, memory limit for sessions or Agents page; helpers get all their starter's tools. **The guard on @ultimate and both sections above are gone too:** Pi Roam's own
 rules hold, and the global Ultimate is an Admin without limits.

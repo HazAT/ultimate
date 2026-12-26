@@ -99,6 +99,17 @@ function cronOf(line: string): CronLine {
 	};
 }
 
+/**
+ * A line that says no more than times on days, as those: `hours` and `minute` of each day, or of the `days` of the week
+ * (0 is Sunday). `undefined`: any other line, which only cron says well.
+ */
+export function daysOf(line: string): { hours: number[]; minute: number; days: number[] | undefined } | undefined {
+	const [minutes = "", hours = "", day, month, weekday = ""] = line.trim().split(/\s+/);
+	if (!/^\d+$/.test(minutes) || !/^\d+(,\d+){0,3}$/.test(hours) || day !== "*" || month !== "*") return undefined;
+	const days = weekday === "*" ? undefined : [...new Set(valuesOf(weekday, FIELDS[4]).map((each) => each % 7))].sort();
+	return { hours: valuesOf(hours, FIELDS[1]), minute: Number(minutes), days };
+}
+
 /** Long enough to meet a 29 February on any side of a century. */
 const DAYS_AHEAD = 9 * 366;
 

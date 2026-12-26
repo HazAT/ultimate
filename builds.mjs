@@ -26,6 +26,12 @@ export function contents(folder) {
 /** One checksum for all of it. */
 export const digest = (files) => sha256([...files].map(([path, sum]) => `${path}\0${sum}\n`).sort().join(""));
 
+/** Orders names by the numbers in them: 1.9 before 1.10. */
+export const byNumber = (a, b) => a.localeCompare(b, "en", { numeric: true });
+
+/** The versions of Pi Roam that `upstream/` has a folder of patches for, oldest first. Its `main` is no version. */
+export const versionsIn = (upstream) => readdirSync(upstream).filter((name) => /^\d+\.\d+$/.test(name)).sort(byNumber);
+
 /** One checksum for the patches in a folder. */
 export const patchesDigest = (folder) =>
 	digest(new Map(readdirSync(folder).filter((name) => name.endsWith(".patch")).map((name) => [name, sha256(readFileSync(join(folder, name)))])));

@@ -6,6 +6,7 @@ import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ReactNode } from "react";
 import {
 	CoordinatorSign,
+	hueClass,
 	Label,
 	Sign,
 	UltimateSign,
@@ -15,6 +16,7 @@ import {
 } from "../branches/contract.web.ts";
 import { signOf, useTask } from "../crew/contract.web.ts";
 import { unmarked } from "../shared/first-words.ts";
+import { HUE, SpecialistSign, useSpecialistOf } from "../specialists/contract.web.ts";
 import { Threads } from "../threads/contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./speaker.module.css";
@@ -47,6 +49,7 @@ function Main({ session, role }: { readonly session: SessionId; readonly role?: 
 	const { t } = useMessages(messages);
 	const isUltimate = useIsUltimate(session);
 	const branch = useBranchOf(session, session);
+	const specialist = useSpecialistOf(session);
 	const hold = useWorkspace(session, INFO);
 	if (isUltimate === true)
 		return (
@@ -56,7 +59,8 @@ function Main({ session, role }: { readonly session: SessionId; readonly role?: 
 				</span>
 			</Line>
 		);
-	if (isUltimate === "loading" || branch === "loading" || hold.kind === "loading") return <Unknown />;
+	if (isUltimate === "loading" || branch === "loading" || specialist === "loading" || hold.kind === "loading")
+		return <Unknown />;
 	const title = hold.kind === "ready" ? unmarked(hold.held.data.info.name) : "";
 	if (branch !== undefined)
 		return (
@@ -68,6 +72,15 @@ function Main({ session, role }: { readonly session: SessionId; readonly role?: 
 			>
 				{branch.topic === "" ? undefined : <Label {...branch} />}
 			</Line>
+		);
+	if (specialist !== undefined)
+		return (
+			<Line
+				kind="specialist"
+				name={specialist.is?.name ?? specialist.id}
+				role={role}
+				sign={<SpecialistSign sign={specialist.is?.sign} />}
+			/>
 		);
 	return title === "" ? null : <Line kind="session" name={title} role={role} />;
 }
@@ -91,7 +104,7 @@ function Helper({ session, helper }: { readonly session: SessionId; readonly hel
 const Unknown = () => <div className={styles.line} data-ultimate-speaker="" />;
 
 type LineProps = {
-	readonly kind: "ultimate" | "coordinator" | "helper" | "session";
+	readonly kind: "ultimate" | "coordinator" | "helper" | "specialist" | "session";
 	readonly sign?: ReactNode;
 	readonly name: string;
 	readonly role: string | undefined;
@@ -101,7 +114,11 @@ type LineProps = {
 
 function Line({ kind, sign, name, role, children }: LineProps) {
 	return (
-		<div className={styles.line} data-ultimate-speaker={kind}>
+		<div
+			className={kind === "specialist" ? `${styles.line} ${hueClass}` : styles.line}
+			data-hue={kind === "specialist" ? HUE : undefined}
+			data-ultimate-speaker={kind}
+		>
 			{sign}
 			{children ?? (
 				<span className={styles.name} title={name}>

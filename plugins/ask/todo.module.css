@@ -1,0 +1,339 @@
+/* What people are asked to do. The card's frame, foot and lines are `ask.module.css`'s. */
+.told {
+	padding: 0 0.75rem 0.5rem;
+}
+
+.title {
+	margin: 0 0 0.25rem;
+	font: 600 var(--semantic-typography-prose-primary-font-size) / 1.45 var(--semantic-font-family-ui);
+}
+
+/* A block of code stands from the words above it as from those below. */
+.told div:has(> * > pre) {
+	margin-block: 0.5rem;
+}
+
+.waits {
+	color: var(--waits);
+}
+
+.state[data-tone="positive"] {
+	color: var(--semantic-color-text-positive);
+}
+
+.state[data-tone="negative"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.state[data-tone="warning"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.command {
+	padding: 0 0.75rem;
+}
+
+.code {
+	display: flex;
+	align-items: start;
+	gap: 0.5rem;
+	padding: 0.5rem;
+	border: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--u-terminal, var(--semantic-color-background-fill-secondary));
+
+	/* All of it shows: what runs, or is sent, is what one has read. */
+	& > :is(pre, p) {
+		flex: 1;
+		min-inline-size: 0;
+		margin: 0;
+		overflow-wrap: anywhere;
+		user-select: text;
+		-webkit-user-select: text;
+		white-space: pre-wrap;
+	}
+}
+
+.code > pre {
+	font: var(--semantic-typography-code-secondary);
+}
+
+.where,
+.sees {
+	margin: 0.5rem 0 0;
+	color: var(--quiet);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1.5;
+}
+
+/* Right above the keys, also where these stay while the card scrolls. */
+.sees {
+	inline-size: 100%;
+	margin: 0;
+}
+
+.where {
+	font-family: var(--semantic-font-family-code);
+	/* Two spaces in a folder's name are two. */
+	white-space: break-spaces;
+}
+
+.run {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+}
+
+.end {
+	padding-block-end: 0.25rem;
+}
+
+.command + .end {
+	padding-block-end: 0.75rem;
+}
+
+[data-ask-away] :is(.told, .command) {
+	padding-inline: 0;
+}
+
+/* The terminals' tab, in the colours and measures of Pi Roam's Terminals, which open in the same place. */
+.terminal {
+	--quiet: var(--semantic-color-text-secondary);
+	--line: var(--semantic-color-border-secondary);
+	--screen: var(--semantic-color-background-canvas);
+
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+	/* As large as its tab, whatever stands in it: the program is sized to that. */
+	contain: size;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary-font-size) / 1.5 var(--semantic-font-family-ui);
+
+	& button {
+		margin: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+
+	& svg {
+		flex: none;
+		inline-size: 0.875rem;
+		block-size: 0.875rem;
+	}
+
+	& :focus-visible {
+		outline: 2px solid var(--semantic-color-focus-ring);
+		outline-offset: -2px;
+	}
+}
+
+/* Several terminals, one beside the other; a single one is named by the tab. */
+.others {
+	display: flex;
+	flex: none;
+	overflow-x: auto;
+	border-block-end: 1px solid var(--line);
+	scrollbar-width: none;
+
+	&:not(:has(> :nth-child(2))) {
+		display: none;
+	}
+}
+
+.terminal .others > button {
+	flex: 0 1 auto;
+	min-inline-size: 5rem;
+	max-inline-size: 15rem;
+	min-block-size: 1.5rem;
+	padding: 0 0.75rem;
+	overflow: hidden;
+	color: var(--quiet);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+
+	&[aria-pressed="true"] {
+		background: var(--semantic-color-background-fill-secondary);
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+.none {
+	margin: auto;
+	padding: 0.75rem;
+	color: var(--quiet);
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+.screen {
+	position: relative;
+	flex: 1;
+	min-block-size: 0;
+}
+
+.place {
+	position: absolute;
+	inset: 0.25rem 0 0 0.5rem;
+	background: var(--screen);
+	font: var(--semantic-typography-code-secondary);
+}
+
+.link {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.5rem;
+	min-block-size: 1.5rem;
+	border-block-start: 1px solid var(--line);
+	color: var(--semantic-color-text-link);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.address {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
+	text-overflow: ellipsis;
+}
+
+/* Over a phone's keyboard every line counts. */
+.terminal:has(input:focus) .link {
+	display: none;
+}
+
+/* The line at the foot, as under Pi Roam's own terminals. */
+.said {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.5rem;
+	min-block-size: 1.5rem;
+	border-block-start: 1px solid var(--line);
+	color: var(--quiet);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+
+	&[data-bad] > span {
+		color: var(--semantic-color-text-negative);
+	}
+}
+
+.took {
+	font-family: var(--semantic-font-family-code);
+}
+
+.terminal .said > button {
+	margin-inline-start: auto;
+	padding: 0 0.5rem;
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	white-space: nowrap;
+
+	&[data-sure] {
+		color: var(--semantic-color-text-negative);
+	}
+
+	&:disabled {
+		visibility: hidden;
+	}
+}
+
+.typing {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	flex: none;
+	gap: 0.5rem;
+	padding: 0.5rem;
+	border-block-start: 1px solid var(--line);
+	background: var(--semantic-color-background-surface);
+}
+
+.keys {
+	display: flex;
+	gap: 0.25rem;
+}
+
+.terminal :is(.keys > button, .enter) {
+	min-block-size: 2.75rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.terminal .keys > button {
+	flex: 1;
+	min-inline-size: 0;
+	padding: 0;
+	text-align: center;
+	font: var(--semantic-typography-ui-secondary-font-size) / 1 var(--semantic-font-family-code);
+}
+
+.line {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0;
+
+	& input {
+		box-sizing: border-box;
+		flex: 1;
+		min-inline-size: 0;
+		block-size: 2.75rem;
+		padding-inline: 0.75rem;
+		border: 1px solid var(--semantic-color-border-secondary);
+		border-radius: var(--semantic-dimension-radius-small);
+		background: var(--screen);
+		color: inherit;
+		/* A browser zooms into a focused field with smaller text. */
+		font: 1rem / 1.5 var(--semantic-font-family-code);
+	}
+}
+
+.terminal .eye {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 2.75rem;
+	block-size: 2.75rem;
+	padding: 0;
+	color: var(--quiet);
+}
+
+.terminal .enter {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 3.5rem;
+}
+
+@media (hover: hover) {
+	.terminal :is(.others, .said) > button:not([data-sure]):hover {
+		color: var(--semantic-color-text-primary);
+	}
+
+	.link:hover .address {
+		color: inherit;
+	}
+}
+
+/* A phone gives the tab no room of its own around it. */
+@media (width < 48rem) {
+	:is(.link, .said) {
+		padding-inline-start: 0.75rem;
+	}
+}
+
+@media (pointer: coarse) {
+	.link,
+	.terminal :is(.others, .said) > button {
+		min-block-size: 2.75rem;
+	}
+
+	.terminal .said > button {
+		padding-inline: 0.75rem;
+	}
+}

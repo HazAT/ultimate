@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.recordings",
+	"version": "0.1.0",
+	"title": "Screen recordings",
+	"description": "A screen recording from Hex, pasted as one file, is a card with its pictures and words, and the agent gets both at once.",
+	"icon": "image",
+	"requires": ["pi.transcript", "pi.files", "pi.mentions"]
+}

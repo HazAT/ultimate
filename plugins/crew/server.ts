@@ -26,12 +26,15 @@ import { ownWorker } from "../shared/admit.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { serveAgents } from "./agents-server.ts";
 import { serveAsked } from "./asked.ts";
+import { CrossStore, serveCrossings } from "./at-server.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
 import { serveFamilies } from "./families-server.ts";
 import { Tests } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
 import { serveReach } from "./reach.ts";
+import { serveRunning } from "./running-server.ts";
 import { serveRuns, TestRuns } from "./runs.ts";
+import { HandoffStore, serveSide } from "./side-server.ts";
 import { TestsNow } from "./sidebar.ts";
 
 const Switches = crewPlugin.thingValue(CrewToolsKind, "switches", switchesValue(CREW_SWITCHES));
@@ -39,12 +42,17 @@ const Switches = crewPlugin.thingValue(CrewToolsKind, "switches", switchesValue(
 export default defineFacet((host, self) => {
 	serveToolSwitches(host, CrewToolsKind, CREW_SWITCHES, Switches);
 	serveRuns(host);
+	serveRunning(host);
 	serveReach(host);
 	serveAgents(host);
 	serveFamilies(host);
 	serveAsked(host);
+	serveSide(host);
+	serveCrossings(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(TestRuns, {})).cancel({ session }, ctx);
+		await (await ctx.get(HandoffStore, {})).forget({ session }, ctx);
+		await (await ctx.get(CrossStore, {})).forget({ session }, ctx);
 	});
 	self.contribute(NowParts, { name: crewPlugin.name, lines: helpersOf, everywhere: testsNow });
 	// Registries are read from an object's `self`.

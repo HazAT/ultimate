@@ -1,5 +1,5 @@
-// The agent's side: the tool `ask`, which ends the run, and the refusal of Pi Roam's own question while it is given. And the
-// server's way to leave words in a conversation without starting a run.
+// The agent's side: the tool `ask`, which ends the run, the tool for what people do themselves (`todo-tool.ts`), and the refusal of Pi Roam's own question while it is given. And the
+// server's ways to put words into a conversation: with what they mention (`answer.ts`), and without starting a run.
 import {
 	agentTool,
 	allow,
@@ -18,7 +18,13 @@ import {
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey, INPUT_ENTRY, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import {
+	conversationKey,
+	INPUT_ENTRY,
+	inputAuthor,
+	inputMentions,
+	saidParts,
+} from "@earendil-works/pi-roam/v1/harness";
 import {
 	type AfterToolsDecision,
 	chord,
@@ -41,10 +47,14 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { leave } from "../shared/leave.ts";
+import { answer } from "./answer.ts";
 import { ASK, AskToolsKind, ClosedEntry, type Picture } from "./contract.ts";
 import { Asks, Notes } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
 import { Question } from "./questions.ts";
+import { Todos } from "./todo-own.ts";
+import { lookTool, todoTool } from "./todo-tool.ts";
+import { todosText } from "./todo-words.ts";
 import { openText } from "./words.ts";
 
 /** How many entries back a message is looked for that no request had yet. */
@@ -76,7 +86,12 @@ export default defineFacet((host) => {
 		Notes,
 		(_params, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
+			const settings = self.registry(SessionSettings);
 			return {
+				answer: async (given, context) => {
+					await answer(given, { harness, settings }, context);
+					return null;
+				},
 				leave: async ({ conversation, id, text, data }, context) => {
 					const requestId = `${askPlugin.name}:${id}`;
 					await leave(harness, { conversation, requestId, kind: ClosedEntry.kind, data, content: text }, context);
@@ -151,6 +166,15 @@ export default defineFacet((host) => {
 			},
 		});
 
+		const harness = part.registry(SessionHarness);
+		const askToDo = todoTool(session, async (conversation, context) => {
+			const place = await harness.value?.location(conversationKey(conversation), context);
+			if (place === undefined) throw invalid("args", "ask: you work in no folder, so name `machine` and `folder`");
+			return place;
+		});
+
+		const lookAtToDo = lookTool(session);
+
 		thingHarness(part, AskToolsKind, (things) => {
 			const nearest = things.at(-1);
 			const use = nearest && withTicks(nearest.ref, "use");
@@ -162,7 +186,7 @@ export default defineFacet((host) => {
 			return {
 				again,
 				...own,
-				tools: [ask],
+				tools: [ask, askToDo, lookAtToDo],
 				tasks: [Asked],
 				hooks: [
 					hook(ToolTask, {
@@ -180,23 +204,44 @@ export default defineFacet((host) => {
 						// stays in the chat (`Notes`); a reminder is for this request alone.
 						beforeRequest: async ({ messages }, api, context) => {
 							if (isSubagent(api.conversationId)) return undefined;
-							const people: PersonId[] = [];
+							const said: { person: PersonId; text: string; mentions: boolean }[] = [];
 							let wrote = false;
 							for (const entry of (await api.entries({}, LOOKED, undefined, context)).items) {
 								if (entry.model?.[0]?.role === "assistant") break;
 								const author = entry.kind === INPUT_ENTRY ? inputAuthor(entry) : undefined;
-								if (author?.kind === "person") people.push(author.person);
-								if (author?.kind === "person" || author?.kind === "agent") wrote = true;
+								if (author?.kind === "person")
+									said.push({
+										person: author.person,
+										text: wordsOf(entry),
+										mentions: inputMentions(entry).length > 0,
+									});
+								if (author?.kind === "agent") wrote = true;
 							}
-							if (!wrote) return undefined;
+							if (!wrote && said.length === 0) return undefined;
 							const conversation = conversationKey(api.conversationId);
-							const { closed, open } = await chord(
-								async (ctx) => (await ctx.get(Asks, { session })).wrote({ conversation, people }, ctx),
+							const { closed, open, answers } = await chord(
+								async (ctx) => (await ctx.get(Asks, { session })).wrote({ conversation, said }, ctx),
 								withAbortSignal(AbortSignal.timeout(WROTE_MS), context),
 							);
+							if (said.length > 0)
+								await chord(
+									async (ctx) =>
+										(await ctx.get(Todos, { session })).said(
+											{ said: said.map(({ person, text }) => ({ person, text })) },
+											ctx,
+										),
+									withAbortSignal(AbortSignal.timeout(WROTE_MS), context),
+								);
+							if (!wrote && answers === said.length) return undefined;
+							const todos = await chord(
+								async (ctx) => (await ctx.get(Todos, { session })).open({ conversation }, ctx),
+								withAbortSignal(AbortSignal.timeout(WROTE_MS), context),
+							);
+							const withdraw = agentTool(Workspace.name, "withdraw");
 							const told = [
 								...closed,
-								...(open.length === 0 ? [] : [openText(open, agentTool(Workspace.name, "withdraw"))]),
+								...(open.length === 0 ? [] : [openText(open, withdraw)]),
+								...(todos.length === 0 ? [] : [todosText(todos, withdraw)]),
 							];
 							if (told.length === 0) return undefined;
 							return {
@@ -225,6 +270,13 @@ export default defineFacet((host) => {
 });
 
 type Context = Parameters<typeof chord>[1];
+
+/** What the sender of the input `entry` said, without what Pi Roam put around it. */
+function wordsOf(entry: EntryRecord): string {
+	const content = entry.model?.[0]?.content;
+	if (content === undefined || typeof content === "string") return content ?? "";
+	return saidParts<{ readonly type: string; readonly text?: string }>(content, entry)[0]?.text ?? "";
+}
 
 /**
  * The pictures at `paths`, as this conversation's `read` showed them: whoever may read the chat has them already, they

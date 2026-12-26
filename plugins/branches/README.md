@@ -27,6 +27,9 @@ the outer one's, unless it gets its own. Its settings:
 A change of `isolate`, `worktrees` or `prefix` counts for branches started from then on. With **isolation off** a branch works in the repository's own
 folder. There is nothing to land then: it ends with a note of what it did.
 
+@ultimate sets them too, but for `folder`, `worktrees` and `prefix` ([setup](../setup/README.md#a-projects-repository-settings-by-its-ultimate)). Below each setting stands who changed it last, and when, from the first change
+on. **Save** sends only what was typed, so it takes back nothing that changed meanwhile.
+
 ## Starting
 
 People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode. A branch's own session calls
@@ -40,6 +43,7 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 | `wait { branch?, for }` | records that a branch can't go on before another one has landed |
 | `tell { text }` | from the branch: leaves its starter a note that wakes nobody |
 | `list {}` | the branches, with the reason why one was refused, stopped or waits |
+| `settings {}` | for a coordinator: how the project lands, to read alone |
 | `chat { branch, after? }` | for @ultimate: what was said in a finished branch |
 
 - **`topic`** is the label people know a branch by: at most 24 characters, unlike that of every other open branch. One that is taken or left out is
@@ -90,6 +94,17 @@ rights of the server's user. A branch that needed a yes once needs one for good.
 - A no goes back to the branch in the owner's words. No answer within a week counts as a no.
 - Other submissions don't wait for it.
 
+## Its changes, beside its chat
+
+While a coordinator has changed something, a key stands at the top right of its chat, on a phone above the message box: `+120 −14`, or the number of files where no lines changed, as after a rename. It opens and closes Pi Roam's
+Changes pane beside the chat. It isn't there while nothing has changed, in a branch without isolation, once the worktree is gone, or for somebody who may not read it. `ultimate.subagents` draws it, as that one stands around the chat.
+
+- **What they are compared with:** the target branch, from where the branch last had it, with what isn't committed. Pi Roam alone takes the remote's default branch, and counts what others landed once the target is merged in.
+- **On top of the pane,** in every session that has it, stands what kind of change it is: Code, Tests, Markdown and Patches, by the files' paths, each with its files and lines. A kind unfolds to its files, by folder; a file's press
+  has the pane below show its diff. A new folder of 100 files and more, which Pi Roam lists as one, is counted by itself.
+- **Read** when the chat is opened, when a run ends, and every 30 seconds while the agent works and the page is in sight: some git commands on the branch's machine. The pane below reads at the end of a run or with Refresh.
+- **Limits:** the pane opens on what isn't committed, if there is any; Branch in it shows all, and so does a file's press. One commit that merges the target shows all that came with it. After a landing the lander's log has the numbers.
+
 ## When a branch stops
 
 A branch has stopped when its session works no more and nothing of it is on the way to the target.
@@ -111,7 +126,8 @@ A branch has stopped when its session works no more and nothing of it is on the 
 other one landed, stopped, was concluded, could not start, or had its session archived or deleted. A refused landing doesn't end the wait, since that branch is trying its repair. Two
 that would wait for each other are refused.
 
-**Notes** (`tell`) stand in the starter's chat and start no run: the agent there reads them with the next request. A question left as a note may lie for
+**Notes** (`tell`) stand in the starter's chat and start no run: the agent there reads them with the next request. Of a branch started in a thread the main chat gets a note
+too: what the branch left, and that it landed, was concluded or could not start. A question left as a note may lie for
 long, so what somebody must decide goes as a message.
 
 ## Cleanup
@@ -145,6 +161,7 @@ was concluded with. No tool calls, output or pictures, and nothing of its thread
 - On `submit` the commits come back as a bundle of 256 MiB at most, and land as any other. **The checks run on This device**: what only the
   other machine can test, the agent tests there before it submits.
 - Out of reach: a start is tried for 15 minutes, a submission is refused and can be sent again, a cleanup waits. Nothing else waits for that machine.
+- The card of the start and the sidebar ([`ultimate.shell`](../shell/README.md)) name the machine, to those who may see it.
 - With isolation off, a branch can't work on another machine.
 - Which machines: those the starting session's agents have Work on. To rule one out, hide it at the project or take that right away.
 - Bundles are held in memory, so a repository of gigabytes doesn't fit.
@@ -160,16 +177,20 @@ By their role in the project:
 | Admin | also make and configure the repository, and see its folder, worktrees, commands and their output |
 | Owner of the Pi | also say yes to a landing |
 | Ultimate, above the projects | read and change these settings for an owner who asks it to, in that owner's name ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) |
+| The project's @ultimate | read and change these settings by itself; while somebody who is no owner has a role in the Pi, only for an owner's own words ([setup](../setup/README.md#a-projects-repository-settings-by-its-ultimate)) |
+| Coordinators | read these settings |
 | The project's agents | start branches; submit, conclude and leave notes from their own; conclude those they started, or have them wait |
 
 Making, configuring and discarding also need the person's Use of This device, since the commands run there as the server's user.
 
 - **The server decides what reaches a reader.** Without Admin rights nobody gets commands, paths or what a command printed. Whoever may not open a branch's session sees
   nothing of it. In a chat whose readers may not all open that session, agents get only its id and state.
-- **One exception:** whoever started a branch also reads the last 12 lines of the check that refused it, and so does everyone who reads that chat.
+- **Two exceptions:** what @ultimate and coordinators read of the settings stands in their chats, for everyone who reads those, without what looks like a secret. And whoever started a branch also reads the last 12 lines of the check that refused it, and so does everyone who reads that chat.
 - **The system prompt and the tools** on the card at the top of a branch's chat, their sizes too, are for Editors. The tools an agent calls directly are those it started with. Those
-  of its scripts are today's, as nothing keeps which they were at the start; the card says so. A Pi Roam without `upstream/prompt-stays.patch` still sends the prompt itself, unshown,
+  of its scripts are today's, as nothing keeps which they were at the start; the card says so. A Pi Roam without the patch prompt-stays (`upstream/README.md`) still sends the prompt itself, unshown,
   to the browser of everyone who may read a session.
+- **The project's icon:** everyone who sees the project gets the `.pi/icon.svg` that landed ([shell](../shell/README.md)). A page draws it as a shape, so nothing in it runs, and the server passes on plain shapes alone: a small file of references
+  or filters would stop the page of everyone who sees the project.
 - **The repository on GitHub:** everyone who sees the project gets its `owner/name` and whether it is public, private or internal. That comes from GitHub's command line `gh`; without it
   nothing is claimed.
 
@@ -195,6 +216,9 @@ code with the server's rights.
 `contract.ts` has the kind `RepositoryKind` with the live lists of branches, the queue and the log, and no server or React import.
 `GET /x/ultimate.branches/preview/<port>/<id>` leads to a preview made with this repository's `scripts/lab preview`, or says that it has ended. It asks only ports 4850 to 4899. Whoever reaches
 the Pi may open such a link; the preview itself decides who gets in.
+
+`OwnCommits` in `contract.server.ts` commits single files an agent made, on the target branch in the repository's own folder and past the checks, for a plugin whose landed file gives an agent folders of its own
+([specialists](../specialists/README.md#its-files)). It holds the landers' lock while it does, takes nothing that is staged or changed since, and pushes nothing.
 
 ## When it is off
 

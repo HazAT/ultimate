@@ -1,0 +1,52 @@
+/* The line above the message box that says where a message goes. Elanor's tokens only. */
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.25rem 0.75rem;
+	padding-block-end: 0.5rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.words {
+	flex: 1 1 14rem;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.words b {
+	color: var(--semantic-color-text-link);
+	font-weight: 500;
+}
+
+.bring {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.75rem;
+	margin-block-start: 0.625rem;
+}
+
+.quiet {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* In a list or a chip as large as Pi Roam's own signs there. */
+.sign {
+	display: grid;
+	place-items: center;
+}
+
+.sign > span {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+/* Pi Roam's list makes every sign as large as its own. */
+.sign.sign svg {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}

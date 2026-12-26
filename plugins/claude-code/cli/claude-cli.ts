@@ -11,13 +11,14 @@ import { TurnRelay } from "./turn-relay.ts";
 import { usageCreditsAllowed, usageCreditsChargeError, type RateLimitInfo } from "./billing.ts";
 import { envFlagEnabled } from "./env.ts";
 import type { DiscoveredClaudeModel } from "./model-catalog.ts";
-import type {
-  AnthropicStreamEvent,
-  NativeFrame,
-  NativeMessage,
-  NativeOutputEvent,
-  NativeResult,
-  NativeUsage,
+import {
+  isVisibleAnswer,
+  type AnthropicStreamEvent,
+  type NativeFrame,
+  type NativeMessage,
+  type NativeOutputEvent,
+  type NativeResult,
+  type NativeUsage,
 } from "./native-types.ts";
 import type { NativeSystemInjection, ToolManifestEntry } from "./transcript.ts";
 
@@ -25,6 +26,9 @@ export const INSTALL_HINT =
   "Claude Code is not installed. Install it with `npm install -g @anthropic-ai/claude-code` " +
   "or set PI_CLAUDE_CODE_COMMAND to the executable.";
 export const LOGIN_HINT = "Claude Code is installed but not logged in. Run `claude auth login` and try again.";
+/** For a failure that comes again with each try, as the history stays the same. */
+const STUCK_HINT =
+  "Trying again won't help: update the claude command on this machine (`claude update`), or choose another model.";
 /** Optional PowerShell host used to launch a configured `.ps1` Claude Code command. */
 export const POWERSHELL_ENV = "PI_CLAUDE_CODE_POWERSHELL";
 
@@ -78,6 +82,8 @@ export interface RunClaudeOutput {
     upstreamRequests: number;
     blockedRequests: number;
     requestId?: string;
+    /** Why the request's messages were built from Pi's history alone: Claude Code's own didn't line up with it. */
+    rebuilt?: string;
   };
   initialSystemMessages?: unknown[];
   /** Latest plan-limit status Claude Code reported for this turn. */
@@ -881,6 +887,12 @@ function restoreCanonicalUserContent(messages: NativeRequestMessage[], frames: N
       `Claude Code request has ${native.length} user messages where Pi's history has ${canonical.length}`,
     );
   }
+  const answers = messages.filter((message) => message.role === "assistant").length;
+  if (answers !== frames.length - canonical.length) {
+    throw new Error(
+      `Claude Code request has ${answers} answers where Pi's history has ${frames.length - canonical.length}`,
+    );
+  }
   native.forEach((message, index) => {
     const wire = Array.isArray(message.content)
       ? message.content
@@ -896,6 +908,30 @@ function restoreCanonicalUserContent(messages: NativeRequestMessage[], frames: N
     }
     message.content = content;
   });
+}
+
+/**
+ * The request's messages from Pi's history alone, with the system messages Claude Code has at its start and end. Images
+ * go as Pi has them, not as Claude Code scaled them.
+ */
+function messagesFromPi(messages: NativeRequestMessage[], frames: NativeFrame[]): NativeRequestMessage[] {
+  const [first, ...rest] = frames.map(
+    ({ message }): NativeRequestMessage => ({
+      role: message.role,
+      // Anthropic refuses blank text, which an answer can hold beside its other blocks.
+      content: structuredClone(message.content).filter(
+        (block) => !isBlock(block) || block.type !== "text" || String(block.text).trim(),
+      ),
+    }),
+  );
+  const lastOther = messages.findLastIndex((message) => message.role !== "system");
+  return [
+    first!,
+    ...messages.slice(1, leadingSystemEnd(messages)),
+    ...rest,
+    // What only repeats the start is dropped later (`withoutRepeatedSystemMessages`).
+    ...(rest.length ? messages.slice(lastOther + 1) : []),
+  ];
 }
 
 function injectNativeSystemMessages(
@@ -1025,26 +1061,39 @@ function withDateReminderAtEnd(messages: NativeRequestMessage[]): NativeRequestM
   return [...output, { role: "system", content: newest }];
 }
 
+/**
+ * Give Claude Code's request Pi's history. One that doesn't line up with it is refused; with `onRebuild` its messages
+ * are built from Pi's history alone instead, and that is told why, so that no history ends a conversation for good.
+ */
 export function rewriteInitialRequest(
   body: Buffer,
   frames: NativeFrame[],
   initialSystemMessages: unknown[] | undefined,
   nativeSystemInjections?: NativeSystemInjection[],
+  onRebuild?: (reason: string) => void,
 ): Buffer {
   const payload = JSON.parse(body.toString("utf8")) as {
     messages?: NativeRequestMessage[];
     system?: unknown;
   };
   let messages = payload.messages;
-  const first = messages?.[0];
-  // Claude Code sends a plain string when the prompt looks like a slash command ("/tmp/x.jpg ...").
-  if (first?.role === "user" && typeof first.content === "string") {
-    first.content = [{ type: "text", text: first.content }];
+  let rebuilt = false;
+  try {
+    const first = messages?.[0];
+    // Claude Code sends a plain string when the prompt looks like a slash command ("/tmp/x.jpg ...").
+    if (first?.role === "user" && typeof first.content === "string") {
+      first.content = [{ type: "text", text: first.content }];
+    }
+    if (first?.role !== "user" || !Array.isArray(first.content)) {
+      throw new Error("Claude Code request is missing its initial user message");
+    }
+    restoreCanonicalUserContent(messages!, frames);
+  } catch (error) {
+    if (!onRebuild) throw error;
+    onRebuild(error instanceof Error ? error.message : String(error));
+    messages = messagesFromPi(messages ?? [], frames);
+    rebuilt = true;
   }
-  if (first?.role !== "user" || !Array.isArray(first.content)) {
-    throw new Error("Claude Code request is missing its initial user message");
-  }
-  if (messages) restoreCanonicalUserContent(messages, frames);
 
   if (initialSystemMessages?.length && messages) {
     let systemEnd = 1;
@@ -1061,7 +1110,7 @@ export function rewriteInitialRequest(
     payload.messages = messages;
     normalizeLeadingSystemCache(payload.system);
   }
-  if (initialSystemMessages?.length || nativeSystemInjections) setReplayCacheBreakpoints(messages!);
+  if (initialSystemMessages?.length || nativeSystemInjections || rebuilt) setReplayCacheBreakpoints(messages!);
 
   return Buffer.from(JSON.stringify(payload));
 }
@@ -1129,6 +1178,7 @@ class ClaudeProcess {
   private expiryTimer?: NodeJS.Timeout;
   private closed = false;
   private delivered = false;
+  private refused = false;
 
   readonly fingerprint: string;
   private readonly root: string;
@@ -1296,7 +1346,7 @@ class ClaudeProcess {
     }
     // After an answer without visible text, Claude Code adds "[Your previous response had no visible output…]" to the
     // next user message of its own history, which Pi's lacks: replay from Pi.
-    if (!message.content.some((block) => block.type === "text" && block.text.trim())) {
+    if (!isVisibleAnswer(message.content)) {
       this.tipHash = undefined;
       return false;
     }
@@ -1307,9 +1357,9 @@ class ClaudeProcess {
     return true;
   }
 
-  /** True once the current turn streamed output or reached the upstream API. */
+  /** True once the current turn streamed output or reached the upstream API, which a request refused here did not. */
   get startedOutput(): boolean {
-    return this.delivered || this.relay.used;
+    return this.delivered || (this.relay.used && !this.refused);
   }
 
   async run(input: RunClaudeInput, continuation: boolean): Promise<RunClaudeOutput> {
@@ -1318,24 +1368,33 @@ class ClaudeProcess {
 
     let sawMessageStop = false;
     this.delivered = false;
+    this.refused = false;
     const deliver = (event: AnthropicStreamEvent) => {
       this.delivered = true;
       if (event.type === "message_stop") sawMessageStop = true;
       input.onEvent?.(event);
     };
     let rewriteFailure: string | undefined;
-    this.relay.beginTurn(
-      deliver,
-      (body) => {
-        try {
-          return rewriteInitialRequest(body, input.frames, input.initialSystemMessages, input.nativeSystemInjections);
-        } catch (error) {
-          rewriteFailure = error instanceof Error ? error.message : String(error);
-          throw error;
-        }
-      },
-      input.betas,
-    );
+    let rebuilt: string | undefined;
+    const transform = (asked: boolean) => (body: Buffer) => {
+      try {
+        // An old Claude Code asks while it only takes the history. That answer would be paid for and thrown away.
+        if (!asked) throw new Error("Claude Code sent a request before it had the whole history");
+        return rewriteInitialRequest(
+          body,
+          input.frames,
+          input.initialSystemMessages,
+          input.nativeSystemInjections,
+          // A warm process is refused: a fresh one, which replays Pi's history, is tried first.
+          continuation ? undefined : (reason) => (rebuilt = reason),
+        );
+      } catch (error) {
+        this.refused = true;
+        rewriteFailure = error instanceof Error ? error.message : String(error);
+        throw error;
+      }
+    };
+    this.relay.beginTurn(deliver, transform(false), input.betas);
 
     const abort = () => {
       this.relay.abort();
@@ -1351,6 +1410,7 @@ class ClaudeProcess {
     try {
       const frames = continuation ? input.frames.slice(-1) : input.frames;
       for (const frame of frames) {
+        if (frame.type === "user" && frame.shouldQuery !== false) this.relay.transformRequest = transform(true);
         const uuid = await writeFrame(this.child, frame, input.signal, this.timeoutMs);
         if (frame.shouldQuery === false) {
           for (;;) {
@@ -1358,7 +1418,7 @@ class ClaudeProcess {
             if (!event) throw await this.exitError("Claude Code exited before acknowledging history replay");
             if (event.type === "result") {
               if (event.num_turns !== 0 || event.is_error) {
-                throw new Error("Claude Code rejected zero-turn history replay");
+                throw new Error(`Claude Code rejected zero-turn history replay. ${STUCK_HINT}`);
               }
               break;
             }
@@ -1393,7 +1453,7 @@ class ClaudeProcess {
       }
       await this.relay.settled();
       input.signal?.throwIfAborted();
-      if (rewriteFailure) throw new Error(`Claude Code request rewrite failed: ${rewriteFailure}`);
+      if (rewriteFailure) throw new Error(`Claude Code request rewrite failed: ${rewriteFailure}. ${STUCK_HINT}`);
 
       let message: NativeMessage | undefined;
       if (this.relay.used) {
@@ -1465,6 +1525,7 @@ class ClaudeProcess {
           upstreamRequests: Number(this.relay.used),
           blockedRequests: this.relay.denied,
           requestId: this.relay.requestId,
+          ...(rebuilt !== undefined && { rebuilt }),
         },
         initialSystemMessages:
           input.initialSystemMessages ?? deriveInitialSystemMessages(this.relay.originalRequestBody),
@@ -1623,7 +1684,8 @@ export async function runClaudeRequest(input: RunClaudeInput): Promise<RunClaude
   const acquired = await acquireProcess(input, plan);
   try {
     const output = await acquired.worker.run(input, acquired.continuation);
-    const stable = acquired.worker.commit(input, output.message);
+    // One whose history didn't line up wouldn't next time either.
+    const stable = output.relay.rebuilt === undefined && acquired.worker.commit(input, output.message);
     if (
       stable &&
       acquired.retained &&
@@ -1640,7 +1702,7 @@ export async function runClaudeRequest(input: RunClaudeInput): Promise<RunClaude
     return output;
   } catch (error) {
     await discardProcess(acquired);
-    // A warm process can hold stale hidden state. If it failed before streaming
+    // A warm process can hold stale hidden state, also a history that isn't Pi's. If it failed before streaming
     // or reaching the API, nothing was shown or charged, so replay once on a fresh process.
     if (acquired.continuation && !acquired.worker.startedOutput && !input.signal?.aborted) {
       return runClaudeRequest(input);

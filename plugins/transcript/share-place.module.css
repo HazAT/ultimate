@@ -37,7 +37,11 @@
 
 /* On the smallest phones they make room for a dictation's own buttons. */
 @container (inline-size < 21rem) {
-	:has(> * > [data-dictation="taking"], > * > * > [data-dictation="taking"]) .signs {
+	:where([data-composer-field], [data-composer-field] *):has(
+			> * > [data-dictation="taking"],
+			> * > * > [data-dictation="taking"]
+		)
+		.signs {
 		display: none;
 	}
 }

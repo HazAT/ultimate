@@ -7,6 +7,7 @@ import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { ScheduleKind } from "../automations/contract.ts";
 import { AgentsKind } from "../crew/contract.ts";
 import { GoalsKind } from "../goals/contract.ts";
+import { SpecialistsKind } from "../specialists/contract.ts";
 import { messages } from "./messages.ts";
 
 /** What the page calls the thing of `kind` stored as `name`. */
@@ -17,6 +18,7 @@ export function useOwnNames(): (kind: KindName, name: string) => string {
 		const own = new Map([
 			[AgentsKind.name, { stored: "Agents", shown: names.kind(AgentsKind.name) }],
 			[ScheduleKind.name, { stored: "Automations", shown: names.kind(ScheduleKind.name) }],
+			[SpecialistsKind.name, { stored: "Specialists", shown: names.kind(SpecialistsKind.name) }],
 			[GoalsKind.name, { stored: "Goals", shown: names.kind(GoalsKind.name) }],
 			[StandingKind.name, { stored: "Project memory", shown: t("memory") }],
 			[GlobalKind.name, { stored: "Ultimate's memory", shown: t("globalMemory") }],

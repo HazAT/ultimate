@@ -2,7 +2,6 @@
 import {
 	agentTool,
 	arr,
-	type Brand,
 	bool,
 	int,
 	lit,
@@ -24,9 +23,7 @@ import { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { AutomationId } from "../automations/contract.ts";
 import { Families, FamiliesKind, ROW_NAMES } from "./families.ts";
 import { crewPlugin } from "./plugin.ts";
-
-export type RunId = Brand<string, "ultimate.crew.run">;
-export const RunId = str<RunId>({ min: 1, max: 100 });
+import { RunId } from "./running.ts";
 
 export const TestArgs = {
 	command: str({ min: 1, max: 10_000 }),

@@ -4,6 +4,7 @@ import { CheckRow, CodeText, GroupIcon, thingPage, useMessages } from "@earendil
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
 	type CardCall,
+	composerPart,
 	type EntryRendererProps,
 	entryRenderer,
 	type Label,
@@ -14,10 +15,15 @@ import { EventCard, EventCode } from "../shared/event-card.tsx";
 import { guarded, saying } from "../shared/guard.tsx";
 import { AgentsKind, AgentsView } from "./agents.ts";
 import { AgentsPage } from "./agents-view.tsx";
+import { crossingParts } from "./at-web.tsx";
 import { CREW_SWITCHES, CrewToolsKind, type TestEnd, TestResult } from "./contract.ts";
 import { FamiliesKind } from "./families.ts";
 import { FamiliesMake, FamiliesSettings } from "./families-view.tsx";
 import { messages } from "./messages.ts";
+import { crewPlugin } from "./plugin.ts";
+import { useDrawn } from "./running-view.tsx";
+import { DRAFT, HandedOver } from "./side.ts";
+import { draftCard, HandedOverCard, HandOff, PlainHandedOver, SideStart } from "./side-view.tsx";
 import { duration } from "./words.ts";
 
 const FAMILY = ["family", "own"] as const;
@@ -26,7 +32,8 @@ const Agents = guarded<ComponentProps<typeof AgentsPage>>("the project's agents"
 const Families = guarded<ComponentProps<typeof FamiliesSettings>>("the model families", FamiliesSettings, broken);
 const OwnFamilies = guarded<ComponentProps<typeof FamiliesMake>>("the project's model families", FamiliesMake, broken);
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	crossingParts(host, self);
 	self.contribute(Translations, messages.translations);
 	switchesPage(self, CrewToolsKind, {
 		title: messages.message("kindTitle"),
@@ -56,6 +63,18 @@ export default defineFacet((_host, self) => {
 		hiddenLine: messages.message("familiesHidden"),
 	});
 	toolCard(self, agentTool(CrewToolsKind.name, "test"), { describe });
+	composerPart(self, {
+		slot: "below",
+		part: crewPlugin.id("side-start"),
+		component: guarded("what a new session is for", SideStart),
+	});
+	composerPart(self, {
+		slot: "footer",
+		part: crewPlugin.id("hand-off"),
+		component: guarded("the key that hands off to @ultimate", HandOff),
+	});
+	toolCard(self, DRAFT, draftCard);
+	entryRenderer(self, HandedOver, guarded("a handoff to @ultimate", HandedOverCard, PlainHandedOver));
 	entryRenderer(self, TestResult, guarded("a test run's end", TestEnded, broken));
 });
 
@@ -69,7 +88,8 @@ function describe({ args }: CardCall): Label {
 /** How a run ended: the verdict, the command, and the end of its output folded away. */
 function TestEnded({ entry }: EntryRendererProps<TestEnd>) {
 	const { t } = useMessages(messages);
-	const { outcome, reason, command, ms, tail } = entry.data;
+	const { outcome, reason, command, ms, tail, log } = entry.data;
+	useDrawn(log);
 	const time = duration(ms);
 	return (
 		<EventCard
@@ -84,7 +104,13 @@ function TestEnded({ entry }: EntryRendererProps<TestEnd>) {
 			}}
 			output={{ label: t("output"), text: tail, open: outcome === "failed" }}
 			state={
-				outcome === "passed" ? t("passed", time) : outcome === "failed" ? t("failed", reason, time) : t("cutOff")
+				outcome === "passed"
+					? t("passed", time)
+					: outcome === "failed"
+						? t("failed", reason, time)
+						: reason === ""
+							? t("cutOff")
+							: t("stoppedBy", reason, time)
 			}
 			tone={outcome === "passed" ? "positive" : outcome === "failed" ? "negative" : "warning"}
 		/>

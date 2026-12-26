@@ -1,0 +1,46 @@
+/* An automation's card in the Inbox: its words, then its keys at the end of the line. */
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.card > p {
+	margin: 0;
+}
+
+/* The keys stay in sight on a phone; the rest of long words scrolls. */
+.card blockquote {
+	max-block-size: 7.5rem;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+.keys {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	justify-content: end;
+}
+
+.keys svg {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	margin-inline-start: 0.375rem;
+	vertical-align: -0.0625rem;
+}
+
+.dot {
+	display: inline-block;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	margin-inline-end: 0.375rem;
+	border-radius: 50%;
+	background: var(--u-news, var(--semantic-color-icon-information));
+	vertical-align: 0.0625rem;
+}

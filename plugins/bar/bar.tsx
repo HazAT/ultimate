@@ -1,4 +1,5 @@
 // The bar: every plugin's items in one line along the bottom of the page.
+import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	PageConnection,
@@ -8,8 +9,10 @@ import {
 	usePageView,
 	usePopup,
 	useRegistry,
+	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ProjectSign, useProjectLooks } from "../branches/contract.web.ts";
 import { Guard } from "../shared/guard.tsx";
 import { phonePanel, usePhonePlace } from "../shared/phone-panel.ts";
 import styles from "./bar.module.css";
@@ -60,7 +63,7 @@ export function Bar() {
 				{left.map(draw)}
 			</div>
 			{/* On a phone the tabs at the top leave no room for it. */}
-			{narrow && place !== undefined ? <span className={styles.project}>{place.name}</span> : null}
+			{narrow && place !== undefined ? <Here name={place.name} project={place.workspace} /> : null}
 			<div className={styles.right}>
 				{here
 					.filter(({ side }) => side === "right")
@@ -69,6 +72,25 @@ export function Bar() {
 				{more.length > 0 ? <More>{more.map(draw)}</More> : null}
 			</div>
 		</section>
+	);
+}
+
+const CHILDREN = ["children"] as const;
+
+/** The project the page is in, with its sign. */
+function Here({ project, name }: { readonly project: WorkspaceId; readonly name: string }) {
+	const pi = useWorkspace(PI_WORKSPACE, CHILDREN);
+	const rows = pi.kind === "ready" ? pi.held.data.children.rows : undefined;
+	const projects = useMemo(
+		() => (rows ?? []).flatMap(({ kind, workspace }) => (kind === Project.name ? [workspace] : [])),
+		[rows],
+	);
+	const look = useProjectLooks(projects).get(project);
+	return (
+		<span className={styles.project}>
+			{look && <ProjectSign look={look} name={name} />}
+			<span>{name}</span>
+		</span>
 	);
 }
 

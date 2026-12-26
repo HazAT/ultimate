@@ -1,12 +1,16 @@
 // The project's agents: each a line with its tools that opens to what they allow and to its prompt.
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Collapsible } from "@earendil-works/elanor-react";
+import { idOf } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	GroupIcon,
 	type ThingViewProps,
 	useAction,
+	useLinks,
 	useMessages,
+	usePageSlot,
+	useThing,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitledPage } from "@earendil-works/pi-roam/v1/web/things";
@@ -14,6 +18,8 @@ import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { RepositoryKind } from "../branches/contract.ts";
 import { Wordmark } from "../branches/contract.web.ts";
 import { Alert, Branch } from "../shared/icons.tsx";
+import { SpecialistsKind } from "../specialists/contract.ts";
+import { Shown, SpecialistSign } from "../specialists/contract.web.ts";
 import type { Agent, AgentsKind, OwnAgents, ShippedName } from "./agents.ts";
 import styles from "./agents-view.module.css";
 import { familyOf, type RowName } from "./families.ts";
@@ -68,6 +74,7 @@ export function AgentsPage({ held, workspace }: Props) {
 				<h2 className={styles.kind}>{t("talk")}</h2>
 				{link === null ? null : <p className={styles.quiet}>{link}</p>}
 				{list(family.filter(({ tools }) => tools === null))}
+				<Specialists workspace={workspace} />
 				<h2 className={styles.kind}>{t("helpers")}</h2>
 				<p className={styles.quiet}>
 					{t("helpersLine")} {link}
@@ -77,6 +84,43 @@ export function AgentsPage({ held, workspace }: Props) {
 				{own.state === "elsewhere" ? null : <Own inspect={inspect} own={own} words={models.words} />}
 			</div>
 		</TitledPage>
+	);
+}
+
+const SPECIALISTS = ["specialists"] as const;
+
+/** The project's specialists, people talk to them too: each the way to its page. */
+function Specialists({ workspace }: Pick<Props, "workspace">) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const [, show] = usePageSlot(Shown, workspace);
+	const list = useThings(workspace, { kind: SpecialistsKind });
+	const row = list.kind === "ready" ? list.rows.at(-1) : undefined;
+	const thing = row && idOf(SpecialistsKind, row);
+	const hold = useThing(SpecialistsKind, workspace, thing, SPECIALISTS);
+	if (thing === undefined || hold.kind !== "ready") return null;
+	return (
+		<ul className={styles.list}>
+			{hold.held.data.specialists.map(({ id, is, fault, gone }) => (
+				<li data-crew-specialist={id} key={id}>
+					<a
+						className={styles.trigger}
+						href={links.href({ kind: "thing", workspace, thing })}
+						onClick={() => show(id)}
+					>
+						<span aria-hidden="true" className={styles.sign}>
+							<SpecialistSign sign={is?.sign} />
+						</span>
+						<span className={styles.words}>
+							<span className={styles.name}>{is?.name ?? `${id}.md`}</span>
+							<span className={styles.quiet}>{is?.description}</span>
+							{fault === null && !gone ? null : <span className={styles.lacks}>{t("notUsed")}</span>}
+						</span>
+						<span className={styles.does}>{[...(is?.files ?? []), ...(is?.tools ?? [])].join(", ")}</span>
+					</a>
+				</li>
+			))}
+		</ul>
 	);
 }
 

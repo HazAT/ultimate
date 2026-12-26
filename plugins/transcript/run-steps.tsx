@@ -11,7 +11,7 @@ import { Guard } from "../shared/guard.tsx";
 import { Check, Chevron, CircleDashed, LoaderCircle } from "../shared/icons.tsx";
 import { messages } from "./messages.ts";
 import styles from "./run-line.module.css";
-import type { RunStep } from "./run-line-part.ts";
+import { nameOf, type RunStep } from "./run-line-part.ts";
 import { commandOf, isRunning, plainThought } from "./run-words.ts";
 import { ToolCallView } from "./tool-call.tsx";
 
@@ -62,23 +62,23 @@ export function CurrentStep({
 	told,
 	conversation,
 }: OfStep & { readonly step: RunStep | undefined; readonly told: boolean }) {
-	const id = step?.id;
+	const id = step && nameOf(step);
 	const [shown, setShown] = useState<{ now: RunStep | undefined; before: RunStep | undefined }>({
 		now: step,
 		before: undefined,
 	});
 	// Between two steps the last one stays, as done.
 	if (step !== undefined && step !== shown.now)
-		setShown({ now: step, before: id === shown.now?.id ? shown.before : shown.now });
+		setShown({ now: step, before: id === (shown.now && nameOf(shown.now)) ? shown.before : shown.now });
 	const { now, before } = shown;
 	return (
 		<div className={styles.step}>
 			{before === undefined ? null : (
-				<div aria-hidden className={styles.stepOut} key={`out ${before.id}`}>
+				<div aria-hidden className={styles.stepOut} key={`out ${nameOf(before)}`}>
 					<StepLine conversation={conversation} done step={before} told={told} />
 				</div>
 			)}
-			<div className={styles.stepIn} key={now?.id ?? "none"}>
+			<div className={styles.stepIn} key={now ? nameOf(now) : "none"}>
 				<StepLine conversation={conversation} done={step === undefined} step={now} told={told} />
 			</div>
 		</div>

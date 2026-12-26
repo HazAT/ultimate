@@ -3,12 +3,14 @@
 
 import {
 	admin,
+	agentTool,
 	arr,
 	bool,
 	EpochMs,
 	editor,
 	type IdOf,
 	int,
+	map,
 	method,
 	nul,
 	obj,
@@ -24,7 +26,7 @@ import {
 	viewer,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { agentPlugin } from "./plugin.ts";
 
@@ -170,26 +172,32 @@ export const ProjectWanted = {
 	name: str({ min: 1, max: 200 }),
 };
 
-/** The global @ultimate's tool that reads and changes a project's Repository settings. */
+/** The tool that reads and changes Repository settings: @ultimate's for its own project, the global one's for any. */
 export const REPOSITORY_SETTINGS = "repository_settings";
 
 const Command = str({ min: 1, max: 4_000 });
+const Check = obj({ command: Command, minutes: opt(int()) });
 
 /** The settings that can be changed. The limits are `ultimate.branches`'. */
 export const RepositoryFields = {
 	/** By name or id. */
 	project: str({ min: 1, max: 200 }),
-	checks: arr(obj({ command: Command, minutes: opt(int()) }), { max: 50 }),
+	checks: arr(Check, { max: 50 }),
 	setup: arr(Command, { max: 50 }),
+	/** Single commands of the two lists; the rest of a list stays. */
+	add: obj({ checks: opt(arr(Check, { max: 50 })), setup: opt(arr(Command, { max: 50 })) }),
+	remove: obj({ checks: opt(arr(Command, { max: 50 })), setup: opt(arr(Command, { max: 50 })) }),
 	push: str({ max: 200 }),
 	target: str({ min: 1, max: 200 }),
 	isolate: bool(),
 };
-/** What to change of a project's; nothing: it is only read. */
+/** What to change of a project's, which only the global @ultimate names; nothing: it is only read. */
 export const RepositoryWanted = obj({
-	project: RepositoryFields.project,
+	project: opt(RepositoryFields.project),
 	checks: opt(RepositoryFields.checks),
 	setup: opt(RepositoryFields.setup),
+	add: opt(RepositoryFields.add),
+	remove: opt(RepositoryFields.remove),
 	push: opt(RepositoryFields.push),
 	target: opt(RepositoryFields.target),
 	isolate: opt(RepositoryFields.isolate),
@@ -230,6 +238,81 @@ export const RepositoryNow = obj({
 });
 export type RepositoryNow = Static<typeof RepositoryNow>;
 
+/** A model as people say it, by name or id. What is left out stays; `provider` only where the name fits several. */
+export const ModelFields = {
+	model: str({ min: 1, max: 200 }),
+	provider: str({ min: 1, max: 200 }),
+	thinking: ThinkingLevel,
+};
+const ModelWanted = {
+	model: opt(ModelFields.model),
+	provider: opt(ModelFields.provider),
+	thinking: opt(ModelFields.thinking),
+};
+
+/** A model as an agent tells people of it; `null`: none. */
+export const ModelShown = union([obj({ name: str(), providerName: str(), thinking: ThinkingLevel }), nul()]);
+export type ModelShown = Static<typeof ModelShown>;
+
+/** @ultimate's tool, for scripts, that reads and changes the model a coordinator of its project is on. */
+export const COORDINATOR = agentTool(StandingKind.name, "coordinator");
+
+/** `branch`: its id, its session's or its title. Without anything of a model it is only read. */
+export const CoordinatorWanted = obj({ branch: str({ min: 1, max: 200 }), ...ModelWanted });
+export type CoordinatorWanted = Static<typeof CoordinatorWanted>;
+
+export const CoordinatorNow = obj({
+	title: str(),
+	/** What a change replaced. */
+	before: opt(ModelShown),
+	now: ModelShown,
+	/** How its main conversation stood at the call; `failed` with why. */
+	run: oneOf("idle", "busy", "failed", "stopped"),
+	why: str(),
+	notes: arr(str()),
+});
+export type CoordinatorNow = Static<typeof CoordinatorNow>;
+
+/** @ultimate's tool, for scripts, that reads and changes what else of its project is set. */
+export const CONFIGURE = agentTool(StandingKind.name, "configure");
+
+/** The parts of a project's settings: a call changes one of them, or reads all. */
+export const SettingsFields = {
+	/** Whether agents get the skills of the home folder, and the project's own. */
+	skills: obj({ home: opt(bool()), project: opt(bool()) }),
+	/** What new sessions start with. Whether they are Private is people's to say. */
+	sessions: obj({ ...ModelWanted, folder: opt(str({ min: 1, max: 4_096 })) }),
+	/** Ultimate's functions, by name: on or off. */
+	functions: map(bool()),
+};
+export const SettingsWanted = obj({
+	skills: opt(SettingsFields.skills),
+	sessions: opt(SettingsFields.sessions),
+	functions: opt(SettingsFields.functions),
+});
+export type SettingsWanted = Static<typeof SettingsWanted>;
+
+const Skills = obj({ home: bool(), project: bool() });
+/** `folder`: `null` for a new scratch folder each. */
+const Sessions = obj({ model: ModelShown, folder: union([str(), nul()]) });
+/** `null`: switched off there. */
+export const SettingsShown = obj({
+	skills: union([Skills, nul()]),
+	sessions: union([Sessions, nul()]),
+	functions: union([SettingsFields.functions, nul()]),
+});
+export type SettingsShown = Static<typeof SettingsShown>;
+
+export const SettingsNow = obj({
+	name: str(),
+	/** The part a change replaced. */
+	before: obj({ skills: opt(Skills), sessions: opt(Sessions), functions: opt(SettingsFields.functions) }),
+	now: SettingsShown,
+	/** Whom a change reaches and from when on, and what else it means. */
+	notes: arr(str()),
+});
+export type SettingsNow = Static<typeof SettingsNow>;
+
 /** What became of it, for the agent to tell the owner. */
 export const ProjectReady = obj({
 	project: WorkspaceId,
@@ -247,11 +330,12 @@ export const ProjectReady = obj({
 export type ProjectReady = Static<typeof ProjectReady>;
 
 /**
- * For the worker of `session`, which has to be the global @ultimate's: a project an owner asked for there, and the settings of
- * its repository. Whoever knows how serves it (`ultimate.setup`, which finds out who asked); without that the tool fails.
+ * For the worker of `session`: a project an owner asked for in the global @ultimate's, the settings of a repository, and what an
+ * @ultimate sets in its own project. Whoever
+ * knows how serves it (`ultimate.setup`, which finds out who may); without that the tools fail.
  */
 export const ProjectSetup = agentPlugin.remote("project-setup", {
-	version: 2, // `repository`, `found`
+	version: 4, // a coordinator's model, a project's other settings
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -267,7 +351,17 @@ export const ProjectSetup = agentPlugin.remote("project-setup", {
 			}),
 			ProjectReady,
 		),
-		/** Reads or changes a repository's settings, in the name of the one owner whose own words that run answers. */
+		/**
+		 * Reads or changes a repository's settings: any project's for the global @ultimate, in the name of the one owner whose
+		 * own words that run answers; its own project's for an @ultimate, and to read for a coordinator.
+		 */
 		repository: method(obj({ conversation: ConversationKey, task: int(), wanted: RepositoryWanted }), RepositoryNow),
+		/** For a project's @ultimate: the model of one of its coordinators, read or changed; one whose run failed then goes on. */
+		coordinator: method(
+			obj({ conversation: ConversationKey, task: int(), wanted: CoordinatorWanted }),
+			CoordinatorNow,
+		),
+		/** For a project's @ultimate: what else is set there, one part of it changed first. */
+		configure: method(obj({ conversation: ConversationKey, task: int(), wanted: SettingsWanted }), SettingsNow),
 	},
 });

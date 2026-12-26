@@ -47,3 +47,15 @@ export const BySelf = automationsPlugin.remote("by-self", {
 		),
 	},
 });
+
+/** On the worker of the session an automation sends to, for the server alone: has the news it found judged by a model. */
+export const Judging = automationsPlugin.remote("judging", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: {
+		/** What the model answered, or why there is no answer. */
+		judge: method(obj({ question: str(), news: str() }), union([obj({ said: str() }), obj({ why: str() })])),
+	},
+});

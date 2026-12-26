@@ -13,11 +13,12 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import type { FamilyName } from "./contract.families.ts";
 import { StandingId } from "./contract.ts";
 import { agentPlugin } from "./plugin.ts";
 
 export { type Doing, type NowPart, NowParts } from "./contract.now.ts";
-export { isStanding, type ProjectHere, projectsHere, ultimateIn } from "./projects.ts";
+export { isStanding, type ProjectHere, projectsHere, ultimateAt, ultimateIn } from "./projects.ts";
 export { ULTIMATE, ULTIMATE_PURPOSE } from "./prompt.ts";
 
 /** The global @ultimate: its session, and the owner who made it, whose words it acts on. */
@@ -39,11 +40,11 @@ export const Ultimates = agentPlugin.local("ultimates", {
 });
 
 /**
- * The model people set for an @ultimate or a coordinator that starts at `place`; `null`: none is set. Refused while the one
- * set isn't offered there: then nothing starts on another one.
+ * The model people set for an @ultimate, a coordinator or an agent of a family that starts at `place`; `null`: none is set.
+ * Refused while the one set isn't offered there: then nothing starts on another one.
  */
 export type MainModel = (
-	who: "ultimate" | "coordinator",
+	who: "ultimate" | "coordinator" | FamilyName,
 	place: WorkspaceId,
 	ctx: Ctx<PiRoamPrincipal>,
 ) => Promise<ModelChoice | null>;

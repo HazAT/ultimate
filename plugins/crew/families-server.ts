@@ -4,10 +4,8 @@ import {
 	contribute,
 	type FacetHost,
 	type IdOf,
-	idOf,
 	invalid,
 	type PiRoamPrincipal,
-	ThingsList,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -18,6 +16,7 @@ import { listOffers } from "@earendil-works/pi-roam/v1/server/providers";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type MainModel, MainModels } from "../agent/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
+import { inEffectAt } from "./choose.ts";
 import { FAMILY_FIELDS, Families, FamiliesKind, familyOf, NO_FAMILIES, ROW_NAMES, type RowName } from "./families.ts";
 import { messages } from "./messages.ts";
 import { forgetMoved, serveMoved } from "./moved.ts";
@@ -117,16 +116,6 @@ async function atPi(thing: IdOf<typeof FamiliesKind>, ctx: Root) {
 	return withTicks(await ctx.get(FamiliesKind.contract, { workspace, thing }), "edit")!;
 }
 
-/** The setting that counts at `place`; `undefined` where it is switched off. */
-export async function inEffectAt(place: WorkspaceId, root: Root) {
-	const { list } = await root.get(ThingsList, { workspace: place, kind: FamiliesKind.name, from: "" });
-	const listed = await list.watch(root);
-	await listed.stop();
-	const found = listed.value.rows.findLast((each) => !each.hidden);
-	const thing = found && idOf(FamiliesKind, found);
-	return thing && { thing, workspace: found!.from ?? place, isPis: found!.fixed };
-}
-
 /** What is set for `row` at `place`, and where, in words for an agent; nothing where the setting is switched off. */
 async function setAt(row: RowName, place: WorkspaceId, root: Root): Promise<{ model: ModelChoice | null; at: string }> {
 	const found = await inEffectAt(place, root);
@@ -156,13 +145,13 @@ async function modelOf(role: string, session: WorkspaceId, root: Root): Promise<
 	);
 }
 
-/** The model a new @ultimate or coordinator starts on at `place`; refused while the one set isn't there. */
+/** The model a new @ultimate, coordinator or agent of a family starts on at `place`; refused while the one set isn't there. */
 const mainModel: MainModel = async (who, place, root) => {
 	const { model, at } = await setAt(who, place, root);
 	if (model === null || (await isOffered(place, "new", model, root))) return model;
 	throw invalid(
 		"args",
-		`crew: ${who === "ultimate" ? "Ultimate" : "a coordinator"} runs on ${model.model}, the model people set for it, and new sessions here are not offered that model now. Nothing was started. Try once more in a minute. If it stays so, tell the person: they sign in to its provider, or set another model under ${at}; an owner can also tell you which`,
+		`crew: ${who === "ultimate" ? "Ultimate" : who === "coordinator" ? "a coordinator" : `the family "${who}"`} runs on ${model.model}, the model people set for it, and new sessions here are not offered that model now. Nothing was started. Try once more in a minute. If it stays so, tell the person: they sign in to its provider, or set another model under ${at}; an owner can also tell you which`,
 		{ message: messages.message("mainModelGone", model.model) },
 	);
 };

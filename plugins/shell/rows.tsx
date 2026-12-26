@@ -1,21 +1,35 @@
 // The rows of @ultimate, a coordinator and the lander: Pi Roam's row, and below it a line of ours that says how it stands.
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { NeurologyIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
+import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { reasonOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useContext, useMemo } from "react";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { Step } from "../branches/contract.ts";
-import { Label, useStopReason } from "../branches/contract.web.ts";
+import { isAway, Label, OnMachine, useStopReason } from "../branches/contract.web.ts";
+import { useRunningTests } from "../crew/contract.web.ts";
 import { Elapsed } from "../shared/elapsed.tsx";
 import { unmarked } from "../shared/first-words.ts";
 import { Check } from "../shared/icons.tsx";
 import { useMarked, useReadTo } from "../unread/contract.web.ts";
-import { AskingNow, BranchTile, LanderTile, LandingAt, MinuteNow, TestingNow, UnreadOf } from "./marks.tsx";
+import {
+	AskingNow,
+	BranchTile,
+	LanderTile,
+	LandingAt,
+	MachinesNow,
+	MinuteNow,
+	NewsDot,
+	TestingNow,
+	UnreadEnd,
+	UnreadOf,
+	useInWords,
+	useMachineOf,
+} from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { OurBranch, Ours, ThingRow, WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
-import { isFinished, type State, stateOf } from "./states.ts";
+import { isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
 import { useStill } from "./still.ts";
 import tree from "./tree.module.css";
 
@@ -129,24 +143,26 @@ type StandingProps = { readonly row: WorkspaceRow; readonly model: RailModel; re
 export function Standing({ row, model, stuck }: StandingProps) {
 	const asking = useContext(AskingNow);
 	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
+	const machine = useMachineOf(row.workspace);
 	const wanted = useWanted(row, state);
 	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
 	const { shown, still } = useStill(wanted);
 	const asks = stuck === 0 ? (shown ?? wanted) : undefined;
+	const title = useRowTitle(row, state);
 	return (
 		<div className={styles.standing}>
-			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state}>
+			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state} title={title}>
 				<RailRowView model={model} row={row} />
 				<p className={styles.below}>
-					{asks === undefined ? (
-						<Word state={state} />
-					) : (
+					<Word row={row} state={state} />
+					{asks === undefined ? null : (
 						// That it waits for this person has no word: what it asks stands there.
 						<span className={styles.asks} data-short={still && shown === undefined ? "" : undefined}>
 							{asks}
 						</span>
 					)}
 					<Stuck count={stuck} />
+					{machine && <OnMachine machine={machine} />}
 					<Since row={row} state={state} />
 				</p>
 				{stuck === 0 || shown === undefined ? null : <p className={styles.why}>{shown}</p>}
@@ -156,15 +172,19 @@ export function Standing({ row, model, stuck }: StandingProps) {
 	);
 }
 
-/** A coordinator, at work or finished: below its row its label, state and age, then why it is stuck, what it asks, what it waits for or how far its landing is. */
+/**
+ * A coordinator, at work or finished: its label, state and age stand in the place of its title, which its link and the hover text say.
+ * Below them, while there is something to say: why it is stuck, what it asks, what it waits for, what it tests or how far its landing is.
+ */
 export function Coordinator({ item, model }: { readonly item: Item; readonly model: RailModel }) {
 	const { branch, row, state } = item;
 	const wanted = useWanted(row, state);
 	const { t } = useMessages(messages);
 	const stopReason = useStopReason();
 	const name = row?.name ?? branch.title;
-	const kept = branch.cleanup.state === "kept";
-	const ended = !isFinished(branch.state) ? undefined : branch.state === "landed" ? "landed" : "concluded";
+	const title = [name, useRowTitle(row, state)].filter(Boolean).join("\n");
+	const machine = useContext(MachinesNow).at(branch.machineId);
+	const machineSays = machine && <OnMachine machine={machine} whole={isAway(branch)} />;
 	/** Why it stopped, else why it could not start, else why its session's run failed. */
 	const whyStuck = () => {
 		if (branch.stopped) return stopReason(branch.stopped.reason);
@@ -172,8 +192,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 		const reason = row?.presence.kind === "present" ? reasonOf(row.presence) : undefined;
 		return reason && t("failedBy", reason);
 	};
-	// An answer nobody read yet is the mark's to say.
-	const said = ended !== undefined && state === "unread" ? ended : state;
+	const tested = useTested(row, state);
 	const why = useSameHeight(
 		state === "landing"
 			? undefined
@@ -181,15 +200,27 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 				? (branch.other ?? t("anotherBranch"))
 				: state === "stuck"
 					? whyStuck()
-					: wanted,
+					: (tested ?? wanted),
 		state === "stuck" || state === "waits",
 	);
+	// Where ⋯ takes its place, as in every row of one line.
+	const own = useMemo<RailModel>(
+		() => ({ ...model, look: (each) => ({ ...model.look(each), line: AgeEnd }) }),
+		[model],
+	);
+	const age =
+		state === "landing" ? null : row === undefined || isFinished(branch.state) ? (
+			<TimeAgo at={endedAt(item)} className={styles.age} />
+		) : (
+			<Since row={row} state={state} />
+		);
 	return (
 		<div
-			className={row === undefined ? styles.still : styles.entry}
+			className={`${row === undefined ? styles.still : styles.entry} ${styles.oneLine} ${styles.coordinator}`}
 			data-ultimate-branch={row === undefined ? state : branch.state}
 			data-ultimate-row="branch"
 			data-ultimate-state={state}
+			title={title}
 		>
 			{row === undefined ? (
 				<>
@@ -197,26 +228,39 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 					<span className={styles.stillName}>{name}</span>
 				</>
 			) : (
-				<RailRowView model={model} row={row} />
+				<AgeNow value={age}>
+					<RailRowView model={own} row={row} />
+				</AgeNow>
 			)}
-			<p className={styles.below}>
+			<p className={`${styles.below} ${styles.inPlace}`}>
 				<span className={styles.said}>
-					<Label {...branch} />
-					{kept && said === ended ? null : <Word state={said} />}
-					{kept ? <span className={styles.state}>{t("kept")}</span> : null}
+					{branch.topic === "" ? (
+						<span aria-hidden className={styles.stillName}>
+							{name}
+						</span>
+					) : (
+						<Label {...branch} />
+					)}
+					<Word branch={branch} row={row} state={state} />
 				</span>
-				{state === "landing" ? null : row === undefined || ended !== undefined ? (
-					<TimeAgo at={endedAt(item)} className={styles.age} />
-				) : (
-					<Since row={row} state={state} />
-				)}
+				{row === undefined ? age : null}
 			</p>
 			{state === "landing" ? <Landing steps={branch.item?.steps ?? []} /> : null}
+			{machineSays ? <p className={styles.why}>{machineSays}</p> : null}
 			{why ? <p className={styles.why}>{unmarked(why)}</p> : null}
 			<Reasons row={row} />
 		</div>
 	);
 }
+
+/** The end of a coordinator's row: its age, and how much waits. */
+const AgeNow = createContext<ReactNode>(null);
+const AgeEnd = ({ row }: { readonly row: RailRow }) => (
+	<span className={tree.end}>
+		{useContext(AgeNow)}
+		<UnreadEnd row={row} />
+	</span>
+);
 
 /** Where a landing is: which step of how many, what that does, and for how long already. */
 function Landing({ steps }: { readonly steps: readonly Step[] }) {
@@ -286,14 +330,43 @@ export function Reasons({ row }: { readonly row: WorkspaceRow | undefined }) {
 	);
 }
 
-/** A state in words; a new answer is the mark's to say, and that somebody waits for this person the number's. */
-export function Word({ state }: { readonly state: State }) {
+/** What the oldest test of `row`'s session runs while it rests on that; none for who may not read its chat. */
+function useTested(row: WorkspaceRow | undefined, state: State): string | undefined {
+	return useRunningTests(state === "testing" && row ? sessionOf(row.workspace) : undefined)[0]?.command;
+}
+
+/** The hover text of a whole row: what is unread or waits there, and the command of its test. */
+export function useRowTitle(row: WorkspaceRow | undefined, state: State): string | undefined {
+	const unread = useInWords()(useContext(UnreadOf).get(row?.workspace as WorkspaceId), state);
+	return [unread, useTested(row, state)].filter(Boolean).join("\n") || undefined;
+}
+
+type WordProps = {
+	readonly state: State;
+	readonly row?: WorkspaceRow | undefined;
+	readonly branch?: Item["branch"];
+};
+
+/** A state in words; one that rests has a blue dot after them for something new to read. That it waits for this person is the number's to say. */
+export function Word({ state, row, branch }: WordProps) {
 	const { t } = useMessages(messages);
-	if (state === "waits") return null;
+	const forYou = useContext(UnreadOf).get(row?.workspace as WorkspaceId);
+	const isNew = isUnread(state, forYou);
+	const says = isNew ? restOf(branch) : state;
+	const command = useTested(row, state);
+	// A coordinator's label leaves no room for it: it stands below.
+	const inLine = branch === undefined && command !== undefined;
+	const kept = branch?.cleanup.state === "kept";
 	return (
-		<span className={styles.state} data-state={state}>
-			{t(state === "unread" ? "idle" : state)}
-		</span>
+		<>
+			{says === "waits" || (kept && says === restOf(branch)) ? null : (
+				<span className={styles.state} data-state={says}>
+					{inLine ? `${t(says)}: ${command}` : t(says)}
+				</span>
+			)}
+			{kept ? <span className={styles.state}>{t("kept")}</span> : null}
+			{isNew ? <NewsDot label={t("unread")} /> : null}
+		</>
 	);
 }
 

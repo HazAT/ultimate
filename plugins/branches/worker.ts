@@ -31,6 +31,7 @@ import {
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { ProjectSetup, RepositoryNow } from "../agent/contract.ts";
 import { AnswerEntry } from "../ask/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { leave } from "../shared/leave.ts";
@@ -49,7 +50,7 @@ import {
 	WaitArgs,
 	Waits,
 } from "./contract.ts";
-import { NoteEntry, newsOf } from "./news.ts";
+import { asideText, isAside, NoteEntry, newsKindOf, newsOf } from "./news.ts";
 import { Chat, ChatArgs, LISTED, Listed, Notes, refused, repositoryOf, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { branchText } from "./prompt.ts";
@@ -63,22 +64,19 @@ export default defineFacet((host, self) => {
 			"Branches: hand a change to a new session, normally in its own git worktree and branch; once it submits, the change is checked and landed, then its worktree is removed and its session archived.",
 		instructions:
 			"You hear by yourself when a branch you started landed, stopped, was concluded or could not start: never poll or wait for it. The new session knows only its prompt, so say everything it needs.",
-		tools: () => [...own(), ...others()],
+		tools: others,
 	});
 	thingHarness(self, RepositoryKind, (things) => {
 		const nearest = things.at(-1);
 		if (nearest === undefined) return {};
 		const { ref } = nearest;
 		const branch = withTicks(ref, "work")?.mine;
+		const coordinates = isCoordinator(branch?.value ?? null);
 		return {
-			...(isCoordinator(branch?.value ?? null) && {
-				// Under the same names, so that scripts call them as before.
-				kindTools: "withheld" as const,
-				tools: [...own().map((tool) => ({ ...tool, direct: true as const })), ...others()].map((tool) => ({
-					...tool,
-					name: agentTool(RepositoryKind.name, tool.name),
-				})),
-			}),
+			tools: [
+				...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
+				...(coordinates ? [settings()] : []),
+			].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
 			...(branch && { again: againWhen([branch], isCoordinator) }),
 			prompt: [
 				{
@@ -94,7 +92,10 @@ export default defineFacet((host, self) => {
 	});
 });
 
-/** What a coordinator calls directly; Pi Roam's `thingTools` takes only tools for scripts, so the part gives them. */
+/**
+ * What a coordinator calls directly. Pi Roam's `thingTools` takes only tools for scripts, so the part gives these to everyone:
+ * a name that `thingTools` has is refused to the part, even while its tools are withheld.
+ */
 const own = () => [submit(), conclude(), tell()];
 const others = () => [start(), wait(), list(), chat()];
 
@@ -107,8 +108,8 @@ function serveNotes(host: FacetHost<PiRoamPrincipal>): void {
 			const author = { kind: "plugin", plugin: branchesPlugin.name, name: "Branches" } as const;
 			return {
 				leave: async ({ conversation, id, text }, context) => {
-					const drawn = { kind: NoteEntry.kind, data: newsOf("note", text) };
-					const { content, entry } = inputDraft(author, text, [], drawn);
+					const drawn = { kind: NoteEntry.kind, data: newsOf(newsKindOf({ id }), text) };
+					const { content, entry } = inputDraft(author, isAside({ id }) ? asideText(text) : text, [], drawn);
 					const requestId = `${branchesPlugin.name}:${id}`;
 					const left = { conversation, requestId, kind: entry.kind, data: entry.data!, content };
 					if (!(await leave(harness, left, context))) throw refused("there is no such conversation");
@@ -293,6 +294,28 @@ function list() {
 				await chord(async (ctx) => {
 					await mine(ctx);
 					return (await ctx.get(Told, { session: sessionOfCaller(ctx) })).list({}, ctx);
+				}, context),
+			),
+	});
+}
+
+/** For coordinators alone: @ultimate has a tool of its own for them, which sets them too. */
+function settings() {
+	return defineTool({
+		name: "settings",
+		description:
+			"Reads how this project lands, its Repository settings: checks with their limits in minutes, setup commands, push, target and isolation. " +
+			"You can't change them: tell whoever started you what should be different, and why. Everyone who reads here reads what you write of it.",
+		parameters: obj({}),
+		structuredOutputSchema: RepositoryNow,
+		scope: "main",
+		replay: "safe",
+		execute: async (_args, api, context) =>
+			answered(
+				await chord(async (ctx) => {
+					const setup = await ctx.get(ProjectSetup, { session: sessionOfCaller(ctx) }, { readyTimeout: 10_000 });
+					const call = { conversation: conversationKey(api.conversationId), task: Number(api.taskId) };
+					return setup.repository({ ...call, wanted: {} }, ctx);
 				}, context),
 			),
 	});

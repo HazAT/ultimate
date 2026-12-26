@@ -16,6 +16,7 @@ import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
 	callerOf,
 	OneThing,
+	People,
 	ServerRuntime,
 	serveRequestTypes,
 	Things,
@@ -26,23 +27,30 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { MainModels } from "../agent/contract.server.ts";
 import { BusyWork } from "../loader/contract.server.ts";
 import { repositoryAt } from "../shared/git.ts";
+import { nameOf } from "./asking.ts";
 import { answered, conclude, isProject, seenBranch, start, submit, tell, wait } from "./branches.ts";
 import { serveChats } from "./chats.ts";
+import { RepositoryConfiguring } from "./contract.server.ts";
 import {
 	type BranchId,
 	CHECK_MINUTES,
 	type CheckInput,
+	type ListsBefore,
 	PREFIX,
+	type RepositoryChanges,
+	type RepositoryId,
 	type RepositoryInput,
 	RepositoryKind,
 	type RepositorySettings,
 } from "./contract.ts";
 import { checkBranch, checkPrefix, checkRemote, removeWorktree } from "./git.ts";
 import { OnGithub, serveGithub } from "./github.ts";
+import { LandedIcon, serveIcon } from "./icon.ts";
 import { serveLanded } from "./landed-files.ts";
 import { serveLines } from "./landed-lines.ts";
 import { integrationIn, withLander } from "./landing.ts";
 import { refused } from "./own.ts";
+import { serveOwnCommits } from "./own-commits.ts";
 import { OwnersNow, serveOwners } from "./owners.ts";
 import { withoutPaths } from "./plain.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -53,9 +61,12 @@ import { LandingApproval, StoppedRequest } from "./request.ts";
 import { Seen, serveSight } from "./sight.ts";
 import { serveStore } from "./store.ts";
 import { BranchesStore } from "./stored.ts";
+import { serveTargetChanges } from "./target-changes.ts";
 import { serveTold } from "./told.ts";
 
 const DEFAULTS = { target: "main", checks: [], setup: [], isolate: true, worktrees: "", prefix: PREFIX, push: "" };
+/** More than there are settings. */
+const MANY = 20;
 const NONE: RepositorySettings = { ...DEFAULTS, folder: "", target: "" };
 
 export default defineFacet((host, self) => {
@@ -79,7 +90,13 @@ export default defineFacet((host, self) => {
 	serveTold(host);
 	servePreview(host);
 	serveLanded(host);
+	serveIcon(host);
+	serveOwnCommits(host);
 	serveLines(host);
+	host.serve(RepositoryConfiguring, ({ repository }) => ({
+		configure: ({ by, at, changes, from }, ctx) => configure(repository, at, by, changes, ctx, from),
+	}));
+	serveTargetChanges(host);
 	self.contribute(BusyWork, async (ctx) => (await ctx.get(BranchesStore, {})).busy({}, ctx));
 	thingServer(host, RepositoryKind, {
 		implement: ({ thing: repository, workspace, caller, granted, self }) => {
@@ -88,11 +105,14 @@ export default defineFacet((host, self) => {
 			const modelSet = self.registry(MainModels);
 			const edit = granted.has("edit");
 			const settings = self.liveQuery(store.settings.one, { repository }, { first: 1 });
+			const changed = self.liveQuery(store.changed.ofRepository, { repository }, { first: MANY });
 			const seen = self.get(Seen, { repository, caller: callerKeyOf(caller), edit: edit ? "edit" : "" });
 			return {
 				settings: () => self.derive([settings], ([{ rows }]) => rows[0] ?? NONE),
+				changed: () => self.derive([changed], ([{ rows }]) => rows),
 				target: () => self.derive([settings], ([{ rows }]) => rows[0]?.target ?? ""),
 				github: () => self.get(OnGithub, { repository }).github,
+				icon: () => self.get(LandedIcon, { workspace }).icon,
 				branches: () => self.list("branches", seen.branches).value,
 				queue: () => self.list("queue", seen.queue).value,
 				log: () => self.list("log", seen.log).value,
@@ -117,12 +137,8 @@ export default defineFacet((host, self) => {
 					runtime.value.host.root((root) => start(repository, caller, args, modelSet.value, root), ctx),
 				submit: (args, ctx) =>
 					runtime.value.host.root((root) => submit(repository, caller, args, runtime.value.host, root), ctx),
-				configure: async (changes, ctx) => {
-					await usesDevice(workspace, caller, ctx);
-					const settings = await store.repository({ repository }, ctx);
-					if (settings === null) throw refused("this repository was removed");
-					return store.configure({ repository, ...(await usable(checked(settings.folder, changes))) }, ctx);
-				},
+				configure: (changes, ctx) =>
+					runtime.value.host.root((root) => configure(repository, workspace, caller, changes, root), ctx),
 				conclude: (args, ctx) =>
 					runtime.value.host.root((root) => conclude(repository, caller, args, edit, root), ctx),
 				wait: (args, ctx) => runtime.value.host.root((root) => wait(repository, caller, args, root), ctx),
@@ -163,6 +179,29 @@ export default defineFacet((host, self) => {
 		},
 	});
 });
+
+/** Changes `repository`'s settings for `caller`, who uses This device at `workspace`, in the server's `ctx`. */
+async function configure(
+	repository: RepositoryId,
+	workspace: WorkspaceId,
+	caller: Caller,
+	changes: RepositoryChanges,
+	ctx: Ctx<PiRoamPrincipal>,
+	from?: ListsBefore,
+): Promise<null> {
+	await usesDevice(workspace, caller, ctx);
+	const store = await ctx.get(BranchesStore, {});
+	const settings = await store.repository({ repository }, ctx);
+	if (settings === null) throw refused("this repository was removed");
+	const given = await usable(checked(settings.folder, changes));
+	return store.configure({ repository, by: await callerName(caller, ctx), ...(from && { from }), ...given }, ctx);
+}
+
+async function callerName(caller: Caller, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
+	if (caller.kind === "agent") return nameOf(caller.session, ctx);
+	if (caller.kind !== "person") return "";
+	return (await (await ctx.get(People, {})).named({ person: caller.person }, ctx))?.name ?? "";
+}
 
 /** Refuses `caller` unless it may run commands on This device, or on `machine`, at `workspace`, by Pi Roam's own machine rule. */
 async function usesDevice(

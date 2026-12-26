@@ -4,28 +4,41 @@
 import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import { type CodingRailSection, type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
-import { type CSSProperties, useContext, useMemo } from "react";
+import { memo, useContext, useMemo } from "react";
 import { StandingKind } from "../agent/contract.ts";
 import { type BranchId, RepositoryKind } from "../branches/contract.ts";
+import { type Elsewhere, isAway, OnMachine, useElsewhere } from "../branches/contract.web.ts";
 import { GoalsKind } from "../goals/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
+import { SpecialistsKind } from "../specialists/contract.ts";
 import { Ended, Sessions } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
-import { AskingNow, Count, HeadNow, MinuteNow, TestingNow, UnreadOf } from "./marks.tsx";
+import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
 import { messages } from "./messages.ts";
+import type { Fold } from "./on-top.ts";
 import { byNeed, foldedOf, helpersOf } from "./order.ts";
 import { useOwnNames } from "./own-names.ts";
-import { type Global, type Ours, type ThingRow, useShownPins, useSubagents, type WorkspaceRow } from "./projects.ts";
+import {
+	type Global,
+	type Ours,
+	type ThingRow,
+	useMachinesOf,
+	useShownPins,
+	useSubagents,
+	type WorkspaceRow,
+} from "./projects.ts";
 import styles from "./rail.module.css";
 import { Repo } from "./repo.tsx";
 import { Coordinator, endedAt, type Item, Lander, Standing, Stuck, useStandingModel, Word } from "./rows.tsx";
+import { SpecialistBlock } from "./specialists.tsx";
 import {
 	type Asking,
-	goalUnread,
+	forYouIn,
+	goalWaits,
 	isFinished,
+	NOTHING_FOR_YOU,
 	type State,
 	stateOf,
-	unreadIn,
 	useAsked,
 	useThere,
 	workingIn,
@@ -44,15 +57,31 @@ type BlockProps = {
 	readonly model: RailModel;
 	readonly own: RailModel;
 	readonly Places: CodingRailSection["component"] | undefined;
+	/** Whether the page is in it. */
+	readonly here: boolean;
+	readonly fold: Fold;
+	readonly turn: (project: WorkspaceId) => void;
 };
 
-export function ProjectBlock({ project, model, own: rowModel, Places }: BlockProps) {
+/** Memoized: a session that says something new draws only its own project again. */
+export const ProjectBlock = memo(function ProjectBlock({
+	project,
+	model,
+	own: rowModel,
+	Places,
+	here,
+	fold,
+	turn,
+}: BlockProps) {
 	const { t } = useMessages(messages);
-	const { row, hue, ultimate, memory, github, branches, lander, goal } = project;
-	const open = model.state.useOpening(row.workspace) !== "folded";
+	const { row, look, ultimate, memory, github, branches, lander, goal, specialists, specialistsThing } = project;
+	const open = fold === "open";
 	const answer = model.source.useRowLevel(row.workspace, row.path);
 	const level = answer.kind === "ready" ? model.level(answer.value) : undefined;
+	// Held while it is folded, too: rows that come only after it unfolded would push the others in the middle of their way.
+	model.source.useThings(row.workspace);
 	const pins = useShownPins();
+	const inWords = useInWords();
 	const there = useThere(branches);
 	const narrow = useNarrowViewport();
 	const now = useContext(MinuteNow);
@@ -103,6 +132,40 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 		}),
 	);
 
+	// Their chats stand below them, everybody else's sessions among "Sessions".
+	const chatsOf = new Map(
+		specialists.map(({ id, chats }) => {
+			const own = [...others.keys()].filter((session) => chats.some((chat) => chat === session));
+			return [id, own] as const;
+		}),
+	);
+	const chats = new Set([...chatsOf.values()].flat());
+
+	const { at, others: hasOthers } = useElsewhere(row.workspace);
+	// Only with another machine is there anything to ask.
+	const alone = useMachinesOf(hasOthers ? [...(standing ? [standing] : []), ...others.values()] : NOBODY);
+	const machines = useMemo(
+		() => ({
+			at: (id: string) => {
+				const machine = at(id);
+				return machine && { ...machine, away: branches.some((each) => each.machineId === id && isAway(each)) };
+			},
+			others: hasOthers,
+			of: new Map([
+				...alone,
+				...branches.map(({ session, machineId }) => [session as WorkspaceId, machineId] as const),
+			]),
+		}),
+		[at, hasOthers, alone, branches],
+	);
+	/** Those work of this project runs on now, helpers' own aside, which only an open project asks for. */
+	const used = new Map<string, Elsewhere>();
+	for (const id of [...atWork.map(({ branch }) => branch.machineId), ...alone.values()]) {
+		const machine = machines.at(id);
+		if (machine !== undefined) used.set(id, machine);
+	}
+	const runsOn = [...used].sort(([, a], [, b]) => a.name.localeCompare(b.name));
+
 	// Oldest first, so that a new tab comes last. A pinned one has its tab, too.
 	const tabs = branches.toReversed().flatMap((branch): Tab[] => {
 		const { session, title, topic, hue, cleanup } = branch;
@@ -117,7 +180,7 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 				hue,
 				kept,
 				state: stateOf(each, asking, testing, now, branch),
-				unread: unreadIn(unreads, [session]),
+				forYou: forYouIn(unreads, [session]),
 			},
 		];
 	});
@@ -126,7 +189,13 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 		row.workspace,
 		ultimate === null || lead === undefined
 			? undefined
-			: { ultimate, state: stateOf(lead, asking, testing, now), unread: unreadIn(unreads, [ultimate]), tabs },
+			: {
+					ultimate,
+					project: { name: row.name },
+					state: stateOf(lead, asking, testing, now),
+					forYou: forYouIn(unreads, [ultimate]),
+					tabs,
+				},
 	);
 
 	const subagents = useSubagents(open ? workers : NOBODY);
@@ -154,7 +223,8 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 			handed: handed.map(({ branch }) => branch.branch),
 			landed: ended("landed"),
 			concluded: ended("closed"),
-			others: [...others.keys()],
+			others: [...others.keys()].filter((session) => !chats.has(session)),
+			chatsOf,
 			helpers,
 			folded: foldedOf(counts, narrow ? PHONE_ROWS : ROWS),
 		},
@@ -166,14 +236,16 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 	const seen = [...rows.keys()].flatMap((session) => shownRow(session) ?? []);
 	const head = {
 		// Open, the rows say it.
-		unread: open
-			? 0
-			: goalUnread(project, you) +
-				unreadIn(
+		forYou: open
+			? NOTHING_FOR_YOU
+			: forYouIn(
 					unreads,
 					seen.map(({ workspace }) => workspace),
+					goalWaits(project, you),
 				),
 		working: workingIn(seen),
+		look,
+		here,
 	};
 	// The places are those of `shown`, the words those of now; whoever is gone from the reader's sight is gone here too.
 	const itemsOf = (branches: readonly BranchId[]) => branches.flatMap((branch) => items.get(branch) ?? []);
@@ -196,7 +268,7 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 	const concluded = itemsOf(shown.concluded);
 	const group = (name: string) => `${row.workspace}:${name}`;
 
-	const headModel = useLeadingTo(rowModel, lead);
+	const headModel = useHeadModel(rowModel, lead, open, turn);
 	const standingModel = useStandingModel(rowModel, row.workspace, memory, "memory");
 	const branchRows = (items: readonly Item[]) =>
 		items.map((item) => (
@@ -208,78 +280,111 @@ export function ProjectBlock({ project, model, own: rowModel, Places }: BlockPro
 	const things = useProjectThings(model, row, standing?.name, goal);
 	return (
 		<AskingNow value={asking}>
-			{ultimate === null ? null : <Gone branches={branches} place={row.workspace} ultimate={ultimate} />}
-			<section
-				className={styles.project}
-				data-ultimate-project={row.workspace}
-				style={{ "--hue": hue } as CSSProperties}
-			>
-				<div className={styles.projectRow}>
-					<HeadNow value={head}>
-						<RailRowView model={headModel} row={row} />
-					</HeadNow>
-					{open && github !== null ? <Repo {...github} /> : null}
-					{open || !hasStuck ? null : (
-						<p className={`${styles.below} ${tree.foldedLine}`}>
-							<Stuck count={hidden} />
-						</p>
-					)}
-				</div>
-				{!open ? null : level === undefined ? (
-					answer.kind === "failed" ? (
-						<ErrorLine text={answer.error} />
-					) : answer.kind === "unavailable" ? (
-						<ErrorLine text={answer.why ?? t("notAvailable")} />
-					) : null
-				) : (
-					<>
-						<div
-							className={tree.tree}
-							data-bare={
-								lander === undefined && line.length + landed.length + concluded.length === 0 ? "" : undefined
-							}
-						>
-							{standing === undefined ? null : (
-								<div>
-									<Standing model={standingModel} row={standing} stuck={stuck} />
-									{helpersAt(standing)}
-								</div>
-							)}
-							{line.length === 0 ? null : (
-								<ul aria-label={t("line")} className={tree.line}>
-									{branchRows(line)}
-								</ul>
-							)}
-							{lander === undefined ? null : (
-								<div>
-									<Lander handed={handed} landed={itemsOf(ended("landed"))[0]} model={rowModel} row={lander} />
-									{landing.length === 0 ? null : (
-										<ul aria-label={t("handed")} className={tree.line}>
-											{branchRows(landing)}
-										</ul>
-									)}
-								</div>
-							)}
-							<Ended items={landed} model={rowModel} part={group("landed")} title={t("landedTitle")} />
-							<Ended items={concluded} model={rowModel} part={group("concluded")} title={t("concludedTitle")} />
-						</div>
-						<Sessions
-							model={rowModel}
-							part={group("sessions")}
-							project={row.workspace}
-							rows={shown.others.flatMap((session) => others.get(session) ?? [])}
-						/>
-						{Places === undefined || (model.thingsShown === "none" && level.places.length === 0) ? null : (
-							<div className={styles.tree}>
-								<Places model={things} root={row.workspace} />
+			<MachinesNow value={machines}>
+				{ultimate === null ? null : <Gone branches={branches} place={row.workspace} ultimate={ultimate} />}
+				<section
+					className={styles.project}
+					data-ultimate-here={here ? "" : undefined}
+					data-ultimate-project={row.workspace}
+				>
+					<div className={styles.projectRow} title={inWords(head.forYou)}>
+						<HeadNow value={head}>
+							<RailRowView model={headModel} row={row} />
+						</HeadNow>
+						{runsOn.length > 0 || (!open && hasStuck) ? (
+							<div className={open ? styles.under : `${styles.under} ${tree.foldedLine}`}>
+								{!open && hasStuck ? <Stuck count={hidden} /> : null}
+								{runsOn.map(([id, machine]) => (
+									<OnMachine key={id} machine={machine} whole={!open && runsOn.length === 1} />
+								))}
 							</div>
-						)}
-					</>
-				)}
-			</section>
+						) : null}
+					</div>
+					{fold === "folded" ? null : level === undefined ? (
+						answer.kind === "failed" ? (
+							<ErrorLine text={answer.error} />
+						) : answer.kind === "unavailable" ? (
+							<ErrorLine text={answer.why ?? t("notAvailable")} />
+						) : null
+					) : (
+						<div className={styles.rows} data-ultimate-closing={open ? undefined : ""} inert={!open}>
+							<div
+								className={tree.tree}
+								data-bare={
+									lander === undefined && line.length + landed.length + concluded.length === 0 ? "" : undefined
+								}
+							>
+								{standing === undefined ? null : (
+									<div>
+										<Standing model={standingModel} row={standing} stuck={stuck} />
+										{helpersAt(standing)}
+									</div>
+								)}
+								{line.length === 0 ? null : (
+									<ul aria-label={t("line")} className={tree.line}>
+										{branchRows(line)}
+									</ul>
+								)}
+								{lander === undefined ? null : (
+									<div>
+										<Lander
+											handed={handed}
+											landed={itemsOf(ended("landed"))[0]}
+											model={rowModel}
+											row={lander}
+										/>
+										{landing.length === 0 ? null : (
+											<ul aria-label={t("handed")} className={tree.line}>
+												{branchRows(landing)}
+											</ul>
+										)}
+									</div>
+								)}
+								<Ended items={landed} model={rowModel} part={group("landed")} title={t("landedTitle")} />
+								<Ended
+									items={concluded}
+									model={rowModel}
+									part={group("concluded")}
+									title={t("concludedTitle")}
+								/>
+							</div>
+							{specialistsThing === undefined
+								? null
+								: specialists.map((each) => {
+										const rows = (shown.chatsOf.get(each.id) ?? []).flatMap(
+											(session) => others.get(session) ?? [],
+										);
+										// Of one whose file is gone nothing is left to do but its chats.
+										return each.gone && rows.length === 0 ? null : (
+											<SpecialistBlock
+												key={each.id}
+												model={rowModel}
+												of={each}
+												project={row.workspace}
+												rows={rows}
+												thing={specialistsThing}
+											/>
+										);
+									})}
+							<Sessions
+								model={rowModel}
+								part={group("sessions")}
+								project={row.workspace}
+								rows={shown.others.flatMap((session) => others.get(session) ?? [])}
+							/>
+							{Places === undefined || (model.thingsShown === "none" && level.places.length === 0) ? null : (
+								<div className={styles.tree}>
+									<Places model={things} root={row.workspace} />
+								</div>
+							)}
+							{github && <Repo {...github} />}
+						</div>
+					)}
+				</section>
+			</MachinesNow>
 		</AskingNow>
 	);
-}
+});
 /** `row` with its name as words: agents write Markdown into names, and a row shows them as they are. */
 const plainly = (row: WorkspaceRow): WorkspaceRow => {
 	const name = unmarked(row.name);
@@ -323,10 +428,11 @@ function useProjectThings(
 			things: (workspace, path, listed, grouping) => {
 				const things = model.things(workspace, path, listed, grouping);
 				if (workspace !== row.workspace || things.kind !== "ready") return things;
-				// The repository's row, which is the lander's above, and the memory's, where it only repeats @ultimate's: a
+				// The repository's row, which is the lander's above, the specialists', who have theirs, and the memory's, where it only repeats @ultimate's: a
 				// project from before the memory had its own name.
 				const repeats = (each: (typeof things.content)[number]) =>
 					each.thingKind === RepositoryKind.name ||
+					each.thingKind === SpecialistsKind.name ||
 					(each.thingKind === StandingKind.name && each.name === repeated);
 				return { ...things, content: things.content.filter((each) => !repeats(each)).map(named) };
 			},
@@ -334,18 +440,24 @@ function useProjectThings(
 	}, [model, row, repeated, goal, nameOf]);
 }
 
-/** `model` for a project's row, whose name opens `lead`, its @ultimate; left out, the start screen as Pi Roam has it. */
-function useLeadingTo(model: RailModel, lead: WorkspaceRow | undefined): RailModel {
+/** `model` for a project's row: folded as the sidebar has it, its name opening `lead`, its @ultimate; without one the start screen as Pi Roam has it. */
+function useHeadModel(
+	model: RailModel,
+	lead: WorkspaceRow | undefined,
+	open: boolean,
+	turn: (project: WorkspaceId) => void,
+): RailModel {
 	return useMemo(
-		() =>
-			lead === undefined
-				? model
-				: {
-						...model,
-						linkOf: () => model.linkOf(lead),
-						press: (_row, preHold) => model.press(lead, preHold),
-					},
-		[model, lead],
+		() => ({
+			...model,
+			state: { ...model.state, useOpening: () => (open ? "person" : "folded") },
+			toggle: turn,
+			...(lead && {
+				linkOf: () => model.linkOf(lead),
+				press: (_row, preHold) => model.press(lead, preHold),
+			}),
+		}),
+		[model, lead, open, turn],
 	);
 }
 
@@ -373,8 +485,8 @@ export function GlobalRow({ global, model }: { readonly global: Global; readonly
 	);
 	const asking = useMemo<Asking>(() => ({ you, all }), [you, all]);
 	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
-	const unread = unreadIn(useContext(UnreadOf), [row.workspace]);
-	useTellTabs(pi, { ultimate: sessionOf(row.workspace), state, unread, tabs: [] });
+	const forYou = forYouIn(useContext(UnreadOf), [row.workspace]);
+	useTellTabs(pi, { ultimate: sessionOf(row.workspace), state, forYou, tabs: [] });
 	return (
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>

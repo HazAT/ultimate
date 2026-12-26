@@ -1,5 +1,5 @@
 // What a session's worker tells the server.
-import { arr, int, method, obj, oneOf, Server, SessionId, type Static, str } from "@earendil-works/pi-roam/v1";
+import { arr, int, method, obj, oneOf, Server, SessionId, type Static, str, ThingId } from "@earendil-works/pi-roam/v1";
 import { Used } from "./contract.ts";
 import { barPlugin } from "./plugin.ts";
 
@@ -23,4 +23,13 @@ export const Meter = barPlugin.remote("meter", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: { say: method(Said) },
+});
+
+/** Model provider `thing` gave a session's agents an answer: how much of its plan is used now? */
+export const Answered = barPlugin.remote("answered", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: { answered: method(obj({ thing: ThingId }), obj({})) },
 });

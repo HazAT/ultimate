@@ -1,4 +1,4 @@
-// The part for a run's line that `upstream/run-line.patch` adds to Pi Roam: its name and types, copied from there, as the
+// The part for a run's line that the patch run-line (`upstream/README.md`) adds to Pi Roam: its name and types, copied from there, as the
 // release we build against lacks it. Parts are found by name: without the patch nothing places ours, and Pi Roam's own line
 // shows. Once a release has the part, import it and delete this file.
 import type { SessionId } from "@earendil-works/pi-roam/v1";
@@ -8,8 +8,12 @@ import type { ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ReactNode, Ref } from "react";
 
 export type RunStep =
-	| { readonly kind: "call"; readonly id: string; readonly call: ToolCall; readonly streaming: boolean }
-	| { readonly kind: "thought" | "note"; readonly id: string; readonly text: string; readonly streaming: boolean };
+	| ({ readonly kind: "call"; readonly call: ToolCall; readonly streaming: boolean } & Named)
+	| ({ readonly kind: "thought" | "note"; readonly text: string; readonly streaming: boolean } & Named);
+
+/** A step's name, the same while it is written and once it is stored: `step` in Pi Roam after 1.12, `id` in our patch. */
+type Named = { readonly step?: string; readonly id?: string };
+export const nameOf = ({ step, id }: RunStep): string => step ?? id ?? "";
 
 export type Run = {
 	readonly working: boolean;

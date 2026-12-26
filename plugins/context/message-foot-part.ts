@@ -1,4 +1,4 @@
-// The part under a stored message that `upstream/message-foot.patch` adds to Pi Roam: its name and types, copied from there,
+// The part under a stored message that the patch message-foot (`upstream/README.md`) adds to Pi Roam: its name and types, copied from there,
 // as the release we build against lacks it. Parts are found by name: without the patch nothing places ours. Once a release has
 // the part, import it and delete this file.
 import type { SessionId } from "@earendil-works/pi-roam/v1";

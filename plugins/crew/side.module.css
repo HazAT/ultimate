@@ -1,0 +1,121 @@
+/* A side conversation: the words and keys of its start screen, the key that hands off, the draft. Elanor's tokens only. */
+.about {
+	padding-block-end: 0.75rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	line-height: 1.25rem;
+	text-align: center;
+	text-wrap: balance;
+}
+
+.about p {
+	margin: 0;
+}
+
+.about a {
+	color: var(--semantic-color-text-link);
+	white-space: nowrap;
+}
+
+.starts {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.5rem;
+	inline-size: 100%;
+}
+
+.start {
+	padding: 0.375rem 0.75rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.start:focus-visible,
+.handOff:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
+@media (hover: hover) {
+	.start:hover {
+		background: var(--semantic-color-background-fill-secondary);
+	}
+
+	.handOff:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+.handOff {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 0.375rem;
+	/* The footer hangs its first control out by the room around a picker's words. */
+	padding: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	cursor: pointer;
+}
+
+.handOff svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.quiet {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.words + .quiet {
+	margin-block-start: 0.625rem;
+}
+
+.text textarea,
+textarea.text {
+	field-sizing: content;
+	max-block-size: 50dvh;
+}
+
+.end {
+	align-self: end;
+}
+
+.words {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+/* Its own paragraphs stand without a gap in a card (`../shared/event-card.tsx`). */
+.words :is(p, ul, ol, pre, div) + p {
+	margin-block-start: 0.625rem;
+}
+
+.plain {
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+@media (pointer: coarse) {
+	.start {
+		min-block-size: 2.75rem;
+	}
+
+	/* Room for a finger, without room in the row. */
+	.handOff::after {
+		position: absolute;
+		inset: -0.625rem -0.25rem;
+		content: "";
+	}
+}

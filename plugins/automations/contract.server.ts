@@ -11,7 +11,7 @@ const Kept = { plugin: str({ min: 1, max: 128 }), key: str({ min: 1, max: 200 })
  * still write to the session; without it the automation runs on the plugin's own right.
  */
 export const Automations = automationsPlugin.local("automations", {
-	version: 3,
+	version: 4, // where news goes, and how to sign in again
 	params: {},
 	members: {
 		/**

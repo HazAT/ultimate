@@ -33,6 +33,8 @@ import {
 	type RepositoryInput,
 	RepositoryKind,
 	type RepositorySettings,
+	type SettingChange,
+	type SettingName,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -61,6 +63,14 @@ const FIRST: Draft = {
 	prefix: PREFIX,
 	push: "",
 };
+
+/** The fields of `next` that aren't as in `now`. */
+const differing = (next: Partial<Draft>, now: Partial<Draft>): Partial<Draft> =>
+	Object.fromEntries(
+		Object.entries(next).filter(
+			([field, value]) => JSON.stringify(value) !== JSON.stringify(now[field as keyof Draft]),
+		),
+	);
 
 /** What the server takes; `undefined` while a check's limit is none. */
 function inputOf({ checks, setup, ...draft }: Draft): RepositoryInput | undefined {
@@ -137,17 +147,20 @@ export function RepositorySettingsPart({
 	const { target, branches } = held.data;
 	// Given with Configure only; the face then shows the target and the kept branches.
 	const settings = useWatch(held.can.edit?.settings);
+	const changed = useWatch(held.can.edit?.changed);
 	const edit = readOnly ? undefined : held.can.edit;
 	const finish = readOnly ? undefined : held.can.finish;
 	const saving = useAction(held);
-	// None: the fields follow the settings as they are now.
-	const [draft, setDraft] = useState<Draft>();
-	const input = draft === undefined ? undefined : inputOf(draft);
+	/** The fields typed here and not saved; all others follow the settings, which @ultimate changes too. */
+	const [typed, setTyped] = useState<Partial<Draft>>({});
+	const draft = settings === undefined ? undefined : { ...draftOf(settings), ...typed };
+	const isTyped = Object.keys(typed).length > 0;
+	const input = draft === undefined || !isTyped ? undefined : inputOf(draft);
 	const save = async () => {
 		if (edit === undefined || input === undefined) return;
-		const { folder: _folder, ...changes } = input;
+		const changes = Object.fromEntries(Object.entries(input).filter(([field]) => field in typed));
 		const saved = await saving.run((ctx) => edit.configure(changes, ctx));
-		if (saved.kind === "done") setDraft((now) => (now === draft ? undefined : now));
+		if (saved.kind === "done") setTyped((now) => differing(now, typed));
 	};
 	return (
 		<Stack align="stretch" data-branches-settings="" gap="xxSmall">
@@ -155,8 +168,12 @@ export function RepositorySettingsPart({
 				{held.can.edit === undefined ? <ValueRow label={t("target")} value={target} /> : null}
 				{settings === undefined ? null : <ValueRow label={t("folder")} value={settings.folder} />}
 			</RowList>
-			{settings === undefined ? null : (
-				<Fields draft={draft ?? draftOf(settings)} onChange={edit === undefined ? undefined : setDraft} />
+			{draft === undefined ? null : (
+				<Fields
+					changed={changed}
+					draft={draft}
+					onChange={edit && ((next) => setTyped((now) => ({ ...now, ...differing(next, draft) })))}
+				/>
 			)}
 			{edit === undefined ? null : (
 				<Stack align="end">
@@ -165,7 +182,7 @@ export function RepositorySettingsPart({
 					</Button>
 				</Stack>
 			)}
-			<ErrorLine text={draft !== undefined && input === undefined ? t("minutesWrong") : saving.error} />
+			<ErrorLine text={isTyped && input === undefined ? t("minutesWrong") : saving.error} />
 			<Kept
 				branches={branches.rows.filter(({ cleanup }) => cleanup.state === "kept")}
 				onDiscard={
@@ -178,16 +195,36 @@ export function RepositorySettingsPart({
 	);
 }
 
-/** Every setting but the folder; read only without `onChange`. */
-function Fields({ draft, onChange }: { readonly draft: Draft; readonly onChange?: (draft: Draft) => void }) {
+/** Every setting but the folder, with who changed it last; read only without `onChange`. */
+function Fields({
+	draft,
+	changed = [],
+	onChange,
+}: {
+	readonly draft: Draft;
+	readonly changed?: readonly SettingChange[] | undefined;
+	readonly onChange?: (draft: Draft) => void;
+}) {
 	const { t } = useMessages(messages);
+	/** What stands below setting `name`: `line`, then who changed it. */
+	const below = (name: SettingName, line = "") => {
+		const last = changed.find(({ setting }) => setting === name);
+		if (last === undefined) return line || undefined;
+		return (
+			<>
+				{line}
+				{line === "" ? null : <br />}
+				{t("changedBy", last.by, last.at)}
+			</>
+		);
+	};
 	const text = (field: "target" | "worktrees" | "prefix" | "push", placeholder?: string, description?: string) =>
 		onChange === undefined ? (
-			<ValueRow label={t(field)} value={draft[field] || placeholder} />
+			<ValueRow description={below(field)} label={t(field)} value={draft[field] || placeholder} />
 		) : (
 			<InputRow
 				data={{ "data-branches-field": field }}
-				description={description}
+				description={below(field, description)}
 				label={t(field)}
 				onChange={(value) => onChange({ ...draft, [field]: value })}
 				placeholder={placeholder}
@@ -200,7 +237,7 @@ function Fields({ draft, onChange }: { readonly draft: Draft; readonly onChange?
 				<SwitchRow
 					checked={draft.isolate}
 					data={{ "data-branches-field": "isolate" }}
-					description={t("isolateLine")}
+					description={below("isolate", t("isolateLine"))}
 					label={t("isolate")}
 					onChange={onChange === undefined ? undefined : (isolate) => onChange({ ...draft, isolate })}
 				/>
@@ -216,10 +253,10 @@ function Fields({ draft, onChange }: { readonly draft: Draft; readonly onChange?
 			{draft.isolate ? (
 				<>
 					<RowHeading>{t("checks")}</RowHeading>
-					<RowNote>{t("checksLine")}</RowNote>
+					<RowNote>{below("checks", t("checksLine"))}</RowNote>
 					<Checks checks={draft.checks} onChange={onChange && ((checks) => onChange({ ...draft, checks }))} />
 					<RowHeading>{t("setup")}</RowHeading>
-					<RowNote>{t("setupLine")}</RowNote>
+					<RowNote>{below("setup", t("setupLine"))}</RowNote>
 					<TextArea
 						aria-label={t("setup")}
 						data-branches-field="setup"

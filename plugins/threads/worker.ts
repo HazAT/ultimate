@@ -2,15 +2,19 @@
 // removed with the session. A fork is unknown to the session's agent thing, which is why this plugin keeps its own list,
 // says itself which thread is working, and names a thread after its first message.
 import {
+	bool,
 	type Context,
 	type Ctx,
 	contribute,
 	defineFacet,
+	described,
 	epochNow,
 	forbidden,
 	invalid,
+	obj,
 	type PiRoamPrincipal,
 	reportError,
+	str,
 	unknown,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -19,6 +23,7 @@ import {
 	conversationId,
 	conversationKey,
 	inputAuthor,
+	inputDraft,
 	type ModelChoice,
 	saidParts,
 } from "@earendil-works/pi-roam/v1/harness";
@@ -33,14 +38,18 @@ import {
 	defineExtension,
 	type EntryId,
 	type EntryRecord,
+	GenerationTask,
 	hook,
 	LiveDoc,
+	section,
 	ToolTask,
 	type Tx,
 	WorkerRuntime,
 	wrapSection,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
+	answered,
+	defineTool,
 	HarnessPlugins,
 	type OpenHarness,
 	SessionHarness,
@@ -48,11 +57,22 @@ import {
 	shownText,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
-import { Brought, type BroughtData, type Thread, ThreadStart, Threads } from "./contract.ts";
+import { leave } from "../shared/leave.ts";
+import { isRewritten } from "../shared/rewritten.ts";
+import {
+	Brought,
+	type BroughtData,
+	NOTE_TOOL,
+	type NoteData,
+	type Thread,
+	ThreadNote,
+	ThreadStart,
+	Threads,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { threadsPlugin } from "./plugin.ts";
 import { refusal } from "./reports.ts";
-import { broughtText, startText, titleOf } from "./words.ts";
+import { asToldToday, broughtText, noteText, startText, threadSection, titleOf } from "./words.ts";
 
 /** A thread as stored, with the entry its own part starts with. */
 type Row = Omit<Thread, "busy"> & { startEntry: number };
@@ -76,9 +96,60 @@ export default defineFacet((host) => {
 		/** The conversation that started `id`; none for a top-level one. */
 		const ownerOf = async (id: ConversationId, ctx: Context) =>
 			(await harness.value?.durable.commit((tx) => tx.conversation(id), ctx))?.owner?.conversationId;
+		/** Behind code mode and in no namespace, so no prompt names it but a thread's own words: another chat's stays as it is. */
+		const note = defineTool({
+			name: NOTE_TOOL,
+			description:
+				"For a thread's agent alone: leaves the main chat a note. It wakes nobody: it is read there with the next request, " +
+				"by everyone who reads that chat. Answers `{ left: true }`.",
+			parameters: obj({
+				text: described(
+					str({ min: 1, max: 2_000 }),
+					"One to three sentences that say enough for somebody who has not seen the thread. A person's own words in quotes, with their name.",
+				),
+			}),
+			structuredOutputSchema: obj({ left: bool() }),
+			scope: "main",
+			// The call names the note, so it is left once.
+			replay: "safe",
+			// What a script's settled call keeps for its card.
+			subject: ({ text }) => ({ text }),
+			execute: async ({ text: given }, api, context) => {
+				const row = await rowIn(api, api.conversationId, context);
+				if (row === undefined)
+					throw forbidden("threads: only a thread leaves the main chat a note, and this conversation is none");
+				const text = given.trim();
+				if (text === "") throw invalid("args", "threads: the note is empty");
+				const known = settings.value;
+				if (!known?.known) throw invalid("args", "threads: the main chat isn't known yet; try again");
+				const { conversation, title, by } = row;
+				const data: NoteData = { conversation, title, text };
+				const author = { kind: "plugin", plugin: threadsPlugin.name, name: "Threads" } as const;
+				const { content, entry } = inputDraft(author, noteText(data, by.name), [], { kind: ThreadNote.kind, data });
+				const requestId = `${threadsPlugin.name}:note:${api.taskId}`;
+				await leave(
+					harness,
+					{ conversation: known.main, requestId, kind: entry.kind, data: entry.data!, content },
+					context,
+				);
+				return answered({ left: true });
+			},
+		});
 		part.contribute(HarnessPlugins, [
+			defineExtension({ name: threadsPlugin.id("note"), tools: [note] }),
 			defineExtension({
 				name: threadsPlugin.id("agent"),
+				sections: [
+					// Once a summary took the place of the thread's start: everything is sent anew then anyway.
+					section("thread", async ({ read, conversationId, shown }, ctx) => {
+						const row = await rowIn(read, conversationId, ctx);
+						if (row === undefined) return undefined;
+						const had = shownText(shown, "thread");
+						if (had !== undefined) return had;
+						const view = await (await harness.value?.durable.conversation(conversationId, ctx))?.context(ctx);
+						return view !== undefined && isRewritten(view) ? threadSection(row.by.name) : undefined;
+					}),
+				],
 				// Pi Roam gives this section to the main conversation alone. A thread that lost it would send the whole
 				// prompt anew instead of reading it from the provider's cache.
 				wraps: [
@@ -91,6 +162,19 @@ export default defineFacet((host) => {
 					})),
 				],
 				hooks: [
+					hook(GenerationTask, {
+						beforeRequest: ({ messages: all }) => {
+							let changed = false;
+							const now = all.map((message) => {
+								if (message.role !== "user" || typeof message.content !== "string") return message;
+								const content = asToldToday(message.content);
+								if (content === message.content) return message;
+								changed = true;
+								return { ...message, content };
+							});
+							return changed ? { messages: now } : undefined;
+						},
+					}),
 					hook(ToolTask, {
 						beforeTool: async ({ name, arguments: args }, api, ctx) => {
 							const here = api.conversationId;
@@ -267,10 +351,14 @@ export default defineFacet((host) => {
 	);
 });
 
-async function isThread(read: DocumentReader, id: ConversationId, ctx: Context): Promise<boolean> {
+/** The thread that conversation `id` is, if it is one. */
+async function rowIn(read: DocumentReader, id: ConversationId, ctx: Context): Promise<Row | undefined> {
 	const threads = (await read.snapshot(ThreadsDoc, ctx))?.threads ?? [];
-	return threads.some(({ conversation }) => conversation === conversationKey(id));
+	return threads.find(({ conversation }) => conversation === conversationKey(id));
 }
+
+const isThread = async (read: DocumentReader, id: ConversationId, ctx: Context) =>
+	(await rowIn(read, id, ctx)) !== undefined;
 
 /** Keeps in `working` which conversations have a run, and names an untitled thread after its first message. */
 function followWork(

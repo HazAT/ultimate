@@ -7,6 +7,7 @@ import { Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type OpenConversation, useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChangesKey } from "../branches/contract.web.ts";
 import { useTask } from "../crew/contract.web.ts";
 import { Chevron } from "../shared/icons.tsx";
 import { SubagentList } from "./list.tsx";
@@ -14,10 +15,29 @@ import { messages } from "./messages.ts";
 import { Role, Standing, Tile } from "./parts.tsx";
 import { atWork, stateOf } from "./standing.ts";
 import styles from "./subagents.module.css";
+import { Underway } from "./underway.tsx";
 
 const SUBAGENTS = ["subagents"] as const;
 
-export function SubagentsLine({ session }: { readonly session: SessionId }) {
+/** In every chat's dock, also a reader's without a message box: what else runs for the chat stands below it. */
+export const SubagentsDock = ({ session }: { readonly session: SessionId }) => (
+	<>
+		<SubagentsLine session={session} />
+		<Underway session={session} />
+	</>
+);
+
+/** On a phone the key to a coordinator's changes stands at its end. */
+function SubagentsLine({ session }: { readonly session: SessionId }) {
+	return (
+		<div className={styles.both}>
+			<Subagents session={session} />
+			<ChangesKey at="box" session={session} />
+		</div>
+	);
+}
+
+function Subagents({ session }: { readonly session: SessionId }) {
 	const hold = useSessionAgent(session, SUBAGENTS);
 	const open = useOpenConversation();
 	if (hold.kind !== "ready" || open === undefined) return null;

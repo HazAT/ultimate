@@ -3,16 +3,17 @@
 :root:has([data-frame]):has([data-ultimate-bar]) {
 	--u-bar: calc(24px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
 }
-:root:has([data-ultimate-bar]) [data-frame] {
+:root [data-frame]:has(~ [data-ultimate-bar]) {
 	--frame-block-size: calc(100dvh - var(--u-bar));
 	--safe-area-inset-bottom: 0px;
 	block-size: calc(100dvh - var(--u-bar));
 	/* Elanor's layout is at least the window's height. */
 	min-block-size: 0;
 }
-/* The bar stands between the message box and a phone's edge, so the room Pi Roam keeps free for that edge goes. */
+/* The bar stands between the message box and a phone's edge, so the room Pi Roam keeps free for that edge goes. Not asked here whether
+ * there is a bar: that would style the whole page anew with each word in it. */
 @media (width < 48rem), (pointer: coarse) and (height < 30rem) {
-	:root:has([data-ultimate-bar]) [data-frame] [data-main-foot] {
+	:root [data-frame] [data-main-foot] {
 		--dock-room: 0px;
 	}
 }
@@ -36,18 +37,16 @@
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
 }
-:root:has([data-frame]) .bar {
-	display: flex;
+:root [data-frame] ~ .bar {
+	display: var(--u-bar-display, flex);
 }
 /* A phone's keyboard is up: the room is the message's. */
 :root:has([data-frame]):has([data-ultimate-bar]):has([data-composer][data-keyboard-up]) {
 	--u-bar: 0px;
-	& .bar {
-		display: none;
-	}
+	--u-bar-display: none;
 }
 @media print {
-	:root:has([data-frame]) .bar {
+	:root [data-frame] ~ .bar {
 		display: none;
 	}
 }
@@ -63,8 +62,13 @@
 }
 /* Gives way first. */
 .project {
+	display: flex;
 	flex: 0 1000 auto;
+	gap: 0.375rem;
+	align-items: center;
 	min-inline-size: 0;
+}
+.project > :last-child {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
@@ -152,7 +156,7 @@
 }
 /* A phone's panels are as wide as the message box, and what is in them too. Behind ⋯ each item shows its details at once. */
 @media (width < 48rem) {
-	.detail :is(.table, .limits) {
+	.detail :is(.table, .plans, .limits) {
 		inline-size: 100%;
 	}
 	/* No room for four columns: the tokens go below the name and its price, as in a chat's own costs (`../context`). */
@@ -225,7 +229,7 @@
 	}
 }
 .chip + .chip {
-	margin-inline-start: 6px;
+	margin-inline-start: 8px;
 }
 .chip[data-stale] {
 	opacity: 0.55;
@@ -239,10 +243,22 @@
 		--tone: var(--semantic-color-text-negative);
 	}
 }
+.plans {
+	display: grid;
+	gap: 16px;
+	& > .note {
+		margin: -6px 0 0;
+	}
+}
 .limits {
 	display: grid;
 	gap: 8px;
 	inline-size: min(18rem, calc(100vw - 3rem));
+}
+.whose {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 }
 .plan,
 .limit {
@@ -258,4 +274,34 @@
 }
 .plan > :nth-child(2) {
 	text-transform: capitalize;
+}
+.runs {
+	display: grid;
+	gap: 14px;
+}
+.run {
+	display: grid;
+	overflow-wrap: anywhere;
+}
+.run > :first-child {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 8px;
+	color: var(--semantic-color-text-primary);
+	& > :last-child {
+		margin-inline-start: auto;
+	}
+}
+/* Ultimate's version, beside Pi Roam's in the bar's own colour. */
+.ours {
+	color: var(--semantic-color-text-link);
+}
+/* What somebody wrote. */
+.wrote {
+	font-family: var(--semantic-font-family-ui);
+}
+.commits {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	column-gap: 8px;
 }
