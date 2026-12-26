@@ -190,6 +190,21 @@ export const actions = { ping: async () => 'pong', revoke: async () => { remove(
     expect((await headersOf('/api/models')).get('Cache-Control')).toBe('no-store')
     expect((await headersOf('/')).get('Cache-Control')).not.toBe('no-store')
   })
+  it('gzips the model list unless the client does not accept it', async () => {
+    const { server } = await fixture(false, {})
+    for (const [accept, encoding] of [
+      ['identity', null],
+      ['gzip', 'gzip'],
+      ['gzip;q=0', null],
+    ] as const) {
+      const response = await fetch(server.url + '/api/models', {
+        headers: { 'Accept-Encoding': accept },
+      })
+      expect(response.headers.get('Content-Encoding')).toBe(encoding)
+      expect(response.headers.get('Vary')).toBe('Accept-Encoding')
+      expect(await response.json()).toHaveProperty('models')
+    }
+  })
   it('revokes a deferred verifier in flight', async () => {
     const { server } = await fixture(false, {
       deferred: `import { defineExtension } from '@earendil-works/pi-durable'

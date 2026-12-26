@@ -737,10 +737,13 @@ export async function createApi(
         }
         if (request.method === 'GET' && url.pathname === '/api/models') {
           const models = JSON.stringify(await listModels(host.modelRuntime))
-          const compressed = /\bgzip\b/.test(request.headers['accept-encoding'] ?? '')
+          const compressed = /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/.test(
+            request.headers['accept-encoding'] ?? '',
+          )
           response.writeHead(200, {
             'Content-Type': 'application/json',
-            ...(compressed ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
+            Vary: 'Accept-Encoding',
+            ...(compressed ? { 'Content-Encoding': 'gzip' } : {}),
           })
           response.end(compressed ? await gzipAsync(models) : models)
           return true
