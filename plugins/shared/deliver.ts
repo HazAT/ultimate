@@ -31,8 +31,10 @@ export type Report = {
 	readonly archived?: "drop" | "wait";
 };
 
-/** Who speaks: the plugin; a person only for what they did in their own signed-in call, never for anything else. */
-type From = { readonly plugin: PluginName; readonly name: string } | Extract<InputAuthor, { readonly kind: "person" }>;
+/** Who speaks: the plugin; a person only for what they did in their own signed-in call, a session's agent for what it said itself. */
+type From =
+	| { readonly plugin: PluginName; readonly name: string }
+	| Extract<InputAuthor, { readonly kind: "person" | "agent" }>;
 
 /**
  * Sends `report` as `from` until its session has it; given up once that session is deleted, or archived (see `Report`).
@@ -73,7 +75,7 @@ export async function send(
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const control = await ctx.get(SessionControl, { session });
-	const author = "plugin" in from ? { kind: "plugin" as const, ...from } : from;
+	const author: InputAuthor = "plugin" in from ? { kind: "plugin", ...from } : from;
 	await control.send({ ...input, author, requestId: id, whenBusy }, ctx);
 }
 

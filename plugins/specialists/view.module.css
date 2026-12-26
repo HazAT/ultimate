@@ -1,0 +1,146 @@
+/* The specialists' page: which one, then its parts, each under a thin rule. */
+.view {
+	display: flex;
+	flex-direction: column;
+	gap: 0.875rem;
+	padding-inline: 0.5rem;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.view p {
+	margin: 0;
+}
+
+.all {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.each {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-block-size: var(--u-cell);
+	padding-inline: 0.375rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+	cursor: pointer;
+}
+
+.each[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.each:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+:is(.each, .fold):focus-visible {
+	outline: 1px solid var(--semantic-color-focus-ring);
+}
+
+.fault {
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	overflow-wrap: anywhere;
+}
+
+.fault > :first-child {
+	color: var(--semantic-color-text-warning);
+}
+
+.kind {
+	margin: 0 0 0.5rem;
+	padding-block-end: 0.375rem;
+	border-block-end: 1px solid color-mix(in oklab, var(--semantic-color-border-secondary) 60%, transparent);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 500;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The memory as the project's own is drawn, as far in as the rest here. */
+.quiet + [data-ultimate-memory] {
+	margin-block-start: 0.875rem;
+	padding-inline: 0;
+}
+
+.quiet + .quiet {
+	margin-block-start: 0.375rem;
+}
+
+.has {
+	margin: 0 0 0.5rem;
+}
+
+.has > div {
+	display: grid;
+	grid-template-columns: 6rem minmax(0, 1fr);
+	gap: 0.75rem;
+	align-items: baseline;
+	min-block-size: var(--u-cell);
+}
+
+.has dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.has dd {
+	margin: 0;
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	overflow-wrap: anywhere;
+}
+
+.has dd[data-none] {
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-block-size: var(--u-cell);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.fold[data-panel-open] svg {
+	rotate: 90deg;
+}
+
+/* The app's font: Elanor's prose is set in a serif. */
+.told {
+	--semantic-typography-prose-primary-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-prose-primary-font-size: var(--semantic-typography-ui-secondary-font-size);
+	--semantic-color-text-primary: var(--semantic-color-text-secondary);
+	padding-block: 0.5rem;
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+}
+
+.told h1 {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 500;
+}
+
+@media (pointer: coarse) {
+	:is(.each, .fold) {
+		min-block-size: 2.75rem;
+	}
+}

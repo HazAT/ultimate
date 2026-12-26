@@ -187,7 +187,7 @@ Making, configuring and discarding also need the person's Use of This device, si
   nothing of it. In a chat whose readers may not all open that session, agents get only its id and state.
 - **Two exceptions:** what @ultimate and coordinators read of the settings stands in their chats, for everyone who reads those, without what looks like a secret. And whoever started a branch also reads the last 12 lines of the check that refused it, and so does everyone who reads that chat.
 - **The system prompt and the tools** on the card at the top of a branch's chat, their sizes too, are for Editors. The tools an agent calls directly are those it started with. Those
-  of its scripts are today's, as nothing keeps which they were at the start; the card says so. A Pi Roam without `upstream/prompt-stays.patch` still sends the prompt itself, unshown,
+  of its scripts are today's, as nothing keeps which they were at the start; the card says so. A Pi Roam without the patch prompt-stays (`upstream/README.md`) still sends the prompt itself, unshown,
   to the browser of everyone who may read a session.
 - **The repository on GitHub:** everyone who sees the project gets its `owner/name` and whether it is public, private or internal. That comes from GitHub's command line `gh`; without it
   nothing is claimed.
@@ -214,6 +214,9 @@ code with the server's rights.
 `contract.ts` has the kind `RepositoryKind` with the live lists of branches, the queue and the log, and no server or React import.
 `GET /x/ultimate.branches/preview/<port>/<id>` leads to a preview made with this repository's `scripts/lab preview`, or says that it has ended. It asks only ports 4850 to 4899. Whoever reaches
 the Pi may open such a link; the preview itself decides who gets in.
+
+`OwnCommits` in `contract.server.ts` commits single files an agent made, on the target branch in the repository's own folder and past the checks, for a plugin whose landed file gives an agent folders of its own
+([specialists](../specialists/README.md#its-files)). It holds the landers' lock while it does, takes nothing that is staged or changed since, and pushes nothing.
 
 ## When it is off
 

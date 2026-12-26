@@ -1,0 +1,165 @@
+// The tools of a specialist's chat, each called directly, and @ultimate's look at what one remembers.
+import { arr, described, int, obj, oneOf, opt, SessionId, str } from "@earendil-works/pi-roam/v1";
+import { chord } from "@earendil-works/pi-roam/v1/worker";
+import { answered, defineTool, getThingWith } from "@earendil-works/pi-roam/v1/worker/harness";
+import { indexLine, MEMORY_RULES, memoryText } from "../agent/contract.memory.ts";
+import {
+	FileName,
+	Message,
+	type Mine,
+	SpecialistId,
+	type SpecialistsId,
+	SpecialistsKind,
+	WISH_MAX,
+} from "./contract.ts";
+import { ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER } from "./names.ts";
+
+const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
+
+export function askUltimate(specialists: SpecialistsId) {
+	return defineTool({
+		name: ASK_ULTIMATE,
+		direct: true,
+		scope: "main",
+		// A script's arguments are cut in the chat, and the card is made of them.
+		callers: ["model"],
+		description:
+			"Asks this project's @ultimate to build or repair something you need for your work here: a tool, a skill or an ability that " +
+			"is missing, or one that is broken. One call for each gap, never the same again. It knows nothing of this chat, so say what you wanted to do, " +
+			"what is missing or how it fails (the command and its output), and how you would like to use it; not how to build it. " +
+			"Everyone who can open @ultimate's chat reads it: no secrets, nothing private. It is sent in your name, never as a person's word. The answer comes here by itself, maybe much later.",
+		parameters: obj({
+			text: described(str({ min: 1, max: WISH_MAX }), "What you need, in Markdown, in the person's language"),
+		}),
+		execute: async (args, api, context) => {
+			await chord(async (ctx) => {
+				const work = await getThingWith(SpecialistsKind, specialists, "work", ctx);
+				await work.wish({ ...args, call: String(api.taskId) }, ctx);
+			}, context);
+			return text("Sent. Tell the person in a line what you asked for, and go on with what you can do without it.");
+		},
+	});
+}
+
+export function remember(specialists: SpecialistsId) {
+	return defineTool({
+		name: REMEMBER,
+		direct: true,
+		scope: "main",
+		description:
+			"Changes your own memory, which all your chats in this project start from, in one batch, applied whole or not at all: what you learned about " +
+			"this kind of work and how the people here like it. Never what is only about this piece of work, what a file says, or what is about the project. " +
+			`Everyone in the project can read it, also what you learned in a Private chat: leave out what is private, and secrets. Limits: ${MEMORY_RULES}. ` +
+			"add needs kind, line and body; update changes the fields given; delete needs the slug alone.",
+		parameters: obj({
+			ops: arr(
+				obj({
+					op: oneOf("add", "update", "delete"),
+					slug: str(),
+					kind: opt(oneOf("decision", "fact", "lesson", "archive")),
+					line: opt(str()),
+					body: opt(str()),
+					source: opt(obj({ session: SessionId, entry: int() })),
+				}),
+				{ min: 1 },
+			),
+		}),
+		execute: async ({ ops }, api, context) => {
+			// Where it was learned: this chat, its newest entry.
+			const { items } = await api.commit((tx) => tx.scanEntries({ conversationId: api.conversationId }, 1), context);
+			const entry = items[0]?.id;
+			return chord(async (ctx) => {
+				const work = await getThingWith(SpecialistsKind, specialists, "work", ctx);
+				if (ctx.principal?.kind !== "worker") throw new Error("specialists: a session's worker calls this tool");
+				const { session } = ctx.principal;
+				const sourced = ops.map((op) =>
+					op.op === "add" && op.source === undefined && entry !== undefined
+						? { ...op, source: { session, entry } }
+						: op,
+				);
+				return text((await work.remember({ ops: sourced }, ctx)).done);
+			}, context);
+		},
+	});
+}
+
+/** What `id` remembers, as an agent reads it. */
+async function recalled(
+	specialists: SpecialistsId,
+	id: Mine["id"],
+	read: readonly string[] | undefined,
+	ctx: Parameters<typeof getThingWith>[3],
+): Promise<string> {
+	const work = await getThingWith(SpecialistsKind, specialists, "work", ctx);
+	const { index, memories } = await work.recall({ id, slugs: [...(read ?? [])] }, ctx);
+	const whole = index.length === 0 ? "The memory is empty." : index.map(indexLine).join("\n");
+	if (read === undefined) return whole;
+	const missing = read.filter((slug) => !memories.some((each) => each.slug === slug));
+	const parts = memories.map(memoryText);
+	if (missing.length > 0) parts.push(`No memory ${missing.join(", ")}. All there are:\n${whole}`);
+	return parts.join("\n\n");
+}
+
+export function recall(specialists: SpecialistsId, id: Mine["id"]) {
+	return defineTool({
+		name: RECALL,
+		direct: true,
+		scope: "main",
+		description:
+			"Reads your own memory, not the project's. Without arguments its lines as they are now; with `read`, those of these slugs in full with their source.",
+		parameters: obj({ read: opt(arr(str(), { min: 1, max: 150 })) }),
+		replay: "safe",
+		execute: async ({ read }, _api, context) =>
+			chord(async (ctx) => text(await recalled(specialists, id, read, ctx)), context),
+	});
+}
+
+export function commitFiles(specialists: SpecialistsId, writes: readonly string[]) {
+	return defineTool({
+		name: COMMIT,
+		direct: true,
+		scope: "main",
+		description:
+			`Commits files of yours in ${writes.join(", ")} to the project, past its checks. Without \`files\` it commits nothing and lists what isn't committed there; ` +
+			"those marked as not yours were made or changed last by somebody else. Name the files one by one, those you deleted too: others work in " +
+			"the same folder, and what isn't yours is refused. Commit when a piece is worth keeping, not after each step: a landing under way starts its checks again. " +
+			"The message stays for good and may be public: what changed, no names of people, private words or secrets. It isn't pushed by itself: the project's next landing takes it along.",
+		parameters: obj({
+			files: opt(described(arr(FileName, { min: 1, max: 500 }), "Paths from the repository's top")),
+			message: opt(described(Message, "What changed, in a line; needed with `files`")),
+		}),
+		execute: async ({ files, message }, _api, context) =>
+			chord(async (ctx) => {
+				const work = await getThingWith(SpecialistsKind, specialists, "work", ctx);
+				if (files === undefined) {
+					const open = await work.open({}, ctx);
+					const lines = open.map(({ path, mine }) => `- ${path}${mine ? "" : " (not yours)"}`);
+					return text(
+						lines.length === 0 ? "Everything there is committed." : `Not committed:\n${lines.join("\n")}`,
+					);
+				}
+				if (message === undefined || message.trim() === "")
+					return { isError: true as const, ...text("Nothing was committed: say in `message` what changed.") };
+				const done = await work.commit({ files, message }, ctx);
+				return { ...text(`Committed ${done.commit.slice(0, 7)}: ${done.files.join(", ")}`), details: done };
+			}, context),
+	});
+}
+
+/** For @ultimate. */
+export function look(specialists: SpecialistsId) {
+	return defineTool({
+		name: LOOK,
+		scope: "main",
+		description:
+			"What one of this project's specialists remembers: its lines, and with `read` those of these slugs in full. Only it writes there.",
+		parameters: obj({
+			specialist: described(SpecialistId, "Its file's name without .md"),
+			read: opt(arr(str(), { min: 1, max: 150 })),
+		}),
+		structuredOutputSchema: str(),
+		replay: "safe",
+		execute: async ({ specialist, read }, _api, context) =>
+			answered(await chord((ctx) => recalled(specialists, specialist, read, ctx), context)),
+	});
+}

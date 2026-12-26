@@ -3,6 +3,7 @@
 // { think, say, calls, fail, body, cut, pace, needs, usage }: `fail` is a status, `body` what the provider then says as text.
 import { appendFileSync, readFileSync } from "node:fs";
 import { BUSY, usageIn } from "./busy-script.mjs";
+import { PRINTS } from "./prints-script.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const textOf = (content) => (typeof content === "string" ? content : (content ?? []).map((part) => part.text ?? "").join("\n"));
@@ -49,6 +50,7 @@ export const SCRIPTS = [
 		steps: ([, title]) => [{ say: `There is news you wanted to hear of: **${title}**. I did nothing outside. Shall I go on with it?` }],
 	},
 	...BUSY,
+	...PRINTS,
 	{
 		name: "START ok|note|break|ask|work|fail <title>",
 		about: "to @ultimate: starts a branch that lands, leaves two notes and lands, breaks the check, asks, keeps working, or whose run fails until it is told to go on",

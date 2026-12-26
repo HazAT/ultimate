@@ -2,12 +2,12 @@
 // One setting for the whole Pi, which a project can override with its own.
 import { admin, editor, method, nul, obj, oneOf, type Static, union, viewer } from "@earendil-works/pi-roam/v1";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { FAMILY_NAMES, type FamilyName } from "../agent/contract.families.ts";
 import { messages } from "./messages.ts";
 import { crewPlugin } from "./plugin.ts";
 import type { RoleName } from "./roles.ts";
 
-export const FAMILY_NAMES = ["review", "fast", "tiny", "design"] as const;
-export type FamilyName = (typeof FAMILY_NAMES)[number];
+export { FAMILY_NAMES, type FamilyName };
 
 /** The agents people talk to, then the helpers' families: the setting's rows. */
 export const ROW_NAMES = ["ultimate", "coordinator", ...FAMILY_NAMES] as const;

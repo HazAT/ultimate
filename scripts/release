@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Makes the commit people install Ultimate from: the plugins as HEAD has them, without tests, with their packages
 # beside them (Pi Roam's own installer brings no npm), the command, and the patch sets for Pi Roam (`scripts/patches`) of dist/patches
-# and of the release before, as far as they are of today's patches. It hangs on the branch `$branch` of <remote>, which it
-# has nothing else in common with. Prints the commit; --push puts it on that branch. A release is the owner's decision.
+# and of the release before, as far as they are of the patches that a version's folder in `upstream/` has now. It hangs on the branch
+# `$branch` of <remote>, which it has nothing else in common with. Prints the commit; --push puts it on that branch. A release is the owner's decision.
 # usage: scripts/release [--push] [<remote or path of a repository>]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -46,14 +46,14 @@ git archive HEAD upstream | tar x -C "$work"
 node --input-type=module - "$work/upstream" "$tree/patches" "$work/before/patches" dist/patches <<'JS'
 import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-const { patchesDigest } = await import(resolve("scripts/install/builds.mjs"));
+const { patchesDigest, versionsIn } = await import(resolve("scripts/install/builds.mjs"));
 const [, , upstream, to, ...from] = process.argv;
-const today = patchesDigest(upstream);
+const today = versionsIn(upstream).map((version) => patchesDigest(`${upstream}/${version}`));
 for (const folder of from)
 	for (const build of existsSync(folder) ? readdirSync(folder) : []) {
 		const set = `${folder}/${build}/set.json`;
 		if (!existsSync(set)) continue;
-		if (JSON.parse(readFileSync(set, "utf8")).patches === today) cpSync(`${folder}/${build}`, `${to}/${build}`, { recursive: true });
+		if (today.includes(JSON.parse(readFileSync(set, "utf8")).patches)) cpSync(`${folder}/${build}`, `${to}/${build}`, { recursive: true });
 		else console.error(`release: the set for build ${build} is of older patches and stays out`);
 	}
 JS

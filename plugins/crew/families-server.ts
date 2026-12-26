@@ -145,13 +145,13 @@ async function modelOf(role: string, session: WorkspaceId, root: Root): Promise<
 	);
 }
 
-/** The model a new @ultimate or coordinator starts on at `place`; refused while the one set isn't there. */
+/** The model a new @ultimate, coordinator or agent of a family starts on at `place`; refused while the one set isn't there. */
 const mainModel: MainModel = async (who, place, root) => {
 	const { model, at } = await setAt(who, place, root);
 	if (model === null || (await isOffered(place, "new", model, root))) return model;
 	throw invalid(
 		"args",
-		`crew: ${who === "ultimate" ? "Ultimate" : "a coordinator"} runs on ${model.model}, the model people set for it, and new sessions here are not offered that model now. Nothing was started. Try once more in a minute. If it stays so, tell the person: they sign in to its provider, or set another model under ${at}; an owner can also tell you which`,
+		`crew: ${who === "ultimate" ? "Ultimate" : who === "coordinator" ? "a coordinator" : `the family "${who}"`} runs on ${model.model}, the model people set for it, and new sessions here are not offered that model now. Nothing was started. Try once more in a minute. If it stays so, tell the person: they sign in to its provider, or set another model under ${at}; an owner can also tell you which`,
 		{ message: messages.message("mainModelGone", model.model) },
 	);
 };

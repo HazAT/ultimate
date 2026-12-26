@@ -70,15 +70,16 @@ It takes out what looks like a secret by its form, so not every one.
 | Owner of the Pi | also make @ultimate, and start a new session where it was removed |
 | The project's sessions | read the memory; only @ultimate's own writes it |
 
-A guest of one session doesn't get the memory's page, but can ask the agent of that session for it. On a Pi Roam without `upstream/prompt-stays.patch` the system prompt,
+A guest of one session doesn't get the memory's page, but can ask the agent of that session for it. On a Pi Roam without the patch prompt-stays (`upstream/README.md`) the system prompt,
 with the memory's index in it, reaches the browser of everyone who may read a session, though no page shows it.
 
 ## For other plugins
 
 `contract.ts` has the kinds `StandingKind` (`ultimate.agent.standing`) and `GlobalKind`. `contract.server.ts` has `NowParts`, for lines of your plugin in `<now>` and the
-overview, `GlobalNow`, which session is the one above the projects, and `MainModels`, through which `ultimate.crew` says what model a new @ultimate or coordinator starts on.
+overview, `GlobalNow`, which session is the one above the projects, and `MainModels`, through which `ultimate.crew` says what model a new @ultimate, coordinator or agent of a model family starts on. `contract.memory.ts` has the rules of the memory for a plugin that keeps one of its own, as [specialists](../specialists/README.md) does,
+and `contract.web.ts` how it is drawn.
 
 ## When it is off
 
-No memory and no `<now>`, agents are told that they are Pi again, and @ultimate is an ordinary session. What was stored stays. Eleven plugins belong to it, listed on its page under "Needed by", and Pi Roam offers to switch them off with it.
+No memory and no `<now>`, agents are told that they are Pi again, and @ultimate is an ordinary session. What was stored stays. Twelve plugins belong to it, listed on its page under "Needed by", and Pi Roam offers to switch them off with it.
 Left on alone, most still load, and `ultimate.crew`, `ultimate.goals` and `ultimate.setup` log errors. The other plugins go on as before.

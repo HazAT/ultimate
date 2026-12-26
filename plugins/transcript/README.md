@@ -4,7 +4,7 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 
 ## For people
 
-- **Who is speaking** stands above each turn of an agent: @ultimate, a coordinator by its label, a helper with its role, a thread, or the session by its title, with the sign and colour they have
+- **Who is speaking** stands above each turn of an agent: @ultimate, a coordinator by its label, a helper with its role, a specialist by its name, a thread, or the session by its title, with the sign and colour they have
   in the sidebar. Once per turn, not above each paragraph; it isn't part of what you copy.
 - **A run is one line.** While the agent works it begins with what the agent does right now ("Reading", "Scripting"), counts what it did so far and shows the step it is on with its newest thoughts. Done, one quiet line stays ("Worked · 3 reads · 1 command · 9 steps · 1m 3s"). A press unfolds the
   steps in the chat.
@@ -17,7 +17,7 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **The arrow to the chat's end** shows once you scrolled up, at the right end of the helpers' line, or where that line isn't, at the text's right edge.
 - "Interrupted, then went on by itself" is a restart of the Pi; "Stopped" is somebody's stop.
 
-**The run's line and the cards need `upstream/run-line.patch` in Pi Roam.** Without it Pi Roam's own line stands there and opens the steps in a pane beside the chat. **Who is speaking needs `upstream/turn-head.patch`**; without it nothing
+**The run's line and the cards need the patch run-line (`upstream/README.md`) in Pi Roam.** Without it Pi Roam's own line stands there and opens the steps in a pane beside the chat. **Who is speaking needs the patch turn-head (`upstream/README.md`)**; without it nothing
 stands there. The rest works without either.
 
 Everyone who may read a chat sees all of this. It shows nothing the reader couldn't get from Pi Roam's own page.

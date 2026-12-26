@@ -17,7 +17,7 @@ const HELP = `lab <command>, JSON on stdout. A command takes this worktree's new
   apply                         loads an edit of plugins/ into the lab's Pi
   down [id…]                    ends this worktree's labs (or those named) and all they left
   list                          every lab on this machine
-  prompt <session> <text>       sends as the owner, waits, prints the answer and the tool calls (session: chat, new, busy, an id)
+  prompt <session> <text>       sends as the owner, waits, prints the answer and the tool calls (session: chat, new, busy, prints, an id)
   fault <name> [session]        kill-server, start-server, kill-worker <session>
   machine [container|remote]    adds an SSH machine to the project; prints its name and folder
   guests off|on                 takes the guests' roles away (branches started then land without the owner's yes), or gives them back
@@ -128,7 +128,7 @@ const COMMANDS = {
 		const [session, ...words] = positionals;
 		const lab = use(values.lab);
 		const { ask } = await import("./world.mjs");
-		if (session === "busy") await (await import("./busy.mjs")).withBusy(lab);
+		await (await import("./scene.mjs")).makePlace(lab, session);
 		const answer = await ask(lab, session, words.join(" "), { seconds: Number(values.timeout) });
 		print(answer);
 		return answer.run.kind === "idle" ? 0 : 1;
@@ -192,9 +192,10 @@ const LOOK_HELP = `lab look [place] [options]: opens the place, runs the steps, 
 It is the same Pi that the link of \`lab preview\` opens: a picture of a place is what a visitor of the preview sees there.
 Look at "sheet" first: one picture of all of them. At most three \`look\` and \`check\` run at once on a machine; a fourth waits and says so.
 
-  place              home, project, chat, ultimate, new (a new session), busy, or a path; default home
+  place              home, project, chat, ultimate, new (a new session), busy, prints, or a path; default home
                      busy: a long chat as in real use, with long names, large numbers, helpers, news and failures. Show what
                      people will see there. The first look at it makes it, which takes about a minute
+                     prints: a project with specialists, their chats, and a tool one of them had built
   --as Owner,Viewer  who looks: Owner, Editor, Participant, Viewer
   --size desktop,phone   --theme light,dark      all by default. phone is 360x614, as a real one between the browser's bars;
                      also any <width>x<height> such as 320x568 or 412x700: narrower than 768 it is a phone, with touch

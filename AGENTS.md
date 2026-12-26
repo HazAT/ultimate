@@ -27,7 +27,7 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
   plugin itself.
 - **Packages** come from npm. `package.json` and the lock files name Pi Roam's published release; a Pi may run an older 1.x, so use nothing newer than
   `peerDependencies` says.
-- `scripts/patches`: makes the finished files of `upstream/`'s patches for pi.dev's newest Pi Roam, which a release hands out. A new patch needs its file there and its row in the first table of `upstream/README.md`.
+- `scripts/patches`: makes the finished files of `upstream/`'s patches for pi.dev's newest Pi Roam, which a release hands out. There is a folder for each version of Pi Roam. A new patch needs its file in the newest one and in `main/`, and its row in the first table of `upstream/README.md`. An older version's folder stays as it is: each change there takes its set out of the next release.
 - `scripts/install/`, `scripts/release`: the one command that turns a Pi Roam into Ultimate, and what makes the branch `roam-release` it installs from
   (`scripts/README.md`). `ultimate.setup` does the rest in the Pi. A release is the maintainer's decision.
 - `scripts/check.sh`: who uses whom among the plugins (`plugins/boundaries.mjs` holds the order: another plugin only through its
