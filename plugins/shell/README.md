@@ -13,7 +13,8 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
   Who doesn't want the order to change turns off "Current project on top" (your settings, Preferences, Appearance; for all your devices): then all stand by name, and the one you press stays where it is.
 - **A project's sign** is a small tile in a colour of its own with two letters of its name: those its first two words begin with. The colour is nowhere else. The one you are in has the stronger sign and the brighter name. The same sign stands on Home and, on a phone, in the status bar.
   **An icon of your own** takes the letters' place: commit an SVG as `.pi/icon.svg` in the project's repository. It counts as it landed, within half a minute. Its shape shows in the letters' colour, whatever colours it has, so draw it on a
-  transparent ground; 20,000 bytes at most. With a file that can't be drawn the letters stay.
+  transparent ground of 15 x 15; 20,000 bytes at most. It may have plain shapes alone (`path`, `rect`, `circle` and the like): with anything else in it, or if it can't be drawn, the letters stay.
+  Ultimate draws one for a project it sets up, and another or none when you say so ([how](../branches/docs/project-icon.md)).
 - **A coordinator's row** is one line, also once it landed or was concluded: its label, what it does, its age; one from before there were labels has its title there. The title is the hover text, what a screen reader says, the head of its ⋯ menu on a phone, and what one renames. A second line stands there only while there is something to
   say: a question, why it is stuck, a test, the lander's step, another machine.
 - **Order in a project:** whoever needs you first, then who is stuck, then who works, then who is idle or waits, then what the lander has. While your pointer, finger or focus is in the sidebar, rows keep their places; 5 seconds

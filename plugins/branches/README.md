@@ -189,7 +189,8 @@ Making, configuring and discarding also need the person's Use of This device, si
 - **The system prompt and the tools** on the card at the top of a branch's chat, their sizes too, are for Editors. The tools an agent calls directly are those it started with. Those
   of its scripts are today's, as nothing keeps which they were at the start; the card says so. A Pi Roam without the patch prompt-stays (`upstream/README.md`) still sends the prompt itself, unshown,
   to the browser of everyone who may read a session.
-- **The project's icon:** everyone who sees the project gets the `.pi/icon.svg` that landed ([shell](../shell/README.md)). A page draws it as a shape, so nothing in it runs.
+- **The project's icon:** everyone who sees the project gets the `.pi/icon.svg` that landed ([shell](../shell/README.md)). A page draws it as a shape, so nothing in it runs, and the server passes on plain shapes alone: a small file of references
+  or filters would stop the page of everyone who sees the project.
 - **The repository on GitHub:** everyone who sees the project gets its `owner/name` and whether it is public, private or internal. That comes from GitHub's command line `gh`; without it
   nothing is claimed.
 
