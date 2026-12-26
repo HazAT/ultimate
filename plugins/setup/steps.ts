@@ -100,15 +100,6 @@ export async function setUp(host: Host, root: Root): Promise<void> {
 		const chosen = await setModel(pi, owner, before, host, root);
 		if (chosen !== null) await store.chose({ step: STEPS.model, chosen }, root);
 	}
-	try {
-		const small = await setSmall(pi, owner, host, root);
-		const isKnown = small === "none" && steps.find(({ step }) => step === STEPS.small)?.chosen === null;
-		if (small !== null && !isKnown)
-			await store.chose({ step: STEPS.small, chosen: small === "none" ? null : small }, root);
-	} catch (error) {
-		root.abortSignal?.throwIfAborted();
-		failed.push(error);
-	}
 	for (const { step, maker, folder } of steps.filter(({ maker, done }) => maker !== "" && !done)) {
 		const project = projects.find((each) => each === step);
 		if (project === undefined) continue;
@@ -121,6 +112,16 @@ export async function setUp(host: Host, root: Root): Promise<void> {
 		}
 	}
 	if (!byHand) await keepGlobal(pi, owner, root);
+	// Last: it may wait for a provider's models.
+	try {
+		const small = await setSmall(pi, owner, host, root);
+		const isKnown = small === "none" && steps.find(({ step }) => step === STEPS.small)?.chosen === null;
+		if (small !== null && !isKnown)
+			await store.chose({ step: STEPS.small, chosen: small === "none" ? null : small }, root);
+	} catch (error) {
+		root.abortSignal?.throwIfAborted();
+		failed.push(error);
+	}
 	throwAny(failed);
 }
 

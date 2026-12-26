@@ -122,7 +122,9 @@ export async function setSmall(
 		}
 	}
 	// The chats' provider is gone, or its models are still loading: later.
-	return own === undefined || own.models.length === 0 ? null : "none";
+	if (own === undefined || own.models.length === 0) return null;
+	// Its own choice goes with the provider; one a person made meanwhile stays.
+	return now === null || (await first.offer({ model: null, instead: now }, root)) ? "none" : null;
 }
 
 /** How long a Radius that was just connected may take to list its models, in ms: nothing tells the setup when they come. */
