@@ -62,6 +62,7 @@ import { implementAction } from '../../lib/actions.ts'
 import { exec } from '../../lib/exec.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { shortTitle } from '../../lib/title.ts'
+import { BackgroundEndedEntry, CodingToolsApi } from '../coding-tools/api.ts'
 import { WorkspacesApi } from '../workspaces/api.ts'
 import type { DeliveredMessage } from '../entries/api.ts'
 import { ConversationsApi, Marks, Thread } from '../conversations/api.ts'
@@ -562,6 +563,7 @@ export default function subagents(
 ) {
   const conversations = host.need(ConversationsApi)
   const workspaces = host.need(WorkspacesApi)
+  const codingTools = host.need(CodingToolsApi)
   host.want(ChildFailures)
   const failures = () => host.want(ChildFailures)
   const residentDefinitions = async () =>
@@ -845,7 +847,7 @@ export default function subagents(
       defineTool({
         name: 'subagent',
         description:
-          'Delegate to an agent. images on start or message forwards images to the child, which must run on a model that reads images. start returns its answer (foreground) or id (background; its answer joins your run after the tool round, or wakes you). message steers a busy child (steer: false queues it); wait returns the latest answer; stop stops current work and lists files left uncommitted (children outlive their parent until stopped); list shows your children; land fast-forwards a finished worktree child; discard removes its worktree, keeping the branch. fork: true starts it with your history.',
+          'Delegate to an agent. images on start or message forwards images to the child, which must run on a model that reads images. start returns its answer (foreground) or id (background; its answer joins your run after the tool round, or wakes you). message steers a busy child (steer: false queues it); wait returns the latest answer; stop stops its current work and background commands and lists files left uncommitted (children outlive their parent until stopped); list shows your children; land fast-forwards a finished worktree child; discard removes its worktree, keeping the branch. fork: true starts it with your history.',
         ...safeToRerun(
           'Call-id receipts deduplicate starts/messages; memoized targets and guards protect stop/workspace replays.',
         ),
@@ -1152,6 +1154,22 @@ export default function subagents(
           const info = details(id, index.agents[String(id)].background)
           await api.details(info, context)
           if (args.action === 'stop') {
+            const backgroundStops: TaskId[] = []
+            const stopBackground = async () => {
+              const task = await api.commit(async (tx) => {
+                const inbox = await tx.doc(InboxDoc, id)
+                const ended = inbox.items.filter(
+                  (item) => item.mode !== 'write' && item.entry?.kind === BackgroundEndedEntry.kind,
+                )
+                if (ended.length) inbox.items = inbox.items.filter((item) => !ended.includes(item))
+                const stopTask = await codingTools.stopBackground(tx, [id])
+                for (const item of ended)
+                  tx.settleSubmission(item.id, { status: 'unanswered', reason: 'subagent-stopped' })
+                return stopTask
+              }, context)
+              if (task !== undefined) backgroundStops.push(task)
+            }
+            await stopBackground()
             const live = await api.snapshot(LiveDoc, id, context)
             const state = await api.snapshot(Subagents, api.conversationId, context)
             const continuations = await api.commit(
@@ -1207,6 +1225,7 @@ export default function subagents(
               ...submissions.flatMap((submission) => (submission ? [submission.id] : [])),
             ])
             while (true) {
+              await stopBackground()
               const run = (await api.snapshot(LiveDoc, id, context))?.run
               const outsideStopTarget =
                 !run ||
@@ -1220,6 +1239,7 @@ export default function subagents(
               await host.harness().abortTask(run.taskId, context)
               await api.waitForTask(run.taskId, context)
             }
+            for (const task of backgroundStops) await api.waitForTask(task, context)
             await api.commit(async (tx) => {
               const stopped = [...inputs, ...capturedStopTarget.inputs]
               let last: EntryId | undefined

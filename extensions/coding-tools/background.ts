@@ -94,6 +94,13 @@ export async function forgetStarted(tx: Tx, keep: (name: string) => boolean) {
   }
 }
 
+export async function takeGroup(tx: Tx, { conversation, name }: Started) {
+  const { started } = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
+  if (!started[conversation]?.includes(name)) return false
+  await forgetStarted(tx, (other) => other !== name)
+  return true
+}
+
 export async function takeStarted(tx: Tx, conversations: ConversationId[]) {
   const { started } = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
   const taken: Started[] = []

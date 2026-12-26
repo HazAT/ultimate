@@ -182,6 +182,7 @@ async function fixture(
       summaryModel: async () => undefined,
     }),
   )
+  services.set('coding-tools', { stopBackground: async () => undefined })
   const service = workspaces(host)
   if (messagesEnabled) prepared.registry.install(messagesExtension(host))
   prepared.registry.install(workspaceExtension(host))

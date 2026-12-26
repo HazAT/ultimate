@@ -43,7 +43,7 @@ import {
 import { readSettings, updateSettings, userSettingsPath } from '../../lib/settings.ts'
 import { Concluded, ConversationsApi } from '../conversations/api.ts'
 import { defineEffect } from '../../lib/effect.ts'
-import { BackgroundGroups, PendingWork } from './api.ts'
+import { BackgroundGroups, CodingToolsApi, PendingWork } from './api.ts'
 import {
   dropHostNodeEnv,
   forgetCommand,
@@ -55,6 +55,7 @@ import {
   stopStarted,
   sweepEarlierProcesses,
   type Swept,
+  takeGroup,
   takeStarted,
 } from './background.ts'
 import { logTail } from '../../lib/log-tail.ts'
@@ -388,6 +389,7 @@ export default function codingTools(
     | 'home'
     | 'userHome'
     | 'images'
+    | 'implement'
     | 'need'
     | 'notice'
     | 'onOpen'
@@ -428,7 +430,8 @@ export default function codingTools(
     const handle = await harness.conversation(conversation, BACKGROUND_CONTEXT)
     if (!handle) return
     await harness.commit(async (tx) => {
-      if (!(await concludedWithOwners(tx, conversation)))
+      const taken = await takeGroup(tx, { conversation, name })
+      if (taken && !(await concludedWithOwners(tx, conversation)))
         await handle.admit(tx, {
           type: 'input',
           requestId: `background-ended:${name}`,
@@ -439,7 +442,6 @@ export default function codingTools(
           },
           content,
         })
-      await forgetStarted(tx, (other) => other !== name)
     }, BACKGROUND_CONTEXT)
     await forgetCommand(host.home, { conversation, name })
   }
@@ -450,7 +452,8 @@ export default function codingTools(
     if (!handle) return
     const group = pgid === null ? 'Background process group' : `Background process group ${pgid}`
     await harness.commit(async (tx) => {
-      if (await concludedWithOwners(tx, conversation)) return
+      const taken = await takeGroup(tx, { conversation, name })
+      if (!taken || (await concludedWithOwners(tx, conversation))) return
       await handle.admit(tx, {
         type: 'input',
         requestId: `background-ended:${name}`,
@@ -485,11 +488,10 @@ export default function codingTools(
         )
     },
   )
-  host.react('stop-background', [Concluded], async (tx, event) => {
-    if (!Concluded.is(event)) return
-    const groups = await takeStarted(tx, event.data.conversations)
-    if (!groups.length) return
-    await tx.createTask(
+  const stopBackground = async (tx: Tx, conversations: ConversationId[]) => {
+    const groups = await takeStarted(tx, conversations)
+    if (!groups.length) return undefined
+    return tx.createTask(
       StopBackground,
       { groups },
       {
@@ -498,6 +500,10 @@ export default function codingTools(
         background: true,
       },
     )
+  }
+  host.implement(CodingToolsApi, { stopBackground })
+  host.react('stop-background', [Concluded], async (tx, event) => {
+    if (Concluded.is(event)) await stopBackground(tx, event.data.conversations)
   })
   const shell = createBashTool()
   const parameters = obj({
@@ -517,7 +523,7 @@ export default function codingTools(
     background: opt(
       bool({
         description:
-          'For servers and other long-running processes: start the command in its own process group and return at once with the group id, a log file of its output and the command that stops it. Do not add & yourself. When it ends, its exit code and the last lines of its log arrive as a new input that wakes you: do not poll or sleep on the log to wait for it. Ultimate stops it when this conversation concludes or Ultimate restarts.',
+          'For servers and other long-running processes: start the command in its own process group and return at once with the group id, a log file of its output and the command that stops it. Do not add & yourself. When it ends, its exit code and the last lines of its log arrive as a new input that wakes you: do not poll or sleep on the log to wait for it. Ultimate stops it when this conversation concludes, its parent stops it as a subagent, or Ultimate restarts.',
       }),
     ),
   })

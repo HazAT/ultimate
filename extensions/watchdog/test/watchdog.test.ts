@@ -93,6 +93,7 @@ async function fixture(
   const services = apis()
   services.provided.set('conversations', { concludedIn })
   services.provided.set('workspaces', { doc: Workspaces, get: async () => undefined })
+  services.provided.set('coding-tools', { stopBackground: async () => undefined })
   const events = eventHost(() => harness, 'test')
   const host = createTestExtensionHost({
     ...services,
