@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
 import { context, prepareHarness } from '../../../../server/harness.ts'
@@ -176,18 +176,20 @@ it.each(['symlinked home mid-setup', 'branch creation before registration'])(
     await writeFile(${JSON.stringify(idFile)}, String((await actions.create({}, { host })).id));
     setInterval(() => {}, 1000);
   `
+    const gitBin = JSON.stringify(
+      resolve(execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trimEnd()),
+    )
     const bin = join(paths.directory, 'bin')
     await mkdir(bin)
     await writeFile(
       join(bin, 'git'),
       `#!/bin/sh
-PATH='${process.env.PATH}'
 if [ "$1 $2" = "worktree add" ]; then
-  git branch "$4" "$6" || exit 1
+  ${gitBin} branch "$4" "$6" || exit 1
   echo branch > '${started}'
   while [ ! -f '${gate}' ]; do sleep 0.05; done
 fi
-exec git "$@"
+exec ${gitBin} "$@"
 `,
       { mode: 0o755 },
     )
