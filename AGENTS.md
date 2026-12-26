@@ -32,7 +32,7 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
   (`scripts/README.md`). `ultimate.setup` does the rest in the Pi. A release is the maintainer's decision.
 - `scripts/check.sh`: who uses whom among the plugins (`plugins/boundaries.mjs` holds the order: another plugin only through its
   `contract*.ts`, `shared` knows none), types and lint of all of `plugins/`, then the core tests of the plugins a change touches; the lander runs it.
-  It may wait long for another test run: run it with `ultimate__crew__tools__test`, or give `bash` a `timeout` of 1800.
+  A change that picks no test takes seconds; one that does may wait for another run: give `bash` a `timeout` of 1800.
 
 ## References (read-only, never edit)
 
@@ -100,8 +100,10 @@ one anyway, else in a note to @ultimate (`tell`). It is never a question or a wa
 
 ### Tests: a small core
 
-Tests stay only for landing (`branches`, `loader`), stored data (migrations), and who can see or do what. Try everything else by hand;
-a test you write while building is deleted before you submit, unless it protects one of these three.
+Tests stay only for landing (`branches`: landing, its lock, history, the owner's yes, cleanup; `loader`), stored data (each plugin's
+`migration`, `adopt`, `request-forms`, loader's `files`), and who can see or do what at its worst (`crew`'s `global` and `strangers`,
+`setup`'s `wanted`, `automations`' `answers`). Try everything else by hand; a test you write while building is deleted before you
+submit, unless it protects one of these three.
 
 ## Rules
 
