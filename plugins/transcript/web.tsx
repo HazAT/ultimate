@@ -5,6 +5,7 @@ import { Components, componentOf, pageHold } from "@earendil-works/pi-roam/v1/we
 import { SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
 import { composerPart, SenderLine } from "@earendil-works/pi-roam/v1/web/transcript";
 import "./transcript.css";
+import { RunChanged } from "../context/contract.web.ts";
 import { guarded } from "../shared/guard.tsx";
 import { replacement, replaceParts, wrapPart } from "../shared/replace-parts.tsx";
 import { ChangedRows } from "./changed-rows.ts";
@@ -17,7 +18,7 @@ import { OurRunLine } from "./run-line.tsx";
 import { RunLine } from "./run-line-part.ts";
 import { PlacedShare, SharePlace } from "./share-place.tsx";
 import { Speaker } from "./speaker.tsx";
-import { RunHead, TurnHead } from "./turn-head-part.ts";
+import { RunHead, TurnHead, type TurnHeadProps } from "./turn-head-part.ts";
 import { WorkSign } from "./work-band.tsx";
 
 export default defineFacet((host, self) => {
@@ -31,9 +32,17 @@ export default defineFacet((host, self) => {
 		part: transcriptPlugin.id("share-place"),
 		component: guarded("the share button's place in the message box", SharePlace),
 	});
-	// Under both names: a Pi Roam places one of them at most, and ignores the other.
-	const speaker = guarded("who is speaking", Speaker);
-	self.contribute(Components, [componentOf(TurnHead, speaker), componentOf(RunHead, speaker)]);
+	// Under both names: a Pi Roam places one of them at most, and ignores the other. What changed at the run stands before it,
+	// across the chat; each fails alone.
+	const Changed = guarded("what changed at this run", RunChanged);
+	const Speaking = guarded("who is speaking", Speaker);
+	const head = (props: TurnHeadProps) => (
+		<>
+			<Changed {...props} />
+			<Speaking {...props} />
+		</>
+	);
+	self.contribute(Components, [componentOf(TurnHead, head), componentOf(RunHead, head)]);
 	composerPart(self, {
 		slot: "below",
 		part: transcriptPlugin.id("at-work"),

@@ -25,7 +25,7 @@ import { promptOf } from "../shared/prompt.ts";
 import { isPlan } from "../shared/subscriptions.ts";
 import { Measured, type Now, type Spent } from "./contract.ts";
 import { type Login, modelsOf } from "./figures.ts";
-import { messageAt, spentOf } from "./message-at.ts";
+import { messageAt, runAt, spentOf } from "./message-at.ts";
 import { contextPlugin } from "./plugin.ts";
 import { estimated } from "./prompt.ts";
 
@@ -95,6 +95,7 @@ export default defineFacet((host) => {
 			return {
 				now: () => self.derive([followed.now], ([value]) => value as Now | null),
 				message: async ({ entry }, ctx: Context) => messageAt(await open(ctx), entry as EntryId, ctx),
+				run: async ({ after }, ctx: Context) => runAt(await open(ctx), after as EntryId, ctx),
 				prompt: async (_args: object, ctx: Context) => {
 					const found = await open(ctx);
 					const { head, entries, messages } = await found.context(ctx);
@@ -140,6 +141,7 @@ function nowOf(view: ConversationView, begun: Begun | null, logins: readonly Log
 		model: agent?.model
 			? { provider: agent.model.provider, model: agent.model.modelId, thinking: agent.thinkingLevel ?? "" }
 			: null,
+		answered: answeredOf(view),
 		last: lastOf(view),
 		models: modelsOf(
 			Object.entries(usage?.models ?? {}).map(([key, used]) => ({ key, spent: spentOf(used) })),
@@ -167,6 +169,23 @@ function lastOf({ entries }: ConversationView): Spent | null {
 				message.usage.input + message.usage.cacheRead + message.usage.cacheWrite > 0,
 		);
 		if (answer !== undefined) return spentOf(answer.usage);
+	}
+	return null;
+}
+
+/** The newest answer that reached its provider: the model and level that `model` is told from, while they differ. */
+function answeredOf({ entries }: ConversationView): Now["answered"] {
+	for (const { model } of entries.toReversed()) {
+		const answer = model?.findLast(
+			(message): message is AssistantMessage =>
+				message.role === "assistant" &&
+				message.usage.input + message.usage.cacheRead + message.usage.cacheWrite > 0,
+		);
+		if (answer !== undefined)
+			return {
+				key: `${answer.provider}/${answer.model}`,
+				thinking: answer.thinkingLevel ?? answer.providerThinkingLevel ?? "",
+			};
 	}
 	return null;
 }

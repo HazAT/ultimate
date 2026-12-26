@@ -48,6 +48,17 @@ export const messages = contextPlugin.messages({
 		noPrompt: "The prompt is known after the next answer.",
 		estimate:
 			"The parts are estimated at 3.5 characters per token. Skills are listed in the system prompt, so they count there.",
+		fromStep: (step: number) => `from step ${step}`,
+		thinking: (from: string, to: string) => `thinking ${from} → ${to}`,
+		missed: (tokens: string) => `cache missed · ${tokens} tokens sent anew`,
+		idle: (minutes: number) => `after ${minutes} min idle`,
+		promptChanged: "prompt or tools changed",
+		unknown: "cause unknown",
+		switchName: "From here on the agent answers with another model or thinking level.",
+		missName:
+			"The provider sent this much of the request before anew instead of reading it from its cache. The cause is a guess; the cost is at list prices.",
+		next: "Next answer",
+		nextName: "Set after the last answer: the next answer uses it.",
 	},
 	de: {
 		details: "Kontext und Kosten",
@@ -94,5 +105,16 @@ export const messages = contextPlugin.messages({
 		reading: "Der Prompt wird gelesen…",
 		noPrompt: "Der Prompt steht nach der nächsten Antwort fest.",
 		estimate: "Die Teile sind mit 3,5 Zeichen je Token geschätzt. Skills stehen im Systemprompt und zählen dort mit.",
+		fromStep: (step: number) => `ab Schritt ${step}`,
+		thinking: (from: string, to: string) => `Denken ${from} → ${to}`,
+		missed: (tokens: string) => `Cache verfehlt · ${tokens} Tokens neu gesendet`,
+		idle: (minutes: number) => `nach ${minutes} min Pause`,
+		promptChanged: "Prompt oder Werkzeuge geändert",
+		unknown: "Ursache unbekannt",
+		switchName: "Ab hier antwortet der Agent mit einem anderen Modell oder Denkniveau.",
+		missName:
+			"Der Anbieter hat so viel der vorigen Anfrage neu gesendet, statt es aus seinem Cache zu lesen. Die Ursache ist geschätzt, die Kosten zu Listenpreisen.",
+		next: "Nächste Antwort",
+		nextName: "Nach der letzten Antwort eingestellt: Die nächste Antwort nutzt es.",
 	},
 });

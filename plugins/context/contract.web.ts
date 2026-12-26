@@ -21,3 +21,6 @@ export const ContextHint = contextPlugin.registry<ComponentType<HintProps>, Comp
 		version: 1,
 	},
 );
+
+/** What a run's answers did otherwise than the answer before: a divider for the place above each run (`RunHead`). */
+export { RunChanged } from "./changes.tsx";
