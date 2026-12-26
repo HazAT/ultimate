@@ -140,6 +140,16 @@ function others(install, ...builds) {
 	return pis.map(({ name }) => name).filter((name) => name !== own && builds.includes(runs(install, "--pi", name)));
 }
 
+/** The build `ultimate update` left, which `ultimate back` goes to: kept until the next update (update.mjs). */
+function left() {
+	try {
+		const { from } = JSON.parse(readFileSync(join(asked("paths").state, "ultimate-update/journal.json"), "utf8"));
+		return typeof from?.build === "string" ? [from.build] : [];
+	} catch {
+		return [];
+	}
+}
+
 function isPatched() {
 	try {
 		return isCopy(current(installOf(process.env.PI_ROAM)));
@@ -183,7 +193,7 @@ async function patch() {
 		say(`Ultimate runs without its patches of Pi Roam: ${error.message}.`);
 	} finally {
 		try {
-			if (install !== undefined) clean(install);
+			if (install !== undefined) clean(install, left());
 		} catch {
 			// What is left over is tried again with the next run.
 		}

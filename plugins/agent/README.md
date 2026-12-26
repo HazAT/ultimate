@@ -49,6 +49,7 @@ For the Pi's owners. It knows the whole instance, helps run it, and passes proje
   push and target). The last two work only when an owner asks for it ([setup](../setup/README.md)).
 - **Its session is Private and Admin of the whole Pi.** Every owner reads it, also one who becomes an owner later. So can a person who is Admin of the whole Pi
   without being an owner, as Pi Roam lets them into every Private session: give nobody that role who shouldn't read it.
+- **It updates the Pi,** Pi Roam and Ultimate, when an owner asks, with the installer's `ultimate update`, and goes back with `ultimate back`. Its steps are in [docs/update.md](docs/update.md) (`ultimate.agent:update`).
 - What it may do in a run is decided by `ultimate.crew` ("The global Ultimate"). **Without that plugin nothing limits it.** To take Ultimate off a Pi, use the installer's `undo`,
   which takes these rights away first. Taken off any other way, the session stays Admin.
 
