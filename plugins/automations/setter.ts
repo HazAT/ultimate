@@ -7,7 +7,9 @@ export function setterOf(by: By): string {
 			return by.name;
 		case "agent": {
 			const agent = `the agent of session ${by.session}`;
-			return by.asker === null ? agent : `${agent}, for ${by.asker.name}`;
+			return by.asker === null
+				? agent
+				: `${agent}, for ${[by.asker, ...(by.also ?? [])].map(({ name }) => name).join(" and ")}`;
 		}
 		case "plugin":
 			return by.for === null ? `the plugin ${by.name}` : `the plugin ${by.name}, for ${setterOf(by.for)}`;

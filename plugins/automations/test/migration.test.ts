@@ -24,7 +24,7 @@ import { openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type AutomationId, ScheduleKind } from "../contract.ts";
 import { automationsPlugin } from "../plugin.ts";
-import { Rows, RowsV1, RowsV2, RowsV3, RowsV4 } from "../store.ts";
+import { Rows, RowsV1, RowsV2, RowsV3, RowsV4, RowsV5 } from "../store.ts";
 
 /** The store's name, whose table it is. */
 const Store = automationsPlugin.local("store", {
@@ -122,6 +122,20 @@ it("opens what version 4 stored: its news still goes to its agent", async () => 
 		});
 	});
 	assert.deepEqual(await opened(write), [{ ...row, told: 0, look: { ...look, to: "agent", signIn: null } }]);
+});
+
+it("opens what version 5 stored: whoever it runs for stays", async () => {
+	const ed = { person: ids.person("ed"), name: "Ed" };
+	const agent = { kind: "agent", session: ids.session("s"), name: "Errands", asker: ed } as const;
+	const setBy = { kind: "plugin", name: "Goals", for: agent } as const;
+	const row = { ...kept, bar: 0, shown: 0, armed: 1, ...LOOKS, madeBy: agent, setBy };
+	const write = defineFacet((host) => {
+		host.serve(Store, (_params, self) => {
+			const rows = self.table(RowsV5);
+			return { run: (_args, ctx) => self.tx(async (tx) => tx.put(rows, row) ?? null, ctx) };
+		});
+	});
+	assert.deepEqual(await opened(write), [row]);
 });
 
 /** What the store of `facet` answers over the database at `path`. */
