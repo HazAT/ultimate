@@ -111,7 +111,7 @@ By the role at the session the automation sends to:
 - Who made or set one can still pause and delete it as a Viewer.
 - **It runs on the right of whoever set it last.** If that person may no longer write to the session, it sends nothing, pauses and says why.
 - **An agent acts for the person who asked it,** and both need the right. That is whoever wrote to it or answered its question last. An automation's message counts as from the person it runs for.
-- **Where it goes by the words of several people, it does only what each of them may:** whoever answered and whoever wrote what the question came from, all who wrote since its last final answer, and, once a message brought along what people said to each other, all who chatted here before. What it sets then
+- **Where it goes by the words of several people, it does only what each of them may:** whoever answered and whoever wrote what the question came from, all who wrote since its last final answer, and, once a message brought along what people said to each other, all who chatted here before. After an answer to a question by Pi Roam's own tool, which `ultimate.ask` replaces, that is all who ever wrote here. What it sets then
   stands on the right of all of them, at each fire too. It is that of the person the agent acted for: they alone may change it as their own, and its cards go to them.
 - **A request ends with the agent's final answer.** What wakes the agent later, such as a helper's report, a test's end or a landing, has nobody's right: it can set, change and delete plain automations as far as whoever asked for the work before may, and no
   script. Set so, an automation's own message lends nobody's right either. A report that comes while the agent still works belongs to the request.

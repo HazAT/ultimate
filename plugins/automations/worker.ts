@@ -300,9 +300,9 @@ async function project(make: boolean, ctx: Ctx<PiRoamPrincipal>) {
 	return id === null ? undefined : getThingWith(ScheduleKind, id, "write", ctx);
 }
 
-/** What the answer to a question by Pi Roam's own tool leaves in the transcript; `toolCall`: the call that asked it. */
+/** What the answer to a question by Pi Roam's own tool leaves in the transcript. */
 const REPLY = "pi.things.reply";
-type Reply = { readonly request: RequestId; readonly status: string; readonly toolCall?: string };
+type Reply = { readonly request: RequestId; readonly status: string };
 
 /**
  * Whose word stands behind this run. `asker`, whose rights it has: whoever wrote or answered last, or whose automation
@@ -310,7 +310,8 @@ type Reply = { readonly request: RequestId; readonly status: string; readonly to
  * work before it only while that goes on. News and another session's agent speak for nobody. `also`, who only limit it:
  * the others whose words the agent goes by, back to the last final answer and to the message each answered question came
  * from; for a run that only a report began, those of the work before. It does no more than each of them may. Of the chat
- * between people that a message brought along nothing says whose it was, so all who chatted before it count.
+ * between people that a message brought along nothing says whose it was, so all who chatted before it count; nor where a
+ * question of Pi Roam's own tool came from, so all who wrote before its answer do.
  */
 async function askersOf(
 	api: Pick<ToolExecutionApi, "commit" | "conversationId">,
@@ -318,7 +319,7 @@ async function askersOf(
 ): Promise<{ asker?: PersonId; also?: PersonId[] }> {
 	/** The newest first; of Pi Roam's own questions its record says who answered. */
 	const found: (PersonId | Reply)[] = [];
-	/** The questions of answers come by that are still looked for, by their own name or the call that asked them. */
+	/** The questions of answers come by that are still looked for. Where one of Pi Roam's own was asked nobody can say: it stays. */
 	const questions = new Set<string>();
 	/** Whether a message brought chat along, and whether nothing but that is looked for any more. */
 	let chatted = false;
@@ -346,7 +347,7 @@ async function askersOf(
 		const reply = entry.data as Reply;
 		if (entry.kind === REPLY && reply.status === "resolved") {
 			add(reply);
-			questions.add(reply.toolCall ?? reply.request);
+			questions.add(reply.request);
 		} else if (entry.kind === AnswerEntry.kind && author?.kind === "person") {
 			add(author.person);
 			questions.add((drawn as AnswerData).ask);
@@ -365,18 +366,11 @@ async function askersOf(
 			begun = true;
 		} else
 			for (const message of entry.model ?? [])
-				if (message.role === "toolResult")
-					for (const question of questions) {
-						const { ask } = (
-							message.toolName === ASK && message.details ? message.details : {}
-						) as Partial<AnswerData>;
-						// A call out of a script is named after the script's.
-						if (![ask, message.toolCallId].includes(question) && !question.startsWith(`${message.toolCallId}/c`))
-							continue;
-						questions.delete(question);
-						// The message it came from is older than what was found so far.
-						begun = false;
-					}
+				if (message.role === "toolResult" && message.toolName === ASK) {
+					const { ask = "" } = (message.details ?? {}) as Partial<AnswerData>;
+					// The message it came from is older than what was found so far.
+					if (questions.delete(ask)) begun = false;
+				}
 		return false;
 	};
 	await api.commit(async (tx) => {
