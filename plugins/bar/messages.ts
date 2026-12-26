@@ -144,7 +144,7 @@ export const messages = barPlugin.messages({
 		updated: (at: number) => `Updated ${isToday(at) ? "today at" : "on"} ${when(at)}`,
 		wentBack: (at: number) => `Went back ${isToday(at) ? "today at" : "on"} ${when(at)}`,
 		failed: (at: number) => `The update failed ${isToday(at) ? "today at" : "on"} ${when(at)}`,
-		cutOff: (step: string) => `The update stopped at "${step}". Run again, it carries on.`,
+		cutOff: (step: string) => `The update was cut off at "${step}": run again, it carries on.`,
 		wayBack: "Way back:",
 		openChat: "Open its chat",
 		/** What the person sends Ultimate above all projects, in their own name. */
@@ -253,7 +253,7 @@ export const messages = barPlugin.messages({
 		updated: (at: number) => `Aktualisiert ${isToday(at) ? "heute um" : "am"} ${when(at)}`,
 		wentBack: (at: number) => `Zurückgesetzt ${isToday(at) ? "heute um" : "am"} ${when(at)}`,
 		failed: (at: number) => `Die Aktualisierung ist ${isToday(at) ? "heute um" : "am"} ${when(at)} gescheitert`,
-		cutOff: (step: string) => `Die Aktualisierung hielt bei „${step}“ an. Nochmals gestartet, macht sie weiter.`,
+		cutOff: (step: string) => `Die Aktualisierung brach bei „${step}“ ab: nochmals gestartet, macht sie weiter.`,
 		wayBack: "Weg zurück:",
 		openChat: "Seinen Chat öffnen",
 		askUpdate: (roam: string, ultimate: string) =>

@@ -204,7 +204,7 @@ export type UltimateNews = Static<typeof UltimateNews>;
 
 /**
  * What `ultimate update` wrote last (`scripts/install/README.md`): the step it is at, from what to what, and how it
- * ended; `outcome` is empty while it runs. `at`: when it wrote it.
+ * ended; `outcome` is empty while it runs, and "cut" where its process ended without saying how. `at`: when it wrote it.
  */
 export const Update = obj({
 	step: str(),

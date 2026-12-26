@@ -70,7 +70,7 @@ What was released since, the server keeps for owners alone (`versions.ts`).
   release its folders and `release.json` alone, about 130 kB. Nobody's checkout is touched, and nothing about this Pi is sent.
 - **When:** as an owner's page holds it and the last check is 6 hours ago or an update ended since, every 6 hours while one does, and when one asks. When that was survives a restart. Offline, what was known stays
   with its age, and "could not be asked" says which; the server's log says why.
-- **An update under way:** what `ultimate update` writes in `ultimate-update/journal.json` of the state folder is read every 30 seconds while an owner holds it, and every 5 while it runs.
+- **An update under way:** what `ultimate update` writes in `ultimate-update/journal.json` of the state folder is read every 30 seconds while an owner holds it, and every 5 while it runs. One whose process ended without an outcome shows as cut off at its step.
 
 ## How it works
 

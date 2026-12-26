@@ -379,7 +379,19 @@ function readRelease(text: string): { version: string; asOf: string; releases: R
 	}
 }
 
-/** What `ultimate update` wrote last; `null`: nothing. */
+/** Whether the process that wrote the journal still runs: it is of this machine, as the Pi it changes. */
+function isAlive(pid: unknown): boolean {
+	if (typeof pid !== "number") return true;
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		// Of another user, but there.
+		return (error as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
+/** What `ultimate update` wrote last; `null`: nothing. `outcome` "cut": it ended without saying how. */
 function readJournal(file: string): Update | null {
 	try {
 		const told = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
@@ -392,7 +404,7 @@ function readJournal(file: string): Update | null {
 			step: String(told.step ?? ""),
 			from: pair(told.from),
 			to: pair(told.to),
-			outcome: String(told.outcome ?? ""),
+			outcome: told.outcome == null ? (isAlive(told.pid) ? "" : "cut") : String(told.outcome),
 			summary: String(told.summary ?? ""),
 			at: Math.floor(statSync(file).mtimeMs) as EpochMs,
 		};

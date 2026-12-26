@@ -112,6 +112,7 @@ function newsOf(runs: Told, ours: PluginSource | undefined, known: Known | undef
 		ultimate?.kind === "release" &&
 		!ultimate.builds.includes(roam.newestBuild);
 	const update = known?.update ?? null;
+	// An hour without a word is cut off too, should the server not see its process.
 	const isRunning = update !== null && update.outcome === "" && now - update.at < CUT;
 	return {
 		roam,
@@ -121,7 +122,10 @@ function newsOf(runs: Told, ours: PluginSource | undefined, known: Known | undef
 		roamOffered: roamNewer && !waits,
 		ultimateOffered: ultimate?.kind === "release" && ultimate.behind,
 		running: isRunning ? update : null,
-		ended: update !== null && !isRunning && (update.outcome === "" || now - update.at < ENDED) ? update : null,
+		ended:
+			update !== null && !isRunning && (["", "cut"].includes(update.outcome) || now - update.at < ENDED)
+				? update
+				: null,
 	};
 }
 
@@ -363,7 +367,7 @@ function Details({ state }: { readonly state: State }) {
 				<div className={styles.strip} data-bar-update={ended.outcome || "cut"}>
 					<div className={styles.head}>
 						<span className={styles.bright}>
-							{ended.outcome === ""
+							{ended.outcome === "" || ended.outcome === "cut"
 								? t("cutOff", ended.step)
 								: ended.outcome === "back"
 									? t("wentBack", ended.at)
