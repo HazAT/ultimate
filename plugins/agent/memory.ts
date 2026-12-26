@@ -4,10 +4,11 @@ import { type EpochMs, invalid, type SessionId } from "@earendil-works/pi-roam/v
 import type { Memory, MemoryKind, MemoryLine, MemoryOp, MemorySource } from "./contract.ts";
 
 export const MEMORY_LIMIT = 150;
-/** What a line is asked to keep to, and what is refused: a few characters too many never cost a batch. */
+/** What a line and a body are asked to keep to, and what is refused: a few characters too many never cost a batch. */
 const LINE_CHARS = 120;
 const LINE_LIMIT = 160;
 const BODY_CHARS = 2_000;
+const BODY_LIMIT = 2_500;
 const ARCHIVE_BODY_CHARS = 10_000;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const KINDS: readonly unknown[] = ["decision", "fact", "lesson", "archive"] satisfies MemoryKind[];
@@ -101,12 +102,12 @@ export function applied(
 
 /** Refuses a body past its kind's limit, counted in characters (code points). */
 function checkBody({ kind, body }: Memory, index: number): void {
-	const limit = kind === "archive" ? ARCHIVE_BODY_CHARS : BODY_CHARS;
+	const [asked, limit] = kind === "archive" ? [ARCHIVE_BODY_CHARS, ARCHIVE_BODY_CHARS] : [BODY_CHARS, BODY_LIMIT];
 	const characters = [...body].length;
 	if (characters > limit)
 		throw refused(
 			index,
-			`body is ${characters} characters; kind ${kind} takes at most ${limit}: shorten or split it`,
+			`body is ${characters} characters; for kind ${kind} more than ${limit} is refused: shorten it to ${asked} or split it`,
 		);
 }
 

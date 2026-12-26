@@ -65,6 +65,19 @@ not at all.
 
 A memory without its reason: it may name where it was learned, as `12/3456`. `await old("read", name, "12/3456")` shows that place.
 
+**Then compare the models,** before you start a branch: what the memories say people chose, against what sessions start with here.
+
+```js
+return (await tools.ultimate__agent__standing__configure({})).now.sessions; // null: switched off here; `model: null`: none is set
+```
+
+- **New sessions,** a specialist's chats too unless its file names a `family`: if it differs, set it with
+  `ultimate__agent__standing__configure({ sessions: { model, provider, thinking } })`. A model that nobody chose here under Model families needs an owner's
+  word first: ask, naming the model and its provider.
+- **Coordinators** go by Model families, else by your own model. No tool reads that ahead, so look right after you start the first:
+  `ultimate__agent__standing__coordinator({ branch })`. If it is the wrong one, ask the owner. At their word `coordinator({ branch, model })` changes this one, and
+  `ultimate__crew__families__set` the next ones, in every project that has no Model families of its own: say that in the question.
+
 ## 4. What its files say
 
 In its repository, by `git` and `read`: `AGENTS.md` and what it points to; `.ultimate/settings.json` (its landing checks, the setup of worktrees,
