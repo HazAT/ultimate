@@ -491,6 +491,33 @@
 	padding-block-end: 0;
 }
 
+/* Its buttons and the time: with a mouse only while it is on the answer, or the keyboard's focus is in the row, as the figures
+ * beside them (`../context/context.module.css`); always where nothing hovers. What is at work or tells a result stays, and so does
+ * all that isn't named here, as a thread's chip. */
+@media (hover: hover) {
+	[data-transcript-answer-foot] > time {
+		transition: opacity var(--semantic-transition-fade-content-duration)
+			var(--semantic-transition-fade-content-timing-function);
+	}
+
+	[data-transcript-answer]:not(:hover) [data-transcript-answer-foot]:not(:has(:focus-visible, [data-popup-open])) {
+		& > time,
+		&
+			> :first-child
+			> :not([data-aloud="reading"], [data-copy-state="copied"], [data-copy-state="error"], [aria-disabled="true"]) {
+			opacity: 0;
+		}
+	}
+}
+
+/* The threads started there come first, as with the rest out of sight they would stand apart from the text. In a narrow window
+ * they have a line of their own. */
+@media (hover: hover) and (width >= 48rem) {
+	[data-transcript-answer-foot] > [data-threads-here] {
+		order: -1;
+	}
+}
+
 /* Pi Roam's own cards, framed as our sections are (`../shared/event-card.module.css`): a question or another request, its
  * answer as an agent reads it, and what a subagent, another session's agent or a plugin
  * says in words. */

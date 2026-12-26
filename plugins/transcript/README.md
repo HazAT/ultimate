@@ -9,6 +9,7 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **A run is one line.** While the agent works it begins with what the agent does right now ("Reading", "Scripting"), counts what it did so far and shows the step it is on with its newest thoughts. Done, one quiet line stays ("Worked · 3 reads · 1 command · 9 steps · 1m 3s"). A press unfolds the
   steps in the chat.
 - **Tool calls** are cards: a line with a sign, words, figures and time, which opens to what the tool was given and gave back. A command shows its programs, an edit its diff, a script its code and calls.
+- **Under an answer** its buttons and the time show while the mouse is on it or the keyboard is in that row; where nothing hovers, always. What is at work stays, as the button that stops reading aloud, and so do its threads.
 - **News** (a note, a landing, a test's end) and **messages between agents** are one line that unfolds in place: what happened, whose, the start of the words. What failed has a second line with why. What people write is never folded.
 - **A failure is told once**, as the provider's sentence: "The answer failed · Overloaded · tried 4 times". A press shows all that the provider sent. What holds no sentence stands there as it came.
 - **A band of light** along the foot of the message box says that the agent of this chat works, also while you type. With reduced motion it stands still.
