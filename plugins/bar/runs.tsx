@@ -69,7 +69,7 @@ function Details({ held, runs }: { readonly held: Held; readonly runs: Told }) {
 			<Run name="Pi Roam" version={told(now, git)}>
 				<CommitLines commit={now.commit} />
 				{now.build === "" ? null : <div>{t("build", now.build)}</div>}
-				{now.tag === "" ? null : <div>{t("after", now.after, now.tag)}</div>}
+				{now.after === 0 ? null : <div>{t("after", now.after, now.tag)}</div>}
 				{git && now.commit === null ? <div>{t("unknownRoam", now.version)}</div> : null}
 				{now.patched && now.patchCount === 0 ? <div>{t("withPatches")}</div> : null}
 				{now.patchCount === 0 ? null : (
