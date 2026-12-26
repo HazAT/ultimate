@@ -70,7 +70,7 @@ It takes out what looks like a secret by its form, so not every one.
 | Owner of the Pi | also make @ultimate, and start a new session where it was removed |
 | The project's sessions | read the memory; only @ultimate's own writes it |
 
-A guest of one session doesn't get the memory's page, but can ask the agent of that session for it. On a Pi Roam without `upstream/prompt-stays.patch` the system prompt,
+A guest of one session doesn't get the memory's page, but can ask the agent of that session for it. On a Pi Roam without the patch prompt-stays (`upstream/README.md`) the system prompt,
 with the memory's index in it, reaches the browser of everyone who may read a session, though no page shows it.
 
 ## For other plugins

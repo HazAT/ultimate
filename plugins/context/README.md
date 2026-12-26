@@ -14,7 +14,7 @@ How full a chat's context is, what the chat cost and what its prompt holds, in t
   beside the percentage goes first. What helpers, other agents and plugins send has no figure there.
   In the details a model's tokens stand below its name and cost there.
 - **On each message,** while the mouse is on it, on a phone always: under an answer the model, the context after it, the cost, and after several steps the turn's time; under a message of yours the
-  context it was sent into. That last one needs `upstream/message-foot.patch` in Pi Roam. A `≥` marks a cost that can't be known whole.
+  context it was sent into. That last one needs the patch message-foot (`upstream/README.md`) in Pi Roam. A `≥` marks a cost that can't be known whole.
 - **"(sub)"** marks a model on a subscription. Every amount is the list price, not a bill.
 - **The cost is this chat's own.** That of its subagents and threads isn't in it, and the details say so.
 

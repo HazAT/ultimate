@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/pi-roam/v1";
-import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
-import { person } from "@earendil-works/pi-roam/v1/testing";
+import { AgentConversation, ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
+import { callAnswer, person } from "@earendil-works/pi-roam/v1/testing";
+import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { NOTE_TOOL, ThreadNote } from "../contract.ts";
 import { World } from "./world.ts";
 
 let w: World;
@@ -45,5 +47,22 @@ describe("threads", () => {
 		assert.deepEqual(await ticks(pat), ["read", "send", "archive"]);
 		await assert.rejects(ticks(out));
 		await assert.rejects(w.as(out, (ctx) => ctx.get(AgentConversation, { session, conversation: thread })));
+	});
+
+	it("only a thread's agent leaves the main chat a note, once, and it starts no run there", async () => {
+		const note = callAnswer("codemode", { code: `return await tools.${NOTE_TOOL}({ text: "Pat said: Go." })` });
+		const session = await open("One.", note, "Tried.");
+		const kinds = () =>
+			w.as(w.owner, async (ctx) => {
+				const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_MAIN }), "read")!;
+				const { items } = await feed.entries({ limit: 100 }, ctx);
+				return (items as EntryRecord[]).map(({ kind }) => kind).filter((kind) => kind !== "pi.system");
+			});
+		const thread = await w.start(session, await w.ask(session, "First?", "One."));
+		await w.ask(session, "Leave a note", "Tried.", thread);
+		await w.said(session, ROOT_MAIN, "the note", (said) => said.at(-1)?.text.includes("Pat said: Go.") === true);
+		assert.deepEqual((await kinds()).slice(2), [ThreadNote.kind]);
+		await w.ask(session, "Leave one here", "Tried.");
+		assert.equal((await kinds()).filter((kind) => kind === ThreadNote.kind).length, 1);
 	});
 });

@@ -126,7 +126,8 @@ A branch has stopped when its session works no more and nothing of it is on the 
 other one landed, stopped, was concluded, could not start, or had its session archived or deleted. A refused landing doesn't end the wait, since that branch is trying its repair. Two
 that would wait for each other are refused.
 
-**Notes** (`tell`) stand in the starter's chat and start no run: the agent there reads them with the next request. A question left as a note may lie for
+**Notes** (`tell`) stand in the starter's chat and start no run: the agent there reads them with the next request. Of a branch started in a thread the main chat gets a note
+too: what the branch left, and that it landed, was concluded or could not start. A question left as a note may lie for
 long, so what somebody must decide goes as a message.
 
 ## Cleanup
@@ -186,7 +187,7 @@ Making, configuring and discarding also need the person's Use of This device, si
   nothing of it. In a chat whose readers may not all open that session, agents get only its id and state.
 - **Two exceptions:** what @ultimate and coordinators read of the settings stands in their chats, for everyone who reads those, without what looks like a secret. And whoever started a branch also reads the last 12 lines of the check that refused it, and so does everyone who reads that chat.
 - **The system prompt and the tools** on the card at the top of a branch's chat, their sizes too, are for Editors. The tools an agent calls directly are those it started with. Those
-  of its scripts are today's, as nothing keeps which they were at the start; the card says so. A Pi Roam without `upstream/prompt-stays.patch` still sends the prompt itself, unshown,
+  of its scripts are today's, as nothing keeps which they were at the start; the card says so. A Pi Roam without the patch prompt-stays (`upstream/README.md`) still sends the prompt itself, unshown,
   to the browser of everyone who may read a session.
 - **The repository on GitHub:** everyone who sees the project gets its `owner/name` and whether it is public, private or internal. That comes from GitHub's command line `gh`; without it
   nothing is claimed.

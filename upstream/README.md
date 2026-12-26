@@ -1,76 +1,63 @@
 # What Ultimate needs from Pi Roam
 
-Every plugin loads on an unchanged Pi Roam, 1.10.0 as pi.dev's installer brings it and 1.11.0 from npm. A few things can only be done in Pi Roam itself. The patches here do them, and they are what we would ask
+Every plugin loads on an unchanged Pi Roam, 1.10.0 to 1.12.0. A few things can only be done in Pi Roam itself. The patches here do them, and they are what we would ask
 Pi Roam's makers for. Ultimate's installer brings them to a Pi Roam from pi.dev, as finished files in a copy of it (`scripts/install/README.md`). By hand they go into a checkout of Pi Roam's source (below).
-Two of them are here a second time, for Pi Roam's `main` ("For Pi Roam's `main`" below).
+There is a folder for each version they were made for: [`1.10/`](1.10/), [`1.12/`](1.12/), and [`main/`](main/) for what isn't released yet.
 They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil Inc.: [its licence](LICENSE).
 
 ## The patches
 
-| Patch | With it | Without it |
-| --- | --- | --- |
-| [run-line.patch](run-line.patch) | A run in a chat is one line that unfolds in place, with live counts and thoughts (`ultimate.transcript`) | Pi Roam's own line, which opens the steps in a pane at the side |
-| [message-foot.patch](message-foot.patch) | Under your own message stands the context it was sent into (`ultimate.context`) | Only answers have figures |
-| [turn-head.patch](turn-head.patch), after run-line | Above each turn of an agent stands who is speaking (`ultimate.transcript`) | An agent's answer opens with nothing |
-| [prompt-stays.patch](prompt-stays.patch) | A session's system prompt stays on the server | It is sent, unshown, to the browser of everyone who may read the session, the memory's index among it |
-| [drafts-stay.patch](drafts-stay.patch) | What you type outlasts other tabs, a send without a connection and an unfinished dictation | It can be lost in these cases |
-| [lost-message.patch](lost-message.patch) | A load that brings a new kind of thing reaches the sessions and pages already open | The next change of that kind cuts them off, with a tool call under way |
-| [wait-for-model.patch](wait-for-model.patch) | A run waits up to 5 seconds for a model that is gone for a moment, as while plugins reload | The run ends with `no_model` |
-| [needs-install.patch](needs-install.patch) | "Needs install" on the Plugins page goes once the packages are there | It stays until a restart, and means nothing |
-| [renamed-person.patch](renamed-person.patch) | A renamed person has the new name from the next message on | Agents and people see the old one until that person signs in again |
+| Patch | For 1.10 and 1.11 | For 1.12 | For `main` | With it | Without it |
+| --- | --- | --- | --- | --- | --- |
+| run-line | [yes](1.10/run-line.patch) | [yes](1.12/1-run-line.patch) | solved there | A run in a chat is one line that unfolds in place, with live counts and thoughts (`ultimate.transcript`) | Pi Roam's own line, which opens the steps in a pane at the side |
+| message-foot | [yes](1.10/message-foot.patch) | [yes](1.12/2-message-foot.patch) | solved there | Under your own message stands the context it was sent into (`ultimate.context`) | Only answers have figures |
+| turn-head | [yes](1.10/turn-head.patch) | [yes](1.12/3-turn-head.patch) | solved there | Above each turn of an agent stands who is speaking (`ultimate.transcript`) | An agent's answer opens with nothing |
+| prompt-stays | [yes](1.10/prompt-stays.patch) | [yes](1.12/4-prompt-stays.patch) | solved there | A session's system prompt stays on the server | It is sent, unshown, to the browser of everyone who may read the session, the memory's index among it |
+| renamed-person | [yes](1.10/renamed-person.patch) | [yes](1.12/5-renamed-person.patch) | solved there | A renamed person has the new name from the next message on | Agents and people see the old one until that person signs in again |
+| wait-for-model | [yes](1.10/wait-for-model.patch) | [yes](1.12/6-wait-for-model.patch) | [yes](main/1-wait-for-model.patch) | A run waits up to 5 seconds for a model that is gone for a moment, as while plugins reload | The run ends with `no_model` |
+| drafts-stay | [yes](1.10/drafts-stay.patch) | [yes](1.12/7-drafts-stay.patch) | [yes](main/2-drafts-stay.patch) | What you type outlasts other tabs, a send without a connection and an unfinished dictation | It can be lost in these cases |
+| astra-window | no | [yes](1.12/8-astra-window.patch) | [yes](main/3-astra-window.patch) | GPT-6 Astra, 6.2 Astra and 6.3 Astra have 872,000 tokens of context under a ChatGPT login ("OpenAI Codex"), which is what OpenAI allows. **Chats are summarized much later, and a long one uses up the plan's limits faster** | They have Codex's default, 272,000 |
+| lost-message | [yes](1.10/lost-message.patch) | solved there | solved there | A load that brings a new kind of thing reaches the sessions and pages already open | The next change of that kind cuts them off, with a tool call under way |
+| needs-install | [yes](1.10/needs-install.patch) | solved there | solved there | "Needs install" on the Plugins page goes once the packages are there | It stays until a restart, and means nothing |
 
-All of them are loaded on the maintainer's Pi.
+## Which version each folder fits
 
-## Which version each one fits
+- **`1.10/`** fits pi.dev's build 202612211633 (commit `dadd95045c`, which calls itself 1.10.0) and the release 1.11.0, all nine together by their code; the changes to the docs in message-foot and turn-head don't fit there.
+  It stays as it is: pi.dev brings a newer Pi Roam, and the finished set for that build goes along with each release. The tag `v1.10.0` is an older source, which only lost-message fits.
+- **`1.12/`** fits the release 1.12.0 (the tag `v1.12.0`, commit `145f6b3a1f`), which pi.dev's installer brings since 2026-12-25 as build 202612251826. All eight fit whole, with docs and tests, in the order of their numbers.
+  In 1.12.0 a kind of thing added while a page is open reaches it, and an Apply on the Plugins page takes "Needs install" away once the packages are there. So lost-message and needs-install are not needed.
+  What lost-message mends is still in Chord there: its diff throws on a field left `undefined`. Only the list of kinds, where it hurt, holds none any more.
+- **`main/`** is for a Pi that runs from a checkout of Pi Roam's `main`, checked against `746c6e14f4`, `62dbe67f45`, `d6296ed4e3` and `0c50accd93`; it moves on every day. The first five of the table are in it since 2026-12-25,
+  turn-head under the name `RunHead`. `scripts/patches` and a release don't look into that folder. Once a version with them is released, its folder starts from this one.
 
-Checked on 2026-12-24 against the source of what pi.dev's installer brought that day (build 202612211633, commit `dadd95045c`, which calls itself 1.10.0) and against
-the release 1.11.0 (the tag `v1.11.0`). The installer's build moves on: a patch that fits here may no longer fit tomorrow.
-
-| Patch | pi.dev's build 202612211633, and 1.11.0 |
-| --- | --- |
-| run-line, prompt-stays, lost-message, renamed-person, wait-for-model, drafts-stay, needs-install | fits |
-| turn-head, after run-line | its code fits, its changes to the docs want message-foot before it |
-| message-foot | its code fits, its changes to the docs don't |
-
-- **All nine fit together** on that build's commit and on 1.11.0, applied in the order of the first table, message-foot and turn-head by their code alone.
-- **The tag `v1.10.0`** is an older source than that build, though both call themselves 1.10.0. Pi Roam's folder had another name there, and only `lost-message.patch` fits.
-
-## For Pi Roam's `main`
-
-Seven of the nine are in `main` since 2026-12-25, or not needed there any more: run-line, message-foot, turn-head (as `RunHead`), prompt-stays, renamed-person, lost-message, needs-install. The other two are in [`main/`](main/),
-made for `main` with their docs and tests:
-
-- [1-wait-for-model.patch](main/1-wait-for-model.patch)
-- [2-drafts-stay.patch](main/2-drafts-stay.patch)
-
-They are for a Pi that runs from a checkout of `main`, and only for that: `scripts/patches` and a release don't look into that folder. In such a checkout, installed and built: `git am -3 <this folder>/main/*.patch`,
-then a restart. Checked against `746c6e14f4`, `62dbe67f45` and `d6296ed4e3`; `main` moves on every day.
+astra-window changes the list Pi Roam shows, not pi-ai's data file, because pi.dev's published list is laid over that file and names 272,000 too; a plugin can't change that list.
 
 ## The sets for pi.dev's builds
 
-`scripts/patches` applies all of them to the source of pi.dev's newest build, in the order of the first table, and keeps the files that come out different: a set, for exactly that build. `scripts/release` hands it out.
-A new patch needs its file here and its row in that table, nothing else; the next run takes it in. It stops where a patch doesn't fit, or where its own build without patches isn't what pi.dev ships.
+`scripts/patches` applies the patches of one folder to the source of pi.dev's newest build, in the order of their names, and keeps the files that come out different: a set, for exactly that build. It takes the folder of the build's version,
+and while there is none the newest older one. It stops where a patch doesn't fit, or where its own build without patches isn't what pi.dev ships.
+
+`scripts/release` hands the set out, and with it those of the release before whose patches still stand in a folder here unchanged. So a new version gets a folder of its own, and the older one is left alone.
+A new patch needs its file in the newest version's folder and its row in the table above.
 
 ## Applying them by hand
 
-In a checkout of Pi Roam, while no agent works:
+In a checkout of Pi Roam's release 1.12.0, installed and built, while no agent works:
 
 ```sh
-git am <this folder>/run-line.patch      # and the others you want; the exceptions are below
+git am <this folder>/1.12/*.patch      # or only those you want; turn-head doesn't fit without run-line and message-foot
 ```
 
-- **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. `lost-message.patch` and `wait-for-model.patch` need that restart. For the
+- **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window and lost-message need that restart. For the
   others `pi-roam apply` is enough. Nothing has to be built or installed.
-- **message-foot, turn-head:** take the code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/message-foot.patch`, then commit it. turn-head doesn't fit without run-line.
-- **On `main`** take the two in `main/` instead (above).
+- **On 1.11.0** take those in `1.10/`, message-foot and turn-head by their code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/1.10/message-foot.patch`, then commit it.
+- **On `main`** take the three in `main/`: `git am -3 <this folder>/main/*.patch`.
 - **To go back:** `git revert` the commit, then the same again.
 - **A restart** ends commands and background tests under way; the agents are told and go on. An answer being written is begun again.
 
 A plugin that uses a patch has to load without it too. A new patch is one small commit with its file and a row here, and says in its message why no plugin can do it.
 
 ## What each one leaves open
-
-The two for `main` leave the same open as their older versions.
 
 - **run-line:** a plugin replaces the part `RunLine`. If it fails, Pi Roam's own line shows.
 - **turn-head:** a plugin contributes the part `TurnHead`; without one there is no such row. A turn whose beginning isn't loaded yet has none, until the entries above it come.
@@ -79,6 +66,8 @@ The two for `main` leave the same open as their older versions.
   covered. Without https, browsers have no locks: tabs share their text, but unanswered messages are lost as before.
 - **wait-for-model:** a run can still end with "released" or "offers no model" if the providers plugin reloads just then. So load changes of Pi Roam's own plugins while no agent works.
 - **needs-install:** a change of `overrides` alone isn't noticed before npm wrote the lock file anew.
+- **astra-window:** OpenAI allows 872,000 for the other models of that login too; they keep what the list names, 272,000 or 500,000. Above 272,000 tokens the cost shown doubles, as in OpenAI's API prices; its page on the plans
+  rules such a surcharge out for GPT-6.1 Sol only. The number stands in the patch: if OpenAI lowers it, a chat that is too long is refused once and then summarized.
 - **renamed-person:** the person's connections break for about a second after the rename, and a call under way in that moment can fail. What was sent before keeps its name.
 
 ## Worked around, and what would remove the workaround

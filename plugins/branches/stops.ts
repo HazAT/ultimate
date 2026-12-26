@@ -31,6 +31,7 @@ import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { AnswerEntry } from "../ask/contract.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { asksPeople } from "../shared/questions.ts";
+import { ThreadNote } from "../threads/contract.ts";
 import {
 	type AskedOwner,
 	type Asking,
@@ -303,13 +304,13 @@ async function lastTalk(session: SessionId, ctx: Ctx<PiRoamPrincipal>): Promise<
 	}
 }
 
-const BESIDES: ReadonlySet<string> = new Set([CompactionEntry.kind, ResetEntry.kind, NoteEntry.kind]);
+const BESIDES: ReadonlySet<string> = new Set([CompactionEntry.kind, ResetEntry.kind, NoteEntry.kind, ThreadNote.kind]);
 
 type Talk = { readonly person: boolean; readonly at: EpochMs };
 
 /**
  * Whether the newest input among `newestFirst` is a person's, and when the conversation spoke last; `undefined`: no input
- * among them. What people say to each other there, Pi Roam's summaries, a handoff's note and a branch's are neither.
+ * among them. What people say to each other there, Pi Roam's summaries, a handoff's note, a branch's and a thread's are neither.
  */
 function talkIn(newestFirst: readonly EntryRecord[]): Talk | undefined {
 	let at: number | undefined;

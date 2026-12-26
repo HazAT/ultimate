@@ -1,0 +1,335 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Wed, 23 Dec 2026 13:29:36 +0100
+Subject: [PATCH] fix(pi-roam): a session's system prompt stays off the
+ transcript's feed
+
+Everyone who may read a session got its agents' system prompt in their browser: AgentConversation sent each pi.system entry whole, in the view and in earlier pages. No page shows it there. It holds the agent's instructions and files read where it works, which Session Info gives only with Configure.
+
+A system message now goes out without its content and sections, for every reader: the feed is mapped once for all of them, and who may see the prompt reads it in Session Info. It says how many characters it held, as an emptied mention expansion does, so the composer's context figure stays right before the first answer and after a compaction. What is stored and what the model is sent don't change. Tool definitions still go out.
+---
+ apps/roam/docs/sessions.md                    |  7 +--
+ apps/roam/docs/target-api.md                  |  4 +-
+ apps/roam/plugins/sessions/contract.ts        |  3 +-
+ .../roam/plugins/sessions/image-references.ts | 25 +++++++--
+ .../sessions/test/agent-conversation.test.ts  | 52 ++++++++++++++++++-
+ .../sessions/test/image-references.test.ts    | 29 ++++++++++-
+ apps/roam/plugins/sessions/test/mutations.ts  | 10 +++-
+ .../transcript/conversation-figures.ts        | 12 +++--
+ .../test/conversation-figures.test.ts         | 10 +++-
+ 9 files changed, 133 insertions(+), 19 deletions(-)
+
+diff --git a/apps/roam/docs/sessions.md b/apps/roam/docs/sessions.md
+index 3b01151daf..a72201e748 100644
+--- a/apps/roam/docs/sessions.md
++++ b/apps/roam/docs/sessions.md
+@@ -305,7 +305,8 @@ been permanently removed in the meantime, stop the server and remove the old ind
+ 
+ **`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,
+ served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
+-references, mentions' expansions emptied), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes),
++references, mentions' expansions emptied, system messages without their text, which Session Info shows with Configure),
++`entries(query)` (earlier pages, at most 100, the same way), `image(ref)` (bytes),
+ `submit({ parts, whenBusy, to?, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
+ `steer`, at its next step, or `followUp`, once the run ended; `to`, chat mode's `people` or the default `agent`:
+ "Chat mode" below), `withdraw({ item })` (takes back a queued input, by its item id in
+@@ -534,8 +535,8 @@ left to keep them by.
+   Elanor `Popover` with the figure in detail (a bar of its parts, a row per part). The context's and the cache's are
+   derived on the page from committed state only (`conversation-figures.ts`), so they render once per commit, never per
+   token: the context's size as Durable's `estimateContext` measures it (the newest answer's `usage` after the newest
+-  compaction, plus pi-ai's estimate of what came after it, counted on the page, a mention's emptied expansion as the
+-  size it held; "–" while that answer is further back than the loaded entries: the size waits for the reader's earlier
++  compaction, plus pi-ai's estimate of what came after it, counted on the page, a mention's emptied expansion and
++  the emptied system prompt as the size they held; "–" while that answer is further back than the loaded entries: the size waits for the reader's earlier
+   pages, never counts the loaded part as all of it), the cache split from the newest answer's `usage` (also across a
+   compaction), the conversation's rate from its ledger `docs["pi.usage"]` (Durable's `UsageState`), summed once per
+   ledger. The cost is the session's, from its worker: `SessionSpend` (the sessions plugin's, `sessions/spend.ts`)
+diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
+index e1c0b287f1..86da5fe23e 100644
+--- a/apps/roam/docs/target-api.md
++++ b/apps/roam/docs/target-api.md
+@@ -4405,7 +4405,9 @@ What the session does with it:
+   follows Durable's view once (`self.follow(harness, ...)` across the harnesses the worker opens), however many people
+   read it, and maps it once to images as references (`ImageReference`: the type, where its bytes are, `ImageRef`, and
+   its size; `image(ref)` answers the bytes) and with each input's mentions' expansion blocks emptied in place (section
+-  6, "Mentions"); a key of no conversation of S answers `view: null` and refuses the methods. `compact({ instructions? })` (`Compact`: what the summary should keep, at most `SAID_MAX` characters) starts
++  6, "Mentions"), and each system message without its text, saying its characters (`emptied`; Session
++  Info shows the text, with Configure); a key of no conversation of S answers `view: null` and refuses the methods.
++  `compact({ instructions? })` (`Compact`: what the summary should keep, at most `SAID_MAX` characters) starts
+   Durable's manual compaction of the conversation once the harness is ready, as a send waits, and answers once
+   it ended, as pi's `/compact` does (refused "Nothing to compact yet" when there was nothing to cut, and with the error
+   when its summary failed; one asked by hand at a time per conversation, a second meanwhile refused): the conversation keeps
+diff --git a/apps/roam/plugins/sessions/contract.ts b/apps/roam/plugins/sessions/contract.ts
+index 63079ac194..55aa22781d 100644
+--- a/apps/roam/plugins/sessions/contract.ts
++++ b/apps/roam/plugins/sessions/contract.ts
+@@ -659,7 +659,8 @@ export const COMPACT_COMMAND = "compact";
+ /**
+  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
+  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
+- * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
++ * conversation of the session) with images as references and system messages without their text, earlier pages and an
++ * image's bytes (Read), `submit` (Send:
+  * every message, a turn, a steering message, a queued follow-up, a chat message to the people: `to`), `withdraw` (Send: a queued message taken back, only
+  * by its sender), `returned` and `take` (Send: the caller's queued messages Stops withdrew, live, each taken back
+  * into a draft once, on any device), `abort` (Stop), `compact` (Configure: the earlier context summarized now, the
+diff --git a/apps/roam/plugins/sessions/image-references.ts b/apps/roam/plugins/sessions/image-references.ts
+index 1845769654..8febe7d77f 100644
+--- a/apps/roam/plugins/sessions/image-references.ts
++++ b/apps/roam/plugins/sessions/image-references.ts
+@@ -3,7 +3,9 @@
+ // a commit costs one identity comparison per unchanged entry, and a view whose entries or queue didn't change reuses
+ // their last mapping whole. What is never drawn stays off the feed: context edits are left out, a queued write goes as
+ // its id and mode, and mentions' expansions (up to 200 KB per input) go as empty blocks that keep their place
+-// (`saidParts` reads by position) and say what they held, so the page's context estimate counts what the model got.
++// (`saidParts` reads by position) and say what they held, so the page's context estimate counts what the model got. A
++// system message goes without its text, saying what it held the same way: the prompt holds the agent's instructions and
++// files read where it works, more than a reader of the transcript sees (Session Info shows it to who has Configure).
+ 
+ import { invalid, type JsonValue, mapShared } from "@earendil-works/pi-roam/v1";
+ import { inputMentions } from "@earendil-works/pi-roam/v1/harness";
+@@ -71,14 +73,14 @@ function shownInbox(inbox: Inbox): Inbox {
+ }
+ 
+ /**
+- * `entry` with its images as references, its mentions' expansions emptied and no context edits: `entry` itself when it
+- * has none of them.
++ * `entry` with its images as references, its mentions' expansions and system messages emptied and no context edits:
++ * `entry` itself when it has none of them.
+  */
+ export function shownEntry(entry: EntryRecord): JsonValue {
+ 	const emptied = expansions(entry);
+-	const model = emptied === 0 ? entry.model : withoutExpansions(entry.model, emptied);
++	const model = withoutPrompts(emptied === 0 ? entry.model : withoutExpansions(entry.model, emptied));
+ 	const images = model?.some((message) => hasImage(message.content as Content)) === true;
+-	if (!images && emptied === 0 && entry.edits === undefined) return entry as unknown as JsonValue;
++	if (!images && model === entry.model && entry.edits === undefined) return entry as unknown as JsonValue;
+ 	const { edits: _edits, ...kept } = entry;
+ 	const shown = !images
+ 		? { ...kept, model }
+@@ -127,6 +129,19 @@ function emptied(part: { readonly type: string }): Emptied {
+ 	return { type: "text", text: "", emptied: held };
+ }
+ 
++/** `model` with each system message's text gone, its characters said (see `Emptied`): `model` itself when it has none. */
++function withoutPrompts(model: EntryRecord["model"]): EntryRecord["model"] {
++	if (!model?.some((message) => message.role === "system")) return model;
++	return model.map((message) => {
++		if (message.role !== "system") return message;
++		const { content, sections, ...kept } = message;
++		const base = typeof content === "string" ? content : content.map((block) => block.text).join("\n");
++		// The text as the model reads it (pi-ai's `getSystemMessageText`), for its length.
++		const chars = [base, ...Object.values(sections ?? {})].filter(Boolean).join("\n\n").length;
++		return { ...kept, content: "", emptied: { type: "text", chars } };
++	});
++}
++
+ /** `model` (an input's: its user message first) with the last `blocks` blocks of its message emptied. */
+ function withoutExpansions(model: EntryRecord["model"], blocks: number): EntryRecord["model"] {
+ 	const [message, ...rest] = model ?? [];
+diff --git a/apps/roam/plugins/sessions/test/agent-conversation.test.ts b/apps/roam/plugins/sessions/test/agent-conversation.test.ts
+index 302982e8ac..7daa50b960 100644
+--- a/apps/roam/plugins/sessions/test/agent-conversation.test.ts
++++ b/apps/roam/plugins/sessions/test/agent-conversation.test.ts
+@@ -2,7 +2,8 @@
+ // caller's answer on the session's agent thing, the real `SessionAccess` of the sessions plugin on a test server the
+ // worker links to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort and a
+ // compaction's cancel, with Read; Configure Read; a withholding cuts a held feed live; an archived session admits
+-// nobody); one Durable observation per conversation however many people read it, and a reload of the harness plugin
++// nobody); nobody gets the system prompt, whatever their role, in the view or a page, of the main conversation or a
++// later one, and the model's context keeps it; one Durable observation per conversation however many people read it, and a reload of the harness plugin
+ // while it is followed fails nothing; conversations by key (the main one, a later one, a key of none); images as
+ // references in the view and in pages, their bytes through `image`; a send recorded with its person as the author
+ // (ERNDL-1485), a request id each sender's own, the session's own worker and the server refused; to a working agent a
+@@ -193,6 +194,55 @@ describe("admission by the agent thing's ticks", () => {
+ 	});
+ });
+ 
++describe("the system prompt", () => {
++	it("nobody gets the system prompt: not in the view, live or as it opens, nor in a page; the model's context has it", async () => {
++		const harness = await w.harness(context);
++		const child = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
++		const say = (id: typeof child.id, words: string) =>
++			harness.durable.commit(
++				(tx) =>
++					tx.appendEntry(SystemEntry, id, {
++						model: [{ role: "system", content: words, sections: { files: words }, timestamp: 1 }],
++					}),
++				context,
++			);
++		const ann = await s.n.person("Ann");
++		const person = { kind: "person", person: ann.person } as const;
++		for (const id of [ROOT_CONVERSATION_ID, child.id]) {
++			await say(id, "SECRET at first");
++			for (const role of ["viewer", "participant", "editor", "admin"] as const) {
++				await s.n.role(session, agent, person, role);
++				await w.host.root(
++					async (ctx) => {
++						const at = { session, conversation: conversationKey(id) };
++						const feed = withTicks(await ctx.get(AgentConversation, at, { readyTimeout: 2000 }), "read");
++						assert.ok(feed !== undefined, "granted Read");
++						const opened = (await until(
++							feed.view,
++							(view) => view !== null,
++							within("the view", ctx),
++						)) as ConversationView;
++						const count = opened.entries.length;
++						await say(id, "SECRET changed");
++						const live = await until(
++							feed.view,
++							(view) => (view as ConversationView).entries.length > count,
++							within("the change", ctx),
++						);
++						const page = await feed.entries({ limit: 100 }, ctx);
++						assert.equal(page.items.length, count + 1, "every entry is there");
++						assert.ok(!JSON.stringify([opened, live, page]).includes("SECRET"), `${role} gets no prompt`);
++					},
++					context,
++					{ principal: ann },
++				);
++			}
++			const { messages } = await (await harness.durable.conversation(id, context))!.context(context);
++			assert.ok(JSON.stringify(messages).includes("SECRET changed"), "the model's context has it");
++		}
++	});
++});
++
+ describe("one follow per conversation", () => {
+ 	it("ten readers make one Durable observation", async () => {
+ 		const harness = await w.harness(context);
+diff --git a/apps/roam/plugins/sessions/test/image-references.test.ts b/apps/roam/plugins/sessions/test/image-references.test.ts
+index 4af044d1f8..c3529c594b 100644
+--- a/apps/roam/plugins/sessions/test/image-references.test.ts
++++ b/apps/roam/plugins/sessions/test/image-references.test.ts
+@@ -3,7 +3,8 @@
+ // context edits are left out; a view keeps its documents' object unless a queued input has an image; an image's bytes
+ // come back from its part, and a part that is no image is refused; an input's mentions' expansions go out emptied in
+ // their places (committed and queued), each saying what it held (a text's characters, an image) for the page's context
+-// estimate, the said text and a user image keeping theirs.
++// estimate, the said text and a user image keeping theirs; a system message goes out without its text, saying its
++// characters, its tools as they are.
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+@@ -151,6 +152,32 @@ describe("the queue and unchanged views", () => {
+ 	});
+ });
+ 
++describe("system messages", () => {
++	it("go out without content and sections, saying the characters the model reads; the tools stay", () => {
++		const toolsAdded = [{ name: "read", description: "Reads", parameters: {} }];
++		const sections = { rules: "<rules>\nbe kind\n</rules>", gone: null, where: "here" };
++		const system = (content: unknown) => ({
++			id: 5,
++			conversationId: 1,
++			kind: "pi.system",
++			model: [{ role: "system", content, sections, toolsAdded, timestamp: 5 }],
++		});
++		const shown = (content: unknown) =>
++			(shownEntry(system(content) as unknown as EntryRecord) as unknown as { model: object[] }).model;
++		const chars = `${sections.rules}\n\nhere`.length;
++		assert.deepEqual(shown(""), [
++			{ role: "system", content: "", toolsAdded, timestamp: 5, emptied: { type: "text", chars } },
++		]);
++		const blocks = [
++			{ type: "text", text: "a" },
++			{ type: "text", text: "b" },
++		];
++		assert.deepEqual(shown(blocks), [
++			{ role: "system", content: "", toolsAdded, timestamp: 5, emptied: { type: "text", chars: 5 + chars } },
++		]);
++	});
++});
++
+ describe("mentions' expansions", () => {
+ 	/** An input of the said text, a user image, and one mention's three expansion blocks (one an image). */
+ 	const content = [
+diff --git a/apps/roam/plugins/sessions/test/mutations.ts b/apps/roam/plugins/sessions/test/mutations.ts
+index b9ae5736c7..c47ff83bd7 100644
+--- a/apps/roam/plugins/sessions/test/mutations.ts
++++ b/apps/roam/plugins/sessions/test/mutations.ts
+@@ -496,10 +496,18 @@ const MUTATIONS: readonly Mutation[] = [
+ 	{
+ 		rule: "an entry with images is sent with references, never its bytes",
+ 		file: `${S}/image-references.ts`,
+-		find: "if (!images && emptied === 0 && entry.edits === undefined) return entry as unknown as JsonValue;",
++		find: "if (!images && model === entry.model && entry.edits === undefined) return entry as unknown as JsonValue;",
+ 		replace: "return entry as unknown as JsonValue;",
+ 		tests: [`${S}/test/image-references.test.ts`],
+ 	},
++	{
++		rule: "a system message goes out without its text",
++		file: `${S}/image-references.ts`,
++		find: 'if (!model?.some((message) => message.role === "system")) return model;',
++		replace: "return model;",
++		tests: [`${S}/test/agent-conversation.test.ts`],
++		fails: "viewer gets no prompt",
++	},
+ 	{
+ 		rule: "a queued write goes out as its id and mode",
+ 		file: `${S}/image-references.ts`,
+diff --git a/apps/roam/plugins/transcript/conversation-figures.ts b/apps/roam/plugins/transcript/conversation-figures.ts
+index 7d88f7e995..3717719075 100644
+--- a/apps/roam/plugins/transcript/conversation-figures.ts
++++ b/apps/roam/plugins/transcript/conversation-figures.ts
+@@ -2,8 +2,8 @@
+ // and the session's cost from what its worker serves (`SessionSpend`). Committed state only: a streamed token changes
+ // none of it, so the figures change once per commit, never per token.
+ //
+-// The context's size is Durable's measure. A mention's expansion, which the feed empties, counts as the size it says
+-// it held. A walk that reaches an earlier page or a gap before a measure or a head marker knows no size (it waits until
++// The context's size is Durable's measure. A mention's expansion and the system prompt, which the feed empties, count
++// as the size they say they held. A walk that reaches an earlier page or a gap before a measure or a head marker knows no size (it waits until
+ // the reader loads further back), never the part held as if it were all. Context edits (Durable's `edits`, which the
+ // feed leaves out) are not counted: they replace an earlier entry's messages only in the model's context, rarely.
+ //
+@@ -148,7 +148,9 @@ function messageTokens(message: Message): number {
+ 	switch (message.role) {
+ 		case "system":
+ 			return (
+-				tokensOf(systemText(message).length) + toolsTokens(message.toolsAdded) + toolsTokens(message.toolsRemoved)
++				tokensOf(heldChars(message) ?? systemText(message).length) +
++				toolsTokens(message.toolsAdded) +
++				toolsTokens(message.toolsRemoved)
+ 			);
+ 		case "user":
+ 		case "toolResult":
+@@ -207,8 +209,8 @@ function contentChars(content: string | readonly { readonly type: string; readon
+ }
+ 
+ /**
+- * What a text block the feed emptied held (the sessions plugin's `Emptied`, `image-references.ts`): a text's characters,
+- * an image as `IMAGE_CHARS`; `undefined` for a block it didn't empty. Read off the wire, so checked.
++ * What a text block or a system message the feed emptied held (the sessions plugin's `Emptied`, `image-references.ts`):
++ * a text's characters, an image as `IMAGE_CHARS`; `undefined` for one it didn't empty. Read off the wire, so checked.
+  */
+ function heldChars(block: object): number | undefined {
+ 	const held = (block as { readonly emptied?: unknown }).emptied;
+diff --git a/apps/roam/plugins/transcript/test/conversation-figures.test.ts b/apps/roam/plugins/transcript/test/conversation-figures.test.ts
+index 982031dd79..a714c3a7ad 100644
+--- a/apps/roam/plugins/transcript/test/conversation-figures.test.ts
++++ b/apps/roam/plugins/transcript/test/conversation-figures.test.ts
+@@ -2,7 +2,7 @@
+ // all empty; the context is the newest measured request plus estimates of what came after it (pi-ai's 3.5 characters a
+ // token), an answer Durable leaves out of the context measures nothing, a head marker (a compaction) ends the walk with
+ // its own messages and the entries it keeps estimated, an earlier page or a gap before a measure leaves it unknown, a mention's
+-// expansion the feed emptied counts as what it held; the newest request is found across a compaction and its usage
++// expansion or a system prompt the feed emptied counts as what it held; the newest request is found across a compaction and its usage
+ // gives the cache hit rate; the ledger's buckets sum to the conversation's prompts; the session's conversations sum to
+ // what it spent, its newest answer the newest of theirs, and the agents list main first, then the costliest. The page's copies of
+ // Durable's and pi-ai's measures give the originals' numbers for the same transcripts (Durable's `estimateContext`, which
+@@ -126,6 +126,14 @@ describe("the context's size", () => {
+ 		assert.equal(transcriptFigures(items).context, 1000 + Math.ceil((7 + 35_000 + 4800) / 3.5));
+ 	});
+ 
++	it("counts a system message the feed emptied as what it held, and one with its text by its text", () => {
++		id = 0;
++		const emptied = { role: "system", content: "", emptied: { type: "text", chars: 700 }, timestamp: 1 };
++		assert.equal(transcriptFigures([entry("pi.system", [emptied])]).context, 200);
++		const whole = { role: "system", content: "", sections: { rules: text(700) }, timestamp: 1 };
++		assert.equal(transcriptFigures([entry("pi.system", [whole])]).context, 200);
++	});
++
+ 	it("counts a thinking block, a tool call's name and arguments, and an image as 4,800 characters", () => {
+ 		id = 0;
+ 		const items = [

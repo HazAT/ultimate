@@ -1,9 +1,25 @@
 // Follows what a session's conversations use, its subagents' and threads' too, and tells the server. It runs in every
 // session, where an error nobody catches ends the chat's whole process: each way in here catches its own.
-import { type Context, contribute, defineFacet, reportError } from "@earendil-works/pi-roam/v1";
-import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
-import { type Cursor, LiveDoc, UsageDoc, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	contribute,
+	defineFacet,
+	reportError,
+	type ThingId,
+} from "@earendil-works/pi-roam/v1";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import {
+	type Cursor,
+	defineExtension,
+	GenerationTask,
+	hook,
+	LiveDoc,
+	UsageDoc,
+	WorkerRuntime,
+} from "@earendil-works/pi-roam/v1/worker";
+import {
+	HarnessPlugins,
 	HeldThings,
 	type Holding,
 	type InterfaceHeld,
@@ -13,8 +29,9 @@ import {
 import { tokensIn } from "../shared/figures.ts";
 import { isPlan } from "../shared/subscriptions.ts";
 import { type Ledger, sum, usedOf } from "./ledger.ts";
-import { type ByProvider, Meter, type Said } from "./own.ts";
+import { Answered, type ByProvider, Meter, type Said } from "./own.ts";
 import { barPlugin } from "./plugin.ts";
+import { SOURCES } from "./sources.ts";
 
 type Live = { generation?: { message?: { content?: readonly Record<string, unknown>[] } } };
 
@@ -29,6 +46,30 @@ export default defineFacet((host) => {
 		const { session, host: server } = part.registry(WorkerRuntime).value;
 		const harness = part.registry(SessionHarness);
 		const held = part.registry(HeldThings);
+		part.contribute(HarnessPlugins, [
+			defineExtension({
+				name: barPlugin.id("answered"),
+				hooks: [
+					hook(GenerationTask, {
+						// A refused answer too: it may be the limit that refused it. Nothing here holds the answer up or fails it.
+						afterResponse: ({ provider }, api) => {
+							if (!Object.hasOwn(SOURCES, provider)) return;
+							const tell = async () => {
+								// The message names the service, the agent its provider here.
+								const thing = (await api.agent(BACKGROUND_CONTEXT)).model?.provider as ThingId | undefined;
+								if (thing !== undefined)
+									await server.root(
+										async (root) => (await root.get(Answered, { session })).answered({ thing }, root),
+										BACKGROUND_CONTEXT,
+									);
+							};
+							// One that gets lost is made good by the next answer.
+							tell().catch(() => {});
+						},
+					}),
+				],
+			}),
+		]);
 		part.onLive(async (ctx) => {
 			const say = (said: Said) =>
 				server.root(async (root) => void (await (await root.get(Meter, { session })).say(said, root)), ctx);

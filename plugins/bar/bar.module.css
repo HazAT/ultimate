@@ -152,7 +152,7 @@
 }
 /* A phone's panels are as wide as the message box, and what is in them too. Behind ⋯ each item shows its details at once. */
 @media (width < 48rem) {
-	.detail :is(.table, .limits) {
+	.detail :is(.table, .plans, .limits) {
 		inline-size: 100%;
 	}
 	/* No room for four columns: the tokens go below the name and its price, as in a chat's own costs (`../context`). */
@@ -225,7 +225,7 @@
 	}
 }
 .chip + .chip {
-	margin-inline-start: 6px;
+	margin-inline-start: 8px;
 }
 .chip[data-stale] {
 	opacity: 0.55;
@@ -239,10 +239,22 @@
 		--tone: var(--semantic-color-text-negative);
 	}
 }
+.plans {
+	display: grid;
+	gap: 16px;
+	& > .note {
+		margin: -6px 0 0;
+	}
+}
 .limits {
 	display: grid;
 	gap: 8px;
 	inline-size: min(18rem, calc(100vw - 3rem));
+}
+.whose {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 }
 .plan,
 .limit {

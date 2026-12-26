@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Sat, 26 Dec 2026 00:25:12 +0100
+Subject: [PATCH] feat(pi-roam): Astra has its whole context window under a
+ ChatGPT login
+
+The Codex catalog names 272,000 tokens for the three Astra models. That is Codex's default, not their limit: OpenAI's own list has `max_context_window` 872,000 for them, and its docs let people set it. A chat was summarized at less than a third of what its plan allows.
+
+The window is set where Pi Roam lists a provider's models, not in pi-ai's catalog: pi.dev publishes the same catalog again and again, and a newer one is laid over the shipped models within four hours. A catalog that names a larger window is kept, and so is an owner's own override, which is laid over this list. No other model changes, and no other provider that serves Astra.
+
+872,000 counts input and answer together, as Codex does. Pi Roam's clamp on the answer and its compaction keep both inside it.
+---
+ apps/roam/docs/target-api.md                  |  4 ++-
+ .../plugins/providers/provider-catalog.ts     | 16 +++++++++-
+ .../providers/test/provider-catalog.test.ts   | 30 +++++++++++++++++++
+ 3 files changed, 48 insertions(+), 2 deletions(-)
+
+diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
+index 14ec8ea8ef..baf442cd1e 100644
+--- a/apps/roam/docs/target-api.md
++++ b/apps/roam/docs/target-api.md
+@@ -3039,7 +3039,9 @@ with no usable model, pi.dev not reached, a file not written) keeps the file and
+ quarter of an hour while there is no catalog at all, else after 4 h, a background one reported. Models Pi Roam can't use
+ (no id, no summary: `ModelInfo`'s fields, or a malformed `thinkingLevelMap`) are left out of pi.dev's answer and of the
+ file, each id listed once. A provider that cuts an account's models (`filterModels`, Copilot's) cuts them from the live
+-catalog at sign-in and at a token's rotation. Radius's provider has no pi.dev catalog (its gateway lists its models);
++catalog at sign-in and at a token's rotation. Astra under a ChatGPT login (`openai-codex`) has the 872,000 tokens OpenAI
++allows it, where the catalogs name Codex's default of 272,000. Radius's provider has no pi.dev catalog (its gateway lists
++its models);
+ with `modelCatalogOrigin`
+ `null` no pi.dev catalog is fetched or refreshed, the models are the shipped ones and the saved catalog (a login's own
+ list below is fetched still). An OpenRouter or Radius login has a catalog of its
+diff --git a/apps/roam/plugins/providers/provider-catalog.ts b/apps/roam/plugins/providers/provider-catalog.ts
+index 3ae6eb79aa..cd26076059 100644
+--- a/apps/roam/plugins/providers/provider-catalog.ts
++++ b/apps/roam/plugins/providers/provider-catalog.ts
+@@ -367,6 +367,19 @@ const NO_MODELS: readonly Model<Api>[] = [];
+ /** Never aborted: a routine's context always carries a signal, this only types its absence. */
+ const NEVER = new AbortController().signal;
+ 
++/**
++ * What OpenAI lets a ChatGPT login use of Astra, input and answer together (`max_context_window` in Codex's
++ * `models-manager/models.json`, December 2026). The catalogs, shipped and pi.dev's, name Codex's default of 272,000.
++ */
++const ASTRA_WINDOW = 872_000;
++const ASTRA: ReadonlySet<string> = new Set(["gpt-6-astra", "gpt-6.2-astra", "gpt-6.3-astra"]);
++
++/** `model` with the whole window its login may use; itself when the catalog names it already, or for any other model. */
++function withFullWindow(model: Model<Api>): Model<Api> {
++	const less = model.provider === "openai-codex" && ASTRA.has(model.id) && model.contextWindow < ASTRA_WINDOW;
++	return less ? { ...model, contextWindow: ASTRA_WINDOW } : model;
++}
++
+ /** Each registry entry's shipped models (`Shipped`), kept with the entry; a failed load is forgotten: the next tries again. */
+ const SHIPPED = new WeakMap<ModelProviderType, Promise<Shipped>>();
+ 
+@@ -426,7 +439,8 @@ class Shipped {
+ 	#listedOf(model: Model<Api>): Listed {
+ 		let listed = this.#listed.get(model);
+ 		if (listed === undefined) {
+-			listed = { model, info: modelInfo(model) };
++			const full = withFullWindow(model);
++			listed = { model: full, info: modelInfo(full) };
+ 			this.#listed.set(model, listed);
+ 		}
+ 		return listed;
+diff --git a/apps/roam/plugins/providers/test/provider-catalog.test.ts b/apps/roam/plugins/providers/test/provider-catalog.test.ts
+index 0f3ffff893..b36af67b17 100644
+--- a/apps/roam/plugins/providers/test/provider-catalog.test.ts
++++ b/apps/roam/plugins/providers/test/provider-catalog.test.ts
+@@ -183,6 +183,36 @@ describe("the catalog", () => {
+ 		});
+ 	});
+ 
++	it("gives Astra its whole window under a ChatGPT login, whatever pi.dev's catalog names, and no other model", async () => {
++		const CODEX = own.providerType("openai-codex");
++		const windowsOf = (ref: Reference<typeof ProviderCatalog>) => {
++			const now = ref.models.value;
++			assert.ok(now.kind === "listed");
++			return Object.fromEntries(
++				now.models.map(({ model, info }) => {
++					assert.equal((model as { contextWindow: number }).contextWindow, info.contextWindow, info.model);
++					return [info.model, info.contextWindow];
++				}),
++			);
++		};
++		const remote = (id: string, contextWindow: number) => ({ ...remoteModel(id), contextWindow });
++		await holdingCatalog(async (ref) => {
++			const { "gpt-6.3-astra": astra, "gpt-6-sol": sol } = windowsOf(ref);
++			assert.deepEqual([astra, sol], [872_000, 272_000], "shipped");
++			stand.answer = () =>
++				catalog([
++					remote("gpt-6.3-astra", 272_000),
++					remote("gpt-6.2-astra", 1_000_000),
++					remote("gpt-6-sol", 300_000),
++				]);
++			await ref.refresh({}, context);
++			const now = windowsOf(ref);
++			assert.equal(now["gpt-6.3-astra"], 872_000, "pi.dev's catalog names the default");
++			assert.equal(now["gpt-6.2-astra"], 1_000_000, "a larger one is kept");
++			assert.equal(now["gpt-6-sol"], 300_000, "another model's is pi.dev's");
++		}, CODEX);
++	});
++
+ 	it("reads the saved catalog when it activates, and fetches nothing while it is fresh", async () => {
+ 		await save(fresh());
+ 		await holdingCatalog(async (ref) => {
