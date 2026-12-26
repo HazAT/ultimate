@@ -7,7 +7,7 @@ export const READS = {
   conversations: { at: 0, keys: ['after', 'limit'] },
   entries: { at: 1, keys: ['kinds', 'limit', 'before', 'full'] },
   search: { at: 1, keys: ['conversationId', 'kinds', 'limit', 'full'] },
-  trace: { at: 0, keys: ['trace', 'conversation', 'since', 'until', 'limit'] },
+  trace: { at: 0, keys: ['trace', 'conversation', 'since', 'until', 'errors', 'limit'] },
   traceTree: { at: 1, keys: [] },
   doc: { at: 2, keys: [] },
   agents: { at: 0, keys: [] },

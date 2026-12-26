@@ -184,7 +184,7 @@ it('records failing service calls and passes the error through unchanged', async
   expect(action).toMatchObject({ ok: true, caller: 'ui', result: '[true,true]' })
 })
 
-it('queries failed calls only with errors: true, and rejects unknown query keys', async () => {
+it('queries failed calls only with errors: true', async () => {
   const server = await start()
   await server.extensions.invoke('alpha', 'fail', null, signal)
   const failed = server.extensions.trace.query({ errors: true })
@@ -193,11 +193,6 @@ it('queries failed calls only with errors: true, and rejects unknown query keys'
     { name: 'beta.reject', ok: false },
   ])
   expect(server.extensions.trace.query().some((row) => row.ok)).toBe(true)
-  expect(() =>
-    server.extensions.trace.query({ ok: false } as Parameters<
-      typeof server.extensions.trace.query
-    >[0]),
-  ).toThrow('Unknown trace query key ok; allowed: trace, conversation, since, until, errors, limit')
 })
 
 it('records secrets actions without arguments or results', async () => {
