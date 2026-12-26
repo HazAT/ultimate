@@ -24,6 +24,8 @@ place.
 
 What Ultimate is and why it exists, in plain words: [danielgriesser.com/ultimate](https://danielgriesser.com/ultimate/).
 
+Want to talk about Ultimate? The best way to reach me is on X: [@DanielGri](https://x.com/DanielGri).
+
 ## How to use it
 
 - **Specialize it for your project.** Working on a web shop? Ask Ultimate for what makes work on that shop easier: a
