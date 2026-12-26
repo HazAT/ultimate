@@ -1,16 +1,9 @@
 // Which model somebody means who has an agent set one, and the models people chose under Model families. Asked on the server.
-import {
-	type Ctx,
-	idOf,
-	invalid,
-	type PiRoamPrincipal,
-	ThingsList,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/pi-roam/v1";
+import { type Ctx, idOf, invalid, type PiRoamPrincipal, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { levelsOf } from "../shared/offered.ts";
+import { nearest } from "../shared/things.ts";
 import { FamiliesKind, type RowName } from "./families.ts";
 import type { Named, Wanted } from "./own.ts";
 
@@ -120,10 +113,7 @@ const titleOf = ({ name, providerName }: ProviderRows) => (name === providerName
 
 /** The setting that counts at `place`; `undefined` where it is switched off. */
 export async function inEffectAt(place: WorkspaceId, root: Root) {
-	const { list } = await root.get(ThingsList, { workspace: place, kind: FamiliesKind.name, from: "" });
-	const listed = await list.watch(root);
-	await listed.stop();
-	const found = listed.value.rows.findLast((each) => !each.hidden);
+	const found = await nearest(place, FamiliesKind.name, "", root);
 	const thing = found && idOf(FamiliesKind, found);
 	return thing && { thing, workspace: found!.from ?? place, isPis: found!.fixed };
 }
