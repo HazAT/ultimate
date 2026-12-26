@@ -7,15 +7,21 @@ import {
 	deny,
 	type FacetHost,
 	forbidden,
+	invalid,
 	type PiRoamPrincipal,
 	reportError,
+	type SessionId,
+	until,
+	Workspace,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { send } from "../shared/deliver.ts";
 import { asksPeople } from "../shared/questions.ts";
 import { NowParts } from "./contract.server.ts";
 import { overviewOf } from "./overview.ts";
 import { State } from "./own.ts";
-import { projectsHere } from "./projects.ts";
+import { isStanding, projectsHere } from "./projects.ts";
 import { AgentStore } from "./store.ts";
 
 type Runtime = Pick<ServerRuntime, "host" | "plugins">;
@@ -58,12 +64,25 @@ export function serveNow(host: FacetHost<PiRoamPrincipal>): void {
 						lines.push(await pluginsLine(runtime.value, root));
 						return lines.join("\n");
 					}, ctx),
-				overview: (_args, ctx) =>
+				overview: (wanted, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const global = await (await root.get(AgentStore, {})).global({}, root);
 						if (global?.session !== session)
 							throw forbidden("agent: only the global @ultimate sees all of this Pi");
-						return `${await overviewOf(global, runtime.value.host, parts.value, root)}\n\n# Plugins\n${await pluginsLine(runtime.value, root)}`;
+						return `${await overviewOf(global, runtime.value.host, parts.value, wanted, root)}\n\n# Plugins\n${await pluginsLine(runtime.value, root)}`;
+					}, ctx),
+				report: ({ message, task }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const global = await (await root.get(AgentStore, {})).global({}, root);
+						if (global === null) throw invalid("args", "agent: this Pi has no Ultimate above its projects");
+						// Not its coordinators, helpers or specialists: they have their @ultimate.
+						if (!(await isStanding(session, runtime.value, root)))
+							throw forbidden("agent: only a project's @ultimate writes to Ultimate above the projects");
+						const author = { kind: "agent", session, name: await nameOf(session, root) } as const;
+						// A call made again after a restart places nothing twice.
+						const id = `ultimate.agent:report:${session}:${task}`;
+						await send({ session: global.session, id, text: message }, author, root);
+						return { to: global.session };
 					}, ctx),
 			};
 		},
@@ -76,6 +95,15 @@ export function serveNow(host: FacetHost<PiRoamPrincipal>): void {
 				),
 		},
 	);
+}
+
+/** How the global one knows `session`, a project's @ultimate: its name and its project's. */
+async function nameOf(session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<string> {
+	const info = async (workspace: WorkspaceId) =>
+		until((await root.get(Workspace, { workspace })).info, () => true, root);
+	const own = await info(session);
+	const project = own.parent === null ? undefined : await info(own.parent);
+	return project === undefined ? own.name : `${own.name} (project ${project.name})`;
 }
 
 /** The projects and who their @ultimate is, for the global one. */

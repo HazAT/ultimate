@@ -45,10 +45,13 @@ stands for the namespaces that only change what agents get at a place; Ultimate 
 For the Pi's owners. It knows the whole instance, helps run it, and passes project work on to that project's @ultimate.
 
 - `ultimate.setup` makes it once there is a model. It then can't be removed; an owner can switch the plugins off.
-- It has a memory of its own, `overview` (what works, waits or failed anywhere), `set_up_project` (a project with its repository and @ultimate) and `repository_settings` (a project's checks, setup commands,
+- It has a memory of its own, `overview` (what waits for the owner, and a line a project; asked for it, one project whole, or only what works, waits or failed, across the Pi), `set_up_project` (a project with its repository and @ultimate) and `repository_settings` (a project's checks, setup commands,
   push and target). The last two work only when an owner asks for it ([setup](../setup/README.md)).
+- **Each project's @ultimate writes to it** whenever that is worth it, with `ultimate__agent__standing__report`: work done or failed, something for the owner or another project. Each message wakes it, several in a row too; it answers only where needed.
+  Pi Roam lets nobody else start with its Private session: they may only answer a message of its. Who may write to that @ultimate counts there as `ultimate.crew` says.
 - **Its session is Private and Admin of the whole Pi.** Every owner reads it, also one who becomes an owner later. So can a person who is Admin of the whole Pi
   without being an owner, as Pi Roam lets them into every Private session: give nobody that role who shouldn't read it.
+- **"Compact now."** and **"Run a self-improvement pass, then compact."** work there too, typed by an owner. As only owners may read what the pass reads, a subagent in its own session does the pass instead of a coordinator, and its report reaches nobody else; what the owner wants changed is passed on to that project's @ultimate without it. It has no "Compaction nudge": no bar offers it, and it doesn't do it by itself.
 - **It updates the Pi,** Pi Roam and Ultimate, when an owner asks, with the installer's `ultimate update`, and goes back with `ultimate back`. Its steps are in [docs/update.md](docs/update.md) (`ultimate.agent:update`).
 - What it may do in a run is decided by `ultimate.crew` ("The global Ultimate"). **Without that plugin nothing limits it.** To take Ultimate off a Pi, use the installer's `undo`,
   which takes these rights away first. Taken off any other way, the session stays Admin.

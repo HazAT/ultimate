@@ -257,6 +257,9 @@ export type ModelShown = Static<typeof ModelShown>;
 /** @ultimate's tool, for scripts, that reads and changes the model a coordinator of its project is on. */
 export const COORDINATOR = agentTool(StandingKind.name, "coordinator");
 
+/** @ultimate's tool that writes to Ultimate above all projects. */
+export const REPORT = agentTool(StandingKind.name, "report");
+
 /** `branch`: its id, its session's or its title. Without anything of a model it is only read. */
 export const CoordinatorWanted = obj({ branch: str({ min: 1, max: 200 }), ...ModelWanted });
 export type CoordinatorWanted = Static<typeof CoordinatorWanted>;

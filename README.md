@@ -35,12 +35,8 @@ On a phone the same sidebar tells you who needs you:
 
 ## Install
 
-You need a Mac or a Linux machine with git 2.36 or newer, access to a model (a login of the `claude` command, or an account or key with
-another provider), and Pi Roam 1.11 or a later 1.x, from its own installer or from npm. If Pi Roam isn't there yet:
-
-```sh
-curl -fsSL https://pi.dev/roam/install.sh | sh
-```
+You need a Mac or a Linux machine with git 2.36 or newer and curl, and access to a model (a login of the `claude` command, or an account or key with
+another provider). Pi Roam 1.11 or a later 1.x, from its own installer or from npm, is used where it is there; else the command installs it from pi.dev.
 
 **Know what you allow.** Agents run commands on your machine as you, without a sandbox: they can reach what you can. Ultimate's code gets full access to your Pi Roam. Besides
 the @ultimate of each project there is one agent above all projects, called just **Ultimate**, which helps you run Pi Roam and may change all its settings. If that is too much for your
@@ -52,14 +48,15 @@ Then run this on the same machine:
 curl -fsSL https://raw.githubusercontent.com/HazAT/ultimate/roam-release/ultimate | sh
 ```
 
-It installs Ultimate's plugins and prints a link that signs you in.
+or, where Node is there, `npx ultimate` (the Ultimate app of version 1 is `npx ultimate@1`). Before it changes anything it says what it installs where. It installs Pi Roam with
+[pi.dev's own installer](https://pi.dev/roam) if it is missing, then Ultimate's plugins, and ends with how both stand and a link that signs you in.
 
 **It also has Pi Roam run from a changed copy.** A few things Ultimate does need [patches to Pi Roam](upstream/README.md). If yours came from pi.dev, the command makes a copy of it (about 300 MB),
 puts our finished files in, checks that the copy starts, and only then restarts Pi Roam from it. Your own Pi Roam stays beside it as it was. **The copy is used by every Pi you start with `pi-roam`,**
 from its next restart on, not only by the one you put Ultimate on. To leave the patches out, put `-s -- --without-patches` after `sh`;
 ones that are there already go with `undo --patches`, below.
 
-**To go back:** `~/.local/share/ultimate-roam/ultimate/ultimate undo` takes off Ultimate and the patches, `undo --patches` only the patches. Your chats stay, and so does the Claude Code plugin if it was on, as chats may use its models; the command says how to remove it. More on this, and on updates, is in
+**To go back:** `~/.local/share/ultimate-roam/ultimate/ultimate undo` takes off Ultimate and the patches, `undo --patches` only the patches, `undo --all` Pi Roam too where the command installed it. Your chats stay, and so does the Claude Code plugin if it was on, as chats may use its models; the command says how to remove it. More on this, and on updates, is in
 [scripts/install/README.md](scripts/install/README.md).
 
 ### Only some of the plugins
@@ -76,6 +73,9 @@ Screen recordings show no card that way ([why](plugins/recordings/README.md#limi
 "spawn npm ENOENT". The command that installs the whole of Ultimate needs no `npm`.
 
 It brings all ten; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
+
+**A Pi Roam from npm** can also take all of Ultimate from npm's package: `pi-roam plugin install npm:ultimate`. Its Plugins page updates it then. That way gets no patches and no `ultimate update`,
+and taking it off there leaves Ultimate's Admin rights in place; the command above is the way we try end to end.
 
 ## First steps
 

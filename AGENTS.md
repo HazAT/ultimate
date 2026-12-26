@@ -28,8 +28,8 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
 - **Packages** come from npm. `package.json` and the lock files name Pi Roam's published release; a Pi may run an older 1.x, so use nothing newer than
   `peerDependencies` says.
 - `scripts/patches`: makes the finished files of `upstream/`'s patches for pi.dev's newest Pi Roam, which a release hands out. There is a folder for each version of Pi Roam. A new patch needs its file in the newest one and in `main/`, and its row in the first table of `upstream/README.md`. An older version's folder stays as it is: each change there takes its set out of the next release.
-- `scripts/install/`, `scripts/release`: the one command that turns a Pi Roam into Ultimate, and what makes the branch `roam-release` it installs from
-  (`scripts/README.md`). `ultimate.setup` does the rest in the Pi. A release is the maintainer's decision.
+- `scripts/install/`, `scripts/release`, `scripts/npm-package`: the one command that installs Pi Roam where it is missing and turns it into Ultimate, what makes the branch `roam-release` it installs from,
+  and npm's package `ultimate` of each release (`scripts/README.md`). `ultimate.setup` does the rest in the Pi. A release, and a publish on npm, are the maintainer's decision.
 - `scripts/check.sh`: who uses whom among the plugins (`plugins/boundaries.mjs` holds the order: another plugin only through its
   `contract*.ts`, `shared` knows none), types and lint of all of `plugins/`, then the core tests of the plugins a change touches; the lander runs it.
   A change that picks no test takes seconds; one that does may wait for another run: give `bash` a `timeout` of 1800.

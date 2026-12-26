@@ -27,6 +27,15 @@ Files: \`greet.mjs\`, \`check.mjs\``;
 /** What the message must match, and the answers it gives, in order. `lab help model` prints the names and `about`. */
 export const SCRIPTS = [
 	{
+		name: "the pass above the projects",
+		about: "what the global Ultimate's helper does: answers with a report",
+		match: /You are the self-improvement pass of Ultimate, the session above all projects/,
+		steps: () => [
+			{ calls: [code(`return (await tools.pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Doing the pass above the projects" })).text`)] },
+			{ say: GLOBAL_REPORT },
+		],
+	},
+	{
 		name: "the pass",
 		// First: its task quotes what people wrote, the words of other scripts too.
 		about: "what that coordinator does: concludes with a report",
@@ -242,15 +251,15 @@ export const SCRIPTS = [
 	},
 	{
 		name: "Run a self-improvement pass, then compact.",
-		about: "what the first button of that hint sends: starts the coordinator, then compacts",
+		about: "what the first button of that hint sends: starts the coordinator, then compacts; in the global Ultimate a helper of its own",
 		match: /Run a self-improvement pass, then compact\./,
-		steps: () => [
+		steps: (_match, before) => [
 			{
 				think: "First the steps, as my instructions say.",
-				calls: [code(`return (await tools.pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Starting a pass" })).text`)],
+				calls: [code(`return (await tools.pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: ${JSON.stringify(isGlobal(before) ? "Starting a pass above the projects" : "Starting a pass")} })).text`)],
 			},
 			// The script of that doc as it stands.
-			{ needs: "WRONG", calls: [code(PASS)] },
+			{ needs: "WRONG", calls: [code(isGlobal(before) ? GLOBAL_PASS : PASS)] },
 			{ ...compact, say: "The self-improvement pass has started." },
 		],
 	},
@@ -269,7 +278,7 @@ export const SCRIPTS = [
 				think: "That is work on a project, so its @ultimate gets it, in the owner's own words.",
 				calls: [
 					code(
-						`const [, session] = /Its @ultimate: session (\\S+)/.exec(await tools.overview({})) ?? []; return await tools.pi__agent_to_agent__messages__send({ session, message: ${JSON.stringify(`Robin said: "${words}"\n\nPASSED ON: ${words}`)} })`,
+						`const [, session] = /its @ultimate: session (\\S+)/i.exec(await tools.overview({})) ?? []; return await tools.pi__agent_to_agent__messages__send({ session, message: ${JSON.stringify(`Robin said: "${words}"\n\nPASSED ON: ${words}`)} })`,
 					),
 				],
 			},
@@ -334,6 +343,11 @@ const NOTE =
 const compact = { calls: [{ name: "compact", args: { keep: "The greeting stays Hello." } }] };
 const DOC = readFileSync(new URL("../../plugins/agent/docs/self-improve.md", import.meta.url), "utf8");
 const PASS = /```js\n([\s\S]*?)```/.exec(DOC)[1].replace("- …", "- The greeting lost its name twice.");
+const GLOBAL_PASS = /### Starting a pass above the projects[\s\S]*?```js\n([\s\S]*?)```/.exec(DOC)[1].replace("- …", "- A restart was announced twice.");
+const GLOBAL_REPORT =
+	'One thing went wrong twice: a restart was announced twice.\n\nDecisions:\n1. **restart-once:** (a) say it once; (b) leave it.\n\nMy picks: 1a.\n\nFor Ultimate: ultimate.agent:self-improve, section "When the report comes above the projects".';
+/** Whether the prompt before is the global Ultimate's. */
+const isGlobal = (before) => before.some(({ role, content }) => (role === "system" || role === "developer") && textOf(content).includes("the one session above all projects"));
 const REPORT = "One thing went wrong twice: the greeting lost its name.\n\nDecisions:\n1. **greeting-check:** (a) check it; (b) skip.\n\nMy picks: 1a.";
 
 const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;

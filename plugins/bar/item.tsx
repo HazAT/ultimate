@@ -6,6 +6,8 @@ import styles from "./bar.module.css";
 
 /** Whether what is drawn here is in an open panel already. */
 export const InPanel = createContext(false);
+/** Closes the popup that what is drawn here stands in, as after a press that leads elsewhere. */
+export const CloseDetail = createContext<() => void>(() => {});
 
 export function Item(props: { readonly name: string; readonly detail: ReactNode; readonly children: ReactNode }) {
 	const popup = usePopup();
@@ -27,7 +29,7 @@ export function Item(props: { readonly name: string; readonly detail: ReactNode;
 				<Popover.Positioner align="start" side="top" sideOffset={4} {...place}>
 					{/* Not to what one can press at its end: a long one would open scrolled down to that. */}
 					<Popover.Popup className={`${styles.detail} ${phonePanel}`} initialFocus={panel} ref={panel}>
-						{props.detail}
+						<CloseDetail value={() => popup.onOpenChange(false)}>{props.detail}</CloseDetail>
 					</Popover.Popup>
 				</Popover.Positioner>
 			</Popover.Portal>

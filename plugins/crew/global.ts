@@ -1,6 +1,7 @@
 // What the global @ultimate may do in a run, decided on the server by what that run answers: nothing for somebody who is no
 // owner, nor for an agent that such a person may speak through; what needs the owner's yes only on a message or an answer they
-// typed themselves; and other sessions on an owner's word, their schedule, or to follow up what it wrote there before.
+// typed themselves; and other sessions on an owner's word, their schedule, to follow up what it wrote there before, or to
+// answer an agent that wrote to it.
 import {
 	type Ctx,
 	isChordError,
@@ -87,15 +88,19 @@ export async function globalRefusal(
 	if (needs === "asked" && typed.size === 0)
 		return "crew: only an owner's message sets up a schedule. Tell them what you would set up";
 	if (people.size > 0) return "";
+	const own = await mainOf(session, root);
 	for (const { session: other, right } of others) {
 		if (other === session) continue;
+		// Whose agent wrote here may be answered: who could speak through it was looked at above.
+		if (right === "send" && own !== undefined && (await hasWritten(other, { session, conversation: own }, root)))
+			continue;
 		const main = await mainOf(other, root).catch(() => undefined);
 		if (
 			right === "stop" ||
 			main === undefined ||
 			!(await hasWritten(session, { session: other, conversation: main }, root))
 		)
-			return `crew: no owner asked for this run, so it only follows up what you started, and session ${other} is none you wrote to. Tell the owner what you wanted to do there`;
+			return `crew: no owner asked for this run, so it only follows up what you started or answers who wrote to you, and session ${other} is neither. Tell the owner what you wanted to do there`;
 	}
 	return "";
 }

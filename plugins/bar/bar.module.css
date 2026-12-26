@@ -275,33 +275,162 @@
 .plan > :nth-child(2) {
 	text-transform: capitalize;
 }
-.runs {
-	display: grid;
-	gap: 14px;
+/* What this Pi runs. Grey, as all the bar; what is newer and offered in the text's full colour, its sign in its own. */
+.part {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 }
-.run {
-	display: grid;
-	overflow-wrap: anywhere;
+.part + .part {
+	margin-inline-start: 6px;
 }
-.run > :first-child {
-	display: flex;
-	flex-wrap: wrap;
-	column-gap: 8px;
+.part[data-on],
+.version[data-on],
+.bright {
 	color: var(--semantic-color-text-primary);
-	& > :last-child {
-		margin-inline-start: auto;
+}
+.up {
+	font-family: var(--semantic-font-family-ui);
+}
+/* Pi Roam's π: its cells take the text's colour, and Pi Roam's own once something newer is offered. */
+.pi {
+	flex: none;
+	& rect {
+		fill: currentColor;
+	}
+	&[data-on] {
+		& .coral {
+			fill: rgb(228 138 122);
+		}
+		& .blue {
+			fill: rgb(79 142 179);
+		}
+		& .yellow {
+			fill: rgb(234 182 93);
+		}
 	}
 }
-/* Ultimate's version, beside Pi Roam's in the bar's own colour. */
-.ours {
+/* Ultimate's U on its tile. */
+.u {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 14px;
+	block-size: 14px;
+	border-radius: 2px;
+	background: color-mix(in oklab, currentColor 16%, transparent);
+	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-ui);
+	&[data-on] {
+		background: color-mix(in oklab, var(--u-brand, var(--semantic-color-text-link)) 18%, transparent);
+		color: var(--u-brand, var(--semantic-color-text-link));
+	}
+}
+/* What somebody does now: a small square in the colour of work. */
+.square {
+	flex: none;
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 1px;
+	background: var(--u-brand, var(--semantic-color-text-link));
+}
+.dialog {
+	display: grid;
+	gap: 14px;
+	inline-size: min(26rem, calc(100vw - 3rem));
+	overflow-wrap: anywhere;
+}
+.stack .dialog {
+	inline-size: auto;
+}
+/* An update that runs or ended, above all. */
+.strip {
+	display: grid;
+	gap: 2px;
+	padding-block-end: 14px;
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	& code {
+		color: var(--semantic-color-text-primary);
+		font-family: inherit;
+	}
+}
+.section {
+	display: grid;
+	gap: 4px;
+}
+.head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-block-size: 24px;
+}
+.version {
+	margin-inline-start: auto;
+	text-align: end;
+}
+.rows {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	column-gap: 8px;
+	padding-inline-start: 20px;
+}
+.section > :not(.head, .rows, .titles) {
+	padding-inline-start: 20px;
+}
+.titles {
+	margin: 0;
+	padding-inline-start: 20px;
+	list-style: none;
+	font-family: var(--semantic-font-family-ui);
+	color: var(--semantic-color-text-primary);
+	& > li::before {
+		content: "· ";
+		color: var(--semantic-color-text-secondary);
+	}
+	& > .more {
+		color: var(--semantic-color-text-secondary);
+		font-family: var(--semantic-font-family-code);
+		&::before {
+			content: none;
+		}
+	}
+}
+.tick {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-block-size: 24px;
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui);
+	cursor: pointer;
+}
+.checked {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-block-start: 14px;
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+.go {
+	display: grid;
+	gap: 6px;
+	justify-items: start;
+}
+.link {
+	all: unset;
+	justify-self: start;
 	color: var(--semantic-color-text-link);
+	font-family: var(--semantic-font-family-ui);
+	cursor: pointer;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.link:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
 }
 /* What somebody wrote. */
 .wrote {
 	font-family: var(--semantic-font-family-ui);
-}
-.commits {
-	display: grid;
-	grid-template-columns: auto 1fr;
-	column-gap: 8px;
 }

@@ -27,6 +27,7 @@ import {
 	ProjectReady,
 	ProjectSetup,
 	ProjectWanted,
+	REPORT,
 	REPOSITORY_SETTINGS,
 	RepositoryFields,
 	RepositoryNow,
@@ -37,7 +38,7 @@ import {
 	StandingKind,
 } from "./contract.ts";
 import { indexLine, MEMORY_RULES, memoryText } from "./memory.ts";
-import { State } from "./own.ts";
+import { OverviewWanted, State } from "./own.ts";
 
 export const REMEMBER = "remember";
 export const MEMORY = "memory";
@@ -84,15 +85,19 @@ export function overview() {
 		direct: true,
 		scope: "main",
 		description:
-			"How all of this Pi stands now: what waits for the owner you work for, every session that works, failed or asked " +
-			"somebody, what a restart would cut off, the automations, each project with its coordinators and landings, and which " +
-			"of Ultimate's plugins don't run. For all plugins: `pi__control__plugins__list` and `__errors`.",
-		parameters: obj({}),
+			"How this Pi stands now. Without arguments: what waits for the owner you work for, a line a project with how many of " +
+			"its sessions work, wait for people or failed, and which of Ultimate's plugins don't run. `project` (its name or id): " +
+			"that project whole: what waits for the owner there, each of its sessions that works, failed or asked somebody, its " +
+			"coordinators and why one was refused or stopped, its landings and automations. `show`: only the sessions that work " +
+			'now and what a restart would cut off ("runs"), those that wait for people with the owner\'s Inbox ("waits"), or those ' +
+			'whose run failed ("failed"), across the Pi or in `project`. `all: true`: everything at once, every project whole. ' +
+			"For all plugins: `pi__control__plugins__list` and `__errors`.",
+		parameters: OverviewWanted,
 		replay: "safe",
-		execute: async (_args, _api, context) =>
+		execute: async (wanted, _api, context) =>
 			chord(async (ctx) => {
 				if (ctx.principal?.kind !== "worker") throw new Error("agent: a session's worker calls this tool");
-				return text(await (await ctx.get(State, { session: ctx.principal.session })).overview({}, ctx));
+				return text(await (await ctx.get(State, { session: ctx.principal.session })).overview(wanted, ctx));
 			}, context),
 	});
 }
@@ -295,6 +300,32 @@ export function configureProject() {
 		// No `replay`, as above.
 		execute: async (wanted, api, context) =>
 			answered(await onServer(api, context, (setup, call, ctx) => setup.configure({ ...call, wanted }, ctx))),
+	});
+}
+
+/** A message of a project's @ultimate to the global one, whenever it is worth it. */
+export function report() {
+	return defineTool({
+		name: REPORT,
+		scope: "main",
+		description:
+			"Writes `message` to Ultimate, the session above all projects, which works for this Pi's owners: when work it passed on, or " +
+			"that matters beyond this project, is done or failed, or something needs the owner or another project. Not for each step, " +
+			"and no thanks: each one wakes it. Several in a row are fine. Answers `{ to }`, its session; it writes back here only where needed.",
+		parameters: obj({ message: described(str({ min: 1, max: 100_000 }), "What it needs to know, whole") }),
+		structuredOutputSchema: obj({ to: SessionId }),
+		// The same call again is placed once.
+		replay: "safe",
+		execute: async ({ message }, api, context) =>
+			answered(
+				await throughRestart(context, () =>
+					chord(async (ctx) => {
+						if (ctx.principal?.kind !== "worker") throw new Error("agent: a session's worker calls this tool");
+						const state = await ctx.get(State, { session: ctx.principal.session });
+						return state.report({ message, task: Number(api.taskId) }, ctx);
+					}, context),
+				),
+			),
 	});
 }
 
