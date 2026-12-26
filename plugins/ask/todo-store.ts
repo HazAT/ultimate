@@ -160,7 +160,7 @@ const TodoTable = evolveTable(TodosV2, (t) =>
 		.json(
 			"state",
 			json(TodoState, {
-				version: 3, // `done` quietly
+				version: 3, // `done` quietly, and words to the agent
 				migrate: (old) => old as TodoState,
 			}),
 		),
@@ -220,8 +220,8 @@ export const TodoStore = askPlugin.local("todo-store", {
 		),
 		/** `person` pressed Run on a card that shows this place; whether they were the first, and it is still that one. */
 		run: method(obj({ ...One, ...Someone, ...Size, machine: str(), folder: str() }), obj({ yours: bool() })),
-		done: method(obj({ ...One, ...Someone, quiet: opt(bool()) })),
-		dismiss: method(obj({ ...One, ...Someone })),
+		done: method(obj({ ...One, ...Someone, quiet: opt(bool()), words: opt(str()) })),
+		dismiss: method(obj({ ...One, ...Someone, words: opt(str()) })),
 		/** `said` in session `chat`: ends what those people were asked to say there. */
 		said: method(obj({ chat: SessionId, said: arr(obj({ person: PersonId, text: str() })) })),
 		/** `person` ends the command they started. */
@@ -235,6 +235,9 @@ export const TodoStore = askPlugin.local("todo-store", {
 		forget: method(obj({ session: SessionId })),
 	},
 });
+
+/** What somebody wrote to the agent as they ended it, where they wrote something. */
+const said = (words: string | undefined) => (words?.trim() ? { words: words.trim() } : {});
 
 const refusal = (error: unknown) => isChordError(error, "forbidden") || isChordError(error, "invalid");
 
@@ -648,8 +651,15 @@ export function serveTodoStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.start(runs, { todo, at, cols, rows }, { key: `${todo}:${at}` });
 					return { yours: true };
 				}, ctx),
-			done: async ({ todo, person, name, quiet }, ctx) => {
-				const done = { kind: "done" as const, at: epochNow(), person, name, ...(quiet === true ? { quiet } : {}) };
+			done: async ({ todo, person, name, quiet, words }, ctx) => {
+				const done = {
+					kind: "done" as const,
+					at: epochNow(),
+					person,
+					name,
+					...(quiet === true ? { quiet } : {}),
+					...said(words),
+				};
 				await change(
 					todo,
 					(now) => (now.kind === "open" ? done : undefined),
@@ -658,8 +668,8 @@ export function serveTodoStore(host: FacetHost<PiRoamPrincipal>): void {
 				);
 				return null;
 			},
-			dismiss: async ({ todo, person, name }, ctx) => {
-				const dismissed = { kind: "dismissed" as const, at: epochNow(), person, name };
+			dismiss: async ({ todo, person, name, words }, ctx) => {
+				const dismissed = { kind: "dismissed" as const, at: epochNow(), person, name, ...said(words) };
 				await change(
 					todo,
 					(now) => (now.kind === "open" ? dismissed : undefined),

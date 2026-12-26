@@ -71,6 +71,47 @@
 	line-height: 1.5;
 }
 
+/* Words for the agent, above the keys. */
+.words {
+	padding: 0 0.75rem 0.5rem;
+}
+
+.field {
+	flex: 1;
+	min-inline-size: 0;
+	box-sizing: border-box;
+	max-block-size: 14rem;
+	margin: 0;
+	padding: 0.375rem 0.625rem;
+	border: 0;
+	outline: none;
+	resize: none;
+	field-sizing: content;
+	background: transparent;
+	color: inherit;
+	font: var(--semantic-typography-ui-secondary-font-size) / 1.25rem var(--semantic-font-family-ui);
+}
+
+.field::placeholder {
+	color: var(--quiet);
+}
+
+/* What somebody wrote to the agent as they ended it. */
+.wrote {
+	padding: 0 0.75rem 0.5rem;
+}
+
+.wroteBy {
+	margin: 0;
+	color: var(--quiet);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.wroteWords {
+	margin: 0;
+	white-space: pre-wrap;
+}
+
 /* Below the keys: which of them tell the agent. */
 .tells {
 	inline-size: 100%;
@@ -343,6 +384,11 @@
 }
 
 @media (pointer: coarse) {
+	/* A browser zooms into a focused field with smaller text. */
+	.field {
+		font-size: 1rem;
+	}
+
 	.link,
 	.terminal :is(.others, .said) > button {
 		min-block-size: 2.75rem;

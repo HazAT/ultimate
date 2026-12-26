@@ -95,13 +95,13 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 					if (!all.value.mayRun) throw forbidden("ask: this isn't yours to run");
 					return store.run({ ...me(), ...size }, ctx);
 				},
-				done: async ({ quiet }, ctx) => {
+				done: async ({ quiet, words }, ctx) => {
 					if (!all.value.mayEnd) throw forbidden("ask: this isn't yours to say, or isn't open any more");
-					return store.done({ ...me(), ...(quiet === true ? { quiet } : {}) }, ctx);
+					return store.done({ ...me(), ...(quiet === true ? { quiet } : {}), words }, ctx);
 				},
-				dismiss: async (_args, ctx) => {
+				dismiss: async ({ words }, ctx) => {
 					if (!all.value.mayEnd) throw forbidden("ask: this isn't yours to dismiss, or isn't open any more");
-					return store.dismiss(me(), ctx);
+					return store.dismiss({ ...me(), words }, ctx);
 				},
 				read: async ({ from }, ctx) => {
 					mine();
