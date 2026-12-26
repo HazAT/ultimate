@@ -226,7 +226,7 @@ const isProject = (row: RailRow): row is WorkspaceRow =>
 	row.kind === "workspace" && row.workspaceKind === Project.name && row.presence.kind === "present";
 
 /** The one thing of `Kind` living in each of `places`, as the kind's contract takes it; `loading` while some may come. */
-function useThingsOf<
+export function useThingsOf<
 	K extends
 		| typeof StandingKind
 		| typeof GlobalKind
@@ -251,7 +251,7 @@ function useThingsOf<
 		[lists, places, Kind],
 	);
 }
-const isLoading = ({ kind }: { readonly kind: string }) => kind === "loading";
+export const isLoading = ({ kind }: { readonly kind: string }) => kind === "loading";
 
 /** The @ultimate this person opened last on this device: its session. */
 export const LastUltimate = shellPlugin.pageSlot<SessionId | null>("last-ultimate", {

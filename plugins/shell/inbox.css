@@ -120,7 +120,7 @@
 }
 
 /* How many wait, as everywhere in Ultimate. */
-:root [data-coding-inbox-count] {
+:root :is([data-coding-inbox-count], [data-coding-inbox-badge]) {
 	box-sizing: border-box;
 	min-inline-size: 1rem;
 	border-radius: var(--semantic-dimension-radius-small);
@@ -129,16 +129,38 @@
 	background: oklch(0.828 0.189 84.429);
 	color: oklch(0.27 0.06 60);
 	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
 }
 
-/* Of the way to it in the sidebar's foot: something waits. */
-:root [data-coding-inbox-badge=""] {
-	background: oklch(0.828 0.189 84.429);
+/* Of the way to it in the sidebar's foot Pi Roam draws a dot. The number stands beside the sign, so it covers nothing. */
+:root[data-ultimate-inbox] :where([data-coding-inbox-entry] > *):has(> [data-coding-inbox-badge=""]) {
+	align-items: center;
+	gap: 0.25rem;
+}
+
+:root[data-ultimate-inbox] [data-coding-inbox-entry]:has([data-coding-inbox-badge=""]) {
+	inline-size: auto;
+	min-inline-size: 2rem;
+	block-size: auto;
+	min-block-size: 2rem;
+	padding-inline: 0.375rem;
+}
+
+:root[data-ultimate-inbox] [data-coding-inbox-badge=""] {
+	position: static;
+	inline-size: auto;
+	block-size: auto;
+	box-shadow: none;
+	text-align: center;
 }
 
 /* Beside what waits there is news, which Pi Roam counts too: the number is ours. */
-:root[data-ultimate-inbox="both"]
-	:is([data-coding-inbox-count], [data-coding-inbox-badge]:not([data-coding-inbox-badge=""])) {
+:root[data-ultimate-inbox][data-ultimate-inbox="both"] :is([data-coding-inbox-count], [data-coding-inbox-badge]),
+:root[data-ultimate-inbox][data-ultimate-inbox="waits"] [data-coding-inbox-badge=""] {
+	display: inline-grid;
+	grid-auto-flow: column;
+	place-content: center;
+	block-size: 1rem;
 	font-size: 0;
 
 	&::after {
@@ -156,6 +178,26 @@
 	border-radius: 50%;
 	background: var(--u-news);
 	font-size: 0;
+}
+
+/* Who asks, in up to two lines (inbox-askers.tsx): the sign and the time stand beside the first. */
+:root [data-coding-inbox-item] [class*="_inbox_rowHeader"]:has([data-ultimate-asker]) {
+	align-items: start;
+
+	& :is([data-coding-inbox-icon], [class*="_inbox_actions"]) {
+		align-self: start;
+		min-block-size: 1.3125rem;
+		align-items: center;
+	}
+
+	& :is([class*="_inbox_sourceText"], [data-coding-inbox-title]) {
+		flex: 1;
+	}
+
+	/* ⋯ is 2 rem high. */
+	& [class*="_inbox_actions"]:has([class*="_inbox_more"]) {
+		margin-block-start: -0.34375rem;
+	}
 }
 
 :root :is([data-coding-inbox-item], [data-coding-inbox-detail]) [class*="chip-module_root"] {
@@ -178,6 +220,36 @@
 	& [class*="_inbox_path"] {
 		grid-column: 2;
 		max-inline-size: none;
+	}
+
+	/* With our line for who asks (inbox-askers.tsx): Pi Roam's sign before it, its time and the way to the session below. */
+	& [data-ultimate-requester] {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.25rem 0.5rem;
+
+		& > [data-ultimate-asker] {
+			grid-area: 1 / 2;
+		}
+
+		& > [class*="_inbox_source"]:has(> [class*="_inbox_path"]) {
+			display: contents;
+		}
+
+		& [data-coding-inbox-icon] {
+			grid-area: 1 / 1;
+			align-items: center;
+			block-size: 1.3125rem;
+		}
+
+		& [class*="_inbox_source"] > :not([data-coding-inbox-icon], [class*="_inbox_path"]) {
+			display: none;
+		}
+	}
+
+	& [data-ultimate-requester=""] [data-coding-inbox-workspace],
+	& [data-ultimate-requester=""] [data-coding-inbox-workspace] + span {
+		display: none;
 	}
 
 	/* On a phone a button, whose room for a finger reaches over the lines around it. */
@@ -236,4 +308,9 @@
 			padding-inline: 1rem;
 		}
 	}
+}
+
+/* What its hover and its press colour goes with it. */
+:root[data-ultimate-inbox] [data-coding-inbox-entry]:has([data-coding-inbox-badge=""])::before {
+	inline-size: 100%;
 }
