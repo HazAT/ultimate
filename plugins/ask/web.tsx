@@ -8,6 +8,7 @@ import {
 	pageHold,
 	type RequestFormProps,
 	requestForm,
+	TerminalIcon,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
@@ -16,6 +17,8 @@ import {
 	type EntryRendererProps,
 	entryRenderer,
 	type ItemCall,
+	SessionParts,
+	sidePart,
 	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { guarded, saying } from "../shared/guard.tsx";
@@ -41,7 +44,7 @@ import { CallTodo, InboxTodo, TodoEnd, TodoTitle } from "./todo-card.tsx";
 import { Hand } from "./todo-icons.tsx";
 import { TakeWords } from "./todo-message.tsx";
 import { todoMessages } from "./todo-messages.ts";
-import { ShownTerminal } from "./todo-shown.tsx";
+import { TerminalName, TerminalTab, TodoTerminals, terminalRoute } from "./todo-shown.tsx";
 import { WaitingAnswers } from "./uploads.tsx";
 import "./vendor/xterm.css";
 
@@ -84,13 +87,26 @@ export default defineFacet((_host, self) => {
 		describe: () => ({ kind: "tool", verb: todoMessages.message("looked") }),
 		running: () => ({ kind: "tool", verb: todoMessages.message("looking") }),
 	});
+	self.contribute(SessionParts, [
+		sidePart({
+			token: TodoTerminals,
+			title: todoMessages.message("terminal"),
+			icon: TerminalIcon,
+			component: guarded("a terminal", TerminalTab, broken),
+			route: terminalRoute,
+			tabName: guarded("a terminal's tab name", TerminalName),
+			// As Pi Roam's own terminals; only a card opens it.
+			placement: "below",
+			opens: "open",
+			keepMounted: true,
+		}),
+	]);
 	// It draws nothing: from here it reaches the message box.
 	composerPart(self, {
 		slot: "below",
 		part: askPlugin.id("message"),
 		component: guarded("a message for this chat", TakeWords),
 	});
-	pageHold(self, guarded("a terminal", ShownTerminal));
 	pageHold(self, guarded("an answer waiting for its files", WaitingAnswers));
 	entryRenderer(self, TodoEndEntry, guarded("the end of a to-do", TodoEnd, broken));
 	entryRenderer(self, AnswerEntry, guarded("an answer", Answered, broken));

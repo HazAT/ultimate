@@ -96,33 +96,20 @@
 	padding-inline: 0;
 }
 
-/* The terminal over the page. */
+/* The terminals' tab, in the colours and measures of Pi Roam's Terminals, which open in the same place. */
 .terminal {
 	--quiet: var(--semantic-color-text-secondary);
 	--line: var(--semantic-color-border-secondary);
-	--screen: var(--u-terminal, var(--semantic-color-background-canvas));
+	--screen: var(--semantic-color-background-canvas);
 
-	box-sizing: border-box;
+	display: flex;
+	flex: 1;
 	flex-direction: column;
-	inline-size: min(64rem, 100vw - 3rem);
-	max-inline-size: none;
-	block-size: min(46rem, 100dvh - 3rem);
-	max-block-size: none;
-	overflow: hidden;
-	padding: 0;
-	border: 1px solid var(--line);
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--screen);
+	min-inline-size: 0;
+	/* As large as its tab, whatever stands in it: the program is sized to that. */
+	contain: size;
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary-font-size) / 1.5 var(--semantic-font-family-ui);
-
-	&[open] {
-		display: flex;
-	}
-
-	&::backdrop {
-		background: rgb(0 0 0 / 0.5);
-	}
 
 	& button {
 		margin: 0;
@@ -141,66 +128,57 @@
 
 	& :focus-visible {
 		outline: 2px solid var(--semantic-color-focus-ring);
-		outline-offset: 1px;
+		outline-offset: -2px;
 	}
 }
 
-.bar {
+/* Several terminals, one beside the other; a single one is named by the tab. */
+.others {
 	display: flex;
 	flex: none;
-	align-items: center;
-	gap: 0.5rem;
-	min-block-size: 2.25rem;
-	padding-inline-start: 0.75rem;
+	overflow-x: auto;
 	border-block-end: 1px solid var(--line);
-	background: var(--semantic-color-background-surface);
+	scrollbar-width: none;
 
-	& > svg {
-		color: var(--semantic-color-text-link);
+	&:not(:has(> :nth-child(2))) {
+		display: none;
 	}
 }
 
-.name {
-	flex: 1;
-	min-inline-size: 0;
+.terminal .others > button {
+	flex: 0 1 auto;
+	min-inline-size: 5rem;
+	max-inline-size: 15rem;
+	min-block-size: 1.5rem;
+	padding: 0 0.75rem;
 	overflow: hidden;
-	font-weight: 600;
+	color: var(--quiet);
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
 
-.took {
-	color: var(--quiet);
-	font: var(--semantic-typography-ui-tertiary-font-size) / 1.5 var(--semantic-font-family-code);
-}
-
-.terminal :is(.quiet, .hide) {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	block-size: 2.25rem;
-	padding-inline: 0.75rem;
-	color: var(--quiet);
-	white-space: nowrap;
-
-	&[data-sure] {
-		color: var(--semantic-color-text-negative);
+	&[aria-pressed="true"] {
+		background: var(--semantic-color-background-fill-secondary);
+		color: var(--semantic-color-text-primary);
 	}
 }
 
-.hide svg {
-	rotate: 90deg;
+.none {
+	margin: auto;
+	padding: 0.75rem;
+	color: var(--quiet);
+	text-align: center;
+	overflow-wrap: anywhere;
 }
 
 .screen {
+	position: relative;
 	flex: 1;
 	min-block-size: 0;
-	padding: 0.5rem 0.25rem 0.25rem 0.5rem;
 }
 
 .place {
-	inline-size: 100%;
-	block-size: 100%;
+	position: absolute;
+	inset: 0.25rem 0 0 0.5rem;
 	background: var(--screen);
 	font: var(--semantic-typography-code-secondary);
 }
@@ -210,8 +188,7 @@
 	flex: none;
 	align-items: center;
 	gap: 0.5rem;
-	min-block-size: 2.25rem;
-	padding-inline: 0.75rem;
+	min-block-size: 1.5rem;
 	border-block-start: 1px solid var(--line);
 	color: var(--semantic-color-text-link);
 	text-decoration: none;
@@ -226,27 +203,44 @@
 	text-overflow: ellipsis;
 }
 
+/* Over a phone's keyboard every line counts. */
+.terminal:has(input:focus) .link {
+	display: none;
+}
+
+/* The line at the foot, as under Pi Roam's own terminals. */
 .said {
 	display: flex;
 	flex: none;
 	align-items: center;
-	justify-content: space-between;
-	gap: 0.75rem;
-	padding: 0.5rem 0.75rem;
+	gap: 0.5rem;
+	min-block-size: 1.5rem;
 	border-block-start: 1px solid var(--line);
-	background: var(--semantic-color-background-surface);
+	color: var(--quiet);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
 
 	&[data-bad] > span {
 		color: var(--semantic-color-text-negative);
 	}
 }
 
-.terminal .main {
-	min-block-size: 2rem;
-	padding-inline: 0.75rem;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-fill-secondary);
-	font-weight: 500;
+.took {
+	font-family: var(--semantic-font-family-code);
+}
+
+.terminal .said > button {
+	margin-inline-start: auto;
+	padding: 0 0.5rem;
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	white-space: nowrap;
+
+	&[data-sure] {
+		color: var(--semantic-color-text-negative);
+	}
+
+	&:disabled {
+		visibility: hidden;
+	}
 }
 
 .typing {
@@ -317,7 +311,7 @@
 }
 
 @media (hover: hover) {
-	.terminal :is(.quiet, .hide):hover {
+	.terminal :is(.others, .said) > button:not([data-sure]):hover {
 		color: var(--semantic-color-text-primary);
 	}
 
@@ -326,22 +320,20 @@
 	}
 }
 
-/* The whole screen, over the phone's keyboard. */
+/* A phone gives the tab no room of its own around it. */
 @media (width < 48rem) {
-	.terminal {
-		position: fixed;
-		inset: var(--above, 0) 0 auto;
-		inline-size: 100vw;
-		block-size: var(--visible, 100dvh);
-		margin: 0;
-		border: 0;
-		border-radius: 0;
+	:is(.link, .said) {
+		padding-inline-start: 0.75rem;
+	}
+}
+
+@media (pointer: coarse) {
+	.link,
+	.terminal :is(.others, .said) > button {
+		min-block-size: 2.75rem;
 	}
 
-	.bar,
-	.terminal :is(.quiet, .hide),
-	.link,
-	.terminal .main {
-		min-block-size: 2.75rem;
+	.terminal .said > button {
+		padding-inline: 0.75rem;
 	}
 }
