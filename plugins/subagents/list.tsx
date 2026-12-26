@@ -20,6 +20,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react"
 import { useTask } from "../crew/contract.web.ts";
 import { failureWords } from "../shared/failure.ts";
 import { Chevron } from "../shared/icons.tsx";
+import { LiveWork } from "../transcript/contract.web.ts";
 import { messages } from "./messages.ts";
 import { Role, Tile, Time } from "./parts.tsx";
 import { atWork, failureOf, stateOf, useReport } from "./standing.ts";
@@ -42,6 +43,8 @@ export function SubagentList({ session, onOpen }: ListProps) {
 	return <Listed held={hold.held} onOpen={onOpen} session={session} />;
 }
 
+const startOf = ({ run }: SubagentRow) => (run.kind === "busy" ? (run.work?.startedAt ?? 0) : 0);
+
 /** What every row of a list gets. */
 type Shared = ListProps & {
 	/** Archives or restores one; none for who may not. */
@@ -62,7 +65,8 @@ function Listed({ session, held, onOpen }: ListProps & { readonly held: SessionA
 		.filter(({ name }) => query === "" || matchesWords(name, query))
 		.toSorted((a, b) => b.lastActivityAt - a.lastActivityAt);
 	const failed = rows.filter((row) => stateOf(row) === "failed");
-	const working = rows.filter(atWork);
+	// Newest first by its start: one that works is active all the time, and its row would never stand still.
+	const working = rows.filter(atWork).toSorted((a, b) => startOf(b) - startOf(a));
 	const done = rows.filter((row) => ["done", "stopped"].includes(stateOf(row)));
 	const shared: Shared = {
 		session,
@@ -173,11 +177,22 @@ function Row(props: RowProps) {
 						? // A report still to come keeps its line empty.
 							report?.line
 						: t(state);
+	const line = (
+		<span className={styles.what} data-state={state}>
+			{what}
+		</span>
+	);
 	return (
 		<Entry {...props} task={task}>
-			<span className={styles.what} data-state={state}>
-				{what}
-			</span>
+			{state === "working" ? (
+				<span className={styles.doing}>
+					<LiveWork conversation={conversation} lines={2} session={session}>
+						{line}
+					</LiveWork>
+				</span>
+			) : (
+				line
+			)}
 		</Entry>
 	);
 }

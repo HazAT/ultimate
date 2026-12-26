@@ -151,6 +151,25 @@ export const SCRIPTS = [
 		],
 	},
 	{
+		name: "HELPERS",
+		about: "starts four subagents at once: one is done soon, one fails, two work for two minutes; the lines and cards that say so",
+		match: /\bHELPERS\b/,
+		steps: () => {
+			const tasks = { "audit-branches": "STEPS 60", "audit-crew-and-loader": "STEPS 60", "audit-unread": "STEPS 8", "audit-shell": "FAIL" };
+			return [
+				{
+					say: "I have four helpers look at it side by side.",
+					calls: [
+						code(
+							`return await Promise.all(Object.entries(${JSON.stringify(tasks)}).map(([name, task]) => tools.pi__subagents__tools__spawn({ name, task })))`,
+						),
+					],
+				},
+				{ say: "Four helpers are at it. I put their answers together once all of them are back." },
+			];
+		},
+	},
+	{
 		name: "MARK <reason>",
 		about: "works for 8 s, time to go elsewhere, then marks its answer as meant for people",
 		match: /\bMARK (.+)/,
