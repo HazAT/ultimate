@@ -176,20 +176,20 @@ it.each(['symlinked home mid-setup', 'branch creation before registration'])(
     await writeFile(${JSON.stringify(idFile)}, String((await actions.create({}, { host })).id));
     setInterval(() => {}, 1000);
   `
-    const gitBin = JSON.stringify(
-      resolve(execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trimEnd()),
-    )
+    const cwd = paths.projectRoot
+    const found = execFileSync('/bin/sh', ['-c', 'command -v git'], { cwd, encoding: 'utf8' })
+    const gitBin = resolve(cwd, found.trimEnd())
     const bin = join(paths.directory, 'bin')
     await mkdir(bin)
     await writeFile(
       join(bin, 'git'),
       `#!/bin/sh
 if [ "$1 $2" = "worktree add" ]; then
-  ${gitBin} branch "$4" "$6" || exit 1
+  "$GIT_SHIM_TARGET" branch "$4" "$6" || exit 1
   echo branch > '${started}'
   while [ ! -f '${gate}' ]; do sleep 0.05; done
 fi
-exec ${gitBin} "$@"
+exec "$GIT_SHIM_TARGET" "$@"
 `,
       { mode: 0o755 },
     )
@@ -200,7 +200,7 @@ exec ${gitBin} "$@"
       env: {
         ...process.env,
         ...(scenario === 'branch creation before registration'
-          ? { PATH: `${bin}:${process.env.PATH}` }
+          ? { PATH: `${bin}:${process.env.PATH}`, GIT_SHIM_TARGET: gitBin }
           : {}),
       },
     })
