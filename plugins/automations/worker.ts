@@ -47,12 +47,15 @@ import {
 	AutomationId,
 	Fired,
 	type FiredData,
+	type LookInput,
 	Name,
 	News,
+	NewsTo,
 	Outcome,
 	Problem,
 	type Run,
 	ScheduleKind,
+	SignIn,
 	State,
 	Text,
 } from "./contract.ts";
@@ -89,7 +92,7 @@ export default defineFacet((host, self) => {
 	});
 	thingTools(self, ScheduleKind, {
 		description:
-			"Automations: send a session a message later, at an interval, by a cron line, when a session answers or when its context gets full; or have a script look at such a time and wake an agent only for news. Use it to remind yourself, to look again later, and when somebody asks to keep an eye on something.",
+			"Automations: send a session a message later, at an interval, by a cron line, when a session answers or when its context gets full; or have a script look at such a time and tell a person in their Inbox, or wake an agent, only for news. Use it to remind yourself, to look again later, and when somebody asks to keep an eye on something.",
 		instructions:
 			"A fire starts a run in the session with `text` as its message, so write `text` for the agent that reads it. Never wait or poll for a fire: end your turn. Every fire costs a run: delete what is no longer needed. Before you make one that watches something, or when people ask what automations can do, read the doc `ultimate.automations:choose`: which kind fits, what it costs, how the script and the model's question are written, and what to suggest. People can't make one on the page: you advise them and make it.",
 		tools: () => [
@@ -235,6 +238,10 @@ const Told = obj({
 	tells: str(),
 	/** What the model that judges the news is asked; empty: none does. */
 	judge: str(),
+	/** Where its news goes; empty: it looks at nothing. */
+	news: str(),
+	/** What people are asked to run once it is signed out; empty: nothing. */
+	signIn: str(),
 	/** What its newest look came to; empty: none yet. */
 	last: str(),
 	madeBy: str(),
@@ -264,6 +271,8 @@ const told = ({
 	text,
 	tells: look?.rule ?? "",
 	judge: look?.question ?? "",
+	news: look?.to ?? "",
+	signIn: look?.signIn?.command ?? "",
 	last: look?.last
 		? `${new Date(look.last.at).toISOString()} ${look.last.outcome}: ${look.last.line}`.replace(/: $/, "")
 		: "",
@@ -313,7 +322,7 @@ async function askerOf(
 const LOOKS = {
 	script: described(
 		str({ min: 1, max: 20_000 }),
-		"JavaScript (an ES module, run by Node) that looks first: `text` then goes out only with news. It reads `{ seen }` as JSON from stdin, null the first time, and prints `{ seen, news: [{ title, text?, url?, asks? }] }`. Read the doc `ultimate.automations:choose` first, and try it with `try`.",
+		"JavaScript (an ES module, run by Node) that looks first: `text` then goes out only with news. It reads `{ seen }` as JSON from stdin, null the first time, and prints `{ seen, news: [{ title, text?, url?, asks? }], over? }`, or `{ signedOut: why }`. Read the doc `ultimate.automations:choose` first, and try it with `try`.",
 	),
 	tells: described(
 		str({ min: 1, max: 500 }),
@@ -321,23 +330,46 @@ const LOOKS = {
 	),
 	judge: described(
 		str({ min: 1, max: 2_000 }),
-		"With `script`, optional: what matters to the people here, for a cheap model that reads the news, sums it up and lets only what is relevant wake you.",
+		"With `script`, optional: what matters to the people here, for a cheap model that reads the news, sums it up and lets only what is relevant through.",
+	),
+	news: described(
+		NewsTo,
+		"With `script`, and needed for a new one: where news goes. `inbox`: a card in the Inbox of the person who asked for this, and no agent wakes; they may hand it to you, and `text` then says what you do with it. `agent`: it wakes you, for what needs your work before anybody hears of it.",
+	),
+	signIn: described(
+		SignIn,
+		"With `script`, where it uses a sign-in: what the person is asked to run in a terminal of their own once the script prints `signedOut`, as with `ask_to_do`, in their language. It looks again by itself afterwards.",
 	),
 };
 type Looks = {
 	readonly script: string | undefined;
 	readonly tells: string | undefined;
 	readonly judge: string | null | undefined;
+	readonly news: NewsTo | undefined;
+	readonly signIn: SignIn | null | undefined;
 };
 
 /** The look these arguments ask for, what is left out from `now`; `undefined`: none of it was named. */
-function lookOf({ script, tells, judge }: Looks, now?: { script: string; rule: string; question: string | null }) {
-	if (script === undefined && tells === undefined && judge === undefined) return undefined;
+function lookOf(
+	looks: Looks,
+	now?: { script: string; rule: string; question: string | null; to: NewsTo; signIn: SignIn | null },
+): LookInput | undefined {
+	const { script, tells, judge, news, signIn } = looks;
+	if (Object.values(looks).every((each) => each === undefined)) return undefined;
 	const code = script ?? now?.script;
 	const rule = tells ?? now?.rule;
-	if (!code) throw wrong("`tells` and `judge` belong to a `script`");
+	const to = news ?? now?.to;
+	if (!code) throw wrong("`tells`, `judge`, `news` and `signIn` belong to a `script`");
 	if (!rule) throw wrong("say in `tells` what the script counts as news");
-	return { script: code, rule, question: judge === undefined ? (now?.question ?? null) : judge };
+	if (!to) throw wrong('say in `news` where it goes: "inbox", a card for the person, or "agent", which wakes you');
+	const kept = { question: now?.question ?? null, signIn: now?.signIn ?? null };
+	return {
+		script: code,
+		rule,
+		to,
+		question: judge === undefined ? kept.question : judge,
+		signIn: signIn === undefined ? kept.signIn : signIn,
+	};
 }
 
 function create() {
@@ -345,7 +377,7 @@ function create() {
 		name: "create",
 		description:
 			"Makes an automation that sends `text` to your session, or to `session`, one you may message. Give exactly one of in, at, every, cron, answers and context. " +
-			"With `script` it looks at that time, at once for the first time, and sends `text`, what you are to do with the news, only when there is some. " +
+			"With `script` it looks at that time, at once for the first time, and tells of news only when there is some, as `news` says: `text` is what you are to do with it. " +
 			"Answers it with its next time: check that it is the one you meant.",
 		parameters: obj({
 			name: Name,
@@ -354,13 +386,15 @@ function create() {
 			script: opt(LOOKS.script),
 			tells: opt(LOOKS.tells),
 			judge: opt(LOOKS.judge),
+			news: opt(LOOKS.news),
+			signIn: opt(LOOKS.signIn),
 			session: opt(SessionId),
 		}),
 		structuredOutputSchema: Told,
 		scope: "main",
-		execute: async ({ name, text, session, script, tells, judge, ...when }, api, context) => {
+		execute: async ({ name, text, session, script, tells, judge, news, signIn, ...when }, api, context) => {
 			const schedule = scheduleOf(when);
-			const look = lookOf({ script, tells, judge });
+			const look = lookOf({ script, tells, judge, news, signIn });
 			if (schedule === undefined) throw wrong("say when: one of in, at, every, cron, answers and context");
 			const asked = await askerOf(api, context);
 			return answered(
@@ -412,7 +446,7 @@ const FROM = `\`automation\` from ${agentTool(ScheduleKind.name, "list")} or the
 function update() {
 	return defineTool({
 		name: "update",
-		description: `Changes what is given (${FROM}). One that is done goes on with a new time; a paused one stays paused. A new script is given what the old one had seen, and looks at once. What you leave out stays, the script, \`tells\` and \`judge\` too.`,
+		description: `Changes what is given (${FROM}). One that is done goes on with a new time; a paused one stays paused. A new script is given what the old one had seen, and looks at once. What you leave out stays, the script and all that goes with it too.`,
 		parameters: obj({
 			automation: AutomationId,
 			name: opt(Name),
@@ -421,11 +455,17 @@ function update() {
 			script: opt(described(union([LOOKS.script, nul()]), "A new script; null: none, it sends its text each time.")),
 			tells: opt(LOOKS.tells),
 			judge: opt(described(union([LOOKS.judge, nul()]), "What matters to the people here; null: no model judges.")),
+			news: opt(LOOKS.news),
+			signIn: opt(described(union([LOOKS.signIn, nul()]), "What to run once it is signed out; null: nothing.")),
 			startOver: opt(described(bool(), "The script is given nothing seen, as the first time.")),
 		}),
 		structuredOutputSchema: Told,
 		scope: "main",
-		execute: async ({ automation, name, text, script, tells, judge, startOver, ...when }, api, context) => {
+		execute: async (
+			{ automation, name, text, script, startOver, tells, judge, news, signIn, ...when },
+			api,
+			context,
+		) => {
 			const schedule = scheduleOf(when);
 			const asked = await askerOf(api, context);
 			const change = {
@@ -441,14 +481,12 @@ function update() {
 					const list = await held(ctx);
 					const one = { automation, ...asked };
 					if (script === null) return told(await list.update({ ...change, look: null }, ctx));
-					const isNamed = script !== undefined || tells !== undefined || judge !== undefined;
+					const looks = { script, tells, judge, news, signIn };
+					const isNamed = Object.values(looks).some((each) => each !== undefined);
 					const now = isNamed ? await list.list(asked, ctx) : [];
 					const before = now.find((row) => row.automation === automation)?.look;
 					// What isn't named stays.
-					const look = lookOf(
-						{ script, tells, judge },
-						before ? { ...before, script: await list.script(one, ctx) } : undefined,
-					);
+					const look = lookOf(looks, before ? { ...before, script: await list.script(one, ctx) } : undefined);
 					return told(await list.update({ ...change, ...(look === undefined ? {} : { look }) }, ctx));
 				}, context),
 			);
@@ -496,7 +534,7 @@ function attempt() {
 		scope: "main",
 		execute: async ({ script, judge, seen }, api, context) => {
 			const asked = await askerOf(api, context);
-			const look = { script, rule: "-", question: judge ?? null };
+			const look = { script, rule: "-", question: judge ?? null, to: "agent" as const, signIn: null };
 			return answered(
 				await chord(async (ctx) => {
 					const list = (await project(true, ctx))!;
@@ -518,9 +556,13 @@ const ToldRun = obj({
 	line: str(),
 	news: arr(News),
 	leftOut: int(),
+	/** Its session's agent got it. */
 	sent: bool(),
+	/** A person got it as a card in their Inbox. */
+	inbox: bool(),
+	over: str(),
 });
-const toldRun = ({ run, times, outcome, line, news, more, sentAt }: Run) => ({
+const toldRun = ({ run, times, outcome, line, news, more, sentAt, inbox, over }: Run) => ({
 	run,
 	from: new Date(times[0]!).toISOString(),
 	to: new Date(times.at(-1)!).toISOString(),
@@ -530,6 +572,8 @@ const toldRun = ({ run, times, outcome, line, news, more, sentAt }: Run) => ({
 	news,
 	leftOut: more,
 	sent: sentAt !== null,
+	inbox,
+	over,
 });
 
 function runs() {

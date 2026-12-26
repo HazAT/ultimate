@@ -105,8 +105,18 @@ export function LookRows({ held, row, look }: Props) {
 					<dd>{look.question}</dd>
 				</>
 			)}
+			<dt>{t("goesTo")}</dt>
+			<dd>{t(look.to === "inbox" ? "toInbox" : "toAgent")}</dd>
 			<dt>{t("does")}</dt>
 			<dd>{text}</dd>
+			{look.signIn === null ? null : (
+				<>
+					<dt>{t("signIn")}</dt>
+					<dd>
+						<EventCode>{look.signIn.command}</EventCode>
+					</dd>
+				</>
+			)}
 			<dt>{t("script")}</dt>
 			<dd>
 				{t("scriptLine")}{" "}

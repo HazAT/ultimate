@@ -131,6 +131,33 @@
 	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-code);
 }
 
+/* Of the way to it in the sidebar's foot: something waits. */
+:root [data-coding-inbox-badge=""] {
+	background: oklch(0.828 0.189 84.429);
+}
+
+/* Beside what waits there is news, which Pi Roam counts too: the number is ours. */
+:root[data-ultimate-inbox="both"]
+	:is([data-coding-inbox-count], [data-coding-inbox-badge]:not([data-coding-inbox-badge=""])) {
+	font-size: 0;
+
+	&::after {
+		font-size: var(--semantic-typography-ui-tertiary-font-size);
+		content: var(--ultimate-inbox);
+	}
+}
+
+/* Only news: the blue dot of everything new to read. */
+:root[data-ultimate-inbox="news"] :is([data-coding-inbox-count], [data-coding-inbox-badge]) {
+	min-inline-size: 0;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	padding: 0;
+	border-radius: 50%;
+	background: var(--u-news);
+	font-size: 0;
+}
+
 :root :is([data-coding-inbox-item], [data-coding-inbox-detail]) [class*="chip-module_root"] {
 	border-radius: var(--semantic-dimension-radius-small);
 }

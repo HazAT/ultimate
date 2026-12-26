@@ -18,14 +18,15 @@ import { givesTo, ServerRuntime, SessionAccess, serveRequestTypes } from "@earen
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { isStanding } from "../agent/contract.server.ts";
+import { raise } from "../shared/raise.ts";
 import { ASK, Ask, type AskId, AskRequest, AskToolsKind, gist } from "./contract.ts";
 import { Asks } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
 import { checkQuestions } from "./questions.ts";
-import { askedBy, raise } from "./raise.ts";
+import { askedBy } from "./raise.ts";
 import { type AskRow, AskStore, serveStore, takesAnswer } from "./store.ts";
-import { DoRequest, RunRequest } from "./todo.ts";
-import { serveTodo } from "./todo-server.ts";
+import { DoRequest, PluginRunRequest, RunRequest } from "./todo.ts";
+import { serveToDos, serveTodo } from "./todo-server.ts";
 import { serveTodoStore, TodoStore } from "./todo-store.ts";
 import { closedText } from "./words.ts";
 
@@ -33,10 +34,11 @@ const Switches = askPlugin.thingValue(AskToolsKind, "switches", switchesValue([A
 
 export default defineFacet((host, self) => {
 	serveToolSwitches(host, AskToolsKind, [ASK], Switches);
-	serveRequestTypes(self, [AskRequest, RunRequest, DoRequest]);
+	serveRequestTypes(self, [AskRequest, RunRequest, PluginRunRequest, DoRequest]);
 	serveStore(host);
 	serveTodoStore(host);
 	serveTodo(host);
+	serveToDos(host);
 	serveAsks(host);
 	serveAsk(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
@@ -121,7 +123,14 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 						if (before !== null) return { ask: before.ask, to: names(before.asked), replaced: [] };
 						const questions = checkQuestions(given.questions);
 						const raised = raise(
-							{ session, call, type: AskRequest.name, input: { session, text: given.text, questions }, to },
+							{
+								session,
+								by: ASK,
+								call,
+								type: AskRequest.name,
+								input: { session, text: given.text, questions },
+								to,
+							},
 							runtime.value.host,
 							root,
 						);

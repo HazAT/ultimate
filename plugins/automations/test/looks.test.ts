@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import type { PagePerson } from "@earendil-works/pi-roam/v1/testing";
-import type { AutomationId, Run, Schedule } from "../contract.ts";
+import type { AutomationId, NewsTo, Run, Schedule } from "../contract.ts";
 import { AutomationsStore } from "../store.ts";
 import { World } from "./world.ts";
 
@@ -31,7 +31,13 @@ const now = Number(readFileSync(${JSON.stringify(site)}, "utf8"));
 if (Number.isNaN(now)) throw new Error("no number there");
 const news = seen === null ? [] : Array.from({ length: now - seen.at }, (_, i) => ({ title: "Now " + (seen.at + i + 1), url: "javascript:alert(1)" }));
 console.log(JSON.stringify({ seen: { at: now }, news }));`;
-const look = (question: string | null = null) => ({ script: script(), rule: "the number grows", question });
+const look = (question: string | null = null, to: NewsTo = "agent") => ({
+	script: script(),
+	rule: "the number grows",
+	question,
+	to,
+	signIn: null,
+});
 
 const make = (asker?: PagePerson, more: { question?: string } = {}) =>
 	w.list(w.session, (list, ctx) =>

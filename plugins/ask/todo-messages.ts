@@ -11,6 +11,7 @@ const en = {
 	awaiting: (names: string) => `Waiting for ${names}`,
 	on: (machine: string, folder: string) => `on ${machine} in ${folder}`,
 	ending: "The agent gets how it ends, not what the terminal shows or what you type.",
+	nobody: "No agent gets what the terminal shows, what you type or how it ends.",
 	output:
 		"The agent can read all that this terminal shows, while it runs too, and it can end up in this chat. A password stays out only where the program itself hides what you type.",
 	moved: "It didn't run: the machine or the folder is another one by now, as shown above. Run it if that is right.",
@@ -77,6 +78,7 @@ export const todoMessages = askPlugin.messages(
 			awaiting: (names: string) => `Wartet auf ${names}`,
 			on: (machine: string, folder: string) => `auf ${machine} in ${folder}`,
 			ending: "Der Agent erfährt, wie es ausgeht, nicht, was das Terminal zeigt oder was du tippst.",
+			nobody: "Kein Agent erfährt, was das Terminal zeigt, was du tippst oder wie es ausgeht.",
 			output:
 				"Der Agent kann alles lesen, was dieses Terminal zeigt, auch während es läuft, und es kann in diesem Chat landen. Ein Passwort bleibt nur draußen, wenn das Programm selbst verbirgt, was du tippst.",
 			moved: "Nicht ausgeführt: Maschine oder Ordner sind inzwischen andere, wie oben gezeigt. Führ es aus, wenn das stimmt.",

@@ -1,6 +1,6 @@
 // One look: the automation's script, run by the server's own Node in a folder and a memory limit of its own, and what it
-// answered. It gets `{ seen }` as JSON on its stdin, `null` the first time, and prints `{ seen, news }`. What it prints
-// and what it says of its failure may be an outsider's words.
+// answered. It gets `{ seen }` as JSON on its stdin, `null` the first time, and prints `{ seen, news }`, with `over` once
+// what it watches is over, or `{ signedOut }`. What it prints and what it says of its failure may be an outsider's words.
 import { mkdir, open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { endLeftover, runCommand } from "../shared/command.ts";
@@ -21,8 +21,15 @@ const URL_LENGTH = 2_000;
 const WHY = 600;
 
 export type Looked =
-	| { readonly ok: true; readonly seen: string; readonly news: News[]; readonly more: number }
-	| { readonly ok: false; readonly why: string };
+	| {
+			readonly ok: true;
+			readonly seen: string;
+			readonly news: News[];
+			readonly more: number;
+			/** Why what it watches is over; empty: it isn't. */
+			readonly over: string;
+	  }
+	| { readonly ok: false; readonly why: string; readonly signedOut: boolean };
 
 /** Runs `script` in `folder`, which is this look's alone and gone afterwards. Rejects only when `signal` stops it. */
 export async function runScript(script: string, seen: string, folder: string, signal: AbortSignal): Promise<Looked> {
@@ -49,7 +56,7 @@ export async function runScript(script: string, seen: string, folder: string, si
 	}
 }
 
-const failed = (why: string): Looked => ({ ok: false, why });
+const failed = (why: string): Looked => ({ ok: false, why, signedOut: false });
 const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
 
 /** Why it failed: a thrown error's own words without Node's stack, else how it ended and the last it printed. */
@@ -78,6 +85,8 @@ export function answerIn(said: string): Looked {
 	} catch {
 		return failed(said.trim() === "" ? "it printed nothing" : `it printed no JSON: ${said.trim().slice(0, 200)}`);
 	}
+	if (isObject(answer) && typeof answer.signedOut === "string")
+		return { ok: false, why: cut(answer.signedOut, WHY) || "it is signed out", signedOut: true };
 	if (!isObject(answer) || answer.seen === undefined || answer.seen === null || !Array.isArray(answer.news))
 		return failed("it has to print { seen, news }: what it has seen now, and a list");
 	const seen = JSON.stringify(answer.seen);
@@ -93,7 +102,8 @@ export function answerIn(said: string): Looked {
 			asks: one.asks === true,
 		});
 	}
-	return { ok: true, seen, news, more: Math.max(0, answer.news.length - NEWS) };
+	const over = typeof answer.over === "string" ? cut(answer.over, TITLE) : "";
+	return { ok: true, seen, news, more: Math.max(0, answer.news.length - NEWS), over };
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

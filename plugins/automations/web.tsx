@@ -1,6 +1,6 @@
 // Automations on the page: the list, and a fire's message in the transcript.
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { HistoryIcon, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { HistoryIcon, requestForm, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type EntryRendererProps, entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { ContextHint } from "../context/contract.web.ts";
 import { EventCard } from "../shared/event-card.tsx";
@@ -11,6 +11,8 @@ import { Fired, type FiredData, ScheduleKind, ScheduleView } from "./contract.ts
 import { AutomationsList } from "./list.tsx";
 import { messages } from "./messages.ts";
 import { Nudged } from "./nudge.tsx";
+import { ReportRequest } from "./report.ts";
+import { ReportForm, ReportTitle } from "./report-card.tsx";
 import { Piece } from "./runs-list.tsx";
 
 export default defineFacet((_host, self) => {
@@ -28,6 +30,12 @@ export default defineFacet((_host, self) => {
 		],
 	});
 	entryRenderer(self, Fired, guarded("an automation's message", FiredMessage, saying(messages.message("broken"))));
+	requestForm(self, ReportRequest, guarded("an automation's card", ReportForm, saying(messages.message("broken"))), {
+		icon: HistoryIcon,
+		title: messages.message("kindTitle"),
+		description: ReportTitle,
+		keepDraft: true,
+	});
 	self.contribute(ContextHint, Nudged);
 	self.contribute(Translations, messages.translations);
 });
@@ -36,12 +44,13 @@ function FiredMessage({ entry }: EntryRendererProps<FiredData>) {
 	const { t } = useMessages(messages);
 	const { automation, name, text, bySelf, news } = entry.data;
 	if (news !== undefined) {
-		const { items, more, line, judged } = news;
+		const { items, more, line, judged, by } = news;
 		return (
 			<EventCard
 				data={{ "data-automations-fired": automation, "data-automations-news": "" }}
 				Icon={Flag}
 				lead={{ text: judged && line !== "" ? line : items.map(({ title }) => title).join(" · ") }}
+				meta={by === undefined ? undefined : t("handedBy", by)}
 				state={t("foundNews")}
 				title={unmarked(name)}
 				tone="link"

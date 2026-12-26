@@ -8,6 +8,7 @@ import {
 	bool,
 	type ColumnsOf,
 	type Context,
+	type Ctx,
 	EpochMs,
 	epochNow,
 	epochOf,
@@ -26,6 +27,7 @@ import {
 	type PiRoamPrincipal,
 	queries,
 	query,
+	type RequestId,
 	type RowOf,
 	reportError,
 	SessionId,
@@ -39,8 +41,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
-import { deliver } from "../shared/deliver.ts";
+import { deliver, untilDone } from "../shared/deliver.ts";
 import { bySelfAt, NUDGE_TEXT, tooLateAt } from "./by-self.ts";
+import { type Answered, askedFor, askPerson, type Card } from "./cards.ts";
 import {
 	Attempt,
 	AUTOMATIONS_MAX,
@@ -53,9 +56,11 @@ import {
 	LookInput,
 	Name,
 	News,
+	NewsTo,
 	Problem,
 	Run,
 	ScheduleId,
+	SignIn,
 	type State,
 	Text,
 } from "./contract.ts";
@@ -64,7 +69,8 @@ import { toJudge, type Verdict, verdictIn } from "./judge.ts";
 import { type Looked, runScript } from "./look.ts";
 import { BySelf, Judging } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { mayLook, personOf, stillMay } from "./rights.ts";
+import { Report } from "./report.ts";
+import { mayLook, mayWrite, personOf, stillMay } from "./rights.ts";
 import { keepRun, lastOf, type RunRow, Runs, runOf, runsOf } from "./runs.ts";
 import { nextOf, REARM, Schedule, ScheduleError, ScheduleV1 } from "./schedule.ts";
 
@@ -83,6 +89,12 @@ const AT_ONCE = 2;
 /** How often a model that gives no answer is asked for a verdict, and how long after the first time, in ms. */
 const JUDGED = 2;
 const JUDGED_AGAIN = 5_000;
+/** So many failed looks in a row are told to a person. */
+const FAILED = 4;
+/** After so long without news people are asked whether it is still needed, and after so long without an answer it pauses, in ms. */
+const DAY = 24 * 3_600_000;
+const QUIET = 30 * DAY;
+const PATIENCE = 14 * DAY;
 /** The runs one page has. */
 const PAGE = 30;
 /** And this often at the sessions somebody waits for: a read of the server's memory. */
@@ -144,12 +156,19 @@ export const RowsV2 = evolveTable(RowsV1, (t) =>
 export const RowsV3 = evolveTable(RowsV2, (t) =>
 	t.json("fullness", json(Fullness, { version: 2, migrate: (old) => ({ ...(old as Fullness), askedAt: null }) })),
 );
+const LOOK = { script: str(), rule: str(), question: union([str(), nul()]) };
+/** A look as version 4 stored it: never to be changed. */
+const StoredLookV1 = obj(LOOK);
 /** A look as it is stored: without the bounds the wire has. */
-const StoredLook = obj({ script: str(), rule: str(), question: union([str(), nul()]) });
+const StoredLook = obj({
+	...LOOK,
+	to: NewsTo,
+	signIn: union([obj({ title: str(), why: str(), command: str() }), nul()]),
+});
 /** Version 4: those that look with a script before they send anything. */
-export const Rows = evolveTable(RowsV3, (t) =>
+export const RowsV4 = evolveTable(RowsV3, (t) =>
 	t
-		.add("look", opt(json(StoredLook, { version: 1 })))
+		.add("look", opt(json(StoredLookV1, { version: 1 })))
 		/** The newest fire whose news a pause called off. */
 		.add("newsOff", int({ default: 0 }))
 		/** What its script answered as seen, as JSON; empty: nothing yet. */
@@ -164,10 +183,31 @@ export const Rows = evolveTable(RowsV3, (t) =>
 		.add("changes", int({ default: 0 }))
 		/** When news came last, or it was made or given another script. */
 		.add("quietSince", int({ default: 0 }))
-		/** When people were asked whether it is still needed; 0: not since there was news. Nobody asks yet. */
+		/** When people were asked whether it is still needed; 0: not since there was news. */
 		.add("neededAskedAt", int({ default: 0 })),
 );
+/** Version 5: those whose news goes to a person's Inbox. All there were before wake their agent. */
+export const Rows = evolveTable(RowsV4, (t) =>
+	t
+		.json(
+			"look",
+			json(StoredLook, {
+				version: 2, // where news goes, and how to sign in again
+				migrate: (old) => ({ ...(old as Static<typeof StoredLookV1>), to: "agent" as const, signIn: null }),
+			}),
+		)
+		/** The fire whose failure a person was told of; below 0, it was a sign-in that is gone. 0: none since a look went well. */
+		.add("told", int({ default: 0 })),
+);
 type Row = RowOf<ColumnsOf<typeof Rows>>;
+type Root = Ctx<PiRoamPrincipal>;
+
+/** The cards under way: the request of each, so that one is found again after a crash. */
+const Cards = automationsPlugin.table("cards", {
+	version: 1,
+	columns: { call: str(), request: str<RequestId>() },
+	key: ["call"],
+});
 
 const DeliverJob = automationsPlugin.job("deliver", {
 	version: 1,
@@ -176,16 +216,46 @@ const DeliverJob = automationsPlugin.job("deliver", {
 	persist: { resume: "rerun" },
 });
 
+type Fire = { automation: AutomationId; fire: number };
+/** What a look of version 1 ended as, in this version's words. */
+type LookedV1 =
+	| { kind: "over" }
+	| { kind: "stopped"; problem: Problem }
+	| { kind: "failed"; at: EpochMs; ms: number; why: string }
+	| { kind: "looked"; at: EpochMs; ms: number; known: string; news: News[]; more: number };
+function lookedV1(old: LookedV1) {
+	if (old.kind === "failed") return { ...old, signedOut: false };
+	return old.kind === "looked" ? { ...old, over: "" } : old;
+}
+
 /** One look: runs the script, and with its end stores what it has seen, the run, and the order to pass news on. */
 const LookJob = automationsPlugin.job("look", {
-	version: 1,
+	version: 2, // signed out, and that what it watches is over
 	args: obj({ automation: AutomationId, fire: int({ min: 1 }) }),
 	result: union([
 		obj({ kind: lit("over") }),
 		obj({ kind: lit("stopped"), problem: Problem }),
-		obj({ kind: lit("failed"), at: EpochMs, ms: int(), why: str() }),
-		obj({ kind: lit("looked"), at: EpochMs, ms: int(), known: str(), news: arr(News), more: int() }),
+		obj({ kind: lit("failed"), at: EpochMs, ms: int(), why: str(), signedOut: bool() }),
+		obj({
+			kind: lit("looked"),
+			at: EpochMs,
+			ms: int(),
+			known: str(),
+			news: arr(News),
+			more: int(),
+			over: str(),
+		}),
 	]),
+	accepts: { 1: { args: (old: Fire) => old, result: lookedV1 } },
+	persist: { resume: "rerun" },
+});
+
+/** Shows a person a card in their Inbox, and does what they answer. */
+const CardJob = automationsPlugin.job("card", {
+	version: 1,
+	/** `mark`: which of its kind it is, as the automation's row has it. */
+	args: obj({ call: str(), mark: int(), signIn: union([SignIn, nul()]), report: Report }),
+	result: obj({}),
 	persist: { resume: "rerun" },
 });
 
@@ -246,7 +316,7 @@ type Listed = Static<typeof Listed>;
 const BarRow = obj({ automation: AutomationId, fullness: Fullness, bySelfAt: union([EpochMs, nul()]) });
 
 export const AutomationsStore = automationsPlugin.local("store", {
-	version: 3, // automations that look
+	version: 4, // where news goes, and how to sign in again
 	params: {},
 	members: {
 		automations: queries(Automation, { ofList: obj({ list: ScheduleId }) }),
@@ -302,6 +372,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(AutomationsStore, (_params, self) => {
 		const rows = self.table(Rows);
 		const runs = self.table(Runs);
+		const cards = self.table(Cards);
 		const things = self.get(Things, {});
 		const runtime = self.registry(ServerRuntime);
 
@@ -389,10 +460,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			tx.start(looks ? lookJobs : jobs, { automation, fire: fires + 1 }, { key: automation });
 		};
 		const pausedBy = (automation: AutomationId, problem: Problem, ctx: Context) =>
-			self.tx(async (tx) => {
-				if ((await tx.get(rows, { automation })) !== undefined)
-					tx.update(rows, { automation }, { ...resting, state: "paused", problem });
-			}, ctx);
+			self
+				.tx(async (tx) => {
+					if ((await tx.get(rows, { automation })) !== undefined)
+						tx.update(rows, { automation }, { ...resting, state: "paused", problem });
+				}, ctx)
+				.then(wake);
 
 		let scripts = 0;
 		/** Does `act` once fewer than `AT_ONCE` others run a script: whether one may run is asked after the wait. */
@@ -450,13 +523,49 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			tx.update(rows, { automation }, { ...last, changes: row.changes + 1 });
 		};
 
+		/** In `tx`: has a person told `kind` of `row`; `mark` tells it from others of its kind. */
+		const tell = (tx: Tx, row: Row, kind: Report["kind"], mark: number, says: Partial<Report>) => {
+			const { automation, session, name, look } = row;
+			const call = `${automation}:${kind}:${mark}`;
+			const none = { run: 0, line: "", judged: false, news: [], more: 0, over: "", count: 0, pausesAt: null };
+			const report = { session, automation, name, rule: look?.rule ?? "", kind, ...none, ...says };
+			const signIn = kind === "signedOut" ? (look?.signIn ?? null) : null;
+			if (report.run > 0) tx.update(runs, { automation, run: report.run }, { card: call });
+			tx.start(cardJobs, { call, mark, signIn, report }, { key: call });
+		};
+		/** In `tx`, `row` found nothing for anybody at `at`: asks whether it is still needed, or pauses it unanswered. */
+		const quiet = (tx: Tx, row: Row, at: EpochMs): Partial<Row> => {
+			if (row.state !== "on") return {};
+			if (row.neededAskedAt > 0)
+				return at - row.neededAskedAt < PATIENCE ? {} : { ...resting, state: "paused", problem: "unneeded" };
+			if (at - row.quietSince < QUIET) return {};
+			const count = Math.floor((at - row.quietSince) / DAY);
+			tell(tx, row, "needed", at, { count, pausesAt: epochOf(at + PATIENCE) });
+			return { neededAskedAt: at };
+		};
+		/** In `tx`, it is known what the news of run `kept` are: a card if they count and go to a person, or if it is over. */
+		const settled = (tx: Tx, row: Row, kept: RunRow, isOff = false): Partial<Row> => {
+			const { run, outcome, line, news, more, over, lastAt } = kept;
+			const counts = outcome === "relevant" || outcome === "passed";
+			if (counts && !isOff && row.look?.to === "inbox")
+				tell(tx, row, "news", run, { run, line, judged: outcome === "relevant", news, more, over });
+			else if (over !== "") tell(tx, row, "over", run, { run, over });
+			return counts ? { quietSince: lastAt, neededAskedAt: 0 } : quiet(tx, row, lastAt);
+		};
+
 		const lookJobs: JobHandle<{ automation: AutomationId; fire: number }, unknown, undefined> = self.job(LookJob, {
 			run: ({ automation, fire }, ctx) =>
 				inTurn(ctx, async () => {
 					const row = await self.tx((tx) => tx.get(rows, { automation }), ctx);
 					if (row?.look === undefined || fire <= row.calledOff) return { kind: "over" as const };
 					const at = epochNow();
-					const ended = (why: string) => ({ kind: "failed" as const, at, ms: epochNow() - at, why });
+					const ended = (why: string) => ({
+						kind: "failed" as const,
+						at,
+						ms: epochNow() - at,
+						why,
+						signedOut: false,
+					});
 					let problem: Problem | "gone";
 					try {
 						problem = await standing(automationOf(row), runtime.value.host, ctx);
@@ -471,12 +580,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						return { kind: "over" as const };
 					}
 					if (problem !== "none") return { kind: "stopped" as const, problem };
-					const found = await looked(row.look.script, row.known, automation, ctx);
-					if (!found.ok) return ended(found.why);
-					const { seen: known, news, more } = found;
-					return { kind: "looked" as const, at, ms: epochNow() - at, known, news, more };
+					const now = await looked(row.look.script, row.known, automation, ctx);
+					if (!now.ok) return { ...ended(now.why), signedOut: now.signedOut };
+					const { seen: known, news, more, over } = now;
+					return { kind: "looked" as const, at, ms: epochNow() - at, known, news, more, over };
 				}),
 			finish: async (outcome, tx) => {
+				wake();
 				const { automation, fire } = outcome.args;
 				const row = await tx.get(rows, { automation });
 				if (row?.look === undefined) return;
@@ -486,29 +596,45 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				if (fire <= row.calledOff) return;
 				const why = "it was cut off before it ended";
 				const result =
-					outcome.kind === "done" ? outcome.result : { kind: "failed" as const, at: epochNow(), ms: 0, why };
+					outcome.kind === "done"
+						? outcome.result
+						: { kind: "failed" as const, at: epochNow(), ms: 0, why, signedOut: false };
 				if (result.kind === "over") return;
 				if (result.kind === "stopped")
 					return void tx.update(rows, { automation }, { ...resting, state: "paused", problem: result.problem });
 				const { at, ms } = result;
+				const changes = row.changes + 1;
 				if (result.kind === "failed") {
-					const ended = { outcome: "failed" as const, line: result.why, news: [], more: 0, at, ms };
-					const last = lastOf(await keepRun(tx, runs, automation, ended));
-					return void tx.update(
-						rows,
-						{ automation },
-						{ last, failures: row.failures + 1, changes: row.changes + 1 },
-					);
+					const { why: line, signedOut } = result;
+					const ended = { outcome: "failed" as const, line, news: [], more: 0, over: "", at, ms };
+					const kept = await keepRun(tx, runs, automation, ended);
+					const failures = row.failures + 1;
+					const set: Partial<Row> = { last: lastOf(kept), failures, changes };
+					if (row.neededAskedAt > 0) Object.assign(set, quiet(tx, row, at));
+					// A sign-in that is gone is something to do: it is told also where the failures were already.
+					const isTold = signedOut ? row.told < 0 : row.told !== 0 || failures < FAILED;
+					if (!isTold && row.state !== "paused") {
+						set.told = signedOut ? -fire : fire;
+						const says = { run: kept.run, line, count: failures };
+						tell(tx, row, signedOut ? "signedOut" : "failed", set.told, says);
+					}
+					return void tx.update(rows, { automation }, set);
 				}
 				const { known, news, more } = result;
+				const { question, to } = row.look;
 				const isNew = news.length > 0;
-				const ended = isNew ? (row.look.question === null ? "passed" : "judging") : "nothing";
-				const kept = await keepRun(tx, runs, automation, { outcome: ended, line: "", news, more, at, ms });
-				const quiet = isNew ? { quietSince: at, neededAskedAt: 0, lastNews: lastOf(kept) } : {};
-				const changes = row.changes + 1;
-				tx.update(rows, { automation }, { known, failures: 0, last: lastOf(kept), changes, ...quiet });
-				const { question } = row.look;
-				if (isNew) tx.start(newsJobs, { automation, run: kept.run, fire, text: row.text, question, news, more });
+				const ended = isNew ? (question === null ? "passed" : "judging") : "nothing";
+				// One that is paused or done already has nothing to end.
+				const over = row.state === "on" ? result.over : "";
+				const kept = await keepRun(tx, runs, automation, { outcome: ended, line: "", news, more, over, at, ms });
+				const last = { last: lastOf(kept), ...(isNew ? { lastNews: lastOf(kept) } : {}) };
+				const then = over === "" ? row : { ...row, ...resting, state: "done" as const };
+				const set: Partial<Row> = { known, failures: 0, told: 0, changes, ...last };
+				if (over !== "") Object.assign(set, resting, { state: "done" });
+				if (ended !== "judging") Object.assign(set, settled(tx, then, kept));
+				tx.update(rows, { automation }, set);
+				if (isNew && (question !== null || to === "agent"))
+					tx.start(newsJobs, { automation, run: kept.run, fire, text: row.text, question, news, more });
 			},
 		});
 
@@ -531,9 +657,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							? { outcome: "passed" as const, line: "" }
 							: await judged({ session, question, news }, ctx));
 					const now = { outcome, line };
-					await self.tx((tx) => changeRun(tx, automation, run, now), ctx);
+					await self.tx(async (tx) => {
+						await changeRun(tx, automation, run, now);
+						const row = await tx.get(rows, { automation });
+						const kept = await tx.get(runs, { automation, run });
+						if (row !== undefined && kept !== undefined)
+							tx.update(rows, { automation }, settled(tx, row, { ...kept, ...now }, fire <= row.newsOff));
+					}, ctx);
 				}
 				if (outcome !== "relevant" && outcome !== "passed") return {};
+				if (found.row.look?.to === "inbox") return {};
+				const over = found.kept?.over ?? "";
 				await deliverFire(
 					{ automation },
 					{
@@ -552,7 +686,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							}, at),
 						paused: (problem, at) => pausedBy(automation, problem, at),
 					},
-					(now) => newsOf(now, { run, text, news, more, line, judged: outcome === "relevant" }),
+					(now) => newsOf(now, { run, text, news, more, line, judged: outcome === "relevant", over }),
 					runtime.value.host,
 					ctx,
 				);
@@ -561,6 +695,97 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			finish: (outcome, tx) => {
 				// Cut off by crashes, which say nothing about the news: they still have to arrive.
 				if (outcome.kind === "failed") tx.start(newsJobs, outcome.args);
+			},
+		});
+
+		/** Whether card `mark` of `kind` still says something about `row`. */
+		const isWanted = ({ kind }: Report, mark: number, row: Row): boolean => {
+			if (row.problem === "right") return false;
+			if (kind === "needed") return row.state === "on" && row.neededAskedAt === mark;
+			if (kind === "failed" || kind === "signedOut") return row.state !== "paused" && row.told === mark;
+			return true;
+		};
+		/** Does what `answered` asks for; safe to repeat. */
+		const act = async ({ call, report }: Card, mark: number, answered: Answered, ctx: Root): Promise<void> => {
+			const { automation, session, run, kind } = report;
+			const { person, name } = answered;
+			const { act } = answered.reply;
+			const { host } = runtime.value;
+			const change = (set: (tx: Tx, row: Row) => Partial<Row> | undefined) => changed(automation, ctx, set);
+			// Whatever they ran or say, it looks itself whether it is signed in now.
+			if (kind === "signedOut" && act === undefined)
+				return void (await change((tx, row) => {
+					if (isWanted(report, mark, row)) fire(tx, row, { told: 0 });
+					return undefined;
+				}));
+			if (act === "keep" || act === "end")
+				return void (await change((_tx, row) => {
+					if (!isWanted(report, mark, row)) return undefined;
+					if (act === "keep") return { quietSince: epochNow(), neededAskedAt: 0 };
+					return { ...resting, state: "done", calledOff: row.fires, newsOff: row.fires };
+				}));
+			if (act === "less" || act === "repair") {
+				if (!(await mayWrite(host, { kind: "person", person }, session, ctx))) return;
+				// In their own name, so without a word of what others wrote.
+				const message = { session, id: `${call}:${act}`, text: askedFor(answered, report) };
+				return deliver(message, { kind: "person", person, name }, ctx);
+			}
+			if (act !== "hand") return;
+			const { news, more, line, judged, over } = report;
+			await deliverFire(
+				{ automation },
+				{
+					get: async (at) => {
+						const row = await self.tx((tx) => tx.get(rows, { automation }), at);
+						return row && automationOf(row);
+					},
+					gone: (at, ctx) => forget(at, ctx),
+					settled: rehome,
+					sent: (at) =>
+						self.tx(async (tx) => {
+							const sentAt = epochNow();
+							if ((await tx.get(rows, { automation })) === undefined) return;
+							tx.update(rows, { automation }, { sentAt });
+							await changeRun(tx, automation, run, { sentAt });
+						}, at),
+					paused: (problem, at) => pausedBy(automation, problem, at),
+				},
+				(now) => newsOf(now, { run, text: now.text, news, more, line, judged, over, by: name }),
+				host,
+				ctx,
+			);
+		};
+		const cardJobs: JobHandle<Card & { mark: number }, unknown, undefined> = self.job(CardJob, {
+			run: async ({ mark, ...card }, ctx) => {
+				const { call, report } = card;
+				const { automation } = report;
+				const show = async (root: Root) => {
+					const answered = await askPerson(
+						card,
+						{
+							look: (at) =>
+								self.tx(async (tx) => {
+									const row = await tx.get(rows, { automation });
+									return row && { automation: automationOf(row), wanted: isWanted(report, mark, row) };
+								}, at),
+							changed: () => moved.promise,
+							raised: async (at) => (await self.tx((tx) => tx.get(cards, { call }), at))?.request,
+							keep: (request, at) => self.tx(async (tx) => void tx.put(cards, { call, request }), at),
+							gone: (session, at) => forget(session, at),
+							paused: (problem, at) => pausedBy(automation, problem, at),
+						},
+						runtime.value,
+						root,
+					);
+					if (answered !== undefined) await act(card, mark, answered, root);
+					return true;
+				};
+				await untilDone(`automations: the card ${call}`, () => runtime.value.host.root(show, ctx), ctx);
+				return {};
+			},
+			finish: ({ kind, args }, tx) => {
+				if (kind === "failed") tx.start(cardJobs, args, { key: args.call });
+				else tx.delete(cards, { call: args.call });
 			},
 		});
 
@@ -644,17 +869,19 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		};
 		/** Session `session` was deleted: its automations go, and those waiting for its answer pause. */
 		const forget = (session: SessionId, ctx: Context) =>
-			self.tx(async (tx) => {
-				await dropWith(
-					tx,
-					query(Rows).where((row) => eq(row.session, session)),
-				);
-				tx.updateWhere(rows, (row) => and(eq(row.watched, session), eq(row.waiting, 1)), {
-					...resting,
-					state: "paused",
-					problem: "watched",
-				});
-			}, ctx);
+			self
+				.tx(async (tx) => {
+					await dropWith(
+						tx,
+						query(Rows).where((row) => eq(row.session, session)),
+					);
+					tx.updateWhere(rows, (row) => and(eq(row.watched, session), eq(row.waiting, 1)), {
+						...resting,
+						state: "paused",
+						problem: "watched",
+					});
+				}, ctx)
+				.then(wake);
 		/** How many more `list` takes, before anything `tx` itself writes. */
 		const roomIn = async (tx: Tx, list: ScheduleId) =>
 			AUTOMATIONS_MAX - (await tx.page(rows, inList(list), AUTOMATIONS_MAX)).items.length;
@@ -779,6 +1006,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				failures: 0,
 				quietSince: now,
 				neededAskedAt: 0,
+				told: 0,
 			};
 		};
 
@@ -857,6 +1085,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			},
 			update: async ({ automation, by, schedule, look, startOver = false, ...texts }, ctx) => {
 				const seen = await seenOf(schedule, ctx);
+				// Somebody cared for it now.
+				const watched = { quietSince: epochNow(), neededAskedAt: 0 };
 				await changed(automation, ctx, (tx, row) => {
 					const set: Partial<Row> = {
 						...texts,
@@ -866,10 +1096,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						// A paused one stays paused, one that is done goes on.
 						...(schedule === undefined || row.state === "paused" ? {} : armed(schedule, epochNow(), seen)),
 						...(startOver || look === null ? { known: "" } : {}),
+						...watched,
 					};
 					if (look === undefined && !(startOver && row.look !== undefined)) return set;
 					if (look !== undefined) set.look = look ?? undefined;
-					Object.assign(set, { failures: 0, quietSince: epochNow(), neededAskedAt: 0 });
+					Object.assign(set, { failures: 0, told: 0 });
 					// One under way counts no more; the new one looks at once.
 					const now = { ...row, ...set, calledOff: row.fires };
 					if (look === null || now.state !== "on") return { ...set, calledOff: row.fires };
@@ -889,7 +1120,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				const seen = await seenOf(found?.schedule, ctx);
 				return changed(automation, ctx, (_tx, row) =>
 					row.state === "paused"
-						? { ...armed(row.schedule, epochNow(), seen), setBy: by, ...takenOver(row, by) }
+						? {
+								...armed(row.schedule, epochNow(), seen),
+								setBy: by,
+								...takenOver(row, by),
+								...{ quietSince: epochNow(), neededAskedAt: 0, failures: 0, told: 0 },
+							}
 						: undefined,
 				);
 			},
@@ -898,12 +1134,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					fire(tx, row, {});
 					return undefined;
 				}),
-			remove: ({ automation }, ctx) =>
-				self.tx(async (tx) => {
+			remove: async ({ automation }, ctx) => {
+				await self.tx(async (tx) => {
 					tx.delete(rows, { automation });
 					tx.deleteWhere(runs, (row) => eq(row.automation, automation));
-					return null;
-				}, ctx),
+				}, ctx);
+				wake();
+				return null;
+			},
 			runs: ({ automation, before }, ctx) =>
 				self.tx(async (tx) => {
 					const { items, next } = await tx.page(runs, runsOf(automation, before), PAGE);
@@ -921,12 +1159,23 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				});
 				if (tried === null) return null;
 				const { found, ms } = tried;
-				if (!found.ok) return { outcome: "failed", line: found.why, news: [], more: 0, ms, seen: "" };
-				const { seen, news, more } = found;
-				if (news.length === 0) return { outcome: "nothing", line: "", news, more, ms, seen };
+				if (!found.ok)
+					return {
+						outcome: "failed",
+						line: found.why,
+						news: [],
+						more: 0,
+						ms,
+						seen: "",
+						signedOut: found.signedOut,
+						over: "",
+					};
+				const { seen, news, more, over } = found;
+				const answer = { news, more, ms, seen, signedOut: false, over };
+				if (news.length === 0) return { outcome: "nothing", line: "", ...answer };
 				const verdict: Verdict =
 					question === null ? { outcome: "passed", line: "" } : await judged({ session, question, news }, ctx);
-				return { ...verdict, news, more, ms, seen };
+				return { ...verdict, ...answer };
 			},
 			measured: async ({ session, fullness }, ctx) => {
 				await self.tx(async (tx) => {
@@ -965,11 +1214,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				await rehome(session, list, ctx);
 				return null;
 			},
-			empty: ({ list }, ctx) =>
-				self.tx(async (tx) => {
-					await dropWith(tx, inList(list));
-					return null;
-				}, ctx),
+			empty: async ({ list }, ctx) => {
+				await self.tx((tx) => dropWith(tx, inList(list)), ctx);
+				wake();
+				return null;
+			},
 		};
 	});
 }
@@ -1008,6 +1257,8 @@ function automationOf(row: Row): Automation {
 				: {
 						rule: look.rule,
 						question: look.question,
+						to: look.to,
+						signIn: look.signIn,
 						last: last ?? null,
 						lastNews: lastNews ?? null,
 						failures,

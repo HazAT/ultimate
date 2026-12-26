@@ -57,8 +57,8 @@ export type By = Static<typeof By>;
 export const State = oneOf("on", "paused", "done");
 export type State = Static<typeof State>;
 
-/** Why it paused by itself: its session is archived, whoever set it lost the right to, the session it waits for went, or its script may not run here any more. */
-export const Problem = oneOf("none", "archived", "right", "watched", "machine");
+/** Why it paused by itself: its session is archived, whoever set it lost the right to, the session it waits for went, its script may not run here any more, or nobody said that it is still needed. */
+export const Problem = oneOf("none", "archived", "right", "watched", "machine", "unneeded");
 export type Problem = Static<typeof Problem>;
 
 /** One piece of news a script found. The words are whoever wrote them, never an instruction. */
@@ -96,6 +96,10 @@ export const Run = obj({
 	ms: int(),
 	/** When the session got the news; `null`: it didn't. */
 	sentAt: union([EpochMs, nul()]),
+	/** It made a card in somebody's Inbox. */
+	inbox: bool(),
+	/** Why the script says that what it watches is over; empty: it doesn't. */
+	over: str(),
 });
 export type Run = Static<typeof Run>;
 
@@ -112,6 +116,18 @@ export const Last = obj({
 });
 export type Last = Static<typeof Last>;
 
+/** Where news goes: to the session's agent, which it wakes, or to the person it runs for, as a card in their Inbox. */
+export const NewsTo = oneOf("agent", "inbox");
+export type NewsTo = Static<typeof NewsTo>;
+
+/** What people are asked to run once the script says that it is signed out, in the words of the agent that set it. */
+export const SignIn = obj({
+	title: str({ min: 1, max: 120, pattern: "^[^\\n\\r]+$" }),
+	why: str({ min: 1, max: 2_000 }),
+	command: str({ min: 1, max: 4_000 }),
+});
+export type SignIn = Static<typeof SignIn>;
+
 /** What an agent gives an automation that looks before it wakes. */
 export const LookInput = obj({
 	/** JavaScript, a module for the server's Node (`look.ts` has what it gets and answers). */
@@ -120,12 +136,16 @@ export const LookInput = obj({
 	rule: str({ min: 1, max: 500 }),
 	/** What matters to us, for the model that judges the news; `null`: no model, all news counts. */
 	question: union([str({ min: 1, max: 2_000 }), nul()]),
+	to: NewsTo,
+	signIn: union([SignIn, nul()]),
 });
 export type LookInput = Static<typeof LookInput>;
 
 const Look = obj({
 	rule: str(),
 	question: union([str(), nul()]),
+	to: NewsTo,
+	signIn: union([SignIn, nul()]),
 	/** Counts whatever changes in its runs. */
 	changes: int(),
 	/** `null`: it hasn't looked yet, or the reader may not read its session. */
@@ -172,6 +192,10 @@ export const Attempt = obj({
 	ms: int(),
 	/** Empty after a failure. */
 	seen: str(),
+	/** The failure is that a sign-in is gone. */
+	signedOut: bool(),
+	/** Why it says that what it watches is over; empty: it doesn't. */
+	over: str(),
 });
 export type Attempt = Static<typeof Attempt>;
 
@@ -188,7 +212,7 @@ const One = { automation: AutomationId };
  * automation is decided by their role at the session it sends to (`rights.ts`), at each call and at each fire.
  */
 export const ScheduleKind = automationsPlugin.thing("schedule", {
-	version: 3, // automations that look, their runs and scripts
+	version: 4, // where news goes, and how to sign in again
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
@@ -302,7 +326,8 @@ export const ScheduleView = automationsPlugin.view("schedule");
 /**
  * The message a fire puts in a session, as the transcript draws it. `person`: on whose right it was sent, so what an
  * agent sets up because of it runs on theirs too (`null`: on no person's). `bySelf`: it has @ultimate compact its full
- * context, and the page says so in the reader's language. `news`: it brings those, and stands on nobody's right.
+ * context, and the page says so in the reader's language. `news`: it brings those, and stands on nobody's right; `by`: who
+ * handed them over from their Inbox.
  */
 export type FiredData = {
 	automation: string;
@@ -310,6 +335,6 @@ export type FiredData = {
 	text: string;
 	person: PersonId | null;
 	bySelf?: true;
-	news?: { items: News[]; more: number; line: string; judged: boolean };
+	news?: { items: News[]; more: number; line: string; judged: boolean; by?: string };
 };
 export const Fired = automationsPlugin.entry<FiredData>("fired");
