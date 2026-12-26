@@ -8,7 +8,7 @@ which sessions of other projects an agent may reach.
 - **Principles.** Each main conversation of such a project is told how work is done there and how to write to people. Subagents don't get that; a
   role tells them what they are part of. The rules for changing files go to everyone but @ultimate, which changes none.
 - **Looking things up.** The principles have agents check on the web what is current before they rely on memory, and helpers are told the same in a line. A helper has only `curl` and `gh` for it, unless its starter gives it more tools.
-  What it may cost and how to stop it: [the main page](../../README.md#what-agents-look-up-on-the-web). Ultimate above all projects may use an MCP search only in a run that answers an owner, as with every MCP tool that isn't plainly a lookup by its name.
+  What it may cost and how to stop it: [the main page](../../README.md#what-agents-look-up-on-the-web). Ultimate above all projects may search freely too: an MCP tool that is plainly a lookup by its name (`search`, `fetch`, …), or a web search or fetch even where it costs (`tools_webSearch_run`), needs no owner's run.
 - **The guard.** `write` and `edit` are refused to @ultimate and its helpers, since changes go through branches. `bash` can still write: there only the
   prompt speaks against it, with one exception: repairing the Pi itself while no branch can land. While
   it can't be found out whether a session is @ultimate's, both tools are refused.
@@ -213,11 +213,20 @@ The one session above all projects (`ultimate.agent`) is Admin of the whole Pi, 
 | --- | --- |
 | an owner's message, or their answer to a question | everything; what is on the list below only if that owner made it |
 | an automation set by an owner | everything but the list, and no new automation |
-| only reports, or other sessions' messages | go on, but turn only to sessions it wrote to before, stop none, and set up no automation |
-| also somebody who is no owner | use no tool at all |
+| only reports, or messages of other sessions' agents that only owners speak through | go on, but turn only to sessions it wrote to before, stop none, and set up no automation |
+| also somebody who is no owner, or an agent such a person could speak through | use no tool at all |
 
-**The list, which needs a message of the owner who made it:** removing a place or a thing for good; moving one; roles, groups, invites and what is Private or shared; removing a
-plugin or switching one off; MCP servers, mcp.json files and each MCP tool that isn't plainly a lookup; a model provider's configuration; the Pi's public address; a port made public.
+**An agent's message** counts while only owners may write to its session (a role on it or above it, also through a group or an invite), and only they ever had a hand in it, in any of its chats: a message, an answer, a to-do they ended,
+an automation in their name. The same holds for each agent and branch that session heard from, and for whoever started it as a branch. A role counts as it is at each call; what somebody wrote stays written after they lost it.
+A report of this session's own helper, any helper at work during the run, and the end of a to-do go by who had a hand in them. If something doesn't count, Ultimate reads it, tells the owner here what it says and where it comes from, and
+the owner says in a message of their own what is to be done. On a Pi whose people are all owners nothing is refused by this.
+
+- **Can't be told, so it doesn't count:** a message from a session that is archived or deleted by now, one from a session that heard from a deleted one or has a note of a private branch, and an answer whose giver was removed from the Pi.
+- **What counts how:** an archived session that one heard from goes by who takes part in its place now. News of an automation's script, and what an agent read in files, on the web or in other chats, are nobody's words; nor does it
+  count that somebody dismissed a question. What an owner sends on here from a thread, and the answer to a message they sent another agent with @, are the owner's.
+
+**The list, which needs a message of the owner who made it:** removing a place or a thing for good; moving or hiding one; roles, making and changing groups, invites and what is Private or shared; installing a
+plugin source or making a new plugin, removing one or switching one off (updating a source that is there, or trying it again, stays free); generating images, which can cost money; deleting an automation; MCP servers, mcp.json files and each MCP tool that isn't plainly a lookup; a model provider's configuration; the Pi's public address; a port made public.
 
 A tool can ask for more itself: `repository_settings` ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) works here only for an owner's own words with no other message or report beside them.
 

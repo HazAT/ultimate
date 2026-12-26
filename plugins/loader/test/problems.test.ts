@@ -31,3 +31,18 @@ it("tells sessions that were cut off from code that fails", () => {
 		"cut a",
 	]);
 });
+
+it("tells what each session said, and session code that didn't build while none ran", () => {
+	const lines = (steps: unknown[], appliedAt = 2) => {
+		const lastApply = { appliedAt, steps, stopped: null } as unknown as ApplyRecord;
+		const seen = { failures: [], pageErrors: [], lastApply, silent: new Map() };
+		return problemsOf(seen, new Map([["crew", "ultimate.crew"]]), 1 as EpochMs).map((problem) => problem.lines);
+	};
+	const hosts = [failed("a", "crew: no such table"), failed("b", "crew: no such table"), failed("c", "ask: refused")];
+	assert.deepEqual(lines([{ name: "workers", hosts }]), ["workers:\ncrew: no such table\nask: refused"]);
+	const unreported = [{ plugin: "crew", lines: ["Unexpected"] }];
+	const unbuilt = [{ name: "workers", hosts: [], unreported }];
+	assert.deepEqual(lines(unbuilt), ["ultimate.crew in sessions:\nUnexpected"]);
+	// A load before the commit in question.
+	assert.deepEqual(lines(unbuilt, 0), []);
+});

@@ -168,7 +168,14 @@ export class World {
 			const feed = withTicks(await ctx.get(AgentConversation, { session, conversation }), "read")!;
 			// The feed sends Durable's shapes as `unknown()`.
 			await until(feed.view, (view) => done((view as ConversationView | null)?.entries ?? []), within(what, ctx));
-			return (await feed.entries({ limit: 100, order: "ascending" }, ctx)).items as EntryRecord[];
+			const all: EntryRecord[] = [];
+			for (let more = true; more; ) {
+				const minEntry = ((all.at(-1)?.id ?? 0) + 1) as EntryRecord["id"];
+				const page = await feed.entries({ minEntry, limit: 100, order: "ascending" }, ctx);
+				all.push(...(page.items as EntryRecord[]));
+				more = page.more;
+			}
+			return all;
 		});
 	}
 

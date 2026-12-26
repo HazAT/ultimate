@@ -19,7 +19,9 @@ export function useMarked() {
 	const { overlap } = useAction(held);
 	const marked: readonly Marked[] | undefined = held?.data.marked;
 	const see = useCallback(
-		(ids: readonly string[]) => void (held && overlap((ctx) => held.plain.seen({ ids: ids.slice(0, AT_ONCE) }, ctx))),
+		async (ids: readonly string[]) => {
+			if (held) await overlap((ctx) => held.plain.seen({ ids: ids.slice(0, AT_ONCE) }, ctx));
+		},
 		[held, overlap],
 	);
 	return { marked, see };

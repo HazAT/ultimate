@@ -159,13 +159,24 @@ it("does what an owner asks, in every project, and needs their own message for w
 	const sections = await w.sections(global);
 	assert.match(sections.get("ultimate")!, new RegExp(GLOBAL.slice(0, 40)));
 	// A schedule of theirs reaches the projects, and doesn't stand for a yes.
-	const [there, removed, scheduled] = await ran(
+	// A new plugin source too, but updating the ones there stays free.
+	const install = tried(`tools.pi__control__plugins__install({ source: "${w.folder}/none" })`);
+	const update = tried("tools.pi__control__plugins__update({})");
+	const [there, removed, scheduled, installed, updated] = await ran(
 		global,
-		[send(work), remove, tried(`tools.ultimate__automations__schedule__create({ name: "x", text: "y", in: "1h" })`)],
+		[
+			send(work),
+			remove,
+			tried(`tools.ultimate__automations__schedule__create({ name: "x", text: "y", in: "1h" })`),
+			install,
+			update,
+		],
 		() => fired(w.owner.person),
 	);
 	assert.match(there!, /^\{"as":/);
 	assert.match(removed!, /^refused: .*needs the owner's yes/);
+	assert.match(installed!, /^refused: .*needs the owner's yes/);
+	assert.doesNotMatch(updated!, /owner/);
 	assert.match(scheduled!, /^refused: .*only an owner's message sets up a schedule/);
 	assert.doesNotMatch((await asked(w.owner, remove))[0]!, /needs the owner's yes/);
 });
@@ -174,17 +185,11 @@ it("follows up only where it wrote when no owner asked, and does nothing on nobo
 	const [known, unknown] = [await w.session(), await w.session()];
 	await asked(w.owner, send(known));
 	const report = { kind: "plugin", plugin: "ultimate.branches" as never, name: "Branches" } as const;
-	const agent = { kind: "agent", session: known, name: "Work" } as const;
-	for (const author of [report, agent]) {
-		const [on, off, stop] = await ran(
-			global,
-			[send(known), send(unknown), tried(`${A2A}stop({ session: "${known}" })`)],
-			() => input(author),
-		);
-		assert.match(on!, /^\{"as":/, author.kind);
-		assert.match(off!, /^refused: .*only follows up/, author.kind);
-		assert.match(stop!, /^refused: .*only follows up/, author.kind);
-	}
+	const calls = [send(known), send(unknown), tried(`${A2A}stop({ session: "${known}" })`)];
+	const [on, off, stop] = await ran(global, calls, () => input(report));
+	assert.match(on!, /^\{"as":/);
+	assert.match(off!, /^refused: .*only follows up/);
+	assert.match(stop!, /^refused: .*only follows up/);
 	const entries = await w.entries(global, "it", () => true);
 	assert.ok(entries.length > 0);
 	const [nobodys] = await ran(global, [tried("tools.overview({})")], () => fired(null)).catch(() => ["refused"]);
@@ -240,8 +245,13 @@ it("names tools that exist", async () => {
 			"mcp__radius__pi_servers_remove",
 			"mcp__search__send",
 			"mcp__db__execute_query",
+			"mcp__radius__tools_webSearch_run",
+			"mcp__radius__gateway_image_run",
+			"pi__control__plugins__install",
+			"pi__control__plugins__update",
+			"pi__control__plugins__retry",
 		].map((name) => needsOf(name, {})),
-		["", "yes", "yes", "yes"],
+		["", "yes", "yes", "yes", "", "yes", "yes", "", ""],
 	);
 });
 

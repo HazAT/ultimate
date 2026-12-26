@@ -23,7 +23,7 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
   comes to need another one of ours leaves that list. Its `exports` are the contracts a plugin in another repository can depend on; copies of older versions are out there, so a changed one has to serve those too. The whole of Ultimate is installed from `plugins/`.
 - **Code from another project** (`plugins/claude-code/cli`) keeps its licence, its formatting and a README that says where it is from and what was changed.
 - `plugins/shared/`: code several plugins import by relative path (each gets its own copy at build): running commands
-  and git, their memory limit, telling a session something, who may hold what a session's own agents are served, the page's error boundary (every part of ours on a page stands in one), what puts a part of ours in place of Pi Roam's, its notes and its card of sections. No
+  and git, their memory limit, telling a session something, who may hold what a session's own agents are served, whose words a run answers and whose rights it borrows (`asked.ts`, read by the server for crew and automations alike), the page's error boundary (every part of ours on a page stands in one), what puts a part of ours in place of Pi Roam's, its notes and its card of sections. No
   plugin itself.
 - **Packages** come from npm. `package.json` and the lock files name Pi Roam's published release; a Pi may run an older 1.x, so use nothing newer than
   `peerDependencies` says.

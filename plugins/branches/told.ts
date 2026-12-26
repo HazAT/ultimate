@@ -22,7 +22,7 @@ import { unmarked } from "../shared/first-words.ts";
 import { asksPeople } from "../shared/questions.ts";
 import { nearest } from "../shared/things.ts";
 import { ArchivedNow, chatOf } from "./chats.ts";
-import { Coordinators } from "./contract.server.ts";
+import { BranchStarter, Coordinators } from "./contract.server.ts";
 import type { Branch, BranchId, RepositoryId } from "./contract.ts";
 import { type Chat, LISTED, type Listed, refused, repositoryOf, type Said, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -79,6 +79,10 @@ export function serveTold(host: FacetHost<PiRoamPrincipal>): void {
 					session: branch.session,
 					private: listed.private,
 				})),
+	}));
+	host.serve(BranchStarter, ({ session }) => ({
+		read: async (_args, root) =>
+			(await (await root.get(BranchesStore, {})).workedOn({ session }, root))?.branch.startedBy || null,
 	}));
 	// Registries are read from an object's `self`.
 	contribute(host, branchesPlugin.id("now"), (part) => {

@@ -1,4 +1,5 @@
 // The plugin's contract: a project's repository, its branches and its landing queue. Data only, for any host.
+
 import {
 	admin,
 	arr,
@@ -28,6 +29,8 @@ import {
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { branchesPlugin } from "./plugin.ts";
+
+export { type BranchNews, NewsEntry, NoteEntry } from "./news.ts";
 
 export type BranchId = Brand<string, "ultimate.branches.branch">;
 export const BranchId = str<BranchId>();

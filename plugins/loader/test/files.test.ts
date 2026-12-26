@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, it } from "node:test";
-import { copyStores, KEPT } from "../copies.ts";
+import { copyStores, dropOldCopies, KEPT } from "../copies.ts";
 import { needsInstall, reasonOf } from "../packages.ts";
 
 let base: string;
@@ -27,6 +27,9 @@ it("copies a store that is being written, and drops only copies of its own", asy
 	try {
 		let copy = "";
 		for (let made = 0; made <= KEPT; made++) copy = await copyStores(data, into, "0123456789");
+		// All of them until the load is certain: one that is called off then takes back only its own.
+		assert.equal(readdirSync(into).length, KEPT + 2);
+		await dropOldCopies(into);
 		assert.equal(readdirSync(into).length, KEPT + 1);
 		assert.ok(existsSync(join(into, "kept-by-hand")));
 		assert.equal(statSync(join(copy, "server/store.sqlite")).mode & 0o777, 0o600);

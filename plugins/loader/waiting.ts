@@ -30,7 +30,7 @@ function namesOf(all: readonly Landed[], target: string): string {
 	return named.join("; ");
 }
 
-/** The line on what landed on `target`: `waiting` for `why`, and `failed` because `plugins` fail to load. None: all runs. */
+/** The line on what landed on `target`: `waiting` for `why`, and `failed` because `plugins` fail to load or don't answer. None: all runs. */
 export function waitingLines(
 	target: string,
 	waiting: readonly Landed[],
@@ -42,7 +42,7 @@ export function waitingLines(
 	if (waiting.length > 0) said.push(`Landed but not loaded yet: ${namesOf(waiting, target)}. Waits for ${why}.`);
 	if (failed.length > 0)
 		said.push(
-			`Landed but not running: ${namesOf(failed, target)}. To repair, as they fail to load: ${plugins.join(", ")}.`,
+			`Landed but not running: ${namesOf(failed, target)}. To repair, as they fail to load or do not answer: ${plugins.join(", ")}.`,
 		);
 	return said.length === 0 ? [] : [said.join(" ")];
 }

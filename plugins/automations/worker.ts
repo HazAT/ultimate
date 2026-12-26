@@ -19,24 +19,15 @@ import {
 	nul,
 	obj,
 	opt,
-	type PersonId,
 	type PiRoamPrincipal,
-	type RequestId,
 	reportError,
 	SessionId,
 	str,
 	union,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId, drawnInput, inputAuthor, inputChat, inputDraft } from "@earendil-works/pi-roam/v1/harness";
-import { type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
-import {
-	chord,
-	type EntryRecord,
-	LiveDoc,
-	type ToolExecutionApi,
-	WorkerRuntime,
-} from "@earendil-works/pi-roam/v1/worker";
+import { conversationId, conversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { chord, LiveDoc, type ToolExecutionApi, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
 	defineTool,
@@ -47,8 +38,6 @@ import {
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { type AnswerData, AnswerEntry, ASK } from "../ask/contract.ts";
-import { settles } from "../shared/settled.ts";
 import { askedAtIn, BY_SELF_TEXT, NUDGE_NAME } from "./by-self.ts";
 import {
 	Attempt,
@@ -70,7 +59,7 @@ import {
 } from "./contract.ts";
 import { Judges } from "./contract.worker.ts";
 import { followFullness } from "./fullness.ts";
-import { BySelf, Judging, ListOf } from "./own.ts";
+import { AskedBy, BySelf, Judging, ListOf } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { durationOf, instantOf, REARM, type Schedule, ScheduleError, wordsOf } from "./schedule.ts";
 import { setterOf } from "./setter.ts";
@@ -300,100 +289,15 @@ async function project(make: boolean, ctx: Ctx<PiRoamPrincipal>) {
 	return id === null ? undefined : getThingWith(ScheduleKind, id, "write", ctx);
 }
 
-/** What the answer to a question by Pi Roam's own tool leaves in the transcript. */
-const REPLY = "pi.things.reply";
-type Reply = { readonly request: RequestId; readonly status: string };
-
-/**
- * Whose word stands behind this run. `asker`, whose rights it has: whoever wrote or answered last, or whose automation
- * sent the newest message, until a final answer settled that. So a report (a subagent's, another plugin's) belongs to the
- * work before it only while that goes on. News and another session's agent speak for nobody. `also`, who only limit it:
- * the others whose words the agent goes by, back to the last final answer and to the message each answered question came
- * from; for a run that only a report began, those of the work before. It does no more than each of them may. Of the chat
- * between people that a message brought along nothing says whose it was, so all who chatted before it count; nor where a
- * question of Pi Roam's own tool came from, so all who wrote before its answer do.
- */
-async function askersOf(
-	api: Pick<ToolExecutionApi, "commit" | "conversationId">,
-	context: Context,
-): Promise<{ asker?: PersonId; also?: PersonId[] }> {
-	/** The newest first; of Pi Roam's own questions its record says who answered. */
-	const found: (PersonId | Reply)[] = [];
-	/** The questions of answers come by that are still looked for. Where one of Pi Roam's own was asked nobody can say: it stays. */
-	const questions = new Set<string>();
-	/** Whether a message brought chat along, and whether nothing but that is looked for any more. */
-	let chatted = false;
-	let over = false;
-	/** Whether what comes by next lends its rights, and whether the message was found that the work began with. */
-	let lends = true;
-	let begun = false;
-	let lender: (typeof found)[number] | undefined;
-	const add = (who: (typeof found)[number]) => {
-		if (lends) lender = who;
-		lends = false;
-		found.push(who);
-	};
-	/** Takes in the next older entry; whether it is the last that matters. */
-	const isLast = (entry: EntryRecord): boolean => {
-		if (settles(entry)) {
-			lends = false;
-			over ||= begun && questions.size === 0;
-			return over && !chatted;
-		}
-		if (entry.kind === ChatEntry.kind && chatted) found.push((entry.data as ChatData).author.person);
-		if (over) return false;
-		const author = inputAuthor(entry);
-		const drawn = drawnInput(entry)?.data;
-		const reply = entry.data as Reply;
-		if (entry.kind === REPLY && reply.status === "resolved") {
-			add(reply);
-			questions.add(reply.request);
-		} else if (entry.kind === AnswerEntry.kind && author?.kind === "person") {
-			add(author.person);
-			questions.add((drawn as AnswerData).ask);
-		} else if (entry.kind === Fired.kind && drawn !== undefined) {
-			const { person, also = [] } = drawn as FiredData;
-			if (person !== null) add(person);
-			lends = false;
-			found.push(...also);
-			begun = true;
-		} else if (author?.kind === "person") {
-			add(author.person);
-			chatted ||= inputChat(entry) !== undefined;
-			begun = true;
-		} else if (author?.kind === "agent") {
-			lends = false;
-			begun = true;
-		} else
-			for (const message of entry.model ?? [])
-				if (message.role === "toolResult" && message.toolName === ASK) {
-					const { ask = "" } = (message.details ?? {}) as Partial<AnswerData>;
-					// The message it came from is older than what was found so far.
-					if (questions.delete(ask)) begun = false;
-				}
-		return false;
-	};
-	await api.commit(async (tx) => {
-		const query = { conversationId: api.conversationId, order: "descending" } as const;
-		let page = await tx.scanEntries(query, 50);
-		for (;;) {
-			if (page.items.some(isLast) || page.next === undefined) return;
-			page = await tx.scanEntries(query, 50, page.next);
-		}
+/** Whose word stands behind tool call `api`, read by the server (`AskedBy`). */
+const askersOf = (api: Pick<ToolExecutionApi, "conversationId" | "taskId">, context: Context) =>
+	chord(async (ctx) => {
+		const conversation = conversationKey(api.conversationId);
+		return (await ctx.get(AskedBy, { session: sessionOfCaller(ctx) })).askers(
+			{ conversation, task: Number(api.taskId) },
+			ctx,
+		);
 	}, context);
-	const peopleOf = async (who: (typeof found)[number]): Promise<readonly PersonId[]> =>
-		typeof who === "string"
-			? [who]
-			: chord(
-					async (ctx) =>
-						(await ctx.get(ListOf, { session: sessionOfCaller(ctx) })).answerers({ request: who.request }, ctx),
-					context,
-				);
-	const [asker] = lender === undefined ? [] : await peopleOf(lender);
-	const people = new Set((await Promise.all(found.map(peopleOf))).flat());
-	if (asker !== undefined) people.delete(asker);
-	return { ...(asker && { asker }), ...(people.size === 0 ? {} : { also: [...people] }) };
-}
 
 const LOOKS = {
 	script: described(
