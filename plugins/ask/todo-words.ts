@@ -19,6 +19,8 @@ export function endText(
 	if (state.kind === "expired") return `Nobody did ${what}\nIt no longer waits in anybody's Inbox.`;
 	if (state.kind === "dismissed")
 		return `${who} dismissed ${what}\nIt isn't done. Don't ask for it again, in any words: go on without it, or say in your answer what can't be done.`;
+	if (state.kind === "done" && state.quiet === true)
+		return `${who} says this is done, and chose not to wake you: ${title}\nCheck it yourself where you can before you build on it.`;
 	if (state.kind === "done")
 		return `${who} says this is done, ${what}\nCheck it yourself where you can before you build on it.`;
 	if (state.kind === "sent")

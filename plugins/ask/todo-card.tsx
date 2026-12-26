@@ -136,6 +136,7 @@ function useWords() {
 	const { t } = useMessages(messages);
 	return (state: TodoState, note = false): string => {
 		if (note && state.kind === "done") return t("notedBy", state.name);
+		if (state.kind === "done" && state.quiet === true) return t("doneQuietlyBy", state.name);
 		switch (state.kind) {
 			case "open":
 				return t("forYou");
@@ -212,9 +213,11 @@ function Actions({ chat, held, onShow, view }: Parts & { readonly chat: Chat }) 
 	const handOver = useHandOver();
 	const { state, run, message, mayRun, mayEnd, mine } = view;
 	const plain = run === null && message === null;
-	const act = async (call: "done" | "dismiss") => {
+	const act = async (call: "done" | "dismiss", quiet = false) => {
 		setFailed(false);
-		const { kind } = await action.run((ctx) => held.plain[call]({}, ctx));
+		const { kind } = await action.run((ctx) =>
+			call === "done" ? held.plain.done(quiet ? { quiet } : {}, ctx) : held.plain.dismiss({}, ctx),
+		);
 		if (kind === "failed") setFailed(true);
 	};
 	const start = async ({ machine, folder }: TodoCommand) => {
@@ -274,6 +277,18 @@ function Actions({ chat, held, onShow, view }: Parts & { readonly chat: Chat }) 
 						type="button"
 					>
 						{t("dismiss")}
+					</button>
+				) : null}
+				{mayEnd && !view.note ? (
+					<button
+						className={styles.dismiss}
+						data-todo-quiet=""
+						disabled={action.pending}
+						onClick={() => void act("done", true)}
+						title={t("quietHint")}
+						type="button"
+					>
+						{t("doneQuietly")}
 					</button>
 				) : null}
 				{mayEnd && !plain ? (
@@ -342,6 +357,11 @@ function Actions({ chat, held, onShow, view }: Parts & { readonly chat: Chat }) 
 					</button>
 				) : null}
 			</span>
+			{mayEnd ? (
+				<p className={own.tells} data-todo-tells="">
+					{t(view.note ? "notedTells" : "tells")}
+				</p>
+			) : null}
 			{failed ? (
 				<p className={styles.failed} role="alert">
 					{t("failed")}

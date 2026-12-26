@@ -62,7 +62,8 @@ export const TodoState = union([
 		exitCode: union([int(), nul()]),
 		stopped: bool(),
 	}),
-	obj({ kind: lit("done"), at: EpochMs, ...Someone }),
+	/** `quiet`: they chose not to tell the agent. */
+	obj({ kind: lit("done"), at: EpochMs, ...Someone, quiet: opt(bool()) }),
 	/** They sent its message where it belongs; `changed`: in words of their own. */
 	obj({ kind: lit("sent"), at: EpochMs, ...Someone, changed: bool() }),
 	obj({ kind: lit("dismissed"), at: EpochMs, ...Someone }),
@@ -107,7 +108,7 @@ export const READ_BYTES = 256 * 1024;
 
 /** What somebody has to do in session `session`, for everybody who may read its chat. */
 export const Todo = askPlugin.remote("todo", {
-	version: 4, // a note, whose end wakes nobody
+	version: 4, // a note, and a to-do done without waking the agent
 	params: { session: SessionId, todo: TodoId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -118,7 +119,8 @@ export const Todo = askPlugin.remote("todo", {
 		 * was first, or the place is another one by now.
 		 */
 		run: method(obj({ ...Size, machine: str(), folder: str() }), obj({ yours: bool() })),
-		done: method(obj({})),
+		/** `quiet`: the agent isn't told. */
+		done: method(obj({ quiet: opt(bool()) })),
 		dismiss: method(obj({})),
 		/** For whoever opened the terminal: its output from `from` on, once there is some, for some seconds. */
 		read: method(obj({ from: int({ min: 0 }) }), obj({ from: int(), bytes: bytes(), ended: bool() })),

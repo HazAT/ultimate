@@ -71,6 +71,16 @@
 	line-height: 1.5;
 }
 
+/* Below the keys: which of them tell the agent. */
+.tells {
+	inline-size: 100%;
+	margin: 0;
+	color: var(--quiet);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1.5;
+	text-align: end;
+}
+
 /* Right above the keys, also where these stay while the card scrolls. */
 .sees {
 	inline-size: 100%;
