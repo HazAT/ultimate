@@ -32,15 +32,20 @@ export async function changedIn(roots: readonly string[], from: string, to: stri
 /** A commit on the target: a landing, or one made there. */
 export type Landed = { readonly commit: string; readonly title: string };
 
-/** What came to the target after commit `from`, up to `to`, and touches `paths`, newest first. */
-export async function landedIn(folder: string, from: string, to: string, paths: readonly string[]) {
-	const args = ["log", "--first-parent", "--format=%h %s", "--abbrev=7", `${from}..${to}`, "--", ...paths];
+/** What came to the target after commit `from` (from the beginning without one), up to `to`, and touches `paths`, newest first. */
+export async function landedIn(folder: string, from: string | undefined, to: string, paths: readonly string[]) {
+	const range = from === undefined ? to : `${from}..${to}`;
+	const args = ["log", "--first-parent", "--format=%h %s", "--abbrev=7", range, "--", ...paths];
 	const lines = (await git(folder, args)).split("\n").filter((line) => line !== "");
 	return lines.map((line): Landed => {
 		const at = line.indexOf(" ");
 		return { commit: line.slice(0, at), title: line.slice(at + 1) };
 	});
 }
+
+/** The commit before `commit`; none before a repository's first one, or where a shallow clone ends. */
+export const parentOf = (folder: string, commit: string) =>
+	git(folder, ["rev-parse", "--verify", "--quiet", `${commit}^`]).catch(() => undefined);
 
 /** When branch `target` came to where it is, in ms, by git's own record; now, where git keeps none. */
 export async function movedAt(folder: string, target: string): Promise<number> {

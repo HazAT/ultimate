@@ -31,15 +31,16 @@ import { NowParts } from "../agent/contract.now.ts";
 import { isClosed } from "../shared/closed.ts";
 import { deliver } from "../shared/deliver.ts";
 import { git, tipOf } from "../shared/git.ts";
-import { changedIn, lacking, landedIn, locksOf, movedAt, uncommitted } from "./checkout.ts";
+import { changedIn, lacking, landedIn, locksOf, movedAt, parentOf, uncommitted } from "./checkout.ts";
 import { type Busy, BusyWork } from "./contract.server.ts";
 import { type CutSession, type LoadProblem, LoadProblemEntry } from "./contract.ts";
-import { copyStores } from "./copies.ts";
+import { copyStores, dropOldCopies } from "./copies.ts";
 import { installPackages, topsOf } from "./packages.ts";
 import { type Source, sourcesOf } from "./places.ts";
 import { loaderPlugin } from "./plugin.ts";
 import {
 	CUT_LINES,
+	failingOf,
 	linesOf,
 	messageId,
 	type Problem,
@@ -151,14 +152,14 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 					),
 				ctx,
 			);
-		/** The problems of the commit loaded last that are on their way to @ultimate, by that commit. */
-		const onWay = new Map<string, Set<string>>();
+		/** By folder: the commit loaded last, and which of its problems are on their way to @ultimate. */
+		const onWay = new Map<string, { readonly commit: string; readonly keys: Set<string> }>();
 		/** Tells what of `problems`, those of the commit in `row`, wasn't told and isn't on its way. */
 		const tellNews = async (row: LoadedRow, problems: readonly Problem[], ctx: Ctx<PiRoamPrincipal>) => {
-			const { commit, told, ultimate } = row;
-			const way = onWay.get(commit) ?? new Set();
-			onWay.clear();
-			onWay.set(commit, way);
+			const { folder, commit, told, ultimate } = row;
+			const last = onWay.get(folder);
+			const way = last?.commit === commit ? last.keys : new Set<string>();
+			onWay.set(folder, { commit, keys: way });
 			const news = problems.filter(({ key }) => !told.includes(key) && !way.has(key));
 			if (news.length === 0) return;
 			const keys = news.map(({ key }) => key);
@@ -188,6 +189,8 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		};
 
 		let since = 0;
+		/** When the last two looks for repositories that came to an end began, the older one first. */
+		let ended: readonly [number, number] = [0, 0];
 		/** `undefined`: not looked yet. */
 		let known: readonly Source[] | undefined;
 		let silent: ReadonlyMap<string, string> = new Map();
@@ -202,6 +205,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			silent = new Map([...now.silent].filter(([name]) => quiet.has(name)));
 			quiet = new Set(now.silent.keys());
 			known = now.found.filter(({ folder }) => existsSync(folder) && pluginsIn(folder).names.size > 0);
+			ended = [ended[1], since];
 			return known;
 		};
 
@@ -319,11 +323,14 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				looked.add(folder);
 				await tellNews({ ...before, ultimate }, problemsOf(seen, names, before.at), ctx);
 				// Checked out late, or an apply that got lost or cut a session off: committed, and still not what runs.
-				const failing = seen.failures.flatMap(({ failed }) => failed.map(({ plugin }) => plugin));
-				const left = marks().dirty.filter((plugin) => names.has(plugin) && !failing.includes(plugin));
+				const failing = failingOf(seen, names, before.at);
+				// One that only doesn't answer may do so because its repair never reached it.
+				const broken = failingOf({ ...seen, silent: new Map() }, names, before.at);
+				const left = marks().dirty.filter((plugin) => names.has(plugin) && !broken.has(plugin));
 				if (left.length > 0) why.set(folder, caughtUp.has(commit) ? WAITS.apply : WAITS.rest);
 				else why.delete(folder);
-				if (left.length === 0 && !failing.some((plugin) => names.has(plugin)))
+				// It takes two looks for repositories to tell a plugin that doesn't answer (`silent`).
+				if (left.length === 0 && failing.size === 0 && ended[0] > before.at)
 					await self.tx(async (tx) => {
 						if ((await tx.get(ran, { folder }))?.commit !== commit) tx.put(ran, { folder, commit });
 					}, ctx);
@@ -413,6 +420,8 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			why.set(folder, WAITS.load);
 			// First: the load may replace this plugin, and one that fails is not tried again for the same commit.
 			await write(row);
+			if (row.copy !== before.copy)
+				await dropOldCopies(copies()).catch((error) => reportError("loader: dropping old copies", error, ctx));
 			looked.add(folder);
 			try {
 				await runtime.value.apply(ctx);
@@ -439,25 +448,25 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const locks = locksOf(tops);
 			const marks = await now(runtime.value.plugins.marks, ctx);
 			const failures = await now(runtime.value.plugins.failures, ctx);
+			const lastApply = await now(runtime.value.plugins.lastApply, ctx);
 			const seen = loading.get(folder) ?? row.seen;
 			const waiting = await landedIn(folder, seen, await tipOf(folder, target), [...roots, ...locks]);
 
-			const failing = new Set<string>(failures.flatMap(({ failed }) => failed.map(({ plugin }) => plugin)));
+			const broken = [...failingOf({ failures, lastApply, silent }, names, row.at)];
 			const last = await self.tx((tx) => tx.get(ran, { folder }), ctx);
+			const from = last?.commit ?? (await parentOf(folder, row.commit));
 			/** What was loaded and doesn't run in one of `plugins`. */
 			const lostIn = async (plugins: readonly string[]) => {
 				const own = plugins.flatMap((plugin) => dirs.get(plugin) ?? []);
 				if (own.length === 0) return [];
-				const since = (paths: readonly string[]) =>
-					landedIn(folder, last?.commit ?? `${row.commit}^`, seen, [...paths, ...locks]);
+				const since = (paths: readonly string[]) => landedIn(folder, from, seen, [...paths, ...locks]);
 				const found = await since([...own, ...roots.map((root) => join(root, "shared"))]);
 				// None in their own folders: what they import from another plugin's changed.
 				return found.length > 0 ? found : since(roots);
 			};
-			const broken = [...failing].filter((plugin) => names.has(plugin));
 			const failed = await lostIn(broken);
 			// While something waits, its files are there already and mark their plugins.
-			const left = waiting.length > 0 ? [] : marks.dirty.filter((plugin) => !failing.has(plugin));
+			const left = waiting.length > 0 ? [] : marks.dirty.filter((plugin) => !broken.includes(plugin));
 			const partly = (await lostIn(left)).filter(({ commit }) => !failed.some((other) => other.commit === commit));
 			return waitingLines(
 				target,
