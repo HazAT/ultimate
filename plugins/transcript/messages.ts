@@ -8,7 +8,7 @@ import type { Category } from "./run-words.ts";
 const counting =
 	(words: Readonly<Record<Category, readonly [one: string, many: string]>>) => (of: Category, count: number) =>
 		`${count} ${words[of][count === 1 ? 0 : 1]}`;
-const naming = (words: Readonly<Record<Category, string>>) => (of: Category) => words[of];
+const naming = (words: Readonly<Record<Category | "writing", string>>) => (of: Category | "writing") => words[of];
 
 export const messages = transcriptPlugin.messages({
 	en: {
@@ -100,6 +100,7 @@ export const messages = transcriptPlugin.messages({
 			script: "Scripting",
 			update: "Updating",
 			tool: "Calling",
+			writing: "Writing",
 		}),
 		runMore: (count: number) => `+${count} more`,
 		runSteps: (count: number) => `${count} steps`,
@@ -197,6 +198,7 @@ export const messages = transcriptPlugin.messages({
 			script: "Skriptet",
 			update: "Berichtet",
 			tool: "Ruft auf",
+			writing: "Schreibt",
 		}),
 		runMore: (count: number) => `+${count} weitere`,
 		runSteps: (count: number) => `${count} Schritte`,
