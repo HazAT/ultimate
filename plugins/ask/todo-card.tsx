@@ -10,6 +10,7 @@ import { EventCard, type Tone } from "../shared/event-card.tsx";
 import { Talk } from "../shared/icons.tsx";
 import styles from "./ask.module.css";
 import { Time, ToChat } from "./ask-card.tsx";
+import { useHandOver } from "./contract.web.ts";
 import { Chevron } from "./icons.tsx";
 import { Words } from "./question.tsx";
 import own from "./todo.module.css";
@@ -24,7 +25,7 @@ import {
 	type TodoView,
 } from "./todo.ts";
 import { Hand, Terminal } from "./todo-icons.tsx";
-import { type Chat, InChat, useHandOver } from "./todo-message.tsx";
+import { type Chat, InChat } from "./todo-message.tsx";
 import { todoMessages as messages } from "./todo-messages.ts";
 import { useShow } from "./todo-shown.tsx";
 import type { HeldTodo } from "./todo-terminal.tsx";

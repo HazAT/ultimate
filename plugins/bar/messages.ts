@@ -17,6 +17,14 @@ const moment = (at: number, ms: number) => {
 	return formatTime(at, { ...day, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 };
 const CLOCK = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+/** "Dec 26". */
+const date = (at: number) => formatTime(at, { month: "short", day: "numeric" });
+/** "14:05" today, else "Dec 25, 14:05". */
+const when = (at: number) =>
+	new Date(at).toDateString() === new Date().toDateString()
+		? formatTime(at, CLOCK)
+		: formatTime(at, { month: "short", day: "numeric", ...CLOCK });
+const isToday = (at: number) => new Date(at).toDateString() === new Date().toDateString();
 /** "14:20" today, else as `moment`. */
 const around = (at: number, now: number) =>
 	new Date(at).toDateString() === new Date(now).toDateString() ? formatTime(at, CLOCK) : moment(at, at - now);
@@ -103,8 +111,48 @@ export const messages = barPlugin.messages({
 		waitsOther: (commit: string) => `Its folder is at ${commit}, which isn't loaded`,
 		waitsFiles: "Its folder has changes that aren't loaded",
 		fails: (names: string) => `Fails to load: ${names}`,
-		copy: "Copy all of it",
+		copy: "Copy details",
 		copied: "Copied",
+		date,
+		clock: (at: number) => formatTime(at, CLOCK),
+		updating: "updating",
+		newer: "something newer",
+		runsRow: "Runs",
+		newestRow: "Newest",
+		main: "main",
+		buildOf: (build: string) => `build ${build}`,
+		patchesOn: (count: number) => (count === 1 ? "1 patch on top" : `${formatNumber(count)} patches on top`),
+		asOf: (commit: string) => `as of ${commit}`,
+		commitsNewer: (count: number) =>
+			count < 0 ? "newer" : count === 1 ? "1 commit newer" : `${formatNumber(count)} commits newer`,
+		andMore: (count: number) => `and ${formatNumber(count)} more`,
+		waitsForUltimate: "No release of Ultimate fits this build yet: it is offered once one does.",
+		nothingHere: "Nothing to update here: each landing is loaded.",
+		tickRoam: "Update Pi Roam",
+		tickUltimate: "Update Ultimate",
+		notChecked: "Not checked yet",
+		checking: "Checking…",
+		checked: (ago: string) => `Checked ${ago}`,
+		checkFailed: "the last check didn't work",
+		checkNow: "Check now",
+		handOver: "Update with Ultimate…",
+		handOverNote: "Opens its chat with the request in the box; you send it.",
+		noGlobal: "Ultimate above all projects has no chat on this Pi yet.",
+		updatingSince: (at: number) => `Updating since ${formatTime(at, CLOCK)}`,
+		updatingWho:
+			"Ultimate above all projects is at it. The page goes offline for about a minute while the Pi restarts.",
+		updated: (at: number) => `Updated ${isToday(at) ? "today at" : "on"} ${when(at)}`,
+		wentBack: (at: number) => `Went back ${isToday(at) ? "today at" : "on"} ${when(at)}`,
+		failed: (at: number) => `The update failed ${isToday(at) ? "today at" : "on"} ${when(at)}`,
+		cutOff: (step: string) => `The update stopped at "${step}". Run again, it carries on.`,
+		wayBack: "Way back:",
+		openChat: "Open its chat",
+		/** What the person sends Ultimate above all projects, in their own name. */
+		askUpdate: (roam: string, ultimate: string) =>
+			`Update ${[roam === "" ? "" : `Pi Roam to build ${roam}`, ultimate === "" ? "" : `Ultimate to ${ultimate}`]
+				.filter((each) => each !== "")
+				.join(" and ")}.`,
+		askSwitch: (commit: string) => `Update Pi Roam on this Pi to main ${commit}.`,
 	},
 	de: {
 		bar: "Statusleiste",
@@ -172,7 +220,49 @@ export const messages = barPlugin.messages({
 		waitsOther: (commit: string) => `Der Ordner steht auf ${commit}, was nicht geladen ist`,
 		waitsFiles: "Der Ordner hat Änderungen, die nicht geladen sind",
 		fails: (names: string) => `Lädt nicht: ${names}`,
-		copy: "Alles kopieren",
+		copy: "Details kopieren",
 		copied: "Kopiert",
+		date,
+		clock: (at: number) => formatTime(at, CLOCK),
+		updating: "aktualisiert",
+		newer: "etwas Neueres",
+		runsRow: "Läuft",
+		newestRow: "Neuestes",
+		main: "main",
+		buildOf: (build: string) => `Build ${build}`,
+		patchesOn: (count: number) => (count === 1 ? "1 Patch darauf" : `${formatNumber(count)} Patches darauf`),
+		asOf: (commit: string) => `Stand ${commit}`,
+		commitsNewer: (count: number) =>
+			count < 0 ? "neuer" : count === 1 ? "1 Commit neuer" : `${formatNumber(count)} Commits neuer`,
+		andMore: (count: number) => `und ${formatNumber(count)} weitere`,
+		waitsForUltimate: "Zu diesem Build passt noch kein Release von Ultimate: Es wird angeboten, sobald eines passt.",
+		nothingHere: "Hier gibt es nichts zu aktualisieren: Jede Landung wird geladen.",
+		tickRoam: "Pi Roam aktualisieren",
+		tickUltimate: "Ultimate aktualisieren",
+		notChecked: "Noch nicht geprüft",
+		checking: "Prüft…",
+		checked: (ago: string) => `Geprüft ${ago}`,
+		checkFailed: "die letzte Prüfung hat nicht geklappt",
+		checkNow: "Jetzt prüfen",
+		handOver: "Mit Ultimate aktualisieren…",
+		handOverNote: "Öffnet seinen Chat mit der Bitte im Eingabefeld; du schickst sie ab.",
+		noGlobal: "Ultimate über allen Projekten hat auf diesem Pi noch keinen Chat.",
+		updatingSince: (at: number) => `Aktualisiert seit ${formatTime(at, CLOCK)}`,
+		updatingWho:
+			"Ultimate über allen Projekten ist dabei. Die Seite ist etwa eine Minute offline, während der Pi neu startet.",
+		updated: (at: number) => `Aktualisiert ${isToday(at) ? "heute um" : "am"} ${when(at)}`,
+		wentBack: (at: number) => `Zurückgesetzt ${isToday(at) ? "heute um" : "am"} ${when(at)}`,
+		failed: (at: number) => `Die Aktualisierung ist ${isToday(at) ? "heute um" : "am"} ${when(at)} gescheitert`,
+		cutOff: (step: string) => `Die Aktualisierung hielt bei „${step}“ an. Nochmals gestartet, macht sie weiter.`,
+		wayBack: "Weg zurück:",
+		openChat: "Seinen Chat öffnen",
+		askUpdate: (roam: string, ultimate: string) =>
+			`Aktualisiere ${[
+				roam === "" ? "" : `Pi Roam auf Build ${roam}`,
+				ultimate === "" ? "" : `Ultimate auf ${ultimate}`,
+			]
+				.filter((each) => each !== "")
+				.join(" und ")}.`,
+		askSwitch: (commit: string) => `Aktualisiere Pi Roam auf diesem Pi auf main ${commit}.`,
 	},
 });

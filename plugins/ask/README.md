@@ -83,6 +83,8 @@ A command is asked of Editors and up, anything else of Participants and up. The 
 
 **A plugin's server code** asks for a command too (`ToDos` in `contract.server.ts`), as [an automation](../automations/README.md) does whose sign-in is gone. Its card stands in the Inbox alone, no agent gets anything of it, and the card says so.
 
+**A plugin's page** puts words into a chat's box as **Put in chat** does, with `useHandOver` from `contract.web.ts`: the status bar's **Update with Ultimate…** does.
+
 **What `ending` promises, and what it doesn't.** The server gives the agent no way to that terminal, its tools for terminals don't know it, and we store nothing it shows: that is in the server's memory and with the program that keeps it, until 10 minutes after
 the end. That keeps secrets out of chats and models. It is no wall: an agent with a shell on that machine runs as the same user there, and what the command itself writes into a file, the agent can read.
 
