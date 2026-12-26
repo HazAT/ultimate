@@ -9,14 +9,15 @@ import {
 	LockIcon,
 	useLinkHref,
 	useLinks,
-	useLocate,
 	useMe,
 	useMessages,
+	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { type PageShown, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import type { ComponentType, ReactNode } from "react";
 import type { Branch } from "../branches/contract.ts";
-import { TiledLabel, useBranchOf, useIsUltimate } from "../branches/contract.web.ts";
+import { TiledLabel, useBranchOf } from "../branches/contract.web.ts";
+import { unmarked } from "../shared/first-words.ts";
 import { Guard } from "../shared/guard.tsx";
 import { messages } from "./messages.ts";
 import styles from "./unavailable.module.css";
@@ -96,18 +97,19 @@ function Said({ branch }: { readonly branch: Branch | undefined }) {
 	);
 }
 
-/** The chat that started the branch, mostly its project's @ultimate; Home where that one is gone too. */
+const INFO = ["info"] as const;
+
+/** The chat that started the branch, mostly its project's @ultimate, by its name; Home where that one is gone too. */
 function ToStarter({ session, home }: { readonly session: SessionId; readonly home: ReactNode }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const target = { kind: "workspace", workspace: session } as const;
-	const located = useLocate(target).kind;
-	const ultimate = useIsUltimate(session);
-	if (located === "loading" || ultimate === "loading") return null;
-	if (located !== "ready") return home;
+	const hold = useWorkspace(session, INFO);
+	if (hold.kind === "loading") return null;
+	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
+	if (!info?.present) return home;
 	return (
-		<ButtonLink hierarchy="primary" href={links.href(target)}>
-			{t(ultimate ? "unavailableToUltimate" : "unavailableToStarter")}
+		<ButtonLink hierarchy="primary" href={links.href({ kind: "workspace", workspace: session })}>
+			{t("unavailableOpen", unmarked(info.name))}
 		</ButtonLink>
 	);
 }
