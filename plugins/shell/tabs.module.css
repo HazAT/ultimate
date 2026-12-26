@@ -234,10 +234,10 @@
 	white-space: nowrap;
 }
 
-/* Whose @ultimate it is, in the colour of the project's band in the sidebar (`--hue`: hues.ts). */
+/* Whose @ultimate it is. */
 .project {
 	max-inline-size: 10rem;
-	color: light-dark(oklch(0.48 0.12 var(--hue)), oklch(0.8 0.11 var(--hue)));
+	color: var(--semantic-color-text-primary);
 	font-weight: 600;
 }
 

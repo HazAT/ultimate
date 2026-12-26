@@ -21,8 +21,8 @@ export type Tab = {
 	/** Finished, but its session stays, with work nobody landed. */
 	readonly kept: boolean;
 };
-/** A project as its tab names it: in the colour of its band (hues.ts). */
-export type Named = { readonly name: string; readonly hue: number };
+/** A project as its tab names it. */
+export type Named = { readonly name: string };
 type TabsNow = {
 	readonly ultimate: SessionId;
 	/** None for the one above all projects. */
@@ -36,7 +36,7 @@ type TabsNow = {
 // one without `stored` gives it a new name, here the next number; one with `stored` gets a higher version.
 
 /** Of each place with an @ultimate, as the sidebar has it: only what this reader may see. For the page's life. */
-export const TabsOf = shellPlugin.pageSlot<TabsNow | undefined>("tabs-now-3", { initial: undefined });
+export const TabsOf = shellPlugin.pageSlot<TabsNow | undefined>("tabs-now-4", { initial: undefined });
 
 /** What there is for this person anywhere, as the sidebar has it. For the page's life. */
 export const Total = shellPlugin.pageSlot<ForYou>("total", { initial: NOTHING_FOR_YOU });

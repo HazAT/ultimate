@@ -3,10 +3,18 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { GithubRepository } from "../branches/contract.ts";
 import { lucide, Out } from "../shared/icons.tsx";
+import { even } from "./even.tsx";
 import { messages } from "./messages.ts";
 import tree from "./tree.module.css";
 
 const Lock = lucide("M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2m2 0V7a5 5 0 0 1 10 0v4");
+
+// Drawn in lines, as the signs above it: GitHub's own mark is a full disc and looks larger.
+const Github = even(
+	lucide(
+		"M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5a4.8 4.8 0 0 0-1 3.5v4M9 18c-4.51 2-5-2-7-2",
+	),
+);
 
 export function Repo({ name, visibility }: GithubRepository) {
 	const { t } = useMessages(messages);
@@ -22,9 +30,9 @@ export function Repo({ name, visibility }: GithubRepository) {
 			target="_blank"
 			title={opens}
 		>
-			<svg aria-hidden="true" fill="currentColor" viewBox="0 0 16 16">
-				<path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
-			</svg>
+			<span className={tree.repoSign}>
+				<Github />
+			</span>
 			<span className={tree.repoName}>
 				<span>{owner}/</span>
 				<span>{repository}</span>

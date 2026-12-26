@@ -3,7 +3,7 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { createContext, type ReactNode, useContext } from "react";
-import { hueClass, type Machines } from "../branches/contract.web.ts";
+import { hueClass, type Machines, type ProjectLook, ProjectSign } from "../branches/contract.web.ts";
 import { Branch, Merge } from "../shared/icons.tsx";
 import type { Sign } from "../specialists/contract.ts";
 import { HUE, SignOf } from "../specialists/contract.web.ts";
@@ -164,10 +164,20 @@ export function NewsEnd({ row }: { readonly row: RailRow }) {
 	);
 }
 
-/** What the head of the project it is drawn in says at its end: what there is for this person, and how many agents work. */
-export const HeadNow = createContext({ forYou: NOTHING_FOR_YOU, working: 0 });
+/** The head of the project it is drawn in: its sign, and what it says at its end: what there is for this person, and how many agents work. */
+export const HeadNow = createContext<{
+	readonly look: ProjectLook;
+	readonly here: boolean;
+	readonly forYou: ForYou;
+	readonly working: number;
+}>({ look: { hue: 0, icon: null }, here: false, forYou: NOTHING_FOR_YOU, working: 0 });
 
-/** The same, drawn. The agents' number keeps its room, so that the other one stands still. */
+export function HeadSign({ row }: { readonly row: RailRow }) {
+	const { look, here } = useContext(HeadNow);
+	return <ProjectSign look={look} name={row.name} quiet={!here} />;
+}
+
+/** Its end, drawn. The agents' number keeps its room, so that the other one stands still. */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
 	const { forYou, working } = useContext(HeadNow);

@@ -214,6 +214,12 @@
 	font-weight: 600;
 }
 
+/* A project's sign is a tile of its own. */
+.sign > [data-ultimate-project-sign] {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
 [data-tile="ultimate"] .sign {
 	background: color-mix(in oklab, var(--brand) 22%, transparent);
 	color: var(--brand);
