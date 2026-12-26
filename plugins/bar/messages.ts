@@ -162,7 +162,7 @@ export const messages = barPlugin.messages({
 		reloadComingSince: (at: number) => `Landed at ${when(at)}, about to load`,
 		reloadingSince: (at: number) => `Loading since ${formatTime(at, { ...CLOCK, second: "2-digit" })}`,
 		reloadedAt: (at: number, ms: number) =>
-			`Loaded ${isToday(at) ? "today at" : "on"} ${when(at)}, in ${duration(Math.max(1_000, ms))}`,
+			`Loaded ${isToday(at) ? "today at" : "on"} ${when(at)}, in ${duration(ms)}`,
 		reloadFailedAt: (at: number) => `Loaded ${isToday(at) ? "today at" : "on"} ${when(at)}, and something fails`,
 		reloadWaits: (why: string) => `Waits for ${why}.`,
 		reloadWhat: "Plugins of this Pi load what landed by themselves. Agents go on, and open pages take the new code.",
@@ -293,7 +293,7 @@ export const messages = barPlugin.messages({
 		reloadComingSince: (at: number) => `Gelandet um ${when(at)}, wird gleich geladen`,
 		reloadingSince: (at: number) => `Lädt seit ${formatTime(at, { ...CLOCK, second: "2-digit" })}`,
 		reloadedAt: (at: number, ms: number) =>
-			`Geladen ${isToday(at) ? "heute um" : "am"} ${when(at)}, in ${duration(Math.max(1_000, ms))}`,
+			`Geladen ${isToday(at) ? "heute um" : "am"} ${when(at)}, in ${duration(ms)}`,
 		reloadFailedAt: (at: number) => `Geladen ${isToday(at) ? "heute um" : "am"} ${when(at)}, und etwas scheitert`,
 		reloadWaits: (why: string) => `Wartet auf: ${why}.`,
 		reloadWhat:
