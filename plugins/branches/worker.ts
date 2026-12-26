@@ -64,24 +64,19 @@ export default defineFacet((host, self) => {
 			"Branches: hand a change to a new session, normally in its own git worktree and branch; once it submits, the change is checked and landed, then its worktree is removed and its session archived.",
 		instructions:
 			"You hear by yourself when a branch you started landed, stopped, was concluded or could not start: never poll or wait for it. The new session knows only its prompt, so say everything it needs.",
-		tools: () => [...own(), ...others()],
+		tools: others,
 	});
 	thingHarness(self, RepositoryKind, (things) => {
 		const nearest = things.at(-1);
 		if (nearest === undefined) return {};
 		const { ref } = nearest;
 		const branch = withTicks(ref, "work")?.mine;
+		const coordinates = isCoordinator(branch?.value ?? null);
 		return {
-			...(isCoordinator(branch?.value ?? null) && {
-				// Under the same names, so that scripts call them as before.
-				kindTools: "withheld" as const,
-				tools: [...own().map((tool) => ({ ...tool, direct: true as const })), ...others(), settings()].map(
-					(tool) => ({
-						...tool,
-						name: agentTool(RepositoryKind.name, tool.name),
-					}),
-				),
-			}),
+			tools: [
+				...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
+				...(coordinates ? [settings()] : []),
+			].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
 			...(branch && { again: againWhen([branch], isCoordinator) }),
 			prompt: [
 				{
@@ -97,7 +92,10 @@ export default defineFacet((host, self) => {
 	});
 });
 
-/** What a coordinator calls directly; Pi Roam's `thingTools` takes only tools for scripts, so the part gives them. */
+/**
+ * What a coordinator calls directly. Pi Roam's `thingTools` takes only tools for scripts, so the part gives these to everyone:
+ * a name that `thingTools` has is refused to the part, even while its tools are withheld.
+ */
 const own = () => [submit(), conclude(), tell()];
 const others = () => [start(), wait(), list(), chat()];
 
