@@ -9,6 +9,7 @@ import { type ComponentType, useLayoutEffect, useRef, useState } from "react";
 import { guarded } from "../shared/guard.tsx";
 import { Section, SectionCard } from "../shared/section-card.tsx";
 import styles from "./changes.module.css";
+import { startFolded } from "./changes-folded.ts";
 import { KINDS, kindOf, placesOf } from "./kinds.ts";
 import { Lines } from "./lines-changed.tsx";
 import { messages } from "./messages.ts";
@@ -32,11 +33,23 @@ const InChanges = guarded("the kinds of changes", ({ session, value }: Conversat
 		const around = at.current?.parentElement;
 		if (!around) return;
 		// It comes once the repository is read, and never in another pane.
-		const look = () => setPane(around.querySelector(":scope > [data-vcs-pane]") ?? undefined);
+		let now: Element | undefined;
+		let stop: (() => void) | undefined;
+		const look = () => {
+			const found = around.querySelector(":scope > [data-vcs-pane]") ?? undefined;
+			if (found === now) return;
+			stop?.();
+			now = found;
+			stop = found && startFolded(found);
+			setPane(found);
+		};
 		look();
 		const observer = new MutationObserver(look);
 		observer.observe(around, { childList: true });
-		return () => observer.disconnect();
+		return () => {
+			observer.disconnect();
+			stop?.();
+		};
 	}, []);
 	return (
 		<>

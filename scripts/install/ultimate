@@ -49,6 +49,12 @@ main() {
 			rm -rf "$folder/ultimate.new"
 			fetch clone --quiet --depth 1 --branch "$branch" "$from" "$folder/ultimate.new" ||
 				fail "Ultimate could not be fetched from $from. Is this machine online?"
+			if [ -e "$folder/ultimate" ]; then
+				# Not a fetched one, so it can't be updated; `mv` would put the new one inside it.
+				aside=$folder/ultimate.$(date +%Y%m%d%H%M%S)
+				mv "$folder/ultimate" "$aside"
+				printf 'What was in %s/ultimate lies in %s now.\n' "$folder" "$aside"
+			fi
 			mv "$folder/ultimate.new" "$folder/ultimate"
 		fi
 	fi

@@ -121,7 +121,7 @@ By the role at the session the automation sends to:
 - **A script** is set and changed only by an agent, in a run a person asked for, while that agent may run commands on This device. It is asked again before each look; without it the automation pauses and says why. An Editor who
   resumes one has it run on theirs, with the agents of its session. Whoever may read the session now can read the script, its runs and the news, nobody else, not even who set it.
 - Waiting for a session's answer needs the right to read that session.
-- **What it can't know:** Pi Roam doesn't tell the server which person caused a run. The session reads it from its chat, so a message by somebody else during a run counts for the
+- **What it can't know:** Pi Roam doesn't tell the server which person caused a run. The server reads it from the call's chat, as crew does (`plugins/shared/asked.ts`), so a message by somebody else during a run counts for the
   rest of that run, which then does only what both may.
 
 ## Limits
