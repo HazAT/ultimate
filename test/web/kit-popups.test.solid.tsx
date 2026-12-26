@@ -1,6 +1,6 @@
 import { createAgent } from '@ui-sdk/core/agent'
 import { settle } from '@ui-sdk/core/testing'
-import { flush } from 'solid-js'
+import { createSignal, flush, Show } from 'solid-js'
 import { expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
@@ -37,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.solid.tsx'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card.solid.tsx'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.solid.tsx'
 import { useUiState } from '@/sdk/solid'
 import type { UiUpdateRequest } from '../../shared/protocol.ts'
 import { uiState } from '../../web/src/sdk/client.ts'
@@ -370,4 +371,121 @@ it('moves focus into Dialog and restores it to the trigger after Escape', async 
   await settle()
   expect(container.querySelector('[role="dialog"][data-open]')).toBeNull()
   expect(document.activeElement).toBe(trigger)
+})
+
+it('mounts children once in DialogContent, CommandGroup, DropdownMenuRadioItem, and TooltipContent', async () => {
+  const mounts = {
+    dialog: 0,
+    dialogShow: 0,
+    dialogRenderProp: 0,
+    commandGroup: 0,
+    radioItem: 0,
+    tooltip: 0,
+  }
+  const [showInner, setShowInner] = createSignal(false)
+  const [tipText, setTipText] = createSignal('Initial tip')
+  function probe(kind: keyof typeof mounts, text: string) {
+    return function Probe() {
+      mounts[kind] += 1
+      return <span>{text}</span>
+    }
+  }
+  const DialogProbe = probe('dialog', 'Direct child')
+  const DialogShowProbe = probe('dialogShow', 'Shown child')
+  const CommandGroupProbe = probe('commandGroup', 'Command child')
+  const RadioItemProbe = probe('radioItem', 'Radio child')
+  const TooltipProbe = probe('tooltip', 'Tooltip child')
+
+  const container = renderSolid(() => (
+    <>
+      <Dialog defaultOpen>
+        <DialogTrigger>Open single-mount dialog</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Single mount</DialogTitle>
+          <DialogProbe />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog defaultOpen>
+        <DialogTrigger>Open sole-Show dialog</DialogTrigger>
+        <DialogContent showCloseButton={false}>
+          <Show when={showInner()}>
+            <DialogTitle>Shown dialog</DialogTitle>
+            <DialogShowProbe />
+          </Show>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog defaultOpen>
+        <DialogTrigger>Open render-prop dialog</DialogTrigger>
+        <DialogContent>
+          {(state) => {
+            mounts.dialogRenderProp += 1
+            return (
+              <>
+                <DialogTitle>Render prop</DialogTitle>
+                <span data-testid="dialog-open-state">{String(state.open)}</span>
+              </>
+            )
+          }}
+        </DialogContent>
+      </Dialog>
+
+      <Command>
+        <CommandInput aria-label="Search single-mount commands" />
+        <CommandList>
+          <CommandGroup heading="Items">
+            <CommandGroupProbe />
+            <CommandItem value="one">One</CommandItem>
+          </CommandGroup>
+        </CommandList>
+      </Command>
+
+      <DropdownMenu defaultOpen>
+        <DropdownMenuTrigger>Open single-mount menu</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuRadioGroup value="a">
+            <DropdownMenuRadioItem value="a">
+              <RadioItemProbe />
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Tooltip>
+        <TooltipTrigger aria-label="Single-mount tooltip trigger">Help</TooltipTrigger>
+        <TooltipContent>
+          <TooltipProbe />
+        </TooltipContent>
+      </Tooltip>
+
+      <Tooltip>
+        <TooltipTrigger aria-label="Reactive tooltip trigger">Status</TooltipTrigger>
+        <TooltipContent>
+          <span data-testid="reactive-tip">{tipText()}</span>
+        </TooltipContent>
+      </Tooltip>
+    </>
+  ))
+  await settle()
+
+  expect(mounts).toEqual({
+    dialog: 1,
+    dialogShow: 0,
+    dialogRenderProp: 1,
+    commandGroup: 1,
+    radioItem: 1,
+    tooltip: 1,
+  })
+
+  setShowInner(true)
+  flush()
+  expect(mounts.dialogShow).toBe(1)
+  expect(container.textContent).toContain('Shown child')
+  expect(container.querySelector('[data-testid="dialog-open-state"]')?.textContent).toBe('true')
+  expect(container.querySelector('[data-testid="reactive-tip"]')?.textContent).toBe('Initial tip')
+
+  setTipText('Updated tip')
+  flush()
+  expect(container.querySelector('[data-testid="reactive-tip"]')?.textContent).toBe('Updated tip')
 })
