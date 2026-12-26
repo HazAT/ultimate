@@ -1155,7 +1155,7 @@
 	background: none;
 }
 
-:has(> [data-transcript-drawn] > .reply) > :not([data-transcript-drawn]) {
+:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .reply) > :not([data-transcript-drawn]) {
 	display: none;
 }
 

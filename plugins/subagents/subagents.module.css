@@ -3,12 +3,17 @@
 .line {
 	min-inline-size: 0;
 	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+	padding-inline-end: var(--reader-room, 0px);
 }
 
 /* Without a message box, as for who may only read, reader mode's button floats over the line's end. It makes room for itself
  * only where Share stands beside the line. */
-:has(> [data-ultimate-reader-controls="shell"]) :not(:has(~ [data-coding-here])) > .both > .line {
-	padding-inline-end: calc(var(--semantic-dimension-size-medium) + 2 * var(--semantic-dimension-space-gap-small));
+:has(> [data-ultimate-reader-controls="shell"]) {
+	--reader-room: calc(var(--semantic-dimension-size-medium) + 2 * var(--semantic-dimension-space-gap-small));
+}
+
+:where([data-main-foot] > * > *):has(~ [data-coding-here]) {
+	--reader-room: 0px;
 }
 
 /* The line, and on a phone the key to a coordinator's changes at its end. */

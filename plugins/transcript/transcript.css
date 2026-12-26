@@ -428,11 +428,16 @@
 	block-size: 1.125rem;
 }
 
-/* The arrow to the chat's end: at the text's end, where it covers the fewest words. */
+/* The arrow to the chat's end: at the text's end, where it covers the fewest words. Its height is Pi Roam's own, but for the
+ * line below. */
 [data-transcript-scroller] ~ :has(> [data-transcript-to-end]) {
 	--side: max(0.75rem, (100% - var(--semantic-dimension-size-max-width-content-medium)) / 2);
 
 	align-items: flex-end;
+	padding-block-end: var(
+		--ultimate-arrow,
+		calc(var(--semantic-dimension-space-padding-small) + var(--transcript-dock-overlap, 0px))
+	);
 	padding-inline: var(--side);
 
 	@container (inline-size > 42rem) {
@@ -441,33 +446,37 @@
 }
 
 /* The line over the chat's foot, with the helpers or who is here, stands on a ground of its own, so that no words show beside
- * it. The ground is the list's: the arrow stands on it. In reader mode there is no such line. */
-:root:not([data-ultimate-reader="all"], [data-ultimate-reader="text"])
-	[data-transcript]:has(+ * :is([data-subagents-bar], [data-ultimate-share-line] [data-coding-here])) {
-	& [data-transcript-scroller] ~ :has(> [data-transcript-to-end])::before {
-		position: absolute;
-		z-index: -1;
-		inset-block-end: 0;
-		inset-inline: max(0px, (100% - var(--semantic-dimension-size-max-width-content-medium)) / 2 - 2rem);
-		block-size: calc(var(--transcript-dock-overlap, 0px) + var(--ultimate-gap-part));
-		background: linear-gradient(transparent, var(--semantic-color-background-canvas) var(--ultimate-gap-part));
-		content: "";
+ * it. The ground is the list's: the arrow stands on it. In reader mode there is no such line. What the list draws of it goes
+ * down as a value: a rule that ends below this `:has()` would have the whole chat styled anew with each word. */
+:root:not([data-ultimate-reader="all"], [data-ultimate-reader="text"]) {
+	& [data-transcript]:has(+ * :is([data-subagents-bar], [data-ultimate-share-line] [data-coding-here])) {
+		--ultimate-ground: "";
+
+		/* With a message box nothing else stands at that line's end but, rarely, an agent's rights: the arrow does. */
+		&:has(+ * [data-composer]):not(:has(+ * [data-coding-elevated])) {
+			--ultimate-arrow: calc((var(--transcript-dock-overlap, 0px) - var(--semantic-dimension-size-medium)) / 2);
+		}
 	}
 
-	& + * [data-main-foot] > :has(> [data-ultimate-share-line])::before {
-		display: none;
-	}
-
-	/* With a message box nothing else stands at that line's end but, rarely, an agent's rights: the arrow does. */
-	&:has(+ * [data-composer]):not(:has(+ * [data-coding-elevated])) {
-		& [data-transcript-scroller] ~ :has(> [data-transcript-to-end]) {
-			padding-block-end: calc((var(--transcript-dock-overlap, 0px) - var(--semantic-dimension-size-medium)) / 2);
+	& [data-main-foot] > :has(> [data-ultimate-share-line]) {
+		&:has([data-subagents-bar], [data-ultimate-share-line] [data-coding-here])::before {
+			display: none;
 		}
 
-		& + * [data-main-foot] > * > :has(> [data-subagents-bar]) {
+		&:has(~ [data-composer]):not(:has([data-coding-elevated])) > :has(> [data-subagents-bar]) {
 			margin-inline-end: calc(var(--semantic-dimension-size-medium) + var(--semantic-dimension-space-gap-small));
 		}
 	}
+}
+
+[data-transcript-scroller] ~ :has(> [data-transcript-to-end])::before {
+	position: absolute;
+	z-index: -1;
+	inset-block-end: 0;
+	inset-inline: max(0px, (100% - var(--semantic-dimension-size-max-width-content-medium)) / 2 - 2rem);
+	block-size: calc(var(--transcript-dock-overlap, 0px) + var(--ultimate-gap-part));
+	background: linear-gradient(transparent, var(--semantic-color-background-canvas) var(--ultimate-gap-part));
+	content: var(--ultimate-ground, none);
 }
 
 /* An answer with no run before it: Pi Roam makes it as high as its own line of a run, which stood there. Ours is another. */
@@ -681,7 +690,7 @@
 
 		/* As the head's, no text under 12 px on a phone. */
 		@media (width < 48rem) {
-			& > [data-ultimate-message] ~ :has(> :is(time, [data-transcript-note])) > * {
+			& > [data-ultimate-message] ~ :has(> :is(time, [data-transcript-note])) > :is(time, [data-transcript-note]) {
 				font-size: var(--semantic-typography-code-secondary-font-size);
 			}
 		}

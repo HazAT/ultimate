@@ -292,7 +292,7 @@
 	border-radius: 0;
 }
 
-[data-coding-level] :has(> [data-coding-thing]) svg {
+:is([data-coding-level] *):has(> [data-coding-thing]) svg {
 	inline-size: 1rem;
 	block-size: 1rem;
 }

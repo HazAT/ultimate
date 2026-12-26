@@ -93,6 +93,8 @@ one anyway, else in a note to @ultimate (`tell`). It is never a question or a wa
 - One measure of 24 px cells, five text sizes, one corner, squares and no circles: `plugins/shell/README.md`, "One look". Take its values, add none.
 - What does something is a key that goes down when pressed (`data-ultimate-key`). No glow, no gradient.
 - No empty room: a row that shows nothing takes none.
+- `:has()` stands on what the rule styles, or on an element named before it (`:where([data-transcript-user] > *):has(…) > *`). On anything (`:has(…) > *`, `:root:has(…) .part`) it has
+  the whole page styled anew with each word that comes in, the slower the more the page shows. What lies below takes it as a value: `:root:has(…) { --part: none }`.
 - The same thing looks the same wherever it stands: find every place that shows it (sidebar, tabs, cards, finished rows, phone), change them all, or name in the question those you left.
 
 ### Tests: a small core

@@ -3,16 +3,17 @@
 :root:has([data-frame]):has([data-ultimate-bar]) {
 	--u-bar: calc(24px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
 }
-:root:has([data-ultimate-bar]) [data-frame] {
+:root [data-frame]:has(~ [data-ultimate-bar]) {
 	--frame-block-size: calc(100dvh - var(--u-bar));
 	--safe-area-inset-bottom: 0px;
 	block-size: calc(100dvh - var(--u-bar));
 	/* Elanor's layout is at least the window's height. */
 	min-block-size: 0;
 }
-/* The bar stands between the message box and a phone's edge, so the room Pi Roam keeps free for that edge goes. */
+/* The bar stands between the message box and a phone's edge, so the room Pi Roam keeps free for that edge goes. Not asked here whether
+ * there is a bar: that would style the whole page anew with each word in it. */
 @media (width < 48rem), (pointer: coarse) and (height < 30rem) {
-	:root:has([data-ultimate-bar]) [data-frame] [data-main-foot] {
+	:root [data-frame] [data-main-foot] {
 		--dock-room: 0px;
 	}
 }
@@ -36,18 +37,16 @@
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
 }
-:root:has([data-frame]) .bar {
-	display: flex;
+:root [data-frame] ~ .bar {
+	display: var(--u-bar-display, flex);
 }
 /* A phone's keyboard is up: the room is the message's. */
 :root:has([data-frame]):has([data-ultimate-bar]):has([data-composer][data-keyboard-up]) {
 	--u-bar: 0px;
-	& .bar {
-		display: none;
-	}
+	--u-bar-display: none;
 }
 @media print {
-	:root:has([data-frame]) .bar {
+	:root [data-frame] ~ .bar {
 		display: none;
 	}
 }
