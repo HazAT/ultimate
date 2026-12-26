@@ -58,7 +58,11 @@ that failed or waits to be applied, and other plugins' controls are behind your 
 - **The Pi's address** (`/`) opens what an owner chose under Preferences, This Pi, Start app. "Ultimate" opens the @ultimate you used last on this device, else the first you may open, else Pi Roam's start screen.
   On a Pi that `ultimate.setup` set up it is Ultimate's Home.
 - **Theme:** your choice in Pi Roam, else the device's. Fonts are Inter and JetBrains Mono.
-- **The Inbox** shows each request as a card, and what opens from it without a second frame (`inbox.css`). Its number and the dot at its way in are amber for what waits for you; news of automations alone is a blue dot. No session's row counts what stands in the Inbox alone. Scrollbars are thin on every page; behind an open sheet none shows.
+- **The Inbox** shows each request as a card, and what opens from it without a second frame (`inbox.css`). Each says first which project it comes from, by its sign and name, and who asks there: a coordinator by its label, also once it is finished, @ultimate, a specialist
+  by its sign, a session or an automation by its name. The Ultimate above all projects stands there without one. A helper and a side conversation ask as their session. Where both don't fit in a line, the label takes one of its own. Pi Roam's own line stays for what a person or a
+  plugin asks, for sessions outside projects, for a person's session that was archived, and where you have no role in the project.
+- **The way to the Inbox** in the sidebar's foot has an amber number of what waits for you there; news of automations alone is a blue dot. That a branch stopped is in it, as the Inbox asks what to do; in the sidebar's rows that is `stuck` instead, so their numbers can add up to less.
+  A goal that waits for you is the other way round. No session's row counts what stands in the Inbox alone. Scrollbars are thin on every page; behind an open sheet none shows.
 - Ultimate's U stands for Pi Roam's mark, in the browser's tab too, whose name begins with the project's.
 
 ## One look
@@ -94,7 +98,7 @@ its helpers are shown or counted to others. A machine's name comes from Pi Roam'
 
 ## How it works
 
-It replaces Pi Roam's `RailView`, `PaneTabBar`, `SessionStripView`, `CodingScreenTitle`, `TitleBarView` (a phone's in a browser; everywhere else Pi Roam's own is drawn) and `WorkingMark`; the rows are Pi Roam's own, with their menus, renaming, dragging and pinning. Colours, type and radii are values for Pi Roam's
+It replaces Pi Roam's `RailView`, `PaneTabBar`, `SessionStripView`, `CodingScreenTitle`, `TitleBarView` (a phone's in a browser; everywhere else Pi Roam's own is drawn) and `WorkingMark`; the rows are Pi Roam's own, with their menus, renaming, dragging and pinning. Around Pi Roam's `RailFootView`, `RowList` and `RequestSheet` it draws the Inbox's number and who asks. Colours, type and radii are values for Pi Roam's
 design tokens (`look.css`). If a part fails, Pi Roam's own shows until the page loads again.
 
 ## Limits
@@ -103,6 +107,7 @@ design tokens (`look.css`). If a part fails, Pi Roam's own shows until the page 
 - Two people can see a project in different colours, if they don't see the same projects.
 - Tabs, and rows Pi Roam draws (Pinned, projects without @ultimate), don't name a machine. One that is only reached by `ssh` from a command isn't known.
 - The installed app's name and icon, the page while it loads and the signed-out page stay Pi Roam's.
+- Who asks stands in the Inbox's rows by their props (`inbox-askers.tsx`), which Pi Roam doesn't promise. A request to run a sign-in for an automation names its session, not the automation.
 - A Pi Roam update can break what goes by its names: the model of its sidebar, `data-*` attributes, message keys, the address of a helper's tab, the drawing of its mark. Mostly Pi Roam's own shows then.
 
 ## When it is off

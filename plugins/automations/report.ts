@@ -95,6 +95,10 @@ export const ReportRequest = automationsPlugin.request("report", {
 export const isToRead = ({ type, input }: { readonly type: string; readonly input: unknown }) =>
 	type === ReportRequest.name && !waits((input as Report).kind);
 
+/** The name of the automation a request comes from; `undefined`: from none. */
+export const automationOf = ({ type, input }: { readonly type: string; readonly input: unknown }) =>
+	type === ReportRequest.name ? (input as Report).name : undefined;
+
 const DESCRIBED: Record<Report["kind"], (name: string) => string> = {
 	news: (name) => `The automation “${name}” found news`,
 	over: (name) => `The automation “${name}” ended`,

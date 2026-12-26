@@ -41,6 +41,9 @@ export const TabsOf = shellPlugin.pageSlot<TabsNow | undefined>("tabs-now-4", { 
 /** What there is for this person anywhere, as the sidebar has it. For the page's life. */
 export const Total = shellPlugin.pageSlot<ForYou>("total", { initial: NOTHING_FOR_YOU });
 
+/** What of it the Inbox has; `undefined`: the sidebar doesn't say. For the page's life. */
+export const InInboxNow = shellPlugin.pageSlot<ForYou | undefined>("in-inbox", { initial: undefined });
+
 /** Tells the tabs who works in `place`; `undefined`: nothing new. */
 export function useTellTabs(place: WorkspaceId, now: TabsNow | undefined): void {
 	const [, tell] = usePageSlot(TabsOf, place);

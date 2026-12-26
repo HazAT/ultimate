@@ -47,7 +47,7 @@ import {
 	useUnreads,
 } from "./states.ts";
 import { Still, useBusyHands } from "./still.ts";
-import { Total } from "./tabs-now.ts";
+import { InInboxNow, Total } from "./tabs-now.ts";
 import { GlobalRow, ProjectBlock } from "./tree.tsx";
 
 /** Pi Roam's section with every place. Were it renamed, it still draws, with our projects a second time. */
@@ -192,12 +192,17 @@ function useTotal({ waits, news }: ForYou): void {
 	}, [hasNews]);
 }
 
-/** Has Pi Roam's Inbox count what waits and mark what is only to read (inbox.css). It knows one number for both. */
+/** Has Pi Roam's Inbox and the way to it count what waits and mark what is only to read (inbox.css). It knows one number for both. */
 function useInboxMark({ waits, news }: ForYou): void {
+	const [, tell] = usePageSlot(InInboxNow);
 	useEffect(() => {
-		if (news === 0) return;
+		tell({ waits, news });
+		return () => tell(undefined);
+	}, [waits, news, tell]);
+	useEffect(() => {
+		if (waits + news === 0) return;
 		const root = document.documentElement;
-		root.setAttribute("data-ultimate-inbox", waits === 0 ? "news" : "both");
+		root.setAttribute("data-ultimate-inbox", waits === 0 ? "news" : news === 0 ? "waits" : "both");
 		root.style.setProperty("--ultimate-inbox", JSON.stringify(shortOf(waits)));
 		return () => {
 			root.removeAttribute("data-ultimate-inbox");
