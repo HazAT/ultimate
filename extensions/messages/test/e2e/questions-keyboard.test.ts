@@ -28,7 +28,8 @@ const questions: JsonValue[] = [
         label: 'one-line intent plus breadcrumb',
         key: 'a',
         recommended: true,
-        preview: '[Docs](https://example.com) and [Section](#section)',
+        preview:
+          '[Docs](https://example.com), [Section](#section) and [Keys](#open-shortcuts.open)\n\n```sh\nls\n```',
       },
       { label: 'drop them, rely on abstracts', key: 'b' },
       { label: 'leave as is', key: 'c' },
@@ -193,7 +194,7 @@ it('answers a decisions card with letters, arrows and Enter', async () => {
   await until(async () => (await picked())!.state === 'answered')
 })
 
-it('keeps Enter and letters on a focused link in an option preview', async () => {
+it('keeps Enter and letters on a focused control in an option preview', async () => {
   const { page, card } = await openCard()
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('ArrowUp')
@@ -217,6 +218,16 @@ it('keeps Enter and letters on a focused link in an option preview', async () =>
   expect(await selected.allTextContents()).toEqual(before)
   await page.keyboard.press('Enter')
   expect(await first()).toBe(true)
+  await card.getByTitle('Copy code').focus()
+  await page.keyboard.press('b')
+  await page.keyboard.press('Enter')
+  expect(await selected.allTextContents()).toEqual(before)
+  expect(await first()).toBe(true)
+  await card.locator('button[data-open-place]').focus()
+  await page.keyboard.press('b')
+  expect(await selected.allTextContents()).toEqual(before)
+  await page.keyboard.press('Enter')
+  await card.waitFor({ state: 'hidden' })
 })
 
 it('sends a held answer when the page is left inside the undo window', async () => {
