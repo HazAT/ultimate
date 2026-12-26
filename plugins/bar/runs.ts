@@ -194,11 +194,17 @@ async function roamNow(commit: string, { plugins, home }: ServerRuntime): Promis
 	if (head === "") {
 		const now = built(root, version);
 		const newer = newerBuild(root);
-		return { now, next: newer === undefined ? null : built(newer, versionIn(newer)), uncommitted: 0, folder };
+		return {
+			git: false,
+			now,
+			next: newer === undefined ? null : built(newer, versionIn(newer)),
+			uncommitted: 0,
+			folder,
+		};
 	}
 	const now = commit === "" ? { ...built(root, version), build: "" } : await codeAt(root, commit, version);
 	const next = commit === "" || commit === head ? null : await codeAt(root, head, await versionAt(root, head));
-	return { now, next, uncommitted: await uncommittedIn(join(root, "../..")), folder };
+	return { git: true, now, next, uncommitted: await uncommittedIn(join(root, "../..")), folder };
 }
 
 /** pi.dev's folder of a build, and ours of one with our patches (`scripts/install/patches.mjs`). */

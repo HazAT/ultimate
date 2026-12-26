@@ -3,6 +3,12 @@ import { duration } from "../shared/duration.ts";
 import { costWords } from "../shared/subscriptions.ts";
 import { barPlugin } from "./plugin.ts";
 
+/** "Dec 26, 2026, 14:00". */
+const day = (at: number) =>
+	formatTime(at, {
+		...({ year: "numeric", month: "short", day: "numeric" } as const),
+		...({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const),
+	});
 const percent = (share: number) => formatNumber(share, { style: "percent", maximumFractionDigits: 0 });
 const DAY = 24 * 60 * 60_000;
 /** "Mon 14:00", and "Jan 9, 14:00" once a weekday alone could be the wrong one. */
@@ -65,6 +71,33 @@ export const messages = barPlugin.messages({
 			count === 1
 				? "What one of them used before this bar came could not be read. It is added once it runs again."
 				: `What ${count} of them used before this bar came could not be read. It is added once they run again.`,
+		runsName: "What this Pi runs",
+		day,
+		patched: "patched",
+		edited: "edited",
+		build: (build: string) => `pi.dev's build ${build}`,
+		after: (count: number, tag: string) =>
+			count === 0
+				? `the release ${tag}`
+				: `${formatNumber(count)} ${count === 1 ? "commit" : "commits"} after ${tag}`,
+		onTop: (count: number) => (count === 1 ? "1 patch on top:" : `${formatNumber(count)} patches on top:`),
+		withPatches: "With Ultimate's patches",
+		older: (count: number) => `and ${formatNumber(count)} older`,
+		unknown: "unknown",
+		unknownRoam: "Its folder changed since the start, so the commit isn't known.",
+		noGit: "Not from a git repository",
+		release: (commit: string) => `Release ${commit}`,
+		ranEdited: "Loaded with changes that weren't committed",
+		uncommitted: (count: number) =>
+			count === 1 ? "1 uncommitted file in its folder" : `${formatNumber(count)} uncommitted files in its folder`,
+		waitsRestart: (what: string) => `Waits for a restart: ${what}`,
+		waits: (count: number) =>
+			count === 1 ? "1 commit isn't loaded yet:" : `${formatNumber(count)} commits aren't loaded yet:`,
+		waitsOther: (commit: string) => `Its folder is at ${commit}, which isn't loaded`,
+		waitsFiles: "Its folder has changes that aren't loaded",
+		fails: (names: string) => `Fails to load: ${names}`,
+		copy: "Copy all of it",
+		copied: "Copied",
 	},
 	de: {
 		bar: "Statusleiste",
@@ -102,5 +135,34 @@ export const messages = barPlugin.messages({
 			count === 1
 				? "Was eine davon vor dieser Leiste verbraucht hat, ließ sich nicht lesen. Es kommt dazu, sobald sie wieder läuft."
 				: `Was ${count} davon vor dieser Leiste verbraucht haben, ließ sich nicht lesen. Es kommt dazu, sobald sie wieder laufen.`,
+		runsName: "Was auf diesem Pi läuft",
+		day,
+		patched: "gepatcht",
+		edited: "geändert",
+		build: (build: string) => `Build ${build} von pi.dev`,
+		after: (count: number, tag: string) =>
+			count === 0
+				? `das Release ${tag}`
+				: `${formatNumber(count)} ${count === 1 ? "Commit" : "Commits"} nach ${tag}`,
+		onTop: (count: number) => (count === 1 ? "1 Patch darauf:" : `${formatNumber(count)} Patches darauf:`),
+		withPatches: "Mit den Patches von Ultimate",
+		older: (count: number) => `und ${formatNumber(count)} ältere`,
+		unknown: "unbekannt",
+		unknownRoam: "Der Ordner hat sich seit dem Start geändert, der Commit ist nicht bekannt.",
+		noGit: "Nicht aus einem Git-Repository",
+		release: (commit: string) => `Release ${commit}`,
+		ranEdited: "Mit Änderungen geladen, die nicht committet waren",
+		uncommitted: (count: number) =>
+			count === 1
+				? "1 nicht committete Datei im Ordner"
+				: `${formatNumber(count)} nicht committete Dateien im Ordner`,
+		waitsRestart: (what: string) => `Wartet auf einen Neustart: ${what}`,
+		waits: (count: number) =>
+			count === 1 ? "1 Commit ist noch nicht geladen:" : `${formatNumber(count)} Commits sind noch nicht geladen:`,
+		waitsOther: (commit: string) => `Der Ordner steht auf ${commit}, was nicht geladen ist`,
+		waitsFiles: "Der Ordner hat Änderungen, die nicht geladen sind",
+		fails: (names: string) => `Lädt nicht: ${names}`,
+		copy: "Alles kopieren",
+		copied: "Kopiert",
 	},
 });

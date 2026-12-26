@@ -137,9 +137,9 @@ export const PluginSource = obj({
 });
 export type PluginSource = Static<typeof PluginSource>;
 
-/** What this Pi runs. `next`: what a restart would start instead; `uncommitted`: of all of Pi Roam's folder. */
+/** What this Pi runs. `git`: Pi Roam's code is a checkout; `next`: what a restart would start instead; `uncommitted`: files there. */
 export const Told = obj({
-	roam: obj({ now: Code, next: union([Code, nul()]), uncommitted: int(), folder: str() }),
+	roam: obj({ git: bool(), now: Code, next: union([Code, nul()]), uncommitted: int(), folder: str() }),
 	sources: arr(PluginSource),
 });
 export type Told = Static<typeof Told>;
