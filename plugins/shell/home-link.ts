@@ -1,6 +1,7 @@
 // The U below the sidebar is Pi Roam's link to "/". Where "/" opens @ultimate (start.tsx) it would never show Home, so
-// there it names Home itself. Only the link's address is ours: replacing the row it stands in (`RailFootView`) means a
-// copy of all its buttons. Were its `data-*` names changed, the link leads to "/" again.
+// there it names Pi Roam's Home, which leads to Ultimate's where `ultimate.setup` runs. Only the link's address is ours:
+// replacing the row it stands in (`RailFootView`) means a copy of all its buttons. Were its `data-*` names changed, the
+// link leads to "/" again.
 import { DefaultApp } from "@earendil-works/pi-roam/v1";
 import { HomeApp } from "@earendil-works/pi-roam/v1/home";
 import { homePath, useHeld, useLinkHref } from "@earendil-works/pi-roam/v1/web";
