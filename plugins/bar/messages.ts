@@ -153,6 +153,25 @@ export const messages = barPlugin.messages({
 				.filter((each) => each !== "")
 				.join(" and ")}.`,
 		askSwitch: (commit: string) => `Update Pi Roam on this Pi to main ${commit}.`,
+		reloadName: "Reload of what landed",
+		reloadComing: "reload soon",
+		reloading: "reloading",
+		reloaded: (at: number) => `reloaded ${formatTime(at, CLOCK)}`,
+		reloadFailed: (at: number) => `reload failed ${formatTime(at, CLOCK)}`,
+		reloadComingSince: (at: number) => `Landed at ${when(at)}, about to load`,
+		reloadingSince: (at: number) => `Loading since ${formatTime(at, { ...CLOCK, second: "2-digit" })}`,
+		reloadedAt: (at: number, ms: number) =>
+			`Loaded ${isToday(at) ? "today at" : "on"} ${when(at)}, in ${duration(Math.max(1_000, ms))}`,
+		reloadFailedAt: (at: number) => `Loaded ${isToday(at) ? "today at" : "on"} ${when(at)}, and something fails`,
+		reloadWaits: (why: string) => `Waits for ${why}.`,
+		reloadWhat: "Plugins of this Pi load what landed by themselves. Agents go on, and open pages take the new code.",
+		reloadRepair:
+			"Where new code fails to load, the old one runs on. The project's Ultimate was told and has it repaired.",
+		brings: "Brings",
+		brought: "Brought",
+		reloadPlugins: (names: string) => `Plugins: ${names}`,
+		showAll: (count: number) => `Show all ${formatNumber(count)} lines`,
+		showLess: "Show less",
 	},
 	de: {
 		bar: "Statusleiste",
@@ -264,5 +283,25 @@ export const messages = barPlugin.messages({
 				.filter((each) => each !== "")
 				.join(" und ")}.`,
 		askSwitch: (commit: string) => `Aktualisiere Pi Roam auf diesem Pi auf main ${commit}.`,
+		reloadName: "Neu laden, was gelandet ist",
+		reloadComing: "lädt gleich",
+		reloading: "lädt neu",
+		reloaded: (at: number) => `neu geladen ${formatTime(at, CLOCK)}`,
+		reloadFailed: (at: number) => `Laden gescheitert ${formatTime(at, CLOCK)}`,
+		reloadComingSince: (at: number) => `Gelandet um ${when(at)}, wird gleich geladen`,
+		reloadingSince: (at: number) => `Lädt seit ${formatTime(at, { ...CLOCK, second: "2-digit" })}`,
+		reloadedAt: (at: number, ms: number) =>
+			`Geladen ${isToday(at) ? "heute um" : "am"} ${when(at)}, in ${duration(Math.max(1_000, ms))}`,
+		reloadFailedAt: (at: number) => `Geladen ${isToday(at) ? "heute um" : "am"} ${when(at)}, und etwas scheitert`,
+		reloadWaits: (why: string) => `Wartet auf: ${why}.`,
+		reloadWhat:
+			"Plugins dieses Pi laden von selbst, was gelandet ist. Agenten machen weiter, offene Seiten nehmen den neuen Code.",
+		reloadRepair:
+			"Wo neuer Code nicht lädt, läuft der alte weiter. Ultimate des Projekts weiß es und lässt es reparieren.",
+		brings: "Bringt",
+		brought: "Brachte",
+		reloadPlugins: (names: string) => `Plugins: ${names}`,
+		showAll: (count: number) => `Alle ${formatNumber(count)} Zeilen zeigen`,
+		showLess: "Weniger zeigen",
 	},
 });

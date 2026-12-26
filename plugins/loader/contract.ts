@@ -1,4 +1,5 @@
-// The message a failed load ends with. Data only, for any host.
+// The message a failed load ends with, and what an owner's page reads of a load. Data only, for any host.
+import { arr, EpochMs, int, nul, obj, oneOf, Server, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import { loaderPlugin } from "./plugin.ts";
 
 export type LoadProblem = {
@@ -16,3 +17,34 @@ export type CutSession = { readonly session: string; readonly title: string };
 
 /** The input that tells @ultimate that what landed doesn't run as it should. */
 export const LoadProblemEntry = loaderPlugin.entry<LoadProblem>("problem");
+
+/**
+ * The newest load of what landed: `coming` (landed, about to load, `waits` says for what), `loading`, then `loaded` or
+ * `failed` at `at` (`NO_TIME` before). `since`: when it was first seen. `commits`: the newest of those it brings, by
+ * short hash and title, of `count`; `plugins`: whose files changed; `failed` and `lines`: what fails since, and why.
+ */
+export const Reload = obj({
+	state: oneOf("coming", "loading", "loaded", "failed"),
+	since: EpochMs,
+	at: EpochMs,
+	commits: arr(obj({ commit: str(), title: str() })),
+	count: int(),
+	plugins: arr(str()),
+	waits: str(),
+	failed: arr(str()),
+	lines: str(),
+});
+export type Reload = Static<typeof Reload>;
+
+/** For owners only, as the bar's `Runs`: titles of commits and names of plugins may be private. Kept in the server's memory. */
+export const Reloads = loaderPlugin.remote("reloads", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		/** `null`: nothing was loaded since the server started. */
+		reload: union([Reload, nul()]),
+	},
+	methods: {},
+});

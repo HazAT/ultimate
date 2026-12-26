@@ -434,3 +434,43 @@
 .wrote {
 	font-family: var(--semantic-font-family-ui);
 }
+/* A load of what landed: the square hollow while it is coming, full and breathing while it loads, in the failure colour
+ * with its words once it failed; after a load that went well the time alone. */
+.reload {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	&:is([data-bar-reload="coming"], [data-bar-reload="loading"]) {
+		color: var(--semantic-color-text-primary);
+	}
+	&[data-bar-reload="failed"] {
+		color: var(--semantic-color-text-negative);
+	}
+}
+:is([data-bar-reload="coming"] > .square, .square[data-bar-reload="coming"]) {
+	background: none;
+	box-shadow: inset 0 0 0 1px var(--u-brand, var(--semantic-color-text-link));
+}
+:is([data-bar-reload="failed"] > .square, .square[data-bar-reload="failed"]) {
+	background: var(--semantic-color-text-negative);
+}
+@media (prefers-reduced-motion: no-preference) {
+	:is([data-bar-reload="loading"] > .square, .square[data-bar-reload="loading"]) {
+		animation: breathe 1.2s ease-in-out infinite;
+	}
+}
+@keyframes breathe {
+	50% {
+		opacity: 0.4;
+	}
+}
+.lines {
+	margin: 0;
+	white-space: pre-wrap;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+}
+.hash {
+	font-family: var(--semantic-font-family-code);
+	color: var(--semantic-color-text-secondary);
+}
