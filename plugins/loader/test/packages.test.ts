@@ -58,8 +58,10 @@ function ask(folder: string, version: string | undefined, { bad = false, own = "
 	}
 	const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
 	const { devDependencies: _, overrides: __, peerDependencies: ___, ...rest } = manifest;
-	// Without those that need a package of the real `package.json`, which would come from the network.
-	const chord = { plugins: rest.chord.plugins.filter((name: string) => !["functions", "transcript"].includes(name)) };
+	// Without those that need a package of the real `package.json`, also through another one, which would come from the network.
+	const chord = {
+		plugins: rest.chord.plugins.filter((name: string) => !["functions", "subagents", "transcript"].includes(name)),
+	};
 	writeFileSync(join(folder, "package.json"), JSON.stringify({ ...rest, chord, version: own, dependencies }));
 	const lock = { name: rest.name, version: own, lockfileVersion: 3, requires: true, packages };
 	writeFileSync(join(folder, "package-lock.json"), JSON.stringify(lock));
