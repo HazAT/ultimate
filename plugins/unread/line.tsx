@@ -83,7 +83,7 @@ function Visit({ session, place }: { readonly session: SessionId; readonly place
 	);
 }
 
-const OWN = ':has([data-transcript-user="own"])';
+const OWN = ':where([data-row-key]):has([data-transcript-user="own"])';
 /** How many messages of the reader's own may follow the last answer they saw: the line stands below those. */
 const OWN_MOST = 5;
 
@@ -235,7 +235,7 @@ function Going({ session, main, after, first, onDone }: GoingProps) {
 			if (!wanted || entry.kind !== "done") return;
 			done.current();
 			// One that no chat has any more would stay unread for good.
-			if (entry.value === undefined) return see([id]);
+			if (entry.value === undefined) return void see([id]);
 			links.replace(
 				{ kind: "workspace", workspace: session },
 				{ kind: "piece", piece: ["~c", main, "~entry", String(entry.value)] },
