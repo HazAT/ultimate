@@ -1,12 +1,12 @@
 // A question as everybody who reads the chat sees it, in the chat and in the Inbox: what it is about, its pictures, and
 // the answer card or how it ended.
-import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Collapsible } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { useHeld, useLinks, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { MessageMention } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { firstWords } from "../shared/first-words.ts";
+import { PageMarkdown } from "../shared/page-markdown.tsx";
 import { Unsent } from "../shared/unsent.tsx";
 import { AnswerCard } from "./answer-card.tsx";
 import styles from "./ask.module.css";
@@ -96,7 +96,7 @@ export function ToChat({ session }: { readonly session: SessionId }) {
 
 export const Said = ({ text }: { readonly text: string }) => (
 	<div className={styles.about}>
-		<Markdown text={text} />
+		<PageMarkdown text={text} />
 	</div>
 );
 

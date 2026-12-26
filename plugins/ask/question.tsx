@@ -1,8 +1,8 @@
 // One question of a card: its line, and while it is open its options, its scale or its field.
-import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 import { firstWords, unmarked } from "../shared/first-words.ts";
+import { PageMarkdown } from "../shared/page-markdown.tsx";
 import styles from "./ask.module.css";
 import { type Choice, choicesOf, keyOf, labelsOf, NO, numberOf, type Pick, YES } from "./card-state.ts";
 import { Field } from "./field.tsx";
@@ -15,7 +15,7 @@ import { Sign } from "./sign.tsx";
 /** What an agent wrote inside the card: Markdown in the card's own size. */
 export const Words = ({ text }: { readonly text: string }) => (
 	<div className={styles.markdown}>
-		<Markdown breaks text={text} />
+		<PageMarkdown breaks text={text} />
 	</div>
 );
 
@@ -217,7 +217,7 @@ function Options(props: {
 					{/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it. */}
 					<section aria-label={t("preview")} className={styles.previewBody} tabIndex={0}>
 						{shown?.preview ? (
-							<Markdown text={shown.preview} />
+							<PageMarkdown text={shown.preview} />
 						) : (
 							<span className={styles.quiet}>{t("noPreview")}</span>
 						)}
