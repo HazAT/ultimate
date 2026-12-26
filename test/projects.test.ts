@@ -1,5 +1,5 @@
 import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
-import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, stat, symlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { attach, fauxServer, post, prepareFauxServer, temp, until } from './helpers.ts'
@@ -173,4 +173,19 @@ it('leaves the project registration of a running owner alone when a second proce
   expect(JSON.parse(await readFile(join(home, 'project.json'), 'utf8'))).toMatchObject({
     root: aRoot,
   })
+})
+
+it('lists a project home once when the current home reaches it through a symlink', async () => {
+  const userHome = await temp('ultimate-project-symlink-')
+  const home = join(userHome, '.ultimate/projects/linked')
+  await mkdir(home, { recursive: true })
+  await writeFile(
+    join(home, 'project.json'),
+    JSON.stringify({ root: '/linked', name: 'Linked', openedAt: 1 }),
+  )
+  const link = join(userHome, 'current-home')
+  await symlink(home, link)
+  expect(await projects(userHome, link)).toEqual([
+    { root: '/linked', name: 'Linked', openedAt: 1, home, current: true, conversations: [] },
+  ])
 })
