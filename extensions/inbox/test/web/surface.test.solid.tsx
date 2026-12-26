@@ -2,12 +2,12 @@ import { settle } from '@ui-sdk/core/testing'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { expect, it, vi } from 'vitest'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import type { ConversationId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId } from '@earendil-works/pi-durable'
 import type { Message } from '../../../messages/refs.ts'
 import { closedItems, inboxItems, SELECTED } from '../../items.web.ts'
 import { InboxSurface } from '../../surface.solid.tsx'
 
-const harness = vi.hoisted(() => ({ messages: [] as Message[] }))
+const harness = vi.hoisted(() => ({ messages: [] as Message[], shots: undefined as unknown }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
   const { createRegistry } = await import('../../../../web/src/sdk/registry.ts')
@@ -16,7 +16,7 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     store: createStore(),
     registry: createRegistry(),
     uiState: createUiState(undefined),
-    api: {},
+    api: { history: async () => ({ entries: [harness.shots] }) },
   }
 })
 vi.mock('@/sdk/solid', async (importOriginal) => {
@@ -114,4 +114,53 @@ it('reads an answered question without moving the open item or offering to act o
   events.emit('inbox:open', { key: 'todo:1' })
   await settle()
   expect(pane().getAttribute('data-inbox-item')).toBe('todo:1')
+})
+
+it('steps through every image of the question it shows', async () => {
+  harness.shots = {
+    id: 9,
+    conversationId: 40,
+    kind: 'pi.tool-result',
+    model: [
+      {
+        role: 'toolResult',
+        content: ['AAAA', 'BBBB'].map((data) => ({ type: 'image', data, mimeType: 'image/png' })),
+      },
+    ],
+  }
+  const asked: Message = {
+    id: 7,
+    from: 40 as ConversationId,
+    to: 'user',
+    text: '**Pick a chart**\n\n![Chart](https://example.com/chart.png)',
+    at: 10,
+    reply: true,
+    state: 'answered',
+    images: { entry: 9 as EntryId, count: 2 },
+    questions: [{ text: 'Which chart?', kind: 'text' }],
+  }
+  harness.messages = [
+    asked,
+    {
+      ...asked,
+      id: 8,
+      from: 'user',
+      to: 40 as ConversationId,
+      re: 7,
+      at: 20,
+      images: undefined,
+      questions: undefined,
+      response: { answers: [{ question: 'Which chart?', answer: 'First' }] },
+    },
+  ]
+  uiState.set('ext.board.filter', 'all')
+  const container = renderSolid(() => <InboxSurface />)
+  await settle()
+  for (const ref of ['Answered questions · 1', 'Read Pick a chart (#7)']) {
+    expect(await agent.act({ steps: [{ ref, action: 'press' }] })).toMatchObject({ ok: true })
+    await settle()
+  }
+  container.querySelector<HTMLButtonElement>('[aria-label="Zoom Forwarded image 1"]')!.click()
+  await settle()
+  expect(document.querySelector('[role="dialog"][data-open]')?.textContent).toContain('2 / 3')
 })
