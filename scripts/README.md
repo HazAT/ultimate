@@ -41,6 +41,7 @@ scripts/lab look chat --size desktop --step 'fault kill-server' --step 'shot off
   with `--expect '<words of it>'`. All of them are in `errors`.
 - **`busy` is the place to show a visible change in:** a long chat with long model names, hundreds of millions of tokens, German prices, long titles, helpers, news, a question and failures, all made up
   (`lab-parts/busy-script.mjs`). The first command that names it makes it, in about a minute; it is a project of its own, so the other places stay as they are.
+- **`prints` has specialists:** a project of its own with two, their chats, and a tool that one asked @ultimate for, built, landed and told back (`lab-parts/prints-script.mjs`), made in half a minute.
 - **`phone` is 360 x 614** at 3 pixels per CSS pixel, what a page gets on a real one between the browser's bars. `--size` also takes any `<width>x<height>`; narrower than 768 it is a phone, with touch.
   `--lang de-DE` is the browser's language, which numbers and prices follow.
 - **`measure` and `fits` instead of a script of your own.** `measure <…>` puts an element's box, its text size and what in it is too wide into `measured`. `fits <…>` fails on the last: cut off without "…",

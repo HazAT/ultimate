@@ -215,6 +215,9 @@ code with the server's rights.
 `GET /x/ultimate.branches/preview/<port>/<id>` leads to a preview made with this repository's `scripts/lab preview`, or says that it has ended. It asks only ports 4850 to 4899. Whoever reaches
 the Pi may open such a link; the preview itself decides who gets in.
 
+`OwnCommits` in `contract.server.ts` commits single files an agent made, on the target branch in the repository's own folder and past the checks, for a plugin whose landed file gives an agent folders of its own
+([specialists](../specialists/README.md#its-files)). It holds the landers' lock while it does, takes nothing that is staged or changed since, and pushes nothing.
+
 ## When it is off
 
 No branch can be started, submitted or landed. Worktrees, commits and what was stored stay, and go on once it is on again. In old chats the cards about branches

@@ -29,6 +29,7 @@ a[data-onboarding-show-around] {
 		[href^="/-/plugin/ultimate.loader?"],
 		[href^="/-/plugin/ultimate.setup?"],
 		[href^="/-/plugin/ultimate.shell?"],
+		[href^="/-/plugin/ultimate.specialists?"],
 		[href^="/-/plugin/ultimate.subagents?"],
 		[href^="/-/plugin/ultimate.transcript?"],
 		[href^="/-/plugin/ultimate.unread?"]

@@ -10,6 +10,7 @@ import { type BranchId, RepositoryKind } from "../branches/contract.ts";
 import { type Elsewhere, isAway, OnMachine, useElsewhere } from "../branches/contract.web.ts";
 import { GoalsKind } from "../goals/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
+import { SpecialistsKind } from "../specialists/contract.ts";
 import { Ended, Sessions } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
 import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
@@ -28,6 +29,7 @@ import {
 import styles from "./rail.module.css";
 import { Repo } from "./repo.tsx";
 import { Coordinator, endedAt, type Item, Lander, Standing, Stuck, useStandingModel, Word } from "./rows.tsx";
+import { SpecialistBlock } from "./specialists.tsx";
 import {
 	type Asking,
 	forYouIn,
@@ -61,7 +63,7 @@ type BlockProps = {
 /** Memoized: a session that says something new draws only its own project again. */
 export const ProjectBlock = memo(function ProjectBlock({ project, model, own: rowModel, Places, here }: BlockProps) {
 	const { t } = useMessages(messages);
-	const { row, hue, ultimate, memory, github, branches, lander, goal } = project;
+	const { row, hue, ultimate, memory, github, branches, lander, goal, specialists, specialistsThing } = project;
 	const open = model.state.useOpening(row.workspace) !== "folded";
 	const answer = model.source.useRowLevel(row.workspace, row.path);
 	const level = answer.kind === "ready" ? model.level(answer.value) : undefined;
@@ -116,6 +118,15 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 			return each === undefined ? [] : [[workspace, each] as const];
 		}),
 	);
+
+	// Their chats stand below them, everybody else's sessions among "Sessions".
+	const chatsOf = new Map(
+		specialists.map(({ id, chats }) => {
+			const own = [...others.keys()].filter((session) => chats.some((chat) => chat === session));
+			return [id, own] as const;
+		}),
+	);
+	const chats = new Set([...chatsOf.values()].flat());
 
 	const { at, others: hasOthers } = useElsewhere(row.workspace);
 	// Only with another machine is there anything to ask.
@@ -199,7 +210,8 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 			handed: handed.map(({ branch }) => branch.branch),
 			landed: ended("landed"),
 			concluded: ended("closed"),
-			others: [...others.keys()],
+			others: [...others.keys()].filter((session) => !chats.has(session)),
+			chatsOf,
 			helpers,
 			folded: foldedOf(counts, narrow ? PHONE_ROWS : ROWS),
 		},
@@ -322,6 +334,24 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 									title={t("concludedTitle")}
 								/>
 							</div>
+							{specialistsThing === undefined
+								? null
+								: specialists.map((each) => {
+										const rows = (shown.chatsOf.get(each.id) ?? []).flatMap(
+											(session) => others.get(session) ?? [],
+										);
+										// Of one whose file is gone nothing is left to do but its chats.
+										return each.gone && rows.length === 0 ? null : (
+											<SpecialistBlock
+												key={each.id}
+												model={rowModel}
+												of={each}
+												project={row.workspace}
+												rows={rows}
+												thing={specialistsThing}
+											/>
+										);
+									})}
 							<Sessions
 								model={rowModel}
 								part={group("sessions")}
@@ -384,10 +414,11 @@ function useProjectThings(
 			things: (workspace, path, listed, grouping) => {
 				const things = model.things(workspace, path, listed, grouping);
 				if (workspace !== row.workspace || things.kind !== "ready") return things;
-				// The repository's row, which is the lander's above, and the memory's, where it only repeats @ultimate's: a
+				// The repository's row, which is the lander's above, the specialists', who have theirs, and the memory's, where it only repeats @ultimate's: a
 				// project from before the memory had its own name.
 				const repeats = (each: (typeof things.content)[number]) =>
 					each.thingKind === RepositoryKind.name ||
+					each.thingKind === SpecialistsKind.name ||
 					(each.thingKind === StandingKind.name && each.name === repeated);
 				return { ...things, content: things.content.filter((each) => !repeats(each)).map(named) };
 			},

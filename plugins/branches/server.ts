@@ -49,6 +49,7 @@ import { serveLanded } from "./landed-files.ts";
 import { serveLines } from "./landed-lines.ts";
 import { integrationIn, withLander } from "./landing.ts";
 import { refused } from "./own.ts";
+import { serveOwnCommits } from "./own-commits.ts";
 import { OwnersNow, serveOwners } from "./owners.ts";
 import { withoutPaths } from "./plain.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -88,6 +89,7 @@ export default defineFacet((host, self) => {
 	serveTold(host);
 	servePreview(host);
 	serveLanded(host);
+	serveOwnCommits(host);
 	serveLines(host);
 	host.serve(RepositoryConfiguring, ({ repository }) => ({
 		configure: ({ by, at, changes, from }, ctx) => configure(repository, at, by, changes, ctx, from),

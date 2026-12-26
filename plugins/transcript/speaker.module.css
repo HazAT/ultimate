@@ -25,6 +25,11 @@
 	white-space: nowrap;
 }
 
+/* In the colour of its tile. */
+.line[data-ultimate-speaker="specialist"] > .name {
+	color: var(--hue-text);
+}
+
 .role {
 	flex: none;
 	color: var(--semantic-color-text-secondary);

@@ -20,13 +20,23 @@ export function sizeOf(size) {
 	return { viewport: found, phone: found.width < 768 };
 }
 
-/** The address `place` means: a path, or a name `lab up` printed (`home`, `project`, `chat`, `ultimate`), or `busy`, made now if it isn't there. */
+/** The places that are made when somebody asks for them first. */
+const MADE = {
+	busy: async (lab) => (await import("./busy.mjs")).withBusy(lab),
+	prints: async (lab) => (await import("./prints.mjs")).withPrints(lab),
+};
+export async function makePlace(lab, place) {
+	if (!Object.hasOwn(MADE, place)) return;
+	if (lab.fresh) throw new Error(`a lab made with --fresh has no place ${place}`);
+	await MADE[place](lab);
+}
+
+/** The address `place` means: a path, or a name `lab up` printed (`home`, `project`, `chat`, `ultimate`), or one of `MADE`, made now if it isn't there. */
 export async function addressOf(lab, place) {
 	if (place.startsWith("/")) return place;
-	if (place === "busy" && lab.fresh) throw new Error("a lab made with --fresh has no place busy");
-	if (place === "busy") await (await import("./busy.mjs")).withBusy(lab);
+	await makePlace(lab, place);
 	if (Object.hasOwn(lab.places, place)) return lab.places[place];
-	throw new Error(`no place ${place}: a path, "new", "busy", or ${Object.keys(lab.places).join(", ")}`);
+	throw new Error(`no place ${place}: a path, "new", ${Object.keys(MADE).join(", ")}, or ${Object.keys(lab.places).join(", ")}`);
 }
 
 /** Reads what the server's log says from now on; `errors()` are the lines it wrote as errors. */
