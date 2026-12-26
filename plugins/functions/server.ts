@@ -198,7 +198,7 @@ export default defineFacet((host) => {
 	/** The settings in effect at `session`; `undefined` where the functions are disabled. */
 	const settingsAt = async (session: SessionId, root: Root) => {
 		const row = await nearest(session, FunctionsKind.name, "", root);
-		const thing = row && !row.hidden ? idOf(FunctionsKind, row) : undefined;
+		const thing = row && idOf(FunctionsKind, row);
 		if (thing === undefined) return undefined;
 		return withTicks(await root.get(FunctionsKind.contract, { workspace: session, thing }), "read")!.settings.value;
 	};

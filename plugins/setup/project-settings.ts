@@ -6,10 +6,8 @@ import {
 	idOf,
 	invalid,
 	isChordError,
-	type KindName,
 	type SessionId,
 	type ThingKind,
-	ThingsList,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -23,6 +21,7 @@ import { choiceOf } from "../crew/contract.server.ts";
 import { SWITCHED, Switches } from "../functions/contract.server.ts";
 import { FunctionsKind, switched } from "../functions/contract.ts";
 import { offeredAt } from "../shared/offered.ts";
+import { nearest } from "../shared/things.ts";
 import { isSameModel, type MayModel, shownModel } from "./coordinator.ts";
 import type { Root } from "./steps.ts";
 
@@ -82,14 +81,6 @@ async function shownAt({ project, session }: Mine, root: Root): Promise<Settings
 	};
 }
 
-/** The setting of kind `kind` that counts at `project`; `undefined` where none does, as when it is switched off there. */
-async function settingAt(project: WorkspaceId, kind: KindName, root: Root) {
-	const { list } = await root.get(ThingsList, { workspace: project, kind, from: "" });
-	const listed = await list.watch(root);
-	await listed.stop();
-	return listed.value.rows.findLast((row) => !row.hidden);
-}
-
 /** Gives the project a setting of its own, as somebody's "Override here" does. */
 async function makeOwn<C extends Contract, I, F>(
 	{ project, session }: Mine,
@@ -109,7 +100,7 @@ const OWN = (above: boolean) =>
 	above ? ["The project has a setting of its own now: a later change of the whole Pi's no longer reaches it."] : [];
 
 async function skillsAt(project: WorkspaceId, root: Root) {
-	const row = await settingAt(project, SkillsKind.name, root);
+	const row = await nearest(project, SkillsKind.name, "", root);
 	const thing = row && idOf(SkillsKind, row);
 	if (thing === undefined) return undefined;
 	const held = withTicks(await root.get(SkillsKind.contract, { workspace: project, thing }), "edit")!;
@@ -136,7 +127,7 @@ async function changeSkills(mine: Mine, { home, project }: Wanted<"skills">, may
 }
 
 async function sessionsAt(project: WorkspaceId, root: Root) {
-	const row = await settingAt(project, SessionDefaultsKind.name, root);
+	const row = await nearest(project, SessionDefaultsKind.name, "", root);
 	const thing = row && idOf(SessionDefaultsKind, row);
 	if (thing === undefined) return undefined;
 	const held = withTicks(await root.get(SessionDefaultsKind.contract, { workspace: project, thing }), "edit")!;
@@ -182,7 +173,7 @@ async function changeSessions(mine: Mine, { folder, ...model }: Wanted<"sessions
 }
 
 async function functionsAt(project: WorkspaceId, root: Root) {
-	const row = await settingAt(project, FunctionsKind.name, root);
+	const row = await nearest(project, FunctionsKind.name, "", root);
 	const thing = row && idOf(FunctionsKind, row);
 	if (thing === undefined) return undefined;
 	const held = withTicks(await root.get(FunctionsKind.contract, { workspace: project, thing }), "read")!;
