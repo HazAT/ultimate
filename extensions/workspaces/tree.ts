@@ -1,10 +1,11 @@
-import { realpath, rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { lstat, readFile, realpath, rename, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { JsonObject } from '@earendil-works/pi-durable'
 import { exec } from '../../lib/exec.ts'
 import { git, slowGitTimeoutMs } from '../../lib/git.ts'
-import { isMissing, overshadowed } from '../../lib/errors.shared.ts'
+import { ignoring, isMissing, overshadowed } from '../../lib/errors.shared.ts'
 
 const configuredCommandTimeoutMs = 300_000
 
@@ -144,4 +145,74 @@ export async function removeCheckout(
   await command('remove', remove, source, name, path)
   if (await listed(source, path))
     throw new Error(`isolates.worktree.remove left ${path} registered as a worktree of ${source}`)
+}
+
+export const TRASH_PREFIX = '.ultimate-trash-'
+
+const exists = (path: string) =>
+  lstat(path).then(
+    () => true,
+    (error: unknown) => ignoring(isMissing)(error) ?? false,
+  )
+
+const has = (lines: string[], word: string) => lines.some((line) => line.startsWith(word))
+
+async function detachable(source: string, path: string, id: string, directory: string) {
+  const root = await realpath(directory).catch(ignoring(isMissing))
+  const resolved = await realpath(path).catch(ignoring(isMissing))
+  if (root === undefined || resolved === undefined) return undefined
+  if (resolved !== join(root, id) || resolved === (await realpath(source))) return undefined
+  const gitFile = await lstat(join(resolved, '.git')).catch(ignoring(isMissing))
+  if (!gitFile?.isFile()) return undefined
+  const common = await realpath(resolve(source, await git(source, 'rev-parse', '--git-common-dir')))
+  const gitDir = await realpath(resolve(resolved, await git(resolved, 'rev-parse', '--git-dir')))
+  if (dirname(gitDir) !== join(common, 'worktrees')) return undefined
+  const backlink = await readFile(join(gitDir, 'gitdir'), 'utf8')
+    .then((text) => realpath(resolve(gitDir, text.trim())))
+    .catch(ignoring(isMissing))
+  if (backlink !== (await realpath(join(resolved, '.git')))) return undefined
+  const blocks = (await git(source, 'worktree', 'list', '--porcelain'))
+    .split('\n\n')
+    .filter(Boolean)
+    .map((block) => block.split('\n'))
+  const ours = blocks.find((lines) => lines.includes(`worktree ${resolved}`))
+  if (ours === undefined || has(ours, 'locked')) return undefined
+  const modules = resolve(resolved, await git(resolved, 'rev-parse', '--git-path', 'modules'))
+  if ((await exists(modules)) || (await exists(join(resolved, '.gitmodules')))) return undefined
+  if (await git(resolved, 'submodule', 'status')) return undefined
+  if (await git(resolved, 'status', '--porcelain', '--untracked-files=all')) return undefined
+  return resolved
+}
+
+export async function detachCheckout(
+  settings: JsonObject,
+  source: string,
+  path: string,
+  id: string,
+  home: string,
+): Promise<string | undefined> {
+  const { add, path: template, remove } = layout(settings)
+  if (add !== undefined || template !== undefined || remove !== undefined) return undefined
+  const resolved = await detachable(source, path, id, join(home, 'worktrees'))
+  if (resolved === undefined) return undefined
+  const trash = join(dirname(resolved), `${TRASH_PREFIX}${id}-${randomUUID()}`)
+  await rename(resolved, trash)
+  try {
+    await git(source, 'worktree', 'remove', resolved)
+    if (await listed(source, resolved))
+      throw new Error(
+        `Worktree ${resolved} is still registered after removal; the directory was restored. Check permissions on its Git administrative directory before retrying.`,
+      )
+  } catch (removeError) {
+    try {
+      await rename(trash, resolved)
+    } catch (restoreError) {
+      throw new Error(
+        `Failed to remove discarded worktree (${removeError instanceof Error ? removeError.message : String(removeError)}) and could not restore ${trash} to ${resolved}. Remove ${trash} and run git worktree remove --force on the registered path manually.`,
+        { cause: restoreError },
+      )
+    }
+    throw removeError
+  }
+  return trash
 }
