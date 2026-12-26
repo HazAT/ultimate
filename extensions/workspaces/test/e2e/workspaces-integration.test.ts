@@ -3091,3 +3091,56 @@ it.concurrent('checks stale references in the project subdirectory rather than t
   expect(report).toContain('Stale reference: AGENTS.md:1: `docs/gone.md` does not exist')
   expect(report).not.toContain('missing-at-root.md')
 })
+
+it.concurrent('conclude returns promptly while release runs in the background and skips resumed conversations', async () => {
+  const f = await fixture()
+  f.host.implement(
+    ConversationsApi,
+    conversations({
+      concluded: (caller) => f.opened.harness.commit((tx) => concludedIn(tx), caller),
+    }),
+  )
+  const [slow, resumed, after] = [await f.create(), await f.create(), await f.create()]
+  for (const id of [slow, resumed, after]) await f.service.ready(id, context)
+  const slowWorkspace = (await f.service.get(slow, context))!
+  const resumedWorkspace = (await f.service.get(resumed, context))!
+  const afterWorkspace = (await f.service.get(after, context))!
+  const started = join(f.directory, 'remove-started')
+  const gate = join(f.directory, 'remove-go')
+  f.host.projectSettings = async () => ({
+    isolates: {
+      worktree: {
+        remove: `echo 1 > '${started}'; while [ ! -f '${gate}' ]; do sleep 0.05; done; git worktree remove {path}`,
+      },
+    },
+  })
+  const actionContext = { host: f.host } as ActionContext
+
+  const result = await conversationActions.conclude({ ids: [slow] }, actionContext)
+  expect(result).toEqual({ concluded: [slow], skipped: [], stopped: [], previews: [] })
+  await until(() =>
+    access(started).then(
+      () => true,
+      () => false,
+    ),
+  )
+  await access(slowWorkspace.path)
+
+  await conversationActions.conclude({ ids: [resumed] }, actionContext)
+  await conversationActions.resume({ ids: [resumed] }, actionContext)
+  await conversationActions.conclude({ ids: [after] }, actionContext)
+  await writeFile(gate, 'go')
+
+  await until(() =>
+    access(afterWorkspace.path).then(
+      () => false,
+      () => true,
+    ),
+  )
+  await expect(access(slowWorkspace.path)).rejects.toThrow('ENOENT')
+  await until(async () => !(await git(f.projectRoot, 'branch', '--list', slowWorkspace.branch)))
+  expect((await f.service.get(slow, context))!.state).toBe('removed')
+  expect((await f.service.get(after, context))!.state).toBe('removed')
+  await access(resumedWorkspace.path)
+  expect((await f.service.get(resumed, context))!.state).toBe('ready')
+})
