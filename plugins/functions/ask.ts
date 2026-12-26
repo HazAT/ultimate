@@ -35,6 +35,9 @@ export const SENT = 4_000;
 /** How much a model without thinking may write, in tokens. */
 const TOKENS = 1_000;
 
+/** Why a call was never sent that says nothing of the model: other sessions and calls may well get their answer. */
+class NotSent extends Error {}
+
 type Asked = Omit<FunctionCall, "conversation"> & {
 	readonly chat: string | undefined;
 	/** Where its cost is noted. */
@@ -73,7 +76,7 @@ export const asking =
 			// The caller gave up, which says nothing of the model.
 			ctx.abortSignal?.throwIfAborted();
 			const why = slow.aborted ? `No answer within ${SLOW / 1000} seconds.` : wordsOf(error);
-			await ended(why);
+			if (!(error instanceof NotSent)) await ended(why);
 			throw refusal(why);
 		}
 
@@ -94,7 +97,7 @@ export const asking =
 			const requests = holding && code.value.get(holding.kind)?.value;
 			const authorize = holding?.ref.authorize;
 			if (requests === undefined || authorize === undefined)
-				throw new Error("The model's provider is not offered to this session.");
+				throw new NotSent("The model's provider is not offered to this session.");
 			const models = await ctx.get(SessionModels, { workspace: session, agents: "own" });
 			await until(models.complete, (complete) => complete, bounded);
 			const [by, found, { auth, env }] = await Promise.all([
@@ -113,7 +116,7 @@ export const asking =
 				if (by.classify === undefined) throw new Error("The model's provider classifies nothing.");
 				const { question } = plan;
 				if (choices !== undefined && question.type !== "choice")
-					throw new Error("Only a function that chooses takes choices.");
+					throw new NotSent("Only a function that chooses takes choices.");
 				const asked = (
 					question.type === "choice" ? { ...question, criteria: { ...question.criteria, ...choices } } : question
 				) as ClassifierQuestion;

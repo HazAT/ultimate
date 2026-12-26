@@ -3,18 +3,82 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, join as pathOf } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId, until, withTicks } from "@earendil-works/pi-roam/v1";
+import {
+	ArchivedList,
+	BACKGROUND_CONTEXT as context,
+	type SessionId,
+	until,
+	withAbortSignal,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, type PagePerson, person } from "@earendil-works/pi-roam/v1/testing";
 import { tokensOf } from "../../shared/prompt.ts";
 import { RepositoryKind, type SubmissionId } from "../contract.ts";
 import { LandedLines } from "../lines.ts";
+import { readersOf } from "../readers.ts";
 import { SessionsNow } from "../sidebar.ts";
+import { followOpen } from "../sight.ts";
 import { StartPrompt } from "../start-prompt.ts";
 import { commit, git, type Wire, World } from "./world.ts";
 
 const CHECK = "test ! -e secret-check-command";
 const TITLES = ["Hidden plan", "Open plan"];
+
+describe("the sessions a reader may open", () => {
+	const ids = ["live", "new", "old"] as SessionId[];
+	/** What is told of a live session and an archive of two pages, whose second one `more` brings by calling what it gets. */
+	const followed = async (more: (bring: () => void) => Promise<unknown>) => {
+		const end = new AbortController();
+		const page = (sessions: SessionId[], moreAfter = false) => ({
+			rows: sessions.map((workspace) => ({ workspace })),
+			moreAfter,
+		});
+		type Hear = (call: { kind: "value"; value: ReturnType<typeof page> }) => void;
+		const listOf = (value: ReturnType<typeof page>, heard: (hear: Hear) => void = () => {}) => ({
+			watch: async () => ({ value, start: heard, closed: new Promise(() => {}), stop: async () => {} }),
+		});
+		const get = async (contract: { name: string }) => {
+			if (contract.name !== ArchivedList.name) return { list: listOf(page(ids.slice(0, 1))) };
+			let hear: Hear = () => {};
+			const list = listOf(page(ids.slice(1, 2), true), (heard) => {
+				hear = heard;
+			});
+			return { list, more: () => more(() => hear({ kind: "value", value: page(ids.slice(1)) })) };
+		};
+		const host = { root: (run: (ctx: unknown) => Promise<unknown>) => run({ get }) };
+		const told: SessionId[][] = [];
+		const observer = { advance: ({ value }: { value: SessionId[] }) => told.push(value) };
+		const { value } = await followOpen(
+			{ kind: "agent", session: ids[0]! },
+			host as never,
+			observer as never,
+			withAbortSignal(end.signal, context),
+		);
+		return { value, told, end: () => end.abort() };
+	};
+
+	it("are answered once every page of the archive is there, however long that takes", async () => {
+		const { value, told, end } = await followed(async (bring) => {
+			setTimeout(bring, 200);
+		});
+		end();
+		assert.deepEqual([value, told], [ids, [ids]]);
+	});
+
+	it("are never some of the archive: a page that fails leaves none of it, until all is there", async () => {
+		let fails = true;
+		const { value, told, end } = await followed(async (bring) => {
+			if (!fails) return setTimeout(bring);
+			fails = false;
+			throw new Error("cut off");
+		});
+		assert.deepEqual(value, ids.slice(0, 1));
+		for (let tries = 0; told.length < 2 && tries < 200; tries++) await new Promise((next) => setTimeout(next, 20));
+		end();
+		assert.deepEqual(told, [ids.slice(0, 1), ids]);
+	});
+});
 
 describe("on the wire", () => {
 	let w: World;
@@ -235,6 +299,29 @@ describe("on the wire", () => {
 		const nobody = await person(w.server, { name: "Nell", in: [] }, context);
 		assert.deepEqual(await now(nobody), { there: [], asking: [] });
 		await assert.rejects(w.as({ kind: "worker", session: plain.session }, (ctx) => ctx.get(SessionsNow, {})));
+	});
+
+	it("a finished branch stays its readers' behind more archived sessions than one page has, also asked once", async () => {
+		const hidden = await w.started("Hidden plan", "a");
+		const plain = await w.started("Open plan", "b");
+		await setPrivate(hidden.session, true);
+		for (const { session } of [hidden, plain]) await w.archive(session, true);
+		// Pi Roam's archive list has pages of 50, the newest first.
+		for (let count = 0; count < 60; count++) {
+			const session = await w.session(`Old ${count}`);
+			// It is refused while the session is still being made.
+			while (!(await w.archived(session))) await w.archive(session, true).catch(() => {});
+		}
+		const viewer = await join("Vic", "viewer");
+		const sessions = [hidden.session, plain.session];
+		const there = await w.as(viewer, async (ctx) => (await ctx.get(SessionsNow, {})).there({ sessions }, ctx));
+		assert.deepEqual(there, [plain.session]);
+		// What the starter may write down of each: nobody who reads there is taken to be kept out of the open one.
+		const kept = await w.asServer(async (ctx) => {
+			const readers = await readersOf(w.starter, ctx);
+			return [readers.length, ...sessions.map((session) => readers.some((open) => !open.has(session)))];
+		});
+		assert.deepEqual(kept, [1, true, false]);
 	});
 
 	it("the handoff card: the start's prompt only with Configure on the session, its starter only to who may open that", async () => {
