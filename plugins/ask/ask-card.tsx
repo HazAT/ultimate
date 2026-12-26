@@ -2,7 +2,7 @@
 // the answer card or how it ended.
 import { Collapsible } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { useHeld, useLinks, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useHeld, useLinks, useLocate, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { MessageMention } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { firstWords } from "../shared/first-words.ts";
@@ -83,11 +83,14 @@ function Left({ ask, held, view }: { readonly ask: AskId; readonly held: HeldAsk
 	return <Unsent labels={labels} onDiscard={discard} words={words} />;
 }
 
+/** The way to the chat a card came from, for a reader who may open it: a finished branch's is archived. */
 export function ToChat({ session }: { readonly session: SessionId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
+	const target = { kind: "workspace", workspace: session } as const;
+	if (useLocate(target).kind !== "ready") return null;
 	return (
-		<a className={styles.way} data-ask-chat="" href={links.href({ kind: "workspace", workspace: session })}>
+		<a className={styles.way} data-ask-chat="" href={links.href(target)}>
 			{t("openChat")}
 			<Chevron />
 		</a>

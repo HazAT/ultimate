@@ -1,0 +1,57 @@
+/* "Not available" in the main area: one column, as a chat's, a cell below the bar's edge. */
+.page {
+	display: flex;
+	justify-content: center;
+	padding: calc(var(--u-cell) * 4) var(--u-cell);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.column {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--u-cell) / 2);
+	inline-size: min(100%, 32rem);
+}
+
+.column :is(h2, p) {
+	margin: 0;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: calc(var(--u-cell) / 2);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-heading-app-6-font-size);
+	font-weight: 600;
+	line-height: var(--u-cell);
+}
+
+.lock {
+	flex: none;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.what {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: calc(var(--u-cell) / 3);
+	font-size: var(--semantic-typography-prose-primary-font-size);
+}
+
+.why {
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-prose-primary-font-size);
+	line-height: var(--u-cell);
+}
+
+.keys {
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(var(--u-cell) / 3);
+	padding-block-start: calc(var(--u-cell) / 2);
+}

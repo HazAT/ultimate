@@ -43,6 +43,15 @@ export const messages = shellPlugin.messages({
 		more: (count: number) => `+${count} more`,
 		fewer: "fewer",
 		notAvailable: "Not available",
+		unavailableForOwner:
+			"What this address leads to was archived or removed, or the address is from another Pi or was copied wrong.",
+		unavailableForOthers:
+			"What this address leads to was archived or removed, or it isn't shared with you. An owner of this Pi can share it with you.",
+		unavailableLanded: "This branch landed, and its chat was archived with it.",
+		unavailableConcluded: "This branch was concluded, and its chat was archived with it.",
+		unavailableHome: "Home",
+		unavailableOpen: (name: string) => `Open ${name}`,
+		unavailableBack: "Back",
 		starting: "starting",
 		working: "working",
 		testing: "testing",
@@ -144,6 +153,15 @@ export const messages = shellPlugin.messages({
 		more: (count: number) => `+${count} weitere`,
 		fewer: "weniger",
 		notAvailable: "Nicht verfügbar",
+		unavailableForOwner:
+			"Was diese Adresse öffnet, wurde archiviert oder entfernt, oder die Adresse stammt von einem anderen Pi oder ist falsch kopiert.",
+		unavailableForOthers:
+			"Was diese Adresse öffnet, wurde archiviert oder entfernt, oder es ist nicht mit dir geteilt. Ein Owner dieses Pi kann es mit dir teilen.",
+		unavailableLanded: "Dieser Branch ist gelandet, und sein Chat wurde mit ihm archiviert.",
+		unavailableConcluded: "Dieser Branch wurde abgeschlossen, und sein Chat wurde mit ihm archiviert.",
+		unavailableHome: "Startseite",
+		unavailableOpen: (name: string) => `${name} öffnen`,
+		unavailableBack: "Zurück",
 		starting: "startet",
 		working: "arbeitet",
 		testing: "testet",
