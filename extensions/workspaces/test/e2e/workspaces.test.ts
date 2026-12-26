@@ -96,10 +96,8 @@ function startServer(
   worktree: Record<string, unknown>,
   idFile: string,
   gitWrapperFolder?: string,
+  wrappedGit?: string,
 ) {
-  const cwd = paths.projectRoot
-  const found = execFileSync('/bin/sh', ['-c', 'command -v git'], { cwd, encoding: 'utf8' })
-  const gitBin = resolve(cwd, found.trimEnd())
   const script = `
     import { writeFile } from 'node:fs/promises';
     import { prepareHarness } from './server/harness.ts';
@@ -126,7 +124,7 @@ function startServer(
     env: {
       ...process.env,
       ...(gitWrapperFolder
-        ? { PATH: `${gitWrapperFolder}:${process.env.PATH}`, GIT_SHIM_TARGET: gitBin }
+        ? { PATH: `${gitWrapperFolder}:${process.env.PATH}`, GIT_SHIM_TARGET: wrappedGit }
         : {}),
     },
   })
@@ -186,6 +184,9 @@ it.each(['symlinked home mid-setup', 'branch creation before registration'])(
     const gate = join(paths.directory, 'gate')
     const idFile = join(paths.directory, 'id')
     const commands = [`echo attempt >> '${started}'; while [ ! -f '${gate}' ]; do sleep 0.05; done`]
+    const cwd = paths.projectRoot
+    const found = execFileSync('/bin/sh', ['-c', 'command -v git'], { cwd, encoding: 'utf8' })
+    const gitBin = resolve(cwd, found.trimEnd())
     const bin = join(paths.directory, 'bin')
     await mkdir(bin)
     await writeFile(
@@ -205,6 +206,7 @@ exec "$GIT_SHIM_TARGET" "$@"
       { setup: commands },
       idFile,
       scenario === 'branch creation before registration' ? bin : undefined,
+      gitBin,
     )
     try {
       await until(async () => {
