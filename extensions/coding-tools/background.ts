@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { isMissing, inProcess } from '../../lib/errors.shared.ts'
 import { readPidFile, spawnGroup, stopGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
-import { BackgroundGroups } from './api.ts'
+import { BackgroundGroups, type BashEnvValues } from './api.ts'
 
 export type Started = { conversation: ConversationId; name: string }
 
@@ -18,12 +18,20 @@ export const startedByThisProcess = (name: string) => name.startsWith(`${process
 const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 export const dropHostNodeEnv = 'unset NODE_ENV'
 
+export function applyBashEnv(env: Record<string, string | undefined>, extra?: BashEnvValues) {
+  if (!extra) return
+  for (const [key, value] of Object.entries(extra)) {
+    if (value !== undefined) env[key] = value
+  }
+}
+
 export async function startBackground(
   host: Pick<ExtensionHost, 'home' | 'notice'>,
   conversation: ConversationId,
   cwd: string,
   command: string,
   signal?: AbortSignal,
+  extraEnv?: BashEnvValues,
 ) {
   const directory = conversationGroups(host.home, String(conversation))
   await mkdir(directory, { recursive: true })
@@ -34,12 +42,14 @@ export async function startBackground(
   writeFileSync(log, '')
   const commandFile = join(directory, `${name}.cmd`)
   writeFileSync(commandFile, command)
+  const env = extraEnv && Object.keys(extraEnv).length ? { ...process.env } : undefined
+  if (env) applyBashEnv(env, extraEnv)
   let group: ReturnType<typeof spawnGroup>
   try {
     group = spawnGroup(
       'bash',
       ['-c', `exec </dev/null >>${quoted(log)} 2>&1\n${dropHostNodeEnv}\n${command}`],
-      { cwd, pidFile },
+      { cwd, pidFile, ...(env ? { env } : {}) },
     )
     if (group.child.pid === undefined) throw new Error('The background command did not start')
   } catch (error) {
