@@ -263,7 +263,7 @@
 
 /* On a phone ⋯ is wide enough to reach under what stands before it. */
 @media (width < 48rem) {
-	.rail :is(.oneLine, .projectRow) [data-coding-more] {
+	.rail :is(.oneLine, .projectRow, .tree) [data-coding-more] {
 		margin-inline-start: -0.625rem;
 	}
 }
@@ -459,7 +459,8 @@
 	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) auto;
 }
 
-/* The end of a project's name's line: what there is for whoever looks, then how many agents work. A press there is the name's link's. */
+/* The end of a project's name's line: how many agents work, then what there is for whoever looks. The last one ends where the
+ * ages below do. A press there is the name's link's. */
 .headEnd {
 	display: flex;
 	align-items: center;
@@ -467,31 +468,31 @@
 	pointer-events: none;
 }
 
-/* Room for two digits, whoever works: nothing moves when the number comes. */
-.working {
-	min-inline-size: 1.5rem;
+/* Alone it takes the room of a number of one digit, so that all of them share one middle. */
+.headEnd .news:only-child {
+	margin-inline: 0.25rem;
 }
 
-.working > span {
+.working {
 	--u-brand: light-dark(oklch(0.48 0.18 300), oklch(0.75 0.13 300));
 
 	display: flex;
 	align-items: center;
-	justify-content: flex-end;
 	gap: 0.25rem;
 	color: var(--u-brand);
 	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
 	font-variant-numeric: tabular-nums;
 }
 
-/* With a pointer ⋯ takes the place of the agents alone. */
+/* With a pointer ⋯ takes the place of the last one alone. */
 @media (hover: hover) and (width >= 48rem) {
 	.rail .projectRow > :first-child:first-child :has(> .headEnd) {
 		opacity: 1;
 	}
 
 	:is(.projectRow > :first-child):is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open]))
-		.working {
+		.headEnd
+		> :last-child {
 		opacity: 0;
 	}
 }
