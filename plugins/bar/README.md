@@ -51,8 +51,22 @@ folders, titles of commits and names of plugins can be private; the server refus
 - **Pi Roam:** its commit when the server started, by git's own record of where the folder was; its code changes only with a restart. In a checkout everything above its `main` counts as patches. pi.dev's build says its number, and whether it
   is the copy with Ultimate's patches. If the folder moved since the start and git kept no record, the commit is "unknown".
 - **Plugins:** a source's commit is noted at each load, once Pi Roam says that all of its files run. As long as one waits or fails to load, the one before stays. Where there is no git, the version stands.
-- **When it looks:** at a start, after a load, when plugins begin or stop to differ from their files, and when an owner opens the details. Never on a timer, and it asks nothing of the network, so it doesn't know whether
-  something newer was released. Pi Roam's folder moving on shows at the next of these.
+- **When it looks:** at a start, after a load, when plugins begin or stop to differ from their files, and when an owner opens the details. Never on a timer, and it asks nothing of the network.
+  Pi Roam's folder moving on shows at the next of these.
+
+## What is newer
+
+What was released since, the server keeps for owners alone (`versions.ts`); the page doesn't show it yet.
+
+- **Pi Roam, a checkout:** the commits of its `main` since the one it stands on. **A build of pi.dev's:** the newest build of its stable channel (`dl.earendil.com/pi-roam/stable/manifest.json`), and the
+  commits since the running build's: a build's number is its commit's minute in UTC. **From npm:** nothing.
+- **Ultimate, a release:** the branch its folder was fetched from, as `git config` there names it, and the releases its `release.json` lists since the one that runs, with the builds of pi.dev's its patches fit.
+  **A checkout** is updated where it is made: nothing.
+- **How:** commits come into a cache of its own, `ultimate-bar/versions.git` in the Pi's state folder, without their files: Pi Roam's last 300, about 350 kB and under a second each time, and of each
+  release its folders and `release.json` alone, about 130 kB. Nobody's checkout is touched, and nothing about this Pi is sent.
+- **When:** as an owner's page holds it and the last check is 6 hours ago, every 6 hours while one does, and when one asks. When that was survives a restart. Offline, what was known stays
+  with its age, and "could not be asked" says which; the server's log says why.
+- **An update under way:** what `ultimate update` writes in `ultimate-update/journal.json` of the state folder is read at each check, and every 5 seconds while it runs and an owner holds it.
 
 ## How it works
 
