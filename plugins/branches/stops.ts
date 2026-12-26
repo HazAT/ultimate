@@ -304,7 +304,14 @@ async function lastTalk(session: SessionId, ctx: Ctx<PiRoamPrincipal>): Promise<
 	}
 }
 
-const BESIDES: ReadonlySet<string> = new Set([CompactionEntry.kind, ResetEntry.kind, NoteEntry.kind, ThreadNote.kind]);
+const BESIDES: ReadonlySet<string> = new Set([
+	CompactionEntry.kind,
+	ResetEntry.kind,
+	NoteEntry.kind,
+	ThreadNote.kind,
+	// Of `ultimate.crew`, which this plugin may not import: what another agent answered somebody here.
+	"ultimate.crew.heard",
+]);
 
 type Talk = { readonly person: boolean; readonly at: EpochMs };
 

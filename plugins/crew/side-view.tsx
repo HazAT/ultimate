@@ -302,7 +302,8 @@ export const PlainHandedOver = ({ entry }: EntryRendererProps<HandedOverData>) =
 	<p className={styles.plain}>{entry.data.text}</p>
 );
 
-function Way({ session, words }: { readonly session: SessionId; readonly words: string }) {
+/** The way to `session`, for whoever may open it. */
+export function Way({ session, words }: { readonly session: SessionId; readonly words: string }) {
 	const links = useLinks();
 	const target = { kind: "workspace", workspace: session } as const;
 	if (useLocate(target).kind !== "ready") return null;
