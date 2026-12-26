@@ -15,7 +15,6 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import {
 	People,
-	RequestOutcomeOf,
 	ServerRuntime,
 	SessionAccess,
 	serveRequestTypes,
@@ -25,10 +24,12 @@ import {
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { isStanding, NowParts } from "../agent/contract.server.ts";
+import { AnswerEntry, ASK } from "../ask/contract.ts";
+import { type Asking, askersOf } from "../shared/asked.ts";
 import { actsOf, unread } from "./acts.ts";
 import { NUDGE_NAME, NUDGE_TEXT } from "./by-self.ts";
 import { Automations } from "./contract.server.ts";
-import { AUTOMATIONS_MAX, type Automation, type By, Nudge, ScheduleKind, type Shown, toV4 } from "./contract.ts";
+import { AUTOMATIONS_MAX, type Automation, type By, Fired, Nudge, ScheduleKind, type Shown, toV4 } from "./contract.ts";
 import { listFor, nameOf } from "./lists.ts";
 import { messages } from "./messages.ts";
 import { ListOf } from "./own.ts";
@@ -46,6 +47,12 @@ type Roles = ReadonlyMap<WorkspaceId, RolePlaceRow>;
 const EVERYWHERE = 200;
 
 const ALLOWED = allow({});
+/** How a call's askers are looked up. */
+const ASKING: Asking = {
+	unseen: "this call was not found in its conversation, so nobody can say whose wish it is; try it again",
+	refused: (why) => forbidden(`automations: ${why}`),
+};
+const KINDS = { answer: AnswerEntry.kind, ask: ASK, fired: Fired.kind };
 const REFUSED = deny("automations: only a session's own agents ask for its list");
 
 const NOT_HERE = deny("automations: the hint is for the people who may write to this session");
@@ -107,13 +114,8 @@ export default defineFacet((host, self) => {
 						if (list !== null) await store.rehome({ session, list }, root);
 						return list;
 					}, ctx),
-				answerers: ({ request }, ctx) =>
-					runtime.value.host.root(async (root) => {
-						const { value } = (await root.get(RequestOutcomeOf, { request })).outcome;
-						if (value.kind !== "resolved")
-							throw forbidden("automations: nobody can say who answered this question");
-						return value.answers.map(({ person }) => person);
-					}, ctx),
+				askers: ({ conversation, task }, ctx) =>
+					runtime.value.host.root((root) => askersOf({ session, conversation }, task, ASKING, KINDS, root), ctx),
 				nudge: (_args, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const store = await root.get(AutomationsStore, {});
