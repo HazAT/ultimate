@@ -158,6 +158,7 @@ export const messages = barPlugin.messages({
 		reloading: "reloading",
 		reloaded: (at: number) => `reloaded ${formatTime(at, CLOCK)}`,
 		reloadFailed: (at: number) => `reload failed ${formatTime(at, CLOCK)}`,
+		reloadFailedShort: "reload failed",
 		reloadComingSince: (at: number) => `Landed at ${when(at)}, about to load`,
 		reloadingSince: (at: number) => `Loading since ${formatTime(at, { ...CLOCK, second: "2-digit" })}`,
 		reloadedAt: (at: number, ms: number) =>
@@ -288,6 +289,7 @@ export const messages = barPlugin.messages({
 		reloading: "lädt neu",
 		reloaded: (at: number) => `neu geladen ${formatTime(at, CLOCK)}`,
 		reloadFailed: (at: number) => `Laden gescheitert ${formatTime(at, CLOCK)}`,
+		reloadFailedShort: "Laden gescheitert",
 		reloadComingSince: (at: number) => `Gelandet um ${when(at)}, wird gleich geladen`,
 		reloadingSince: (at: number) => `Lädt seit ${formatTime(at, { ...CLOCK, second: "2-digit" })}`,
 		reloadedAt: (at: number, ms: number) =>

@@ -48,12 +48,13 @@ export function ReloadingPhone() {
 	if (!narrow || reload === null || reload.state === "loaded") return null;
 	return (
 		<Item detail={<Details reload={reload} />} name={t("reloadName")}>
-			<Sign reload={reload} />
+			<Sign narrow reload={reload} />
 		</Item>
 	);
 }
 
-function Sign({ reload }: { readonly reload: Reload }) {
+/** `narrow`: without the time, as a phone's bar has little room. */
+function Sign({ reload, narrow = false }: { readonly reload: Reload; readonly narrow?: boolean }) {
 	const { t } = useMessages(messages);
 	const { state, at } = reload;
 	return (
@@ -66,7 +67,9 @@ function Sign({ reload }: { readonly reload: Reload }) {
 						? t("reloading")
 						: state === "loaded"
 							? t("reloaded", at)
-							: t("reloadFailed", at)}
+							: narrow
+								? t("reloadFailedShort")
+								: t("reloadFailed", at)}
 			</span>
 		</span>
 	);
