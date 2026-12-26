@@ -113,7 +113,7 @@ Each one can be switched off on Pi Roam's Plugins page. Chats and the other plug
 
 ### Ultimate's core and what needs it
 
-Together these make Ultimate. On the Plugins page they carry its U. Switch the core off, and Pi Roam offers to switch the twelve others off with it. Goals also needs automations, from the second table.
+Together these make Ultimate. On the Plugins page they carry its U. Switch the core off, and Pi Roam offers to switch the twelve others off with it.
 
 | Plugin | What it does | Without it |
 | --- | --- | --- |

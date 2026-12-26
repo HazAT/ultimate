@@ -51,6 +51,7 @@ import { serveCrossMentions, serveCrossWorker } from "./at-worker.ts";
 import { commandLimit } from "./command-limit.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
 import { FamiliesKind } from "./families.ts";
+import { serveHands } from "./hands-worker.ts";
 import { memoryWords } from "./memory.ts";
 import { needsOf } from "./needs.ts";
 import { AgentsOf, Reach } from "./own.ts";
@@ -91,6 +92,7 @@ const callOf = ({ conversationId, taskId }: HookApi) => ({
 
 export default defineFacet((host, self) => {
 	serveCrossWorker(host);
+	serveHands(host);
 	serveCrossMentions(self);
 	// Registries are read from an object's `self`.
 	contribute(host, crewPlugin.id("agent"), (part) => {

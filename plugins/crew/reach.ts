@@ -92,7 +92,8 @@ export function serveReach(host: FacetHost<PiRoamPrincipal>): void {
 						const mine = { session, conversation };
 						const all = (await Promise.all(targets.map((target) => sessionsOf(target, root)))).flat();
 						const global = await globalAt(session, runtime.value.host, root);
-						if (global !== undefined) return globalRefusal(global, conversation, task, needs, all, root);
+						if (global !== undefined)
+							return globalRefusal(global, conversation, task, needs, all, runtime.value.host, root);
 						const others = await elsewhere(all, root);
 						if (others.length === 0) return "";
 						const why = await refusalOf(mine, task, others, root);

@@ -29,6 +29,7 @@ import { NoteEntry } from "../branches/contract.server.ts";
 import { settles } from "../shared/settled.ts";
 import { ThreadNote, ThreadStart } from "../threads/contract.ts";
 import { HeardEntry } from "./at.ts";
+import { REPLY } from "./hands.ts";
 
 /** How long the call may take to show in its conversation as the server sees it. */
 const CALL_MS = 5_000;
@@ -167,9 +168,6 @@ const isReport = (author: InputAuthor | undefined) =>
 	author?.kind === "conversation" ||
 	(author?.kind === "plugin" &&
 		["ultimate.ask", "ultimate.branches", "ultimate.crew", "ultimate.loader"].includes(author.plugin));
-
-/** Pi Roam's entry with the answer to an agent's question. It names the request, whose record says who answered. */
-const REPLY = "pi.things.reply";
 
 /** The one person who answered the question whose settlement is `data`; `undefined`: nobody did, or several. */
 async function replyOf({ request }: JsonObject, root: Ctx<PiRoamPrincipal>) {
