@@ -26,6 +26,7 @@ import {
 	wrapSection,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
+	againAll,
 	againWhen,
 	HarnessPlugins,
 	type HeldThing,
@@ -90,12 +91,13 @@ export default defineFacet((host) => {
 			if (now !== undefined && (now !== null || !last)) last = now;
 			return last;
 		};
-		const isUltimate = () => {
-			const standing = held.value?.things.get(StandingKind.name)?.at(-1) as
-				| HeldThing<typeof StandingKind>
-				| undefined;
-			return standing !== undefined && withTicks(standing.ref, "read")?.session.value === session;
+		const standing = () =>
+			held.value?.things.get(StandingKind.name)?.at(-1) as HeldThing<typeof StandingKind> | undefined;
+		const ultimateNow = () => {
+			const at = standing();
+			return at && withTicks(at.ref, "read")?.session;
 		};
+		const isUltimate = () => ultimateNow()?.value === session;
 		/** The tools under way that may change files, by their tasks. */
 		const calls = new Map<number, { readonly since: number; readonly gone: string[] | null }>();
 		const isSubagent = (conversation: Parameters<typeof conversationKey>[0]) => {
@@ -334,8 +336,14 @@ export default defineFacet((host) => {
 			const work = workOf(at);
 			if (at === undefined || work === undefined) return {};
 			const now = mine();
+			const ultimate = ultimateNow();
 			return {
-				again: againWhen([work.mine], (own) => own && JSON.stringify([own.id, own.is])),
+				again: againAll(
+					againWhen([work.mine], (own) => own && JSON.stringify([own.id, own.is])),
+					// Which session is @ultimate's may be known only later.
+					againWhen([held], standing),
+					...(ultimate ? [againWhen([ultimate], isUltimate)] : []),
+				),
 				ready: async () => {
 					// Not waited for: it waits itself until every part is ready.
 					if (now && live) void narrowMain(live);

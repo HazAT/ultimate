@@ -1,7 +1,7 @@
 // The small figures on each stored message: under an answer the context, the cost, and of a turn's
 // last one the model, the time and the cost of all of it; under a message to the agent the context it was sent into.
 import { Popover, useAction, useHeld, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AnswerPlace, LayerProps } from "../shared/answer-foot.tsx";
 import { duration } from "../shared/duration.ts";
 import styles from "./context.module.css";
@@ -30,7 +30,7 @@ export function AnswerFigures({ BuiltIn, ...props }: LayerProps) {
 	const timeNode = (
 		<>
 			{props.timeNode}
-			{props.place === undefined ? null : <Figures {...props.place} />}
+			{props.place === undefined ? null : <Figures {...props.place} beside={props.timeNode} />}
 		</>
 	);
 	return <BuiltIn {...props} BuiltIn={BuiltIn} timeNode={timeNode} />;
@@ -45,7 +45,7 @@ export const MessageFigures = (place: MessageFootProps) => (
 
 const NOW = ["now"] as const;
 
-function Figures({ session, conversation, entry }: AnswerPlace) {
+function Figures({ session, conversation, entry, beside }: AnswerPlace & Pick<ShownProps, "beside">) {
 	const hold = useHeld(Measured, { session, conversation }, NOW);
 	const { nameOf, windowOf } = useOffered(session);
 	const [found, setFound] = useState<Message | null>(null);
@@ -67,7 +67,9 @@ function Figures({ session, conversation, entry }: AnswerPlace) {
 	}, [read, asks, overlap, entry]);
 	if (found === null || now === undefined) return null;
 	const { provider, model } = modelOf(found.model, now.logins);
-	return <Shown logins={now.logins} message={found} nameOf={nameOf} size={windowOf(provider, model)} />;
+	return (
+		<Shown beside={beside} logins={now.logins} message={found} nameOf={nameOf} size={windowOf(provider, model)} />
+	);
 }
 
 type ShownProps = {
@@ -76,9 +78,12 @@ type ShownProps = {
 	readonly nameOf: NameOf;
 	/** The model's window. */
 	readonly size: number | undefined;
+	/** The time it stands beside: another one leaves it other room. */
+	readonly beside?: ReactNode;
 };
 
-function Shown(props: ShownProps) {
+/** Drawn anew only for something new: it stands under every message, and on a phone each time it is drawn the row is measured. */
+const Shown = memo((props: ShownProps) => {
 	const { t, locale } = useMessages(messages);
 	const phone = useNarrowViewport();
 	const row = useTight(phone);
@@ -161,7 +166,7 @@ function Shown(props: ShownProps) {
 			))}
 		</Figure>
 	);
-}
+});
 
 /**
  * Where a phone's row under an answer is too short for all of it, says so (`data-tight`): what the words need depends on
@@ -204,7 +209,7 @@ function costWords({ turn }: Message, used: ReturnType<typeof usedOf>, locale: L
 	return costs !== "" && (turn?.cut || turn?.compacted) ? `≥ ${costs}` : costs;
 }
 
-function Facts({ message, logins, nameOf, size }: ShownProps) {
+function Facts({ message, logins, nameOf, size }: Omit<ShownProps, "beside">) {
 	const { t, locale } = useMessages(messages);
 	const { answer, turn } = message;
 	const { provider, model, plan } = modelOf(message.model, logins);

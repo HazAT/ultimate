@@ -16,6 +16,10 @@ const moment = (at: number, ms: number) => {
 	const day = ms > 6 * DAY ? ({ month: "short", day: "numeric" } as const) : ({ weekday: "short" } as const);
 	return formatTime(at, { ...day, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 };
+const CLOCK = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+/** "14:20" today, else as `moment`. */
+const around = (at: number, now: number) =>
+	new Date(at).toDateString() === new Date(now).toDateString() ? formatTime(at, CLOCK) : moment(at, at - now);
 /** "2d 4h", in whole minutes. */
 const left = (ms: number) => duration(Math.max(1, Math.ceil(ms / 60_000)) * 60_000);
 /** A limit in words. One for some models alone names them behind ":" (`Limit`) or, as Claude Code does, behind the week. */
@@ -50,6 +54,8 @@ export const messages = barPlugin.messages({
 		reached: "limit reached",
 		hasReset: "reset",
 		resetsIn: (at: number, ms: number) => `resets ${moment(at, ms)}, in ${left(ms)}`,
+		lasts: "lasts until then at this pace",
+		runsOut: (at: number, now: number) => `runs out around ${around(at, now)} at this pace`,
 		limitsNote: "As each provider last reported it.",
 		notRenewed: "The last check didn't work.",
 		closed: "Its limits can't be read: it has settings of its own in Pi Roam, such as a changed model.",
@@ -115,6 +121,8 @@ export const messages = barPlugin.messages({
 		reached: "Limit erreicht",
 		hasReset: "zurückgesetzt",
 		resetsIn: (at: number, ms: number) => `neu ab ${moment(at, ms)}, in ${left(ms)}`,
+		lasts: "reicht bei dem Tempo bis dahin",
+		runsOut: (at: number, now: number) => `bei dem Tempo leer gegen ${around(at, now)}`,
 		limitsNote: "So hat es jeder Anbieter zuletzt gemeldet.",
 		notRenewed: "Die letzte Abfrage hat nicht geklappt.",
 		closed:

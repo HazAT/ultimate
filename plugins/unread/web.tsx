@@ -1,7 +1,7 @@
 // The page's side: the "New" line in a chat, the way to it, and what of the marked answers its reader has seen. The numbers
 // are `ultimate.shell`'s to draw.
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CheckRow, command, ForumIcon, pageHold } from "@earendil-works/pi-roam/v1/web";
+import { CheckRow, command, InboxIcon, pageHold } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
 import { type CardCall, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -31,7 +31,7 @@ export default defineFacet((host, self) => {
 	answerLayer(host, "unread", Watched);
 	switchesPage(self, UnreadToolsKind, {
 		title: messages.message("kindTitle"),
-		icon: ForumIcon,
+		icon: InboxIcon,
 		makeRow: CheckRow,
 		note: messages.message("note"),
 		hiddenLine: messages.message("hidden"),

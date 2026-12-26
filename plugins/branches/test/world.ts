@@ -136,8 +136,14 @@ export class World {
 			return withTicks(place, "make")!.makeThing({ kind: RepositoryKind.name, name: "Repository", input }, ctx);
 		});
 		this.repository = thing as RepositoryId;
-		this.starter = await this.asServer(async (ctx) => {
-			const args = { workspace: this.project, name: "Starter", input: { model: this.model }, by };
+		this.starter = await this.session("Starter");
+	}
+
+	/** Makes the owner a session in the project. */
+	session(name: string): Promise<SessionId> {
+		const by = { kind: "person", person: this.owner.person } as const;
+		return this.asServer(async (ctx) => {
+			const args = { workspace: this.project, name, input: { model: this.model }, by };
 			return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace);
 		});
 	}

@@ -12,6 +12,14 @@ import { messages } from "./messages.ts";
 /** Rows of an answer that failed (`fail:<entry>`) and of a run that ended without one (`rf:<task>`): `rows.ts` there. */
 const ROWS = '[data-row-key^="fail:"], [data-row-key^="rf:"]';
 
+/** Whether rows came or went, or something in a failure's: not so with each word of an answer. */
+const concernsRows = ({ target, addedNodes, removedNodes }: MutationRecord) =>
+	(target as Element).closest(ROWS) !== null ||
+	[...addedNodes, ...removedNodes].some(
+		(node) =>
+			node instanceof Element && (node.matches("[data-row-key]") || node.querySelector("[data-row-key]") !== null),
+	);
+
 type Told = {
 	readonly row: Element;
 	/** Pi Roam's element with the provider's words. */
@@ -94,7 +102,9 @@ export function Failures() {
 			for (const list of document.querySelectorAll("[data-transcript-scroller]"))
 				list.dispatchEvent(new Event("scroll"));
 		};
-		const rows = new MutationObserver(look);
+		const rows = new MutationObserver((changes) => {
+			if (changes.some(concernsRows)) look();
+		});
 		rows.observe(document.body, { childList: true, subtree: true });
 		queueMicrotask(look);
 		return () => {

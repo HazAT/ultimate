@@ -63,6 +63,8 @@ export const asking =
 		const signal = ctx.abortSignal === undefined ? slow : AbortSignal.any([slow, ctx.abortSignal]);
 		const ended = (why: string | null) =>
 			plans.ended({ kind: plan.kind, provider, model, why: why && sent(why).slice(0, 300) }, ctx);
+		// Until the session has the model, a failure says nothing of it: other sessions may well get their answer.
+		let isOfModel = false;
 		try {
 			const { answer, usage, key } = await request(plan, input, choices, signal);
 			await ended(null);
@@ -73,7 +75,7 @@ export const asking =
 			// The caller gave up, which says nothing of the model.
 			ctx.abortSignal?.throwIfAborted();
 			const why = slow.aborted ? `No answer within ${SLOW / 1000} seconds.` : wordsOf(error);
-			await ended(why);
+			if (isOfModel) await ended(why);
 			throw refusal(why);
 		}
 
@@ -83,6 +85,8 @@ export const asking =
 			choices: FunctionCall["choices"],
 			signal: AbortSignal,
 		) {
+			if (plan.kind === "classify" && choices !== undefined && plan.question.type !== "choice")
+				throw new Error("Only a function that chooses takes choices.");
 			const bounded = withAbortSignal(signal, ctx);
 			// Nothing is held yet in a session that was only just woken for this.
 			const holds = await until(held, (now) => now !== undefined, bounded);
@@ -97,6 +101,7 @@ export const asking =
 				throw new Error("The model's provider is not offered to this session.");
 			const models = await ctx.get(SessionModels, { workspace: session, agents: "own" });
 			await until(models.complete, (complete) => complete, bounded);
+			isOfModel = true;
 			const [by, found, { auth, env }] = await Promise.all([
 				requests.load(),
 				models.definition!({ provider, model }, bounded),
@@ -112,8 +117,6 @@ export const asking =
 			if (plan.kind === "classify") {
 				if (by.classify === undefined) throw new Error("The model's provider classifies nothing.");
 				const { question } = plan;
-				if (choices !== undefined && question.type !== "choice")
-					throw new Error("Only a function that chooses takes choices.");
 				const asked = (
 					question.type === "choice" ? { ...question, criteria: { ...question.criteria, ...choices } } : question
 				) as ClassifierQuestion;

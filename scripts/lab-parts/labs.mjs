@@ -101,13 +101,16 @@ const piEnv = ({ dir, source }) => ({
 
 /** A new lab's folder; `fresh`: its Pi gets no model. */
 export function makeLab(hours, fresh = false) {
+	const source = roamSource();
+	// A lab only reads its source: one that isn't installed and built is refused, never installed here.
+	if (!existsSync(join(source, "node_modules"))) throw new Error(`${source} has no node_modules: install and build Pi Roam there first, or name another with ROAM_SOURCE`);
 	const dir = mkdtempSync(join("/tmp", PREFIX));
 	const id = dir.slice(join("/tmp", PREFIX).length);
 	for (const folder of ["home", "tmp", "pi", "people", "work", "shots", "bin"]) mkdirSync(join(dir, folder), { mode: 0o700 });
 	for (const script of ["cleanup.sh", "remote-cleanup.sh"]) copyFileSync(join(PARTS, script), join(dir, script));
 	chmodSync(join(dir, "cleanup.sh"), 0o700);
 	writeFileSync(join(dir, "bin/claude"), `#!/bin/sh\nexec "${process.execPath}" "${join(PLUGINS, "claude-code/test/fake-claude.mjs")}" "$@"\n`, { mode: 0o700 });
-	return remember({ id, dir }, { worktree: WORKTREE, source: roamSource(), startedAt: new Date().toISOString(), hours, fresh });
+	return remember({ id, dir }, { worktree: WORKTREE, source, startedAt: new Date().toISOString(), hours, fresh });
 }
 
 /** Starts a lab's service: the scripted model and the Pi's server. Its end, however it comes, runs `cleanup.sh`. */

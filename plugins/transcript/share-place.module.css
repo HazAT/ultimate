@@ -96,7 +96,7 @@
 }
 
 /* On its line, for who has no message box: beside the helpers a long name takes half of it at most, as in Pi Roam. */
-:has([data-subagents-bar]) ~ .line > .home {
+:where([data-main-foot] > * > *):has([data-subagents-bar]) ~ .line > .home {
 	max-inline-size: max(50%, 11rem);
 }
 

@@ -4,7 +4,7 @@ import { defineFacet, type JsonObject, type Static, Translations } from "@earend
 import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CheckRow,
-	ForumIcon,
+	HowToVoteIcon,
 	pageHold,
 	type RequestFormProps,
 	requestForm,
@@ -54,7 +54,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, [...messages.translations, ...todoMessages.translations]);
 	switchesPage(self, AskToolsKind, {
 		title: messages.message("kindTitle"),
-		icon: ForumIcon,
+		icon: HowToVoteIcon,
 		makeRow: CheckRow,
 		note: messages.message("note"),
 		hiddenLine: messages.message("hidden"),
@@ -68,7 +68,7 @@ export default defineFacet((_host, self) => {
 		item: guarded("a question", CallCard, broken),
 	});
 	requestForm(self, AskRequest, guarded("a question in the Inbox", InboxCard, broken), {
-		icon: ForumIcon,
+		icon: HowToVoteIcon,
 		title: messages.message("question"),
 		description: AskTitle,
 		keepDraft: true,

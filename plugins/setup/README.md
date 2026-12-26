@@ -38,7 +38,7 @@ only to the provider its chat runs on. Settings, Functions chooses another model
 - **The same company, where a provider passes on models of several,** such as OpenRouter: only Claude goes with Claude, GPT with GPT and Gemini with Gemini, by the models' names. With any other model there is none, as nobody can tell for
   certain who answers it: open models, `gpt-oss` too, are run by many.
 - **None** where nothing fits. Home says so. It is looked for again when Pi Roam starts and when a provider or a project is added, so Radius or Codex connected later is taken then.
-- **Once:** a person's choice stays, "no model" too. The setup's own stays as well when Radius or Codex is connected later, or new sessions get another model. Only when its provider is removed, the setup chooses anew; a Radius that is signed out stays.
+- **Once:** a person's choice stays, "no model" too. The setup's own stays as well when Radius or Codex is connected later, or new sessions get another model. Only when its provider is removed, the setup chooses anew, or none where nothing fits; a Radius that is signed out stays.
 - **Whom it tells:** the first page says it before a provider is chosen, and Home names the model and its provider as long as the setup's choice stands, with the way to change it. Only owners see that.
 - **Claude Code** gets it too in the third case, although each call starts a `claude` process: it ends after about a second, and a session starts one at a time.
 - A provider's plan or bill counts these calls as any other.

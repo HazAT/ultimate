@@ -132,6 +132,20 @@
 	border-radius: 0.125rem;
 }
 
+/* The window's title row in a browser or an installed app's window is as high as the tabs in it, so that they and the sidebar
+ * start at the window's very top. Pi Roam's is a large control's height, 4 px above the tabs, and the sidebar starts 4 px down
+ * to match. A shell's titlebar area keeps its own height. */
+[data-frame][data-frame][data-bar="row"] {
+	--row-height: var(
+		--titlebar-area-height,
+		calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small))
+	);
+}
+
+[data-coding-sidebar][data-coding-sidebar][data-row-free] > :has(> * > [data-coding-rail-scroll]) {
+	padding-block-start: 0;
+}
+
 /* The width a sidebar has until the person drags it (Pi Roam then sets it on the element). */
 [data-coding-sidebar] {
 	--rail-width: 18rem;

@@ -9,9 +9,14 @@ export type Windows = ReadonlyMap<string, number>;
 /** Tells `changed` the windows, now and whenever the models offered change, until `context` (a harness effect's) ends. */
 export function followWindows(session: SessionId, context: Context, changed: (windows: Windows) => void): void {
 	const models = hold(SessionModels, { workspace: session, agents: "own" }, context);
+	let asked = 0;
+	let told = 0;
 	const read = async () => {
+		const turn = ++asked;
 		const rows = await withTicks(models, "worker")?.list({}, context);
-		if (rows === undefined) return;
+		// Two may be on their way at once: an older answer never takes the place of a newer one.
+		if (rows === undefined || turn < told) return;
+		told = turn;
 		changed(
 			new Map(
 				rows.flatMap(({ provider, models }) =>

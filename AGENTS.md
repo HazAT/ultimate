@@ -23,7 +23,7 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
   comes to need another one of ours leaves that list. Its `exports` are the contracts a plugin in another repository can depend on; copies of older versions are out there, so a changed one has to serve those too. The whole of Ultimate is installed from `plugins/`.
 - **Code from another project** (`plugins/claude-code/cli`) keeps its licence, its formatting and a README that says where it is from and what was changed.
 - `plugins/shared/`: code several plugins import by relative path (each gets its own copy at build): running commands
-  and git, their memory limit, telling a session something, who may hold what a session's own agents are served, the page's error boundary (every part of ours on a page stands in one), what puts a part of ours in place of Pi Roam's, its notes and its card of sections. Its style sheets go through `sheet.ts`, which gives them to the page once, not once for each plugin. No
+  and git, their memory limit, telling a session something, who may hold what a session's own agents are served, whose words a run answers and whose rights it borrows (`asked.ts`, read by the server for crew and automations alike), the page's error boundary (every part of ours on a page stands in one), what puts a part of ours in place of Pi Roam's, its notes and its card of sections. Its style sheets go through `sheet.ts`, which gives them to the page once, not once for each plugin. No
   plugin itself.
 - **Packages** come from npm. `package.json` and the lock files name Pi Roam's published release; a Pi may run an older 1.x, so use nothing newer than
   `peerDependencies` says.
@@ -32,7 +32,7 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
   (`scripts/README.md`). `ultimate.setup` does the rest in the Pi. A release is the maintainer's decision.
 - `scripts/check.sh`: who uses whom among the plugins (`plugins/boundaries.mjs` holds the order: another plugin only through its
   `contract*.ts`, `shared` knows none), types and lint of all of `plugins/`, then the core tests of the plugins a change touches; the lander runs it.
-  It may wait long for another test run: run it with `ultimate__crew__tools__test`, or give `bash` a `timeout` of 1800.
+  A change that picks no test takes seconds; one that does may wait for another run: give `bash` a `timeout` of 1800.
 
 ## References (read-only, never edit)
 
@@ -65,7 +65,7 @@ Only for you if your tools are Pi Roam's (`pi__…`, `ultimate__branches…`); a
 instructions say. "The owner" below is the person who decides for this repository. A change to anything a person sees on the page is submitted only after a person said yes to it, with pictures and a preview to try it in:
 
 1. Commit it. Run `scripts/lab up`, then `scripts/lab look <place> --theme dark --out dist/look`, with the place and steps that show
-   the change (`scripts/lab help look`), on desktop and phone unless only one changes; on a phone the sidebar opens with
+   the change (`scripts/lab help look`), on desktop and phone unless only one changes, and with `--theme light` too when it changes colours; on a phone the sidebar opens with
    `--step 'click [data-coding-rail-open]'`. Show visible changes in the place `busy`,
    a long chat as in real use, and show hover, a very long text and the surroundings too. `read` the pictures yourself. Never preview on the Pi you run in: it runs only what landed.
 2. Use the change in that lab the way the owner would, not only for pictures: click through it with `scripts/lab look --step …`, send
@@ -100,8 +100,10 @@ one anyway, else in a note to @ultimate (`tell`). It is never a question or a wa
 
 ### Tests: a small core
 
-Tests stay only for landing (`branches`, `loader`), stored data (migrations), and who can see or do what. Try everything else by hand;
-a test you write while building is deleted before you submit, unless it protects one of these three.
+Tests stay only for landing (`branches`: landing, its lock, history, the owner's yes, cleanup; `loader`), stored data (each plugin's
+`migration`, `adopt`, `request-forms`, loader's `files`), and who can see or do what at its worst (`crew`'s `global` and `strangers`,
+`setup`'s `wanted`, `automations`' `answers`). Try everything else by hand; a test you write while building is deleted before you
+submit, unless it protects one of these three.
 
 ## Rules
 

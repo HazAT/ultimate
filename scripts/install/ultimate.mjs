@@ -17,7 +17,7 @@ const CLAUDE_ALONE = join(PLUGINS, "claude-code");
 const CLAUDE = "ultimate.claude-code";
 const PATCHES = join(OURS, "patches");
 /** The oldest Pi Roam this command installs on; a later one of the same major version fits too. Not above what pi.dev's installer brings. */
-const NEEDS = [1, 10];
+const NEEDS = [1, 11];
 const INSTALL = "curl -fsSL https://pi.dev/roam/install.sh | sh";
 
 const say = (line) => console.log(line);

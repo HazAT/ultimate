@@ -19,11 +19,9 @@ import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { type TodoEndData, TodoEndEntry } from "../ask/contract.ts";
 import { Fired, type FiredData } from "../automations/contract.ts";
 import { type BranchNews, NewsEntry, NoteEntry } from "../branches/contract.ts";
+import { REPLY } from "../shared/settled.ts";
 import { type NoteData, ThreadNote } from "../threads/contract.ts";
 import { crewPlugin } from "./plugin.ts";
-
-/** Pi Roam's entry with the answer to an agent's question. It names the request, whose record says who answered. */
-export const REPLY = "pi.things.reply";
 
 export const Hands = obj({
 	people: arr(PersonId),

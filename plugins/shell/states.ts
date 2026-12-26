@@ -64,7 +64,8 @@ export function useInbox(): InInbox {
 					};
 					needs.set(conversation.session, { ...need, count: need.count + 1 });
 				}
-			setInbox({ needs, alone: countOf(rows.filter(({ type }) => INBOX_ONLY.has(type))), all: countOf(rows) });
+			const alone = rows.filter(({ type, conversation }) => !conversation || INBOX_ONLY.has(type));
+			setInbox({ needs, alone: countOf(alone), all: countOf(rows) });
 		});
 		return () => {
 			shown = false;

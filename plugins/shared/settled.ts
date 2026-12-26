@@ -1,4 +1,4 @@
-// Where in a conversation the work somebody asked for ends.
+// Where in a conversation the work somebody asked for ends, and Pi Roam's entry with the answer to an agent's question.
 import { ResetEntry } from "@earendil-works/pi-roam/v1";
 
 type Said = { readonly role: string; readonly stopReason?: string; readonly content?: unknown };
@@ -12,3 +12,6 @@ export const settles = ({ kind, model }: { readonly kind: string; readonly model
 			["stop", "length", "toolUse"].includes(stopReason ?? "") &&
 			!(content as readonly { readonly type: string }[]).some(({ type }) => type === "toolCall"),
 	) === true;
+
+/** Pi Roam's entry with the answer to an agent's question. It names the request, whose record says who answered. */
+export const REPLY = "pi.things.reply";

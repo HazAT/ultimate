@@ -36,7 +36,7 @@ On a phone the same sidebar tells you who needs you:
 ## Install
 
 You need a Mac or a Linux machine with git 2.36 or newer, access to a model (a login of the `claude` command, or an account or key with
-another provider), and Pi Roam 1.10 or a later 1.x, from its own installer or from npm. If Pi Roam isn't there yet:
+another provider), and Pi Roam 1.11 or a later 1.x, from its own installer or from npm. If Pi Roam isn't there yet:
 
 ```sh
 curl -fsSL https://pi.dev/roam/install.sh | sh

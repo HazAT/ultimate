@@ -1,6 +1,6 @@
 // Which Pi a script works with has to be said: by `lab run`, which sets ROAM_DIR, or by whoever runs it. Without it the script stops here,
 // before `owner.mjs` asks Pi Roam for a sign-in link, which would make a new Pi where there is none.
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -14,8 +14,14 @@ export function namedPi() {
 	process.exit(2);
 }
 
-/** The checkout of Pi Roam that the Pi runs from. */
-export const roamSource = () => process.env.ROAM_SOURCE ?? join(homedir(), "Projects/pi");
+/**
+ * The checkout of Pi Roam that the Pi runs from: `ROAM_SOURCE`, else the version the maintainer's Pi runs, else `~/Projects/pi`. As the
+ * folder it is now, so that a lab keeps its version when that link moves to a newer one.
+ */
+export function roamSource() {
+	const running = join(homedir(), "Projects/pi-ultimate");
+	return realpathSync(process.env.ROAM_SOURCE ?? (existsSync(running) ? running : join(homedir(), "Projects/pi")));
+}
 
 /**
  * From here on `@earendil-works/…` is the source of the Pi a script talks to: a client of another version may speak another protocol, and Chord

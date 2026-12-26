@@ -376,7 +376,7 @@ describe("a cleanup's steps", () => {
 		assert.match(kept, /late/);
 	});
 
-	it("leaves a locked worktree, a git branch checked out elsewhere and a folder that is no worktree", async () => {
+	it("leaves a locked worktree, a git branch in use elsewhere and a folder that is no worktree", async () => {
 		git(source, "worktree", "lock", worktree);
 		await run();
 		assert.match(kept, /is locked/);
@@ -387,6 +387,17 @@ describe("a cleanup's steps", () => {
 		again();
 		await run();
 		assert.match(kept, /is checked out in .*source/);
+		// Stopped in a rebase, the branch is no worktree's in git's list.
+		commit(source, "file.txt", "two\n");
+		git(source, "checkout", "--quiet", "main");
+		commit(source, "file.txt", "three\n");
+		git(source, "merge", "--quiet", "-s", "ours", "-m", "merge", "ultimate/one");
+		git(source, "checkout", "--quiet", "ultimate/one");
+		assert.throws(() => git(source, "rebase", "--quiet", "main~1"));
+		again();
+		await run();
+		assert.match(kept, /is being rebased in .*source/);
+		git(source, "rebase", "--abort");
 		git(source, "checkout", "--quiet", "main");
 		git(source, "worktree", "remove", worktree);
 		newRepository(worktree);
