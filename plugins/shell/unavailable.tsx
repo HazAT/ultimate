@@ -4,11 +4,19 @@
 // and Home or the chat that started the branch, lead out.
 import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { homePath, LockIcon, useLinkHref, useLinks, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	homePath,
+	LockIcon,
+	useLinkHref,
+	useLinks,
+	useLocate,
+	useMe,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { type PageShown, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { Branch } from "../branches/contract.ts";
-import { Starter, TiledLabel, useBranchOf } from "../branches/contract.web.ts";
+import { TiledLabel, useBranchOf, useIsUltimate } from "../branches/contract.web.ts";
 import { Guard } from "../shared/guard.tsx";
 import { messages } from "./messages.ts";
 import styles from "./unavailable.module.css";
@@ -48,11 +56,15 @@ function OfProject({ project, session }: { readonly project: SessionId; readonly
 function Said({ branch }: { readonly branch: Branch | undefined }) {
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
-	const links = useLinks();
 	const me = useMe();
 	const owner = me?.kind === "person" && me.owner;
 	// A page opened from a link elsewhere has nothing to go back to.
 	const back = history.length > 1;
+	const home = (
+		<ButtonLink hierarchy="primary" href={href(homePath([]))}>
+			{t("unavailableHome")}
+		</ButtonLink>
+	);
 	return (
 		<div className={styles.page} data-ultimate-unavailable="">
 			<div className={styles.column}>
@@ -72,16 +84,7 @@ function Said({ branch }: { readonly branch: Branch | undefined }) {
 						: t(owner ? "unavailableForOwner" : "unavailableForOthers")}
 				</p>
 				<div className={styles.keys}>
-					{branch?.startedBy ? (
-						// The chat that started the branch, mostly its project's @ultimate.
-						<ButtonLink hierarchy="primary" href={links.href({ kind: "workspace", workspace: branch.startedBy })}>
-							{t("unavailableOpen")} <Starter session={branch.startedBy} startedBy={branch.startedBy} />
-						</ButtonLink>
-					) : (
-						<ButtonLink hierarchy="primary" href={href(homePath([]))}>
-							{t("unavailableHome")}
-						</ButtonLink>
-					)}
+					{branch?.startedBy ? <ToStarter home={home} session={branch.startedBy} /> : home}
 					{back ? (
 						<Button hierarchy="secondary" onClick={() => history.back()}>
 							{t("unavailableBack")}
@@ -90,5 +93,21 @@ function Said({ branch }: { readonly branch: Branch | undefined }) {
 				</div>
 			</div>
 		</div>
+	);
+}
+
+/** The chat that started the branch, mostly its project's @ultimate; Home where that one is gone too. */
+function ToStarter({ session, home }: { readonly session: SessionId; readonly home: ReactNode }) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const target = { kind: "workspace", workspace: session } as const;
+	const located = useLocate(target).kind;
+	const ultimate = useIsUltimate(session);
+	if (located === "loading" || ultimate === "loading") return null;
+	if (located !== "ready") return home;
+	return (
+		<ButtonLink hierarchy="primary" href={links.href(target)}>
+			{t(ultimate ? "unavailableToUltimate" : "unavailableToStarter")}
+		</ButtonLink>
 	);
 }
