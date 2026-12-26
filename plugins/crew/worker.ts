@@ -48,6 +48,7 @@ import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
 import { limitSession } from "../shared/memory-group.ts";
 import { isRewritten } from "../shared/rewritten.ts";
 import { serveCrossMentions, serveCrossWorker } from "./at-worker.ts";
+import { commandLimit } from "./command-limit.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
 import { FamiliesKind } from "./families.ts";
 import { memoryWords } from "./memory.ts";
@@ -237,6 +238,7 @@ export default defineFacet((host, self) => {
 
 		part.contribute(HarnessPlugins, [
 			memoryWords(),
+			commandLimit(),
 			defineExtension({
 				name: crewPlugin.id("way-of-working"),
 				sections: [principles, side, helpers],

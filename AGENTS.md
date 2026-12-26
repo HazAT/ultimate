@@ -32,6 +32,7 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
   (`scripts/README.md`). `ultimate.setup` does the rest in the Pi. A release is the maintainer's decision.
 - `scripts/check.sh`: who uses whom among the plugins (`plugins/boundaries.mjs` holds the order: another plugin only through its
   `contract*.ts`, `shared` knows none), types and lint of all of `plugins/`, then the core tests of the plugins a change touches; the lander runs it.
+  It may wait long for another test run: run it with `ultimate__crew__tools__test`, or give `bash` a `timeout` of 1800.
 
 ## References (read-only, never edit)
 
