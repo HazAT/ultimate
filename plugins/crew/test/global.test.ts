@@ -68,6 +68,12 @@ const input = (author: InputAuthor, entry?: { kind: string; data: never }) =>
 const automations = { kind: "plugin", plugin: "ultimate.automations" as never, name: "Automations" } as const;
 const fired = (person: string | null) =>
 	input(automations, { kind: Fired.kind, data: { automation: "a", name: "Daily", text: "Look", person } as never });
+/** The compaction nudge's own message, which nobody typed. */
+const bySelf = () =>
+	input(automations, {
+		kind: Fired.kind,
+		data: { automation: "a", name: "Compaction nudge", text: "Compact", person: null, bySelf: true } as never,
+	});
 
 const archive = (archived: boolean) =>
 	w.asOwner(async (ctx) => {
@@ -194,6 +200,22 @@ it("follows up only where it wrote when no owner asked, and does nothing on nobo
 	assert.ok(entries.length > 0);
 	const [nobodys] = await ran(global, [tried("tools.overview({})")], () => fired(null)).catch(() => ["refused"]);
 	assert.match(nobodys!, /nobody's word stands behind this schedule/);
+	// The compaction nudge by itself goes as a report does: its own tools, nothing on the list, no schedule.
+	const kept = await w.makeProject("Kept by itself");
+	const [overview, removed, scheduled, other] = await ran(
+		global,
+		[
+			tried("tools.overview({})"),
+			tried(`tools.pi__things__workspace__remove({ workspace: "${kept}" })`),
+			tried(`tools.ultimate__automations__schedule__create({ name: "x", text: "y", in: "1h" })`),
+			send(unknown),
+		],
+		bySelf,
+	);
+	assert.match(overview!, /# Projects/);
+	assert.match(removed!, /^refused: .*needs the owner's yes/);
+	assert.match(scheduled!, /^refused: .*only an owner's message sets up a schedule/);
+	assert.match(other!, /^refused: .*only follows up/);
 });
 
 it("runs no tool for somebody who is no owner, whatever role they were given", async () => {

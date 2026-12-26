@@ -1,6 +1,6 @@
 // The rows of @ultimate, a coordinator and the lander: Pi Roam's row, and below it a line of ours that says how it stands.
-import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { NeurologyIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { HistoryIcon, NeurologyIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { reasonOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
@@ -107,8 +107,12 @@ export function useStandingModel(
 	workspace: WorkspaceId,
 	thing: Ours["memory"],
 	title: "memory" | "globalMemory",
+	/** The global one's: they have no row of their own. */
+	automations?: ThingId,
 ): RailModel {
-	const href = useLinks().href({ kind: "thing", workspace, thing });
+	const links = useLinks();
+	const href = links.href({ kind: "thing", workspace, thing });
+	const listed = automations && links.href({ kind: "thing", workspace, thing: automations });
 	return useMemo(() => {
 		const { menus } = model;
 		const memory = {
@@ -119,17 +123,31 @@ export function useStandingModel(
 			kind: "link",
 			href,
 		} as const;
+		const items = [
+			memory,
+			...(listed === undefined
+				? []
+				: [
+						{
+							...memory,
+							id: shellPlugin.id("automations"),
+							title: messages.message("globalAutomations"),
+							icon: HistoryIcon,
+							href: listed,
+						},
+					]),
+		];
 		return {
 			...model,
 			menus: {
 				...menus,
 				menu: (row, levels) => {
 					const menu = menus.menu(row, levels);
-					return menu.kind === "ready" ? { ...menu, items: [memory, ...menu.items] } : menu;
+					return menu.kind === "ready" ? { ...menu, items: [...items, ...menu.items] } : menu;
 				},
 			},
 		};
-	}, [model, href, title]);
+	}, [model, href, listed, title]);
 }
 
 /** How many are stuck: also where they are out of sight. */

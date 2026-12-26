@@ -45,7 +45,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
   words say it. Otherwise nothing is said of whether it can be reached: Pi Roam doesn't know that for sure.
 - **Its repository on GitHub** is the last row of a project that has one there, and opens it in a new tab. It says `owner/name` where that fits whole, else the name alone, and whether it is private or public, if GitHub says so. Under the pointer stands the whole name.
 - **Project memory** opens from the menu of @ultimate's row. **New session** is the + beside Sessions.
-- **Ultimate**, the session above all projects, has one row on top, for owners.
+- **Ultimate**, the session above all projects, has one row on top, for owners. Its menu opens its memory and the Automations at the top of the Pi, which hold its "Compaction nudge"; neither has a row of its own.
 
 ## Tabs
 

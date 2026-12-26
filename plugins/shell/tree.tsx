@@ -477,7 +477,7 @@ const GOAL_LINES = {
 
 /** The global Ultimate, above the projects: @ultimate's row, with no project around it. */
 export function GlobalRow({ global, model }: { readonly global: Global; readonly model: RailModel }) {
-	const { row, pi, memory } = global;
+	const { row, pi, memory, automations } = global;
 	const { you } = useContext(AskingNow);
 	const all = useAsked(
 		useMemo(() => [row], [row]),
@@ -490,7 +490,7 @@ export function GlobalRow({ global, model }: { readonly global: Global; readonly
 	return (
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
-				<Standing model={useStandingModel(model, pi, memory, "globalMemory")} row={row} stuck={0} />
+				<Standing model={useStandingModel(model, pi, memory, "globalMemory", automations)} row={row} stuck={0} />
 			</div>
 		</AskingNow>
 	);

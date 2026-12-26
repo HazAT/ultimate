@@ -151,7 +151,7 @@ For @ultimate.
 
 ## Above all projects
 
-For Ultimate, the session above the projects, once an owner asked for a pass there. It has no coordinators, and what it reads are the owners' own
+For Ultimate, the session above the projects, once an owner asked for a pass there, or the automation "Compaction nudge" did because nobody wrote. It has no coordinators, and what it reads are the owners' own
 chats, which only owners may read: so a helper of its own does the pass, a subagent inside its session, and nothing of those chats goes to
 a project, a branch or any other session.
 
@@ -220,7 +220,7 @@ For the helper that the pass is. Do what "Doing the pass" says, with these diffe
 For Ultimate.
 
 1. Check and leave out as in "When the report comes", step 1, and compare the memory changes with your memory.
-2. Ask the owner who wanted the pass with one card (`ask`, `to` them), as in step 2 there.
+2. Ask the owner who wanted the pass with one card (`ask`, `to` them), as in step 2 there; where it came by itself, leave `to` out, as all owners read this session.
 3. After the answer, call `remember` for the memory changes. A change to Ultimate itself, or to a project, goes to that project's @ultimate, as
    "Projects do their own work" in your prompt says: the owner's answer on the card, quoted and with their name, and the proposal in your words. Nothing
    of the chats the report quotes goes along: everyone who may read that session would read it. Then archive the helper
