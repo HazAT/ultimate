@@ -47,14 +47,14 @@ export const messages = automationsPlugin.messages({
 		later: "Not this time",
 		nudgeName: "Compaction nudge",
 		nudgeAbout:
-			"Offers to compact the context once it is this full. If nobody writes, @ultimate improves itself and compacts by itself shortly before its cache expires, where the cache lasts an hour. Turn it off to stop both.",
+			"Offers to compact the context once it is this full. If nobody writes, Ultimate improves itself and compacts by itself shortly before its cache expires, where the cache lasts an hour. Turn it off to stop both.",
 		bySelfAt: (at: string) =>
-			`If nobody writes, @ultimate improves itself and compacts at ${at}, before its cache expires. “Not this time” stops that.`,
+			`If nobody writes, Ultimate improves itself and compacts at ${at}, before its cache expires. “Not this time” stops that.`,
 		bySelfNext: (at: string) => `by itself at ${at}`,
 		bySelfTitle: "Compacting before the cache expires",
 		bySelf: "by itself",
 		bySelfText:
-			"The context is above the line you set, and nobody wrote for about 50 minutes. @ultimate looks back over its work and compacts now, so your next message doesn't pay for the whole conversation again.",
+			"The context is above the line you set, and nobody wrote for about 50 minutes. Ultimate looks back over its work and compacts now, so your next message doesn't pay for the whole conversation again.",
 		nudgeAt: "Shows at",
 		sentAt: "Sent at",
 		nudgeAtLine: "How full the context is. It comes again after a compaction.",
@@ -184,14 +184,14 @@ export const messages = automationsPlugin.messages({
 		later: "Diesmal nicht",
 		nudgeName: "Hinweis zum Zusammenfassen",
 		nudgeAbout:
-			"Bietet an, den Kontext zusammenzufassen, sobald er so voll ist. Schreibt niemand, verbessert sich @ultimate und fasst von selbst zusammen, kurz bevor sein Cache abläuft, wenn der eine Stunde hält. Ausschalten beendet beides.",
+			"Bietet an, den Kontext zusammenzufassen, sobald er so voll ist. Schreibt niemand, verbessert sich Ultimate und fasst von selbst zusammen, kurz bevor sein Cache abläuft, wenn der eine Stunde hält. Ausschalten beendet beides.",
 		bySelfAt: (at: string) =>
-			`Schreibt niemand, verbessert sich @ultimate um ${at} und fasst zusammen, bevor sein Cache abläuft. „Diesmal nicht“ verhindert das.`,
+			`Schreibt niemand, verbessert sich Ultimate um ${at} und fasst zusammen, bevor sein Cache abläuft. „Diesmal nicht“ verhindert das.`,
 		bySelfNext: (at: string) => `von selbst um ${at}`,
 		bySelfTitle: "Zusammenfassen, bevor der Cache abläuft",
 		bySelf: "von selbst",
 		bySelfText:
-			"Der Kontext ist über der eingestellten Grenze, und seit etwa 50 Minuten hat niemand geschrieben. @ultimate blickt auf seine Arbeit zurück und fasst jetzt zusammen, damit deine nächste Nachricht nicht das ganze Gespräch neu bezahlt.",
+			"Der Kontext ist über der eingestellten Grenze, und seit etwa 50 Minuten hat niemand geschrieben. Ultimate blickt auf seine Arbeit zurück und fasst jetzt zusammen, damit deine nächste Nachricht nicht das ganze Gespräch neu bezahlt.",
 		nudgeAt: "Erscheint bei",
 		sentAt: "Gesendet bei",
 		nudgeAtLine: "Wie voll der Kontext ist. Nach dem Zusammenfassen kommt er wieder.",

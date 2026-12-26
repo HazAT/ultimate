@@ -1,4 +1,4 @@
-// When @ultimate looks back and compacts by itself: with its context above the line people set and nobody writing, shortly
+// When @ultimate, or Ultimate above the projects, looks back and compacts by itself: with its context above the line people set and nobody writing, shortly
 // before its prompt cache expires. The next message would else write the whole context into the cache anew.
 import { type EpochMs, epochOf } from "@earendil-works/pi-roam/v1";
 import type { ConversationView } from "@earendil-works/pi-roam/v1/worker";
@@ -14,14 +14,14 @@ const TOO_LATE = 58 * MINUTE;
 /** What people read of the automation in English, and agents of it. */
 export const NUDGE_NAME = "Compaction nudge";
 export const NUDGE_TEXT =
-	"Offers people to compact the context once it is this full. If nobody writes, @ultimate looks back over its work and compacts by itself shortly before its prompt cache expires, where that cache lasts an hour.";
+	"Offers people to compact the context once it is this full. If nobody writes, Ultimate looks back over its work and compacts by itself shortly before its prompt cache expires, where that cache lasts an hour.";
 
 /** What @ultimate reads then. Its prompt names the pass (`../agent/prompt.ts`). */
 export const BY_SELF_TEXT = `Nobody typed this: it comes by itself, once. Your context is above the line people set for it, nobody has written for a while, and your prompt cache expires in a few minutes, after which the next message would pay for all of this conversation anew.
 
 Run a self-improvement pass, then compact.
 
-Start no pass, and only compact, if nothing happened since the last one that it could learn from, if one is still at work, if this session is Private, or if the project has no repository. Don't ask people anything now, and don't mark an answer as meant for them. What you asked them stays open: name it in \`keep\`, as you do an open goal.`;
+Start no pass, and only compact, if nothing happened since the last one that it could learn from, or if one is still at work; in a project also if this session is Private or the project has no repository. Don't ask people anything now, and don't mark an answer as meant for them. What you asked them stays open: name it in \`keep\`, as you do an open goal.`;
 
 /** When it does so by `fullness`; `null`: never, as nobody knows of a cache that lasts an hour. */
 export const bySelfAt = ({ askedAt }: Fullness): EpochMs | null => (askedAt === null ? null : epochOf(askedAt + AFTER));

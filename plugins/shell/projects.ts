@@ -22,6 +22,7 @@ import { namedContext, useHeldEach, useLocate, usePageSlot, useWorkspace } from 
 import type { RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useContext, useMemo } from "react";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
+import { ScheduleKind } from "../automations/contract.ts";
 import { type Branch, type GithubRepository, type QueueItem, RepositoryKind } from "../branches/contract.ts";
 import { type ProjectLook, useProjectLooks } from "../branches/contract.web.ts";
 import { GoalsKind, type Waits } from "../goals/contract.ts";
@@ -198,28 +199,32 @@ const landerRow = ({ workspace, path }: WorkspaceRow, row: ThingListRow): ThingR
 	path,
 });
 
-/** The global Ultimate, for owners alone: its session's row among those right at Global, and its memory. */
+/** The global Ultimate, for owners alone: its session's row among those right at Global, its memory and automations. */
 export type Global = {
 	readonly row: WorkspaceRow;
 	/** Global itself, where the memory lives. */
 	readonly pi: WorkspaceId;
 	readonly memory: ThingId;
+	/** The automations at Global, its own among them, which its row's menu opens instead of a row of their own. */
+	readonly automations: ThingId | undefined;
 };
 
 export function useGlobal(model: RailModel): Global | undefined {
 	const root = model.source.useLevel(model.root, model.rootPath);
 	const level = root.kind === "ready" ? model.level(root.value) : undefined;
 	const pi = level?.workspace;
-	const { things } = useThingsOf(
-		useMemo(() => (pi === undefined ? [] : [{ workspace: pi }]), [pi]),
-		GlobalKind,
-	);
+	const here = useMemo(() => (pi === undefined ? [] : [{ workspace: pi }]), [pi]);
+	const { things } = useThingsOf(here, GlobalKind);
 	const [held] = useHeldEach(GlobalKind.contract, things, SESSION);
 	const session = held?.kind === "ready" ? held.held.data.session : null;
 	const row = level?.sessions.find((each) => each.workspace === session);
 	const memory = things[0]?.thing;
+	const automations = useThingsOf(here, ScheduleKind).things[0]?.thing;
 	const isThere = row?.kind === "workspace" && pi !== undefined && memory !== undefined;
-	return useMemo(() => (isThere ? { row, pi, memory } : undefined), [isThere, row, pi, memory]);
+	return useMemo(
+		() => (isThere ? { row, pi, memory, automations } : undefined),
+		[isThere, row, pi, memory, automations],
+	);
 }
 
 const isProject = (row: RailRow): row is WorkspaceRow =>
@@ -233,6 +238,7 @@ export function useThingsOf<
 		| typeof RepositoryKind
 		| typeof GoalsKind
 		| typeof SpecialistsKind
+		| typeof ScheduleKind
 		| typeof AgentKind,
 >(places: readonly Pick<WorkspaceRow, "workspace">[], Kind: K) {
 	const params = places.map(({ workspace }) => ({ workspace, kind: Kind.name, from: "here" as const }));

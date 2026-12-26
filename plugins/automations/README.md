@@ -77,15 +77,15 @@ session's process starts if it sleeps, but no agent does. A Private session send
 
 ## The hint about a full context
 
-From 40% on, the bar below the message box of @ultimate's main chat that says how full the context is (`ultimate.context`) stands out in colour. A press opens
+From 40% on, the bar below the message box of @ultimate's main chat, and of Ultimate's above the projects, that says how full the context is (`ultimate.context`) stands out in colour. A press opens
 its panel, which then begins with **Self-improve, then compact** and **Compact now**. Each sends that as your message; what @ultimate does then is in
 `ultimate.agent`'s README.
 
 - Closing the panel sends nothing, and the hint stays.
 - **Not this time** sends nothing either, and takes the hint away.
 - A press on one of the three buttons counts for everybody. The hint comes again once the context fell more than 10 points below the line and passed it anew.
-- It is the automation "Compaction nudge" of the project: an Editor can pause it there or change the percentage under ⋯. It can't be deleted.
-- People who may write to the session get the hint. Ultimate above the projects has none, and nobody has one while `ultimate.context` is off.
+- It is the automation "Compaction nudge" of the project: an Editor can pause it there or change the percentage under ⋯. It can't be deleted. Ultimate above the projects has its own in the Automations at the top of the Pi, which the menu of its row in the sidebar opens; only owners see it there, as only they read that session.
+- People who may write to the session get the hint, and nobody while `ultimate.context` is off.
 
 **By itself.** While the hint stands and nobody writes, @ultimate does the first of the two by itself 50 minutes after its newest request; the panel says at what time. An hour after that request
 its prompt cache is gone, and the next message would write the whole conversation into it anew.
