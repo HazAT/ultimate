@@ -88,8 +88,8 @@ const videoTool = {
 const videoInstructions =
   'Answer the question by inspecting the uploaded video with video_view. Skim sparsely first (around 1 fps), then zoom into short windows at high frame rates for flicker or precise timing. Ask for audio when it matters. Cite the seconds that support your answer, and say when the clip does not show enough to tell.'
 
-const firstLookInstructions =
-  'This is a quick first look under a time limit. Skim the whole clip once, sparsely (about 1 fps or less, at low resolution), with audio, then answer briefly with timestamps. Say that it was a sparse skim, not a complete viewing; name the parts you did not see or hear; never estimate a measurement you did not see or hear.'
+const firstLookInstructions = (window: How['window']) =>
+  `This is a quick first look under a time limit. Skim ${window ? `seconds ${window.start}–${window.end}` : 'the whole clip'} once, sparsely (about 1 fps or less, at low resolution), with audio, then answer briefly with timestamps. Say that it was a sparse skim, not a complete viewing; name the parts you did not see or hear; never estimate a measurement you did not see or hear.`
 const timeIsUp =
   'Time is up for this first look. Answer now, briefly and with timestamps, only from the frames and audio you received. Say it was a sparse skim, name what you did not see or hear, and give no measurement you did not see or hear.'
 export const firstLookFailed = (sampled: string) =>
@@ -303,7 +303,7 @@ async function watchPlan(
         store: false,
         stream: true,
         instructions: firstLook
-          ? `${videoInstructions} ${firstLookInstructions}`
+          ? `${videoInstructions} ${firstLookInstructions(how.window)}`
           : videoInstructions,
         input,
         include: ['reasoning.encrypted_content'],
@@ -474,7 +474,7 @@ async function watchApi(
               { type: 'input_video_reference', execution: 'server', file_id: id },
               {
                 type: 'input_text',
-                text: `${question}${windowText(how.window)}${how.look ? `\n\n${firstLookInstructions}` : ''}`,
+                text: `${question}${windowText(how.window)}${how.look ? `\n\n${firstLookInstructions(how.window)}` : ''}`,
               },
             ],
           },
