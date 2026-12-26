@@ -275,3 +275,33 @@
 .plan > :nth-child(2) {
 	text-transform: capitalize;
 }
+.runs {
+	display: grid;
+	gap: 14px;
+}
+.run {
+	display: grid;
+	overflow-wrap: anywhere;
+}
+.run > :first-child {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 8px;
+	color: var(--semantic-color-text-primary);
+	& > :last-child {
+		margin-inline-start: auto;
+	}
+}
+/* Ultimate's version, beside Pi Roam's in the bar's own colour. */
+.ours {
+	color: var(--semantic-color-text-link);
+}
+/* What somebody wrote. */
+.wrote {
+	font-family: var(--semantic-font-family-ui);
+}
+.commits {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	column-gap: 8px;
+}

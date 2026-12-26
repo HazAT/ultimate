@@ -5,6 +5,8 @@ import {
 	EpochMs,
 	int,
 	KindName,
+	method,
+	nul,
 	num,
 	obj,
 	oneOf,
@@ -12,6 +14,7 @@ import {
 	type Static,
 	str,
 	ThingId,
+	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { barPlugin } from "./plugin.ts";
@@ -81,4 +84,78 @@ export const Plans = barPlugin.remote("plans", {
 		),
 	},
 	methods: {},
+});
+
+export const Commit = obj({ id: str(), title: str(), at: EpochMs });
+export type Commit = Static<typeof Commit>;
+
+/** One state of Pi Roam's code. */
+export const Code = obj({
+	version: str(),
+	/** The number of pi.dev's build; empty: a checkout, or npm's. */
+	build: str(),
+	/** Whether `commit` is one of Pi Roam's `main`. */
+	main: bool(),
+	/** The one it stands on, below what was put on top; `null`: not known. */
+	commit: union([Commit, nul()]),
+	/** The newest release before that commit, and how many commits ago it was. Empty: not known. */
+	tag: str(),
+	after: int(),
+	patched: bool(),
+	/** The newest of what was put on top, and how many there are; 0 of a build, which doesn't tell. */
+	patches: arr(Commit),
+	patchCount: int(),
+});
+export type Code = Static<typeof Code>;
+
+/** Where plugins of this Pi come from: a folder, a repository or a package. */
+export const PluginSource = obj({
+	name: str(),
+	/** Whether it is the one with this plugin. */
+	ultimate: bool(),
+	/** Empty: its plugins have several, or it goes by its commit. */
+	version: str(),
+	/** Whether it goes by commits at all. */
+	git: bool(),
+	/** The one that runs; `null`: not known. */
+	commit: union([Commit, nul()]),
+	/** Of a release of Ultimate: the commit it was made of. */
+	madeOf: str(),
+	/** Whether files ran along that weren't committed. */
+	edited: bool(),
+	/** The files in its folder that aren't committed now. */
+	uncommitted: int(),
+	/** Whether the folder has something newer than what runs. */
+	waits: bool(),
+	/** The folder's commit where another one runs. */
+	next: union([Commit, nul()]),
+	/** The newest that came since the one that runs, and how many did. */
+	newer: arr(Commit),
+	newerCount: int(),
+	/** The plugins that fail on the server or the page. */
+	failed: arr(str()),
+});
+export type PluginSource = Static<typeof PluginSource>;
+
+/** What this Pi runs. `git`: Pi Roam's code is a checkout; `next`: what a restart would start instead; `uncommitted`: files there. */
+export const Told = obj({
+	roam: obj({ git: bool(), now: Code, next: union([Code, nul()]), uncommitted: int(), folder: str() }),
+	sources: arr(PluginSource),
+});
+export type Told = Static<typeof Told>;
+
+/** For owners only: names of folders and titles of commits may be private. */
+export const Runs = barPlugin.remote("runs", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		/** `null`: nobody looked yet. */
+		runs: union([Told, nul()]),
+	},
+	methods: {
+		/** Looks again: files may have changed since the last load. */
+		look: method(obj({})),
+	},
 });
