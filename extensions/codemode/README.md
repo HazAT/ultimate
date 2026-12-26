@@ -118,7 +118,7 @@ declare const ultimate: {
       data?: string
     }[]
   >
-  /** Case-sensitive substring search over all stored entry JSON, including history before resets and compactions. kinds keeps only those entry kinds. Hits are compact, about 200 characters of the entry JSON around the match; full returns whole entries, or read one with entries(conversation, {before: id + 1, limit: 1}). */
+  /** Case-sensitive substring search over all stored entry JSON, including history before resets and compactions. Each entry is found once, in the conversation that wrote it; conversationId searches one conversation with the history it inherited. kinds keeps only those entry kinds. Hits are compact, about 200 characters of the entry JSON around the match; full returns whole entries, or read one with entries(conversation, {before: id + 1, limit: 1}). */
   search(
     text: string,
     options?: {
