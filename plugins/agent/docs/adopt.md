@@ -76,7 +76,8 @@ return (await tools.ultimate__agent__standing__configure({})).now.sessions; // n
   word first: ask, naming the model and its provider.
 - **Coordinators** go by Model families, else by your own model. No tool reads that ahead, so look right after you start the first:
   `ultimate__agent__standing__coordinator({ branch })`. If it is the wrong one, ask the owner. At their word `coordinator({ branch, model })` changes this one, and
-  `ultimate__crew__families__set` the next ones, in every project that has no Model families of its own: say that in the question.
+  `ultimate__crew__families__set` the next ones: here alone if this project has Model families of its own, else in every project
+  that has none. Say that in the question.
 
 ## 4. What its files say
 
