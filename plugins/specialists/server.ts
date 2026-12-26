@@ -12,6 +12,8 @@ import {
 	epochNow,
 	forbidden,
 	invalid,
+	isChordError,
+	NO_TIME,
 	type PersonId,
 	type PiRoamPrincipal,
 	type SessionId,
@@ -19,6 +21,7 @@ import {
 	until,
 	Workspace,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
@@ -31,7 +34,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type MainModel, MainModels, ultimateAt, ultimateIn } from "../agent/contract.server.ts";
 import type { Memory, MemoryLine } from "../agent/contract.ts";
 import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
@@ -45,6 +48,7 @@ import { wishText } from "./prompt.ts";
 import { ALL, type Chat, type Known, SpecialistsStore, serveStore } from "./store.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
+type Host = ServerRuntime["host"];
 type Person = Extract<PiRoamPrincipal, { readonly kind: "person" }>;
 
 const refused = (why: string) => forbidden(`specialists: ${why}`);
@@ -106,7 +110,7 @@ export default defineFacet((host, self) => {
 						const about = subjectOf(subject);
 						// Its name until the first message names it.
 						const asked = { id: id as SpecialistId, person, project, subject: about, called: about };
-						return { session: await chatWith(asked, modelSet.value, root) };
+						return { session: await chatWith(asked, modelSet.value, runtime.value.host, root) };
 					}, ctx),
 			};
 		},
@@ -219,7 +223,12 @@ export default defineFacet((host, self) => {
 				mine,
 				start: ({ id, called }, ctx) =>
 					byPerson(ctx, async (person, project, root) => ({
-						session: await chatWith({ id, called, person, project, subject: "" }, modelSet.value, root),
+						session: await chatWith(
+							{ id, called, person, project, subject: "" },
+							modelSet.value,
+							runtime.value.host,
+							root,
+						),
 					})),
 				text: ({ id }, ctx) =>
 					byPerson(ctx, async (_person, project, root) => (await knownAt(project, id, root)).is?.text ?? ""),
@@ -376,6 +385,32 @@ async function filesOf(chat: Chat, root: Root) {
 	return { writes, folder, open, claimed: new Map(own.map(({ path, changed }) => [path, changed])) };
 }
 
+/** Whether `person` may open `session` now, as `OpenSessions` has it, which hears of a new one a moment later. */
+async function mayOpen(person: PersonId, workspace: SessionId, host: Host, ctx: Root): Promise<boolean> {
+	const principal = { kind: "person" as const, person, name: "" };
+	try {
+		return await host.root(async (root) => (await root.get(Workspace, { workspace })).info.value.present, ctx, {
+			principal,
+		});
+	} catch (error) {
+		if (isChordError(error, "forbidden")) return false;
+		throw error;
+	}
+}
+
+/** Whether nobody wrote in `chat` yet, and whoever made it may still open it. */
+async function isUnused({ session, called, person }: Chat, host: Host, root: Root): Promise<boolean> {
+	if (!(await isLive(session, root))) return false;
+	if (!(await mayOpen(person, session, host, root))) return false;
+	const place = await root.get(Workspace, { workspace: session });
+	const { name } = await until(place.info, () => true, root);
+	// Its first message names it, and may say just what it was called.
+	if (name !== called) return false;
+	const { summary } = await until(withTicks(place, "present")!.activity, () => true, root);
+	const now = summary as SessionSummary | null;
+	return now === null || (now.run === "idle" && now.answeredAt === NO_TIME);
+}
+
 /** Whether `workspace` is there and not archived. */
 async function isLive(workspace: WorkspaceId, root: Root): Promise<boolean> {
 	const [state] = await (await root.get(Things, {})).archivedOf({ workspaces: [workspace] }, root);
@@ -396,9 +431,20 @@ type Asked = Pick<Chat, "id" | "called" | "person" | "project" | "subject">;
  * `person`'s chat with a specialist about `subject` (empty: nothing yet): a new one in the project's folder, or their last one while
  * nobody wrote in it.
  */
-async function chatWith(
+function chatWith(asked: Asked, modelSet: MainModel, host: Host, root: Root): Promise<SessionId> {
+	const { project, id, person, subject } = asked;
+	const key = JSON.stringify([project, id, person, subject]);
+	const now = making.get(key) ?? madeChat(asked, modelSet, host, root).finally(() => making.delete(key));
+	making.set(key, now);
+	return now;
+}
+/** The chats being made: two presses at once get the same one. */
+const making = new Map<string, Promise<SessionId>>();
+
+async function madeChat(
 	{ id, called, person, project, subject }: Asked,
 	modelSet: MainModel,
+	host: Host,
 	root: Root,
 ): Promise<SessionId> {
 	const { is, gone } = await knownAt(project, id, root);
@@ -410,12 +456,7 @@ async function chatWith(
 	const last = (await store.chats.all.page({}, ALL, root)).items.find(
 		(each) => each.project === project && each.id === id && each.person === person && each.subject === subject,
 	);
-	if (last !== undefined && (await isLive(last.session, root))) {
-		const place = await root.get(Workspace, { workspace: last.session });
-		const { name } = await until(place.info, () => true, root);
-		// Its first message names it.
-		if (name === last.called) return last.session;
-	}
+	if (last !== undefined && (await isUnused(last, host, root))) return last.session;
 	const folder = await (await root.get(OwnCommits, { workspace: project })).folder({}, root);
 	if (folder === null) throw refused("this project has no repository now");
 	const model = is.family === null ? null : await modelSet(is.family, project, root);

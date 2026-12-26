@@ -168,14 +168,32 @@ it("says what a chat is about only to who may open it, and lets only Editors sta
 	assert.notEqual(await chat(w.owner, DESIGNER), stand);
 	const box = await start(w.owner, "box");
 	assert.notEqual(box, stand);
+	const [one, two] = await Promise.all([start(w.owner, "twice"), start(w.owner, "twice")]);
+	assert.equal(one, two);
+	// A first message that says just what the chat is called leaves its name.
+	await w.setModel(one, await w.model(["Heard."]));
+	await w.say(one, "twice");
+	await w.entries(one, "the first answer", answered("Heard."));
+	assert.notEqual(await start(w.owner, "twice"), one);
 	for (const subject of ["a\nb", " "]) await assert.rejects(start(w.owner, subject), refused(/invalid/));
-	await sees(w.owner, true, "box", "stand");
-	await sees(viewer, false, "box", "stand");
+	await sees(w.owner, true, "twice", "twice", "box", "stand");
+	await sees(viewer, false, "twice", "twice", "box", "stand");
 	await assert.rejects(start(viewer, "lid"), refused(/forbidden/));
 
 	await (await thingsStore(w.server.host, context)).setPrivate({ workspace: box, private: true }, context);
-	await sees(viewer, false, "stand");
-	await sees(w.owner, true, "box", "stand");
+	await sees(viewer, false, "twice", "twice", "stand");
+	await sees(w.owner, true, "twice", "twice", "box", "stand");
+	// Whoever made a chat and may not open it any more isn't given it again.
+	const editor = await member("Edgar", "editor", w.project);
+	const lost = await start(editor, "lost");
+	assert.equal(await start(editor, "lost"), lost);
+	await (await thingsStore(w.server.host, context)).setPrivate({ workspace: lost, private: true }, context);
+	await w.asOwner(async (ctx) => {
+		const party = { kind: "person", person: editor.person } as const;
+		await withTicks(await ctx.get(Workspace, { workspace: lost }), "share")?.unsetRole({ party }, ctx);
+	});
+	const again = await start(editor, "lost");
+	assert.notEqual(again, lost);
 	const guest = await member("Gwen", "editor", stand);
 	await as(guest, async (ctx) => assert.deepEqual((await chats(ctx)).specialists.value, []));
 	await assert.rejects(start(guest, "lid"), refused(/forbidden/));
@@ -187,7 +205,7 @@ it("says what a chat is about only to who may open it, and lets only Editors sta
 	await assert.rejects(name(designer, stand, "mine"), refused(/forbidden/));
 	await as(w.owner, (ctx) => assert.rejects(ctx.get(SubjectOf, { session: stand }), refused(/forbidden/)));
 	await name(stand, stand, "phone <stand>");
-	await sees(viewer, false, "phone <stand>");
+	await sees(viewer, false, "lost", "twice", "twice", "phone <stand>");
 	await w.setModel(stand, await w.model(["Heard."]));
 	await w.say(stand, "Hello");
 	await w.entries(stand, "the answer", answered("Heard."));
