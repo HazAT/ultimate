@@ -15,6 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import {
 	People,
+	RequestOutcomeOf,
 	ServerRuntime,
 	SessionAccess,
 	serveRequestTypes,
@@ -32,7 +33,7 @@ import { Automations } from "./contract.server.ts";
 import { AUTOMATIONS_MAX, type Automation, type By, Fired, Nudge, ScheduleKind, type Shown, toV4 } from "./contract.ts";
 import { listFor, nameOf } from "./lists.ts";
 import { messages } from "./messages.ts";
-import { ListOf } from "./own.ts";
+import { AskedBy, ListOf } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { ReportRequest } from "./report.ts";
 import { isBy, mayWrite, type Party } from "./rights.ts";
@@ -102,6 +103,20 @@ export default defineFacet((host, self) => {
 		await (await ctx.get(AutomationsStore, {})).forget({ session }, ctx);
 	});
 	host.serve(
+		AskedBy,
+		({ session }, _principal, _admitted, self) => {
+			const runtime = self.registry(ServerRuntime);
+			return {
+				askers: ({ conversation, task }, ctx) =>
+					runtime.value.host.root((root) => askersOf({ session, conversation }, task, ASKING, KINDS, root), ctx),
+			};
+		},
+		{
+			admit: ({ session }, principal) =>
+				constant(principal.kind === "worker" && principal.session === session ? ALLOWED : REFUSED),
+		},
+	);
+	host.serve(
 		ListOf,
 		({ session }, _principal, _admitted, self) => {
 			const runtime = self.registry(ServerRuntime);
@@ -114,8 +129,13 @@ export default defineFacet((host, self) => {
 						if (list !== null) await store.rehome({ session, list }, root);
 						return list;
 					}, ctx),
-				askers: ({ conversation, task }, ctx) =>
-					runtime.value.host.root((root) => askersOf({ session, conversation }, task, ASKING, KINDS, root), ctx),
+				answerers: ({ request }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const { value } = (await root.get(RequestOutcomeOf, { request })).outcome;
+						if (value.kind !== "resolved")
+							throw forbidden("automations: nobody can say who answered this question");
+						return value.answers.map(({ person }) => person);
+					}, ctx),
 				nudge: (_args, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const store = await root.get(AutomationsStore, {});

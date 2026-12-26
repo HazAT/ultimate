@@ -10,6 +10,7 @@ import {
 	oneOf,
 	opt,
 	PersonId,
+	type RequestId,
 	Server,
 	Session,
 	SessionId,
@@ -22,24 +23,36 @@ import { automationsPlugin } from "./plugin.ts";
 
 /** For a session's own agents: the list of the project the session is in, made first when there is none and `make`. */
 export const ListOf = automationsPlugin.remote("list-of", {
-	version: 5, // who asked, read by the server
+	version: 4, // who answered a question
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
 		open: method(obj({ make: bool() }), union([ScheduleId, nul()])),
+		/** Who answered a question of Pi Roam's own; refused if nobody can say. Only for workers of the code before `AskedBy`. */
+		answerers: method(obj({ request: str<RequestId>() }), arr(PersonId)),
+		/** Gives @ultimate its nudge to compact, if this session is one and has none yet. */
+		nudge: method(obj({})),
+		/** How full the context of its main conversation is now. */
+		measured: method(Fullness),
+	},
+});
+
+/** For a session's own agents: whose word stands behind one of their tool calls, read by the server. */
+export const AskedBy = automationsPlugin.remote("asked-by", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
 		/**
-		 * Whose word stands behind tool call `task` of `conversation`: `asker` lends the run its rights, `also` only limit it
-		 * (`shared/asked.ts`, `askersOf`). Refused if nobody can say who answered a question of Pi Roam's own among it.
+		 * Of tool call `task` of `conversation`: `asker` lends the run its rights, `also` only limit it (`shared/asked.ts`,
+		 * `askersOf`). Refused if nobody can say who answered a question of Pi Roam's own among it.
 		 */
 		askers: method(
 			obj({ conversation: ConversationKey, task: int() }),
 			obj({ asker: opt(PersonId), also: opt(arr(PersonId)) }),
 		),
-		/** Gives @ultimate its nudge to compact, if this session is one and has none yet. */
-		nudge: method(obj({})),
-		/** How full the context of its main conversation is now. */
-		measured: method(Fullness),
 	},
 });
 

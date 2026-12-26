@@ -1,8 +1,9 @@
 // Whose words the run of an agent's tool call answers, and whose rights it borrows, read by the server from what Pi Roam
 // recorded: the run the call belongs to and the author of every input before it. Nothing here comes from the agent but the
 // call to look up. Two answers, on purpose: `askerOf`, the one person whose wish a call is, refused where nobody can say for
-// certain (`ultimate.crew`, and those who ask it); `askersOf`, whose rights a run has and who limit it, refused never
-// (`ultimate.automations`). Other plugins' entries are named by those who use this: shared code knows no plugin.
+// certain (`ultimate.crew`, and those who ask it); `askersOf`, whose rights a run has and who only limit it, where a run
+// may have no lender at all (`ultimate.automations`). Both are refused where the call isn't found. Other plugins' entries
+// are named by those who use this: shared code knows no plugin.
 import {
 	CompactionEntry,
 	type Ctx,
@@ -27,7 +28,7 @@ import {
 import { RequestOutcomeOf } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-roam/v1/web";
-import { settles } from "./settled.ts";
+import { REPLY, settles } from "./settled.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -35,9 +36,6 @@ type Root = Ctx<PiRoamPrincipal>;
 const CALL_MS = 5_000;
 /** The most entries one read answers. */
 const PAGE = 100;
-
-/** Pi Roam's entry with the answer to an agent's question. It names the request, whose record says who answered. */
-export const REPLY = "pi.things.reply";
 
 /** A conversation of a session. */
 export type Place = { readonly session: SessionId; readonly conversation: ConversationKey };

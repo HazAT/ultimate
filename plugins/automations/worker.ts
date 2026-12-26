@@ -59,7 +59,7 @@ import {
 } from "./contract.ts";
 import { Judges } from "./contract.worker.ts";
 import { followFullness } from "./fullness.ts";
-import { BySelf, Judging, ListOf } from "./own.ts";
+import { AskedBy, BySelf, Judging, ListOf } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { durationOf, instantOf, REARM, type Schedule, ScheduleError, wordsOf } from "./schedule.ts";
 import { setterOf } from "./setter.ts";
@@ -289,11 +289,11 @@ async function project(make: boolean, ctx: Ctx<PiRoamPrincipal>) {
 	return id === null ? undefined : getThingWith(ScheduleKind, id, "write", ctx);
 }
 
-/** Whose word stands behind tool call `api`, read by the server (`ListOf`, `askers`). */
+/** Whose word stands behind tool call `api`, read by the server (`AskedBy`). */
 const askersOf = (api: Pick<ToolExecutionApi, "conversationId" | "taskId">, context: Context) =>
 	chord(async (ctx) => {
 		const conversation = conversationKey(api.conversationId);
-		return (await ctx.get(ListOf, { session: sessionOfCaller(ctx) })).askers(
+		return (await ctx.get(AskedBy, { session: sessionOfCaller(ctx) })).askers(
 			{ conversation, task: Number(api.taskId) },
 			ctx,
 		);
