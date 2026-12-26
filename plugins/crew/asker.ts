@@ -7,7 +7,6 @@ import {
 	type PersonId,
 	type PiRoamPrincipal,
 	type RequestId,
-	ResetEntry,
 	type SessionId,
 	until,
 	withAbortSignal,
@@ -27,6 +26,7 @@ import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-roam/v1/web";
 import { type AnswerData, AnswerEntry, ClosedEntry } from "../ask/contract.ts";
 import { NoteEntry } from "../branches/contract.server.ts";
+import { settles } from "../shared/settled.ts";
 import { ThreadNote, ThreadStart } from "../threads/contract.ts";
 import { HeardEntry } from "./at.ts";
 
@@ -64,16 +64,6 @@ function runOf(view: unknown, task: number, tool: string | undefined): LiveState
 	);
 	return found ? live?.run : undefined;
 }
-
-/** Whether `entry` settles all that was written before it: a final answer, also one cut at its limit, or a new context. */
-const settles = ({ kind, model }: EntryRecord) =>
-	kind === ResetEntry.kind ||
-	model?.some(
-		(each) =>
-			each.role === "assistant" &&
-			["stop", "length", "toolUse"].includes(each.stopReason) &&
-			!each.content.some(({ type }) => type === "toolCall"),
-	) === true;
 
 /**
  * The one person who typed every message that the run of tool call `task` answers, and every one before it that a failed
