@@ -23,7 +23,8 @@ Exactly one per automation:
   crosses `above`, then re-arms once it drops below `above`. Changing `of` or `above` re-arms it and, while
   it is enabled, checks it at once; saving the same condition does not re-arm it. The built-in `compaction-nudge`
   watches only @ultimate's current conversation: it shows a prompt above that composer once per crossing (below),
-  cleared and re-armed once context drops below the line, as a compaction normally makes it.
+  cleared and re-armed once context drops below the line, as a compaction normally makes it. A new percent for it
+  applies from the next context measurement.
 
 ## Action
 
