@@ -68,6 +68,9 @@ that failed or waits to be applied, and other plugins' controls are behind your 
   plugin asks, for sessions outside projects, for a person's session that was archived, and where you have no role in the project.
 - **The way to the Inbox** in the sidebar's foot has an amber number of what waits for you there; news of automations and an agent's notes are a blue dot. That a branch stopped is in it, as the Inbox asks what to do; in the sidebar's rows that is `stuck` instead, so their numbers can add up to less.
   A goal that waits for you is the other way round. No session's row counts what stands in the Inbox alone. Scrollbars are thin on every page; behind an open sheet none shows.
+- **Not available**, where an address leads to what you may not open or what is gone, is ours: its lock and title in one line, then why, and keys out. A finished branch's chat, which is archived with it, is named
+  by its label and title, says whether it landed or was concluded, and opens the chat that started it, mostly @ultimate. Anything else says what it may be (for one who isn't an owner: not shared with them, ask an
+  owner) and leads Home. Back stands beside them where there is a page to go back to. Pi Roam draws no app around that page, so the sidebar isn't there; it would need a change of Pi Roam's frame.
 - Ultimate's U stands for Pi Roam's mark, in the browser's tab too, whose name begins with the project's.
 
 ## One look
