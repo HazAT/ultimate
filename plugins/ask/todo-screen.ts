@@ -21,6 +21,7 @@ export type Screen = {
 	hasSelection(): boolean;
 	attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean): void;
 	onData(listener: (keys: string) => void): Disposable;
+	onResize(listener: () => void): Disposable;
 	dispose(): void;
 };
 type Loaded = {

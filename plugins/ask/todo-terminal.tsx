@@ -133,7 +133,12 @@ export function TodoTerminal(props: {
 			}
 			let size = "";
 			let from = 0;
+			// A read may wait long for something new: a new size ends it, so that the program there hears of it at once.
+			let round = new AbortController();
+			shown.onResize(() => round.abort());
 			while (!signal.aborted) {
+				round = new AbortController();
+				const resized = round.signal;
 				const { cols, rows } = shown;
 				try {
 					if (size !== `${cols}x${rows}`) {
@@ -142,13 +147,15 @@ export function TodoTerminal(props: {
 						// It answers, though it may show nothing new for long.
 						setStands("here");
 					}
-					const read = await held.current.plain.read({ from }, ctx);
+					const either = withAbortSignal(AbortSignal.any([signal, resized]), ctx);
+					const read = await held.current.plain.read({ from }, either);
 					if (read.from > from) shown.reset();
 					from = read.from + read.bytes.length;
 					if (read.bytes.length > 0) shown.write(read.bytes, () => signal.aborted || setLink(linkIn(shown)));
 					if (read.ended) return;
 				} catch (error) {
 					if (signal.aborted) return;
+					if (resized.aborted) continue;
 					if (isChordError(error, "forbidden") || isChordError(error, "invalid")) return setStands("gone");
 					size = "";
 					setStands((now) => (now === "connecting" ? now : "away"));

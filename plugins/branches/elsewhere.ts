@@ -208,8 +208,11 @@ export class Clone {
 		]);
 		const reader = await this.#file(({ env }) => env.openBinaryReader(back, { noFollow: true }, this.#ctx));
 		try {
-			const bytes = await this.#file(() => reader.read(0, MOST + 1, this.#ctx));
-			if (bytes.length > MOST) throw new Refused(TOO_LARGE);
+			// Open, it can still be read, and none of it stays there.
+			await this.#file(({ env }) => env.remove(back, { force: true }, this.#ctx));
+			const { size } = await this.#file(() => reader.info(this.#ctx));
+			if (size > MOST) throw new Refused(TOO_LARGE);
+			const bytes = await this.#file(() => reader.read(0, size, this.#ctx));
 			const commit = await takeBundle(folder, bytes, gitBranch);
 			// Looked at last: bringing it here may have taken minutes.
 			if (before !== "" && (await heldBy(folder, gitBranch)) !== "") throw new Refused(CHECKED_OUT);

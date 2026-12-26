@@ -164,8 +164,10 @@ function killsOf(pid: number): Kills | undefined {
 		// What happens in its halves counts here too.
 		const events = readFileSync(`${FILES}${group}/memory.events`, "utf8");
 		const count = (name: string) => Number(new RegExp(`^${name} (\\d+)$`, "m").exec(events)?.[1] ?? 0);
-		const limited = existsSync(`${FILES}${group}/${COMMANDS}/memory.max`) ? `${group}/${COMMANDS}` : group;
-		const limit = Number(readFileSync(`${FILES}${limited}/memory.max`, "utf8"));
+		const half = `${FILES}${group}/${COMMANDS}/memory.max`;
+		const own = existsSync(half) ? Number(readFileSync(half, "utf8")) : Number.NaN;
+		// "max" where the half got no limit of its own: that of the whole group holds.
+		const limit = Number.isNaN(own) ? Number(readFileSync(`${FILES}${group}/memory.max`, "utf8")) : own;
 		return { ended: count("oom_kill"), full: count("oom"), limit };
 	} catch {
 		return undefined;

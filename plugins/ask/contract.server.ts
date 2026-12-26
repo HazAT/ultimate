@@ -12,7 +12,7 @@ export const ToDos = askPlugin.local("to-dos", {
 		/**
 		 * Asks `to` to run `command` in a terminal of their own, as an agent does with `ask_to_do`, but no agent hears of it:
 		 * the card stands in their Inbox alone, and the caller follows the request. The same `call` again answers the same
-		 * request. Refused as "invalid" where that person or `session`'s agents may not use that machine.
+		 * request. Refused, as "forbidden" or "invalid", where that person or `session`'s agents may not use that machine.
 		 */
 		ask: method(
 			obj({
