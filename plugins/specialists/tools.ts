@@ -3,6 +3,7 @@ import { arr, described, int, obj, oneOf, opt, SessionId, str } from "@earendil-
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith } from "@earendil-works/pi-roam/v1/worker/harness";
 import { indexLine, MEMORY_RULES, memoryText } from "../agent/contract.memory.ts";
+import { Subject } from "./contract.chats.ts";
 import {
 	FileName,
 	Message,
@@ -12,7 +13,8 @@ import {
 	SpecialistsKind,
 	WISH_MAX,
 } from "./contract.ts";
-import { ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER } from "./names.ts";
+import { ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER, SET_SUBJECT } from "./names.ts";
+import { SubjectOf } from "./own.ts";
 
 const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
 
@@ -82,6 +84,25 @@ export function remember(specialists: SpecialistsId) {
 		},
 	});
 }
+
+export const setSubject = defineTool({
+	name: SET_SUBJECT,
+	direct: true,
+	scope: "main",
+	description:
+		"Says what this chat is about, in place of what was said before, so that people find it from that thing's own page in the project's app. " +
+		"Everyone who can open this chat can read it.",
+	parameters: obj({
+		subject: described(Subject, "The thing's name on one line, letter by letter as your text or a skill says"),
+	}),
+	replay: "safe",
+	execute: async ({ subject }, _api, context) =>
+		chord(async (ctx) => {
+			if (ctx.principal?.kind !== "worker") throw new Error("specialists: a session's worker calls this tool");
+			await (await ctx.get(SubjectOf, { session: ctx.principal.session })).set({ subject }, ctx);
+			return text("Noted.");
+		}, context),
+});
 
 /** What `id` remembers, as an agent reads it. */
 async function recalled(

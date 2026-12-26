@@ -8,6 +8,7 @@ import {
 	EpochMs,
 	epochNow,
 	eq,
+	evolveTable,
 	type FacetHost,
 	int,
 	json,
@@ -60,13 +61,15 @@ const CHAT = {
 	called: str(),
 	at: EpochMs,
 };
-const Chats = specialistsPlugin.table("chats", {
+export const ChatsV1 = specialistsPlugin.table("chats", {
 	version: 1,
 	columns: CHAT,
 	key: ["session"],
 	indexes: { by_time: ["at"] },
 });
-export const Chat = obj(CHAT);
+/** Version 2: `subject`, what a chat is about; empty: nobody said yet. */
+const Chats = evolveTable(ChatsV1, (t) => t.add("subject", str({ default: "" })));
+export const Chat = obj({ ...CHAT, subject: str() });
 export type Chat = Static<typeof Chat>;
 
 const Memories = specialistsPlugin.table("memories", {
@@ -112,7 +115,7 @@ const NOBODY = "" as SessionId;
 const Claim = obj({ path: str(), session: SessionId, changed: int() });
 
 export const SpecialistsStore = specialistsPlugin.local("store", {
-	version: 1,
+	version: 2, // what a chat is about
 	params: {},
 	members: {
 		// All projects' together: whoever holds a thing finds out only here which project it is of.
@@ -124,6 +127,8 @@ export const SpecialistsStore = specialistsPlugin.local("store", {
 		/** Keeps what the files of `project` say now: each one's last good version stays while a newer one has a fault. */
 		landed: method(obj({ project: WorkspaceId, read: arr(unknown()) })),
 		add: method(Chat),
+		/** Says what a chat is about; of one that isn't there nothing. */
+		about: method(obj({ session: SessionId, subject: str() })),
 		remember: method(obj({ ...ID, ops: arr(unknown()) }), obj({ done: str() })),
 		memories: method(obj({ ...ID, slugs: arr(str()) }), arr(Memory)),
 		/** Whose the uncommitted files of `project` are. */
@@ -209,6 +214,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			add: (chat, ctx) =>
 				self.tx(async (tx) => {
 					tx.put(chats, chat);
+					return null;
+				}, ctx),
+			about: ({ session, subject }, ctx) =>
+				self.tx(async (tx) => {
+					const chat = await tx.get(chats, { session });
+					if (chat !== undefined) tx.put(chats, { ...chat, subject });
 					return null;
 				}, ctx),
 			remember: ({ ops, ...one }, ctx) =>
