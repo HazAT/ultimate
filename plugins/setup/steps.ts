@@ -111,7 +111,12 @@ export async function setUp(host: Host, root: Root): Promise<void> {
 			failed.push(error);
 		}
 	}
-	if (!byHand) await keepGlobal(pi, owner, root);
+	try {
+		if (!byHand) await keepGlobal(pi, owner, root);
+	} catch (error) {
+		root.abortSignal?.throwIfAborted();
+		failed.push(error);
+	}
 	// Last: it may wait for a provider's models.
 	try {
 		const small = await setSmall(pi, owner, host, root);
