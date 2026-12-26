@@ -70,6 +70,14 @@
 	color: var(--semantic-color-icon-secondary);
 }
 
+/* As large as the signs below it (even.tsx), and in their column. */
+.header .search svg {
+	flex: none;
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+	margin-inline: 0.25rem 0.0625rem;
+}
+
 .top {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
@@ -81,7 +89,7 @@
 	inline-size: 100%;
 }
 
-/* A project is an area of its own: its name on a band in its own colour (`--hue`: hues.ts), then its rows. */
+/* A project is an area of its own: its name with its sign, then its rows. All of them are as dark as the sidebar. */
 .project,
 .global {
 	border-block-start: 1px solid var(--u-line);
@@ -90,52 +98,40 @@
 }
 
 .project {
-	--band: light-dark(oklch(0.945 0.018 var(--hue)), oklch(0.205 0.022 var(--hue)));
-	--band-hover: light-dark(oklch(0.92 0.032 var(--hue)), oklch(0.245 0.035 var(--hue)));
-	--band-active: light-dark(oklch(0.9 0.045 var(--hue)), oklch(0.28 0.05 var(--hue)));
-	--band-text: light-dark(oklch(0.45 0.012 270), oklch(0.74 0.01 270));
+	display: flex;
+	flex-direction: column;
+	background: var(--u-sidebar);
+}
 
+.rows {
 	display: flex;
 	flex-direction: column;
 }
 
-/* The one the page is in stands in its own light: its band is filled, and what lies under its rows, the shown one's fill too, has a
- * breath of the same colour. The others stay as quiet as they are. */
-.project[data-ultimate-here] {
-	--u-sidebar: light-dark(oklch(0.975 0.01 var(--hue)), oklch(0.19 0.012 var(--hue)));
-	--u-accent: light-dark(oklch(0.93 0.022 var(--hue)), oklch(0.265 0.022 var(--hue)));
-	--band: light-dark(oklch(0.9 0.045 var(--hue)), oklch(0.31 0.055 var(--hue)));
-	--band-hover: light-dark(oklch(0.885 0.055 var(--hue)), oklch(0.33 0.06 var(--hue)));
-	--band-active: light-dark(oklch(0.875 0.06 var(--hue)), oklch(0.34 0.063 var(--hue)));
-	--band-lit: light-dark(oklch(0.83 0.09 var(--hue)), oklch(0.42 0.09 var(--hue)));
-	--band-text: light-dark(oklch(0.38 0.02 270), oklch(0.82 0.01 270));
+/* Folded already, it is drawn over what follows until it has gone back into the name's row (on-top.ts). */
+.project:has(> [data-ultimate-closing]) {
+	position: relative;
+}
 
+.rows[data-ultimate-closing] {
+	position: absolute;
+	inset: 100% 0 auto;
 	background: var(--u-sidebar);
 }
 
-/* Its name's band is all a folded one is. The band is what lights up and what a click opens. */
+/* Its name's row is all a folded one is, and what a click opens. */
 .projectRow {
 	position: relative;
-	background: var(--band);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-	.projectRow {
-		transition: background-color var(--semantic-transition-feedback);
-	}
-}
-
-/* Lit, its quiet words need a little more. */
 @media (hover: hover) {
 	.projectRow:hover {
-		--semantic-color-text-secondary: var(--band-text);
-		background: var(--band-hover);
+		background: color-mix(in oklab, var(--u-accent) 60%, transparent);
 	}
 }
 
 .projectRow:has([data-active], [data-coding-row]:active) {
-	--semantic-color-text-secondary: var(--band-text);
-	background: var(--band-active);
+	background: var(--u-accent);
 }
 
 /* One line and a half; with a line below the name two cells. */
@@ -166,16 +162,26 @@
 	font-weight: 600;
 }
 
-/* A piece of the line, as long as a tile is high. */
-.swatch {
-	inline-size: 0.1875rem;
-	block-size: 1.3125rem;
-	background: light-dark(oklch(0.6 0.13 var(--hue)), oklch(0.72 0.12 var(--hue)));
+/* The one the page is in is as bright as what one reads. */
+.project:not([data-ultimate-here]) > .projectRow [data-coding-row-name] {
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 75%, transparent);
+	font-weight: 500;
 }
 
 /* In the middle of both lines. */
-.projectRow:has(.under) .swatch {
+.projectRow:has(.under) [data-ultimate-project-sign] {
 	translate: 0 0.5rem;
+}
+
+/* A finger has no pointer to bring the chevron: the sign stays, and a press on it folds and unfolds. */
+@media (hover: none) {
+	.projectRow [data-coding-fold] > :first-child {
+		display: inline-flex;
+	}
+
+	.projectRow [data-coding-fold] > :last-child {
+		display: none;
+	}
 }
 
 /* Pi Roam's one Archive, below the projects: half a cell parts it from them. */
@@ -188,6 +194,11 @@
 	min-block-size: var(--one-line);
 	border-radius: 0;
 	grid-template-columns: var(--mark) minmax(0, 1fr) auto;
+}
+
+.rail [data-coding-archive-fold] > :first-child svg {
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
 }
 
 /* Pi Roam's link covers its line; with the line unplaced it covers the whole row, and so do hover and selection. */
@@ -206,7 +217,7 @@
 	padding-inline-start: var(--rail-row-start);
 }
 
-/* As specific as it takes: Pi Roam fills its line on hover, we fill the row or the band. */
+/* As specific as it takes: Pi Roam fills its line on hover, we fill the whole row. */
 .rail :is(.entry, .projectRow) > :first-child:first-child {
 	background: none;
 }
@@ -973,15 +984,6 @@
 	background: var(--u-sidebar);
 }
 
-.rail[data-ultimate-moving] .project:first-child {
+.rail[data-ultimate-moving] .project[data-ultimate-here] {
 	z-index: 1;
-}
-
-/* On its filled band the quiet and the red words need more. */
-.project[data-ultimate-here] > .projectRow {
-	--semantic-color-text-secondary: var(--band-text);
-
-	& > .under {
-		--semantic-color-text-negative: light-dark(oklch(0.455 0.175 25), oklch(0.8 0.115 25));
-	}
 }

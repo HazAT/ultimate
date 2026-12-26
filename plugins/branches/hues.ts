@@ -1,10 +1,10 @@
-// Each project's own colour in the sidebar, as the hue its section is tinted with (rail.module.css). Nothing is stored: it
+// Each project's own colour, as the hue of its sign (project-sign.tsx). Nothing is stored: it
 // follows from the ids of the projects' @ultimate, which carry the time they were made.
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 
 /**
- * Six that are told apart as a tint, each far from the one before it. None is the red, amber, green or purple of a state
- * (look.css): 25, 84, 155, 300.
+ * Six that are told apart, each far from the one before it. None is the red, amber, green or purple of a state
+ * (`shell/look.css`): 25, 84, 155, 300.
  */
 const HUES = [230, 55, 180, 335, 115, 280] as const;
 

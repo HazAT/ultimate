@@ -62,8 +62,13 @@
 }
 /* Gives way first. */
 .project {
+	display: flex;
 	flex: 0 1000 auto;
+	gap: 0.375rem;
+	align-items: center;
 	min-inline-size: 0;
+}
+.project > :last-child {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }

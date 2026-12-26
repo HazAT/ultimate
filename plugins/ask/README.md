@@ -49,10 +49,12 @@ Inbox's History, also once their role is gone.
 
 The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, message?, chat?, to? })`, called directly. It doesn't end the run, several stand side by side, and a message in the chat closes none.
 
-- **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal over the page and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**.
+- **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal in a tab beside the chat and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**.
 - **Nothing runs before somebody presses Run**, and it runs once: who presses first has it, everybody else sees who that is. If the machine's name or the folder is another one by then, nothing runs and the card shows the new one.
   If the server is cut off in the moment it starts, it never starts a second time by itself: where its terminal is gone, the card and the agent say that nobody knows how it ended.
-- **The terminal** is a program of its own on that machine. Hidden, reloaded, or with the server restarted, it goes on, and "Show terminal" in the card brings it back. It can be looked at for 10 minutes after its end.
+- **The terminal** is a program of its own on that machine. Its tab stands below the chat, where Pi Roam's Terminals open, and is moved, resized and closed as theirs; on a phone it is a tab like theirs too. From the Inbox, Run goes to the chat.
+  With the tab closed, the page reloaded or the server restarted, it goes on, and "Show terminal" in the card brings it back. Only **End it** at its foot, pressed twice, ends it. It can be looked at for 10 minutes after its end.
+  Several stand in the one tab, each by its name at the top, as far as they were opened on that device.
   On a phone a line to type in stands below it, hidden as a password field until its eye is pressed, with the keys a phone lacks. The last web address it shows is a link.
 - **A message for another chat** (`message`, `chat`) shows whole in the card, with that chat's name. **Put in chat** opens the chat with the text in its message box, below what somebody had typed there; pressed again it adds no second copy.
   Nothing is sent by that press: whoever sends it there, as it is or changed, says it in their own name, so it counts as their words, also where an owner's own message is asked for.
@@ -88,6 +90,9 @@ the end. That keeps secrets out of chats and models. It is no wall: an agent wit
 
 The question is a request of Pi Roam's, so the Inbox, whom it reaches and "the first answer counts" are Pi Roam's. The card reads this plugin's own table. The 3 seconds run on the
 server, not in the page. A command is Pi Roam's request too, but who was first is this plugin's table (`todo-store.ts`). Pictures aren't copied: the card shows them from where `read` put them in the conversation.
+
+The terminals' tab (`todo-shown.tsx`) is a side part of our own, not an entry in Pi Roam's Terminals: those belong to the session, so all its readers and its agents' tools look into them, a command there is typed into a shell that stays, and no plugin can add one.
+Pi Roam gives a side part that opens below the chat a place of its own each time: with its Terminals open too, the two stand one above the other until somebody drags one tab to the other.
 
 A file goes up through Pi Roam's own upload parts (`uploads.tsx`), so by the rights and into the folder of the asking session's message box, from the Inbox too; whoever can't upload there has no paper clip. In the draft and the answer it is a mention:
 `@name` in the words, and beside them what it names (`said.ts`). Pi Roam's `Composer` isn't used: it hands its text to nobody before it is sent. The fields stand on Elanor's, which that one is made of (`field.tsx`, `mention-list.tsx`).

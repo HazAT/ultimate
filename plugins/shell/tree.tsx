@@ -4,7 +4,7 @@
 import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import { type CodingRailSection, type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
-import { type CSSProperties, memo, useContext, useMemo } from "react";
+import { memo, useContext, useMemo } from "react";
 import { StandingKind } from "../agent/contract.ts";
 import { type BranchId, RepositoryKind } from "../branches/contract.ts";
 import { type Elsewhere, isAway, OnMachine, useElsewhere } from "../branches/contract.web.ts";
@@ -15,6 +15,7 @@ import { Ended, Sessions } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
 import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
 import { messages } from "./messages.ts";
+import type { Fold } from "./on-top.ts";
 import { byNeed, foldedOf, helpersOf } from "./order.ts";
 import { useOwnNames } from "./own-names.ts";
 import {
@@ -58,15 +59,27 @@ type BlockProps = {
 	readonly Places: CodingRailSection["component"] | undefined;
 	/** Whether the page is in it. */
 	readonly here: boolean;
+	readonly fold: Fold;
+	readonly turn: (project: WorkspaceId) => void;
 };
 
 /** Memoized: a session that says something new draws only its own project again. */
-export const ProjectBlock = memo(function ProjectBlock({ project, model, own: rowModel, Places, here }: BlockProps) {
+export const ProjectBlock = memo(function ProjectBlock({
+	project,
+	model,
+	own: rowModel,
+	Places,
+	here,
+	fold,
+	turn,
+}: BlockProps) {
 	const { t } = useMessages(messages);
-	const { row, hue, ultimate, memory, github, branches, lander, goal, specialists, specialistsThing } = project;
-	const open = model.state.useOpening(row.workspace) !== "folded";
+	const { row, look, ultimate, memory, github, branches, lander, goal, specialists, specialistsThing } = project;
+	const open = fold === "open";
 	const answer = model.source.useRowLevel(row.workspace, row.path);
 	const level = answer.kind === "ready" ? model.level(answer.value) : undefined;
+	// Held while it is folded, too: rows that come only after it unfolded would push the others in the middle of their way.
+	model.source.useThings(row.workspace);
 	const pins = useShownPins();
 	const inWords = useInWords();
 	const there = useThere(branches);
@@ -178,7 +191,7 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 			? undefined
 			: {
 					ultimate,
-					project: { name: row.name, hue },
+					project: { name: row.name },
 					state: stateOf(lead, asking, testing, now),
 					forYou: forYouIn(unreads, [ultimate]),
 					tabs,
@@ -231,6 +244,8 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 					goalWaits(project, you),
 				),
 		working: workingIn(seen),
+		look,
+		here,
 	};
 	// The places are those of `shown`, the words those of now; whoever is gone from the reader's sight is gone here too.
 	const itemsOf = (branches: readonly BranchId[]) => branches.flatMap((branch) => items.get(branch) ?? []);
@@ -253,7 +268,7 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 	const concluded = itemsOf(shown.concluded);
 	const group = (name: string) => `${row.workspace}:${name}`;
 
-	const headModel = useLeadingTo(rowModel, lead);
+	const headModel = useHeadModel(rowModel, lead, open, turn);
 	const standingModel = useStandingModel(rowModel, row.workspace, memory, "memory");
 	const branchRows = (items: readonly Item[]) =>
 		items.map((item) => (
@@ -271,7 +286,6 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 					className={styles.project}
 					data-ultimate-here={here ? "" : undefined}
 					data-ultimate-project={row.workspace}
-					style={{ "--hue": hue } as CSSProperties}
 				>
 					<div className={styles.projectRow} title={inWords(head.forYou)}>
 						<HeadNow value={head}>
@@ -286,14 +300,14 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 							</div>
 						) : null}
 					</div>
-					{!open ? null : level === undefined ? (
+					{fold === "folded" ? null : level === undefined ? (
 						answer.kind === "failed" ? (
 							<ErrorLine text={answer.error} />
 						) : answer.kind === "unavailable" ? (
 							<ErrorLine text={answer.why ?? t("notAvailable")} />
 						) : null
 					) : (
-						<>
+						<div className={styles.rows} data-ultimate-closing={open ? undefined : ""} inert={!open}>
 							<div
 								className={tree.tree}
 								data-bare={
@@ -364,7 +378,7 @@ export const ProjectBlock = memo(function ProjectBlock({ project, model, own: ro
 								</div>
 							)}
 							{github && <Repo {...github} />}
-						</>
+						</div>
 					)}
 				</section>
 			</MachinesNow>
@@ -426,18 +440,24 @@ function useProjectThings(
 	}, [model, row, repeated, goal, nameOf]);
 }
 
-/** `model` for a project's row, whose name opens `lead`, its @ultimate; left out, the start screen as Pi Roam has it. */
-function useLeadingTo(model: RailModel, lead: WorkspaceRow | undefined): RailModel {
+/** `model` for a project's row: folded as the sidebar has it, its name opening `lead`, its @ultimate; without one the start screen as Pi Roam has it. */
+function useHeadModel(
+	model: RailModel,
+	lead: WorkspaceRow | undefined,
+	open: boolean,
+	turn: (project: WorkspaceId) => void,
+): RailModel {
 	return useMemo(
-		() =>
-			lead === undefined
-				? model
-				: {
-						...model,
-						linkOf: () => model.linkOf(lead),
-						press: (_row, preHold) => model.press(lead, preHold),
-					},
-		[model, lead],
+		() => ({
+			...model,
+			state: { ...model.state, useOpening: () => (open ? "person" : "folded") },
+			toggle: turn,
+			...(lead && {
+				linkOf: () => model.linkOf(lead),
+				press: (_row, preHold) => model.press(lead, preHold),
+			}),
+		}),
+		[model, lead, open, turn],
 	);
 }
 

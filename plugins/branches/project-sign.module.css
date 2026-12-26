@@ -1,0 +1,28 @@
+/* As large as a tile in the sidebar. It is full of its colour, as a tinted tile is somebody who works. */
+.sign {
+	--colour: light-dark(oklch(0.48 0.12 var(--hue)), oklch(0.72 0.1 var(--hue)));
+
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.3125rem;
+	block-size: 1.3125rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--colour);
+	color: var(--semantic-color-background-canvas);
+	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-ui);
+	letter-spacing: -0.02em;
+	white-space: nowrap;
+}
+
+.sign[data-quiet] {
+	--colour: light-dark(oklch(0.54 0.1 var(--hue)), oklch(0.59 0.075 var(--hue)));
+}
+
+/* Its shape alone counts, in the letters' colour. */
+.icon {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	background: currentcolor;
+	mask: center / contain no-repeat;
+}

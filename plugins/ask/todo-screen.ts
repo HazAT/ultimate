@@ -12,6 +12,7 @@ export type Screen = {
 		readonly active: { readonly length: number; getLine(at: number): Line | undefined };
 	};
 	readonly textarea: HTMLTextAreaElement | undefined;
+	readonly options: { theme: object };
 	open(parent: HTMLElement): void;
 	loadAddon(addon: object): void;
 	write(data: Uint8Array, done?: () => void): void;
@@ -98,10 +99,18 @@ export async function openScreen(host: HTMLElement, signal: AbortSignal): Promis
 	fit.fit();
 	const observer = new ResizeObserver(() => host.clientWidth > 0 && fit.fit());
 	observer.observe(host);
+	const scheme = matchMedia("(prefers-color-scheme: dark)");
+	const repaint = () => {
+		screen.options.theme = themeOf(host);
+	};
+	scheme.addEventListener("change", repaint, { signal });
+	const chosen = new MutationObserver(repaint);
+	chosen.observe(document.documentElement, { attributes: true, attributeFilter: ["data-color-scheme"] });
 	signal.addEventListener(
 		"abort",
 		() => {
 			observer.disconnect();
+			chosen.disconnect();
 			screen.dispose();
 		},
 		{ once: true },

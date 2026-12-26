@@ -27,7 +27,7 @@ import { GlobalThingsOf, HomeParts, type HomeTile, ProviderChoice } from "@earen
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
-import { Wordmark } from "../branches/contract.web.ts";
+import { type ProjectLook, ProjectSign, useProjectLooks, Wordmark } from "../branches/contract.web.ts";
 import { FunctionsKind } from "../functions/contract.ts";
 import { Guard } from "../shared/guard.tsx";
 import { ClaudeCard } from "./claude-card.tsx";
@@ -266,14 +266,15 @@ function Projects({
 	readonly none?: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const projects = rows.filter(({ kind }) => kind === Project.name).toSorted(compareNames);
+	const projects = useMemo(() => rows.filter(({ kind }) => kind === Project.name).toSorted(compareNames), [rows]);
+	const looks = useProjectLooks(useMemo(() => projects.map(({ workspace }) => workspace), [projects]));
 	if (projects.length === 0 && none) return <p className={styles.quiet}>{t("noProjects")}</p>;
 	return (
 		<section aria-labelledby="ultimate-projects" className={styles.section}>
 			<h2 id="ultimate-projects">{t("projects")}</h2>
 			<div className={styles.tiles}>
 				{projects.map(({ workspace, name }) => (
-					<ProjectTile key={workspace} name={name} project={workspace} />
+					<ProjectTile key={workspace} look={looks.get(workspace)} name={name} project={workspace} />
 				))}
 				{pi === undefined ? null : <NewProject pi={pi} />}
 			</div>
@@ -289,7 +290,14 @@ function useUltimateOf(project: WorkspaceId): SessionId | null {
 	return hold.kind === "ready" ? hold.held.data.session : null;
 }
 
-function ProjectTile({ project, name }: { readonly project: WorkspaceId; readonly name: string }) {
+type ProjectTileProps = {
+	readonly project: WorkspaceId;
+	readonly name: string;
+	/** None without an @ultimate. */
+	readonly look: ProjectLook | undefined;
+};
+
+function ProjectTile({ project, name, look }: ProjectTileProps) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const session = useUltimateOf(project);
@@ -298,6 +306,7 @@ function ProjectTile({ project, name }: { readonly project: WorkspaceId; readonl
 			line={t(session === null ? "projectPlain" : "projectLine")}
 			name="project"
 			onPress={() => links.open(at(session ?? project), DEFAULT)}
+			sign={look && <ProjectSign look={look} name={name} />}
 			title={name}
 		/>
 	);
