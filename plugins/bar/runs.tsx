@@ -20,21 +20,28 @@ function nameOf({ version, main, commit, tag, after }: Code): string {
 /** Empty: not known. */
 const versionOf = ({ commit, madeOf, version }: PluginSource) => version || short(madeOf || (commit?.id ?? ""));
 
+/** With a sign that patches are on top. `git`: of a checkout, whose version alone would pass for the release. */
+function useName() {
+	const { t } = useMessages(messages);
+	return (code: Code, git = false) =>
+		git && code.commit === null ? t("unknown") : `${nameOf(code)}${code.patched ? ` ${t("patched")}` : ""}`;
+}
+
 export function Running() {
 	const { t } = useMessages(messages);
+	const told = useName();
 	const hold = useHeld(Runs, {}, RUNS);
 	// Refused to whoever is no owner.
 	if (hold.kind !== "ready") return null;
 	const { runs } = hold.held.data;
 	if (runs === null) return null;
-	const { now, next } = runs.roam;
+	const { next } = runs.roam;
 	const ours = runs.sources.find(({ ultimate }) => ultimate);
 	return (
 		<Item detail={<Details held={hold.held} runs={runs} />} name={t("runsName")}>
 			<span className={styles.chip}>
-				Pi Roam {nameOf(now)}
-				{now.patched ? ` ${t("patched")}` : ""}
-				{next === null ? "" : ` → ${nameOf(next)}`}
+				Pi Roam {told(runs.roam.now, runs.roam.git)}
+				{next === null ? "" : ` → ${told(next)}`}
 			</span>
 			{ours === undefined ? null : (
 				<span className={styles.chip}>
@@ -49,6 +56,7 @@ export function Running() {
 
 function Details({ held, runs }: { readonly held: Held; readonly runs: Told }) {
 	const { t } = useMessages(messages);
+	const told = useName();
 	const { overlap } = useAction(held);
 	// The folders may have changed since the last load.
 	useEffect(() => void overlap((ctx) => held.plain.look({}, ctx)), [held, overlap]);
@@ -58,18 +66,18 @@ function Details({ held, runs }: { readonly held: Held; readonly runs: Told }) {
 	);
 	return (
 		<div className={styles.runs} data-bar-runs="">
-			<Run name="Pi Roam" version={`${nameOf(now)}${now.patched ? ` ${t("patched")}` : ""}`}>
+			<Run name="Pi Roam" version={told(now, git)}>
 				<CommitLines commit={now.commit} />
 				{now.build === "" ? null : <div>{t("build", now.build)}</div>}
 				{now.tag === "" ? null : <div>{t("after", now.after, now.tag)}</div>}
-				{git && now.commit === null ? <div>{t("unknownRoam")}</div> : null}
+				{git && now.commit === null ? <div>{t("unknownRoam", now.version)}</div> : null}
 				{now.patched && now.patchCount === 0 ? <div>{t("withPatches")}</div> : null}
 				{now.patchCount === 0 ? null : (
 					<Commits all={now.patches} count={now.patchCount} title={t("onTop", now.patchCount)} />
 				)}
 				{next === null ? null : (
 					<>
-						<div>{t("waitsRestart", `${nameOf(next)}${next.patched ? ` ${t("patched")}` : ""}`)}</div>
+						<div>{t("waitsRestart", told(next))}</div>
 						<CommitLines commit={next.commit} />
 						{next.build === "" ? null : <div>{t("build", next.build)}</div>}
 					</>

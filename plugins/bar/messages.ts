@@ -84,7 +84,8 @@ export const messages = barPlugin.messages({
 		withPatches: "With Ultimate's patches",
 		older: (count: number) => `and ${formatNumber(count)} older`,
 		unknown: "unknown",
-		unknownRoam: "Its folder changed since the start, so the commit isn't known.",
+		unknownRoam: (version: string) =>
+			`It calls itself ${version}. Its folder changed since the start, so the commit isn't known.`,
 		noGit: "Not from a git repository",
 		release: (commit: string) => `Release ${commit}`,
 		ranEdited: "Loaded with changes that weren't committed",
@@ -148,7 +149,8 @@ export const messages = barPlugin.messages({
 		withPatches: "Mit den Patches von Ultimate",
 		older: (count: number) => `und ${formatNumber(count)} ältere`,
 		unknown: "unbekannt",
-		unknownRoam: "Der Ordner hat sich seit dem Start geändert, der Commit ist nicht bekannt.",
+		unknownRoam: (version: string) =>
+			`Es nennt sich ${version}. Der Ordner hat sich seit dem Start geändert, der Commit ist nicht bekannt.`,
 		noGit: "Nicht aus einem Git-Repository",
 		release: (commit: string) => `Release ${commit}`,
 		ranEdited: "Mit Änderungen geladen, die nicht committet waren",
