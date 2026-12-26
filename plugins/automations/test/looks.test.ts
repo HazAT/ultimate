@@ -264,6 +264,10 @@ it("shows news to the person it runs for and to nobody else, and lends nobody's 
 		await assert.rejects(w.answer(other, card!.request, { act: "hand" }));
 	}
 	assert.equal((await runsOf(automation))[0]?.sentAt, null);
+	// The agent sees that there was news, not what it says.
+	const told = () =>
+		w.list(w.session, async (list, ctx) => [await list.list({}, ctx), await list.runs({ automation }, ctx)]);
+	assert.doesNotMatch(JSON.stringify(await told()), /Now 2/);
 	await assert.rejects(w.answer(pat, card!.request, { act: "end" }), /this card has no/);
 	await w.answer(pat, card!.request, { act: "hand" });
 	await until(automation, ([one]) => one?.sentAt != null);

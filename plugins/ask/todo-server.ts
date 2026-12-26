@@ -126,8 +126,20 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 				const rows = self.liveQuery(self.get(TodoStore, {}).todos.one, { todo }, { first: 1 });
 				const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(principal) });
 				// The session is the page's word: it has to be the to-do's own.
-				return self.derive([rows, answer], ([{ rows }, access]) =>
-					rows[0]?.session === session && access?.ticks.includes("read") === true ? allow({}) : refused,
+				return self.derive(
+					[rows, answer],
+					([
+						{
+							rows: [row],
+						},
+						access,
+					]) => {
+						if (row?.session !== session || access?.ticks.includes("read") !== true) return refused;
+						// A plugin's stands in no chat: it is for whom it asked alone.
+						const { conversation, to } = row.asked;
+						const isTheirs = conversation !== NOWHERE || to.some(({ person }) => person === principal.person);
+						return isTheirs ? allow({}) : refused;
+					},
 				);
 			},
 		},
@@ -203,7 +215,8 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 				look: ({ todo }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const row = (await store.todos.one.page({ todo }, 1, root)).items[0];
-						if (row?.session !== session) throw invalid("args", "ask: this session asked for nothing of that id");
+						if (row?.session !== session || row.asked.conversation === NOWHERE)
+							throw invalid("args", "ask: this session asked for nothing of that id");
 						const { asked, state, output } = row;
 						const { title, run } = asked;
 						if (run === null || run.sees === "ending") return { text: lookText(title, state) };

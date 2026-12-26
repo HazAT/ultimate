@@ -41,7 +41,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
-import { deliver, untilDone } from "../shared/deliver.ts";
+import { deliver, send, untilDone } from "../shared/deliver.ts";
 import { bySelfAt, NUDGE_TEXT, tooLateAt } from "./by-self.ts";
 import { type Answered, askedFor, askPerson, type Card } from "./cards.ts";
 import {
@@ -205,7 +205,7 @@ type Root = Ctx<PiRoamPrincipal>;
 /** The cards under way: the request of each, so that one is found again after a crash. */
 const Cards = automationsPlugin.table("cards", {
 	version: 1,
-	columns: { call: str(), request: str<RequestId>() },
+	columns: { call: str(), /** Empty while it is being raised. */ request: str<RequestId | "">() },
 	key: ["call"],
 });
 
@@ -613,7 +613,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const kept = await keepRun(tx, runs, automation, ended);
 					const failures = row.failures + 1;
 					const set: Partial<Row> = { last: lastOf(kept), failures, changes };
-					if (row.neededAskedAt > 0) Object.assign(set, quiet(tx, row, at));
+					Object.assign(set, quiet(tx, row, at));
 					// A sign-in that is gone is something to do: it is told also where the failures were already.
 					const isTold = signedOut ? row.told < 0 : row.told !== 0 || failures < FAILED;
 					if (!isTold && row.state !== "paused") {
@@ -627,13 +627,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				const { question, to } = row.look;
 				const isNew = news.length > 0;
 				const ended = isNew ? (question === null ? "passed" : "judging") : "nothing";
-				// One that is paused or done already has nothing to end.
-				const over = row.state === "on" ? result.over : "";
+				// One that is paused or ended already has nothing to end; one that looks a single time is done as it fires.
+				const over = row.state === "on" || row.schedule.kind === "once" ? result.over : "";
 				const kept = await keepRun(tx, runs, automation, { outcome: ended, line: "", news, more, over, at, ms });
 				const last = { last: lastOf(kept), ...(isNew ? { lastNews: lastOf(kept) } : {}) };
 				const then = over === "" ? row : { ...row, ...resting, state: "done" as const };
 				const set: Partial<Row> = { known, failures: 0, told: 0, changes, ...last };
-				if (over !== "") Object.assign(set, resting, { state: "done" });
+				if (over !== "") Object.assign(set, resting, { state: "done", calledOff: row.fires });
 				if (ended !== "judging") Object.assign(set, settled(tx, then, kept));
 				tx.update(rows, { automation }, set);
 				if (isNew && (question !== null || to === "agent"))
@@ -641,6 +641,36 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			},
 		});
 
+		/** Gives the agent of `automation`'s session the news of `run`, while `get` finds the automation. */
+		const sendNews = (
+			automation: AutomationId,
+			run: number,
+			get: (ctx: Context) => Promise<Row | undefined>,
+			says: (now: Automation) => Omit<Parameters<typeof newsOf>[1], "run">,
+			ctx: Root,
+		) =>
+			deliverFire(
+				{ automation },
+				{
+					get: async (at) => {
+						const row = await get(at);
+						return row && automationOf(row);
+					},
+					gone: (session, at) => forget(session, at),
+					settled: rehome,
+					sent: (at) =>
+						self.tx(async (tx) => {
+							const sentAt = epochNow();
+							if ((await tx.get(rows, { automation })) === undefined) return;
+							tx.update(rows, { automation }, { sentAt });
+							await changeRun(tx, automation, run, { sentAt });
+						}, at),
+					paused: (problem, at) => pausedBy(automation, problem, at),
+				},
+				(now) => newsOf(now, { run, ...says(now) }),
+				runtime.value.host,
+				ctx,
+			);
 		const passOn = async ({ automation, run, fire, text, question, news, more }: Found, ctx: Root): Promise<void> => {
 			const read = (at: Context) =>
 				self.tx(async (tx) => {
@@ -669,28 +699,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx);
 			}
 			if (outcome !== "relevant" && outcome !== "passed") return;
-			if (found.row.look?.to === "inbox") return;
-			const over = found.kept?.over ?? "";
-			await deliverFire(
-				{ automation },
-				{
-					get: async (at) => {
-						const now = await read(at);
-						return now && automationOf(now.row);
-					},
-					gone: (session, at) => forget(session, at),
-					settled: rehome,
-					sent: (at) =>
-						self.tx(async (tx) => {
-							const sentAt = epochNow();
-							if ((await tx.get(rows, { automation })) === undefined) return;
-							tx.update(rows, { automation }, { sentAt });
-							await changeRun(tx, automation, run, { sentAt });
-						}, at),
-					paused: (problem, at) => pausedBy(automation, problem, at),
-				},
-				(now) => newsOf(now, { run, text, news, more, line, judged: outcome === "relevant", over }),
-				runtime.value.host,
+			const kept = (await read(ctx))?.kept ?? found.kept;
+			// Where it goes was settled as it was known what it is.
+			if (kept !== undefined && kept.card !== "") return;
+			const over = kept?.over ?? "";
+			const says = { text, news, more, line, judged: outcome === "relevant", over };
+			await sendNews(
+				automation,
+				run,
+				async (at) => (await read(at))?.row,
+				() => says,
 				ctx,
 			);
 		};
@@ -736,35 +754,19 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					return { ...resting, state: "done", calledOff: row.fires, newsOff: row.fires };
 				}));
 			if (act === "less" || act === "repair") {
-				if (!(await mayWrite(host, { kind: "person", person }, session, ctx))) return;
 				// In their own name, so without a word of what others wrote.
 				const message = { session, id: `${call}:${act}`, text: askedFor(answered, report) };
-				return deliver(message, { kind: "person", person, name }, ctx);
+				const by = { kind: "person", person, name } as const;
+				return deliver(message, by, ctx, async (one, at) => {
+					// Asked at each try: it may wait for long.
+					if (await mayWrite(host, by, session, at)) await send(one, by, at);
+				});
 			}
 			if (act !== "hand") return;
 			const { news, more, line, judged, over } = report;
-			await deliverFire(
-				{ automation },
-				{
-					get: async (at) => {
-						const row = await self.tx((tx) => tx.get(rows, { automation }), at);
-						return row && automationOf(row);
-					},
-					gone: (at, ctx) => forget(at, ctx),
-					settled: rehome,
-					sent: (at) =>
-						self.tx(async (tx) => {
-							const sentAt = epochNow();
-							if ((await tx.get(rows, { automation })) === undefined) return;
-							tx.update(rows, { automation }, { sentAt });
-							await changeRun(tx, automation, run, { sentAt });
-						}, at),
-					paused: (problem, at) => pausedBy(automation, problem, at),
-				},
-				(now) => newsOf(now, { run, text: now.text, news, more, line, judged, over, by: name }),
-				host,
-				ctx,
-			);
+			const get = (at: Context) => self.tx((tx) => tx.get(rows, { automation }), at);
+			const says = { news, more, line, judged, over, by: name };
+			await sendNews(automation, run, get, (now) => ({ text: now.text, ...says }), ctx);
 		};
 		const cardJobs: JobHandle<Card & { mark: number }, unknown, undefined> = self.job(CardJob, {
 			run: async ({ mark, ...card }, ctx) => {
@@ -1108,6 +1110,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						...(schedule === undefined || row.state === "paused" ? {} : armed(schedule, epochNow(), seen)),
 						...(startOver || look === null ? { known: "" } : {}),
 						...watched,
+						// Whom it runs for now hears of what is wrong with it.
+						...(personOf(row.setBy) === personOf(by) ? {} : { told: 0 }),
 					};
 					if (look === undefined && !(startOver && row.look !== undefined)) return set;
 					if (look !== undefined) set.look = look ?? undefined;

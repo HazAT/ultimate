@@ -12,6 +12,11 @@
 	margin: 0;
 }
 
+/* The keys stay in sight on a phone; the rest of long words scrolls. */
+.card blockquote {
+	max-block-size: 7.5rem;
+}
+
 .quiet {
 	color: var(--semantic-color-text-secondary);
 }

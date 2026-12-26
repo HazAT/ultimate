@@ -37,9 +37,9 @@ type Records = {
 	readonly look: (ctx: Root) => Promise<{ readonly automation: Automation; readonly wanted: boolean } | undefined>;
 	/** Settles with the next change of any automation. */
 	readonly changed: () => Promise<void>;
-	/** The card's request, once there is one. */
-	readonly raised: (ctx: Root) => Promise<RequestId | undefined>;
-	readonly keep: (request: RequestId, ctx: Root) => Promise<void>;
+	/** The card's request; empty: it is being raised, and a crash may have cut that off. `undefined`: nobody tried yet. */
+	readonly raised: (ctx: Root) => Promise<RequestId | "" | undefined>;
+	readonly keep: (request: RequestId | "", ctx: Root) => Promise<void>;
 	readonly gone: (session: SessionId, ctx: Root) => Promise<void>;
 	readonly paused: (problem: Problem, ctx: Root) => Promise<void>;
 };
@@ -57,13 +57,15 @@ export async function askPerson(
 	const { session } = card.report;
 	const { host } = runtime;
 	let request = await records.raised(root);
-	if (request === undefined) {
+	if (!request) {
 		const found = await records.look(root);
-		if (!found?.wanted) return undefined;
+		// One that a crash cut off may be there: it is raised, which finds it, and taken back below.
+		if (found === undefined || (request === undefined && !found.wanted)) return undefined;
 		const problem = await standing(found.automation, host, root);
 		if (problem === "gone") await records.gone(session, root);
 		else if (problem !== "none") await records.paused(problem, root);
 		if (problem !== "none") return undefined;
+		await records.keep("", root);
 		// One that looks always runs for a person (`mayLook`).
 		request = await raised(card, personOf(found.automation.setBy)!, runtime, root);
 		await records.keep(request, root);
@@ -75,7 +77,8 @@ export async function askPerson(
 	try {
 		for (;;) {
 			const changed = records.changed();
-			if (!(await records.look(root))?.wanted) {
+			// What they answered counts, whatever changed since.
+			if (outcome.value.kind === "open" && !(await records.look(root))?.wanted) {
 				await withdraw(request, session, host, root);
 				return undefined;
 			}

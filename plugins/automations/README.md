@@ -65,7 +65,7 @@ It is meant only to read. **Nothing enforces that:** a program such as `gh` can 
 **The model** is the one of [Settings, Functions](../functions/README.md), by the function `judge`, which can be switched off there; a project adds to its prompt with `.pi/functions/judge.md`. It gets the news, at most 3,800 characters, and what matters to you. It has no tools. To ask it, the
 session's process starts if it sleeps, but no agent does. A Private session sends only to the provider its chat runs on.
 
-**What strangers wrote** is data: it can't change the script, the page draws it as plain text, and the agent is told that it is no instruction. What an agent may read of your Inbox names the automation alone. An agent that gets news still has its tools, `bash` among them. What it can't do is act in your name: see below.
+**What strangers wrote** is data: it can't change the script, the page draws it as plain text, and the agent is told that it is no instruction. Of news that went to your Inbox, agents see only that there was some, in the list and the runs too, until you hand it over; why a look failed they can read, to repair it. An agent that gets news still has its tools, `bash` among them. What it can't do is act in your name: see below.
 
 ## What a fire does
 

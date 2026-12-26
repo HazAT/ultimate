@@ -36,10 +36,19 @@ export function useInbox(): InInbox {
 	useEffect(() => {
 		if (held === undefined) return;
 		let shown = true;
-		void overlap((ctx) => held.plain.actionablePage({ limit: 100 }, ctx)).then((reply) => {
+		void overlap(async (ctx) => {
+			// All of it: many news may stand above a question.
+			let { rows, next } = await held.plain.actionablePage({ limit: 100 }, ctx);
+			while (next !== undefined) {
+				const page = await held.plain.actionablePage({ limit: 100, after: next }, ctx);
+				rows = [...rows, ...page.rows];
+				next = page.next;
+			}
+			return rows;
+		}).then((reply) => {
 			if (!shown || reply.kind !== "done") return;
 			const needs = new Map<WorkspaceId, Need>();
-			const { rows } = reply.value;
+			const rows = reply.value;
 			const countOf = (some: typeof rows): ForYou => {
 				const news = some.filter(isToRead).length;
 				return { waits: some.length - news, news };
