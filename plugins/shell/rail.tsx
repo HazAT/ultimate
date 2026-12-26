@@ -54,10 +54,11 @@ import { GlobalRow, ProjectBlock } from "./tree.tsx";
 const PLACES = "pi.coding.places";
 
 /**
- * An experiment (`rail.module.css`): every coordinator's tile and label in the sidebar in one grey instead of its branch's
- * colour, with "projects" the projects' signs too; "off" for the colours as before.
+ * An experiment (`rail.module.css`): every coordinator's tile and label in the sidebar in one colour, `ONE_HUE`, instead of
+ * its branch's, with "projects" the projects' signs too; "off" for the colours as before.
  */
 const ONE_COLOUR: "off" | "coordinators" | "projects" = "coordinators";
+const ONE_HUE: "purple" | "sand" = "purple";
 
 export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const { t } = useMessages(messages);
@@ -143,6 +144,7 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 									className={styles.rail}
 									data-coding-rail={model.root}
 									data-one-colour={ONE_COLOUR === "off" ? undefined : ONE_COLOUR}
+									data-one-hue={ONE_HUE}
 									data-ultimate-rail=""
 									ref={nav}
 								>
