@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Wed, 23 Dec 2026 12:33:22 +0100
+Subject: [PATCH] feat(pi-roam): a place under a stored message as a component
+ token (MessageFoot)
+
+A message to the agent is drawn by UserRow, which places no part a plugin could fill: SenderLine stands only in messages that are not the reader's. A plugin that says something about a message (the context it was sent into) had to write into the bubble's elements.
+
+MessageFoot is an empty place below the bubble, given the session, the conversation and the message's entry. No component is built in, so nothing is drawn and nothing changes without a plugin.
+---
+ apps/roam/docs/target-api.md                   |  2 +-
+ apps/roam/docs/ui-extension-points.md          |  1 +
+ apps/roam/plugins/transcript/contract.web.ts   | 14 ++++++++++++++
+ apps/roam/plugins/transcript/rows/user-row.tsx | 11 ++++++++++-
+ 4 files changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
+index 08af10909a..2d321ba4cc 100644
+--- a/apps/roam/docs/target-api.md
++++ b/apps/roam/docs/target-api.md
+@@ -226,7 +226,7 @@ The contracts' names (each described in its section):
+ | terminals | `messages`, `TerminalId` |  |  | `TerminalsPane` |
+ | things | `messages` |  |  | `PublicAddressPart`, `PublicAddressParts`, `PublicAddressPartsAt`, `QrCode`, `SharePart`, `SharePartProps`, `ShareParts`, `SharePartsAt` |
+ | tools | `CODING_TOOLS`, `CodingTool`, `CodingToolsId`, `CodingToolsKind`, `Disabled`, `messages` |  |  |  |
+-| transcript | `messages`, `SessionView` |  |  | `AnswerFoot`, `AnswerFootProps`, `ArrivedCall`, `Attach`, `AttachDrop`, `AttachDropProps`, `AttacherProps`, `AttachReport`, `AttachResult`, `CallStatus`, `CardArgs`, `CardCall`, `Composer`, `ComposerButtonProps`, `ComposerFooterView`, `ComposerFooterViewProps`, `ComposerHandle`, `ComposerPart`, `composerPart`, `ComposerParts`, `ComposerProps`, `ComposerSegment`, `entryRenderer`, `EntryRendererEntry`, `EntryRendererProps`, `EntryRenderers`, `HandOver`, `Label`, `MessageMention`, `MessageMentionProps`, `MessageSender`, `NestedCall`, `OpenConversation`, `OpenConversationProvider`, `PathChip`, `PathChipProps`, `preHoldSessionComposer`, `Quote`, `Run`, `RunLine`, `RunLineProps`, `RunSource`, `RunStep`, `SenderLine`, `SenderLineProps`, `SessionComposer`, `SessionComposerHandle`, `SessionComposerProps`, `SessionPart`, `SessionPartProps`, `SessionParts`, `SessionSide`, `SessionSideProvider`, `ShownImage`, `SideOpenOptions`, `SideOpens`, `sidePart`, `SidePartProps`, `SidePlacement`, `SideTabNameProps`, `TextItem`, `TextSourceProps`, `ThingItem`, `ThingItemProps`, `ToolCall`, `ToolCard`, `toolCard`, `ToolCardEntry`, `ToolCards`, `ToolDiagnostic`, `Transcript`, `TranscriptProps`, `UploadFailure`, `useMarkRead`, `useOpenConversation`, `useSessionSide`, `WorkingMark`, `WorkingMarkProps` |
++| transcript | `messages`, `SessionView` |  |  | `AnswerFoot`, `AnswerFootProps`, `ArrivedCall`, `Attach`, `AttachDrop`, `AttachDropProps`, `AttacherProps`, `AttachReport`, `AttachResult`, `CallStatus`, `CardArgs`, `CardCall`, `Composer`, `ComposerButtonProps`, `ComposerFooterView`, `ComposerFooterViewProps`, `ComposerHandle`, `ComposerPart`, `composerPart`, `ComposerParts`, `ComposerProps`, `ComposerSegment`, `entryRenderer`, `EntryRendererEntry`, `EntryRendererProps`, `EntryRenderers`, `HandOver`, `Label`, `MessageFoot`, `MessageFootProps`, `MessageMention`, `MessageMentionProps`, `MessageSender`, `NestedCall`, `OpenConversation`, `OpenConversationProvider`, `PathChip`, `PathChipProps`, `preHoldSessionComposer`, `Quote`, `Run`, `RunLine`, `RunLineProps`, `RunSource`, `RunStep`, `SenderLine`, `SenderLineProps`, `SessionComposer`, `SessionComposerHandle`, `SessionComposerProps`, `SessionPart`, `SessionPartProps`, `SessionParts`, `SessionSide`, `SessionSideProvider`, `ShownImage`, `SideOpenOptions`, `SideOpens`, `sidePart`, `SidePartProps`, `SidePlacement`, `SideTabNameProps`, `TextItem`, `TextSourceProps`, `ThingItem`, `ThingItemProps`, `ToolCall`, `ToolCard`, `toolCard`, `ToolCardEntry`, `ToolCards`, `ToolDiagnostic`, `Transcript`, `TranscriptProps`, `UploadFailure`, `useMarkRead`, `useOpenConversation`, `useSessionSide`, `WorkingMark`, `WorkingMarkProps` |
+ 
+ **Host packages.** Besides the API's entry points, a facet imports the packages its kind's process hands it (`KINDS` in
+ `apps/roam/src/app.ts`), one instance each; its build leaves them out. Server and worker facets get the API alone. A web
+diff --git a/apps/roam/docs/ui-extension-points.md b/apps/roam/docs/ui-extension-points.md
+index 4d10718014..b9f0c93ffa 100644
+--- a/apps/roam/docs/ui-extension-points.md
++++ b/apps/roam/docs/ui-extension-points.md
+@@ -133,6 +133,7 @@ Rules: [page.md](page.md) "Phone and desktop" (panes); target-api §21 "The pane
+ | `TranscriptEntryLink { session, conversation, entry, children }` | One provider serves the whole page. Replace Coding's default with `componentOf(TranscriptEntryLink, MyLink, { replaces: true })`. Return `children(href)` synchronously for every visible committed entry, using the IDs without fetching data. Callers check `useComponent(TranscriptEntryLink)` before offering actions that require links. | token |
+ | `entryRenderer(self, Entry, Render)` (`EntryRenderers`) | how another plugin's entry kind draws in a transcript | registry |
+ | `toolCard(self, tool, card)` (`ToolCards`) | a tool call's card | registry |
++| `MessageFoot { session, conversation, entry }` | the place under a stored message's bubble (`entry`: the message's), empty without a plugin; what a plugin draws brings its own spacing | token |
+ | `RunLine { session, conversation, run, root, children }` | a run of the agent's work between two texts: `run` (`subscribe`, `get`: its steps so far, live, each call as its card gets it, and its times); `root` goes on the outermost element drawn; `children` is the built-in line, which opens the steps view | token |
+ | `SessionParts`: `{ slot: "header", part, component }`, `sidePart({ token, title, icon, component, … })` | an item of a session frame's header; a view of a session's area ("+" menu, `useSessionSide().open`) | registry |
+ | `composerPart(self, part)` (`ComposerParts`) | the composer's parts by `slot`: `controls` (beside Send), `footer` (the row below the field), `below` (chips under the frame), `suggestions` (a trigger's list: mentions or text), `attach` (how files attach) | registry |
+diff --git a/apps/roam/plugins/transcript/contract.web.ts b/apps/roam/plugins/transcript/contract.web.ts
+index 5e817866bb..a27238668b 100644
+--- a/apps/roam/plugins/transcript/contract.web.ts
++++ b/apps/roam/plugins/transcript/contract.web.ts
+@@ -473,6 +473,20 @@ export type SenderLineProps = { readonly sender: MessageSender };
+  */
+ export const SenderLine = transcriptWeb.component<SenderLineProps>("sender-line");
+ 
++/** What `MessageFoot` is placed with: a stored message to the agent, or one said to the people here, by its entry. */
++export type MessageFootProps = {
++	readonly session: SessionId;
++	readonly conversation: ConversationKey;
++	readonly entry: EntryId;
++};
++
++/**
++ * The place under a stored message's bubble, empty as built in: a plugin fills it (what the message cost, say). What it
++ * draws brings its own spacing and is a row of the message's grid (`grid-column: 1 / -1` for its whole width). None
++ * under a message queued or on its way.
++ */
++export const MessageFoot = transcriptWeb.component<MessageFootProps>("message-foot");
++
+ /** What `PathChip` is placed with: a path a tool was given or an answer wrote, and its words (left out: the path). */
+ export type PathChipProps = { readonly path: string; readonly label?: string };
+ 
+diff --git a/apps/roam/plugins/transcript/rows/user-row.tsx b/apps/roam/plugins/transcript/rows/user-row.tsx
+index ba92d3a54d..658d0475d6 100644
+--- a/apps/roam/plugins/transcript/rows/user-row.tsx
++++ b/apps/roam/plugins/transcript/rows/user-row.tsx
+@@ -11,7 +11,7 @@ import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+ import { Fragment, type ReactNode, use, useCallback, useMemo } from "react";
+ import { AnswerMarkdown } from "../answer-markdown.tsx";
+ import { imagesOf, type ShownMention, saidOf, sentAtOf, textOf } from "../content.ts";
+-import { SenderLine } from "../contract.web.ts";
++import { MessageFoot, SenderLine } from "../contract.web.ts";
+ import { MentionChipView } from "../mention-chip.tsx";
+ import { useMessageLabels } from "../message-labels.ts";
+ import { useMessageTime } from "../message-time.ts";
+@@ -26,6 +26,7 @@ import styles from "./rows.module.css";
+  * person, marked as said to the people here.
+  */
+ export function UserRow({ entry, expand }: { readonly entry: EntryRecord; readonly expand?: object | undefined }) {
++	const shared = use(TranscriptContext);
+ 	const senders = use(SendersContext);
+ 	const labels = useMessageLabels();
+ 	const { author, content, mentions } = saidOf(entry, entry.model?.[0]?.content);
+@@ -42,6 +43,11 @@ export function UserRow({ entry, expand }: { readonly entry: EntryRecord; readon
+ 			// The main agent's messages to a subagent (`main` as it wrote, whichever is main now) are instructions, shown
+ 			// whole there; another agent's message is output, Markdown under Show more.
+ 			agentOutput={sender.kind === "subagent" && !(author?.kind === "conversation" && author.main === true)}
++			foot={
++				shared === undefined ? null : (
++					<MessageFoot session={shared.session} conversation={shared.conversation} entry={entry.id} />
++				)
++			}
+ 		/>
+ 	);
+ }
+@@ -80,6 +86,8 @@ export function UserMessage(props: {
+ 	readonly expand?: object | undefined;
+ 	/** What it says, drawn by its entry kind's renderer (a drawn input: a page's send), in place of `text`. */
+ 	readonly body?: ReactNode;
++	/** What a plugin draws under it (`MessageFoot`). */
++	readonly foot?: ReactNode;
+ }) {
+ 	const labels = useMessageLabels();
+ 	const time = useMessageTime();
+@@ -170,6 +178,7 @@ export function UserMessage(props: {
+ 					{props.footer}
+ 				</Message.Footer>
+ 			)}
++			{props.foot}
+ 		</Message.Root>
+ 	);
+ }

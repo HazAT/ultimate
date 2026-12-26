@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Makes the patch set of the Pi Roam that pi.dev's installer brings today: the files `upstream/`'s patches change in it, finished, with
-// the checksum of each before and after. `ultimate` puts them into a copy of exactly that build, so nothing is compiled there.
+// Makes the patch set of the Pi Roam that pi.dev's installer brings today: the files that the patches for its version, a folder of
+// `upstream/`, change in it, finished, with the checksum of each before and after. `ultimate` puts them into a copy of exactly that
+// build, so nothing is compiled there.
 // It builds that commit twice in a clone of its own, and stops unless the build without patches is what pi.dev ships, file by file.
 // Into dist/patches/<build>, which `scripts/release` carries along. Needs Node 26.15.1 with npm, git, tar, 3 GB in ~/.cache; about 2 minutes.
 // usage: scripts/patches [--check [<folder>]]   (--check: only says whether today's build has a set of these patches there)
@@ -9,7 +10,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { contents, digest, patchesDigest } from "./install/builds.mjs";
+import { byNumber, contents, digest, patchesDigest, versionsIn } from "./install/builds.mjs";
 
 const CHANNEL = "https://dl.earendil.com/pi-roam/stable";
 const SOURCE = "https://github.com/earendil-works/pi";
@@ -41,15 +42,20 @@ const stop = (why) => {
 };
 const [check, folder = join(root, "dist", "patches"), ...rest] = process.argv.slice(2);
 if (rest.length > 0 || (check ?? "--check") !== "--check") stop("usage: scripts/patches [--check [<folder>]]");
-const files = readdirSync(upstream).filter((name) => name.endsWith(".patch"));
-// The order they fit one another in is that of the rows in the first table there.
-const listed = [...new Set([...readFileSync(join(upstream, "README.md"), "utf8").matchAll(/^\| \[([\w-]+\.patch)\]\(/gm)].map(([, name]) => name))];
-if (files.sort().join() !== [...listed].sort().join()) stop("the patches in upstream/ and the rows of the first table in its README.md aren't the same ones.");
-const patches = patchesDigest(upstream);
 
 const manifest = await (await fetch(`${CHANNEL}/manifest.json`)).json();
 if (manifest.format !== 2) stop(`pi.dev's manifest has format ${manifest.format}, this script knows 2`);
 const { build, sha } = manifest;
+// "1.12.0-build.202612251826". A later version without a folder of its own gets the newest one's patches, as long as they fit.
+const [version] = /^\d+\.\d+/.exec(manifest.piEnv) ?? stop(`pi.dev's manifest names no version (${manifest.piEnv})`);
+const fits = versionsIn(upstream).findLast((each) => byNumber(each, version) <= 0) ?? stop(`upstream/ has no patches for Pi Roam ${version}`);
+const patchFolder = join(upstream, fits);
+// They fit one another in the order of their names.
+const listed = readdirSync(patchFolder).filter((name) => name.endsWith(".patch")).sort(byNumber);
+const readme = readFileSync(join(upstream, "README.md"), "utf8");
+const untold = listed.filter((name) => !readme.includes(`](${fits}/${name})`));
+if (untold.length > 0) stop(`upstream/README.md has no row for ${untold.join(", ")} of upstream/${fits}.`);
+const patches = patchesDigest(patchFolder);
 const set = join(resolve(folder), build);
 if (existsSync(join(set, "set.json")) && JSON.parse(readFileSync(join(set, "set.json"), "utf8")).patches === patches) {
 	console.log(`${set} is there already, of these patches.`);
@@ -93,6 +99,8 @@ function built(name) {
 	run(source, "npm", "run", "--silent", "release:roam:local", "--", "--out", out, "--skip-test");
 	mkdirSync(join(out, "install/bin"));
 	copyFileSync(join(source, "apps/roam/scripts/pi-roam-launcher.sh"), join(out, "install/bin/pi-roam"));
+	// The build's number, as `install-pieces.ts` there writes it.
+	writeFileSync(join(out, "install/node_modules/@earendil-works/pi-roam/build.json"), `${JSON.stringify({ build })}\n`);
 	return contents(join(out, "install"));
 }
 /** Files by path that aren't the same in both. */
@@ -105,8 +113,8 @@ const original = contents(shipped);
 say("Building it without patches…");
 const plain = differing(kept(original), kept(built("plain")));
 if (plain.length > 0) stop(`the build without patches is not what pi.dev ships, so no set is made. ${plain.length} files differ:\n  ${plain.slice(0, 20).join("\n  ")}`);
-say("The same as pi.dev's, file by file. Building it with the patches…");
-for (const patch of listed) run(source, "git", "apply", ...LEFT_OUT.map((path) => `--exclude=${path}`), join(upstream, patch));
+say(`The same as pi.dev's, file by file. Building it with the patches of upstream/${fits}…`);
+for (const patch of listed) run(source, "git", "apply", ...LEFT_OUT.map((path) => `--exclude=${path}`), join(patchFolder, patch));
 const patched = kept(built("patched"));
 
 const changed = differing(kept(original), patched);

@@ -1,4 +1,4 @@
-// The part for a run's line that `upstream/run-line.patch` adds to Pi Roam: its name and types, copied from there, as the
+// The part for a run's line that the patch run-line (`upstream/README.md`) adds to Pi Roam: its name and types, copied from there, as the
 // release we build against lacks it. Parts are found by name: without the patch nothing places ours, and Pi Roam's own line
 // shows. Once a release has the part, import it and delete this file.
 import type { SessionId } from "@earendil-works/pi-roam/v1";
