@@ -7,6 +7,7 @@ import {
 	EpochMs,
 	epochOf,
 	eq,
+	evolveTable,
 	int,
 	json,
 	lt,
@@ -26,7 +27,7 @@ const MOST = 500;
 /** Looks without news in a row share a run, up to this many: they can't push out one with news. */
 const TOGETHER = 100;
 
-export const Runs = automationsPlugin.table("runs", {
+export const RunsV1 = automationsPlugin.table("runs", {
 	version: 1,
 	columns: {
 		automation: AutomationId,
@@ -41,11 +42,13 @@ export const Runs = automationsPlugin.table("runs", {
 		ms: int(),
 		/** 0: the session didn't get it. */
 		sentAt: EpochMs,
-		/** For a card in people's Inbox, once news goes there; empty: none. */
+		/** What makes its card in somebody's Inbox the same one; empty: it has none. */
 		card: str(),
 	},
 	key: ["automation", "run"],
 });
+/** Version 2: why the script said that what it watches is over; empty: it didn't. */
+export const Runs = evolveTable(RunsV1, (t) => t.add("over", str({ default: "" })));
 export type RunRow = RowOf<ColumnsOf<typeof Runs>>;
 
 export const runsOf = (automation: AutomationId, before?: number) =>
@@ -57,7 +60,7 @@ export const runsOf = (automation: AutomationId, before?: number) =>
 		)
 		.orderBy((row) => row.run, "desc");
 
-export const runOf = ({ run, outcome, line, news, more, times, ms, sentAt }: RunRow): Run => ({
+export const runOf = ({ run, outcome, line, news, more, times, ms, sentAt, card, over }: RunRow): Run => ({
 	run,
 	outcome,
 	line,
@@ -66,6 +69,8 @@ export const runOf = ({ run, outcome, line, news, more, times, ms, sentAt }: Run
 	times,
 	ms,
 	sentAt: sentAt === 0 ? null : sentAt,
+	inbox: card !== "",
+	over,
 });
 
 /** A run in short. */
@@ -78,7 +83,7 @@ export const lastOf = ({ run, outcome, line, news, times, lastAt, sentAt }: RunR
 	sentAt: sentAt === 0 ? null : sentAt,
 });
 
-type Ended = Pick<Run, "outcome" | "line" | "news" | "more" | "ms"> & { readonly at: EpochMs };
+type Ended = Pick<Run, "outcome" | "line" | "news" | "more" | "ms" | "over"> & { readonly at: EpochMs };
 
 /** Writes a run that ended as `ended`, with the newest one if both say the same; drops what is too old or too many. */
 export async function keepRun(
@@ -88,12 +93,13 @@ export async function keepRun(
 	{ at, ...ended }: Ended,
 ): Promise<RunRow> {
 	const [newest] = (await tx.page(runs, runsOf(automation), 1)).items;
-	const { outcome, line, ms } = ended;
+	const { outcome, line, ms, over } = ended;
 	if (
 		newest !== undefined &&
 		(outcome === "nothing" || outcome === "failed") &&
 		newest.outcome === outcome &&
 		newest.line === line &&
+		over === "" &&
 		newest.times.length < TOGETHER
 	) {
 		const set = { times: [...newest.times, at], lastAt: at, ms };

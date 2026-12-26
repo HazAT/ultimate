@@ -17,6 +17,7 @@ import {
 	SessionId,
 	type Static,
 } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	givesTo,
 	placedFolder,
@@ -33,8 +34,10 @@ import {
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { GlobalNow, ultimateAt } from "../agent/contract.server.ts";
-import { askedBy, raise } from "./raise.ts";
-import { DoRequest, KEPT_MS, RunRequest, Todo } from "./todo.ts";
+import { NOWHERE, raise } from "../shared/raise.ts";
+import { ToDos } from "./contract.server.ts";
+import { askedBy } from "./raise.ts";
+import { ASK_TO_DO, DoRequest, KEPT_MS, PluginRunRequest, RunRequest, Todo } from "./todo.ts";
 import { CHATS, COMMAND_MAX, Todos } from "./todo-own.ts";
 import { type TodoRow, TodoStore } from "./todo-store.ts";
 import { lookText, unseenIn } from "./todo-words.ts";
@@ -56,7 +59,8 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 				// Admission saw it. Once its session is removed, what it was stays until this reference ends.
 				known = rows[0] ?? known;
 				const { asked, state } = known;
-				const { title, why, run, message, to } = asked;
+				const { conversation, title, why, run, message, to } = asked;
+				const sees = conversation === NOWHERE ? ("nobody" as const) : run?.sees;
 				const asks = to.some((each) => each.person === person) && access?.ticks.includes("send") === true;
 				// A terminal is a shell: nobody gets one here who can't have one on that machine anyway.
 				const has = run !== null && machineAvailable({ kind: "person", person }, given[run.on]);
@@ -64,7 +68,7 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 				return {
 					title,
 					why,
-					run: run && { command: run.command, machine: run.machine, folder: run.folder, sees: run.sees },
+					run: run && { command: run.command, machine: run.machine, folder: run.folder, sees: sees! },
 					message: message === undefined ? null : { text: message.text, chat: asks ? message.chat : null },
 					to: to.map(({ name }) => name),
 					state,
@@ -122,8 +126,20 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 				const rows = self.liveQuery(self.get(TodoStore, {}).todos.one, { todo }, { first: 1 });
 				const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(principal) });
 				// The session is the page's word: it has to be the to-do's own.
-				return self.derive([rows, answer], ([{ rows }, access]) =>
-					rows[0]?.session === session && access?.ticks.includes("read") === true ? allow({}) : refused,
+				return self.derive(
+					[rows, answer],
+					([
+						{
+							rows: [row],
+						},
+						access,
+					]) => {
+						if (row?.session !== session || access?.ticks.includes("read") !== true) return refused;
+						// A plugin's stands in no chat: it is for whom it asked alone.
+						const { conversation, to } = row.asked;
+						const isTheirs = conversation !== NOWHERE || to.some(({ person }) => person === principal.person);
+						return isTheirs ? allow({}) : refused;
+					},
 				);
 			},
 		},
@@ -134,39 +150,6 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 			const runtime = self.registry(ServerRuntime);
 			const machines = self.registry(MachineConnections);
 			const store = self.get(TodoStore, {});
-			/** `run` with its folder as the machine spells it, and the machine's name; refused where the agents can't work. */
-			const placed = async (run: Asked, root: Root) => {
-				if (run.command.trim() === "") throw invalid("args", "ask: the command is empty");
-				if (run.command.length > COMMAND_MAX)
-					throw invalid(
-						"args",
-						`ask: a command has at most ${COMMAND_MAX} characters: put a longer one into a file, and run that`,
-					);
-				const things = await root.get(Things, {});
-				const agents = { kind: "agent", session } as const;
-				checkMachine(run.machine, agents, await machineAnswer(things, session, run.machine, agents, root));
-				const at = await reachMachine(things, machines.value, session, run.machine, root);
-				if (at?.terminals === undefined || at.platform === "windows")
-					throw invalid(
-						"args",
-						"ask: that machine can't open terminals for people. Ask without `command`, and put it into `why`",
-					);
-				const folder = await placedFolder(at.env, run.folder, root);
-				if (!folder.ok)
-					throw invalid("args", `ask: the folder ${run.folder} can't be used: ${folder.error.message}`);
-				const { command, sees, machine: on } = run;
-				const machine = (await things.nameOf({ thing: on }, root)) ?? "";
-				const kind = (await things.answerOf({ workspace: session, thing: on, callerKey: SERVER }, root))!.kind;
-				for (const [what, text] of Object.entries({ command, folder: folder.value, "machine's name": machine })) {
-					const hidden = unseenIn(text);
-					if (hidden !== undefined)
-						throw invalid(
-							"args",
-							`ask: the ${what} has ${hidden}, and people have to see all that runs, and where`,
-						);
-				}
-				return { command, sees, on, kind, machine, folder: folder.value };
-			};
 			/** `message` with the session of its chat; refused in the same words whatever is wrong with that chat. */
 			const addressed = async ({ text, chat: named }: { text: string; chat: string }, root: Root) => {
 				if (text === "") throw invalid("args", "ask: the message is empty");
@@ -207,12 +190,16 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 						const to = message === undefined ? named : await writers(message.chat, named, root);
 						const asked = {
 							...given,
-							run: run === undefined ? null : await placed(run, root),
+							run: run === undefined ? null : await placed(session, run, machines.value, root),
 							...(message === undefined ? {} : { message }),
 						};
 						const Type = run === undefined ? DoRequest : RunRequest;
 						const input = { session, title: given.title, ...(run === undefined ? {} : { command: run.command }) };
-						const raised = raise({ session, call, type: Type.name, input, to }, runtime.value.host, root);
+						const raised = raise(
+							{ session, by: ASK_TO_DO, call, type: Type.name, input, to },
+							runtime.value.host,
+							root,
+						);
 						const { request: todo } = await raised.catch((error) => {
 							if (to === undefined || !isChordError(error, "invalid")) throw error;
 							if (named === undefined)
@@ -228,7 +215,8 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 				look: ({ todo }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const row = (await store.todos.one.page({ todo }, 1, root)).items[0];
-						if (row?.session !== session) throw invalid("args", "ask: this session asked for nothing of that id");
+						if (row?.session !== session || row.asked.conversation === NOWHERE)
+							throw invalid("args", "ask: this session asked for nothing of that id");
 						const { asked, state, output } = row;
 						const { title, run } = asked;
 						if (run === null || run.sees === "ending") return { text: lookText(title, state) };
@@ -260,6 +248,60 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 	);
 }
 
+/** `run` with its folder as the machine spells it, and the machine's name; refused where the agents can't work. */
+async function placed(session: SessionId, run: Asked, machines: Machines, root: Root) {
+	if (run.command.trim() === "") throw invalid("args", "ask: the command is empty");
+	if (run.command.length > COMMAND_MAX)
+		throw invalid(
+			"args",
+			`ask: a command has at most ${COMMAND_MAX} characters: put a longer one into a file, and run that`,
+		);
+	const things = await root.get(Things, {});
+	const agents = { kind: "agent", session } as const;
+	checkMachine(run.machine, agents, await machineAnswer(things, session, run.machine, agents, root));
+	const at = await reachMachine(things, machines, session, run.machine, root);
+	if (at?.terminals === undefined || at.platform === "windows")
+		throw invalid(
+			"args",
+			"ask: that machine can't open terminals for people. Ask without `command`, and put it into `why`",
+		);
+	const folder = await placedFolder(at.env, run.folder, root);
+	if (!folder.ok) throw invalid("args", `ask: the folder ${run.folder} can't be used: ${folder.error.message}`);
+	const { command, sees, machine: on } = run;
+	const machine = (await things.nameOf({ thing: on }, root)) ?? "";
+	const kind = (await things.answerOf({ workspace: session, thing: on, callerKey: SERVER }, root))!.kind;
+	for (const [what, text] of Object.entries({ command, folder: folder.value, "machine's name": machine })) {
+		const hidden = unseenIn(text);
+		if (hidden !== undefined)
+			throw invalid("args", `ask: the ${what} has ${hidden}, and people have to see all that runs, and where`);
+	}
+	return { command, sees, on, kind, machine, folder: folder.value };
+}
+
+/** Whom a plugin's server code asks to run a command: who it may ask is the same as for an agent. */
+export function serveToDos(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(ToDos, (_params, self) => {
+		const runtime = self.registry(ServerRuntime);
+		const machines = self.registry(MachineConnections);
+		const store = self.get(TodoStore, {});
+		return {
+			ask: ({ session, call, title, why, to, ...run }, ctx) =>
+				runtime.value.host.root(async (root) => {
+					const before = await store.called({ session, call }, root);
+					if (before !== null) return { request: before.todo };
+					const at = await placed(session, { ...run, sees: "ending" }, machines.value, root);
+					const input = { session, title, command: run.command };
+					const asked = { session, by: call, call: NOWHERE, type: PluginRunRequest.name, input, to: [to] };
+					const { request } = await raise(asked, runtime.value.host, root);
+					const people = await askedBy(request, runtime.value.host, root);
+					const kept = { conversation: NOWHERE as ConversationKey, title, why, run: at, to: people };
+					await store.put({ todo: request, session, call, asked: kept }, root);
+					return { request };
+				}, ctx),
+		};
+	});
+}
+
 const NO_CHAT = () =>
 	invalid(
 		"args",
@@ -288,3 +330,4 @@ const SERVER = callerKeyOf({ kind: "server" });
 
 type Asked = { command: string; machine: SessionMachine; folder: string; sees: "ending" | "output" };
 type SessionMachine = Parameters<typeof machineAnswer>[2];
+type Machines = Parameters<typeof reachMachine>[1];

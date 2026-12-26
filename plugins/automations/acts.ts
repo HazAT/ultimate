@@ -16,7 +16,9 @@ import {
 	type Automation,
 	type AutomationId,
 	type By,
+	type Last,
 	type LookInput,
+	type Run,
 	type ScheduleId,
 } from "./contract.ts";
 import { listFor, nameOf } from "./lists.ts";
@@ -34,6 +36,21 @@ const wrong = (why: string) => invalid("args", `automations: ${why}`);
 /** `automation` without what its last run says. */
 export const unread = (automation: Automation): Automation =>
 	automation.look === null ? automation : { ...automation, look: { ...automation.look, last: null, lastNews: null } };
+
+/** `automation` for an agent, whose news goes to a person: what others wrote is theirs to hand over. */
+function unworded(automation: Automation): Automation {
+	const { last, lastNews, ...look } = automation.look!;
+	const quiet = (one: Last | null) => one && { ...one, line: "" };
+	return { ...automation, look: { ...look, last: quiet(last), lastNews: quiet(lastNews) } };
+}
+
+/** The same for a run; why a look failed stays, as an agent is asked to repair it. */
+function unwordedRun(run: Run): Run {
+	if (run.outcome === "nothing" || run.outcome === "failed" || run.sentAt !== null) return run;
+	return { ...run, line: NOT_HANDED, news: [], more: run.news.length + run.more, over: "" };
+}
+const NOT_HANDED =
+	"Its news went to a person and is not given to you: they hand it over from their Inbox if they want to.";
 
 function jsonIn(text: string): unknown {
 	try {
@@ -113,8 +130,11 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 		return store;
 	};
 	/** `automation` without what it found, for somebody who may stop it and no longer read its session. */
-	const readable = async (automation: Automation, party: Party, root: Ctx<PiRoamPrincipal>): Promise<Automation> =>
-		automation.look === null || (await mayRead(party, automation, root)) ? automation : unread(automation);
+	const readable = async (automation: Automation, party: Party, root: Ctx<PiRoamPrincipal>): Promise<Automation> => {
+		if (automation.look === null) return automation;
+		if (!(await mayRead(party, automation, root))) return unread(automation);
+		return party.kind === "agent" && automation.look.to === "inbox" ? unworded(automation) : automation;
+	};
 	const there = (automation: Automation | null): Automation => {
 		if (automation === null) throw wrong("this automation was deleted meanwhile");
 		return automation;
@@ -238,8 +258,12 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 			ctx: Ctx<PiRoamPrincipal>,
 		) =>
 			asServer(ctx, async (root) => {
-				const store = await seen(automation, partyFor(asked), root);
-				return store.runs({ automation, ...(before === undefined ? {} : { before }) }, root);
+				const party = partyFor(asked);
+				const store = await seen(automation, party, root);
+				const found = await store.runs({ automation, ...(before === undefined ? {} : { before }) }, root);
+				if (party.kind === "person") return found;
+				const toInbox = (await store.one({ automation }, root))?.automation.look?.to === "inbox";
+				return { ...found, runs: found.runs.map((run) => (toInbox || run.inbox ? unwordedRun(run) : run)) };
 			}),
 		script: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => (await seen(automation, partyFor(asked), root)).script({ automation }, root)),

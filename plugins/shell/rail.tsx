@@ -40,7 +40,7 @@ import {
 	forYouIn,
 	goalWaits,
 	NOTHING_FOR_YOU,
-	useAsking,
+	useInbox,
 	useTesting,
 	useUnreads,
 } from "./states.ts";
@@ -58,16 +58,16 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const { ours, activity, loading } = useOurs(model);
 	const { ids: order, here } = useOrder(activity, nav);
 	const global = useGlobal(model);
-	const you = useAsking();
+	const { needs: you, alone, all } = useInbox();
 	const asking = useMemo<Asking>(() => ({ you, all: new Set(you.keys()) }), [you]);
 	const unreads = useUnreads(you);
-	useTotal(
-		forYouIn(
-			unreads,
-			unreads.keys(),
-			ours.reduce((sum, project) => sum + goalWaits(project, you), 0),
-		),
+	const inRows = forYouIn(
+		unreads,
+		unreads.keys(),
+		ours.reduce((sum, project) => sum + goalWaits(project, you), 0),
 	);
+	useTotal({ waits: inRows.waits + alone.waits, news: inRows.news + alone.news });
+	useInboxMark(all);
 	const testing = useTesting();
 	const minute = useMinute();
 	const known = useMemo(() => knownOf(ours, global), [ours, global]);
@@ -186,6 +186,20 @@ function useTotal({ waits, news }: ForYou): void {
 		document.documentElement.toggleAttribute("data-ultimate-has-news", hasNews);
 		return () => document.documentElement.removeAttribute("data-ultimate-has-news");
 	}, [hasNews]);
+}
+
+/** Has Pi Roam's Inbox count what waits and mark what is only to read (inbox.css). It knows one number for both. */
+function useInboxMark({ waits, news }: ForYou): void {
+	useEffect(() => {
+		if (news === 0) return;
+		const root = document.documentElement;
+		root.setAttribute("data-ultimate-inbox", waits === 0 ? "news" : "both");
+		root.style.setProperty("--ultimate-inbox", JSON.stringify(shortOf(waits)));
+		return () => {
+			root.removeAttribute("data-ultimate-inbox");
+			root.style.removeProperty("--ultimate-inbox");
+		};
+	}, [waits, news]);
 }
 
 /** The time, a minute at a time. */

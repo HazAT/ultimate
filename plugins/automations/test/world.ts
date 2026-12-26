@@ -9,6 +9,9 @@ import {
 	BACKGROUND_CONTEXT as context,
 	idOf,
 	type PiRoamPrincipal,
+	Request,
+	type RequestId,
+	RequestInbox,
 	type SessionId,
 	sessionOf,
 	ThingsList,
@@ -48,6 +51,7 @@ import {
 	type Shown,
 } from "../contract.ts";
 import { listFor } from "../lists.ts";
+import type { Reply, Report } from "../report.ts";
 import { AutomationsStore } from "../store.ts";
 
 export type Who = PagePerson | SessionId;
@@ -137,6 +141,22 @@ export class World {
 	as<T>(who: Who, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 		const principal: PiRoamPrincipal = typeof who === "string" ? { kind: "worker", session: who } : who;
 		return this.server.host.root(fn, context, { principal });
+	}
+
+	/** The cards of automations that wait in the Inbox of `who`, the newest first. */
+	inbox(who: PagePerson): Promise<{ request: RequestId; report: Report }[]> {
+		return this.as(who, async (ctx) => {
+			const { rows } = await (await ctx.get(RequestInbox, {})).actionablePage({ limit: 100 }, ctx);
+			return rows.map(({ request, input }) => ({ request, report: input as Report }));
+		});
+	}
+
+	answer(who: PagePerson, request: RequestId, reply: Reply): Promise<unknown> {
+		return this.as(who, async (ctx) => {
+			const respond = withTicks(await ctx.get(Request, { request }), "respond");
+			if (respond === undefined) throw new Error("not theirs to answer");
+			return respond.answer({ answer: reply }, ctx);
+		});
 	}
 
 	/** Stops the clock at now; `pass` moves it. */

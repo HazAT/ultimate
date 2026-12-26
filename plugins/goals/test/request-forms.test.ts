@@ -5,7 +5,8 @@ import { globSync, readFileSync } from "node:fs";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { AskRequest } from "../../ask/contract.ts";
-import { DoRequest, RunRequest } from "../../ask/todo.ts";
+import { DoRequest, PluginRunRequest, RunRequest } from "../../ask/todo.ts";
+import { ReportRequest } from "../../automations/report.ts";
 import { LandingApproval, StoppedRequest } from "../../branches/request.ts";
 import { Proposal } from "../contract.ts";
 
@@ -14,14 +15,25 @@ const RECORDED: Record<string, string> = {
 	"ultimate.ask.question 1": "7704e5dd61867b68:588299117dc643ae",
 	"ultimate.ask.question 2": "7704e5dd61867b68:7fa7ded90a3eae62",
 	"ultimate.ask.run 1": "0a93fa3cfe417e99:baa283d15d59bf94",
+	"ultimate.ask.plugin-run 1": "0a93fa3cfe417e99:baa283d15d59bf94",
 	"ultimate.ask.do 1": "0a93fa3cfe417e99:baa283d15d59bf94",
+	"ultimate.automations.report 1": "ba0cc59271a7c117:771c84358225172c",
 	"ultimate.branches.landing 2": "62fe6cf08ee55243:baa283d15d59bf94",
 	"ultimate.branches.stopped 1": "d99f640b0e86f2ba:baa283d15d59bf94",
 	"ultimate.goals.proposal 1": "2bf2d1ae2e40e405:baa283d15d59bf94",
 };
 
 it("raises a request type's version with its schemas", () => {
-	const types = [AskRequest, RunRequest, DoRequest, LandingApproval, StoppedRequest, Proposal];
+	const types = [
+		AskRequest,
+		RunRequest,
+		PluginRunRequest,
+		DoRequest,
+		ReportRequest,
+		LandingApproval,
+		StoppedRequest,
+		Proposal,
+	];
 	for (const { name, version, fingerprint } of types)
 		assert.equal(fingerprint, RECORDED[`${name} ${version}`], `${name} ${version}: raise its version and migrate`);
 	const plugins = fileURLToPath(new URL("../..", import.meta.url));
