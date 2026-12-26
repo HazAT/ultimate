@@ -277,6 +277,8 @@ async function asCaller<Row>(
 					const held = await open(ctx);
 					const watch = await held.list.watch(ctx);
 					const failed = Promise.withResolvers<never>();
+					// It may fail before anything waits for it below, as when the reader goes this moment.
+					failed.promise.catch(() => {});
 					const hear = (now: Rows<Row>) => {
 						if (now.moreAfter && held.more !== undefined) held.more(ctx).catch(failed.reject);
 						else tell(now);
