@@ -479,7 +479,8 @@
 		opacity: 1;
 	}
 
-	.projectRow > :first-child:is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open])) .working {
+	:is(.projectRow > :first-child):is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open]))
+		.working {
 		opacity: 0;
 	}
 }

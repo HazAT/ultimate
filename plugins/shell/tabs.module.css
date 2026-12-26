@@ -215,11 +215,11 @@
 }
 
 /* There a title is only text: this draws the wordmark over Ultimate's (`branches/starter.module.css`). A screen reader says the text. */
-[data-pane-pick] > :has(> [data-ultimate-name]) + * {
+:is([data-pane-pick] > *):has(> [data-ultimate-name]) + * {
 	font-size: 0;
 }
 
-[data-pane-pick] > :has(> [data-ultimate-name]) + *::before {
+:is([data-pane-pick] > *):has(> [data-ultimate-name]) + *::before {
 	content: "ULTIMATE" / "";
 	color: var(--semantic-color-text-link);
 	font: 600 var(--semantic-typography-ui-primary-font-size) / 1.25rem var(--semantic-font-family-ui);
