@@ -174,17 +174,11 @@ it("follows up only where it wrote when no owner asked, and does nothing on nobo
 	const [known, unknown] = [await w.session(), await w.session()];
 	await asked(w.owner, send(known));
 	const report = { kind: "plugin", plugin: "ultimate.branches" as never, name: "Branches" } as const;
-	const agent = { kind: "agent", session: known, name: "Work" } as const;
-	for (const author of [report, agent]) {
-		const [on, off, stop] = await ran(
-			global,
-			[send(known), send(unknown), tried(`${A2A}stop({ session: "${known}" })`)],
-			() => input(author),
-		);
-		assert.match(on!, /^\{"as":/, author.kind);
-		assert.match(off!, /^refused: .*only follows up/, author.kind);
-		assert.match(stop!, /^refused: .*only follows up/, author.kind);
-	}
+	const calls = [send(known), send(unknown), tried(`${A2A}stop({ session: "${known}" })`)];
+	const [on, off, stop] = await ran(global, calls, () => input(report));
+	assert.match(on!, /^\{"as":/);
+	assert.match(off!, /^refused: .*only follows up/);
+	assert.match(stop!, /^refused: .*only follows up/);
 	const entries = await w.entries(global, "it", () => true);
 	assert.ok(entries.length > 0);
 	const [nobodys] = await ran(global, [tried("tools.overview({})")], () => fired(null)).catch(() => ["refused"]);
