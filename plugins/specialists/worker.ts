@@ -223,7 +223,7 @@ export default defineFacet((host) => {
 						},
 						// Its threads and helpers too, whatever they were given.
 						beforeTool: async ({ name, arguments: args }, api, context) => {
-							const now = mine() ?? (await unknownYet(api.conversationId, context));
+							const now = mine() ?? (await unknownYet(context));
 							if (now === null) return undefined;
 							if (now === undefined)
 								return {
@@ -281,16 +281,27 @@ export default defineFacet((host) => {
 			return pathOf(env, path, now, context);
 		};
 
-		/** Of a chat nobody has said anything of yet: `null` where it never was a specialist's, `undefined` where it was. */
-		const unknownYet = async (id: Parameters<typeof conversationKey>[0], context: Context) => {
+		/**
+		 * What `mine` can't say: `null` for a chat that never was a specialist's, as every one where there are none; `undefined` for
+		 * one that was. An error here is told and holds nobody up: this is asked before each tool call of every session.
+		 */
+		const unknownYet = async (context: Context): Promise<null | undefined> => {
 			if (last === null) return null;
-			// The tools of its main conversation were narrowed once, and that stays with it.
-			const known = settings.value;
-			const main = known?.known === true ? conversationId(known.main) : id;
-			const conversation = await harness.value?.durable.conversation(main, context);
-			const tools = (await conversation?.commit((tx) => tx.doc(AgentDoc, main), context))?.tools;
-			if (Array.isArray(tools) && tools.includes(ASK_ULTIMATE)) return undefined;
-			if (held.value && thing() === undefined) last = null;
+			try {
+				const known = settings.value;
+				const main = known?.known === true ? conversationId(known.main) : undefined;
+				const conversation = main && (await harness.value?.durable.conversation(main, context));
+				// The tools of its main conversation were narrowed once, and that stays with it.
+				const isNarrowed = await conversation?.commit(async (tx) => {
+					const { tools } = await tx.doc(AgentDoc, conversation.id);
+					return Array.isArray(tools) && tools.includes(ASK_ULTIMATE);
+				}, context);
+				if (isNarrowed) return undefined;
+				if (isNarrowed === false && held.value && thing() === undefined) last = null;
+			} catch (error) {
+				context.abortSignal?.throwIfAborted();
+				reportError("specialists: whether this is a specialist's chat; its tools run", error, context);
+			}
 			return null;
 		};
 		const environmentOf = async (id: Parameters<typeof conversationKey>[0], context: Context) => {
