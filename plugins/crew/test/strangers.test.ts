@@ -12,11 +12,13 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import type { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { type InputAuthor, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
-import { GlobalKind } from "../../agent/contract.ts";
+import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { GlobalKind, StandingKind } from "../../agent/contract.ts";
+import { State } from "../../agent/own.ts";
 import { TodoEndEntry } from "../../ask/contract.ts";
 import { agentsOf } from "../../shared/agents.ts";
 import { Threads } from "../../threads/contract.ts";
@@ -26,6 +28,8 @@ const w = new World();
 let global: SessionId;
 let pi: WorkspaceId;
 let runs = 0;
+/** Sessions outside the first project, by where their models are. */
+const places = new Map<SessionId, WorkspaceId>();
 const tried = (call: string) =>
 	`await (async () => { try { return JSON.stringify(await ${call}) ?? "done"; } catch (error) { return "refused: " + error.message; } })()`;
 const A2A = "tools.pi__agent_to_agent__messages__";
@@ -43,7 +47,7 @@ async function next(session: SessionId, calls: string[]): Promise<string> {
 	const end = `Done ${++runs}.`;
 	const before = Array.from({ length: await answersIn(session) }, () => "(answered)");
 	const script = [...before, code(`return [${calls.join(", ")}].join("\\n---\\n")`), end];
-	await w.setModel(session, await w.model(script, session === global ? pi : w.project));
+	await w.setModel(session, await w.model(script, places.get(session) ?? (session === global ? pi : w.project)));
 	return end;
 }
 /** What each call of the run that says `end` came to. */
@@ -235,4 +239,66 @@ it("takes a helper's report as before, but not of one that somebody who is no ow
 		await input({ kind: "plugin", plugin: "ultimate.ask" as never, name: "To do" }, entry);
 		assert.match((await came(global, end))[0]!, then);
 	}
+});
+
+it("hears from a project's @ultimate whenever it writes, and from none of the project's other sessions", async () => {
+	const project = await w.makeProject("Reports");
+	const ultimate = await w.asOwner(async (ctx) => {
+		const make = withTicks(await ctx.get(Workspace, { workspace: project }), "make")!;
+		const { thing } = await make.makeThing({ kind: StandingKind.name, name: "@ultimate", input: {} }, ctx);
+		const ref = await ctx.get(StandingKind.contract, { workspace: project, thing: thing as never });
+		return (await until(ref.session!, (session) => session !== null, within("@ultimate", ctx)))!;
+	});
+	const coordinator = await w.session(["Seen."], project);
+	places.set(ultimate, project).set(coordinator, project);
+	const report = (text: string) =>
+		tried(`tools.ultimate__agent__standing__report(${JSON.stringify({ message: text })})`);
+	const isReport = (entry: EntryRecord) => {
+		const author = inputAuthor(entry);
+		return author?.kind === "agent" && author.session === ultimate;
+	};
+	const isText = ({ model }: EntryRecord) =>
+		(model ?? []).some((said) => said.role === "assistant" && said.content.some(({ type }) => type === "text"));
+	const reports = async () => (await w.entries(global, "it", () => true)).filter(isReport).length;
+	/** Three reports in a row, asked for by `who`; what the global run on the first came to, with `calls`. */
+	const three = async (who: PagePerson, ...calls: string[]) => {
+		const had = await reports();
+		const end = `Done ${++runs}.`;
+		const both = [`${end} Second.`, `${end} Third.`];
+		const before = Array.from({ length: await answersIn(global) }, () => "(answered)");
+		await w.setModel(
+			global,
+			await w.model([...before, code(`return [${calls.join(", ")}].join("\\n---\\n")`), end, ...both], pi),
+		);
+		const sent = await asked(who, ultimate, report("Landed."), report("Failed."), report("Needs the owner."));
+		for (const each of sent) assert.match(each, new RegExp(`"to":"${global}"`));
+		// The two that came while it worked may be answered together.
+		await w.entries(global, "an answer to the last", (entries) => {
+			const last = entries.findLastIndex(isReport);
+			const answers = entries.slice(last).filter(({ kind }) => kind === "pi.assistant");
+			return entries.filter(isReport).length - had === 3 && answered(end)(entries) && answers.some(isText);
+		});
+		return came(global, end);
+	};
+	// It answers whose agent wrote, though it never wrote there.
+	const [back, ran] = await three(w.owner, send(ultimate), BASH);
+	assert.match(back!, SENT);
+	assert.match(ran!, RAN);
+
+	// The project's other sessions: no such tool, nor can the server be made to take it, nor Pi Roam a message.
+	const [none, direct] = await asked(w.owner, coordinator, report("Me too"), send(global));
+	assert.match(none!, /^refused: .*does not exist/);
+	assert.match(direct!, /^refused: .*takes only replies/);
+	await assert.rejects(
+		w.server.host.root(
+			async (ctx) => (await ctx.get(State, { session: coordinator })).report({ message: "Me too", task: 1 }, ctx),
+			context,
+			{ principal: { kind: "worker", session: coordinator } },
+		),
+		/only a project's @ultimate/,
+	);
+
+	// Somebody who is no owner takes part there: it still writes, and no tool runs on it.
+	await person(w.server, { name: "Pia", in: [project], role: "participant" }, context);
+	assert.match((await three(w.owner, BASH))[0]!, REFUSED);
 });

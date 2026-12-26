@@ -213,7 +213,7 @@ The one session above all projects (`ultimate.agent`) is Admin of the whole Pi, 
 | --- | --- |
 | an owner's message, or their answer to a question | everything; what is on the list below only if that owner made it |
 | an automation set by an owner | everything but the list, and no new automation |
-| only reports, or messages of other sessions' agents that only owners speak through | go on, but turn only to sessions it wrote to before, stop none, and set up no automation |
+| only reports, or messages of other sessions' agents that only owners speak through | go on, but write only to sessions it wrote to before or whose agent wrote to it, read only those it wrote to, stop none, and set up no automation |
 | also somebody who is no owner, or an agent such a person could speak through | use no tool at all |
 
 **An agent's message** counts while only owners may write to its session (a role on it or above it, also through a group or an invite), and only they ever had a hand in it, in any of its chats: a message, an answer, a to-do they ended,

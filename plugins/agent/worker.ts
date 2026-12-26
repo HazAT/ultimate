@@ -50,6 +50,7 @@ import {
 	ownRepositorySettings,
 	REMEMBER,
 	remember,
+	report,
 	repositorySettings,
 	setUpProject,
 } from "./tools.ts";
@@ -148,7 +149,14 @@ export default defineFacet((host) => {
 				tools: [
 					memory(held.thing),
 					...(isStanding(read.session.value)
-						? [remember(held.thing), ownRepositorySettings(), coordinatorModel(), configureProject(), compact]
+						? [
+								remember(held.thing),
+								ownRepositorySettings(),
+								coordinatorModel(),
+								configureProject(),
+								report(),
+								compact,
+							]
 						: []),
 				],
 				...(isStanding(read.session.value) && { description: NAMESPACE }),
