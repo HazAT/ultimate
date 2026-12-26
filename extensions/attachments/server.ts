@@ -1,16 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import {
-  appendFile,
-  mkdir,
-  open,
-  readdir,
-  realpath,
-  rename,
-  rm,
-  rmdir,
-  stat,
-} from 'node:fs/promises'
+import { appendFile, mkdir, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import type { AudioContent, Message, UserMessage } from '@earendil-works/pi-ai'
@@ -91,7 +81,7 @@ export function safeName(name: string) {
   const cleaned = basename(name.replaceAll('\\', '/'))
     .replace(/(?![\u0080-\u009f])[\p{Cc}`]/gu, '')
     .trim()
-  return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned.slice(0, 200) : 'file'
+  return cleaned && !['.', '..', unfinished].includes(cleaned) ? cleaned.slice(0, 200) : 'file'
 }
 
 export async function sweep(home: string, now = Date.now(), startedAt = now) {
@@ -102,18 +92,14 @@ export async function sweep(home: string, now = Date.now(), startedAt = now) {
     },
   )
   for (const name of names) {
-    const entry = join(uploadsOutsideCheckout(home), name)
+    const folder = join(uploadsOutsideCheckout(home), name)
     const uploadedAtMs = Number(/^(\d{13})-/.exec(name)?.[1])
-    const expired = uploadedAtMs && now - uploadedAtMs > KEPT_MS
-    if (!name.endsWith(unfinished)) {
-      if (expired) await rm(entry, { recursive: true, force: true })
-      continue
-    }
-    const partial = await stat(entry).catch((error: NodeJS.ErrnoException) => {
+    const partial = await stat(join(folder, unfinished)).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return undefined
       throw error
     })
-    if (expired || (partial && partial.mtimeMs < startedAt)) await rm(entry, { force: true })
+    if ((uploadedAtMs && now - uploadedAtMs > KEPT_MS) || (partial && partial.mtimeMs < startedAt))
+      await rm(folder, { recursive: true, force: true })
   }
 }
 
@@ -174,35 +160,24 @@ export const actions = {
       id === undefined
         ? join(uploadsOutsideCheckout(host.home), `${Date.now()}-${randomUUID().slice(0, 8)}`)
         : folderOf(host.home, id)
-    const partial = `${folder}${unfinished}`
+    const partial = join(folder, unfinished)
     if (id === undefined) {
       if (at !== 0) throw new Error('An upload starts at offset 0.')
-      await mkdir(uploadsOutsideCheckout(host.home), { recursive: true })
+      await mkdir(folder, { recursive: true })
       await appendFile(partial, bytes, { flag: 'wx' })
     } else {
-      await using file = await open(partial, constants.O_WRONLY | constants.O_APPEND).catch(
-        (error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') throw new Error('This upload was canceled or has finished.')
-          throw error
-        },
-      )
-      const written = await file.stat()
+      const written = await stat(partial).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') throw new Error('This upload was canceled or has finished.')
+        throw error
+      })
       if (written.size !== at)
         throw new Error(`Expected the piece at ${written.size}, got ${at}; attach the file again.`)
-      await file.writeFile(bytes)
+      await appendFile(partial, bytes)
     }
     const upload = basename(folder)
     if (at + bytes.byteLength < total) return { id: upload }
     const path = join(folder, safeName(name))
-    await mkdir(folder).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'EEXIST') throw new Error('This upload was canceled or has finished.')
-      throw error
-    })
-    await rename(partial, path).catch(async (error: NodeJS.ErrnoException) => {
-      await rmdir(folder)
-      if (error.code === 'ENOENT') throw new Error('This upload was canceled or has finished.')
-      throw error
-    })
+    await rename(partial, path)
     return { id: upload, path }
   }),
   cancel: implementAction(CancelUploadAction, async (args, { host }) => {
@@ -210,7 +185,11 @@ export const actions = {
       host.home,
       args && typeof args === 'object' && 'id' in args ? args.id : undefined,
     )
-    await rm(`${folder}${unfinished}`, { force: true })
+    const partial = await stat(join(folder, unfinished)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return undefined
+      throw error
+    })
+    if (partial) await rm(folder, { recursive: true, force: true })
     return null
   }),
 }
