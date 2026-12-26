@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { type ApplyRecord, BACKGROUND_CONTEXT as context, type SessionId, until } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
@@ -39,6 +40,31 @@ function land(folder: string): string {
 	return git(folder, "rev-parse", "HEAD");
 }
 
+/**
+ * The plugins whose own files, followed through every relative import as `scripts/core-tests.mjs` does, use a package of the
+ * real `package.json`: these tests install none of those, which would come from the network.
+ */
+const needPackages = (() => {
+	const root = fileURLToPath(new URL("../..", import.meta.url));
+	const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+	const packages = new Set(Object.keys(manifest.dependencies ?? {}));
+	const imports = /(?:\bfrom|\bimport|\bimport\()\s*["']([^"']+)["']/g;
+	return (manifest.chord.plugins as string[]).filter((name) => {
+		const own = readdirSync(join(root, name), { recursive: true, encoding: "utf8" });
+		const seen = new Set(
+			own.filter((file) => /\.tsx?$/.test(file) && !file.startsWith("test/")).map((file) => join(root, name, file)),
+		);
+		for (const file of seen)
+			for (const [, path = ""] of readFileSync(file, "utf8").matchAll(imports)) {
+				const next = resolve(dirname(file), path);
+				if (path.startsWith(".")) {
+					if (/\.tsx?$/.test(path) && existsSync(next)) seen.add(next);
+				} else if (packages.has(/^(?:@[^/]+\/)?[^/]+/.exec(path)![0])) return true;
+			}
+		return false;
+	});
+})();
+
 /** Has package.json and the lock file in `folder` ask for `greeting` in `version`; `bad`: not what its tarball holds. */
 function ask(folder: string, version: string | undefined, { bad = false, own = "0.1.0" } = {}): void {
 	const file = `greeting-${version}.tgz`;
@@ -58,10 +84,7 @@ function ask(folder: string, version: string | undefined, { bad = false, own = "
 	}
 	const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
 	const { devDependencies: _, overrides: __, peerDependencies: ___, ...rest } = manifest;
-	// Without those that need a package of the real `package.json`, also through another one, which would come from the network.
-	const chord = {
-		plugins: rest.chord.plugins.filter((name: string) => !["functions", "subagents", "transcript"].includes(name)),
-	};
+	const chord = { plugins: rest.chord.plugins.filter((name: string) => !needPackages.includes(name)) };
 	writeFileSync(join(folder, "package.json"), JSON.stringify({ ...rest, chord, version: own, dependencies }));
 	const lock = { name: rest.name, version: own, lockfileVersion: 3, requires: true, packages };
 	writeFileSync(join(folder, "package-lock.json"), JSON.stringify(lock));
