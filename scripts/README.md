@@ -133,7 +133,8 @@ Break what the flow protects once, and see it go red, before you commit it.
 
 `lab up` starts one systemd user service per lab (`ultimate-lab-<id>`, its folder `/tmp/ultimate-lab-<id>` is the Pi's HOME
 too). `lab-parts/keeper.mjs` is its main process: it serves the scripted model, opens the preview's address, ends the lab in time and runs the server from
-`~/Projects/pi` (or `ROAM_SOURCE`). However the service ends, systemd runs `cleanup.sh`, which removes the container, the
+`ROAM_SOURCE`, else `~/Projects/pi-ultimate` where it exists, else `~/Projects/pi`. A lab only reads that folder: it refuses one without `node_modules` and never installs or builds there,
+and it keeps the folder the link pointed to at `lab up`, so a switch to a newer version doesn't move a lab that runs. However the service ends, systemd runs `cleanup.sh`, which removes the container, the
 folder on the remote machine and the lab's folder. The container's supervisor and network run in a systemd scope of their own
 (`ultimate-lab-<id>-machine-<pid>`), so a restart of the service that ran `lab machine` leaves them alone; the scope ends with the
 container. Sign-ins are 0600 files in that folder and are never printed.
@@ -150,8 +151,7 @@ container. Sign-ins are 0600 files in that folder and are never printed.
 - **A single test file** needs no lock. In `plugins/`: `node --import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts --test --test-timeout=120000
   crew/test/<file>.test.ts`.
 
-These work with a Pi that runs from a checkout, and take their client from there, so that both are of one version. `scripts/lab run <script> …` takes your lab's. For another one name `ROAM_PI` (its name), `ROAM_ORIGIN` (its address) and `ROAM_SOURCE` (the checkout, `~/Projects/pi`
-without it). Where no Pi is named they stop and say so:
+These work with a Pi that runs from a checkout, and take their client from there, so that both are of one version. `scripts/lab run <script> …` takes your lab's. For another one name `ROAM_PI` (its name), `ROAM_ORIGIN` (its address) and `ROAM_SOURCE` (the checkout; without it as for a lab, below). Where no Pi is named they stop and say so:
 
 - `roam-e2e`: sends an agent a prompt and prints what it called and answered (below).
 - `ultimate-project --name <name> --folder <repository> [--target main] [--check <command>]… [--minutes 30] [--setup <command>]… [--push <remote>] [--model <provider>/<model>]`: makes a project

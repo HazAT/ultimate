@@ -1,6 +1,6 @@
 # What Ultimate needs from Pi Roam
 
-Every plugin loads on an unchanged Pi Roam, 1.10.0 to 1.12.0. A few things can only be done in Pi Roam itself. The patches here do them, and they are what we would ask
+Every plugin loads on an unchanged Pi Roam, 1.11.0 to 1.12.0. A few things can only be done in Pi Roam itself. The patches here do them, and they are what we would ask
 Pi Roam's makers for. Ultimate's installer brings them to a Pi Roam from pi.dev, as finished files in a copy of it (`scripts/install/README.md`). By hand they go into a checkout of Pi Roam's source (below).
 There is a folder for each version they were made for: [`1.10/`](1.10/), [`1.12/`](1.12/), and [`main/`](main/) for what isn't released yet.
 They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil Inc.: [its licence](LICENSE).

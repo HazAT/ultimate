@@ -65,7 +65,7 @@ Only for you if your tools are Pi Roam's (`pi__…`, `ultimate__branches…`); a
 instructions say. "The owner" below is the person who decides for this repository. A change to anything a person sees on the page is submitted only after a person said yes to it, with pictures and a preview to try it in:
 
 1. Commit it. Run `scripts/lab up`, then `scripts/lab look <place> --theme dark --out dist/look`, with the place and steps that show
-   the change (`scripts/lab help look`), on desktop and phone unless only one changes; on a phone the sidebar opens with
+   the change (`scripts/lab help look`), on desktop and phone unless only one changes, and with `--theme light` too when it changes colours; on a phone the sidebar opens with
    `--step 'click [data-coding-rail-open]'`. Show visible changes in the place `busy`,
    a long chat as in real use, and show hover, a very long text and the surroundings too. `read` the pictures yourself. Never preview on the Pi you run in: it runs only what landed.
 2. Use the change in that lab the way the owner would, not only for pictures: click through it with `scripts/lab look --step …`, send
