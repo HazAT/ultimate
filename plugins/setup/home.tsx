@@ -1,21 +1,33 @@
 // Ultimate's Home. An owner of a Pi without a model gets the choice of a provider, Claude Code first where it is on the
-// machine; everybody else, and that owner from then on, the tiles: Ultimate, the projects they may open, the tour.
+// machine; from then on that owner gets Ultimate to start with, everybody the projects they may open. It stands in for Pi
+// Roam's own Home too, wherever that is opened.
 import { Button } from "@earendil-works/elanor-react";
-import { compareNames, idOf, PI_WORKSPACE, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	compareNames,
+	DefaultApp,
+	idOf,
+	PI_WORKSPACE,
+	type SessionId,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
+import { HomeApp as PiHome } from "@earendil-works/pi-roam/v1/home";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
+	AddThing,
 	type AppProps,
+	Apps,
 	ErrorLine,
 	homePath,
-	navigate,
 	RowList,
+	redirect,
 	type Target,
 	useAction,
 	useComponent,
 	useHeld,
 	useLinks,
+	useLocate,
 	useMe,
 	useMessages,
 	useRegistry,
@@ -23,7 +35,8 @@ import {
 	useThings,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { GlobalThingsOf, HomeParts, type HomeTile, ProviderChoice } from "@earendil-works/pi-roam/v1/web/home";
+import { GlobalThingsOf, ProviderChoice } from "@earendil-works/pi-roam/v1/web/home";
+import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
@@ -31,7 +44,7 @@ import { type ProjectLook, ProjectSign, useProjectLooks, Wordmark } from "../bra
 import { FunctionsKind } from "../functions/contract.ts";
 import { Guard } from "../shared/guard.tsx";
 import { ClaudeCard } from "./claude-card.tsx";
-import { SetupNow } from "./contract.ts";
+import { HomeApp, SetupNow } from "./contract.ts";
 import styles from "./home.module.css";
 import mark from "./mark.svg?url";
 import { messages } from "./messages.ts";
@@ -43,25 +56,74 @@ export function Home({ path, focus }: AppProps) {
 	const place = path.at(-1)?.workspace;
 	const target = focus ?? (place === undefined ? undefined : at(place));
 	if (target === undefined) return <AtHome />;
+	return <Onward target={target} />;
+}
+
+/** Whether what opens in Home next was opened from it. Of a page just loaded nobody knows: it was. */
+let fromHome = true;
+
+/** Home shows no place. A link opened from it goes on there; Switch app names the place one was at, and means Home. */
+function Onward({ target }: { readonly target: Target }) {
+	const [isLink] = useState(fromHome);
+	useLayoutEffect(() => {
+		if (!isLink) redirect(homePath([], HomeApp));
+	}, [isLink]);
+	if (!isLink) return null;
 	return target.kind === "workspace" ? <ToProject project={target.workspace} /> : <ToCoding target={target} />;
 }
 
-/** Home shows no place. One opened from it, as a project just made, goes on to its @ultimate, else to the Coding app. */
+const APP = ["app"] as const;
+
+/**
+ * Leads whoever is at Pi Roam's own Home here, before it is drawn: as the Pi's Start app, from Switch app, an older link,
+ * the end of the tour. Pi Roam lets no plugin replace another's app.
+ */
+export function InPlaceOfPiHome() {
+	const route = useRoute();
+	const start = useHeld(DefaultApp, {}, APP);
+	const isAtHome = route.kind === "home";
+	const at = isAtHome ? start.kind === "ready" && start.held.data.app : undefined;
+	const named = route.kind === "unknown" ? undefined : isAtHome ? route.app : route.face;
+	const app = named?.kind === "app" ? named.app : at;
+	const isPiHome = app === PiHome;
+	// An address on its way: where it leads is said by the next one.
+	const isOnTheWay = !isAtHome && (app === HomeApp || (route.kind === "at" && route.from === HomeApp));
+	useLayoutEffect(() => {
+		if (isPiHome) redirect(homePath([], HomeApp));
+		else if (!isOnTheWay) fromHome = app === HomeApp;
+	}, [isPiHome, isOnTheWay, app]);
+	return null;
+}
+
+/** Pi Roam's own Home, under a name of its own: by its own one leads here. */
+export function PiRoamHome(props: AppProps) {
+	const apps = useRegistry(Apps);
+	const Own = apps?.byId.get(PiHome)?.value.component;
+	if (apps === undefined) return null;
+	return Own === undefined ? <AtHome /> : <Own {...props} />;
+}
+
+/** A project, as one just made, goes on to its @ultimate, else to the Coding app. */
 function ToProject({ project }: { readonly project: WorkspaceId }) {
 	const links = useLinks();
 	const session = useUltimateOf(project);
-	const [late, setLate] = useState(false);
-	useEffect(() => {
-		const timer = setTimeout(() => setLate(true), PATIENCE);
-		return () => clearTimeout(timer);
-	}, []);
+	const late = useLate(PATIENCE.project);
 	useLayoutEffect(() => {
 		if (session !== null) links.replace(at(session), DEFAULT);
 	}, [links, session]);
 	return late ? <ToCoding target={at(project)} /> : null;
 }
-/** How long a new project may take to get its @ultimate, in ms: one that somebody else made gets none. */
-const PATIENCE = 3_000;
+
+/** How long the setup may take, in ms: a project somebody else made gets no @ultimate, an Ultimate somebody removed stays away. */
+const PATIENCE = { project: 3_000, ultimate: 10_000 };
+function useLate(patience: number): boolean {
+	const [late, setLate] = useState(false);
+	useEffect(() => {
+		const timer = setTimeout(() => setLate(true), patience);
+		return () => clearTimeout(timer);
+	}, [patience]);
+	return late;
+}
 
 function ToCoding({ target }: { readonly target: Target }) {
 	const links = useLinks();
@@ -109,18 +171,13 @@ function OwnersHome({
 		<First pi={pi} />
 	) : (
 		<Ready name={name}>
-			<div className={styles.tiles}>
-				<UltimateTile pi={pi} />
-				<CodingTile />
-				<Guard fallback={null} what="the tour's tile on Home">
-					<OthersTile />
-				</Guard>
-			</div>
+			<Start pi={pi} />
 			<Projects pi={pi} rows={projects} />
 			<Model pi={pi} />
 			<Guard fallback={null} what="the functions' model on Home">
 				<Small pi={pi} />
 			</Guard>
+			<Rest pi={pi} />
 		</Ready>
 	);
 }
@@ -133,11 +190,7 @@ function First({ pi }: { readonly pi: WorkspaceId }) {
 	const [offersClaude, setOffersClaude] = useState(false);
 	return (
 		<>
-			<header className={styles.hero}>
-				<img alt="" className={styles.mark} src={mark} />
-				<h1>Ultimate</h1>
-				<p>{t("tagline")}</p>
-			</header>
+			<Hero title="Ultimate" />
 			<div className={styles.first}>
 				<p className={styles.quiet}>{t("first")}</p>
 				<Guard fallback={null} what="the offer of Claude Code">
@@ -166,12 +219,20 @@ function Ready({ name, children }: { readonly name: string; readonly children: R
 	const { t } = useMessages(messages);
 	return (
 		<>
-			<header className={styles.welcome}>
-				<img alt="" className={styles.mark} src={mark} />
-				<h1>{t("welcome", name)}</h1>
-			</header>
+			<Hero title={t("welcome", name)} />
 			{children}
 		</>
+	);
+}
+
+function Hero({ title }: { readonly title: string }) {
+	const { t } = useMessages(messages);
+	return (
+		<header className={styles.hero}>
+			<img alt="" className={styles.mark} src={mark} />
+			<h1>{title}</h1>
+			<p>{t("tagline")}</p>
+		</header>
 	);
 }
 
@@ -207,53 +268,57 @@ function Tile({ name, title, line, sign, onPress }: TileProps) {
 
 const SESSION = ["session"] as const;
 
-/** The one above all projects; "getting ready" for the moment the setup takes. */
-function UltimateTile({ pi }: { readonly pi: WorkspaceId }) {
+/** The way to start: the chat of the one above all projects. Where there is none, the way to make it. */
+function Start({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const list = useThings(pi, { kind: GlobalKind });
 	const row = list.kind === "ready" ? list.rows.at(-1) : undefined;
-	const hold = useThing(GlobalKind, pi, row && idOf(GlobalKind, row), SESSION);
-	const session = hold.kind === "ready" ? hold.held.data.session : null;
+	const thing = row && idOf(GlobalKind, row);
+	const hold = useThing(GlobalKind, pi, thing, SESSION);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const session = held?.data.session ?? null;
+	const located = useLocate(session === null ? undefined : at(session));
+	const opening = useAction(held);
+	const [making, setMaking] = useState(false);
+	const late = useLate(PATIENCE.ultimate);
+	const isMissing = list.kind === "ready" && row === undefined && late;
+	const use = held?.can.use;
+	const press = () => {
+		if (isMissing) return setMaking(true);
+		// An archived one can't be opened: its own page says so, and brings it back.
+		if (session !== null)
+			return links.open(
+				located.kind === "unavailable" ? { kind: "thing", workspace: pi, thing: thing! } : at(session),
+				DEFAULT,
+			);
+		void opening.run(async (ctx) => links.open(at((await use!.open({}, ctx)).session), DEFAULT));
+	};
+	const isReady = isMissing || (session === null ? use !== undefined && !opening.pending : located.kind !== "loading");
 	return (
-		<Tile
-			line={t(session === null ? "gettingReady" : "ultimateLine")}
-			name="ultimate"
-			onPress={session === null ? undefined : () => links.open(at(session), DEFAULT)}
-			sign="U"
-			title={<Wordmark />}
-		/>
+		<div className={styles.section}>
+			<Tile
+				line={t(isMissing ? "makeUltimateLine" : isReady ? "ultimateLine" : "gettingReady")}
+				name="ultimate"
+				onPress={isReady ? press : undefined}
+				sign="U"
+				title={<Wordmark />}
+			/>
+			<ErrorLine text={opening.error} />
+			{making ? (
+				<AddThing
+					onAdded={() => setMaking(false)}
+					onClose={() => setMaking(false)}
+					start={{ kind: GlobalKind.name }}
+					workspace={pi}
+				/>
+			) : null}
+		</div>
 	);
 }
 
 const at = (workspace: WorkspaceId | SessionId) => ({ kind: "workspace", workspace }) as const;
 const DEFAULT = { kind: "default" } as const;
-
-function CodingTile() {
-	const { t } = useMessages(messages);
-	const open = () => navigate(homePath([], CodingApp));
-	return <Tile line={t("codingLine")} name="coding" onPress={open} sign="›_" title={t("coding")} />;
-}
-
-/** What other plugins put on Pi Roam's Home: its tour. */
-function OthersTile() {
-	const { t } = useMessages(messages);
-	const parts = useRegistry(HomeParts);
-	const Way = useMemo(
-		() => [...(parts?.values() ?? [])].find(({ value }) => value.slot === "tile")?.value.component,
-		[parts],
-	);
-	const [tile, setTile] = useState<HomeTile | null>(null);
-	if (Way === undefined) return null;
-	return (
-		<>
-			<Way onTile={setTile} />
-			{tile === null ? null : (
-				<Tile line={t("tourLine")} name="tour" onPress={() => navigate(tile.path)} sign="?" title={tile.title} />
-			)}
-		</>
-	);
-}
 
 /** The projects among `rows`; with `pi`, also a new one, for who may make it. */
 function Projects({
@@ -414,5 +479,19 @@ function Small({ pi }: { readonly pi: WorkspaceId }) {
 				</Button>
 			</div>
 		</section>
+	);
+}
+
+/** The way to all else an owner sets for the whole Pi. */
+function Rest({ pi }: { readonly pi: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	return (
+		<div className={styles.line} data-ultimate-rest="">
+			<p className={styles.quiet}>{t("rest")}</p>
+			<Button hierarchy="tertiary" onClick={() => links.open(at(pi), { kind: "settings" })}>
+				{t("settings")}
+			</Button>
+		</div>
 	);
 }
