@@ -21,7 +21,6 @@ import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type Doing, NowParts } from "../agent/contract.server.ts";
 import { OpenSessions, WakesLater } from "../branches/contract.server.ts";
-import { BusyWork } from "../loader/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { serveAgents } from "./agents-server.ts";
@@ -60,7 +59,6 @@ export default defineFacet((host, self) => {
 		const runtime = part.registry(ServerRuntime);
 		part.contribute(WakesLater, (session, ctx) => testWakes(session, runtime.value.host, ctx));
 	});
-	self.contribute(BusyWork, async (ctx) => (await ctx.get(TestRuns, {})).busy({}, ctx));
 	host.serve(
 		Tests,
 		({ session }, _principal, _admitted, self) => {

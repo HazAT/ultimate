@@ -168,7 +168,7 @@ who may open its tab can read.
 - **Stop** in that card is for who may stop the session's agent: Participants and up. The agent is told who stopped it, and that it neither passed nor failed. When the agent itself cancels a run, no message comes.
 - **An output is shown as it was printed,** without a terminal's codes. A secret in it is not masked, neither while the test runs nor in the result.
 - It is stopped at its time limit, 30 minutes unless given, 4 hours at most, and counts as failed then.
-- **A restart of the Pi, or a reload of this plugin, ends it.** It isn't started again; the agent is told that it neither passed nor failed.
+- **A reload of this plugin leaves it running:** the new code takes it over. **A restart of the Pi ends it.** It isn't started again; the agent is told that it neither passed nor failed.
 - Logs are in `~/.local/share/ultimate-crew/tests/`, 50 MB each at most, for 14 days.
 - A process that leaves the command's process group (`setsid`) outlives the time limit, a cancel and a restart.
 - Subagents have no `test`: their last answer is their report, so they can't end a turn to wait.

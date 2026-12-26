@@ -1,7 +1,8 @@
 // Shell commands run for a plugin, each in a process group of its own that never outlives its run, and where systemd can
-// do it with a memory limit of its own.
+// do it with a memory limit of its own. A `lasting` one outlives a reload of the plugin that started it: the new code
+// takes it over by its pid file, in the same server process.
 import { spawn } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localEnv } from "./local-env.ts";
 import { type CommandGroup, endsRather, limitCommand } from "./memory-group.ts";
@@ -15,25 +16,50 @@ const TAIL = 4_000;
 /** How long a stopped group gets between SIGTERM and SIGKILL. */
 const GRACE = 2_000;
 
+/** The most bytes a log keeps, so that a runaway command doesn't fill the disk. */
+const LOG_BYTES = 50_000_000;
+
 export type Ran = { readonly output: string } & (
 	| { readonly ok: true }
 	| { readonly ok: false; readonly reason: string }
 );
 
 /**
+ * A lasting command under way, by its pid file. Every plugin's copy of this file, of any version, shares the map: keep
+ * its shape, as older code may have put in what newer code takes over.
+ */
+type Lasting = {
+	readonly command: string;
+	readonly cwd: string;
+	/** What its caller needs to go on where it was. */
+	readonly about: string;
+	readonly ended: Promise<Ran>;
+	/** Who hears its output from now on, instead of whoever did. */
+	readonly hear: (heard: ((text: string) => void) | undefined) => void;
+	/** Ends it; resolves once it ended. */
+	readonly stop: (reason: string) => Promise<unknown>;
+};
+const shared = globalThis as { [key: symbol]: Map<string, Lasting> | undefined };
+const KEY = Symbol.for("ultimate.lasting-commands");
+shared[KEY] ??= new Map();
+const LASTING = shared[KEY];
+
+/** The lasting command under way with pid file `pidFile`, in this server process. */
+export const lastingAt = (pidFile: string): Pick<Lasting, "command" | "cwd" | "about"> | undefined =>
+	LASTING.get(pidFile);
+
+/** Whether `signal` fired because a reload replaced the code that waits: a lasting command goes on then. */
+const isReload = (reason: unknown) => reason instanceof Error && reason.message.endsWith(": replaced by a reload");
+
+/**
  * Runs `command` with bash in `cwd`. `signal` stops it and rejects. `pidFile` names its group while it runs, so that
- * the next server ends one a crash left behind (`endLeftover`).
+ * the next server ends one a crash left behind (`endLeftover`). `lasting`: a reload that fires `signal` leaves it
+ * running, and the next call with the same pid file and command takes it over, with its `about`. `log`: a file all of
+ * its output goes to.
  */
 export async function runCommand(
 	command: string,
-	{
-		cwd,
-		pidFile,
-		signal,
-		limits,
-		memory: most,
-		onOutput: heard,
-	}: {
+	options: {
 		cwd: string;
 		pidFile: string;
 		signal: AbortSignal;
@@ -41,9 +67,45 @@ export async function runCommand(
 		/** Bytes, where a command needs less than the usual limit. */
 		memory?: number;
 		onOutput?: (text: string) => void;
+		lasting?: { readonly about: string };
+		log?: string;
 	},
 ): Promise<Ran> {
+	const { cwd, pidFile, signal, lasting, onOutput } = options;
 	signal.throwIfAborted();
+	const found = lasting === undefined ? undefined : LASTING.get(pidFile);
+	if (found !== undefined && (found.command !== command || found.cwd !== cwd)) await found.stop("stopped");
+	const running = found?.command === command && found.cwd === cwd ? found : start(command, options);
+	running.hear(onOutput);
+	let onAbort = () => {};
+	const aborted = new Promise<never>((_, reject) => {
+		onAbort = () => reject(signal.reason);
+	});
+	signal.addEventListener("abort", onAbort, { once: true });
+	try {
+		return await Promise.race([running.ended, aborted]);
+	} catch (error) {
+		if (!signal.aborted) throw error;
+		if (lasting !== undefined && isReload(signal.reason)) running.hear(undefined);
+		else await running.stop("stopped");
+		throw signal.reason;
+	} finally {
+		signal.removeEventListener("abort", onAbort);
+	}
+}
+
+/** Starts `command`; it ends by itself, its limits or `stop`, and then leaves nothing running. */
+function start(
+	command: string,
+	{
+		cwd,
+		pidFile,
+		limits,
+		memory: most,
+		lasting,
+		log,
+	}: { cwd: string; pidFile: string; limits: Limits; memory?: number; lasting?: { about: string }; log?: string },
+): Lasting {
 	const env = localEnv();
 	delete env.NODE_ENV;
 	delete env.NODE_OPTIONS;
@@ -54,7 +116,7 @@ export async function runCommand(
 		detached: true,
 		stdio: ["pipe", "pipe", "pipe"],
 	});
-	const ended = new Promise<string>((resolve) => {
+	const exited = new Promise<string>((resolve) => {
 		child.once("error", (error) => resolve(error.message));
 		child.once("exit", (code, name) =>
 			resolve(code === 0 ? "" : name === null ? `exit ${code}` : `ended by ${name}`),
@@ -62,64 +124,95 @@ export async function runCommand(
 	});
 	const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
 	const { pid } = child;
-	if (pid === undefined) return { ok: false, reason: await ended, output: "" };
-	let output = "";
+	let heard: ((text: string) => void) | undefined;
 	let stopped: string | undefined;
 	let stopping: Promise<void> | undefined;
 	const stop = (reason: string) => {
 		stopped ??= reason;
-		stopping ??= endGroup(pid);
+		stopping ??= pid === undefined ? Promise.resolve() : endGroup(pid);
 	};
-	const minutes = (ms: number) => `${Math.round(ms / 6_000) / 10} minutes`;
-	const total = setTimeout(() => stop(`stopped after ${minutes(limits.total)}`), limits.total);
-	const quiet = limits.silent ?? limits.total;
-	const silent = setTimeout(() => stop(`stopped: no output for ${minutes(quiet)}`), quiet);
-	const onAbort = () => stop("stopped");
-	const onOutput = (text: string) => {
-		heard?.(text);
-		output = (output + text).slice(-TAIL);
-		silent.refresh();
+	const ended = pid === undefined ? exited.then((reason) => ({ ok: false as const, reason, output: "" })) : runs(pid);
+	const lasts: Lasting = {
+		command,
+		cwd,
+		about: lasting?.about ?? "",
+		ended,
+		hear: (them) => {
+			heard = them;
+		},
+		stop: (reason) => {
+			stop(reason);
+			return ended.catch(() => {});
+		},
 	};
-	child.stdout.setEncoding("utf8").on("data", onOutput);
-	child.stderr.setEncoding("utf8").on("data", onOutput);
-	child.stdin.on("error", () => {});
-	let memory: CommandGroup | undefined;
-	signal.addEventListener("abort", onAbort, { once: true });
-	try {
-		writeFileSync(pidFile, `${pid} ${identity(pid)}`);
-		endsRather(process.pid, pid);
-		// Without a limit it runs all the same.
-		memory = await limitCommand(pid, most).catch(() => undefined);
-		child.stdin.end("\n");
-		const failure = await ended;
-		const told = memory?.told() ?? "";
-		clearTimeout(total);
-		clearTimeout(silent);
-		// What the command left running in its group goes with it.
-		await (stopping ?? endGroup(pid));
-		// A process that left the group may hold the pipes open.
-		await Promise.race([closed, sleep(1_000, undefined, { ref: false })]);
-		signal.throwIfAborted();
-		if (told !== "") {
-			heard?.(`\n${told}\n`);
-			output = `${output.trimEnd()}\n${told}`;
+	if (lasting !== undefined && pid !== undefined) LASTING.set(pidFile, lasts);
+	return lasts;
+
+	async function runs(pid: number): Promise<Ran> {
+		let output = "";
+		const file = log === undefined ? undefined : openSync(log, "w", 0o600);
+		let left = LOG_BYTES;
+		const keep = (text: string) => {
+			if (file === undefined || left <= 0) return;
+			const bytes = Buffer.from(text);
+			try {
+				writeSync(file, bytes.subarray(0, left));
+				left -= bytes.length;
+				if (left <= 0) writeSync(file, `\n[the log ends here: ${LOG_BYTES} bytes]\n`);
+			} catch {
+				left = 0;
+			}
+		};
+		const minutes = (ms: number) => `${Math.round(ms / 6_000) / 10} minutes`;
+		const total = setTimeout(() => stop(`stopped after ${minutes(limits.total)}`), limits.total);
+		const quiet = limits.silent ?? limits.total;
+		const silent = setTimeout(() => stop(`stopped: no output for ${minutes(quiet)}`), quiet);
+		const onOutput = (text: string) => {
+			keep(text);
+			heard?.(text);
+			output = (output + text).slice(-TAIL);
+			silent.refresh();
+		};
+		child.stdout.setEncoding("utf8").on("data", onOutput);
+		child.stderr.setEncoding("utf8").on("data", onOutput);
+		child.stdin.on("error", () => {});
+		let memory: CommandGroup | undefined;
+		try {
+			writeFileSync(pidFile, `${pid} ${identity(pid)}`);
+			endsRather(process.pid, pid);
+			// Without a limit it runs all the same.
+			memory = await limitCommand(pid, most).catch(() => undefined);
+			child.stdin.end("\n");
+			const failure = await exited;
+			const told = memory?.told() ?? "";
+			clearTimeout(total);
+			clearTimeout(silent);
+			// What the command left running in its group goes with it.
+			await (stopping ?? endGroup(pid));
+			// A process that left the group may hold the pipes open.
+			await Promise.race([closed, sleep(1_000, undefined, { ref: false })]);
+			if (told !== "") onOutput(`\n${told}\n`);
+			const reason = stopped ?? failure;
+			return reason === "" ? { ok: true, output: output.trim() } : { ok: false, reason, output: output.trim() };
+		} finally {
+			clearTimeout(total);
+			clearTimeout(silent);
+			await endGroup(pid);
+			memory?.leave();
+			child.stdout.destroy();
+			child.stderr.destroy();
+			if (file !== undefined) closeSync(file);
+			if (LASTING.get(pidFile) === lasts) LASTING.delete(pidFile);
+			rmSync(pidFile, { force: true });
 		}
-		const reason = stopped ?? failure;
-		return reason === "" ? { ok: true, output: output.trim() } : { ok: false, reason, output: output.trim() };
-	} finally {
-		clearTimeout(total);
-		clearTimeout(silent);
-		signal.removeEventListener("abort", onAbort);
-		await endGroup(pid);
-		memory?.leave();
-		child.stdout.destroy();
-		child.stderr.destroy();
-		rmSync(pidFile, { force: true });
 	}
 }
 
 /** Ends the group `pidFile` names, left by a server that crashed; a process that only took over its id is left alone. */
 export async function endLeftover(pidFile: string): Promise<void> {
+	// Under way in this process, taken over by nobody.
+	const lasting = LASTING.get(pidFile);
+	if (lasting !== undefined) return void (await lasting.stop("stopped"));
 	let line: string;
 	try {
 		line = readFileSync(pidFile, "utf8");

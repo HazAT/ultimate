@@ -1,6 +1,6 @@
-// What the loader waits for before it loads what landed: a landing under way, and edits that are not committed.
+// What the loader waits for before it loads what landed: edits that are not committed; not a landing under way.
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { until } from "@earendil-works/pi-roam/v1";
@@ -11,21 +11,36 @@ import { folder, land, loaded, open, plugins, runtime, settled, w } from "./land
 beforeEach(open);
 afterEach(() => w.close());
 
-it("lets a landing under way end before the lander is reloaded, and never loads what isn't committed", async () => {
+it("loads what landed while a landing's check runs, which a reload leaves running, and never what isn't committed", async () => {
 	writeFileSync(join(w.base, "hold"), "");
 	const { session, worktree } = await w.started();
-	commit(worktree, "thanks.txt", "thanks\n");
+	commit(worktree, "plugins/thanks.txt", "thanks\n");
 	await w.submit(session);
-	await appears(join(w.base, "checking"));
-	const before = (await loaded(() => true)).commit;
-	land("branches/server.ts", (text) => `${text}\n// changed\n`);
-	// A page's file alone waits for nothing; behind a change that waits it does.
-	const landed = land("branches/web.tsx", (text) => `${text}\n// changed\n`);
-	// The lander sees that main moved and begins again, on the new main.
-	rmSync(join(w.base, "checking"));
-	await appears(join(w.base, "checking"));
-	await new Promise((next) => setTimeout(next, 5_000));
-	assert.equal((await loaded(() => true)).commit, before);
+	const checking = join(w.base, "checking");
+	await appears(checking);
+	rmSync(checking);
+	// Comments alone change no build: nothing would be reloaded.
+	let builds = 0;
+	const reloaded = (text: string) => `${text}\nexport const build${++builds} = ${builds};\n`;
+	// Loaded at once, though the lander is busy; that begins again on the new main, as main moved.
+	const landed = land("branches/server.ts", reloaded);
+	await loaded((row) => row.commit === landed);
+	await settled();
+	await appears(checking);
+	rmSync(checking);
+	// A reload alone: the check goes on, not again.
+	const server = join(plugins, "branches/server.ts");
+	const reload = () =>
+		w.asServer(async (ctx) => {
+			await until(w.server.plugins, ({ dirty }) => dirty.length > 0, within("the edit", ctx));
+			await runtime.apply(ctx);
+		});
+	writeFileSync(server, reloaded(readFileSync(server, "utf8")));
+	await reload();
+	git(folder, "checkout", "--", "plugins/branches/server.ts");
+	await reload();
+	await new Promise((next) => setTimeout(next, 3_000));
+	assert.equal(existsSync(checking), false);
 
 	writeFileSync(join(plugins, "agent/mine.ts"), "not committed\n");
 	rmSync(join(w.base, "hold"));

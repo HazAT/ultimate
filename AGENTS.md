@@ -41,7 +41,8 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
 
 ## Repairing the Pi from inside
 
-For a Pi whose plugins run from this repository (`plugins/loader/README.md`). What fails is a card in @ultimate's session and "N plugins failed" in the page's title bar.
+For a Pi whose plugins run from this repository (`plugins/loader/README.md`). What lands is loaded within seconds, also while other branches land or test: a repair runs as soon as it landed. What fails is a card in
+@ultimate's session, a line in its `<now>` and in that of the Ultimate above all projects, and "N plugins failed" in the page's title bar.
 On the maintainer's Pi go by the steps in `MAINTAINER.md`, under this same heading. On any other:
 
 - **A branch can still land:** repair it as any change, in a branch.

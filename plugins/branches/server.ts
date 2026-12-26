@@ -25,7 +25,6 @@ import {
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { MainModels } from "../agent/contract.server.ts";
-import { BusyWork } from "../loader/contract.server.ts";
 import { repositoryAt } from "../shared/git.ts";
 import { nameOf } from "./asking.ts";
 import { answered, conclude, isProject, seenBranch, start, submit, tell, wait } from "./branches.ts";
@@ -97,7 +96,6 @@ export default defineFacet((host, self) => {
 		configure: ({ by, at, changes, from }, ctx) => configure(repository, at, by, changes, ctx, from),
 	}));
 	serveTargetChanges(host);
-	self.contribute(BusyWork, async (ctx) => (await ctx.get(BranchesStore, {})).busy({}, ctx));
 	thingServer(host, RepositoryKind, {
 		implement: ({ thing: repository, workspace, caller, granted, self }) => {
 			const store = self.get(BranchesStore, {});

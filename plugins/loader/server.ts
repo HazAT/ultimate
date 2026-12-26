@@ -32,7 +32,6 @@ import { isClosed } from "../shared/closed.ts";
 import { deliver } from "../shared/deliver.ts";
 import { git, tipOf } from "../shared/git.ts";
 import { changedIn, lacking, landedIn, locksOf, movedAt, parentOf, uncommitted } from "./checkout.ts";
-import { type Busy, BusyWork } from "./contract.server.ts";
 import { type CutSession, type LoadProblem, LoadProblemEntry } from "./contract.ts";
 import { copyStores, dropOldCopies } from "./copies.ts";
 import { installPackages, topsOf } from "./packages.ts";
@@ -63,18 +62,6 @@ const LEFT = 3 * 60_000;
 const AGAIN = 60_000;
 /** How long a message that nothing brings up again may hold up a load, in ms: one that replaces this plugin ends it. */
 const TOLD = 20_000;
-/**
- * How long work that a reload cuts off is waited for, in ms, from the first commit that waits on. After that a landing's checks
- * start over, and a test run is told as cut off.
- */
-const PATIENCE = 60 * 60_000;
-
-/**
- * The folders of plugins whose reload cuts work off, and of code they are built from. Not their page's files, `.tsx`: no
- * `.ts` file imports one, so a change there leaves their server and session code as it runs.
- */
-const CUTTING = /^(?:agent|branches|crew|loader|shared)\/(?!test\/).*\.ts$|^package(?:-lock)?\.json$/;
-
 const Loaded = loaderPlugin.table("loaded", {
 	version: 1,
 	columns: {
@@ -106,10 +93,8 @@ const Ran = loaderPlugin.table("ran", {
 });
 
 export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
-	host.serve(BusyWork, { compose: (table) => [...table].map(({ value }) => value) });
 	contribute(host, loaderPlugin.id("loop"), (self) => {
 		const runtime = self.registry(ServerRuntime);
-		const busy = self.registry(BusyWork);
 		const loaded = self.table(Loaded);
 		const ran = self.table(Ran);
 		const copies = () => join(runtime.value.stateDir, "ultimate-loader");
@@ -362,7 +347,6 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			if (Date.now() < (rests.get(folder) ?? 0)) return;
 			/** Whether another repository's landing is loaded with this one: nobody looked at what is in that. */
 			let more = false;
-			const cuts = () => more || changed === undefined || changed.some((path) => CUTTING.test(path));
 			/** Whether something is in the way now; what a person can do about is told after a while. */
 			const blocked = async (installing = false): Promise<boolean> => {
 				const mine = await uncommitted(folder, files);
@@ -380,10 +364,6 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 							: ["uncommitted", "the checkout has changes that aren't committed", mine.split("\n")];
 					const lines = `${head}:\n${all.slice(0, 20).join("\n")}`;
 					if (Date.now() - from > DIRTY) tell(row, { kind: "waiting", commit, lines }, [key], ctx);
-					return true;
-				}
-				if (cuts() && Date.now() - from < PATIENCE && (await isBusy(busy.value, ctx))) {
-					why.set(folder, WAITS.busy);
 					return true;
 				}
 				return (await tipOf(folder, target)) !== commit;
@@ -476,7 +456,18 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				broken.map((plugin) => names.get(plugin)!),
 			);
 		};
-		self.contribute(NowParts, { name: loaderPlugin.name, lines: notLoaded });
+		/** The same, of every project, for the Ultimate above them, whose readers are owners. */
+		const notLoadedAnywhere = async (ctx: Ctx<PiRoamPrincipal>): Promise<string[]> => {
+			const lines: string[] = [];
+			for (const { project, ultimate } of known ?? []) {
+				const said = ultimate === "" ? [] : await notLoaded(ultimate, ctx);
+				if (said.length === 0) continue;
+				const { name } = (await ctx.get(Workspace, { workspace: project })).info.value;
+				lines.push(...said.map((line) => `In the project ${name}: ${line}`));
+			}
+			return lines;
+		};
+		self.contribute(NowParts, { name: loaderPlugin.name, lines: notLoaded, above: notLoadedAnywhere });
 
 		self.onLive(async (ctx) => {
 			const view = runtime.value.plugins;
@@ -507,12 +498,6 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		});
 	});
 });
-
-/** Whether a plugin has work now that its reload would cut off; one that can't say has none worth waiting for. */
-async function isBusy(all: readonly Busy[], ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
-	const answers = await Promise.all(all.map((busy) => busy(ctx).catch(() => false)));
-	return answers.includes(true);
-}
 
 /** The newest value of one of Pi Roam's records. */
 async function latest<T>(attach: FollowAttach<T>, ctx: Ctx<PiRoamPrincipal>) {

@@ -1001,7 +1001,6 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (row === undefined) return null;
 					return { ...settingsOf(row), common: row.common, root: row.root };
 				}, ctx),
-			busy: async () => [...starts.running.value, ...lands.running.value].some(({ phase }) => phase !== "blocked"),
 			underWay: (_args, ctx) =>
 				self.tx(async (tx) => {
 					const found: { title: string; session: SessionId }[] = [];

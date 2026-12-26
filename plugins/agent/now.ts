@@ -49,10 +49,11 @@ export function serveNow(host: FacetHost<PiRoamPrincipal>): void {
 								: [
 										`Ultimate, the session above all projects, which passes on what this Pi's owners say, is session ${global.session}.`,
 									];
-						// It has no project: how each one stands is its `overview`.
-						for (const part of isGlobal ? [] : parts.value)
+						// It has no project: how each one stands is its `overview`, but for what a part tells it itself.
+						for (const part of parts.value)
 							try {
-								lines.push(...(await part.lines(session, root)));
+								if (isGlobal) lines.push(...((await part.above?.(root)) ?? []));
+								else lines.push(...(await part.lines(session, root)));
 							} catch (error) {
 								ctx.abortSignal?.throwIfAborted();
 								reportError(`agent: what ${part.name} says of now`, error, root);
