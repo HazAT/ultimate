@@ -48,6 +48,12 @@ Each was tried once: the break loaded, the server started anew on it, then repai
 | `shell` throws | Pi Roam's own page or sidebar | @ultimate |
 | `branches` loads but can't land | everything else | @ultimate, with a revert in the checkout |
 
+## What owners see
+
+The status bar (`plugins/bar/README.md`) shows owners the newest load: coming, loading, loaded or failed, with its commits and the plugins they change. It is kept in the server's memory, where the code that a load puts in
+place goes on with it, and ends with the next good load; a restart forgets it. A load ended once Pi Roam records an apply that settled after it began. Failed means that something of the repository's plugins fails since, as
+@ultimate's card says, or that Pi Roam couldn't apply it or its packages couldn't be installed. A load that is only repeated after 3 minutes isn't shown anew.
+
 ## What @ultimate knows by itself
 
 The `<now>` before its messages has a line on what landed and doesn't run yet: each commit's title and hash, and what the load waits for or which plugins fail to load or don't answer. No line: all of it runs. A commit that

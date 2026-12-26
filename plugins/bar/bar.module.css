@@ -434,3 +434,42 @@
 .wrote {
 	font-family: var(--semantic-font-family-ui);
 }
+/* A load of what landed: Pi Roam's refresh sign, grey as the bar; in the colour of work while it is coming, breathing while
+ * it loads; in the text's full colour for a while after it loaded well, in the failure colour once it failed. */
+.reload {
+	display: inline-flex;
+	flex: none;
+	& svg {
+		inline-size: 14px;
+		block-size: 14px;
+	}
+	&:is([data-bar-reload="coming"], [data-bar-reload="loading"]) {
+		color: var(--u-brand, var(--semantic-color-text-link));
+	}
+	&[data-fresh] {
+		color: var(--semantic-color-text-primary);
+	}
+	&[data-bar-reload="failed"] {
+		color: var(--semantic-color-text-negative);
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	.reload[data-bar-reload="loading"] {
+		animation: breathe 1.2s ease-in-out infinite;
+	}
+}
+@keyframes breathe {
+	50% {
+		opacity: 0.4;
+	}
+}
+.lines {
+	margin: 0;
+	white-space: pre-wrap;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+}
+.hash {
+	font-family: var(--semantic-font-family-code);
+	color: var(--semantic-color-text-secondary);
+}

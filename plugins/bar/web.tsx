@@ -5,6 +5,7 @@ import { Bar } from "./bar.tsx";
 import { BarItems } from "./contract.web.ts";
 import { Agents, Spent } from "./items.tsx";
 import { Limits } from "./limits.tsx";
+import { Reloading, ReloadingPhone } from "./reload.tsx";
 import { Running, RunningPhone } from "./runs.tsx";
 
 export default defineFacet((host, self) => {
@@ -19,5 +20,8 @@ export default defineFacet((host, self) => {
 		// On a phone what is newer stands in the bar; the rest is behind ⋯ with "runs".
 		{ id: "runs-phone", side: "right", order: 31, phone: true, component: RunningPhone },
 		{ id: "limits", side: "right", order: 10, component: Limits },
+		// Beside what runs; on a phone only while it is coming, loads or failed, else behind ⋯.
+		{ id: "reload", side: "right", order: 32, component: Reloading },
+		{ id: "reload-phone", side: "right", order: 33, phone: true, component: ReloadingPhone },
 	]);
 });
