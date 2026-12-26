@@ -1,11 +1,14 @@
 // What only this plugin's server and worker share.
 import {
+	arr,
 	bool,
 	EpochMs,
 	method,
 	nul,
 	obj,
 	oneOf,
+	PersonId,
+	type RequestId,
 	Server,
 	Session,
 	SessionId,
@@ -17,12 +20,14 @@ import { automationsPlugin } from "./plugin.ts";
 
 /** For a session's own agents: the list of the project the session is in, made first when there is none and `make`. */
 export const ListOf = automationsPlugin.remote("list-of", {
-	version: 3, // when the newest request was sent
+	version: 4, // who answered a question
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
 		open: method(obj({ make: bool() }), union([ScheduleId, nul()])),
+		/** Who answered a question of Pi Roam's own; refused if nobody can say. */
+		answerers: method(obj({ request: str<RequestId>() }), arr(PersonId)),
 		/** Gives @ultimate its nudge to compact, if this session is one and has none yet. */
 		nudge: method(obj({})),
 		/** How full the context of its main conversation is now. */
