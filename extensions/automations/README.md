@@ -20,9 +20,11 @@ Exactly one per automation:
   how an agent hears when another conversation finishes: `{name: 'conversations.answered', where: {conversation: 12},
   once: true}`; it requires `where.conversation` and `once`, so an answer never wakes in a loop.
 - **Context.** `condition: {metric: 'context', of: '@name' | '#id', above: 80}` fires when the conversation's context
-  crosses `above`, then re-arms only after it drops below `above - 10`. The built-in `compaction-nudge`
+  crosses `above`, then re-arms once it drops below `above`. Changing `of` or `above` re-arms it and, while
+  it is enabled, checks it at once; saving the same condition does not re-arm it. The built-in `compaction-nudge`
   watches only @ultimate's current conversation: it shows a prompt above that composer once per crossing (below),
-  cleared and re-armed once context drops below the line, as a compaction normally makes it.
+  cleared and re-armed once context drops below the line, as a compaction normally makes it. A new percent for it
+  applies from the next context measurement.
 
 ## Action
 

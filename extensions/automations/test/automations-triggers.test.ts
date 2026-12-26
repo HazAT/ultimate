@@ -439,7 +439,7 @@ it('rolls back a fire and its cursor together, then retries exactly once', async
   expect((await f.record(a.id)).fires).toBe(1)
 })
 
-it('uses context hysteresis and catches a missed crossing on open once', async () => {
+it('fires once per context crossing and catches a missed crossing on open once', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   const f = await fixture()
   await f.harness.commit(async (tx) => {
@@ -453,8 +453,7 @@ it('uses context hysteresis and catches a missed crossing on open once', async (
     [79, 0, true],
     [81, 1, false],
     [85, 1, false],
-    [75, 1, false],
-    [69, 1, true],
+    [79, 1, true],
     [81, 2, false],
   ] as const) {
     await f.usage(percent)
@@ -634,4 +633,31 @@ it('nudges only the standing @ultimate, not a coordinator or another standing ag
   const record = await f.record('compaction-nudge')
   expect(record.fires).toBe(1)
   expect(record.condition?.nudged).toEqual([f.target])
+})
+
+it('re-arms a context condition below its line and evaluates a changed one at once', async () => {
+  const f = await fixture()
+  await f.standing('ultimate', f.target)
+  const { id } = (await f.action('create', {
+    name: 'Low threshold',
+    condition: { metric: 'context', of: '@ultimate', above: 10 },
+  })) as Automation
+  const measure = async (percent: number) => {
+    await f.usage(percent)
+    await until(async () => (await f.record(id)).condition?.value === percent)
+    return (await f.record(id)).fires
+  }
+  const save = async (above: number) => {
+    await f.action('update', { id, condition: { metric: 'context', of: '@ultimate', above } })
+    return (await f.record(id)).fires
+  }
+  expect(await measure(11)).toBe(1)
+  expect(await measure(6)).toBe(1)
+  expect(await measure(11)).toBe(2)
+  await f.emit('conversations.compacted', { conversation: f.target, entry: 1 })
+  await f.settle()
+  expect(await measure(40)).toBe(2)
+  expect(await save(10)).toBe(2)
+  expect(await save(22)).toBe(3)
+  expect(await save(22)).toBe(3)
 })

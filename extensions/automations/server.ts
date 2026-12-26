@@ -249,7 +249,9 @@ function backend(host: ExtensionHost) {
       delete a.schedule
       delete a.event
       const { metric, of, above } = t.condition
-      a.condition = { ...a.condition, metric, of, above, armed: a.condition?.armed ?? true }
+      const unchanged = a.condition?.of === of && a.condition.above === above
+      const armed = unchanged ? (a.condition?.armed ?? true) : true
+      a.condition = { ...a.condition, metric, of, above, armed }
     }
   }
   async function plan(tx: Tx, a: Automation, oldSchedule: Automation['schedule'], wasOn: boolean) {
@@ -321,8 +323,7 @@ function backend(host: ExtensionHost) {
       a.enabled = true
       if (a.event) a.event.sinceEvent = await eventActivationCursor(tx)
     }
-    if (args.action === 'create' || args.action === 'resume')
-      await trigger.evaluate(tx, a, prepared.target)
+    await trigger.evaluate(tx, a, prepared.target)
     a.updatedAt = now
     const abort = await plan(tx, a, oldSchedule, wasOn)
     return { result: json(a), ...(abort ? { abort } : {}) }
