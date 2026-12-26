@@ -13,7 +13,14 @@ import {
 	RolePlaces,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { People, ServerRuntime, SessionAccess, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
+import {
+	People,
+	ServerRuntime,
+	SessionAccess,
+	serveRequestTypes,
+	thingServer,
+	WorkspaceKindOf,
+} from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { isStanding, NowParts } from "../agent/contract.server.ts";
@@ -25,6 +32,7 @@ import { listFor, nameOf } from "./lists.ts";
 import { messages } from "./messages.ts";
 import { ListOf } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
+import { ReportRequest } from "./report.ts";
 import { isBy, mayWrite, type Party } from "./rights.ts";
 import { nextOf, type Schedule, ScheduleError, wordsOf } from "./schedule.ts";
 import { unnamed } from "./setter.ts";
@@ -78,6 +86,7 @@ function shownTo(party: Party, roles: Roles, automation: Automation): Shown | un
 
 export default defineFacet((host, self) => {
 	serveStore(host);
+	serveRequestTypes(self, [ReportRequest]);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(AutomationsStore, {})).forget({ session }, ctx);
 	});

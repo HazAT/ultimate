@@ -116,17 +116,20 @@ export const titlesOf = (news: readonly News[]) => news.map(({ title }) => title
 export function Piece({
 	news: { title, text, url, asks },
 	isLink = true,
+	isNamed = true,
 }: {
 	readonly news: News;
 	/** Its title leads to its page; not where a key beside it does. */
 	readonly isLink?: boolean;
+	/** Its title stands in it; not where it is the heading already. */
+	readonly isNamed?: boolean;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<article className={styles.piece}>
 			<p className={styles.title}>
-				{url === "" || !isLink ? (
-					title
+				{!isNamed ? null : url === "" || !isLink ? (
+					<span>{title}</span>
 				) : (
 					<a href={url} rel="noopener noreferrer" target="_blank" title={url}>
 						{title}

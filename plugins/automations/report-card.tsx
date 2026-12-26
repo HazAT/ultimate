@@ -175,7 +175,7 @@ function Says({ input }: { readonly input: Report }) {
 		<>
 			{news.map((one, at) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: a card's news never changes.
-				<Piece isLink={news.length > 1} key={at} news={one} />
+				<Piece isLink={news.length > 1} isNamed={news.length > 1 || judged} key={at} news={one} />
 			))}
 			{more === 0 ? null : <p className={styles.quiet}>{t("moreNews", more)}</p>}
 			{judged || line === "" ? null : <p className={styles.quiet}>{t("notJudged", line)}</p>}

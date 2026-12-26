@@ -1,6 +1,6 @@
 # Automations
 
-An automation sends a session a message later and wakes it: at a time, at an interval, when another session answers, or when its context gets full. Or it looks at something first, and wakes the session only for news.
+An automation sends a session a message later and wakes it: at a time, at an interval, when another session answers, or when its context gets full. Or it looks at something first, and only news reaches you, as a card in your Inbox, or wakes the session.
 
 ## For people
 
@@ -22,10 +22,10 @@ Agents have `create`, `list`, `update`, `pause`, `resume`, `run` and `delete`, i
 
 ## One that looks first
 
-A script looks at each time. It costs nothing, and without news nobody wakes. With news the session gets it and starts, or, if the agent added that part, a small model first reads the news, says whether it matters to you and sums it up.
-An automation without a model is no less: all its news counts.
+A script looks at each time. It costs nothing, and without news nothing happens. If the agent added that part, a small model first reads the news, says whether it matters to you and sums it up.
+An automation without a model is no less: all its news counts. The agent that makes it chooses where news goes: to your Inbox, and no agent wakes, or to the session, which it wakes, for what needs work before anybody hears of it.
 
-| A run ends as | Means | Wakes the session |
+| A run ends as | Means | Tells you, or wakes the session |
 | --- | --- | --- |
 | Nothing new | the script found none. Those in a row are one line, with the time of each | no |
 | Not for us | the model: something happened, and it has nothing to do with you. With its reason | no |
@@ -38,8 +38,26 @@ An automation without a model is no less: all its news counts.
 - **A model can be wrong.** What it held back stands in the runs with its reason and never folds away.
 - **Nothing is lost or told twice:** what the script has seen, the run and the order to pass its news on are stored in one step. A look cut off by a crash is done again from the same point.
 - **The first look** only notes what there is. A new script gets what the old one had seen.
-- **Failures wake nobody:** they show in the list, with how many there were in a row.
 - **Runs are kept** for 90 days, and 500 at most of each; looks without news in a row share one, up to a hundred.
+
+### The cards in your Inbox
+
+They reach the person the automation runs for, whoever set it last, and nobody else. No chat shows them, and no agent hears of them unless you say so.
+
+| Card | When | Its keys |
+| --- | --- | --- |
+| News, to read | the script found some, and the model, if there is one, says it matters | open its page, **Hand to agent**, **Seen**, **Less like this…** |
+| It can't look, to read | four looks in a row failed | **Have it repaired**, **Seen** |
+| A sign-in is gone, to do | the script says so, at the first time | **Run**, which signs in again in a terminal of your own ([`ultimate.ask`](../ask/README.md#what-people-do-themselves)); it looks again right after |
+| Still needed?, to answer | nothing reached anybody for 30 days | **Keep watching**, **End it** |
+| It has ended, to read | the script says that what it watched is over | **Seen** |
+
+- **What is only to read is quiet:** a blue dot, on the Inbox too. What waits for you is an amber number.
+- **A failure's card goes by itself** once a look works, and comes once for all failures in between. So does the one about a sign-in; dismissed, it comes again only after a look that worked.
+- **Hand to agent** gives the session's agent the news as others wrote it. That counts as nobody's order: what a tool does only for a person who asks is refused in that run.
+- **Less like this…** and **Have it repaired** are your own message to that agent, in your name. It holds your words, the automation and the run's number, and nothing others wrote.
+- **Without an answer to "Still needed?"** it pauses at the first look 14 days later, and stays in the list. Kept, resumed or changed, it is asked about again after another 30 days. Only automations that look are asked about.
+- **Ended** ones, by you or by themselves, stay in the list with their runs until you delete them.
 
 **The script** is JavaScript, stored with the automation and run by the server's Node, as the server's user on this device: with your sign-ins, like a command an agent runs. It has 2 minutes, 1 GB of memory (where systemd runs the Pi), 1 MB of output and an empty folder of its own; two run at once.
 It is meant only to read. **Nothing enforces that:** a program such as `gh` can write with the same sign-in.
@@ -47,7 +65,7 @@ It is meant only to read. **Nothing enforces that:** a program such as `gh` can 
 **The model** is the one of [Settings, Functions](../functions/README.md), by the function `judge`, which can be switched off there; a project adds to its prompt with `.pi/functions/judge.md`. It gets the news, at most 3,800 characters, and what matters to you. It has no tools. To ask it, the
 session's process starts if it sleeps, but no agent does. A Private session sends only to the provider its chat runs on.
 
-**What strangers wrote** is data: it can't change the script, the page draws it as plain text, and the agent is told that it is no instruction. An agent that wakes for news still has its tools, `bash` among them. What it can't do is act in your name: see below.
+**What strangers wrote** is data: it can't change the script, the page draws it as plain text, and the agent is told that it is no instruction. What an agent may read of your Inbox names the automation alone. An agent that gets news still has its tools, `bash` among them. What it can't do is act in your name: see below.
 
 ## What a fire does
 
@@ -93,7 +111,8 @@ By the role at the session the automation sends to:
 - Who made or set one can still pause and delete it as a Viewer.
 - **It runs on the right of whoever set it last.** If that person may no longer write to the session, it sends nothing, pauses and says why.
 - **An agent acts for the person who asked it,** and both need the right. An automation's message counts as from the person it runs for.
-- **News counts as from nobody.** In the run it wakes, tools that act only on a person's or an owner's word refuse, and no script can be set, changed or taken away. Nor can an agent in a run nobody asked for send an automation that counts as from a person before its time.
+- **A card** is answered by the person it was sent to, while they may write to the session. It is taken back when they no longer may, at the next look, and when the automation is deleted. As with every request of Pi Roam's, what they were sent stays in their Inbox's History.
+- **News counts as from nobody,** handed over by a person or not. In the run it wakes, tools that act only on a person's or an owner's word refuse, and no script can be set, changed or taken away. Nor can an agent in a run nobody asked for send an automation that counts as from a person before its time.
 - **A script** is set and changed only by an agent, in a run a person asked for, while that agent may run commands on This device. It is asked again before each look; without it the automation pauses and says why. An Editor who
   resumes one has it run on theirs, with the agents of its session. Whoever may read the session now can read the script, its runs and the news, nobody else, not even who set it.
 - Waiting for a session's answer needs the right to read that session.
@@ -103,6 +122,8 @@ By the role at the session the automation sends to:
 ## Limits
 
 - A project's list holds 200. Deleting the list deletes all of them, also those of Private sessions whoever deletes it can't see.
+- Each run with news is a card of its own. One nobody touches goes after 90 days.
+- A sign-in's command needs an Editor who may use This device, and an agent there that may. Else, or without `ultimate.ask`, the card says what is wrong and has no **Run**.
 - No other events start one, and none reaches another Pi. A script runs on This device alone.
 
 ## For other plugins
@@ -119,8 +140,10 @@ await automations.remove({ plugin: "acme.reports", key: report }, ctx);
 `ensure` makes the automation of this key or brings it in line; the same call again changes nothing. A pause stays unless you give `paused: false`. `for` names the person or agent whose right is checked at each fire. Left out, it
 runs on the plugin's own.
 
+`contract.web.ts`: `isToRead` tells a card that is only to read from a request that waits.
+
 `contract.worker.ts`: `Judges` is where a plugin on a session's worker offers the model that judges news; `ultimate.functions` does. Without one all news counts.
 
 ## When it is off
 
-Nothing fires, goals (`ultimate.goals`) get no reminder, and the hint about a full context is gone. What was set up stays, and what came due meanwhile arrives as one message each once it is on again.
+Nothing fires, its cards leave the Inbox until it is back, goals (`ultimate.goals`) get no reminder, and the hint about a full context is gone. What was set up stays, and what came due meanwhile arrives as one message each once it is on again.

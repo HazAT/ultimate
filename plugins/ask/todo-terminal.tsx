@@ -112,7 +112,7 @@ export function TodoTerminal(props: { readonly held: HeldTodo; readonly view: To
 	}, [touch]);
 
 	const ended = state.kind === "ran";
-	const said = ended
+	const how = ended
 		? state.stopped || state.exitCode === null
 			? t("endedOther")
 			: state.exitCode === 0
@@ -121,6 +121,7 @@ export function TodoTerminal(props: { readonly held: HeldTodo; readonly view: To
 		: stands === "here"
 			? undefined
 			: t(stands);
+	const said = ended && view.run?.sees !== "nobody" ? `${how} ${t("agentKnows")}` : how;
 	return (
 		<dialog
 			aria-label={t("terminal")}

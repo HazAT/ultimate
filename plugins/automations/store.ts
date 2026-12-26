@@ -259,19 +259,22 @@ const CardJob = automationsPlugin.job("card", {
 	persist: { resume: "rerun" },
 });
 
+/** With what was asked and wanted when they were found: another script may have come since, and the run be dropped. */
+const Found = obj({
+	automation: AutomationId,
+	run: int(),
+	fire: int(),
+	text: str(),
+	question: union([str(), nul()]),
+	news: arr(News),
+	more: int(),
+});
+type Found = Static<typeof Found>;
+
 /** Has a run's news judged where that is asked for, and sends them if they count. */
 const NewsJob = automationsPlugin.job("news", {
 	version: 1,
-	/** With what was asked and wanted when they were found: another script may have come since, and the run be dropped. */
-	args: obj({
-		automation: AutomationId,
-		run: int(),
-		fire: int(),
-		text: str(),
-		question: union([str(), nul()]),
-		news: arr(News),
-		more: int(),
-	}),
+	args: Found,
 	result: obj({}),
 	persist: { resume: "rerun" },
 });
@@ -638,56 +641,64 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			},
 		});
 
-		const newsJobs: JobHandle<Static<(typeof NewsJob)["args"]>, unknown, undefined> = self.job(NewsJob, {
-			run: async ({ automation, run, fire, text, question, news, more }, ctx) => {
-				const read = (at: Context) =>
-					self.tx(async (tx) => {
-						const row = await tx.get(rows, { automation });
-						const kept = await tx.get(runs, { automation, run });
-						// Paused since, though resumed again: the news stays in the list.
-						return row === undefined || fire <= row.newsOff ? undefined : { row, kept };
-					}, at);
-				const found = await read(ctx);
-				if (found === undefined) return {};
-				let { outcome, line } = found.kept ?? { outcome: "judging" as const, line: "" };
-				if (outcome === "judging") {
-					const { session } = found.row;
-					({ outcome, line } =
-						question === null
-							? { outcome: "passed" as const, line: "" }
-							: await judged({ session, question, news }, ctx));
-					const now = { outcome, line };
-					await self.tx(async (tx) => {
-						await changeRun(tx, automation, run, now);
-						const row = await tx.get(rows, { automation });
-						const kept = await tx.get(runs, { automation, run });
-						if (row !== undefined && kept !== undefined)
-							tx.update(rows, { automation }, settled(tx, row, { ...kept, ...now }, fire <= row.newsOff));
-					}, ctx);
-				}
-				if (outcome !== "relevant" && outcome !== "passed") return {};
-				if (found.row.look?.to === "inbox") return {};
-				const over = found.kept?.over ?? "";
-				await deliverFire(
-					{ automation },
-					{
-						get: async (at) => {
-							const now = await read(at);
-							return now && automationOf(now.row);
-						},
-						gone: (session, at) => forget(session, at),
-						settled: rehome,
-						sent: (at) =>
-							self.tx(async (tx) => {
-								const sentAt = epochNow();
-								if ((await tx.get(rows, { automation })) === undefined) return;
-								tx.update(rows, { automation }, { sentAt });
-								await changeRun(tx, automation, run, { sentAt });
-							}, at),
-						paused: (problem, at) => pausedBy(automation, problem, at),
+		const passOn = async ({ automation, run, fire, text, question, news, more }: Found, ctx: Root): Promise<void> => {
+			const read = (at: Context) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(rows, { automation });
+					const kept = await tx.get(runs, { automation, run });
+					// Paused since, though resumed again: the news stays in the list.
+					return row === undefined || fire <= row.newsOff ? undefined : { row, kept };
+				}, at);
+			const found = await read(ctx);
+			if (found === undefined) return;
+			let { outcome, line } = found.kept ?? { outcome: "judging" as const, line: "" };
+			if (outcome === "judging") {
+				const { session } = found.row;
+				({ outcome, line } =
+					question === null
+						? { outcome: "passed" as const, line: "" }
+						: await judged({ session, question, news }, ctx));
+				const now = { outcome, line };
+				await self.tx(async (tx) => {
+					await changeRun(tx, automation, run, now);
+					const row = await tx.get(rows, { automation });
+					const kept = await tx.get(runs, { automation, run });
+					if (row === undefined || kept === undefined) return;
+					const set = settled(tx, row, { ...kept, ...now }, fire <= row.newsOff);
+					if (Object.keys(set).length > 0) tx.update(rows, { automation }, set);
+				}, ctx);
+			}
+			if (outcome !== "relevant" && outcome !== "passed") return;
+			if (found.row.look?.to === "inbox") return;
+			const over = found.kept?.over ?? "";
+			await deliverFire(
+				{ automation },
+				{
+					get: async (at) => {
+						const now = await read(at);
+						return now && automationOf(now.row);
 					},
-					(now) => newsOf(now, { run, text, news, more, line, judged: outcome === "relevant", over }),
-					runtime.value.host,
+					gone: (session, at) => forget(session, at),
+					settled: rehome,
+					sent: (at) =>
+						self.tx(async (tx) => {
+							const sentAt = epochNow();
+							if ((await tx.get(rows, { automation })) === undefined) return;
+							tx.update(rows, { automation }, { sentAt });
+							await changeRun(tx, automation, run, { sentAt });
+						}, at),
+					paused: (problem, at) => pausedBy(automation, problem, at),
+				},
+				(now) => newsOf(now, { run, text, news, more, line, judged: outcome === "relevant", over }),
+				runtime.value.host,
+				ctx,
+			);
+		};
+		const newsJobs: JobHandle<Found, unknown, undefined> = self.job(NewsJob, {
+			run: async (args, ctx) => {
+				await untilDone(
+					`automations: the news of ${args.automation}`,
+					() => passOn(args, ctx).then(() => true),
 					ctx,
 				);
 				return {};
