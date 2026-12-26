@@ -11,7 +11,7 @@ A line along the bottom of every page: agents at work, tokens per second, and wh
   nearest its end. One alone also says which limit that is, with the week's always beside it. Amber from 80%, red from 95%, dimmed when the reading is older than 6 hours. A press shows every limit
   of every plan with its reset, in your time zone. A provider without a first reading isn't there.
 - **Which project:** the one the page is in. Outside any project it counts everything.
-- **On a phone** agents and tokens per second stay, with the project's name; the rest is behind ⋯, which shows the costs and limits in full at once. The bar goes while the keyboard is up.
+- **On a phone** agents and tokens per second stay, with the project's sign and name; the rest is behind ⋯, which shows the costs and limits in full at once. The bar goes while the keyboard is up.
 
 ## Who sees what
 

@@ -29,7 +29,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web/layout";
 import {
 	type ComponentType,
-	type CSSProperties,
 	type MouseEvent,
 	type PointerEvent,
 	type ReactNode,
@@ -268,14 +267,12 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 	);
 }
 
-/** Whose @ultimate it is, as the sidebar names it: the project in its colour, the one above all by the wordmark. */
+/** Whose @ultimate it is, as the sidebar names it: the project by its name, the one above all by the wordmark. */
 const Whose = ({ project }: Pick<ChatTab, "project">) =>
 	project === undefined ? (
 		<span className={styles.wordmark}>Ultimate</span>
 	) : (
-		<span className={styles.project} style={{ "--hue": project.hue } as CSSProperties}>
-			{project.name}
-		</span>
+		<span className={styles.project}>{project.name}</span>
 	);
 
 const hasAny = ({ waits, news }: ForYou) => waits + news > 0;

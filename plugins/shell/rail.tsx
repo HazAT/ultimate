@@ -15,11 +15,13 @@ import {
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetUpMade } from "../setup/contract.web.ts";
+import { even } from "./even.tsx";
 import { startSession } from "./groups.tsx";
 import { useHomeLink } from "./home-link.ts";
 import {
 	AskingNow,
 	HeadEnd,
+	HeadSign,
 	KnownOf,
 	knownOf,
 	Mark,
@@ -56,7 +58,7 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const text = useMessageText();
 	const nav = useRef<HTMLElement>(null);
 	const { ours, activity, loading } = useOurs(model);
-	const { ids: order, here } = useOrder(activity, nav);
+	const { ids: order, here, foldOf, turn } = useOrder(activity, nav);
 	const global = useGlobal(model);
 	const { needs: you, alone, all } = useInbox();
 	const asking = useMemo<Asking>(() => ({ you, all: new Set(you.keys()) }), [you]);
@@ -85,12 +87,14 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 		order &&
 		placed(ours, order).map((project) => (
 			<ProjectBlock
+				fold={foldOf(project.row.workspace)}
 				here={project.row.workspace === here}
 				key={project.row.workspace}
 				model={marked}
 				own={own}
 				Places={Places}
 				project={project}
+				turn={turn}
 			/>
 		));
 	const draw = ({ part, title, component: Section }: CodingRailSection) => (
@@ -296,7 +300,7 @@ function NewRow({ model }: { readonly model: RailModel }) {
 }
 
 const MARK = { kind: "row", component: Mark } as const;
-const SWATCH = { kind: "kind", component: () => <span aria-hidden className={styles.swatch} /> } as const;
+const SIGN = { kind: "row", component: HeadSign } as const;
 
 const isSession = (row: RailRow) =>
 	row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind === SessionWorkspace.name;
@@ -325,6 +329,8 @@ function marking(model: RailModel): RailModel {
 		...model,
 		look: (row) => {
 			const look = model.look(row);
+			if (row.kind === "thing" && look.icon.kind === "kind")
+				return { ...look, icon: { kind: "kind", component: even(look.icon.component) } };
 			if (!isSession(row)) return look;
 			const counted = { ...look, line: withUnread(look.line) };
 			return look.lead === "none" ? { ...counted, lead: "icon", icon: MARK, mark: undefined } : counted;
@@ -342,7 +348,7 @@ function owned(model: RailModel): RailModel {
 		look: (row) => {
 			const look = model.look(row);
 			if (isSession(row)) return { ...look, lead: "icon", icon: MARK, mark: undefined, line: UnreadEnd };
-			return row.kind === "workspace" ? { ...look, icon: SWATCH, line: HeadEnd } : look;
+			return row.kind === "workspace" ? { ...look, icon: SIGN, line: HeadEnd } : look;
 		},
 	};
 }

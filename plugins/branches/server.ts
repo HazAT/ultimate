@@ -45,6 +45,7 @@ import {
 } from "./contract.ts";
 import { checkBranch, checkPrefix, checkRemote, removeWorktree } from "./git.ts";
 import { OnGithub, serveGithub } from "./github.ts";
+import { LandedIcon, serveIcon } from "./icon.ts";
 import { serveLanded } from "./landed-files.ts";
 import { serveLines } from "./landed-lines.ts";
 import { integrationIn, withLander } from "./landing.ts";
@@ -89,6 +90,7 @@ export default defineFacet((host, self) => {
 	serveTold(host);
 	servePreview(host);
 	serveLanded(host);
+	serveIcon(host);
 	serveOwnCommits(host);
 	serveLines(host);
 	host.serve(RepositoryConfiguring, ({ repository }) => ({
@@ -110,6 +112,7 @@ export default defineFacet((host, self) => {
 				changed: () => self.derive([changed], ([{ rows }]) => rows),
 				target: () => self.derive([settings], ([{ rows }]) => rows[0]?.target ?? ""),
 				github: () => self.get(OnGithub, { repository }).github,
+				icon: () => self.get(LandedIcon, { workspace }).icon,
 				branches: () => self.list("branches", seen.branches).value,
 				queue: () => self.list("queue", seen.queue).value,
 				log: () => self.list("log", seen.log).value,

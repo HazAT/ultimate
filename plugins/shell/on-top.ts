@@ -1,18 +1,25 @@
-// The order of the projects in the sidebar: the one the page is in stands first, the others by when somebody last wrote or an
-// agent last answered there. It changes only when the page goes to another project: sorted live they would move all day. Then
-// everything glides to its new place and the sidebar is scrolled up, so that the eye can follow the row that was pressed. Who doesn't want that turns it off in their settings: then all stand by name.
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+// Which project in the sidebar is unfolded, and their order. The one the page is in is unfolded and stands first, the others by when
+// somebody last wrote or an agent last answered there. Both change only when the page goes to another project: sorted live they would
+// move all day. Then the one before folds while the new one unfolds and everything glides to its new place, and the sidebar is scrolled
+// up, so that the eye can follow the row that was pressed. Who doesn't want the order to change turns that off in their settings: then
+// all stand by name, and the pressed row stays where it is.
+import { nul, union, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
-import { useHeld } from "@earendil-works/pi-roam/v1/web";
+import { useHeld, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { shellPlugin } from "./plugin.ts";
 import { OnTop } from "./preferences.ts";
+
+/** The project this person was in last on this device: it stays unfolded on a page of no project. */
+const LastProject = shellPlugin.pageSlot<WorkspaceId | null>("last-project", {
+	initial: null,
+	stored: { version: 1, schema: union([WorkspaceId, nul()]) },
+});
 
 /** How long the way takes, in ms, and how long a press in the sidebar counts for nothing: a double click's second one would hit another row. */
 const WAY = 500;
 const EASED = { duration: WAY, easing: "cubic-bezier(0.3, 0, 0.1, 1)" };
-
-const GREETING = { duration: 1400, iterations: 2, easing: "ease-in-out" };
 
 /** What the order goes by. */
 export type Activity = {
@@ -49,12 +56,26 @@ type Placed = {
 	readonly ids: readonly WorkspaceId[] | undefined;
 	/** The project the page is in. */
 	readonly here: WorkspaceId | undefined;
+	readonly foldOf: (project: WorkspaceId) => Fold;
+	/** Folds or unfolds one by hand, until the page goes to another project. */
+	readonly turn: (project: WorkspaceId) => void;
 };
-type Order = { readonly current: WorkspaceId | undefined; readonly ids: readonly WorkspaceId[] };
+/** `closing`: it is folded, and what it showed is drawn until everything stands in its place. */
+export type Fold = "open" | "closing" | "folded";
+type Order = {
+	/** The project the page is in, or was in last. */
+	readonly current: WorkspaceId | undefined;
+	readonly ids: readonly WorkspaceId[];
+	/** Those a person folded or unfolded by hand since. */
+	readonly turned: readonly WorkspaceId[];
+	readonly closing: readonly WorkspaceId[];
+};
+
+const isOpen = ({ current, turned }: Order, project: WorkspaceId) => (project === current) !== turned.includes(project);
 
 /**
- * The `projects` in their order; `undefined` until what they go by is known of all, so that none
- * moves while the page loads. On a page of no project they stay as they are. None are named where they stand by name.
+ * The `projects` in their order and which of them are unfolded; no order until what they go by is known of all, so that none
+ * moves while the page loads. On a page of no project they stay as they are, after a reload too. None are named where they stand by name.
  */
 export function useOrder(
 	projects: ReadonlyMap<WorkspaceId, Activity> | undefined,
@@ -63,21 +84,33 @@ export function useOrder(
 	const on = useChoice();
 	const [order, setOrder] = useState<Order>();
 	const { project: here, shown } = useHere(projects);
+	const [last, setLast] = usePageSlot(LastProject);
+	useEffect(() => {
+		if (here !== undefined) setLast(here);
+	}, [here, setLast]);
 	const returned = useReturned();
 	/** Where everything stood before the last change; none where nothing glides. */
-	const before = useRef<ReadonlyMap<Element, number>>(undefined);
+	const before = useRef<Places>(undefined);
 	const running = useRef<readonly Animation[]>([]);
 
 	useLayoutEffect(() => {
-		if (on === undefined) return;
-		if (!on) return setOrder(undefined);
-		if (projects === undefined || (order !== undefined && (here === undefined || here === order.current))) return;
-		if (order !== undefined && rail.current !== null) before.current = topsOf(rail.current);
+		if (on === undefined || projects === undefined) return;
+		if (order !== undefined && (here === undefined || here === order.current)) return;
+		const glides =
+			order !== undefined && !returned.current && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+		if (order !== undefined && rail.current !== null) before.current = placesOf(rail.current);
 		const newest = [...projects].sort(([, a], [, b]) => b.at - a.at).map(([project]) => project);
-		setOrder({ current: here, ids: here ? [here, ...newest.filter((each) => each !== here)] : newest });
-	}, [on, projects, here, order, rail]);
+		const current = here ?? newest.find((each) => each === last);
+		setOrder({
+			current,
+			ids: current ? [current, ...newest.filter((each) => each !== current)] : newest,
+			turned: [],
+			closing: glides ? newest.filter((each) => each !== current && isOpen(order, each)) : [],
+		});
+	}, [on, projects, here, last, order, rail, returned]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: once per order.
+	const current = order?.current;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once per project the page goes to.
 	useLayoutEffect(() => {
 		const from = before.current;
 		const nav = rail.current;
@@ -85,27 +118,67 @@ export function useOrder(
 		if (from === undefined || nav === null) return;
 		for (const each of running.current) each.cancel();
 		running.current = [];
-		scrollUp(nav, shown);
+		if (on) scrollUp(nav, shown);
+		else keepInPlace(nav, from);
 		if (returned.current) return;
-		if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-			running.current = [...topsOf(nav)]
-				.flatMap(([part, top]) => {
-					const way = (from.get(part) ?? top) - top;
-					return way === 0
-						? []
-						: [part.animate([{ transform: `translateY(${way}px)` }, { transform: "none" }], EASED)];
-				})
-				.concat(greeted(nav));
-		return unpressed(nav);
-	}, [order]);
-	return { ids: on === false ? BY_NAME : order?.ids, here };
+		if (!matchMedia("(prefers-reduced-motion: reduce)").matches) running.current = glide(nav, from);
+		const pressable = unpressed(nav);
+		const done = setTimeout(() => setOrder((now) => now && { ...now, closing: [] }), WAY);
+		return () => {
+			pressable();
+			clearTimeout(done);
+		};
+	}, [current]);
+	const turn = useCallback(
+		(project: WorkspaceId) =>
+			setOrder(
+				(now) =>
+					now && {
+						...now,
+						turned: now.turned.includes(project)
+							? now.turned.filter((each) => each !== project)
+							: [...now.turned, project],
+					},
+			),
+		[],
+	);
+	return {
+		ids: on === false && order ? BY_NAME : order?.ids,
+		here,
+		foldOf: (project) =>
+			order && isOpen(order, project) ? "open" : order?.closing.includes(project) ? "closing" : "folded",
+		turn,
+	};
 }
 
-/** Has the name's band of the project on top light up softly, twice, as it arrives. */
-const greeted = (rail: HTMLElement): readonly Animation[] =>
-	[...rail.querySelectorAll("[data-ultimate-here] > :first-child")].map((band) =>
-		band.animate([{}, { backgroundColor: "var(--band-lit)" }, {}], GREETING),
-	);
+const HERE = "[data-ultimate-here]";
+
+/** Has everything glide from where it stood (`from`): a project that unfolds comes out of its name's row, one that folds goes back into it. */
+const glide = (rail: HTMLElement, from: Places): readonly Animation[] =>
+	[...placesOf(rail)].flatMap(([part, { top, height }]) => {
+		const was = from.get(part) ?? { top, height };
+		const isClosing = part.querySelector(":scope > [data-ultimate-closing]") !== null;
+		const grows = part.matches(HERE) && was.height < height;
+		// What is below its box now is drawn, too.
+		const bottom = grows ? `calc(100% - ${was.height}px)` : `${height - was.height}px`;
+		return [
+			...(was.top === top
+				? []
+				: [part.animate([{ transform: `translateY(${was.top - top}px)` }, { transform: "none" }], EASED)]),
+			...(grows || isClosing
+				? [part.animate([{ clipPath: `inset(0 0 ${bottom} 0)` }, { clipPath: "inset(0)" }], EASED)]
+				: []),
+		];
+	});
+
+/** Scrolls so that the name that was pressed stays under the pointer, as far as the sidebar reaches. */
+function keepInPlace(rail: HTMLElement, from: Places): void {
+	const project = rail.querySelector(HERE);
+	const scroller = rail.closest("[data-coding-rail-scroll]");
+	const top = project && from.get(project)?.top;
+	if (project === null || scroller === null || top == null) return;
+	scroller.scrollTop += project.getBoundingClientRect().top - top;
+}
 
 /** Whether this person wants it; `undefined` until that is known, and then the last answer while the connection comes back. */
 function useChoice(): boolean | undefined {
@@ -121,12 +194,17 @@ function useChoice(): boolean | undefined {
 	return on;
 }
 
+type Places = ReadonlyMap<Element, { readonly top: number; readonly height: number }>;
+
 /** The sidebar's parts from top to bottom, each project one of its own, and where they are in the window. */
-const topsOf = (rail: HTMLElement): ReadonlyMap<Element, number> =>
+const placesOf = (rail: HTMLElement): Places =>
 	new Map(
 		[...rail.children]
 			.flatMap((part) => (part.querySelector(":scope > [data-ultimate-project]") ? [...part.children] : [part]))
-			.map((part) => [part, part.getBoundingClientRect().top]),
+			.map((part) => {
+				const { top, height } = part.getBoundingClientRect();
+				return [part, { top, height }];
+			}),
 	);
 
 /** Scrolls the sidebar up; in a project longer than the window only as far as the row of `shown` stays in sight. */

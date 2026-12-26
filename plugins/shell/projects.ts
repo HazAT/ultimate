@@ -23,9 +23,9 @@ import type { RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useContext, useMemo } from "react";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { type Branch, type GithubRepository, type QueueItem, RepositoryKind } from "../branches/contract.ts";
+import { type ProjectLook, useProjectLooks } from "../branches/contract.web.ts";
 import { GoalsKind, type Waits } from "../goals/contract.ts";
 import { type Specialist, SpecialistsKind } from "../specialists/contract.ts";
-import { huesOf } from "./hues.ts";
 import type { Activity } from "./on-top.ts";
 import { shellPlugin } from "./plugin.ts";
 
@@ -36,8 +36,8 @@ export type ThingRow = Extract<RailRow, { readonly kind: "thing" }>;
 /** A project with @ultimate. */
 export type Ours = {
 	readonly row: WorkspaceRow;
-	/** Of its colour (hues.ts). */
-	readonly hue: number;
+	/** Of its sign. */
+	readonly look: ProjectLook;
 	readonly ultimate: SessionId | null;
 	/** The project memory: the thing @ultimate's session belongs to. */
 	readonly memory: ThingId;
@@ -101,7 +101,7 @@ export function useOurs(model: RailModel): OurProjects {
 	const waits = useHeldEach(GoalsKind.contract, goals, WAITS);
 	const { things: specialists } = useThingsOf(withUltimate, SpecialistsKind);
 	const heldSpecialists = useHeldEach(SpecialistsKind.contract, specialists, SPECIALISTS);
-	const hues = useMemo(() => huesOf(standings), [standings]);
+	const looks = useProjectLooks(useMemo(() => withUltimate.map(({ workspace }) => workspace), [withUltimate]));
 	// Its block reads the same rows: this asks the server for nothing more.
 	const levels = useHeldEach(
 		Workspace,
@@ -134,7 +134,8 @@ export function useOurs(model: RailModel): OurProjects {
 			projects.flatMap((row): Ours[] => {
 				const at = standings.findIndex(({ workspace }) => workspace === row.workspace);
 				const standing = sessions[at];
-				if (standing?.kind !== "ready") return [];
+				const look = looks.get(row.workspace);
+				if (standing?.kind !== "ready" || look === undefined) return [];
 				const repositoryAt = repositories.findIndex(({ workspace }) => workspace === row.workspace);
 				const found = repositoryRows.find(({ thing }) => thing === repositories[repositoryAt]?.thing);
 				const repository = branches[repositoryAt];
@@ -146,7 +147,7 @@ export function useOurs(model: RailModel): OurProjects {
 				return [
 					{
 						row,
-						hue: hues.get(row.workspace)!,
+						look,
 						ultimate: standing.held.data.session,
 						memory: standings[at]!.thing,
 						lander: found && landerRow(row, found),
@@ -166,7 +167,7 @@ export function useOurs(model: RailModel): OurProjects {
 		[
 			projects,
 			standings,
-			hues,
+			looks,
 			repositories,
 			repositoryRows,
 			sessions,

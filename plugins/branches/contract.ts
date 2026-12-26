@@ -315,7 +315,7 @@ export type ListsBefore = Static<typeof ListsBefore>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 12, // who changed a setting last
+	version: 13, // the project's icon
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.
@@ -329,6 +329,8 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		target: str(),
 		/** Where its `origin` is on GitHub; `null`: nowhere there, or not looked at yet. */
 		github: whileFollowed(union([GithubRepository, nul()])),
+		/** The project's own sign, an SVG's text (icon.ts); `null`: none, or not looked at yet. */
+		icon: whileFollowed(union([str(), nul()])),
 		/** Those whose session the reader may open, newest first; an agent also gets its own and those it started. */
 		branches: listOf(Branch),
 		/** In landing order, of the same branches; one that waits for an owner lets the others pass. */
@@ -377,7 +379,7 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 	ticks: {
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["target", "github", "branches", "queue", "log", "record"],
+			gives: ["target", "github", "icon", "branches", "queue", "log", "record"],
 			atLeast: viewer,
 		},
 		work: {

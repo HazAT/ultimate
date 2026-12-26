@@ -50,7 +50,7 @@
 	}
 }
 
-/* On a filled row, and on the band of a folded project's name, the faint and the coloured words need a little more. */
+/* On a filled row, and below a folded project's name, the faint and the coloured words need a little more. */
 .foldedLine,
 .helper:hover,
 :is(.tree, .rows) [data-ultimate-row]:is(:hover, :has([data-active])) {
@@ -321,11 +321,15 @@
 	outline-offset: 0;
 }
 
-.repo > svg {
-	justify-self: center;
-	inline-size: 0.875rem;
-	block-size: 0.875rem;
+.repoSign {
+	display: grid;
+	place-items: center;
 	color: var(--semantic-color-icon-secondary);
+}
+
+.repoSign svg {
+	inline-size: 1rem;
+	block-size: 1rem;
 }
 
 /* Owner and name where both fit whole. Else the name wraps, and only that last line shows. */
