@@ -73,6 +73,8 @@ it("patches a copy, changes nothing the second time, and leaves the original as 
 	clean(install);
 	assert.equal(all(), patched);
 	switchTo(install, originalOf(copy.name));
+	// The build an update left stays for `ultimate back`, until the next update.
+	assert.deepEqual(clean(install, [copy.name]), { removed: [], inUse: [] });
 	assert.deepEqual(clean(install), { removed: [copy.name], inUse: [] });
 	assert.equal(all(), before);
 });

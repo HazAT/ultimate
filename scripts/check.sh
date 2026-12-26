@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 packages plugins
 node plugins/boundaries.mjs
 (cd plugins && npm run --silent check)
-node --test --test-timeout=30000 --test-reporter=dot scripts/install/patches.test.mjs
+node --test --test-timeout=30000 --test-reporter=dot scripts/install/patches.test.mjs scripts/install/update.test.mjs
 
 if [ "${1:-}" = --all ]; then PLUGINS='*'; else PLUGINS=$(node scripts/core-tests.mjs) || PLUGINS='*'; fi
 [ -n "$PLUGINS" ] || exit 0

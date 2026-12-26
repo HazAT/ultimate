@@ -20,7 +20,7 @@ mkdir "$tree"
 git archive HEAD plugins | tar x -C "$tree"
 rm -rf "$tree"/plugins/{test,*/test,package-lock.json,tsconfig.json,biome.json}
 git show HEAD:scripts/install/ultimate >"$tree/ultimate"
-for part in ultimate builds patches; do git show "HEAD:scripts/install/$part.mjs" >"$tree/$part.mjs"; done
+for part in ultimate builds patches update; do git show "HEAD:scripts/install/$part.mjs" >"$tree/$part.mjs"; done
 chmod +x "$tree/ultimate"
 git show HEAD:scripts/install/README.md >"$tree/README.md"
 
