@@ -10,7 +10,7 @@ Short, soft tones when an agent needs you or is done. Off until you switch them 
 | Falling short | a branch failed to land |
 
 - **Only what you can see:** your Inbox, the sessions of your places, and branches whose session is among them. Of a session shared with you alone, every answer sounds.
-- **Once,** however many tabs are open. Two browsers or devices each sound.
+- **Once,** however many tabs are open; over plain HTTP two tabs may both sound. Two browsers or devices each sound.
 - **Only news:** nothing older than a minute, or from before the page was open.
 - **A browser lets a page sound only after a click or key in it.** Until then that tab stays silent.
 - It follows the 50 last active sessions below each of your topmost places.

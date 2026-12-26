@@ -290,7 +290,8 @@ const linksOf = (plugins: readonly string[]) => [...new Set(plugins.map(linkOf))
 function above(folders: readonly string[]): string {
 	const [first = "", ...others] = folders;
 	let folder = first;
-	while (others.some((each) => each !== folder && !each.startsWith(folder + sep))) folder = dirname(folder);
+	while (folder !== dirname(folder) && others.some((each) => each !== folder && !each.startsWith(folder + sep)))
+		folder = dirname(folder);
 	return folder;
 }
 
