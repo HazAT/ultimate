@@ -178,6 +178,7 @@ export default defineFacet((host) => {
 						overview(),
 						setUpProject(),
 						repositorySettings(),
+						compact,
 					],
 					prompt: [standingSection(GLOBAL), memorySection(held, GLOBAL_MEMORY_INTRO)],
 				}),

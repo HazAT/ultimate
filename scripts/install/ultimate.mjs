@@ -15,6 +15,8 @@ const FORMER = join(dirname(OURS), "pi-roam-plugins");
 /** What `undo` leaves on the Pi. */
 const CLAUDE_ALONE = join(PLUGINS, "claude-code");
 const CLAUDE = "ultimate.claude-code";
+/** Noted by the command `ultimate` where it installed Pi Roam itself: `undo --all` takes that off too. */
+const INSTALLED = join(dirname(OURS), "pi-roam-installed");
 const PATCHES = join(OURS, "patches");
 /** The oldest Pi Roam this command installs on; a later one of the same major version fits too. Not above what pi.dev's installer brings. */
 const NEEDS = [1, 11];
@@ -28,16 +30,17 @@ const [command, target, flag] = parsed(process.argv.slice(2));
 const onPi = target.map((each) => ` ${each}`).join("");
 
 function parsed(args) {
-	const command = args[0] === "undo" ? args.shift() : "install";
-	const option = command === "undo" ? "--patches" : "--without-patches";
-	const flag = args.includes(option);
-	const [pi, name, ...rest] = args.filter((arg) => arg !== option);
-	if (pi === undefined) return [command, [], flag];
-	if (pi !== "--pi" || !name || rest.length > 0) {
-		console.error("usage: ultimate [--without-patches] [--pi <name>]\n       ultimate undo [--patches] [--pi <name>]");
+	const command = ["undo", "status"].includes(args[0]) ? args.shift() : "install";
+	const options = { install: ["--without-patches"], undo: ["--patches", "--all"], status: [] }[command];
+	const flags = args.filter((arg) => options.includes(arg));
+	const [pi, name, ...rest] = args.filter((arg) => !options.includes(arg));
+	if (flags.length > 1 || (pi !== undefined && (pi !== "--pi" || !name || rest.length > 0))) {
+		console.error(
+			"usage: ultimate [--without-patches] [--pi <name>]\n       ultimate status [--pi <name>]\n       ultimate undo [--patches | --all] [--pi <name>]\n       ultimate update | back … (`ultimate update --help`)\nThe Ultimate app of version 1 starts with: npx ultimate@1",
+		);
 		process.exit(2);
 	}
-	return [command, ["--pi", name], flag];
+	return [command, pi === undefined ? [] : ["--pi", name], flags[0]];
 }
 
 /** What Pi Roam said of a failure, without a sign-in link. */
@@ -253,11 +256,6 @@ function retire() {
 
 /** The sources that were taken off for ours, and whether ours are on the Pi already. */
 function prepare() {
-	say(
-		flag
-			? "Ultimate for Pi Roam. Its code gets full access to this Pi, and its agent Ultimate becomes the Pi's Admin."
-			: "Ultimate for Pi Roam. Its code gets full access to this Pi, its agent Ultimate becomes the Pi's Admin, and Pi Roam runs from a copy with Ultimate's patches (--without-patches leaves them out).",
-	);
 	const version = roam("--version").trim();
 	const [major, minor] = version.split(".").map(Number);
 	if (major !== NEEDS[0] || minor < NEEDS[1])
@@ -297,7 +295,7 @@ async function install() {
 		retire();
 	}
 	// After the plugins: whatever becomes of the patches, Ultimate is there. A restart for them brings new packages along.
-	if (!flag) await patch();
+	if (flag === undefined) await patch();
 	else if (isPatched()) say("This Pi Roam has the patches already, for every Pi that `pi-roam` starts. `undo --patches` takes them off.");
 
 	const own = () => plugins().filter(({ name, switch: now }) => name.startsWith("ultimate.") && now.on);
@@ -311,10 +309,39 @@ async function install() {
 		throw new Failure(`these plugins don't run: ${failing.map(({ name, state }) => `${name} (${state})`).join(", ")}. The Plugins page says why.`);
 	const answer = await setup({ undo: false });
 	if (answer.kind !== "answer") throw new Failure(`the setup did not answer (${answer.error ?? answer.kind}).`);
-	say(`${own().length} plugins run.`);
 	const link = /https?:\/\/\S+/.exec(roam("start"))?.[0];
+	say(`\n${summary().join("\n")}`);
 	say(`\nOpen this link, it signs you in once within 10 minutes:\n  ${link}\n`);
-	say(`To update, run the same command again. To take Ultimate off this Pi, and its patches: ${join(OURS, "ultimate")} undo${onPi}`);
+	say(`\`${join(OURS, "ultimate")} status\` says how both stand. To update, run the same command again, or \`ultimate update\`. To take Ultimate off this Pi, and its patches: \`ultimate undo${onPi}\`${existsSync(INSTALLED) ? "; Pi Roam too: `ultimate undo --all`" : ""}.`);
+}
+
+/** How Pi Roam and Ultimate stand, in lines; changes nothing. */
+function summary() {
+	const { status, stdout } = spawnSync(process.env.PI_ROAM, ["status", ...target], { encoding: "utf8" });
+	const field = (name) => new RegExp(`^\\s*${name}\\s+(.+)$`, "m").exec(stdout)?.[1];
+	const runs = status === 0;
+	const build = field("build");
+	const roamLine = [
+		`Pi Roam ${roam("--version").trim()}${build ? ` (build ${originalOf(build)})` : ""}`,
+		isPatched() ? "with Ultimate's patches" : "without patches",
+		runs ? "running" : `not running: \`pi-roam start${onPi}\``,
+		...(existsSync(INSTALLED) ? ["installed by this command"] : []),
+	].join(" · ");
+	let release;
+	try {
+		release = JSON.parse(readFileSync(join(OURS, "release.json"), "utf8")).version;
+	} catch {
+		release = spawnSync("git", ["-C", OURS, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).stdout.trim();
+	}
+	const ultimateLine = [`Ultimate ${release}`];
+	if (runs && sources().some(isFrom(PLUGINS))) {
+		const own = plugins().filter(({ name, switch: now }) => name.startsWith("ultimate.") && now.on);
+		const failing = own.filter(({ state }) => state !== "loaded");
+		ultimateLine.push(`${own.length - failing.length} plugins running`);
+		if (failing.length > 0) ultimateLine.push(`not running: ${failing.map(({ name, state }) => `${name} (${state})`).join(", ")}`);
+	} else ultimateLine.push(runs ? `not on this Pi: \`${join(OURS, "ultimate")}${onPi}\` puts it there` : `in ${OURS}`);
+	const failing = field("failing");
+	return [roamLine, ultimateLine.join(" · "), ...(failing ? [`Failing: ${failing}`] : [])];
 }
 
 /** Claude Code's plugin alone, from our folder. Only once ours are off: of two with one name Pi Roam runs neither. */
@@ -328,13 +355,17 @@ function keepClaude() {
 }
 
 async function undo() {
-	if (flag) {
+	if (flag === "--patches") {
 		if (!(await takeBack())) say("This Pi Roam has no patches of Ultimate. Nothing was changed.");
 		return;
 	}
 	const { status } = spawnSync(process.env.PI_ROAM, ["status", ...target], { stdio: "ignore" });
 	if (status !== 0) throw new Failure("Pi Roam doesn't run. Start it with `pi-roam`, then run this again: Ultimate's rights can only be taken back while it does.");
-	if (!sources().some(isFrom(PLUGINS))) throw new Failure("this command didn't install Ultimate on this Pi. Nothing was changed. `undo --patches` takes off the patches of Pi Roam, if there are any.");
+	if (!sources().some(isFrom(PLUGINS))) {
+		// What is left of a full undo cut off: Pi Roam itself.
+		if (flag === "--all") return say("Ultimate isn't on this Pi.");
+		throw new Failure("this command didn't install Ultimate on this Pi. Nothing was changed. `undo --patches` takes off the patches of Pi Roam, if there are any.");
+	}
 	// The rights first: without our plugins nothing would hold them back, and nobody but an owner could find them.
 	const answer = await setup({ undo: true });
 	if (answer.kind !== "answer" || answer.value?.undone !== true)
@@ -348,14 +379,16 @@ async function undo() {
 	roam("plugin", "remove", PLUGINS);
 	say("Its plugins are off this Pi. Projects, sessions, models and what Ultimate remembered stay.");
 	try {
-		if (keepsClaude) keepClaude();
+		// Pi Roam goes too, from `ultimate`, where this command installed it.
+		if (keepsClaude && !(flag === "--all" && existsSync(INSTALLED))) keepClaude();
 	} finally {
 		await takeBack();
 	}
 }
 
 try {
-	await (command === "undo" ? undo() : install());
+	if (command === "status") say(summary().join("\n"));
+	else await (command === "undo" ? undo() : install());
 } catch (error) {
 	console.error(`ultimate: ${error.message}`);
 	process.exit(1);

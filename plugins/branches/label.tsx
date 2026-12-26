@@ -10,16 +10,10 @@ export const hueClass = styles.hue!;
 
 type Named = Pick<Branch, "topic" | "hue">;
 
-/** An experiment: every coordinator in Ultimate's purple instead of its branch's own colour; `false` brings those back. */
-const ONE_COLOUR = true;
-
-/** The `data-hue` a coordinator's tile and label take. */
-export const shownHue = (hue: Branch["hue"]) => (ONE_COLOUR ? "ultimate" : (hue ?? undefined));
-
 /** Nothing for a branch that has no label: one finished before there were any. */
 export function Label({ topic, hue }: Named) {
 	return topic === "" ? null : (
-		<span className={`${styles.label} ${hueClass}`} data-hue={shownHue(hue)} data-ultimate-label="">
+		<span className={`${styles.label} ${hueClass}`} data-hue={hue ?? undefined} data-ultimate-label="">
 			{topic}
 		</span>
 	);
@@ -34,9 +28,9 @@ export const Sign = ({ hue, children }: { readonly hue?: Branch["hue"]; readonly
 
 /** The sign of a branch, whose coordinator speaks or is named. */
 export const CoordinatorSign = ({ hue }: Pick<Named, "hue">) => (
-	<span aria-hidden className={`${styles.tile} ${hueClass}`} data-hue={shownHue(hue)}>
+	<Sign hue={hue}>
 		<BranchSign />
-	</span>
+	</Sign>
 );
 
 /** A branch's tile and its label, where text names it. */

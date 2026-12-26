@@ -16,7 +16,7 @@ Find the folder of `ultimate.agent` in `pi__docs__tools__list({})`. The folder a
 
 ## 2. Before you start
 
-1. Call `overview` and say in the chat, in a sentence or two, what the restart would cut off: agents at work, a landing, a test. An agent's run goes on afterwards; a test or a
+1. Call `overview({ show: "runs" })` and say in the chat, in a sentence or two, what the restart would cut off: agents at work, a landing, a test. An agent's run goes on afterwards; a test or a
    landing check starts over or is lost. If something matters, ask the owner whether to wait.
 2. `<folder>/ultimate update --status` says how the last update went, and whether one runs.
 
