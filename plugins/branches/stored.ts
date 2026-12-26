@@ -65,7 +65,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 15, // `changed`
+	version: 16, // no `busy`: a reload cuts no landing off
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -102,8 +102,6 @@ export const BranchesStore = branchesPlugin.local("store", {
 			]),
 		),
 		repository: method(obj({ repository: RepositoryId }), union([StoredRepository, nul()])),
-		/** Whether a branch is being started or landed now: a reload of this plugin has that begin again. */
-		busy: method(obj({}), bool()),
 		/** The branches being started or landed now, in every repository. */
 		underWay: method(obj({}), arr(obj({ title: str(), session: SessionId }))),
 		/** Keeps a new repository and makes the plugin's folder for it. */

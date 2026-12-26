@@ -79,7 +79,7 @@ printed, the commits and the changed lines. `ultimate.shell` has a row for it in
 Git needs a name and an email in its settings. The repository's git hooks don't run in a landing.
 
 **After a crash or a restart** a start goes on where it was, a landing begins again from what git says, and no message is lost or sent twice. After
-five crashes in a row the submission fails.
+five crashes in a row the submission fails. **A reload of this plugin** leaves a check running, and the landing goes on with it while the target stays where it was.
 
 ## Approvals: an owner's yes
 

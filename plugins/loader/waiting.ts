@@ -10,7 +10,6 @@ export const WAITS = {
 	branch: "the target branch to be checked out again in the repository's folder",
 	uncommitted: "uncommitted changes in the checkout to be committed or undone",
 	elsewhere: "other plugins of this Pi that were edited, failed to build or lack their packages",
-	busy: "what is being started, landed or tested to end, an hour at most",
 	packages: "its npm packages, which could not be installed: tried again with the next commit or start of the Pi",
 	copy: "a copy of the stored data, which failed: tried again every minute",
 	rest: "the load under way to reach every plugin and session; else it is repeated by itself after 3 minutes",
