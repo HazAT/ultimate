@@ -702,6 +702,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const set = settled(tx, row, { ...kept, ...now }, fire <= row.newsOff);
 					if (Object.keys(set).length > 0) tx.update(rows, { automation }, set);
 				}, ctx);
+				// A card that asks whether it is still needed may not be wanted any more.
+				wake();
 			}
 			if (outcome !== "relevant" && outcome !== "passed") return;
 			const kept = (await read(ctx))?.kept ?? found.kept;
@@ -1123,7 +1125,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					Object.assign(set, { failures: 0, told: 0 });
 					// One under way counts no more; the new one looks at once.
 					const now = { ...row, ...set, calledOff: row.fires };
-					if (look === null || now.state !== "on") return { ...set, calledOff: row.fires };
+					// Nor does news a model still reads: nobody could say any more where it was to go.
+					if (look === null) return { ...set, calledOff: row.fires, newsOff: row.fires };
+					if (now.state !== "on") return { ...set, calledOff: row.fires };
 					fire(tx, now, { ...set, calledOff: row.fires });
 					return undefined;
 				});

@@ -43,5 +43,7 @@ One open goal per project, with at most 30 criteria of 1,000 characters each and
 
 ## When it is off
 
-@ultimate has no goal and none of these tools; what was stored stays. **End the goal or switch hands-off off first:** `ultimate.automations` would go on reminding. Without `ultimate.automations` goals work, but no
-reminder comes, and the goal says so.
+@ultimate has no goal and none of these tools; what was stored stays. **End the goal or switch hands-off off first:** `ultimate.automations` would go on reminding.
+
+**Without `ultimate.automations`** goals work, hands-off too, but no reminder comes. The goal says so, @ultimate is told not to count on one, and the line above the message box is amber. Switched on again, the reminder is there within a minute; a goal
+that ended meanwhile has its reminder taken away.
