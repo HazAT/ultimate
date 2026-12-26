@@ -988,29 +988,3 @@
 .rail[data-ultimate-moving] .project[data-ultimate-here] {
 	z-index: 1;
 }
-
-/* An experiment (`ONE_COLOUR` in rail.tsx): every coordinator's tile and label in one colour instead of its branch's,
- * with "projects" the projects' signs too. The square in a tile's corner keeps the colour of its state. */
-.rail[data-one-hue="purple"] {
-	--one-text: var(--u-brand);
-	--one-fill: light-dark(oklch(0.48 0.12 300), oklch(0.72 0.1 300));
-	--one-quiet: light-dark(oklch(0.54 0.1 300), oklch(0.59 0.075 300));
-}
-
-.rail[data-one-hue="sand"] {
-	--one-text: light-dark(oklch(0.48 0.045 75), oklch(0.8 0.045 80));
-	--one-fill: light-dark(oklch(0.5 0.05 75), oklch(0.72 0.05 80));
-	--one-quiet: light-dark(oklch(0.56 0.04 75), oklch(0.6 0.04 80));
-}
-
-.rail[data-one-colour] :is(.coordinatorTile, [data-ultimate-label]) {
-	--hue-text: var(--one-text);
-}
-
-.rail[data-one-colour="projects"] [data-ultimate-project-sign] {
-	--colour: var(--one-fill);
-}
-
-.rail[data-one-colour="projects"] [data-ultimate-project-sign][data-quiet] {
-	--colour: var(--one-quiet);
-}

@@ -53,13 +53,6 @@ import { GlobalRow, ProjectBlock } from "./tree.tsx";
 /** Pi Roam's section with every place. Were it renamed, it still draws, with our projects a second time. */
 const PLACES = "pi.coding.places";
 
-/**
- * An experiment (`rail.module.css`): every coordinator's tile and label in the sidebar in one colour, `ONE_HUE`, instead of
- * its branch's, with "projects" the projects' signs too; "off" for the colours as before.
- */
-const ONE_COLOUR: "off" | "coordinators" | "projects" = "coordinators";
-const ONE_HUE: "purple" | "sand" = "purple";
-
 export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
@@ -143,8 +136,6 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 									aria-label={t("rail")}
 									className={styles.rail}
 									data-coding-rail={model.root}
-									data-one-colour={ONE_COLOUR === "off" ? undefined : ONE_COLOUR}
-									data-one-hue={ONE_HUE}
 									data-ultimate-rail=""
 									ref={nav}
 								>

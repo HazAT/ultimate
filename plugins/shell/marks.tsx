@@ -3,7 +3,7 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { createContext, type ReactNode, useContext } from "react";
-import { hueClass, type Machines, type ProjectLook, ProjectSign } from "../branches/contract.web.ts";
+import { hueClass, type Machines, type ProjectLook, ProjectSign, shownHue } from "../branches/contract.web.ts";
 import { Branch, Merge } from "../shared/icons.tsx";
 import type { Sign } from "../specialists/contract.ts";
 import { HUE, SignOf } from "../specialists/contract.web.ts";
@@ -205,10 +205,7 @@ const atWork = (state: State): State => (state === "unread" ? "idle" : state);
 /** A coordinator's mark: a tile as @ultimate's in its label's colour, with what it does in its corner. */
 export function BranchTile({ hue, state }: Pick<OurBranch, "hue"> & { readonly state: State }) {
 	return (
-		<span
-			className={`${styles.tile} ${styles.branchTile} ${styles.coordinatorTile} ${hueClass}`}
-			data-hue={hue ?? undefined}
-		>
+		<span className={`${styles.tile} ${styles.branchTile} ${hueClass}`} data-hue={shownHue(hue)}>
 			<Branch />
 			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
 		</span>
