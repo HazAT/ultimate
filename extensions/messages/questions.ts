@@ -25,7 +25,10 @@ const optionSchema = obj({
 
 export const questionsParameter = arr(
   obj({
-    text: str({ minLength: 1 }),
+    text: str({
+      minLength: 1,
+      description: 'A short plain-text question (no Markdown; truncates to one line when folded).',
+    }),
     kind: strEnum(['choice', 'multi', 'confirm', 'text', 'scale']),
     ref: opt(str({ pattern: '^\\d+$', description: 'Its number, "2".' })),
     options: opt(arr(optionSchema)),
