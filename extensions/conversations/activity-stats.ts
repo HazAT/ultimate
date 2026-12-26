@@ -1,47 +1,45 @@
 import type { Context } from '@earendil-works/chord/context'
-import type { ConversationId, EntryId, Harness } from '@earendil-works/pi-durable'
+import type {
+  ConversationId,
+  Cursor,
+  EntryId,
+  EntryQuery,
+  Harness,
+} from '@earendil-works/pi-durable'
 import { UsageDoc } from '@earendil-works/pi-durable'
 import { isInput } from '../../lib/entries.shared.ts'
 import { offsetEntryId, parseEntryId } from '../../lib/ids.shared.ts'
+import { pace } from '../../lib/timers.shared.ts'
 
 type Counts = { turns: number; calls: number; lastAt?: number }
 type Checkpoint = Counts & { entry: EntryId }
 const histories = new WeakMap<Harness, Map<ConversationId, Checkpoint>>()
 
 export async function activityStats(harness: Harness, ids: ConversationId[], context: Context) {
-  const yieldToHost = async () => {
-    await new Promise<void>((resume) => setImmediate(resume))
-    context.abortSignal?.throwIfAborted()
-  }
   let history = histories.get(harness)
   if (!history) histories.set(harness, (history = new Map()))
   const result: Record<string, Counts & { cost: number }> = {}
   for (const id of ids) {
-    await yieldToHost()
     const conversation = await harness.conversation(id, context)
     if (!conversation) {
       history.delete(id)
       continue
     }
-    const start = history.get(id) ?? {
-      turns: 0,
-      calls: 0,
-      entry:
-        (await harness.commit((tx) => tx.conversation(id), context))?.parent?.at ?? parseEntryId(0),
+    const record = await harness.commit((tx) => tx.conversation(id), context)
+    const forkedAt = record?.parent?.at ?? parseEntryId(0)
+    const tally: Checkpoint = {
+      ...(history.get(id) ?? { turns: 0, calls: 0, entry: forkedAt }),
     }
-    let latest: Checkpoint
-    for (;;) {
-      const tally: Checkpoint = { ...(history.get(id) ?? start) }
-      const page = await conversation.entries(
-        { minEntryId: offsetEntryId(tally.entry, 1), order: 'ascending' },
-        256,
-        undefined,
-        context,
-      )
-      context.abortSignal?.throwIfAborted()
+    const query: Omit<EntryQuery, 'conversationId'> = {
+      minEntryId: offsetEntryId(tally.entry, 1),
+      order: 'ascending',
+    }
+    let cursor: Cursor | undefined
+    do {
+      await pace(0, context.abortSignal)
+      const page = await conversation.entries(query, 256, cursor, context)
       for (const entry of page.items) {
         tally.entry = entry.id
-        if (entry.conversationId !== id) continue
         if (isInput(entry)) tally.turns++
         const first = entry.model?.[0]
         if (first?.role === 'assistant')
@@ -49,12 +47,11 @@ export async function activityStats(harness: Harness, ids: ConversationId[], con
         for (const message of entry.model ?? [])
           tally.lastAt = Math.max(tally.lastAt ?? message.timestamp, message.timestamp)
       }
-      const previous = history.get(id)
-      latest = previous && previous.entry >= tally.entry ? previous : tally
-      history.set(id, latest)
-      if (page.next === undefined) break
-      await yieldToHost()
-    }
+      cursor = page.next
+    } while (cursor !== undefined)
+    const previous = history.get(id)
+    const latest = previous && previous.entry >= tally.entry ? previous : tally
+    history.set(id, latest)
     const { turns, calls, lastAt } = latest
     const usage = await harness.snapshot(UsageDoc, id, context)
     const cost = usage

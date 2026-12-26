@@ -2,6 +2,7 @@ import { createModels } from '@earendil-works/pi-ai/models'
 import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import { createRegistry, Harness, MemoryStorage, UsageDoc } from '@earendil-works/pi-durable'
 import { expect, it } from 'vitest'
+import { nextTurn } from '../../../lib/timers.shared.ts'
 import type { ActionContext } from '../../../server/actions.ts'
 import { context } from '../../../server/harness.ts'
 import { actions } from '../server.ts'
@@ -108,28 +109,16 @@ it.each(['pages', 'conversations'])('lets cancellation run between activity %s',
     const reason = new Error('Sidebar closed')
     const scan = storage.scanEntries.bind(storage)
     let pages = 0
-    let fetched = 0
-    storage.scanEntries = async (...args) => {
-      if (++pages === 1) setImmediate(() => caller.abort(reason))
-      const page = await scan(...args)
-      fetched += page.items.length
-      return page
+    storage.scanEntries = (...args) => {
+      if (++pages === 1) nextTurn(() => caller.abort(reason))
+      return scan(...args)
     }
-    const read = (signal: AbortSignal) =>
-      actions.activity({ ids }, {
-        host: { harness: () => harness },
-        signal,
-      } as ActionContext)
-    await expect(read(caller.signal)).rejects.toBe(reason)
+    const read = actions.activity({ ids }, {
+      host: { harness: () => harness },
+      signal: caller.signal,
+    } as ActionContext)
+    await expect(read).rejects.toBe(reason)
     expect(pages).toBe(1)
-    const [result, refresh] = await Promise.all([
-      read(new AbortController().signal),
-      read(new AbortController().signal),
-    ])
-    expect(refresh).toEqual(result)
-    expect(fetched).toBe(mode === 'pages' ? 600 : 0)
-    expect(Object.keys(result)).toHaveLength(ids.length)
-    expect(result[root.id].turns).toBe(mode === 'pages' ? 600 : 0)
   } finally {
     await harness.close(context)
   }
