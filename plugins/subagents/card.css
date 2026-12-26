@@ -1,9 +1,35 @@
-/* Pi Roam's card of a started subagent: the way to its tab as small and quiet as the one on its report. */
-[data-subagent-card] [data-subagent-card-open]:not(:hover) {
+/* Pi Roam's card of a started subagent, and ours like it while the start is waited for (`live-cards.tsx`): the way to its tab
+ * as small and quiet as the one on its report. */
+:is([data-subagent-card], [data-ultimate-subagent-waits]) [data-subagent-card-open]:not(:hover) {
 	color: var(--semantic-color-text-secondary);
 }
 
-[data-subagent-card] [data-subagent-card-open] svg {
+:is([data-subagent-card], [data-ultimate-subagent-waits]) [data-subagent-card-open] svg {
 	inline-size: 0.75rem;
 	block-size: 0.75rem;
+}
+
+/* How it stands and what it does, in place of "Started". */
+[data-subagent-card] > [data-ultimate-subagent-now] {
+	display: contents;
+}
+
+[data-subagent-card]:has(> [data-ultimate-subagent-now]:not(:empty)) > [class*="file-card-module_description"] {
+	display: none;
+}
+
+/* A press anywhere on it opens the tab: Pi Roam's title reaches over its first line only. */
+:is([data-subagent-card], [data-ultimate-subagent-waits] > *) > button[class*="file-card-module_title"]::after {
+	block-size: auto;
+	inset-block-end: 0;
+}
+
+/* Our card in place of the line, while there is something on it. */
+[data-ultimate-subagent-waits]:empty,
+:not([data-status="running"]) > [data-ultimate-subagent-waits],
+:is([data-transcript-shown], [data-transcript-call])[data-status="running"]:has(
+		> [data-ultimate-subagent-waits]:not(:empty)
+	)
+	> :not([data-ultimate-subagent-waits]) {
+	display: none;
 }

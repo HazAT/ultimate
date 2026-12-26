@@ -14,7 +14,7 @@ import {
 } from "./contract.ts";
 import { listFor } from "./lists.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { personOf, stillMay } from "./rights.ts";
+import { peopleOf, personOf, stillMay } from "./rights.ts";
 import { wordsOf } from "./schedule.ts";
 import { setterOf } from "./setter.ts";
 
@@ -76,10 +76,12 @@ export function deliver(
 
 /** Fire `fire` of an automation that sends its text. The agent reads English: prompts are never translated. */
 export function firedOf({ automation, name, text, schedule, setBy }: Automation, fire: number): Message {
+	const person = personOf(setBy);
+	const also = peopleOf(setBy).filter((each) => each !== person);
 	return {
 		id: `${automation}:${fire}`,
 		text: `The automation "${name}" (${automation}, ${wordsOf(schedule)}, set by ${setterOf(setBy)}) sent this:\n\n${text}`,
-		data: { automation, name, text, person: personOf(setBy) },
+		data: { automation, name, text, person, ...(also.length === 0 ? {} : { also }) },
 	};
 }
 
