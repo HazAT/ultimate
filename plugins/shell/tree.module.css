@@ -374,13 +374,23 @@
 	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
 }
 
-/* A specialist: its row, the link to its page, with the key that starts a chat beside it, and its chats. */
+/* A specialist: its row, the link to its page, with the key that starts a chat beside it, and its chats. The project's own
+   plugins' things are an area of theirs too, their names as bright as a session's. */
+.apps,
 .sessions,
 .specialist {
 	/* Its line lies over the fill of the row above. */
 	position: relative;
 	border-block-start: 1px solid var(--u-line);
 	margin-block-start: -1px;
+}
+
+.apps {
+	--rail-icon-muted: var(--semantic-color-icon-primary);
+}
+
+.apps [data-coding-row-name] {
+	color: var(--semantic-color-text-primary);
 }
 
 .who {
