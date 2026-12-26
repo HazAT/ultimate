@@ -54,6 +54,14 @@ export const Coordinators = branchesPlugin.local("coordinators", {
 	},
 });
 
+/** The session whose agent started the branch that `session` works on, and wrote its task. */
+export const BranchStarter = branchesPlugin.local("branch-starter", {
+	version: 1,
+	params: { session: SessionId },
+	/** `null`: it isn't known. */
+	members: { read: method(obj({}), union([SessionId, nul()])) },
+});
+
 /** The sessions caller `caller` may open now, live: those they are present in, and the archived ones they could restore. */
 export const OpenSessions = branchesPlugin.local("open-sessions", {
 	version: 1,

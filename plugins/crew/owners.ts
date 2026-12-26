@@ -29,7 +29,14 @@ const CHAT =
 	"the message this run answers brought along what people here said to each other, and not only owners of this Pi, as far as can be told. So no tool runs in it. Tell the owner that, and to send you what they want once more";
 
 /** The owners a run answers, and those among them who typed it themselves; a report beside that takes nothing from it. */
-export type Owners = { readonly people: ReadonlySet<PersonId>; readonly typed: ReadonlySet<PersonId> };
+export type Owners = {
+	readonly people: ReadonlySet<PersonId>;
+	readonly typed: ReadonlySet<PersonId>;
+	/** What stands among it by no person: other agents' messages, reports, and entries that are no input. */
+	readonly others: readonly EntryRecord[];
+	/** The run's first entry. */
+	readonly first: EntryRecord["id"];
+};
 
 /** The owners behind the run of tool call `task`; the refusal's words where somebody else, or nobody, is. */
 export async function ownersBehind(
@@ -40,6 +47,7 @@ export async function ownersBehind(
 ): Promise<Owners | string> {
 	const people = new Set<PersonId>();
 	const typed = new Set<PersonId>();
+	const others: EntryRecord[] = [];
 	const { entries, first } = await answeredBy(mine, task, asking, root);
 	for (const [at, entry] of entries.entries()) {
 		const author = inputAuthor(entry);
@@ -63,14 +71,17 @@ export async function ownersBehind(
 				isTyped = true;
 			}
 		}
-		if (person === undefined) continue;
+		if (person === undefined) {
+			others.push(entry);
+			continue;
+		}
 		for (const each of [person, ...also]) if (!(await isOwner(each, root))) return NO_OWNER;
 		// What a stopped or failed run left behind is read again, but nobody asks for it any more.
 		if (entry.id < first) continue;
 		for (const each of [person, ...also]) people.add(each);
 		if (isTyped) typed.add(person);
 	}
-	return { people, typed };
+	return { people, typed, others, first };
 }
 
 /** The one owner whose own words the run of call `task` answers, with nobody else's among them but what `asking` passes over. */
