@@ -208,8 +208,11 @@
 [data-ultimate-folds] [data-vcs-file] > header {
 	cursor: pointer;
 
-	&:hover {
-		background: var(--semantic-color-background-fill-secondary-hover);
+	/* A finger leaves it behind on what it pressed. */
+	@media (hover: hover) {
+		&:hover {
+			background: var(--semantic-color-background-fill-secondary-hover);
+		}
 	}
 
 	/* The path takes all the room beside it: only its words open the file, a finger's height tall. */
