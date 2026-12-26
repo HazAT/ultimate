@@ -495,9 +495,15 @@
 /* What a helper, another agent or a plugin sent: the answer right below says the same, so where the figure would always show
  * there is none. */
 @media (hover: none) {
-	[data-transcript-user]:not([data-transcript-user="own"], [data-transcript-user="person"]) > .messageFoot {
+	[data-transcript-user]:not([data-transcript-user="own"], [data-transcript-user="person"]) .messageFoot {
 		display: none;
 	}
+}
+
+/* Nor, with a mouse either, under what a plugin draws: a note, a landing, an answered question. Pi Roam 1.12 with our patch
+ * has no place there, its `main` has one, and puts the part into an element of its own: so no rule here asks for a direct child. */
+[data-transcript-user]:has(> * > [data-transcript-drawn]) .messageFoot {
+	display: none;
 }
 
 /* In the room below a message, which is no higher with it. */
@@ -509,7 +515,7 @@
 	margin-block-end: -1.25rem;
 }
 
-[data-transcript-user="own"] > .messageFoot {
+[data-transcript-user="own"] .messageFoot {
 	justify-content: flex-end;
 }
 
