@@ -56,9 +56,7 @@
 	"scripts": {
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
-		"test": "npm run --silent test:server && npm run --silent test:page",
-		"test:server": "PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=${CHROMIUM_BIN:-/usr/bin/chromium} node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts --test --test-timeout=120000 \"${PLUGINS:-*}/test/*.test.ts\"",
-		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"${PLUGINS:-*}/test/*.test.tsx\""
+		"test": "../scripts/run-tests.sh"
 	},
 	"dependencies": {
 		"unbash": "5.1.0"

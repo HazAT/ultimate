@@ -142,8 +142,9 @@ container. Sign-ins are 0600 files in that folder and are never printed.
 
 - `check.sh`: which plugin may use which, types and lint of all of `plugins/` (it installs their packages if they are missing or old), then the core tests of the plugins a change touches and of those
   that use them. The lander runs it. `core-tests.mjs` picks the tests by what differs from `roam`: none for docs, all for `plugins/shared`, `package.json` or anything it can't work
-  out. `check.sh --all` runs all of them. Only one test run goes on at a time on a machine; another one waits and says so.
-  It runs as many test files at once as the memory it may use allows, one per GB less one, and says how many.
+  out. `check.sh --all` runs all of them.
+- `run-tests.sh`: runs those tests for `check.sh`, and is what `npm test` in `plugins/` runs too (all of them, or `PLUGINS=<glob of folders>`). Only one test run goes on at a time on a machine, whoever starts it;
+  another one waits and says so. It runs as many test files at once as the memory it may use allows, one per GB less one, and says how many.
   A run that still goes on after 12 minutes (`TEST_MINUTES`; waiting doesn't count) hangs: `time-limit.mjs` ends it with all it started and names the test files that were still running.
 - **A single test file** needs no lock. In `plugins/`: `node --import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts --test --test-timeout=120000
   crew/test/<file>.test.ts`. Those that open a page also want `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN=/usr/bin/chromium`.

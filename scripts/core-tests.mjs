@@ -1,4 +1,4 @@
-// Which plugins' tests a change needs, for `check.sh`: prints a glob of their folders for `npm test`'s PLUGINS, `*` for the whole
+// Which plugins' tests a change needs, for `check.sh`: prints a glob of their folders for `run-tests.sh`'s PLUGINS, `*` for the whole
 // core, or nothing. The reason goes to stderr. Whatever it can't work out is `*`, never fewer tests.
 //
 // The change is all that differs from where this checkout left `roam`, uncommitted and new files too. Both landers check a
@@ -47,7 +47,7 @@ try {
 	const touched = [];
 	for (const file of changed) {
 		if (file === "LICENSE" || file.endsWith(".md") || /^(upstream|pictures|\.ultimate)\//.test(file)) continue;
-		if (file.startsWith("scripts/") && !/^scripts\/(check\.sh|core-tests\.mjs|time-limit\.mjs)$/.test(file)) continue;
+		if (file.startsWith("scripts/") && !/^scripts\/(check\.sh|run-tests\.sh|core-tests\.mjs|time-limit\.mjs)$/.test(file)) continue;
 		const [top, name, ...rest] = file.split("/");
 		// `shared`, the packages, the tests' own parts, this script, and any other file.
 		if (top !== "plugins" || rest.length === 0 || !names.includes(name)) all(`${file} changed`);

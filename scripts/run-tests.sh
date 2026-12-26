@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Runs the core tests of the plugins `PLUGINS` names (a glob of their folders; without it all): the one way to them, for `check.sh`
+# and for `npm test` in `plugins/`, so that whoever starts them takes the same lock.
+set -euo pipefail
+cd "$(dirname "$0")/../plugins"
+
+# One test run at a time on this machine, a short one too: even one plugin's starts dozens of servers, and several runs at once
+# are slow enough to hit the tests' time limits. The kernel frees the lock when this script ends, however it ends, and nothing
+# it starts gets the descriptor. Ultimate's lander doesn't count the time between these two lines, so their words stay as they are.
+mkdir -p "$HOME/.cache/ultimate-roam"
+exec 9>"$HOME/.cache/ultimate-roam/test-run.lock"
+if ! flock --nonblock 9; then
+	echo "Waiting for the whole test run of another checkout to finish."
+	until flock --timeout 30 9; do echo "Waiting for the whole test run of another checkout to finish."; done
+	echo "Took the whole test run lock."
+fi
+# Each test file starts a server of its own: 8 at once took about 6 GB, 16 over 10. So one per GB that this run may use, less one,
+# where that is fewer than Node starts by itself.
+AT_ONCE=$(node -p 'Math.max(1, Math.min(os.availableParallelism() - 1, Math.floor(Math.min(process.constrainedMemory() || Infinity, os.totalmem()) / 2 ** 30) - 1))')
+echo "Test files at once: $AT_ONCE"
+
+# A run that hangs would hold the lock for good. The whole core takes 4 minutes, and took up to 9 on a busy machine.
+export PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN="${CHROMIUM_BIN:-/usr/bin/chromium}"
+node ../scripts/time-limit.mjs "${TEST_MINUTES:-12}" node --disable-warning=ExperimentalWarning \
+	--import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts \
+	--test --test-concurrency="$AT_ONCE" --test-timeout=120000 "${PLUGINS:-*}/test/*.test.ts" 9>&-
