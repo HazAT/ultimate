@@ -240,9 +240,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const before = await Promise.all(files.map(({ path }) => tx.get(claims, { project, path })));
 					for (const [at, { path, changed }] of files.entries()) {
 						const now = before[at];
-						const isTaken = now !== undefined && now.changed === changed && now.session !== session;
-						if (isTaken && !exact && now.exact === 1) continue;
-						const whose = isTaken && !exact ? NOBODY : session;
+						const isSame = now !== undefined && now.changed === changed;
+						if (isSame && !exact && now.exact === 1) continue;
+						const whose = isSame && !exact && now.session !== session ? NOBODY : session;
 						tx.put(claims, { project, path, changed, session: whose, exact: exact ? 1 : 0 });
 					}
 					return null;

@@ -1,12 +1,13 @@
 // Commits an agent makes of its own files, on the target branch in the folder people have open: only files named one by one, as
 // its caller knows them, under the lock the landers share while one moves the target. No check runs here; the next landing's run
 // over them.
-import { lstat, realpath } from "node:fs/promises";
+import { lstat, mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Ctx, FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { git, refOf, run } from "../shared/git.ts";
+import { commitOf, git, refOf, run } from "../shared/git.ts";
 import { type OpenFile, OwnCommits } from "./contract.server.ts";
 import { whileMoving } from "./landing-lock.ts";
 import { refused, repositoryOf } from "./own.ts";
@@ -16,7 +17,7 @@ import { BranchesStore } from "./stored.ts";
 const TIME = 60_000;
 /** GitHub takes no file of 100 MB, and one in the target's history would stop every push for good. */
 const LARGEST = 50_000_000;
-/** How often git is tried while another one holds the checkout. */
+/** How often git is tried while another one has the folder's index. */
 const TRIES = 10;
 
 export function serveOwnCommits(host: FacetHost<PiRoamPrincipal>): void {
@@ -42,6 +43,9 @@ export function serveOwnCommits(host: FacetHost<PiRoamPrincipal>): void {
 					const { out: on } = await run(folder, ["symbolic-ref", "--quiet", "HEAD"]);
 					if (on !== refOf(target))
 						throw refused(`${target}, where this is committed, is not checked out in the project's folder now`);
+					for (const under of ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"])
+						if ((await commitOf(folder, under)) !== "")
+							throw refused("somebody merges in the project's folder now: try again once that is done");
 					for (const { path } of files) await checkPlace(folder, folders, path);
 					const paths = [...new Set(files.map(({ path }) => path))];
 					const now = new Map((await openIn(folder, paths)).map((each) => [each.path, each]));
@@ -53,11 +57,9 @@ export function serveOwnCommits(host: FacetHost<PiRoamPrincipal>): void {
 							throw refused(
 								`${path} is staged in git, which is somebody's work under way. If you staged it yourself, take that back (\`git restore --staged\`) and try again`,
 							);
-						if (found.changed !== changed)
-							throw refused(`${path} was changed by somebody else meanwhile: look at it first`);
+						if (found.changed !== changed) throw refused(changedMeanwhile(path));
 					}
-					await commitOnly(folder, paths, message);
-					return { commit: await git(folder, ["rev-parse", "HEAD"]) };
+					return { commit: await commitOnly(folder, target, files, message) };
 				});
 			},
 		};
@@ -89,50 +91,84 @@ const TOO_LARGE = `larger than ${LARGEST / 1_000_000} MB: it doesn't belong into
 async function openIn(folder: string, paths: readonly string[]): Promise<OpenFile[]> {
 	const args = ["--literal-pathspecs", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--"];
 	const listed = await git(folder, [...args, ...paths], AbortSignal.timeout(TIME));
-	return Promise.all(
-		listed
-			.split("\0")
-			.filter((line) => line !== "")
-			.map(async (line) => {
-				const path = line.slice(3);
-				const found = await lstat(join(folder, path)).catch(() => undefined);
-				// By the clock that no program sets, in microseconds.
-				return { path, staged: !" ?".includes(line[0]!), changed: found ? Math.trunc(found.ctimeMs * 1000) : 0 };
-			}),
-	);
+	/** Whether each is staged. One taken out of the index that is still there stands on two lines. */
+	const found = new Map<string, boolean>();
+	for (const line of listed.split("\0")) {
+		if (line === "") continue;
+		const path = line.slice(3);
+		// ` A`: only announced to git, which is somebody's doing too.
+		const staged = !" ?".includes(line[0]!) || line[1] === "A";
+		found.set(path, staged || found.get(path) === true);
+	}
+	return Promise.all([...found].map(async ([path, staged]) => ({ path, staged, ...(await stateOf(folder, path)) })));
 }
 
-/** Commits `paths` alone, none of them staged before. No signal ends it: cut off, it could leave them staged. */
-async function commitOnly(folder: string, paths: readonly string[], message: string): Promise<void> {
+/** How `path` is on the disk now. */
+async function stateOf(folder: string, path: string): Promise<Pick<OpenFile, "changed" | "gone">> {
+	const full = join(folder, path);
+	for (let at = full; ; at = dirname(at)) {
+		const found = await lstat(at).catch(() => undefined);
+		if (found !== undefined) return { changed: Math.trunc(found.ctimeMs * 1000), gone: at !== full };
+	}
+}
+
+type File = { readonly path: string; readonly changed: number };
+
+/**
+ * Commits `files` alone on branch `target`, which is checked out in `folder`, and answers the commit. What goes in is taken into an
+ * index of its own and looked at there, so that nothing in between changes it and nobody's staged work is touched.
+ */
+async function commitOnly(folder: string, target: string, files: readonly File[], message: string): Promise<string> {
+	const paths = files.map(({ path }) => path);
+	const before = await git(folder, ["rev-parse", "HEAD"]);
+	const own = await mkdtemp(join(tmpdir(), "ultimate-commit-"));
+	try {
+		const inOwn = async (...args: string[]) => {
+			const env = { GIT_INDEX_FILE: join(own, "index") };
+			const { code, out, err } = await run(folder, ["--literal-pathspecs", ...args], undefined, env);
+			if (code !== 0) throw refused(`nothing was committed: ${(err || out).replaceAll(folder, "<folder>")}`);
+			return out;
+		};
+		await inOwn("read-tree", before);
+		await inOwn("add", "--", ...paths);
+		await checkTaken(folder, await inOwn("ls-files", "--stage", "-z", "--", ...paths));
+		for (const { path, changed } of files)
+			if ((await stateOf(folder, path)).changed !== changed) throw refused(changedMeanwhile(path));
+		const tree = await inOwn("write-tree");
+		const commit = await git(folder, ["commit-tree", tree, "-p", before, "-m", message]);
+		// Only if nothing else moved it.
+		await git(folder, ["update-ref", "-m", "commit: a specialist's files", refOf(target), commit, before]);
+		await follow(folder, before, paths);
+		return commit;
+	} finally {
+		await rm(own, { recursive: true, force: true });
+	}
+}
+
+/** Has the folder's own index say of `paths` what the new commit does, but for one somebody staged since `before`. */
+async function follow(folder: string, before: string, paths: readonly string[]): Promise<void> {
 	const literal = (...args: string[]) => run(folder, ["--literal-pathspecs", ...args, "--", ...paths]);
-	for (let tries = 1; ; tries++) {
-		let done = await literal("add");
-		if (done.code === 0) {
-			// What git took: a file can have become something else since it was looked at.
-			const why = await wrongIn(folder, paths);
-			if (why === "") {
-				// `--only`: what somebody staged of other files stays staged, and out of it.
-				done = await literal("commit", "--quiet", "--only", "--cleanup=whitespace", "-m", message);
-				if (done.code === 0) return;
-			}
-			await literal("reset", "--quiet");
-			if (why !== "") throw refused(why);
-		}
-		const said = done.err || done.out;
-		if (!/\.lock'?: File exists/.test(said) || tries >= TRIES)
-			throw refused(`nothing was committed: ${said.replaceAll(folder, "<folder>")}`);
+	const { out } = await literal("diff-index", "--cached", "--name-only", "-z", before);
+	const staged = new Set(out.split("\0"));
+	const free = paths.filter((path) => !staged.has(path));
+	for (let tries = 1; free.length > 0; tries++) {
+		const { code, out, err } = await run(folder, ["--literal-pathspecs", "reset", "--quiet", "--", ...free]);
+		if (code === 0) return;
+		// The commit stands: a git of somebody's has the index for a moment.
+		if (tries >= TRIES)
+			throw new Error(`branches: committed, but git's index in the folder still has the old files: ${err || out}`);
 		await sleep(500);
 	}
 }
 
-/** Why what is staged of `paths` may not be committed; empty when it may. */
-async function wrongIn(folder: string, paths: readonly string[]): Promise<string> {
-	const listed = await git(folder, ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", ...paths]);
+/** Refuses what git took unless all of it are plain files of a size that can be pushed. */
+async function checkTaken(folder: string, listed: string): Promise<void> {
 	for (const line of listed.split("\0")) {
 		const [, mode = "", object = "", path = ""] = /^(\d+) (\w+) \d\t(.*)$/s.exec(line) ?? [];
 		if (path === "") continue;
-		if (!mode.startsWith("100")) return `${path} is no plain file: name single files`;
-		if (Number(await git(folder, ["cat-file", "-s", object])) > LARGEST) return `${path} is ${TOO_LARGE}`;
+		if (!mode.startsWith("100")) throw refused(`${path} is no plain file: name single files`);
+		if (Number(await git(folder, ["cat-file", "-s", object])) > LARGEST) throw refused(`${path} is ${TOO_LARGE}`);
 	}
-	return "";
 }
+
+const changedMeanwhile = (path: string) => `${path} was changed by somebody else meanwhile: look at it first`;

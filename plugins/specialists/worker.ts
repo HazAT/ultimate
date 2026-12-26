@@ -93,7 +93,7 @@ export default defineFacet((host) => {
 			return standing !== undefined && withTicks(standing.ref, "read")?.session.value === session;
 		};
 		/** The tools under way that may change files, by their tasks. */
-		const calls = new Map<number, { readonly since: number; readonly gone: string[] }>();
+		const calls = new Map<number, { readonly since: number; readonly gone: string[] | null }>();
 		const isSubagent = (conversation: Parameters<typeof conversationKey>[0]) => {
 			const now = settings.value;
 			return now?.known === true && now.conversations.get(conversationKey(conversation))?.name !== undefined;
@@ -203,18 +203,18 @@ export default defineFacet((host) => {
 				hooks: [
 					hook(ToolTask, {
 						// What a tool of this chat changed in its folders is this chat's to commit.
-						afterTool: async ({ name, arguments: args }, _result, api, context) => {
+						afterTool: async ({ name, arguments: args }, result, api, context) => {
 							const now = mine();
-							const at = calls.get(Number(api.taskId));
+							const began = calls.get(Number(api.taskId));
 							calls.delete(Number(api.taskId));
-							if (!now || now.is.writes.length === 0) return undefined;
-							const path =
-								name === "write" || name === "edit"
-									? await ownPath(args, api.conversationId, now, context)
-									: undefined;
-							if (path === undefined && at === undefined) return undefined;
+							if (!now || began === undefined) return undefined;
+							const names = name === "write" || name === "edit";
+							// It changed nothing; a command that failed may have.
+							if (names && result.isError === true) return undefined;
 							try {
-								await workOf(thing())?.claim({ since: 0, gone: [], ...at, ...(path && { path }) }, context);
+								const path = names ? await ownPath(name, args, api.conversationId, now, context) : undefined;
+								if (names && path === undefined) return undefined;
+								await workOf(thing())?.claim({ ...began, ...(path && { path }) }, context);
 							} catch (error) {
 								context.abortSignal?.throwIfAborted();
 								reportError("specialists: whose files these are; the chat can't commit them", error, context);
@@ -236,14 +236,17 @@ export default defineFacet((host) => {
 								if (changes(now, name)) calls.set(Number(api.taskId), await begun(context));
 								return undefined;
 							}
-							if ((await ownPath(args, api.conversationId, now, context)) !== undefined) return undefined;
+							if ((await ownPath(name, args, api.conversationId, now, context)) !== undefined) {
+								calls.set(Number(api.taskId), { since: sinceNow(), gone: null });
+								return undefined;
+							}
 							const { writes } = now.is;
 							return {
 								block: `${name} is refused there: ${now.is.name} ${
 									writes.length === 0
 										? "has no folder of its own"
 										: `changes files only in ${writes.join(", ")}`
-								} in this project. What should change elsewhere is @ultimate's to have done (\`${ASK_ULTIMATE}\`).`,
+								} in this project, by their exact names. What should change elsewhere is @ultimate's to have done (\`${ASK_ULTIMATE}\`).`,
 							};
 						},
 					}),
@@ -256,14 +259,15 @@ export default defineFacet((host) => {
 			is.writes.length > 0 && isGiven([...is.files, ...is.tools], name) && name !== "read";
 		/** How things stand as a tool begins, for `claim` once it ended. */
 		const begun = async (context: Context) => {
-			const since = (Date.now() - CLOCK_MS) * 1000;
+			const since = sinceNow();
 			const gone = await workOf(thing())
 				?.gone({}, context)
 				.catch(() => undefined);
-			return { since, gone: gone ?? [] };
+			return { since, gone: gone ?? null };
 		};
 		/** The file `args` of `write` or `edit` name, from the repository's top; `undefined`: it is in no folder of `now`. */
 		const ownPath = async (
+			name: string,
 			args: unknown,
 			id: Parameters<typeof conversationKey>[0],
 			now: Mine,
@@ -271,7 +275,10 @@ export default defineFacet((host) => {
 		): Promise<string | undefined> => {
 			const env = await environmentOf(id, context);
 			const { path } = args as { readonly path?: unknown };
-			return env === undefined || typeof path !== "string" ? undefined : pathOf(env, path, now, context);
+			if (env === undefined || typeof path !== "string") return undefined;
+			// Where the exact name isn't there, `edit` takes one that only looks like it.
+			if (name === "edit" && !(await env.canonicalPath(path, context)).ok) return undefined;
+			return pathOf(env, path, now, context);
 		};
 
 		/** Of a chat nobody has said anything of yet: `null` where it never was a specialist's, `undefined` where it was. */
@@ -318,6 +325,9 @@ export default defineFacet((host) => {
 		});
 	});
 });
+
+/** Now, as `claim` takes it. */
+const sinceNow = () => (Date.now() - CLOCK_MS) * 1000;
 
 /** `path`, as a file tool takes it in `env`, from the repository's top; `undefined`: it is not in a folder of `now`, or by a link. */
 async function pathOf(

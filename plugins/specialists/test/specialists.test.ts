@@ -280,6 +280,31 @@ it("commits the files a chat names, if they are its own and in its folders, and 
 	await assert.rejects(commit(designer, "designs/stand/new.scad"), /somebody else's/);
 	await commit(eve, "designs/stand/old.scad");
 
+	// Taken out of git's index and written again: the removal is somebody's staged work.
+	git("rm", "--quiet", "--cached", inside);
+	await during(designer, () => put(inside, "cube(6);"));
+	await assert.rejects(commit(designer, inside), /staged in git/);
+	assert.match(git("status", "--porcelain", inside), /^D /);
+	git("restore", "--staged", inside);
+	// Deleted by the chat, brought back and deleted again by somebody else.
+	await during(designer, () => rmSync(join(w.folder, inside)));
+	git("restore", inside);
+	rmSync(join(w.folder, inside));
+	await during(designer, () => {});
+	await assert.rejects(commit(designer, inside), /somebody else's/);
+	await work(designer, (own, ctx) => own.claim({ since: 0, gone: null }, ctx));
+	await assert.rejects(commit(designer, inside), /somebody else's/);
+	git("restore", inside);
+	// Its own deletion stays its own while it goes on beside it.
+	await during(designer, () => rmSync(join(w.folder, inside)));
+	await during(designer, () => put("designs/stand/more.scad", "cube();"));
+	await commit(designer, inside, "designs/stand/more.scad");
+	assert.equal(git("diff", "--cached", "--name-only"), "staged.txt");
+	put(".git/MERGE_HEAD", git("rev-parse", "HEAD"));
+	await during(designer, () => put(inside, "cube(7);"));
+	await assert.rejects(commit(designer, inside), /somebody merges/);
+	rmSync(join(w.folder, ".git/MERGE_HEAD"));
+
 	git("checkout", "--quiet", "-b", "elsewhere");
 	await during(designer, () => put(inside, "cube(5);"));
 	await assert.rejects(commit(designer, inside), /not checked out/);
@@ -293,6 +318,9 @@ it("refuses a chat other tools, and write and edit outside its folders", async (
 		write("code.txt"),
 		write("designs/out/b.txt"),
 		code('return await tools.write({ path: "../c.txt", content: "x" })'),
+		callAnswer("edit", { path: "designs/stand/theirs.scad", edits: [{ oldText: "not there", newText: "x" }] }),
+		callAnswer("commit_files", { files: ["designs/stand/theirs.scad"], message: "Not mine" }),
+		callAnswer("commit_files", { files: ["designs/a.txt"], message: "Mine" }),
 		code("return Object.keys(tools).filter((name) => /branches|sessions|things|agent_to_agent|crew/.test(name))"),
 		"Done.",
 	];
@@ -302,7 +330,9 @@ it("refuses a chat other tools, and write and edit outside its folders", async (
 	assert.match(results[0]!, /Successfully wrote/);
 	for (const at of [1, 2, 3])
 		assert.match(results[at]!, /write is refused there: Designer changes files only in designs/);
-	assert.match(results[4]!, /\[\]/);
+	assert.match(results[5]!, /somebody else's/);
+	assert.match(results[6]!, /Committed/);
+	assert.match(results[7]!, /\[\]/);
 	// Its own folder turned into a link leads out of it.
 	renameSync(join(w.folder, "designs"), join(w.folder, "moved"));
 	symlinkSync(".", join(w.folder, "designs"));

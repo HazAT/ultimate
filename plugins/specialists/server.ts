@@ -25,7 +25,7 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type MainModel, MainModels, ultimateAt, ultimateIn } from "../agent/contract.server.ts";
 import type { Memory, MemoryLine } from "../agent/contract.ts";
-import { type OpenFile, OpenSessions, OwnCommits } from "../branches/contract.server.ts";
+import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
 import { send } from "../shared/deliver.ts";
 import { type Mine, type Specialist, type SpecialistId, SpecialistsKind, Wish, type WishData } from "./contract.ts";
 import { serveFollowing } from "./follow.ts";
@@ -185,21 +185,23 @@ export default defineFacet((host, self) => {
 						return open.map(({ path, changed }) => ({ path, mine: claimed.get(path) === changed }));
 					}),
 				gone: (_args, ctx) =>
-					byChat(ctx, async (chat, root) =>
-						(await filesOf(chat, root)).open.flatMap(({ path, changed }) => (changed === 0 ? [path] : [])),
-					),
-				claim: ({ since, path, gone }, ctx) =>
-					byChat(ctx, async ({ project, session, ...chat }, root) => {
-						const { open } = await filesOf({ project, session, ...chat }, root);
-						const files = open.filter((each) =>
-							path !== undefined
-								? each.path === path
-								: each.changed === 0
-									? !gone.includes(each.path)
-									: each.changed >= since,
+					byChat(ctx, async (chat, root) => {
+						const { open, claimed } = await filesOf(chat, root);
+						return open.flatMap(({ path, gone, changed }) =>
+							gone && claimed.get(path) !== changed ? [path] : [],
 						);
-						if (files.length > 0)
-							await store.claim({ project, session, exact: path !== undefined, files: files.map(plain) }, root);
+					}),
+				claim: ({ since, path, gone }, ctx) =>
+					byChat(ctx, async (chat, root) => {
+						const { project, session } = chat;
+						const files = (await filesOf(chat, root)).open.filter((each) =>
+							each.gone
+								? path === undefined && gone !== null && !gone.includes(each.path)
+								: each.changed >= since && (path === undefined || each.path === path),
+						);
+						const claimed = files.map(({ path, changed }) => ({ path, changed }));
+						const exact = path !== undefined;
+						if (files.length > 0) await store.claim({ project, session, exact, files: claimed }, root);
 						return null;
 					}),
 				commit: ({ files, message }, ctx) =>
@@ -210,7 +212,7 @@ export default defineFacet((host, self) => {
 							const now = open.find((each) => each.path === path);
 							if (now !== undefined && claimed.get(path) !== now.changed)
 								throw refused(
-									`${path} was not made or changed last by a tool of this chat, so it counts as somebody else's: leave it to them. If it is yours all the same, as from a command that went on in the background, \`touch\` it and try again`,
+									`${path} was not made or changed last by a tool of this chat, so it counts as somebody else's: leave it to them. If it is yours all the same, as from a command that went on in the background, \`touch\` it, or bring it back and delete it again, and try once more`,
 								);
 						}
 						const named = paths.map((path) => ({ path, changed: claimed.get(path) ?? 0 }));
@@ -265,8 +267,6 @@ async function ownFiles({ project, id, session }: Chat, root: Root) {
 	checkMachine(device, agents, await machineAnswer(await root.get(Things, {}), session, device, agents, root));
 	return is;
 }
-
-const plain = ({ path, changed }: OpenFile) => ({ path, changed });
 
 /** `memory`, with where it was learned only if that is one of `sessions`: another one may be Private. */
 const sourced = ({ source, ...memory }: Memory, sessions: readonly SessionId[]): Memory =>

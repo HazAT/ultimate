@@ -101,8 +101,10 @@ export const LandedFiles = branchesPlugin.local("landed-files", {
 const OpenFile = obj({
 	/** From the repository's top. */
 	path: str(),
-	/** When it was changed last, by the clock no program sets, in microseconds; 0: it is deleted. */
+	/** Names this very state of it: when it was changed last, by the clock no program sets, in microseconds; of one that is `gone`, when its folder was. */
 	changed: int(),
+	/** It is deleted. */
+	gone: bool(),
 	/** Somebody put it into git's index, whole or in part. */
 	staged: bool(),
 });
@@ -123,7 +125,7 @@ export const OwnCommits = branchesPlugin.local("own-commits", {
 		open: method(obj({ folders: arr(str({ min: 1 })) }), arr(OpenFile)),
 		/**
 		 * Commits `files` as they are on the disk, and nothing else: what others changed or staged stays theirs. Refused as a whole for
-		 * one outside `folders`, one that is staged or was changed after `changed`, and while the target isn't checked out there.
+		 * one outside `folders`, one that is staged or not as `changed` names it any more, during a merge, and while the target isn't checked out there.
 		 * It waits for a landing that moves the target now; one still being checked starts its checks again. It pushes nothing.
 		 */
 		commit: method(
