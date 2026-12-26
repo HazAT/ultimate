@@ -110,7 +110,7 @@ export const Run = obj({
 	ms: int(),
 	/** When the session got the news; `null`: it didn't. */
 	sentAt: union([EpochMs, nul()]),
-	/** It made a card in somebody's Inbox. */
+	/** Its news, or why it failed, made a card in somebody's Inbox; not so one that only says that it is over. */
 	inbox: bool(),
 	/** Why the script says that what it watches is over; empty: it doesn't. */
 	over: str(),
@@ -295,12 +295,8 @@ const ScheduleKindV4 = automationsPlugin.thing("schedule", {
 	input: obj({}),
 });
 
-/**
- * A place's automations: one per place, the nearest applies. The ticks open the list; what a caller may do with one
- * automation is decided by their role at the session it sends to (`rights.ts`), at each call and at each fire.
- * Version 5: an agent may act for several people.
- */
-export const ScheduleKind = ScheduleKindV4.evolve((e) =>
+/** Version 5: an agent may act for several people. */
+const ScheduleKindV5 = ScheduleKindV4.evolve((e) =>
 	e
 		.state("automations", whileFollowed(arr(Shown)))
 		.method("list", obj(Asker), arr(Automation))
@@ -313,6 +309,16 @@ export const ScheduleKind = ScheduleKindV4.evolve((e) =>
 		.method("runs", obj({ ...RUNS, ...Asker }), FOUND)
 		.method("script", obj({ ...One, ...Asker }), str())
 		.method("attempt", obj({ ...ATTEMPT, ...Asker }), Attempt),
+);
+
+/**
+ * A place's automations: one per place, the nearest applies. The ticks open the list; what a caller may do with one
+ * automation is decided by their role at the session it sends to (`rights.ts`), at each call and at each fire.
+ * Version 6: who may only read here still stops what is theirs.
+ */
+export const ScheduleKind = ScheduleKindV5.evolve(
+	(e) => e.addTick("stop", { label: messages.message("tickStop"), gives: ["pause", "remove"] }),
+	{ for: { stop: "people" }, atLeast: { stop: viewer } },
 );
 
 export type ScheduleId = IdOf<typeof ScheduleKind>;

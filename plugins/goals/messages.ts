@@ -25,7 +25,7 @@ export const messages = goalsPlugin.messages({
 		noCriteria: "@ultimate hasn't written any yet.",
 		handsOff: "Hands-off",
 		handsOffLine:
-			"While you are away, @ultimate decides in your place and is reminded until the goal ends. It gets no new rights.",
+			"While you are away, @ultimate decides in your place, and Automations reminds it until the goal ends. It gets no new rights.",
 		handsOffFor: (name: string) => `Hands-off for ${name}`,
 		lost: (name: string) => `No longer hands-off: ${name} may no longer write to @ultimate`,
 		waiting: (reason: string) => `Waiting for a person: ${reason}`,
@@ -89,7 +89,7 @@ export const messages = goalsPlugin.messages({
 		noCriteria: "@ultimate hat noch keine geschrieben.",
 		handsOff: "Freie Hand",
 		handsOffLine:
-			"Während du weg bist, entscheidet @ultimate an deiner Stelle und wird erinnert, bis das Ziel endet. Neue Rechte bekommt es nicht.",
+			"Während du weg bist, entscheidet @ultimate an deiner Stelle, und die Automationen erinnern es, bis das Ziel endet. Neue Rechte bekommt es nicht.",
 		handsOffFor: (name: string) => `Freie Hand für ${name}`,
 		lost: (name: string) => `Keine freie Hand mehr: ${name} darf @ultimate nicht mehr schreiben`,
 		waiting: (reason: string) => `Wartet auf einen Menschen: ${reason}`,

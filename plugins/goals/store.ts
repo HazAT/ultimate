@@ -183,7 +183,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			const { every, waiting } = now.row.value;
 			let reminded = true;
 			try {
-				await (await automationsOf(root)).ensure(
+				const automations = await automationsOf(root);
+				// Noted before it is made, so that it goes with the goal also after a crash. While there are none, nothing is to go.
+				await self.tx(async (tx) => {
+					if ((await tx.get(rows, { goal })) !== undefined) tx.update(rows, { goal }, { reminds: 1 });
+				}, root);
+				await automations.ensure(
 					{
 						...kept,
 						title: PLUGIN.name,
@@ -198,7 +203,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				);
 			} catch (error) {
 				if (root.abortSignal?.aborted) throw error;
-				reportError(`goals: no reminder for ${goal}; tried again`, error, root);
+				// Once: the automations may be off for good, and the goal says it.
+				if (away.reminded) reportError(`goals: no reminder for ${goal}; tried again`, error, root);
 				reminded = false;
 			}
 			await self.tx(async (tx) => {
@@ -233,8 +239,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			// Its newest news replaces what @ultimate hasn't heard yet, and an end of its own is none to it.
 			const kept = value.end === null ? row.news : null;
 			const news = what === undefined ? kept : { rev, what, by };
-			const reminds = decidesFor(value) === undefined ? row.reminds : 1;
-			tx.put(rows, { ...row, value, rev, news, reminds, open: value.end === null ? 1 : 0 });
+			tx.put(rows, { ...row, value, rev, news, open: value.end === null ? 1 : 0 });
 			tx.start(jobs, { goal: row.goal, rev }, { key: row.goal });
 			return value;
 		};

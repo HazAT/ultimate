@@ -106,9 +106,10 @@ By the role at the session the automation sends to:
 | --- | --- | --- | --- |
 | See its automations and who made them | yes | yes | yes |
 | Make one | no | yes | yes |
-| Change, pause, resume, run or delete | no | those they made or set | all |
+| Change, resume or run | no | those they made or set | all |
+| Pause or delete | those they made or set | those they made or set | all |
 
-- Who made or set one can still pause and delete it as a Viewer.
+- **A Viewer** has them from before, when they could write here. The page then offers only the two that stop one.
 - **It runs on the right of whoever set it last.** If that person may no longer write to the session, it sends nothing, pauses and says why.
 - **An agent acts for the person who asked it,** and both need the right. That is whoever wrote to it or answered its question last. An automation's message counts as from the person it runs for.
 - **Where it goes by the words of several people, it does only what each of them may:** whoever answered and whoever wrote what the question came from, all who wrote since its last final answer, and, once a message brought along what people said to each other, all who chatted here before. After an answer to a question by Pi Roam's own tool, which `ultimate.ask` replaces, that is all who ever wrote here. What it sets then

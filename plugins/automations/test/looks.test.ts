@@ -275,6 +275,22 @@ it("shows news to the person it runs for and to nobody else, and lends nobody's 
 	assert.deepEqual([message?.person, message?.news?.by, message?.news?.items[0]?.title], [null, "Pat", "Now 2"]);
 });
 
+it("gives news that was to go to a person to no agent, though the script is taken away while a model reads it", async () => {
+	const { automation } = await make(w.owner, { question: "Is it more than five?", to: "inbox" });
+	await until(automation, ([one]) => one?.outcome === "nothing");
+	writeFileSync(site, "2");
+	await w.pass(MINUTE);
+	await until(automation, ([one]) => one?.outcome === "judging");
+	await w.list(w.session, (list, ctx) => list.update({ automation, look: null, asker: w.owner.person }, ctx));
+	await until(automation, ([one]) => one?.outcome === "passed");
+	// What goes to the agent next is its text alone.
+	await w.pass(MINUTE);
+	assert.deepEqual(
+		(await w.firedData(1)).map(({ news }) => news),
+		[undefined],
+	);
+});
+
 it("takes its cards back once the person it runs for lost their right, or it is deleted", async () => {
 	const pat = await w.person("Pat", "participant");
 	const { automation } = await make(pat, { to: "inbox" });

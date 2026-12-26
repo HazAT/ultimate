@@ -20,7 +20,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Alert } from "../shared/icons.tsx";
 import { FunctionsKind, NO_SETTINGS, type Own, type Settings, switched } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { SWITCHED } from "./shipped.ts";
+import { type ShippedName, SWITCHED } from "./shipped.ts";
 
 type Props = ThingSettingsProps<typeof FunctionsKind, ["settings", "pauses"]>;
 
@@ -227,7 +227,7 @@ function OwnFunctions({
 					{used.map(({ name, adds, description }) =>
 						adds ? (
 							<RowNote key={name}>
-								{t("adds", t(name as "explain" | "name"))} {description}
+								{t("adds", t(name as ShippedName))} {description}
 							</RowNote>
 						) : null,
 					)}

@@ -46,14 +46,18 @@ const HANDS_OFF = [
 	"While hands-off, don't ask {name} anything: pick what you would recommend, record it with `decide`, and go on.",
 	"- It gives you no right you didn't have. A landing, a role or anything else that needs a person's approval still needs it: never approve in {name}'s place or get around it. If all that is left waits for one, `pause`.",
 	"- Others who write here decide only for themselves.",
-	"- A reminder comes while the goal is open: check what runs, continue what stopped, and end your turn.",
 ];
+const REMINDED =
+	"- A reminder comes while the goal is open: check what runs, continue what stopped, and end your turn.";
+const NOT_REMINDED =
+	"- No reminder comes now, so nothing brings you back to the goal by itself: end your turn only when what is left waits for something that will wake you, or for a person.";
 
 /** How to work on `goal`: a section of its own, so progress doesn't send it again. */
-export const goalRules = (goal: Goal): string =>
-	[...WORK, ...(decidesFor(goal) === undefined ? [] : HANDS_OFF)]
-		.join("\n")
-		.replaceAll("{name}", goal.handsOff?.name ?? "");
+export function goalRules(goal: Goal): string {
+	const away = decidesFor(goal);
+	if (away === undefined) return WORK.join("\n");
+	return [...WORK, ...HANDS_OFF, away.reminded ? REMINDED : NOT_REMINDED].join("\n").replaceAll("{name}", away.name);
+}
 
 export const REMINDER =
 	"The goal is still open. Look at what you started for it (branches, tests, subagents), continue what stopped, and mark what is met. If everything waits for something that will wake you, end your turn.";

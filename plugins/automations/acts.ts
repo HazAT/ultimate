@@ -47,10 +47,11 @@ function unworded(automation: Automation): Automation {
 /** The same for a run; why a look failed stays, as an agent is asked to repair it. */
 function unwordedRun(run: Run): Run {
 	if (run.outcome === "nothing" || run.outcome === "failed" || run.sentAt !== null) return run;
-	return { ...run, line: NOT_HANDED, news: [], more: run.news.length + run.more, over: "" };
+	return { ...run, line: run.inbox ? NOT_HANDED : NOT_TOLD, news: [], more: run.news.length + run.more, over: "" };
 }
 const NOT_HANDED =
 	"Its news went to a person and is not given to you: they hand it over from their Inbox if they want to.";
+const NOT_TOLD = "Its news is meant for a person, who got no card of it, and is not given to you.";
 
 function jsonIn(text: string): unknown {
 	try {

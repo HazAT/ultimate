@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import type { Schedule } from "../contract.ts";
+import type { AutomationId, Schedule } from "../contract.ts";
 import { World } from "./world.ts";
 
 const MINUTE = 60_000;
@@ -50,6 +50,59 @@ describe("who may", () => {
 		assert.deepEqual(setBy, { kind: "person", person: ed.person, name: "Ed" });
 		await w.list(w.owner, (list, ctx) => list.remove({ automation }, ctx));
 		assert.deepEqual(await w.seen(pat), []);
+	});
+
+	it("a Viewer pauses and deletes what they made or set before, and does nothing else", async () => {
+		const [pat, vera, paul] = await Promise.all([
+			w.person("Pat", "participant"),
+			w.person("Vera", "viewer"),
+			w.person("Paul", "participant"),
+		]);
+		const [mine, asked, later, theirs] = [
+			await w.create(pat, every(HOUR)),
+			await w.create(w.session, every(HOUR), { asker: pat }),
+			await w.create(pat, every(HOUR)),
+			await w.create(w.owner, every(HOUR)),
+		].map(({ automation }) => automation) as [AutomationId, AutomationId, AutomationId, AutomationId];
+		await w.setRole(pat, "viewer");
+		const shown = new Map((await w.seen(pat)).map((row) => [row.automation, [row.mayUse, row.mayRemove]]));
+		assert.deepEqual(
+			[shown.get(mine), shown.get(asked), shown.get(theirs)],
+			[
+				[false, true],
+				[false, true],
+				[false, false],
+			],
+		);
+		// Nobody else's, by nobody: neither by one who may read, nor by another Participant.
+		for (const verb of ["pause", "remove"] as const) {
+			await assert.rejects(w.stop(pat, verb, theirs), /no automation you may change/);
+			for (const other of [vera, paul])
+				await assert.rejects(w.stop(other, verb, mine), /no automation you may change/);
+		}
+		for (const automation of [mine, asked]) await w.stop(pat, "pause", automation);
+		assert.deepEqual(
+			new Set((await w.seen(pat)).map(({ automation, state }) => `${automation} ${state}`)),
+			new Set([`${mine} paused`, `${asked} paused`, `${later} on`, `${theirs} on`]),
+		);
+		// All else needs the tick they no longer have.
+		await assert.rejects(
+			w.list(pat, (list, ctx) => list.resume({ automation: mine }, ctx)),
+			/no write here/,
+		);
+		for (const automation of [mine, asked]) await w.stop(pat, "remove", automation);
+		// With no role but in another session, too, and with none at all nothing.
+		const other = await w.makeSession("Other");
+		await w.setRole(pat, "none");
+		await assert.rejects(w.stop(pat, "remove", later));
+		await w.setRole(pat, "viewer", other);
+		await w.stop(pat, "remove", later, other);
+		assert.deepEqual(
+			(await w.seen(vera)).map(({ automation }) => automation),
+			[theirs],
+		);
+		// It is for people: agents go by the right of whoever asked.
+		await assert.rejects(w.stop(w.session, "pause", theirs), /no stop here/);
 	});
 
 	it("whoever loses the right to write: it pauses instead of firing, and an Editor may take it over", async () => {
