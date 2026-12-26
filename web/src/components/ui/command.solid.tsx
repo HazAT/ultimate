@@ -16,6 +16,7 @@ import type { ComponentProps } from 'solid-js'
 import { writingAs } from '../../sdk/hooks.ts'
 import { runAsItsSource } from './action-source.solid.tsx'
 import type { SourcedAction } from './action-source.solid.tsx'
+import { resolveChildren } from './children.ts'
 import { commandStyles } from './command-styles.ts'
 
 function Command(
@@ -86,7 +87,7 @@ function CommandGroup(
               {props.heading}
             </CommandGroupLabel>
           )}
-          {typeof props.children === 'function' ? props.children(state) : props.children}
+          {resolveChildren(props.children, state)}
         </>
       )}
     </CommandGroupRoot>
