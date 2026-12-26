@@ -3,7 +3,8 @@
 # beside them (Pi Roam's own installer brings no npm), the command, and the patch sets for Pi Roam (`scripts/patches`) of dist/patches
 # and of the release before, as far as they are of the patches that a version's folder in `upstream/` has now. It hangs on the branch
 # `$branch` of <remote>, which it has nothing else in common with. Its number, YYYY.M.N in UTC, counts on from the release before: in its title
-# and in `release.json` (`scripts/install/README.md`), never a git tag. Prints the commit; --push puts it on that branch. A release is the owner's decision.
+# and in `release.json` (`scripts/install/README.md`), never a git tag. Prints the commit; --push puts it on that branch. It also leaves npm's package
+# of it in dist/npm (`scripts/npm-package`), which it never publishes. A release is the owner's decision.
 # usage: scripts/release [--push] [<remote or path of a repository>]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -81,7 +82,7 @@ const [, , file, parent] = process.argv;
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const tried = (...args) => { try { return git(...args); } catch { return ""; } };
 // The first releases had no release.json: they were made of the commit their title names, and count on from the old app's last tag.
-const before = (parent && JSON.parse(tried("show", `${parent}:release.json`) || "null")) ?? {
+const before = (parent ? JSON.parse(tried("show", `${parent}:release.json`) || "null") : null) ?? {
 	version: "2026.12.2",
 	asOf: parent ? (/^Ultimate as of ([0-9a-f]+)$/.exec(git("log", "-1", "--format=%s", parent))?.[1] ?? "") : "",
 	releases: [],
@@ -109,5 +110,7 @@ JS
 id=$(git write-tree)
 commit=$(git commit-tree "$id" ${parent:+-p "$parent"} -m "Ultimate $version as of $(git rev-parse --short HEAD)")
 echo "release: $version" >&2
+# npm's package of the same tree, for the owner to publish by hand (`scripts/npm-package`).
+scripts/npm-package "$commit" >/dev/null
 echo "$commit"
 [ -z "$push" ] || git push --quiet "$to" "$commit:refs/heads/$branch"
