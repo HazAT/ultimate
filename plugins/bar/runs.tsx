@@ -31,13 +31,13 @@ export function Running() {
 	const ours = runs.sources.find(({ ultimate }) => ultimate);
 	return (
 		<Item detail={<Details held={hold.held} runs={runs} />} name={t("runsName")}>
-			<span>
+			<span className={styles.chip}>
 				Pi Roam {nameOf(now)}
 				{now.patched ? ` ${t("patched")}` : ""}
 				{next === null ? "" : ` → ${nameOf(next)}`}
 			</span>
 			{ours === undefined ? null : (
-				<span>
+				<span className={styles.chip}>
 					Ultimate {versionOf(ours) || t("unknown")}
 					{ours.edited ? ` ${t("edited")}` : ""}
 					{ours.next === null ? "" : ` → ${short(ours.next.id)}`}
@@ -51,7 +51,7 @@ function Details({ held, runs }: { readonly held: Held; readonly runs: Told }) {
 	const { t } = useMessages(messages);
 	const { overlap } = useAction(held);
 	// The folders may have changed since the last load.
-	useEffect(() => void overlap((ctx) => held.look({}, ctx)), [held, overlap]);
+	useEffect(() => void overlap((ctx) => held.plain.look({}, ctx)), [held, overlap]);
 	const { git, now, next, uncommitted, folder } = runs.roam;
 	const sources = runs.sources.toSorted(
 		(a, b) => Number(b.ultimate) - Number(a.ultimate) || (a.name < b.name ? -1 : 1),
@@ -101,7 +101,11 @@ function Details({ held, runs }: { readonly held: Held; readonly runs: Told }) {
 					{source.ultimate ? <div>{source.name}</div> : null}
 				</Run>
 			))}
-			<CopyButton aria-label={t("copy")} copiedLabel={t("copied")} density="compact" value={textOf(runs, sources)} />
+			<div>
+				<CopyButton copiedLabel={t("copied")} value={textOf(runs, sources)}>
+					{t("copy")}
+				</CopyButton>
+			</div>
 		</div>
 	);
 }

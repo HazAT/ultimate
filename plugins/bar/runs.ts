@@ -55,7 +55,7 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 	};
 	let look: () => Promise<void> = async () => {};
 
-	contribute(host, barPlugin.id("runs"), (self) => {
+	contribute(host, barPlugin.id("noting"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
 			const { plugins } = runtime.value;
@@ -189,8 +189,10 @@ async function roamNow(commit: string, { plugins, home }: ServerRuntime): Promis
 	const { root } = PI_ROAM_CODE;
 	// A plugin of Pi Roam's own has its version, as this process read it at its start.
 	const version = plugins.rows().all.find(({ origin }) => origin === "earendil")?.manifest?.version ?? "";
-	const folder = shortened(root, home);
 	const head = await headOf(root);
+	/** Of a checkout all of it. */
+	const top = head === "" ? root : join(root, "../..");
+	const folder = shortened(top, home);
 	if (head === "") {
 		const now = built(root, version);
 		const newer = newerBuild(root);
@@ -204,7 +206,7 @@ async function roamNow(commit: string, { plugins, home }: ServerRuntime): Promis
 	}
 	const now = commit === "" ? { ...built(root, version), build: "" } : await codeAt(root, commit, version);
 	const next = commit === "" || commit === head ? null : await codeAt(root, head, await versionAt(root, head));
-	return { git: true, now, next, uncommitted: await uncommittedIn(join(root, "../..")), folder };
+	return { git: true, now, next, uncommitted: await uncommittedIn(top), folder };
 }
 
 /** pi.dev's folder of a build, and ours of one with our patches (`scripts/install/patches.mjs`). */
