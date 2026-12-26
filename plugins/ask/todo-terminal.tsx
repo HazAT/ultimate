@@ -1,13 +1,30 @@
-// The terminal somebody opened from a card, over the page: the whole screen on a phone. Only they see it. Hiding it leaves
-// the command running, and it shows again from the card.
+// The terminal somebody opened from a card, in its tab (`todo-shown.tsx`). Only they see it. Closing the tab leaves the
+// command running, and it shows again from the card.
 import { BACKGROUND_CONTEXT, isChordError, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { type Held, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type FormEvent, type PointerEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+	CommandScope,
+	type Held,
+	plugin,
+	slotOf,
+	useCommandTakes,
+	useHost,
+	useMessages,
+	usePageSlot,
+} from "@earendil-works/pi-roam/v1/web";
+import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
+import {
+	type FormEvent,
+	type PointerEvent,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { Elapsed } from "../shared/elapsed.tsx";
-import { Chevron } from "./icons.tsx";
 import styles from "./todo.module.css";
-import type { Todo, TodoView } from "./todo.ts";
-import { Conceal, Enter, Reveal, Terminal } from "./todo-icons.tsx";
+import type { Todo, TodoId, TodoView } from "./todo.ts";
+import { Conceal, Enter, Reveal } from "./todo-icons.tsx";
 import { todoMessages as messages } from "./todo-messages.ts";
 import { linkIn, openScreen, type Screen } from "./todo-screen.ts";
 
@@ -27,11 +44,24 @@ const KEYS = [
 /** How long it waits before it tries again, in ms. */
 const AGAIN = 1_000;
 
-export function TodoTerminal(props: { readonly held: HeldTodo; readonly view: TodoView; readonly onHide: () => void }) {
-	const { view, onHide } = props;
+/**
+ * When a terminal was to have the focus: as somebody opened it, and as it went with it. Pi Roam draws the page anew when
+ * plugins are loaded, and what is typed next would go elsewhere.
+ */
+export const Wanted = plugin("ultimate.ask").pageSlot<number>("focused-terminal", { initial: 0 });
+/** For how long that counts, in ms. */
+const AT_ONCE = 3_000;
+
+export function TodoTerminal(props: {
+	readonly held: HeldTodo;
+	readonly todo: TodoId;
+	readonly view: TodoView;
+	/** Once it has ended. */
+	readonly onClose: () => void;
+}) {
+	const { todo, view, onClose } = props;
 	const { t } = useMessages(messages);
 	const touch = useTouch();
-	const dialog = useRef<HTMLDialogElement>(null);
 	const place = useRef<HTMLDivElement>(null);
 	const screen = useRef<Screen>(undefined);
 	const send = useRef<(keys: string) => void>(() => {});
@@ -42,13 +72,24 @@ export function TodoTerminal(props: { readonly held: HeldTodo; readonly view: To
 	const [sure, setSure] = useState(false);
 	const { state } = view;
 
+	const wanted = slotOf(useHost(), Wanted, todo);
+	const [wantedAt] = usePageSlot(Wanted, todo);
+	const takes = useCommandTakes();
+	const taken = useRef(takes);
+	taken.current = takes;
+	// Out of sight it can't be measured, so it starts when it is first shown.
+	const shows = usePaneShown();
+	const [started, setStarted] = useState(shows);
+	if (shows && !started) setStarted(true);
+	useLayoutEffect(() => {
+		const host = place.current!;
+		return () => void wanted.set(host.contains(document.activeElement) ? Date.now() : 0);
+	}, [wanted]);
 	useEffect(() => {
-		const element = dialog.current!;
-		element.showModal();
-		return () => element.close();
-	}, []);
-	useVisibleHeight(dialog);
+		if (!touch && Date.now() - wantedAt < AT_ONCE) screen.current?.focus();
+	}, [touch, wantedAt]);
 	useEffect(() => {
+		if (!started) return;
 		const host = place.current!;
 		const end = new AbortController();
 		const { signal } = end;
@@ -79,9 +120,17 @@ export function TodoTerminal(props: { readonly held: HeldTodo; readonly view: To
 			shown.attachCustomKeyEventHandler((event) => {
 				const command = (event.ctrlKey || event.metaKey) && !event.altKey;
 				// The browser copies what is selected, and pastes.
-				return !(command && ((event.key === "c" && shown.hasSelection()) || event.key === "v"));
+				if (command && ((event.key === "c" && shown.hasSelection()) || event.key === "v")) return false;
+				return !taken.current(event);
 			});
-			if (!touch) shown.focus();
+			if (!touch) {
+				if (Date.now() - wanted.read() < AT_ONCE) shown.focus();
+				// Opened, or its tab pressed: the focus goes to what stands around it.
+				const around = host.closest<HTMLElement>("[tabindex]");
+				const take = () => document.activeElement === around && shown.focus();
+				around?.addEventListener("focus", take, { signal });
+				take();
+			}
 			let size = "";
 			let from = 0;
 			while (!signal.aborted) {
@@ -109,7 +158,7 @@ export function TodoTerminal(props: { readonly held: HeldTodo; readonly view: To
 		};
 		run().catch(() => signal.aborted || setStands("gone"));
 		return () => end.abort();
-	}, [touch]);
+	}, [touch, started, wanted]);
 
 	const ended = state.kind === "ran";
 	const how = ended
@@ -118,53 +167,17 @@ export function TodoTerminal(props: { readonly held: HeldTodo; readonly view: To
 			: state.exitCode === 0
 				? t("endedWell")
 				: t("endedBadly", state.exitCode)
-		: stands === "here"
-			? undefined
-			: t(stands);
-	const said = ended && view.run?.sees !== "nobody" ? `${how} ${t("agentKnows")}` : how;
+		: t(stands === "here" ? "runs" : stands);
+	const said = [
+		how,
+		...(ended && view.run?.sees !== "nobody" ? [t("agentKnows")] : []),
+		// Looked at too late.
+		...(ended && stands === "gone" ? [t("gone")] : []),
+	].join(" ");
 	return (
-		<dialog
-			aria-label={t("terminal")}
-			className={styles.terminal}
-			data-todo-terminal={state.kind}
-			onCancel={(event) => {
-				event.preventDefault();
-				onHide();
-			}}
-			ref={dialog}
-		>
-			<header className={styles.bar}>
-				<Terminal />
-				<span className={styles.name}>{view.title}</span>
-				{state.kind === "running" ? <Elapsed className={styles.took} since={state.at} /> : null}
-				{state.kind === "running" ? (
-					<button
-						className={styles.quiet}
-						data-sure={sure ? "" : undefined}
-						data-todo-stop=""
-						onBlur={() => setSure(false)}
-						onClick={() => {
-							setSure(!sure);
-							if (sure) void props.held.plain.stop({}, BACKGROUND_CONTEXT).catch(() => setStands("away"));
-						}}
-						type="button"
-					>
-						{sure ? t("stopSure") : t("stop")}
-					</button>
-				) : null}
-				<button
-					aria-label={ended ? t("close") : t("hide")}
-					className={styles.hide}
-					data-todo-hide=""
-					onClick={onHide}
-					title={ended ? t("close") : t("hide")}
-					type="button"
-				>
-					<Chevron />
-				</button>
-			</header>
+		<CommandScope keeps="control-keys">
 			<div className={styles.screen}>
-				<div className={styles.place} ref={place} />
+				<div className={styles.place} data-todo-terminal={state.kind} ref={place} />
 			</div>
 			{link === undefined ? null : (
 				<a className={styles.link} data-todo-link="" href={link} rel="noreferrer" target="_blank">
@@ -172,26 +185,31 @@ export function TodoTerminal(props: { readonly held: HeldTodo; readonly view: To
 					<span className={styles.address}>{link}</span>
 				</a>
 			)}
-			{said === undefined ? null : (
-				<footer
-					className={styles.said}
-					data-bad={ended && state.exitCode !== 0 ? "" : undefined}
-					aria-live="polite"
-				>
-					<span>{said}</span>
-					{ended ? (
+			<footer className={styles.said} data-bad={ended && state.exitCode !== 0 ? "" : undefined}>
+				<span aria-live="polite">{said}</span>
+				{ended ? (
+					<button data-todo-close="" onClick={onClose} type="button">
+						{t("close")}
+					</button>
+				) : (
+					<>
+						{state.kind === "running" ? <Elapsed className={styles.took} since={state.at} /> : null}
 						<button
-							className={styles.main}
-							data-todo-close=""
-							data-ultimate-key=""
-							onClick={onHide}
+							data-sure={sure ? "" : undefined}
+							data-todo-stop=""
+							disabled={state.kind !== "running"}
+							onBlur={() => setSure(false)}
+							onClick={() => {
+								setSure(!sure);
+								if (sure) void props.held.plain.stop({}, BACKGROUND_CONTEXT).catch(() => setStands("away"));
+							}}
 							type="button"
 						>
-							{t("close")}
+							{sure ? t("stopSure") : t("stop")}
 						</button>
-					) : null}
-				</footer>
-			)}
+					</>
+				)}
+			</footer>
 			{touch && !ended ? (
 				<Typing
 					arrow={(letter) =>
@@ -200,7 +218,7 @@ export function TodoTerminal(props: { readonly held: HeldTodo; readonly view: To
 					send={(keys) => send.current(keys)}
 				/>
 			) : null}
-		</dialog>
+		</CommandScope>
 	);
 }
 
@@ -285,22 +303,3 @@ const useTouch = () =>
 		},
 		() => matchMedia(COARSE).matches,
 	);
-
-/** Keeps `element` in what a phone's keyboard leaves of the screen. */
-function useVisibleHeight(element: { readonly current: HTMLElement | null }): void {
-	useEffect(() => {
-		const visible = window.visualViewport;
-		if (!visible) return;
-		const fit = () => {
-			element.current?.style.setProperty("--visible", `${visible.height}px`);
-			element.current?.style.setProperty("--above", `${visible.offsetTop}px`);
-		};
-		fit();
-		visible.addEventListener("resize", fit);
-		visible.addEventListener("scroll", fit);
-		return () => {
-			visible.removeEventListener("resize", fit);
-			visible.removeEventListener("scroll", fit);
-		};
-	}, [element]);
-}
