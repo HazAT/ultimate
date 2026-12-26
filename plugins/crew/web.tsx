@@ -15,6 +15,7 @@ import { EventCard, EventCode } from "../shared/event-card.tsx";
 import { guarded, saying } from "../shared/guard.tsx";
 import { AgentsKind, AgentsView } from "./agents.ts";
 import { AgentsPage } from "./agents-view.tsx";
+import { crossingParts } from "./at-web.tsx";
 import { CREW_SWITCHES, CrewToolsKind, type TestEnd, TestResult } from "./contract.ts";
 import { FamiliesKind } from "./families.ts";
 import { FamiliesMake, FamiliesSettings } from "./families-view.tsx";
@@ -31,7 +32,8 @@ const Agents = guarded<ComponentProps<typeof AgentsPage>>("the project's agents"
 const Families = guarded<ComponentProps<typeof FamiliesSettings>>("the model families", FamiliesSettings, broken);
 const OwnFamilies = guarded<ComponentProps<typeof FamiliesMake>>("the project's model families", FamiliesMake, broken);
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	crossingParts(host, self);
 	self.contribute(Translations, messages.translations);
 	switchesPage(self, CrewToolsKind, {
 		title: messages.message("kindTitle"),

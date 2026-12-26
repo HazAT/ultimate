@@ -35,6 +35,24 @@ the box. Its agent is told the same. It knows the project's rules and memory, no
 - **Sessions of branches, chats with a [specialist](../specialists/README.md), @ultimate's own, and projects without @ultimate** get none of this. Without a repository its agent isn't told of branches.
 - **The tool,** `draft_for_ultimate`, goes with the crew tools where those are switched off.
 
+## Writing to another agent with @
+
+In a session's main chat, a message that **begins** with `@` and another agent's name goes to that agent, as your message, and its answer comes back into this chat. Anywhere else in a message the name only says whom you mean, and the agent here answers.
+
+- **Whom:** the @ultimate of another project, this project's own from any other session of it, its open coordinators, and Ultimate above all projects. The list behind `@` has those you may write to, before people and files.
+- **The line above the message box** says where the message goes before you send it. "Ask the agent here instead" keeps it here. What you quote first doesn't change whom a message begins with. Nothing leaves for an agent the line didn't name.
+- **Whose words:** your page sends it over your own connection, by Pi Roam's rules for what you may do there. It counts there as if typed there. No agent can bring one about: the server only waits for the answer.
+- **One message, one answer.** Pi Roam records which answer settled which message, and only that one is taken, also when others write there, the agent is at work or the Pi restarts. Where one answer settles several messages, the card says so. Where none can be told for certain it says that.
+- **The answer wakes nobody.** The agent here reads it with the next message somebody sends.
+- **It asks back, fails, is stopped, archived or deleted:** the card says so. What follows a question of its stays in that chat.
+- **Who reads it:** the answer and that agent's name stand here only if everybody who may read this chat may open the other one, and that one isn't Private. Else the card says only that it answered, and whoever asked can bring the answer in. That of Ultimate above all projects is never shown by itself.
+- **There** the message ends with a chip that leads back; it names this chat only to those who may open it.
+- **The connection breaks:** the page tries for a minute, then puts the words back into the box. Sent again from there unchanged, in any tab and after a reload, it is the same message and doesn't arrive twice. Written anew it is another one.
+- **Files and pictures** go along if that agent can read them. If not, nothing is sent, and the message box says which one.
+- **In threads, on the start screen and on question cards** a name only names.
+
+Limits: an answer that comes while you are elsewhere marks nothing as unread. Pi Roam's own entries, its models among them, still stand in the list behind `@`.
+
 ## Helpers
 
 | Role | For | Tools | Answers |
@@ -205,5 +223,5 @@ The server doesn't see whether the message asked for exactly this, and `bash` on
 
 ## When it is off
 
-No principles, side conversations with their handoff, roles, model families (each @ultimate keeps its model, coordinators take their starter's), own agents of a project, background tests, memory limit for sessions or Agents page; helpers get all their starter's tools. **The guard on @ultimate and both sections above are gone too:** Pi Roam's own
+No principles, side conversations with their handoff, messages to other agents with @ (what is on its way there arrives, and its answer comes once it is on again), roles, model families (each @ultimate keeps its model, coordinators take their starter's), own agents of a project, background tests, memory limit for sessions or Agents page; helpers get all their starter's tools. **The guard on @ultimate and both sections above are gone too:** Pi Roam's own
 rules hold, and the global Ultimate is an Admin without limits.

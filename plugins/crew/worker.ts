@@ -47,6 +47,7 @@ import { StandingKind } from "../agent/contract.ts";
 import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
 import { limitSession } from "../shared/memory-group.ts";
 import { isRewritten } from "../shared/rewritten.ts";
+import { serveCrossMentions, serveCrossWorker } from "./at-worker.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
 import { FamiliesKind } from "./families.ts";
 import { memoryWords } from "./memory.ts";
@@ -87,7 +88,9 @@ const callOf = ({ conversationId, taskId }: HookApi) => ({
 	task: Number(taskId),
 });
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	serveCrossWorker(host);
+	serveCrossMentions(self);
 	// Registries are read from an object's `self`.
 	contribute(host, crewPlugin.id("agent"), (part) => {
 		const runtime = part.registry(WorkerRuntime).value;

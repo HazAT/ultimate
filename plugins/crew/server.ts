@@ -26,6 +26,7 @@ import { ownWorker } from "../shared/admit.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { serveAgents } from "./agents-server.ts";
 import { serveAsked } from "./asked.ts";
+import { CrossStore, serveCrossings } from "./at-server.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
 import { serveFamilies } from "./families-server.ts";
 import { Tests } from "./own.ts";
@@ -47,9 +48,11 @@ export default defineFacet((host, self) => {
 	serveFamilies(host);
 	serveAsked(host);
 	serveSide(host);
+	serveCrossings(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(TestRuns, {})).cancel({ session }, ctx);
 		await (await ctx.get(HandoffStore, {})).forget({ session }, ctx);
+		await (await ctx.get(CrossStore, {})).forget({ session }, ctx);
 	});
 	self.contribute(NowParts, { name: crewPlugin.name, lines: helpersOf, everywhere: testsNow });
 	// Registries are read from an object's `self`.

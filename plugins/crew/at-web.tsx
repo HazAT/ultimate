@@ -1,0 +1,813 @@
+// Other agents behind @ in the message box: the list, the line that says where a message goes, its sending, and in the chat
+// what was asked and what came back. Only a message that begins with such a name goes there, only from a session's main chat,
+// and only while that line stands.
+import { Markdown } from "@earendil-works/elanor-markdown/react";
+import { Composer as Box, Button, Chip } from "@earendil-works/elanor-react";
+import {
+	type Context,
+	type Ctx,
+	collect,
+	type FacetHost,
+	type FacetSelf,
+	type Host,
+	idOf,
+	isChordError,
+	type ParamsOf,
+	PI_WORKSPACE,
+	type PiRoamPrincipal,
+	type SessionId,
+	sleep,
+	ThingsList,
+	uuidv7,
+	type WorkspaceId,
+	withAbortSignal,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { type MentionPart, Mentions, mentionPart, rankLabel } from "@earendil-works/pi-roam/v1/mentions";
+import { AgentConversation, AgentKind, type SendPart } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	ErrorLine,
+	useAction,
+	useHeld,
+	useHeldEach,
+	useHost,
+	useLocate,
+	useMe,
+	useMessages,
+	useThing,
+	useThings,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
+import {
+	type ChipProps,
+	type MentionChip,
+	type MentionTypeEntry,
+	MentionTypes,
+	type SourceItem,
+	type SourceProps,
+} from "@earendil-works/pi-roam/v1/web/mentions";
+import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import {
+	Composer,
+	type ComposerProps,
+	composerPart,
+	type EntryRendererProps,
+	entryRenderer,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	type ComponentType,
+	createContext,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { GlobalKind, StandingKind } from "../agent/contract.ts";
+import { type Branch, RepositoryKind } from "../branches/contract.ts";
+import { CoordinatorSign, UltimateSign } from "../branches/contract.web.ts";
+import { AboveComposer, inMainChat } from "../shared/above-composer.tsx";
+import { EventCard, type Tone } from "../shared/event-card.tsx";
+import { firstWords } from "../shared/first-words.ts";
+import { Guard, guarded, saying } from "../shared/guard.tsx";
+import { Return } from "../shared/icons.tsx";
+import { wrapPart } from "../shared/replace-parts.tsx";
+import styles from "./at.module.css";
+import {
+	type Addressed,
+	AgentMention,
+	type AgentSubject,
+	type AnsweredData,
+	AnsweredEntry,
+	type AskedData,
+	AskedEntry,
+	addressedIn,
+	BACK_LABEL,
+	BackMention,
+	CoordinatorMention,
+	type CrossEnd,
+	Crossings,
+	HeardEntry,
+	OWN_LABEL,
+	SEND_MS,
+	type Which,
+} from "./at.ts";
+import { messages } from "./messages.ts";
+import { crewPlugin } from "./plugin.ts";
+import { Way } from "./side-view.tsx";
+
+const CHILDREN = ["info", "children"] as const;
+const LIST = ["list"] as const;
+const SESSION = ["session"] as const;
+const BRANCHES = ["branches"] as const;
+const NOTHING = [] as const;
+
+type Loads = { readonly kind: string };
+const isLoading = ({ kind }: Loads) => kind === "loading";
+
+/** Which of `sessions` this person may write to; `undefined` while that isn't known of all. */
+function useWritable(sessions: readonly SessionId[]): ReadonlySet<SessionId> | undefined {
+	const lists = useHeldEach(
+		ThingsList,
+		sessions.map((workspace) => ({ workspace, kind: AgentKind.name, from: "here" as const })),
+		LIST,
+	);
+	const things = lists.flatMap((list, at) => {
+		const row = list.kind === "ready" ? list.held.data.list.rows[0] : undefined;
+		const thing = row && idOf(AgentKind, row);
+		return thing === undefined ? [] : [{ workspace: sessions[at] as WorkspaceId, thing }];
+	});
+	const agents = useHeldEach(AgentKind.contract, things, NOTHING);
+	if (lists.some(isLoading) || agents.some(isLoading)) return undefined;
+	return new Set(
+		agents.flatMap((agent, at) =>
+			agent.kind === "ready" && agent.held.can.send !== undefined ? [things[at]!.workspace as SessionId] : [],
+		),
+	);
+}
+
+type Found = {
+	readonly session: SessionId;
+	readonly label: string;
+	readonly hint: string;
+	readonly is: Which;
+	readonly icon: ComponentType;
+};
+
+/** How long the list waits for ours, so that they stand on top, in ms. */
+const PATIENCE = 1_500;
+
+/** Reports those of `all` that `query` names, in their order; the list waits a while for what isn't known yet. */
+function useReport({ query, base, report, where }: SourceProps<AgentSubject>, all: readonly Found[] | undefined): void {
+	const known = useKept(all?.filter(({ session }) => session !== where.session));
+	const [late, setLate] = useState(false);
+	useEffect(() => {
+		const timer = setTimeout(() => setLate(true), PATIENCE);
+		return () => clearTimeout(timer);
+	}, []);
+	useEffect(() => {
+		if (!base) return report({ query, items: [], done: true });
+		if (known === undefined) return late ? report({ query, items: [], done: false }) : undefined;
+		const items = known.flatMap(({ session, label, hint, is, icon }, at): SourceItem<AgentSubject>[] => {
+			const rank = rankLabel(query, label);
+			// Characters in order alone, as a path has them, are no name.
+			if (query.trim() !== "" && rank < 50) return [];
+			return [{ key: session, subject: { session, is }, label, hint, icon, score: rank + 2 - at / 100 }];
+		});
+		report({ query, items: items.slice(0, 20), done: true });
+	}, [query, base, known, late, report]);
+}
+
+/** The same array while what it says is the same. */
+function useKept(now: readonly Found[] | undefined): readonly Found[] | undefined {
+	const kept = useRef(now);
+	const same =
+		now?.length === kept.current?.length &&
+		now?.every((each, at) =>
+			Object.entries(each).every(([key, value]) => kept.current?.[at]?.[key as "is"] === value),
+		);
+	if (!same) kept.current = now;
+	return kept.current;
+}
+
+/** The @ultimate of the project of `place`, those of the other projects, and the one above all; `undefined` while it loads. */
+function useUltimates(place: WorkspaceId): readonly Found[] | undefined {
+	const { t } = useMessages(messages);
+	const pi = useWorkspace(PI_WORKSPACE, CHILDREN);
+	const children = pi.kind === "ready" ? pi.held.data.children.rows : undefined;
+	const projects = useMemo(
+		() =>
+			(children ?? [])
+				.filter(({ kind, presence }) => kind === Project.name && presence.kind === "present")
+				.sort((a, b) => a.name.localeCompare(b.name)),
+		[children],
+	);
+	const lists = useHeldEach(
+		ThingsList,
+		projects.map(({ workspace }) => ({ workspace, kind: StandingKind.name, from: "here" as const })),
+		LIST,
+	);
+	const things = lists.flatMap((list, at) => {
+		const row = list.kind === "ready" ? list.held.data.list.rows[0] : undefined;
+		const thing = row && idOf(StandingKind, row);
+		return thing === undefined ? [] : [{ thing, project: projects[at]! }];
+	});
+	const standings = useHeldEach(
+		StandingKind.contract,
+		things.map(({ thing, project: { workspace } }) => ({ workspace, thing })),
+		SESSION,
+	);
+	const root = pi.kind === "ready" ? [pi.held.data.info.workspace] : [];
+	const above = useHeldEach(
+		ThingsList,
+		root.map((workspace) => ({ workspace, kind: GlobalKind.name, from: "here" as const })),
+		LIST,
+	);
+	const tops = above.flatMap((list, at) => {
+		const row = list.kind === "ready" ? list.held.data.list.rows[0] : undefined;
+		const thing = row && idOf(GlobalKind, row);
+		return thing === undefined ? [] : [{ workspace: root[at]!, thing }];
+	});
+	const [global] = useHeldEach(GlobalKind.contract, tops, SESSION);
+	const here = useThings(place, { kind: StandingKind });
+	const own = here.kind === "ready" ? here.rows.findLast(({ hidden }) => !hidden)?.from : undefined;
+	const found: Found[] = things.flatMap(({ project: { workspace, name } }, at) => {
+		const standing = standings[at];
+		const session = standing?.kind === "ready" ? standing.held.data.session : null;
+		if (session === null) return [];
+		const isOwn = workspace === own;
+		return [
+			{
+				session,
+				label: isOwn ? OWN_LABEL : name,
+				hint: t(isOwn ? "crossOwn" : "crossUltimate"),
+				is: isOwn ? "own" : "other",
+				icon: Tile,
+			} as const,
+		];
+	});
+	const globalAt = global?.kind === "ready" ? global.held.data.session : null;
+	if (globalAt !== null)
+		found.push({ session: globalAt, label: "Ultimate", hint: t("crossGlobal"), is: "global", icon: Tile });
+	// In a coordinator's chat or a side conversation, the project's own comes first.
+	found.sort((a, b) => Number(b.is === "own") - Number(a.is === "own"));
+	const writable = useWritable(found.map(({ session }) => session));
+	const loads =
+		[pi, here, ...above, ...lists, ...standings].some(isLoading) || (global !== undefined && isLoading(global));
+	return loads || writable === undefined ? undefined : found.filter(({ session }) => writable.has(session));
+}
+
+/** The open coordinators of the project of `place`; `undefined` while they load. */
+function useCoordinators(place: WorkspaceId): readonly Found[] | undefined {
+	const { t } = useMessages(messages);
+	const list = useThings(place, { kind: RepositoryKind });
+	const row = list.kind === "ready" ? list.rows.findLast(({ hidden }) => !hidden) : undefined;
+	const hold = useThing(RepositoryKind, place, row && idOf(RepositoryKind, row), BRANCHES);
+	const branches = hold.kind === "ready" ? hold.held.data.branches.rows : [];
+	const found = branches.flatMap(({ session, topic, title, hue, stopped, cleanup }): Found[] =>
+		session === null || cleanup.state !== "none"
+			? []
+			: [
+					{
+						session,
+						label: topic || title,
+						hint: t(stopped === null ? "crossCoordinator" : "crossStuck"),
+						is: "coordinator",
+						icon: signOf(hue),
+					},
+				],
+	);
+	const writable = useWritable(found.map(({ session }) => session));
+	const loads = isLoading(list) || (row !== undefined && isLoading(hold));
+	return loads || writable === undefined ? undefined : found.filter(({ session }) => writable.has(session));
+}
+
+const placeOf = ({ where }: SourceProps<AgentSubject>) => where.session ?? where.workspace;
+
+function Ultimates(props: SourceProps<AgentSubject>) {
+	useReport(props, useUltimates(placeOf(props)));
+	return null;
+}
+
+function Coordinators(props: SourceProps<AgentSubject>) {
+	useReport(props, useCoordinators(placeOf(props)));
+	return null;
+}
+
+/**
+ * Makes a name typed in full, and a space after it, what a pick from the list is, at the start of a message: Pi Roam leaves
+ * it as text, as a project's place has the same name as its @ultimate. Only as the space is typed: whoever turns the name
+ * back into text keeps the text.
+ */
+function Typed({ session, text }: { readonly session: SessionId; readonly text: string }) {
+	const agents = [...(useUltimates(session) ?? []), ...(useCoordinators(session) ?? [])];
+	const { insert, getValue } = Box.useActions<MentionChip>();
+	const before = useRef(text);
+	const typed = text.slice(1, -1).toLowerCase();
+	const was = before.current;
+	const named = agents.filter((each) => each.session !== session && each.label.toLowerCase() === typed);
+	const longer = agents.some(({ label }) => label.toLowerCase().startsWith(`${typed} `));
+	const [found] = text === `${was} ` && named.length === 1 && !longer ? named : [];
+	const type = found?.is === "coordinator" ? CoordinatorMention.name : AgentMention.name;
+	useEffect(() => {
+		before.current = text;
+	}, [text]);
+	useEffect(() => {
+		if (found === undefined) return;
+		const { session, is, label } = found;
+		// Where only one thing has the name, Pi Roam's own list does this first.
+		const timer = setTimeout(() => {
+			if (getValue().length === 1 && getValue()[0] === text)
+				insert([{ kind: "mention", id: uuidv7(), label, type, subject: { session, is } }, " "], {
+					at: { start: 0, end: text.length },
+				});
+		});
+		return () => clearTimeout(timer);
+	});
+	return null;
+}
+
+const Tile = () => (
+	<span className={styles.sign}>
+		<UltimateSign />
+	</span>
+);
+const signs = new Map<Branch["hue"], ComponentType>();
+/** One component per colour, as the list wants a component. */
+function signOf(hue: Branch["hue"]): ComponentType {
+	const made =
+		signs.get(hue) ??
+		(() => (
+			<span className={styles.sign}>
+				<CoordinatorSign hue={hue} />
+			</span>
+		));
+	signs.set(hue, made);
+	return made;
+}
+const PlainSign = signOf(null);
+
+/** The way back at the end of such a message, by that chat's name for who may open it. */
+function BackChip({ subject, WithTooltip }: ChipProps<{ readonly session: SessionId }>) {
+	const { t } = useMessages(messages);
+	const at = useLocate({ kind: "workspace", workspace: subject.session });
+	return (
+		<WithTooltip render={<Chip.Root density="compact" variant="soft" />} tooltip={t("crossBackWhat")}>
+			<Chip.Icon>
+				<Return />
+			</Chip.Icon>
+			<Chip.Label>{at.kind === "ready" ? <ChatName session={subject.session} /> : t("crossBack")}</Chip.Label>
+		</WithTooltip>
+	);
+}
+
+/** A chat's name for who may read it: one may see a session and not its chat. */
+function ChatName({ session }: { readonly session: SessionId }) {
+	const { t } = useMessages(messages);
+	const agent = useSessionAgent(session, NOTHING);
+	const hold = useWorkspace(session, INFO);
+	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
+	return agent.kind === "ready" && info?.present ? info.name : t("crossBack");
+}
+const INFO = ["info"] as const;
+
+/** An agent, and the id of the chip that names it: a draft keeps it in any tab and over a reload, a pasted name has another. */
+type Named = { readonly to: SessionId; readonly chip: string };
+
+/**
+ * What the line told the box around it. Nothing leaves for another agent than the one it names in that moment, or named as a
+ * message left the box whose files were still uploading.
+ */
+type Told = {
+	/** The line stands there. */
+	stands: boolean;
+	/** The box itself is gone. */
+	gone: boolean;
+	named: Named | undefined;
+	/** Messages that wait for their files, by the files' names. */
+	readonly waiting: (Named & { readonly files: readonly string[] })[];
+};
+const LineStands = createContext<Told | undefined>(undefined);
+
+const Line = inMainChat(({ session }) => {
+	const { t } = useMessages(messages);
+	const stands = useContext(LineStands);
+	useLayoutEffect(() => {
+		if (stands === undefined) return;
+		stands.stands = true;
+		return () => {
+			stands.stands = false;
+		};
+	}, [stands]);
+	const value = Box.useValue((now: readonly (string | MentionChip)[]) => now);
+	const actions = Box.useActions<MentionChip>();
+	const to = stands === undefined ? undefined : addressedIn(value);
+	const crossings = useHeld(Crossings, { session }, OPEN);
+	const me = useMe();
+	const open = crossings.kind === "ready" && me?.kind === "person" ? crossings.held.data.open : [];
+	const leaving = open.filter(
+		({ step, person }) => step === "sending" && me?.kind === "person" && person === me.person,
+	);
+	const turn = ({ at, here }: Addressed) => {
+		const chip = value[at] as MentionChip;
+		const start = value.slice(0, at).reduce((sum, part) => sum + (typeof part === "string" ? part.length : 1), 0);
+		const { here: _, ...subject } = chip.subject as AgentSubject;
+		const turned = { ...chip, id: uuidv7(), subject: here ? subject : { ...subject, here: true as const } };
+		actions.insert(turned, { at: { start, end: start + 1 } });
+		if (!matchMedia("(pointer: coarse)").matches) actions.focus({ at: "end" });
+	};
+	const [only] = value;
+	if (stands !== undefined && value.length === 1 && typeof only === "string" && only.startsWith("@"))
+		return <Typed session={session} text={only} />;
+	if (to === undefined && leaving.length === 0) return null;
+	return (
+		<AboveComposer>
+			{leaving.length === 0 ? null : (
+				<div className={styles.line} data-ultimate-cross-line="leaving">
+					<span className={styles.words}>{t("crossOnItsWay")}</span>
+				</div>
+			)}
+			{to === undefined ? null : to.here ? (
+				<Stays onTurn={() => turn(to)} to={to} />
+			) : (
+				<Goes
+					chip={(value[to.at] as MentionChip).id}
+					files={filesIn(value)}
+					onTurn={() => turn(to)}
+					session={session}
+					to={to}
+					told={stands!}
+				/>
+			)}
+		</AboveComposer>
+	);
+});
+const OPEN = ["open"] as const;
+
+type Turns = { readonly to: Addressed; readonly onTurn: () => void };
+
+function Stays({ to, onTurn }: Turns) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.line} data-ultimate-cross-line="here">
+			<span className={styles.words}>{t("crossStays", to.label)}</span>
+			<Button density="compact" hierarchy="secondary" onClick={onTurn}>
+				{t("crossSendThere")}
+			</Button>
+		</div>
+	);
+}
+
+/** The names of the files in `value` that are still uploading. */
+const filesIn = (value: readonly (string | { readonly kind: string; readonly label: string })[]) =>
+	value.flatMap((part) => (typeof part !== "string" && part.kind === "upload" ? [part.label] : []));
+
+/** The agent of `to` as it is seen from `session` now; `undefined`: this person can't write to it from there. */
+function useAgent(session: SessionId, to: SessionId): Found | "loading" | undefined {
+	const [ultimates, coordinators] = [useUltimates(session), useCoordinators(session)];
+	const found = [...(ultimates ?? []), ...(coordinators ?? [])].find((each) => each.session === to);
+	if (found !== undefined) return to === session ? undefined : found;
+	return ultimates === undefined || coordinators === undefined ? "loading" : undefined;
+}
+
+/** Named by who that agent is now, seen from here: what the chip says may come from another chat. */
+function Goes(
+	props: Turns & {
+		readonly session: SessionId;
+		readonly told: Told;
+		readonly chip: string;
+		readonly files: readonly string[];
+	},
+) {
+	const { to, onTurn, session, told, chip, files } = props;
+	const { t } = useMessages(messages);
+	const found = useAgent(session, to.session);
+	const known = typeof found === "object";
+	const uploading = useRef(files);
+	useLayoutEffect(() => {
+		uploading.current = files;
+	});
+	useLayoutEffect(() => {
+		if (!known) return;
+		const { waiting } = told;
+		const named = { to: to.session, chip };
+		told.named = named;
+		return () => {
+			told.named = undefined;
+			if (uploading.current.length > 0) waiting.push({ ...named, files: uploading.current });
+		};
+	}, [known, told, to.session, chip]);
+	return (
+		<div className={styles.line} data-ultimate-cross-line={known ? "there" : "unknown"}>
+			<span className={styles.words}>
+				{known ? (
+					<>
+						{t("crossTo")} <b>{nameOf({ which: found.is, label: found.label }, t)}</b>, {t("crossGoes")}
+					</>
+				) : (
+					t(found === "loading" ? "crossLooking" : "crossUnknown", to.label)
+				)}
+			</span>
+			<Button density="compact" hierarchy="secondary" onClick={onTurn}>
+				{t("crossKeep")}
+			</Button>
+		</div>
+	);
+}
+
+const useWords = () => useMessages(messages).t;
+type T = ReturnType<typeof useWords>;
+
+function nameOf({ which, label }: { readonly which: Which; readonly label: string }, t: T): string {
+	switch (which) {
+		case "own":
+			return t("crossToOwn");
+		case "global":
+			return t("crossToGlobal");
+		case "coordinator":
+			return t("crossToCoordinator", label);
+		case "other":
+			return t("crossToOther", label);
+	}
+}
+
+type Wrapped = ComposerProps & { readonly BuiltIn: ComponentType<ComposerProps> };
+
+/** Its name on a card. */
+const calledOf = ({ which, label }: { readonly which: Which; readonly label: string }, t: T): string =>
+	which === "own" ? "@ultimate" : which === "global" ? t("crossToGlobal") : label || t("crossNameless");
+
+/** Pi Roam's message box, whose messages to another agent leave from here; where ours breaks, its own alone. */
+function Crossing({ BuiltIn, ...props }: Wrapped) {
+	return (
+		<Guard fallback={<BuiltIn {...props} />} what="messages to other agents">
+			<Sending {...props} BuiltIn={BuiltIn} />
+		</Guard>
+	);
+}
+
+function Sending({ BuiltIn, ...props }: Wrapped) {
+	const { t } = useMessages(messages);
+	const host = useHost();
+	const [told] = useState<Told>(() => ({ stands: false, gone: false, named: undefined, waiting: [] }));
+	useLayoutEffect(() => {
+		told.gone = false;
+		return () => {
+			told.gone = true;
+		};
+	}, [told]);
+	const { session } = props.where;
+	const send: ComposerProps["send"] = async (parts, how, context, handOver) => {
+		const to = addressedIn(parts);
+		if (session === undefined || to === undefined || to.here) return props.send(parts, how, context, handOver);
+		const sent = parts.flatMap((part) => (typeof part === "string" ? [] : [part.label]));
+		const waited = told.waiting.findIndex(
+			(each) => each.to === to.session && each.files.every((file) => sent.includes(file)),
+		);
+		const named = waited === -1 ? told.named : told.waiting.splice(waited, 1)[0];
+		if (named?.to !== to.session) {
+			// In a thread, or where the line failed: there a name only names.
+			if (!told.stands && !told.gone) return props.send(parts, how, context, handOver);
+			throw new Error(t("crossUnseen", to.label));
+		}
+		// Another way picked in Send's menu than the line says: neither is guessed.
+		if (how.to !== (props.chat?.on ? "people" : "agent")) throw new Error(t("crossPicked", to.label));
+		const rest = without(parts, to.at);
+		if (rest.length === 0) throw new Error(t("crossNothing"));
+		const key = `${named.chip}:${sumOf(JSON.stringify([to.session, rest]))}`;
+		const times = left.get(key) ?? 0;
+		left.set(key, times + 1);
+		const leaving = { session, to, parts: rest, whenBusy: how.whenBusy, id: `${key}:${times}` };
+		try {
+			await cross(host as Host<PiRoamPrincipal>, leaving, t, context);
+		} catch (error) {
+			// It comes back into the box, and sent again it is the same message.
+			left.set(key, times);
+			throw error;
+		}
+	};
+	return (
+		<LineStands value={told}>
+			<BuiltIn {...props} send={send} />
+		</LineStands>
+	);
+}
+
+/** `parts` without the name at `at`; empty where nothing else is said. */
+function without(parts: readonly SendPart[], at: number): SendPart[] {
+	const after = parts.slice(at + 1);
+	if (typeof after[0] === "string") after[0] = after[0].trimStart();
+	const rest = [...parts.slice(0, at), ...after].filter((part) => part !== "");
+	return rest.every((part) => typeof part === "string" && part.trim() === "") ? [] : rest;
+}
+
+type Leaving = {
+	readonly session: SessionId;
+	readonly to: Addressed;
+	readonly parts: SendPart[];
+	readonly whenBusy: "steer" | "followUp";
+	readonly id: string;
+};
+
+/** It isn't there, and trying again helps nobody. */
+class Refused extends Error {}
+
+/** How long one try may take, in ms. */
+const TRY_MS = 15_000;
+
+/** How often the same words left this page behind the same chip: a message copied within the box is another one. */
+const left = new Map<string, number>();
+
+/** A short sum of `text`, which tells an edited message from the one before. No secret, and there without a secure page. */
+function sumOf(text: string): string {
+	let [a, b] = [0xdeadbeef, 0x41c6ce57];
+	for (let at = 0; at < text.length; at++) {
+		const code = text.charCodeAt(at);
+		a = Math.imul(a ^ code, 2654435761);
+		b = Math.imul(b ^ code, 1597334677);
+	}
+	return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+
+/** Sends it over this person's own connection, by Pi Roam's rules for what they may do there. */
+async function cross(host: Host<PiRoamPrincipal>, leaving: Leaving, t: T, context: Context): Promise<void> {
+	const { session, to, parts, whenBusy, id } = leaving;
+	const text = parts
+		.map((part) => (typeof part === "string" ? part : `@${part.label}`))
+		.join("")
+		.trim();
+	const attempt = async (root: Ctx<PiRoamPrincipal>) => {
+		const crossings = await root.get(Crossings, { session });
+		// Before each try: this page may have slept, and the server waits only so long.
+		const expect = () => crossings.expect({ cross: id, to: to.session, text }, root);
+		const there = { session: to.session, conversation: (await expect()).conversation };
+		const since = Date.now();
+		const unread = await unreadable(there, parts, root);
+		if (unread !== undefined) throw new Refused(t("crossUnreadable", to.label, unread));
+		const feed = withTicks(await root.get(AgentConversation, there), "send");
+		if (feed === undefined) throw new Refused(t("crossNoWrite"));
+		const back = mentionPart(BackMention, { session }, BACK_LABEL);
+		await feed.submit({ parts: [...parts, " ", back], whenBusy, requestId: id }, root);
+		if (Date.now() - since > TRY_MS) await expect();
+	};
+	const limited = () => withAbortSignal(AbortSignal.timeout(TRY_MS), context);
+	const arrived = () =>
+		host.root(
+			async (root) => (await (await root.get(Crossings, { session })).drop({ cross: id }, root)).arrived,
+			limited(),
+		);
+	for (const until = Date.now() + SEND_MS; ; await sleep(1_000, context))
+		try {
+			await host.root(attempt, limited());
+			break;
+		} catch (error) {
+			context.abortSignal?.throwIfAborted();
+			const isRefused =
+				error instanceof Refused || isChordError(error, "forbidden") || isChordError(error, "invalid");
+			if (!isRefused && Date.now() < until) continue;
+			// A try before may have arrived and only its reply been lost.
+			const isThere = await arrived().catch(() => undefined);
+			if (isThere) break;
+			// Still on its way, maybe: the same words sent again are the same message.
+			if (!isRefused || isThere === undefined) throw new Error(t("crossLate"));
+			throw error;
+		}
+}
+
+/** The first file, picture or other thing in `parts` that the agent there can't read, by its label. */
+async function unreadable(
+	at: ParamsOf<typeof Mentions>,
+	parts: readonly SendPart[],
+	root: Ctx<PiRoamPrincipal>,
+): Promise<string | undefined> {
+	const mentions = parts.filter((part): part is MentionPart => typeof part !== "string");
+	if (mentions.length === 0) return undefined;
+	const checked = withTicks(await root.get(Mentions, at), "send");
+	const asked = mentions.map(({ type, subject }) => ({ type, subject }));
+	const answers = await checked?.check({ mentions: asked }, root);
+	return answers === undefined ? mentions[0]!.label : mentions[answers.indexOf("unavailable")]?.label;
+}
+
+type Shown = { readonly which: Which; readonly label: string };
+
+/** `Card` with the agent's name: where it was kept back, for who sees that agent from here, by who it is. */
+function named<D extends AskedData>(Card: ComponentType<EntryRendererProps<D> & { readonly agent: Shown }>) {
+	function Asks(props: EntryRendererProps<D>) {
+		const found = useAgent(props.session, props.entry.data.to);
+		const agent = typeof found === "object" ? { which: found.is, label: found.label } : props.entry.data;
+		return <Card {...props} agent={agent} />;
+	}
+	return (props: EntryRendererProps<D>) =>
+		props.entry.data.label === "" ? <Asks {...props} /> : <Card {...props} agent={props.entry.data} />;
+}
+
+const Asked = named<AskedData>(({ entry, session, agent }) => {
+	const { t } = useMessages(messages);
+	const { cross, to, person, name, text } = entry.data;
+	const { which } = agent;
+	const me = useMe();
+	const hold = useHeld(Crossings, { session }, OPEN);
+	const step = hold.kind === "ready" ? hold.held.data.open.find((each) => each.cross === cross)?.step : undefined;
+	const isMine = me?.kind === "person" && me.person === person;
+	const stands = step === undefined ? undefined : t(step === "queued" ? "crossQueued" : "crossPlaced");
+	const called = calledOf(agent, t);
+	const asked = isMine ? t("crossYou", called) : t("crossSomebody", name, called);
+	return (
+		<EventCard
+			action={<Way session={to} words={t("crossOpen")} />}
+			data={{ "data-ultimate-asked": step ?? "over" }}
+			Icon={which === "coordinator" ? CoordinatorTile : UltimateSign}
+			lead={{ text, line: firstWords(text), full: <Said text={text} /> }}
+			state={stands === undefined ? asked : `${asked} · ${stands}`}
+			tone="link"
+		/>
+	);
+});
+
+const CoordinatorTile = () => <CoordinatorSign hue={null} />;
+
+const ENDS = {
+	answered: { words: "crossAnswered", tone: "link" },
+	held: { words: "crossHeld", tone: "link" },
+	asks: { words: "crossAsks", tone: "warning" },
+	failed: { words: "crossFailed", tone: "negative" },
+	stopped: { words: "crossStopped", tone: "warning" },
+	archived: { words: "crossArchived", tone: "warning" },
+	gone: { words: "crossGone", tone: "warning" },
+	unclear: { words: "crossUnclear", tone: "warning" },
+	unsent: { words: "crossUnsent", tone: "negative" },
+} as const satisfies Readonly<Record<CrossEnd, { readonly words: string; readonly tone: Tone }>>;
+
+/** The longest answer that stands open at once. */
+const OPEN_MAX = 800;
+
+const Answered = named<AnsweredData>(({ entry, session, agent }) => {
+	const { t } = useMessages(messages);
+	const { cross, end, to, person, said, cut, shared } = entry.data;
+	const { which } = agent;
+	const { words, tone } = ENDS[end];
+	const under = end === "asks" ? t("crossAsksWhere") : end === "held" ? t("crossHeldWhy") : cut ? t("crossCut") : "";
+	const text = said === "" ? under : said;
+	return (
+		<EventCard
+			action={end === "gone" ? null : <Way session={to} words={t("crossOpen")} />}
+			always={end === "held" || (end === "answered" && said.length <= OPEN_MAX)}
+			data={{ "data-ultimate-answered": end }}
+			Icon={tone === "link" ? (which === "coordinator" ? CoordinatorTile : UltimateSign) : undefined}
+			lead={text === "" ? undefined : { text, line: firstWords(text), full: <Said text={text} /> }}
+			meta={shared ? t("crossShared") : undefined}
+			state={t(words, calledOf(agent, t))}
+			tone={tone}
+		>
+			{said !== "" && under !== "" ? <p className={styles.quiet}>{under}</p> : null}
+			{end === "held" ? <Bring cross={cross} person={person} session={session} /> : null}
+		</EventCard>
+	);
+});
+
+/** The key that shows an answer held back, for whoever asked. */
+function Bring({ session, cross, person }: Pick<AnsweredData, "cross" | "person"> & { readonly session: SessionId }) {
+	const { t } = useMessages(messages);
+	const me = useMe();
+	const hold = useHeld(Crossings, { session }, HELD);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const action = useAction(held);
+	if (me?.kind !== "person" || me.person !== person || !held?.data.held.includes(cross)) return null;
+	return (
+		<>
+			<div className={styles.bring}>
+				<Button
+					density="compact"
+					hierarchy="secondary"
+					onClick={() => void action.run((ctx) => held.plain.bring({ cross }, ctx))}
+					pending={action.pending}
+				>
+					{t("crossBring")}
+				</Button>
+				<p className={styles.quiet}>{t("crossBringWho")}</p>
+			</div>
+			<ErrorLine text={action.error} />
+		</>
+	);
+}
+const HELD = ["held"] as const;
+
+const Said = ({ text }: { readonly text: string }) => <Markdown text={text} />;
+
+const broken = saying(messages.message("broken"));
+
+export function crossingParts(host: FacetHost<PiRoamPrincipal>, self: FacetSelf): void {
+	const open = ({ session }: { readonly session: SessionId }) =>
+		({ kind: "target", target: { kind: "workspace", workspace: session } }) as const;
+	const describe = ({ is }: AgentSubject) =>
+		messages.message(is === "coordinator" ? "crossCoordinator" : is === "global" ? "crossToGlobal" : "crossUltimate");
+	// `mentionType` gives each type a group of its own below all others; these stand with people and with things.
+	collect(self, MentionTypes, [
+		{
+			type: AgentMention,
+			group: "people",
+			page: { title: messages.message("crossAgents"), icon: Tile, source: Ultimates, open, describe },
+		},
+		{
+			type: CoordinatorMention,
+			group: "things",
+			page: { title: messages.message("crossHere"), icon: PlainSign, source: Coordinators, open, describe },
+		},
+		{
+			type: BackMention,
+			group: "own",
+			page: { title: messages.message("crossBack"), icon: Return, chip: BackChip, open },
+		},
+	] as unknown as MentionTypeEntry[]);
+	wrapPart(host, crewPlugin.id("crossing"), Composer, Crossing);
+	composerPart(self, {
+		slot: "below",
+		part: crewPlugin.id("crossing-line"),
+		component: guarded("where a message goes", Line),
+	});
+	entryRenderer(self, AskedEntry, guarded("a message to another agent", Asked, broken));
+	entryRenderer(self, AnsweredEntry, guarded("another agent's answer", Answered, broken));
+	entryRenderer(self, HeardEntry, () => null);
+}
