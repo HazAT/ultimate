@@ -23,6 +23,7 @@ import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, ids, type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { answered, appears, runs, World } from "../../crew/test/world.ts";
+import { ToDos } from "../contract.server.ts";
 import { Todo, TodoEndEntry, type TodoId, type TodoState, type TodoView } from "../todo.ts";
 import { Todos } from "../todo-own.ts";
 
@@ -277,6 +278,24 @@ describe("a command somebody has to run", () => {
 				),
 			);
 		await assert.rejects(asking(participant), (error) => isChordError(error, "invalid"));
+		// A plugin asks no Editor either who may not use that machine.
+		const party = { kind: "person", person: other.person } as const;
+		const share = (role: "none" | "editor") =>
+			as(w.owner, async (ctx) =>
+				withTicks(await ctx.get(Workspace, { workspace: w.project }), "share")!.setRole(
+					{ party, role, thing: machine as never },
+					ctx,
+				),
+			);
+		const wanted = { title: "t", why: "w", command: "true", machine: machine as never, folder: w.folder };
+		const plugin = () =>
+			w.asServer(async (ctx) =>
+				(await ctx.get(ToDos, {})).ask({ session, call: "plugin", ...wanted, to: other.person }, ctx),
+			);
+		await share("none");
+		await refused(plugin());
+		await share("editor");
+		await plugin();
 		// What a person reads has to be what runs.
 		await assert.rejects(asking(other, "echo a\u202Eb"), /doesn't show/);
 		await assert.rejects(asking(other, "echo a\rb"), /doesn't show/);

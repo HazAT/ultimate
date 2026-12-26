@@ -11,7 +11,7 @@ Small fixed prompts that a cheap, fast model answers beside the agent's own work
 - **The first model** is set by [Ultimate's setup](../setup/README.md#the-functions-model), once. Without that plugin, and where no small model fits, there is none and nothing is sent.
 - **Settings, Functions** chooses another model or none, for the whole Pi or for one project instead, and switches each function. What a person chose there stays, "no model" too: no update and no further provider
   changes it. A small model without thinking is enough: a line is about 250 tokens in and 15 out.
-- **If the model is slow, fails or is missing,** everything looks as it would without this plugin. A call has 20 seconds and isn't tried again. After three failures in a row the model isn't asked for 10 minutes, and the settings say why.
+- **If the model is slow, fails or is missing,** everything looks as it would without this plugin. A call has 20 seconds and isn't tried again. After three failures in a row the model isn't asked for 10 minutes, and the settings say why. A session that isn't offered the model gets no answer, which holds up no other.
 
 A line can be wrong and sound sure. Nothing acts on it.
 

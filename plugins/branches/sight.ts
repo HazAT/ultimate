@@ -208,8 +208,8 @@ function partyOf(key: CallerKey): Party {
 	throw new Error(`branches: ${key} is nobody who sees sessions`);
 }
 
-/** Follows the sessions Pi Roam's own lists show `caller`: the live ones and the archived ones. */
-async function followOpen(
+/** Follows the sessions Pi Roam's own lists show `caller`, live and archived: each value has all of them, never some pages. */
+export async function followOpen(
 	caller: Party,
 	host: Host,
 	observer: FollowObserver<unknown>,
@@ -231,12 +231,11 @@ async function followOpen(
 	};
 	const kind = SessionWorkspace.name;
 	const places = { under: PI_WORKSPACE, kind, containers: false, makes: "", activity: false };
-	let more = () => {};
 	const archive = { workspace: PI_WORKSPACE, screen: branchesPlugin.name };
 	void asCaller(
 		host,
 		principal,
-		async (ctx) => (await ctx.get(RolePlaces, places)).list,
+		(ctx) => ctx.get(RolePlaces, places),
 		({ rows }) => {
 			found.live = rows.map(({ workspace }) => workspace as SessionId);
 			told();
@@ -246,37 +245,47 @@ async function followOpen(
 	void asCaller(
 		host,
 		principal,
-		async (ctx) => {
-			const held = await ctx.get(ArchivedList, archive);
-			more = () => void held.more(ctx).catch(() => {});
-			return held.list;
-		},
-		({ rows, moreAfter }) => {
+		(ctx) => ctx.get(ArchivedList, archive),
+		({ rows }) => {
 			found.archived = rows.map(({ workspace }) => workspace as SessionId);
 			told();
-			if (moreAfter) more();
 		},
 		own,
 	);
 	return { value: await first.promise, detach: cancel };
 }
 
-/** Follows a list as `principal` until `context` ends: `tell` hears its rows, and none while it has none for them. */
+type Rows<Row> = { rows: Row[]; moreAfter: boolean };
+/** A list of Pi Roam's; `more`: one it gives in pages. */
+type Listed<Row> = { readonly list: Watchable<Rows<Row>>; more?(ctx: Ctx<PiRoamPrincipal>): Promise<unknown> };
+
+/**
+ * Follows a list as `principal` until `context` ends: `tell` hears its rows once all pages are there, and none while it has
+ * none for them.
+ */
 async function asCaller<Row>(
 	host: Host,
 	principal: PiRoamPrincipal,
-	open: (ctx: Ctx<PiRoamPrincipal>) => Promise<Watchable<{ rows: Row[]; moreAfter: boolean }>>,
-	tell: (list: { rows: Row[]; moreAfter: boolean }) => void,
+	open: (ctx: Ctx<PiRoamPrincipal>) => Promise<Listed<Row>>,
+	tell: (list: { rows: Row[] }) => void,
 	context: Context,
 ): Promise<void> {
 	for (let delay = 1_000; ; delay = Math.min(delay * 2, 60_000)) {
 		try {
 			await host.root(
 				async (ctx) => {
-					const watch = await (await open(ctx)).watch(ctx);
-					tell(watch.value);
-					watch.start(async (call) => tell(call.kind === "value" ? call.value : { rows: [], moreAfter: false }));
-					await watch.closed;
+					const held = await open(ctx);
+					const watch = await held.list.watch(ctx);
+					const failed = Promise.withResolvers<never>();
+					// It may fail before anything waits for it below, as when the reader goes this moment.
+					failed.promise.catch(() => {});
+					const hear = (now: Rows<Row>) => {
+						if (now.moreAfter && held.more !== undefined) held.more(ctx).catch(failed.reject);
+						else tell(now);
+					};
+					hear(watch.value);
+					watch.start(async (call) => hear(call.kind === "value" ? call.value : { rows: [], moreAfter: false }));
+					await Promise.race([watch.closed, failed.promise]);
 				},
 				context,
 				{ principal },
@@ -286,7 +295,7 @@ async function asCaller<Row>(
 			if (!isChordError(error, "forbidden")) reportError("branches: a reader's sessions", error, BACKGROUND_CONTEXT);
 		}
 		if (context.abortSignal?.aborted) return;
-		tell({ rows: [], moreAfter: false });
+		tell({ rows: [] });
 		try {
 			await sleep(delay, context);
 		} catch {

@@ -49,6 +49,7 @@ describe("a branch on another machine", () => {
 		const newer = commit(w.source, "file.txt", "ours\n");
 		await w.submit(session, "a");
 		await w.inputs(session, /conflicts with main in file\.txt/);
+		assert.equal(existsSync(`${clone}.back`), false);
 		assert.equal(git(clone, "rev-parse", "main"), newer);
 		assert.throws(() => git(clone, "merge", "--quiet", "main"));
 		const merged = commit(clone, "file.txt", "both\n");
