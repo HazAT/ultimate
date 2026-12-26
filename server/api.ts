@@ -378,14 +378,16 @@ export async function createApi(
     if (ops.length) {
       sentTasks = next
       events.emit('tasksOps', ops)
-      publishSummaries(
-        summaries.map((summary) => ({
-          ...summary,
-          busy: Object.values(next.tasks).some(
-            (task) => task.conversationId === summary.id && !task.background,
-          ),
-        })),
-      )
+      const busyIds = new Set<ConversationId>()
+      for (const task of Object.values(next.tasks))
+        if (!task.background) busyIds.add(task.conversationId)
+      if (summaries.some((summary) => summary.busy !== busyIds.has(summary.id)))
+        publishSummaries(
+          summaries.map((summary) => {
+            const busy = busyIds.has(summary.id)
+            return summary.busy === busy ? summary : { ...summary, busy }
+          }),
+        )
     }
   })
   onGraph = () => {
