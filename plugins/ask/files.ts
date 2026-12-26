@@ -14,8 +14,11 @@ type FileChip = { readonly kind: "upload"; readonly id: string; readonly label: 
 export type Chip = MentionChip | FileChip;
 export type Typed = ComposerValue<Chip>;
 
-/** The largest file Pi Roam's message box takes. */
-export const FILE_MAX_MB = 25;
+/**
+ * The largest file, as Pi Roam's message box takes it with the patch large-attachments (`upstream/README.md`). No contract tells a plugin
+ * that box's own limit; without the patch it is 25 MB, and Pi Roam ends an upload of ours after 5 minutes.
+ */
+export const FILE_MAX_MB = 500;
 
 type Upload = {
 	readonly chip: FileChip;

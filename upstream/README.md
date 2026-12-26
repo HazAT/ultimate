@@ -70,7 +70,7 @@ A plugin that uses a patch has to load without it too. A new patch is one small 
 - **astra-window:** OpenAI allows 872,000 for the other models of that login too; they keep what the list names, 272,000 or 500,000. Above 272,000 tokens the cost shown doubles, as in OpenAI's API prices; its page on the plans
   rules such a surcharge out for GPT-6.1 Sol only. The number stands in the patch: if OpenAI lowers it, a chat that is too long is refused once and then summarized.
 - **large-attachments:** a file still goes up in one piece. Cut off, as can happen when a phone puts the page to sleep, Retry sends it from the start; a page left or loaded anew drops it without a word and keeps the text.
-  Pi Roam never deletes what was attached, and a server that dies meanwhile leaves the unfinished file (`.pi-roam-upload-…`) in the same folder. The fields of a question's card (`ultimate.ask`) still take 25 MB.
+  Pi Roam never deletes what was attached, and a server that dies meanwhile leaves the unfinished file (`.pi-roam-upload-…`) in the same folder. The fields of a question's card (`ultimate.ask`) take 500 MB without the patch too, but there an upload has only 5 minutes: then the card says "the machine answered 401", and Try again starts it anew.
 - **renamed-person:** the person's connections break for about a second after the rename, and a call under way in that moment can fail. What was sent before keeps its name.
 
 ## Worked around, and what would remove the workaround
