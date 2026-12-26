@@ -161,7 +161,7 @@ These work with a Pi that runs from a checkout, and take their client from there
 ## install, release: how people get Ultimate
 
 `install/ultimate` is the one command, `install/ultimate.mjs` what it does once it is on the machine, [install/README.md](install/README.md) how to use it.
-`install/patches.mjs` makes the patched copy of Pi Roam and goes back; its test runs with every `check.sh`.
+`install/patches.mjs` makes the patched copy of Pi Roam and goes back. Their tests, and `update.mjs`'s, run with every `check.sh`.
 
 `patches` makes the set of finished files for the Pi Roam that pi.dev brings today, from the folder of its version in `upstream/`, into `dist/patches/<build>` (about 2 minutes). Run it before a release: `release` takes along the sets there and
 those of the release before, as far as they are of the patches a folder in `upstream/` has now, and says if today's Pi Roam has none. So a set for an older version stays in the release as long as that version's folder stays as it is.
@@ -170,8 +170,14 @@ those of the release before, as far as they are of the patches a folder in `upst
 `roam-release`, which shares nothing with `roam`; only `--push` changes that branch, and a release is the owner's decision. What landed reaches an installed Pi only with the next release and the next run of the command there.
 Each release has a number, counted on from the release before, in its title and its `release.json` ([install/README.md](install/README.md)); there are no git tags for it.
 
-To try both without GitHub: `scripts/release --push file:///tmp/release.git` (a bare repository), then
-`ULTIMATE_FROM=file:///tmp/release.git scripts/install/ultimate` with a `HOME` of its own.
+`npm-package <release commit>`, which `release` runs, makes npm's package `ultimate` of the same tree into `dist/npm/ultimate-<version>.tgz` and prints what `npm publish` would send; it never publishes.
+The package is the command (`npx ultimate`) and the plugins as a source of Pi Roam from npm (`npm:ultimate`), without the patches and the rest of the command, which it fetches as the curl line does.
+Its version is the release's `YYYY.M.N` as `2.YYYYMM.N`: semver's major 2, after the Ultimate app's `ultimate@1`, which stays installable as that. Its README, with the last releases' titles as What's new, is
+`npm-package.md`; there is no CHANGELOG.md, as Pi Roam reads one per plugin, by the plugin's own version, which a release doesn't change.
+
+To try them without GitHub and npm: `scripts/release --push file:///tmp/release.git` (a bare repository), then `ULTIMATE_FROM=file:///tmp/release.git scripts/install/ultimate`, or
+`npx --package dist/npm/ultimate-<version>.tgz ultimate` with the same `ULTIMATE_FROM`, with a `HOME` of its own. Where Pi Roam is missing there, the command installs it: `PI_INSTALLER_DL_BASE` points pi.dev's installer
+at a folder with a copy of its channel (`<base>/pi-roam/stable/manifest.json` and `files/`), `ULTIMATE_PI_INSTALLER` at a copy of the installer.
 
 ## roam-e2e
 

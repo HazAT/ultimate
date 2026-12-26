@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Makes npm's package `ultimate` of a release commit (`scripts/release`): the command `ultimate` (`npx ultimate`) and all our plugins as a
+# source Pi Roam installs from npm (`npm:ultimate`), as Pi Roam's docs/writing-plugins.md §8 has it. Its version is the release's
+# YYYY.M.N as 2.YYYYMM.N: semver's major 2, after the Ultimate app's 1.x, and every release a higher minor or patch.
+# Leaves dist/npm/ultimate-<version>.tgz, prints what `npm publish` would send, and publishes nothing: that is the owner's, by hand.
+# usage: scripts/npm-package <release commit>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+release=${1:?usage: scripts/npm-package <release commit>}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+package="$work/package"
+mkdir "$package"
+git archive "$release" plugins ultimate release.json LICENSE | tar x -C "$package"
+# npm installs the plugins' packages itself, from the dependencies below.
+rm -rf "$package/plugins/node_modules"
+mv "$package/plugins/package.json" "$work/plugins.json"
+
+node - "$work/plugins.json" "$package" scripts/npm-package.md <<'JS'
+const { readFileSync, writeFileSync } = require("node:fs");
+const [, , from, to, readme] = process.argv;
+const plugins = JSON.parse(readFileSync(from, "utf8"));
+const release = JSON.parse(readFileSync(`${to}/release.json`, "utf8"));
+const [year, month, n] = release.version.split(".");
+const version = `2.${year}${month.padStart(2, "0")}.${n}`;
+const inside = (path) => `./plugins/${path.replace(/^\.\//, "")}`;
+const description = "Ultimate for Pi Roam: one long conversation per project that does the work through agents. `npx ultimate` installs Pi Roam and Ultimate.";
+const kept = {
+	name: "ultimate",
+	version,
+	description,
+	keywords: ["pi-roam-plugin", "pi-roam", "agents"],
+	homepage: "https://github.com/HazAT/ultimate/tree/roam",
+	repository: { type: "git", url: "git+https://github.com/HazAT/ultimate.git", directory: "plugins" },
+	license: "MIT",
+	type: "module",
+	bin: { ultimate: "ultimate" },
+	chord: { plugins: plugins.chord.plugins.map((name) => `plugins/${name}`) },
+	exports: Object.fromEntries(Object.entries(plugins.exports).map(([key, path]) => [key, inside(path)])),
+	os: ["linux", "darwin"],
+	dependencies: plugins.dependencies,
+	peerDependencies: plugins.peerDependencies,
+	// So that `npx ultimate` doesn't bring a Pi Roam of npm along: the command installs pi.dev's.
+	peerDependenciesMeta: Object.fromEntries(Object.keys(plugins.peerDependencies).map((name) => [name, { optional: true }])),
+};
+writeFileSync(`${to}/package.json`, `${JSON.stringify(kept, null, "\t")}\n`);
+// What's new comes from the release's own list; Pi Roam's per-plugin CHANGELOG goes by each plugin's version, which a release leaves as it is.
+const news = release.releases
+	.map((each) => `- **${each.version}** (${each.date.slice(0, 10)}): ${each.titles.length > 0 ? each.titles.join("; ") : "small changes"}${each.landings > each.titles.length ? `, and ${each.landings - each.titles.length} more` : ""}`)
+	.join("\n");
+writeFileSync(`${to}/README.md`, readFileSync(readme, "utf8").replaceAll("{version}", version).replaceAll("{release}", release.version).replace("{news}", news));
+console.error(`npm-package: ultimate@${version}, of the release ${release.version}`);
+JS
+
+mkdir -p dist/npm
+# A cache of its own: nothing of this machine's npm settings or sign-in goes along.
+export npm_config_cache="$work/cache" npm_config_userconfig="$work/npmrc"
+(cd "$package" && npm pack --pack-destination "$OLDPWD/dist/npm" --json --silent) >"$work/packed.json"
+file=dist/npm/$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[0].filename' "$work/packed.json")
+node - "$work/packed.json" >&2 <<'JS'
+const [{ name, version, size, unpackedSize, entryCount, integrity }] = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
+console.log(`npm-package: ${name}@${version}, ${entryCount} files, ${(size / 1e6).toFixed(1)} MB packed, ${(unpackedSize / 1e6).toFixed(1)} MB unpacked, ${integrity}`);
+JS
+{ npm publish --dry-run --access public "$file" 2>&1 || echo "npm-package: the dry run failed, as above"; } | tail -n 12 >&2
+echo "npm-package: the owner publishes it, signed in to npm: npm publish --access public $file" >&2
+echo "$file"
