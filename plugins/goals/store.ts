@@ -161,26 +161,29 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				return row && board && { row, session: board.session };
 			}, ctx);
 
-		/** Tells @ultimate the news, then brings the reminder in line with the goal; safe to repeat. */
+		/** Tells @ultimate the news and brings the reminder in line with the goal; safe to repeat. */
 		const follow = async (goal: GoalId, root: Ctx<PiRoamPrincipal>): Promise<void> => {
 			const now = await found(goal, root);
 			const place = now && (await placeOf(now.session, root));
-			if (now?.row.news && place !== undefined) await tell(now.row, now.row.news, now.session, root);
 			const away = now && decidesFor(now.row.value);
-			const kept = { plugin: goalsPlugin.name, key: goal };
-			if (now === undefined || away === undefined) {
-				if (now?.row.reminds === 0) return;
-				// Tried again until it is gone: it must not come back with a plugin that was off.
-				await (await automationsOf(root)).remove(kept, root);
-				await self.tx(async (tx) => {
-					const row = await tx.get(rows, { goal });
-					if (row !== undefined && decidesFor(row.value) === undefined) tx.update(rows, { goal }, { reminds: 0 });
-				}, root);
-				return;
-			}
-			// Without its session there is nobody to remind, and its automations went with it.
-			if (place === undefined) return;
-			const { every, waiting } = now.row.value;
+			// First, as what @ultimate is told to do depends on whether a reminder comes. Without its session there is nobody to
+			// remind, and its automations went with it.
+			if (now !== undefined && away !== undefined && place !== undefined) await remind(now, away, root);
+			if (now?.row.news && place !== undefined) await tell(now.row, now.row.news, now.session, root);
+			if (away !== undefined || now?.row.reminds === 0) return;
+			// Tried again until it is gone: it must not come back with a plugin that was off.
+			await (await automationsOf(root)).remove({ plugin: goalsPlugin.name, key: goal }, root);
+			await self.tx(async (tx) => {
+				const row = await tx.get(rows, { goal });
+				if (row !== undefined && decidesFor(row.value) === undefined) tx.update(rows, { goal }, { reminds: 0 });
+			}, root);
+		};
+		/** Has the reminder there for `away`, whom the goal is hands-off for, and notes on the goal whether it is. */
+		const remind = async (
+			{ row: { goal, value }, session }: { row: Row; session: SessionId },
+			away: Someone & { reminded: boolean },
+			root: Ctx<PiRoamPrincipal>,
+		) => {
 			let reminded = true;
 			try {
 				const automations = await automationsOf(root);
@@ -190,14 +193,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, root);
 				await automations.ensure(
 					{
-						...kept,
+						plugin: goalsPlugin.name,
+						key: goal,
 						title: PLUGIN.name,
-						session: now.session,
+						session,
 						name: "Goal reminder",
 						text: REMINDER,
-						schedule: { kind: "every", ms: every },
+						schedule: { kind: "every", ms: value.every },
 						for: { kind: "person", person: away.person, name: away.name },
-						paused: waiting !== "",
+						paused: value.waiting !== "",
 					},
 					root,
 				);

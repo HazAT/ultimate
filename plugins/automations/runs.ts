@@ -20,7 +20,6 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { AutomationId, type Last, News, type Outcome, type Run } from "./contract.ts";
 import { automationsPlugin } from "./plugin.ts";
-import type { Report } from "./report.ts";
 
 /** How long a run is kept, and how many of one automation. */
 const AGE = 90 * 24 * 3_600_000;
@@ -52,9 +51,6 @@ export const RunsV1 = automationsPlugin.table("runs", {
 export const Runs = evolveTable(RunsV1, (t) => t.add("over", str({ default: "" })));
 export type RunRow = RowOf<ColumnsOf<typeof Runs>>;
 
-/** What makes a card the same one; `mark` tells it from others of its kind, for news and an end by the run. */
-export const callOf = (automation: AutomationId, kind: Report["kind"], mark: number) => `${automation}:${kind}:${mark}`;
-
 export const runsOf = (automation: AutomationId, before?: number) =>
 	query(Runs)
 		.where((row) =>
@@ -64,7 +60,7 @@ export const runsOf = (automation: AutomationId, before?: number) =>
 		)
 		.orderBy((row) => row.run, "desc");
 
-export const runOf = ({ automation, run, outcome, line, news, more, times, ms, sentAt, card, over }: RunRow): Run => ({
+export const runOf = ({ run, outcome, line, news, more, times, ms, sentAt, card, over }: RunRow): Run => ({
 	run,
 	outcome,
 	line,
@@ -73,7 +69,7 @@ export const runOf = ({ automation, run, outcome, line, news, more, times, ms, s
 	times,
 	ms,
 	sentAt: sentAt === 0 ? null : sentAt,
-	inbox: card !== "" && card !== callOf(automation, "over", run),
+	inbox: card !== "",
 	over,
 });
 

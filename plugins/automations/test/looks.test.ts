@@ -289,6 +289,8 @@ it("gives news that was to go to a person to no agent, though the script is take
 		(await w.firedData(1)).map(({ news }) => news),
 		[undefined],
 	);
+	const told = await w.list(w.session, (list, ctx) => list.runs({ automation }, ctx));
+	assert.doesNotMatch(JSON.stringify(told), /Now 2/);
 });
 
 it("takes its cards back once the person it runs for lost their right, or it is deleted", async () => {

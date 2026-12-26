@@ -72,7 +72,7 @@ import { BySelf, Judging } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { Report } from "./report.ts";
 import { mayLook, mayWrite, peopleOf, personOf, stillMay } from "./rights.ts";
-import { callOf, keepRun, lastOf, type RunRow, Runs, runOf, runsOf } from "./runs.ts";
+import { keepRun, lastOf, type RunRow, Runs, runOf, runsOf } from "./runs.ts";
 import { nextOf, REARM, Schedule, ScheduleError, ScheduleV1 } from "./schedule.ts";
 
 /** An index column is never optional: the last instant there is, and no session. */
@@ -530,6 +530,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			tx.update(rows, { automation }, { ...last, changes: row.changes + 1 });
 		};
 
+		const callOf = (automation: AutomationId, kind: Report["kind"], mark: number) => `${automation}:${kind}:${mark}`;
 		/** In `tx`: has a person told `kind` of `row`; `mark` tells it from others of its kind. */
 		const tell = (tx: Tx, row: Row, kind: Report["kind"], mark: number, says: Partial<Report>) => {
 			const { automation, session, name, look } = row;
@@ -1124,7 +1125,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					Object.assign(set, { failures: 0, told: 0 });
 					// One under way counts no more; the new one looks at once.
 					const now = { ...row, ...set, calledOff: row.fires };
-					// Nor does news a model still reads: without the look nobody could say any more where it was to go.
+					// Nor does news a model still reads: nobody could say any more where it was to go.
 					if (look === null) return { ...set, calledOff: row.fires, newsOff: row.fires };
 					if (now.state !== "on") return { ...set, calledOff: row.fires };
 					fire(tx, now, { ...set, calledOff: row.fires });

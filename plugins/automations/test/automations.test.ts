@@ -105,6 +105,17 @@ describe("who may", () => {
 		await assert.rejects(w.stop(w.session, "pause", theirs), /no stop here/);
 	});
 
+	it("who stops their own learns no session's name from it", async () => {
+		const other = await w.makeSession("Secret");
+		const gus = await w.person("Gus", "editor", w.session);
+		const { automation } = await w.create(other, every(HOUR), { asker: w.owner });
+		await w.list(gus, (list, ctx) => list.update({ automation, name: "Now" }, ctx), w.session);
+		await w.setRole(gus, "viewer", w.session);
+		const paused = await w.stop(gus, "pause", automation, w.session);
+		assert.match(JSON.stringify(paused), /"state":"paused"/);
+		assert.doesNotMatch(JSON.stringify([paused, await w.seen(gus, w.session)]), /Secret/);
+	});
+
 	it("whoever loses the right to write: it pauses instead of firing, and an Editor may take it over", async () => {
 		w.stopClock();
 		const pat = await w.person("Pat", "participant");

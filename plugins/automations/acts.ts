@@ -47,11 +47,14 @@ function unworded(automation: Automation): Automation {
 /** The same for a run; why a look failed stays, as an agent is asked to repair it. */
 function unwordedRun(run: Run): Run {
 	if (run.outcome === "nothing" || run.outcome === "failed" || run.sentAt !== null) return run;
-	return { ...run, line: run.inbox ? NOT_HANDED : NOT_TOLD, news: [], more: run.news.length + run.more, over: "" };
+	// News that doesn't count makes no card: if there is one, it only says that the automation has ended.
+	const inbox = run.inbox && (run.outcome === "relevant" || run.outcome === "passed");
+	const line = inbox ? NOT_HANDED : NOT_TOLD;
+	return { ...run, inbox, line, news: [], more: run.news.length + run.more, over: "" };
 }
 const NOT_HANDED =
 	"Its news went to a person and is not given to you: they hand it over from their Inbox if they want to.";
-const NOT_TOLD = "Its news is meant for a person, who got no card of it, and is not given to you.";
+const NOT_TOLD = "Nobody was given its news, nor are you.";
 
 function jsonIn(text: string): unknown {
 	try {
@@ -234,7 +237,9 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 			asServer(ctx, async (root) => {
 				const party = partyFor(asked);
 				const { store } = await mine(automation, party, root);
-				return readable(there(await store.pause({ automation }, root)), party, root);
+				const paused = await readable(there(await store.pause({ automation }, root)), party, root);
+				// Theirs to stop, though somebody may have set it since from a session they have no role in.
+				return { ...paused, madeBy: unnamed(paused.madeBy), setBy: unnamed(paused.setBy) };
 			}),
 		resume: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => {
@@ -275,8 +280,9 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				const store = await seen(automation, party, root);
 				const found = await store.runs({ automation, ...(before === undefined ? {} : { before }) }, root);
 				if (party.kind === "person") return found;
-				const toInbox = (await store.one({ automation }, root))?.automation.look?.to === "inbox";
-				return { ...found, runs: found.runs.map((run) => (toInbox || run.inbox ? unwordedRun(run) : run)) };
+				// One whose script was taken away says no more for whom its news was.
+				const toAgent = (await store.one({ automation }, root))?.automation.look?.to === "agent";
+				return { ...found, runs: found.runs.map((run) => (toAgent && !run.inbox ? run : unwordedRun(run))) };
 			}),
 		script: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => (await seen(automation, partyFor(asked), root)).script({ automation }, root)),

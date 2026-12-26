@@ -110,7 +110,7 @@ export const Run = obj({
 	ms: int(),
 	/** When the session got the news; `null`: it didn't. */
 	sentAt: union([EpochMs, nul()]),
-	/** Its news, or why it failed, made a card in somebody's Inbox; not so one that only says that it is over. */
+	/** It made a card in somebody's Inbox. */
 	inbox: bool(),
 	/** Why the script says that what it watches is over; empty: it doesn't. */
 	over: str(),
