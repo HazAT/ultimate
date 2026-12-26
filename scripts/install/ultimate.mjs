@@ -2,7 +2,7 @@
 // looks first at what is there, so it can be cut off and run again at any time. Plain JavaScript for any Node there is: it runs
 // with Pi Roam's own where that has one, else with the one on the PATH. No packages.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, openSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync } from "node:fs";
 import { createConnection } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,23 +40,31 @@ function parsed(args) {
 	return [command, ["--pi", name], flag];
 }
 
+/** What Pi Roam said of a failure, without a sign-in link. */
+const unsigned = (text) => text.replace(/\S*\/_pi-roam\/\S*/g, "(a sign-in link)").trim();
 /** Runs Pi Roam's command line on the Pi; its output, or a failure in its words. The sign-in link in it is never shown here. */
 function roam(...args) {
 	const { status, stdout, stderr, error } = spawnSync(process.env.PI_ROAM, [...args, ...target], { encoding: "utf8" });
 	if (error) throw new Failure(`Pi Roam could not be run: ${error.message}`);
-	if (status !== 0) throw new Failure(`\`pi-roam ${args.join(" ")}\` failed:\n${`${stderr}${stdout}`.trim()}`);
+	if (status !== 0) throw new Failure(`\`pi-roam ${args.join(" ")}\` failed:\n${unsigned(`${stderr}${stdout}`)}`);
 	return stdout;
 }
 /** In a session of its own: run from an agent's shell, this command ends with the server, and the start has to go on. */
 async function restart() {
 	const log = join(dirname(OURS), "restart.log");
-	const out = openSync(log, "w", 0o600);
-	const child = spawn(process.env.PI_ROAM, ["restart", ...target], { detached: true, stdio: ["ignore", out, out] });
-	const code = await new Promise((resolve, reject) => child.once("error", reject).once("exit", resolve));
-	const said = readFileSync(log, "utf8").trim();
-	// It holds a sign-in link.
+	const out = openSync(log, "w+", 0o600);
+	// It will hold a sign-in link: without a name nothing of it stays, however this ends.
 	rmSync(log);
-	if (code !== 0) throw new Failure(`Pi Roam could not be restarted. \`pi-roam status${onPi}\` says whether it runs.\n${said}`);
+	try {
+		const child = spawn(process.env.PI_ROAM, ["restart", ...target], { detached: true, stdio: ["ignore", out, out] });
+		const code = await new Promise((resolve, reject) => child.once("error", reject).once("exit", resolve));
+		if (code === 0) return;
+		const said = Buffer.alloc(64_000);
+		const text = said.toString("utf8", 0, readSync(out, said, 0, said.length, 0));
+		throw new Failure(`Pi Roam could not be restarted. \`pi-roam status${onPi}\` says whether it runs.\n${unsigned(text)}`);
+	} finally {
+		closeSync(out);
+	}
 }
 /** The last line of its output, as JSON. */
 const asked = (...args) => JSON.parse(roam(...args, "--json").trim().split("\n").at(-1));
@@ -69,8 +77,9 @@ const isFrom = (folder) => ({ source }) => source === `dir:${folder}`;
 function setup(args) {
 	const { data } = asked("paths");
 	// From inside the folder: a socket's path may be too long as a whole.
+	const from = process.cwd();
 	process.chdir(data);
-	return new Promise((resolve, reject) => {
+	const answer = new Promise((resolve, reject) => {
 		const socket = createConnection("server.sock");
 		let text = "";
 		socket.setEncoding("utf8");
@@ -85,6 +94,7 @@ function setup(args) {
 		socket.on("error", reject);
 		socket.on("close", () => reject(new Error("it ended without an answer")));
 	});
+	return answer.finally(() => process.chdir(from));
 }
 
 /** The names of the plugins in our folder. */
@@ -121,9 +131,11 @@ function runs(install, ...pi) {
 	const { status, stdout } = spawnSync(process.env.PI_ROAM, ["status", ...pi], { encoding: "utf8" });
 	return status === 0 ? buildOf(install, /^\s*pid\s+(\d+)$/m.exec(stdout)?.[1]) : undefined;
 }
-/** The other named Pis that run from one of these builds. */
+/** The other named Pis that run from one of these builds; none where Pi Roam can't list them. */
 function others(install, ...builds) {
-	const { pis } = JSON.parse(spawnSync(process.env.PI_ROAM, ["list", "--json"], { encoding: "utf8" }).stdout);
+	const { status, stdout } = spawnSync(process.env.PI_ROAM, ["list", "--json"], { encoding: "utf8" });
+	if (status !== 0) return [];
+	const { pis } = JSON.parse(stdout);
 	const own = target[1] ?? "default";
 	return pis.map(({ name }) => name).filter((name) => name !== own && builds.includes(runs(install, "--pi", name)));
 }
