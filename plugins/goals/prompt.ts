@@ -60,7 +60,7 @@ export function goalRules(goal: Goal): string {
 }
 
 export const REMINDER =
-	"The goal is still open. Look at what you started for it (branches, tests, subagents), continue what stopped, and mark what is met. If everything waits for something that will wake you, end your turn.";
+	"The goal is still open. Look at what you started for it (branches, tests, subagents), continue what stopped, and mark what is met. If everything waits for something that will wake you, end your turn. So do if your prompt has no open goal: it ended just now, and this came late.";
 
 const NEWS: Record<What, string> = {
 	started: "I started a goal. It is in your prompt; work on it now.",

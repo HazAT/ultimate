@@ -168,7 +168,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			const away = now && decidesFor(now.row.value);
 			// First, as what @ultimate is told to do depends on whether a reminder comes. Without its session there is nobody to
 			// remind, and its automations went with it.
-			if (now !== undefined && away !== undefined && place !== undefined) await remind(now, away, root);
+			if (now !== undefined && away !== undefined && place !== undefined) {
+				await remind(now, away, root);
+				// That can take seconds: what changed meanwhile has a run of its own, and what was to be told may not hold any more.
+				const after = await found(goal, root);
+				if (after?.row.rev !== now.row.rev || after.session !== now.session) return;
+			}
 			if (now?.row.news && place !== undefined) await tell(now.row, now.row.news, now.session, root);
 			if (away !== undefined || now?.row.reminds === 0) return;
 			// Tried again until it is gone: it must not come back with a plugin that was off.
@@ -307,8 +312,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (open !== undefined) put(tx, open, open.value);
 					return null;
 				}, ctx),
-			start: ({ goals, start, by, told }, ctx) =>
-				self.tx(async (tx) => {
+			start: async ({ goals, start, by, told }, ctx) => {
+				// @ultimate reads the goal right after its own start: whether a reminder comes is known by then.
+				const reminded =
+					told ||
+					!start.handsOff ||
+					(await runtime.value.host.root(automationsOf, ctx).then(
+						() => true,
+						() => false,
+					));
+				return self.tx(async (tx) => {
 					// A page chooses its own ids: none of them is taken for a chat message's.
 					const call = `${told ? "" : "chat:"}${goals}:${start.call}`;
 					const known = await tx.page(
@@ -336,13 +349,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						every: start.every ?? REMINDER_MS,
 						criteria: criteriaOf(start.criteria),
 						decisions: [],
-						handsOff: start.handsOff ? awayOf(by) : null,
+						handsOff: start.handsOff ? { ...awayOf(by), reminded } : null,
 						waiting: "",
 						end: null,
 					};
 					const row: Row = { goal, goals, call, open: 1, rev: 0, reminds: 0, news: null, value };
 					return told ? put(tx, row, value, "started", by) : put(tx, row, value);
-				}, ctx),
+				}, ctx);
+			},
 			press: ({ goals, goal, press, by }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await openOf(tx, goals);
