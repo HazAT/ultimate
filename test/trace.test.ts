@@ -184,6 +184,17 @@ it('records failing service calls and passes the error through unchanged', async
   expect(action).toMatchObject({ ok: true, caller: 'ui', result: '[true,true]' })
 })
 
+it('queries failed calls only with errors: true', async () => {
+  const server = await start()
+  await server.extensions.invoke('alpha', 'fail', null, signal)
+  const failed = server.extensions.trace.query({ errors: true })
+  expect(failed.map(({ name, ok }) => ({ name, ok }))).toEqual([
+    { name: 'beta.boom', ok: false },
+    { name: 'beta.reject', ok: false },
+  ])
+  expect(server.extensions.trace.query().some((row) => row.ok)).toBe(true)
+})
+
 it('records secrets actions without arguments or results', async () => {
   const server = await start()
   await server.extensions.invoke('secrets', 'set', { name: 'TRACE_TEST', value: 'hunter2' }, signal)

@@ -32,8 +32,9 @@ fullOutputPath? }`, tool calls in call order (globals are not listed).
 
 ## Introspection and writes
 
-Only inside codemode. The prompt lists the helpers; their full signatures are here. To change any of that state, see
-[Writes from scripts](#writes-from-scripts).
+Only inside codemode. The prompt lists the helpers; their full signatures are here. Reads reject unknown option keys
+and list the valid keys before reading or contacting another project. For example, `search` takes `conversationId`, not
+`conversation`. To change any of that state, see [Writes from scripts](#writes-from-scripts).
 
 ```ts
 declare const ultimate: {
@@ -55,12 +56,13 @@ declare const ultimate: {
   apis(): Promise<{ name: string; summary: string }[]>
   /** The contract of one extension: its api.ts (services, documents) and refs.ts (documents, actions with their arguments and results, events), each under a header line. Read it before calling the extension's actions. */
   api(name: string): Promise<string>
-  /** Recorded calls (service, action, reactor, tool, model), oldest first (default `limit` 100, at most 1000): filter by trace id, conversation, or ISO `since`/`until`. With `since`, reads the oldest `limit` calls after `since` (up to `until`); otherwise the newest `limit` calls (before `until`). */
+  /** Recorded calls (service, action, reactor, tool, model), oldest first (default `limit` 100, at most 1000): filter by trace id, conversation, ISO `since`/`until`, or `errors: true` for failed calls only. With `since`, reads the oldest `limit` calls after `since` (up to `until`); otherwise the newest `limit` calls (before `until`). */
   trace(query?: {
     trace?: string
     conversation?: number
     since?: string
     until?: string
+    errors?: boolean
     limit?: number
     project?: string
     machine?: string

@@ -57,6 +57,7 @@ export interface TraceQuery {
   conversation?: ConversationId
   since?: IsoTimestamp
   until?: IsoTimestamp
+  errors?: boolean
   limit?: number
 }
 
@@ -406,6 +407,7 @@ CREATE INDEX IF NOT EXISTS calls_at ON calls (at);`
         )
         if (since !== undefined) where.push({ sql: 'at > ?', value: since })
         if (until !== undefined) where.push({ sql: 'at < ?', value: until })
+        if (query.errors) where.push({ sql: 'ok = ?', value: 0 })
         const limit = Math.min(Math.max(1, Math.trunc(Number(query.limit) || 100)), 1000)
         const clause = where.length
           ? 'WHERE ' + where.map((filter) => filter.sql).join(' AND ')

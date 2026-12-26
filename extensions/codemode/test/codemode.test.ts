@@ -881,6 +881,39 @@ return { failed, committed, trailing, pragma, columns, loose, rows: await tools.
   })
 })
 
+it('rejects search with conversation instead of silently searching every conversation', async () => {
+  const { server } = await fixture()
+  const result = await run(server, `return await ultimate.search('needle', { conversation: 1 })`)
+  expect(result.data.isError).toBe(true)
+  expect(result.output).toContain(
+    'search: unknown option "conversation"; valid options: conversationId, kinds, limit, full, project, machine',
+  )
+})
+
+it('reads only failed calls with trace errors, and rejects unknown trace options here and from another project', async () => {
+  const { server } = await fixture()
+  await run(server, `return 1`)
+  await run(server, `throw new Error('trace-failure')`)
+  const failed = await run(
+    server,
+    `return (await ultimate.trace({ errors: true })).map(({ name, ok }) => ({ name, ok }))`,
+  )
+  expect(failed.value).toEqual([{ name: 'codemode', ok: false }])
+  const unknown =
+    'trace: unknown option "ok"; valid options: trace, conversation, since, until, errors, limit'
+  const local = await run(server, `return await ultimate.trace({ ok: false })`)
+  expect(local.data.isError).toBe(true)
+  expect(local.output).toContain(unknown)
+  await expect(
+    server.extensions.invoke(
+      'codemode',
+      'read',
+      { op: 'trace', args: [{ ok: false }] },
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow(unknown)
+})
+
 it('searches compactly by default, filters kinds, and returns whole entries with full', async () => {
   const { server } = await fixture()
   await run(server, `return 1;`, `kinds-needle ${'padding '.repeat(500)}`)
