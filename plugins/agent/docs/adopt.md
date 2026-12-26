@@ -97,7 +97,7 @@ This is what the pass is for. An extension is a folder; a surface is a full-scre
    `git show <commit>^:<file>` has their code. In a checkout of the Ultimate app itself, `extensions/` too.
 2. **What each does:** its `README.md`, then its code. `web.solid.tsx` lists what people saw: `surfaces`, `panels`, `slots`, `commands`, `tools`.
    `server.ts` has the tools for agents, hooks, actions and the data it kept. Note what it needs from outside: programs, services, the names of its
-   secrets, never their values. What the code doesn't say, call unknown.
+   secrets, never their values; for each outside service, what its terms allow for this use. What the code doesn't say, call unknown.
 3. **Why it is as it is:** `git log -- <its folder>`, the memories, and the old chats:
 
 ```js
