@@ -6,7 +6,6 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isMissing, inProcess } from '../../lib/errors.shared.ts'
-import { parseConversationId } from '../../lib/ids.shared.ts'
 import { readPidFile, spawnGroup, stopGroup, sweepPidFiles } from '../../lib/process-group.ts'
 import type { ExtensionHost } from '../../server/extensions.ts'
 import { BackgroundGroups } from './api.ts'
@@ -95,41 +94,19 @@ export async function forgetStarted(tx: Tx, keep: (name: string) => boolean) {
   }
 }
 
-export async function ownedByAny(
-  tx: Tx,
-  conversation: ConversationId,
-  owners: Set<ConversationId>,
-) {
-  for (let id: ConversationId | undefined = conversation; id !== undefined;) {
-    if (owners.has(id)) return true
-    id = (await tx.conversation(id))?.owner?.conversationId
-  }
-  return false
-}
-
 export async function takeGroup(tx: Tx, { conversation, name }: Started) {
   const { started } = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
-  const names = started[conversation]
-  if (!names?.includes(name)) return false
-  const kept = names.filter((other) => other !== name)
-  if (kept.length) started[conversation] = kept
-  else delete started[conversation]
+  if (!started[conversation]?.includes(name)) return false
+  await forgetStarted(tx, (other) => other !== name)
   return true
 }
 
 export async function takeStarted(tx: Tx, conversations: ConversationId[]) {
-  const owners = new Set(conversations)
-  if (!owners.size) return []
   const { started } = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
-  const matching: [string, ConversationId][] = []
-  for (const key of Object.keys(started)) {
-    const conversation = parseConversationId(Number(key))
-    if (await ownedByAny(tx, conversation, owners)) matching.push([key, conversation])
-  }
   const taken: Started[] = []
-  for (const [key, conversation] of matching) {
-    for (const name of started[key] ?? []) taken.push({ conversation, name })
-    delete started[key]
+  for (const conversation of conversations) {
+    for (const name of started[conversation] ?? []) taken.push({ conversation, name })
+    delete started[conversation]
   }
   return taken
 }

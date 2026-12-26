@@ -2,13 +2,14 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import type { ConversationId } from '@earendil-works/pi-durable'
-import { InboxDoc, LiveDoc } from '@earendil-works/pi-durable'
+import { InboxDoc, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ToolExecutionApi } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import type { createBashTool } from '@earendil-works/pi-durable/tools'
 import codingTools from '../../server.ts'
 import { sweepEarlierProcesses } from '../../background.ts'
+import { BackgroundGroups } from '../../api.ts'
 import { BackgroundEndedEntry } from '../../refs.ts'
 import { Subagents } from '../../../subagents/api.ts'
 import { context } from '../../../../server/harness.ts'
@@ -64,6 +65,11 @@ const create = async (server: Server) =>
   (await post(server, '/api/conversations', {})).data.id as ConversationId
 const conversationAction = (server: Server, name: string, ids: number[]) =>
   post(server, `/api/extensions/conversations/actions/${name}`, { args: { ids } })
+const record = (server: Server, id: ConversationId, name: string) =>
+  server.harness.commit(async (tx) => {
+    const groups = await tx.doc(BackgroundGroups, ROOT_CONVERSATION_ID)
+    groups.started[id] = [name]
+  }, context)
 const groupsOf = async (server: Server, id: number) =>
   readdir(join(server.host.home, 'background', String(id))).catch(() => [])
 
@@ -193,6 +199,7 @@ it('tells the owner on open that a restart stopped its background group, once', 
   const pgid = leftover.child.pid!
   started.push(pgid)
   try {
+    await record(server, id, name)
     await server.close()
     servers.splice(0)
     const reopened = await boot()
@@ -218,6 +225,7 @@ it('tells the owner on open that a restart stopped its background group, once', 
     expect(await groupsOf(reopened, id)).toEqual([`${name}.log`])
 
     await writeFile(join(earlier, '7654321-gone.cmd'), 'pnpm watch')
+    await record(reopened, id, '7654321-gone')
     await reopened.close()
     servers.splice(0)
     const third = await boot()
@@ -317,12 +325,13 @@ async function backgroundEndedCount(server: Server, conversation: ConversationId
   return view.entries.filter((entry) => BackgroundEndedEntry.is(entry)).length
 }
 
-it("stopping a subagent stops its and its descendants' background groups without waking them, and a later message works again", async () => {
+it("stopping a subagent stops its background groups without waking it, keeps its own subagent's, and a later message works again", async () => {
   await installRunnerAgent()
   const server = await boot()
   scriptedRoute(server)
   const parentId = await create(server)
   const parent = (await server.harness.conversation(parentId, context))!
+  const grandchildGo = join(directory, 'grandchild-go')
 
   await (
     await parent.submit(
@@ -358,7 +367,7 @@ it("stopping a subagent stops its and its descendants' background groups without
         content: `SUBAGENT ${JSON.stringify({
           action: 'message',
           id: childId,
-          text: `SUBAGENT ${JSON.stringify({ action: 'start', agent: 'runner', task: 'BG exec sleep 300' })}`,
+          text: `SUBAGENT ${JSON.stringify({ action: 'start', agent: 'runner', task: `BG until [ -e '${grandchildGo}' ]; do sleep 0.02; done; echo grandchild-ok` })}`,
         })}`,
       },
       context,
@@ -391,16 +400,19 @@ it("stopping a subagent stops its and its descendants' background groups without
   })
 
   expect(groupAlive(childPgid)).toBe(false)
-  expect(groupAlive(grandchildPgid)).toBe(false)
+  expect(groupAlive(grandchildPgid)).toBe(true)
   expect(groupAlive(siblingPgid)).toBe(true)
   await until(async () => (await groupsOf(server, childId)).length === 0)
-  await until(async () => (await groupsOf(server, grandchildId)).length === 0)
   const childHandle = (await server.harness.conversation(childId, context))!
   const grandchildHandle = (await server.harness.conversation(grandchildId, context))!
   await childHandle.waitForIdle(context)
-  await grandchildHandle.waitForIdle(context)
   expect(await backgroundEndedCount(server, childId)).toBe(0)
-  expect(await backgroundEndedCount(server, grandchildId)).toBe(0)
+  await writeFile(grandchildGo, '')
+  await until(async () => (await backgroundEndedCount(server, grandchildId)) === 1)
+  await grandchildHandle.waitForIdle(context)
+  expect(JSON.stringify((await grandchildHandle.context(context)).entries.at(-1)?.model)).toContain(
+    'Background finished',
+  )
 
   const go = join(directory, 'after-stop')
   await (
@@ -501,4 +513,24 @@ it('a background command exiting right as its subagent is stopped does not wake 
   expect((await server.harness.snapshot(InboxDoc, childId, context))?.items ?? []).toEqual([])
   await (await server.harness.conversation(childId, context))!.waitForIdle(context)
   expect(await backgroundEndedCount(server, childId)).toBe(0)
+})
+
+it('a restart before a stopped group is gone does not wake the conversation it was stopped in', async () => {
+  const server = await boot()
+  const [stopped, running] = [await create(server), await create(server)]
+  for (const id of [stopped, running]) {
+    await mkdir(join(server.host.home, 'background', String(id)), { recursive: true })
+    await writeFile(
+      join(server.host.home, 'background', String(id), `1234567-${id}.cmd`),
+      'pnpm dev',
+    )
+  }
+  await record(server, running, `1234567-${running}`)
+  await server.close()
+  servers.splice(0)
+  const reopened = await boot()
+  reopened.host.faux!.setResponses([fauxAssistantMessage('Rerunning it')])
+  await until(async () => (await backgroundEndedCount(reopened, running)) === 1)
+  await until(async () => (await groupsOf(reopened, stopped)).length === 0)
+  expect(await backgroundEndedCount(reopened, stopped)).toBe(0)
 })

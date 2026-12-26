@@ -48,7 +48,6 @@ import {
   dropHostNodeEnv,
   forgetCommand,
   forgetStarted,
-  ownedByAny,
   recordStarted,
   startBackground,
   type Started,
@@ -411,8 +410,14 @@ export default function codingTools(
       return hints.afterChange(result, args.path, newExtension, api, context)
     },
   })
-  const concludedWithOwners = async (tx: Tx, conversation: ConversationId) =>
-    ownedByAny(tx, conversation, await host.need(ConversationsApi).concludedIn(tx))
+  const concludedWithOwners = async (tx: Tx, conversation: ConversationId) => {
+    const ended = await host.need(ConversationsApi).concludedIn(tx)
+    for (let id: ConversationId | undefined = conversation; id !== undefined;) {
+      if (ended.has(id)) return true
+      id = (await tx.conversation(id))?.owner?.conversationId
+    }
+    return false
+  }
   const reportEnded = async (
     conversation: ConversationId,
     { name, command, pgid, log }: { name: string; command: string; pgid: number; log: string },
@@ -425,8 +430,8 @@ export default function codingTools(
     const handle = await harness.conversation(conversation, BACKGROUND_CONTEXT)
     if (!handle) return
     await harness.commit(async (tx) => {
-      const concluded = await concludedWithOwners(tx, conversation)
-      if ((await takeGroup(tx, { conversation, name })) && !concluded)
+      const taken = await takeGroup(tx, { conversation, name })
+      if (taken && !(await concludedWithOwners(tx, conversation)))
         await handle.admit(tx, {
           type: 'input',
           requestId: `background-ended:${name}`,
@@ -447,7 +452,8 @@ export default function codingTools(
     if (!handle) return
     const group = pgid === null ? 'Background process group' : `Background process group ${pgid}`
     await harness.commit(async (tx) => {
-      if (await concludedWithOwners(tx, conversation)) return
+      const taken = await takeGroup(tx, { conversation, name })
+      if (!taken || (await concludedWithOwners(tx, conversation))) return
       await handle.admit(tx, {
         type: 'input',
         requestId: `background-ended:${name}`,
@@ -497,8 +503,7 @@ export default function codingTools(
   }
   host.implement(CodingToolsApi, { stopBackground })
   host.react('stop-background', [Concluded], async (tx, event) => {
-    if (!Concluded.is(event)) return
-    await stopBackground(tx, event.data.conversations)
+    if (Concluded.is(event)) await stopBackground(tx, event.data.conversations)
   })
   const shell = createBashTool()
   const parameters = obj({
@@ -518,7 +523,7 @@ export default function codingTools(
     background: opt(
       bool({
         description:
-          'For servers and other long-running processes: start the command in its own process group and return at once with the group id, a log file of its output and the command that stops it. Do not add & yourself. When it ends, its exit code and the last lines of its log arrive as a new input that wakes you: do not poll or sleep on the log to wait for it. Ultimate stops it when this conversation concludes, is stopped, or Ultimate restarts.',
+          'For servers and other long-running processes: start the command in its own process group and return at once with the group id, a log file of its output and the command that stops it. Do not add & yourself. When it ends, its exit code and the last lines of its log arrive as a new input that wakes you: do not poll or sleep on the log to wait for it. Ultimate stops it when this conversation concludes or Ultimate restarts.',
       }),
     ),
   })

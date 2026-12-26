@@ -1,4 +1,4 @@
-/** Coding tools: Pi's read, write, edit and bash tools, background process groups and how the transcript shows them. */
+/** Coding tools: Pi's read, write, edit and bash tools and how the transcript shows them. Core tier. */
 import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
 import { defineDoc } from '@earendil-works/pi-durable'
 import { checkpointEvery } from '../../shared/checkpoint.ts'
@@ -6,19 +6,18 @@ import { defineApi } from '../../shared/extension-api.ts'
 
 import { BackgroundGroupsDoc, PendingWorkDoc } from './refs.ts'
 
+export { BackgroundEndedEntry, Committed } from './refs.ts'
+export const tier = 'core'
+
 export type CodingToolsService = {
   /**
-   * Inside `tx`, take any running background process groups owned by `conversations` or their owned descendants, and
-   * schedule the durable effect that stops them. Taken groups will not wake their conversations when they exit.
-   * Returns the effect task id when any groups were taken, or `undefined` when none were running.
+   * Take the background groups `conversations` started, so their end wakes nobody, and stop them in a durable effect.
+   * Returns its task, or undefined when none ran.
    */
   stopBackground(tx: Tx, conversations: ConversationId[]): Promise<TaskId | undefined>
 }
 /** Coding tools' server service; core tier, so `need` it. */
 export const CodingToolsApi = defineApi<CodingToolsService>()('coding-tools')
-
-export { BackgroundEndedEntry, Committed } from './refs.ts'
-export const tier = 'core'
 
 /**
  * On the root: the background groups each conversation started that still run, by conversation → group names. A
