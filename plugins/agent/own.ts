@@ -1,6 +1,15 @@
 // What only this plugin's server and worker share.
-import { method, obj, Server, SessionId, str } from "@earendil-works/pi-roam/v1";
+import { bool, described, method, obj, oneOf, opt, Server, SessionId, str } from "@earendil-works/pi-roam/v1";
 import { agentPlugin } from "./plugin.ts";
+
+/** What the global @ultimate asks the overview for; nothing: a line a project. */
+export const OverviewWanted = obj({
+	project: opt(described(str({ min: 1, max: 200 }), "A project's name or id: that project whole")),
+	show: opt(
+		described(oneOf("runs", "waits", "failed"), "Only the sessions that work now, wait for people, or failed"),
+	),
+	all: opt(described(bool(), "Everything at once, every project whole")),
+});
 
 /** What is true now, for @ultimate's session `session` and its own worker. */
 export const State = agentPlugin.remote("state", {
@@ -10,7 +19,7 @@ export const State = agentPlugin.remote("state", {
 	admission: obj({}),
 	methods: {
 		now: method(obj({}), str()),
-		/** This Pi as a whole; for the global @ultimate alone. */
-		overview: method(obj({}), str()),
+		/** This Pi as a whole, or the part asked for; for the global @ultimate alone. Older workers ask with `{}`. */
+		overview: method(OverviewWanted, str()),
 	},
 });

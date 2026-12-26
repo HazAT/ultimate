@@ -57,12 +57,12 @@ export function serveNow(host: FacetHost<PiRoamPrincipal>): void {
 						lines.push(await pluginsLine(runtime.value, root));
 						return lines.join("\n");
 					}, ctx),
-				overview: (_args, ctx) =>
+				overview: (wanted, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const global = await (await root.get(AgentStore, {})).global({}, root);
 						if (global?.session !== session)
 							throw forbidden("agent: only the global @ultimate sees all of this Pi");
-						return `${await overviewOf(global, runtime.value.host, parts.value, root)}\n\n# Plugins\n${await pluginsLine(runtime.value, root)}`;
+						return `${await overviewOf(global, runtime.value.host, parts.value, wanted, root)}\n\n# Plugins\n${await pluginsLine(runtime.value, root)}`;
 					}, ctx),
 			};
 		},
