@@ -94,8 +94,9 @@ it("does nothing for anybody's word but an owner's own", async () => {
 		"a branch's report": input({ kind: "plugin", plugin: "ultimate.branches" as never, name: "Branches" }),
 		"an owner's schedule": input(automations, { kind: Fired.kind, data }),
 	};
+	// The first is refused before the tool is asked: an Admin who is no owner may write in that session.
 	for (const [what, start] of Object.entries(starts))
-		assert.match(await ran([setUp("no")], start), /only an owner's own message here/, what);
+		assert.match(await ran([setUp("no")], start), /only an owner's own message here|no owner of this Pi/, what);
 	// In a script too, where the call is another one.
 	const script = code(`return await tools.${SET_UP_PROJECT}(${JSON.stringify({ folder: at("no") })})`);
 	assert.match(await ran([script], starts["a branch's report"]!), /only an owner's own message here/);
