@@ -1,4 +1,4 @@
-// `node time-limit.mjs <minutes> <command> [argument]…`, for `check.sh`: runs the command with this terminal and answers its exit
+// `node time-limit.mjs <minutes> <command> [argument]…`, for `run-tests.sh`: runs the command with this terminal and answers its exit
 // code. One still running after that time hangs: it is ended with everything it started, and this says so and exits with 124.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
