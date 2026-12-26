@@ -76,6 +76,9 @@ for (const from of [...plugins, "shared"])
 				wrong.push(`${at}: ${from} may not use ${to}`);
 		}
 	}
+// A CSS module would stand in the stylesheet of every plugin that imports it, once for each: `shared/sheet.ts` gives rules once.
+for (const file of readdirSync(join(root, "shared"), { recursive: true }))
+	if (file.endsWith(".module.css")) wrong.push(`shared/${file}: on the page once per plugin; give its rules with shared/sheet.ts`);
 if (wrong.length > 0) {
 	console.error(`${wrong.join("\n")}\nWho may use whom: plugins/boundaries.mjs`);
 	process.exit(1);

@@ -2,7 +2,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import { ErrorLine } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentType } from "react";
-import styles from "./place-note.module.css";
+import styles from "./place-note.css.ts";
 
 type PlaceNoteProps = {
 	readonly name: string;

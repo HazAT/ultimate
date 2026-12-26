@@ -1,3 +1,8 @@
+import { css, sheet } from "./sheet.ts";
+
+export default sheet(
+	"place-note",
+	css`
 .note {
 	box-sizing: border-box;
 	display: flex;
@@ -34,3 +39,5 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 }
+`,
+);
