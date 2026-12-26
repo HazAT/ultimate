@@ -2,7 +2,8 @@
 # Makes the commit people install Ultimate from: the plugins as HEAD has them, without tests, with their packages
 # beside them (Pi Roam's own installer brings no npm), the command, and the patch sets for Pi Roam (`scripts/patches`) of dist/patches
 # and of the release before, as far as they are of the patches that a version's folder in `upstream/` has now. It hangs on the branch
-# `$branch` of <remote>, which it has nothing else in common with. Prints the commit; --push puts it on that branch. A release is the owner's decision.
+# `$branch` of <remote>, which it has nothing else in common with. Its number, YYYY.M.N in UTC, counts on from the release before: in its title
+# and in `release.json` (`scripts/install/README.md`), never a git tag. Prints the commit; --push puts it on that branch. A release is the owner's decision.
 # usage: scripts/release [--push] [<remote or path of a repository>]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -71,8 +72,42 @@ git show HEAD:LICENSE >"$tree/LICENSE"
 repository=$(git rev-parse --absolute-git-dir)
 # By force: the copied packages are ignored by the plugins' own .gitignore.
 (cd "$tree" && git --git-dir="$repository" --work-tree=. add --all --force .)
+# The same files as the release before, its number and dates aside: nothing to release.
+if [ -n "$parent" ] && [ "$(git ls-tree "$parent" | grep -vP '\trelease\.json$' | git mktree)" = "$(git write-tree)" ]; then echo "$parent is that already"; exit; fi
+version=$(node --input-type=module - "$tree/release.json" "$parent" <<'JS'
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+const [, , file, parent] = process.argv;
+const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const tried = (...args) => { try { return git(...args); } catch { return ""; } };
+// The first releases had no release.json: they were made of the commit their title names, and count on from the old app's last tag.
+const before = (parent && JSON.parse(tried("show", `${parent}:release.json`) || "null")) ?? {
+	version: "2026.12.2",
+	asOf: parent ? (/^Ultimate as of ([0-9a-f]+)$/.exec(git("log", "-1", "--format=%s", parent))?.[1] ?? "") : "",
+	releases: [],
+};
+const now = new Date();
+const [year, month] = [now.getUTCFullYear(), now.getUTCMonth() + 1];
+const [lastYear, lastMonth, last] = before.version.split(".").map(Number);
+if (year < lastYear || (year === lastYear && month < lastMonth)) throw new Error(`the clock says ${year}.${month}, before the release ${before.version}`);
+const version = year === lastYear && month === lastMonth ? `${year}.${month}.${last + 1}` : `${year}.${month}.0`;
+const asOf = git("rev-parse", "HEAD");
+// Landings are the first-parent commits but git's own merges; since the release before, if this repository has its commit.
+const since = before.asOf !== "" && tried("rev-parse", "--verify", "--quiet", `${before.asOf}^{commit}`);
+const subjects = git("log", "--first-parent", "--format=%s", since ? `${since}..HEAD` : "HEAD")
+	.split("\n")
+	.filter((subject) => subject !== "" && !/^Merge (remote-tracking )?branch '/.test(subject));
+const titles = subjects.filter((subject) => subject !== "Merge a branch into roam").slice(0, 3);
+const date = now.toISOString();
+const release = { version, asOf, date, landings: subjects.length, titles };
+const releases = [release, ...before.releases].slice(0, 20);
+writeFileSync(file, `${JSON.stringify({ version, asOf, date, releases }, null, "\t")}\n`);
+console.log(version);
+JS
+)
+(cd "$tree" && git --git-dir="$repository" --work-tree=. add --force release.json)
 id=$(git write-tree)
-if [ -n "$parent" ] && [ "$(git rev-parse "$parent^{tree}")" = "$id" ]; then echo "$parent is that already"; exit; fi
-commit=$(git commit-tree "$id" ${parent:+-p "$parent"} -m "Ultimate as of $(git rev-parse --short HEAD)")
+commit=$(git commit-tree "$id" ${parent:+-p "$parent"} -m "Ultimate $version as of $(git rev-parse --short HEAD)")
+echo "release: $version" >&2
 echo "$commit"
 [ -z "$push" ] || git push --quiet "$to" "$commit:refs/heads/$branch"
