@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Sat, 26 Dec 2026 12:05:20 +0100
+Subject: [PATCH] feat(pi-roam): the message box takes files of up to 500 MB
+
+A phone's video of some minutes is some hundred MB; the message box took 25 MB, while the route behind it takes 2 GiB.
+
+The number alone wouldn't do: Chord's listener kept Node's `requestTimeout`, so an upload that took longer than 5 minutes was cut off, 500 MB below 14 Mbit/s. A request may now take an hour to arrive whole. That holds for the Files pane's uploads too. Its headers alone still have 60 s.
+
+No plugin can do either: the limit is a constant of the transcript's, the timeout one of the server's listener.
+
+A file still goes up in one request: cut off, it starts anew with Retry. docs/target-api.md still says 25 MB, as its line is one that most changes to the composer touch.
+---
+ apps/roam/docs/sessions.md                                | 2 +-
+ apps/roam/plugins/files/README.md                         | 2 +-
+ apps/roam/plugins/transcript/README.md                    | 2 +-
+ apps/roam/plugins/transcript/test/attach.test.ts          | 8 ++++----
+ .../plugins/transcript/test/composer-held-files.test.tsx  | 2 +-
+ apps/roam/plugins/transcript/uploads.ts                   | 7 +++++--
+ packages/chord/src/node/http/README.md                    | 5 +++--
+ packages/chord/src/node/http/node.ts                      | 8 +++++++-
+ 8 files changed, 23 insertions(+), 13 deletions(-)
+
+diff --git a/apps/roam/docs/sessions.md b/apps/roam/docs/sessions.md
+index a1ddf613b0..3a9ca61607 100644
+--- a/apps/roam/docs/sessions.md
++++ b/apps/roam/docs/sessions.md
+@@ -592,7 +592,7 @@ left to keep them by.
+   dropped, picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into
+   the session's uploads folder on the conversation's machine): each an upload chip at the caret at once, uploading at
+   once (`uploads.ts`: how each goes is data in a page slot per draft beside the draft's, so an upload goes on while the
+-  composer is away and lands into the draft), its mention in place once landed; files over 25 MB left out and failures
++  composer is away and lands into the draft), its mention in place once landed; files over 500 MB left out and failures
+   said above the field (`upload-notices.tsx`); a send holding a failed upload sends nothing, one holding uploads under
+   way leaves the field and goes once they landed (one failing puts it back where it was sent, without taking the focus);
+   one holding an upload the code before a plugin reload started sends nothing and says to wait or remove it; while a
+diff --git a/apps/roam/plugins/files/README.md b/apps/roam/plugins/files/README.md
+index 974a035dc9..60447835ac 100644
+--- a/apps/roam/plugins/files/README.md
++++ b/apps/roam/plugins/files/README.md
+@@ -74,7 +74,7 @@ the transcript about other folders those people can't open.
+   a line has the line marked and in sight.
+ - **The composer**: `@` finds files and folders below where the session works (a path-shaped query, `~/…`, `../…` or one
+   holding a `/`, completes a folder at a time, as a shell does); Attach, a drop or a paste uploads files from the
+-  browser (at most 25 MB each). A sent chip opens its file in the File pane, a folder's in the Files pane; a picture's
++  browser (at most 500 MB each). A sent chip opens its file in the File pane, a folder's in the Files pane; a picture's
+   shows full screen. Before a session exists, the start screen finds files where its session will work.
+ - **Links in the transcript**: a path an answer writes in backticks is a chip, and a path at a line in a step's output
+   a link, drawn from the path's form alone; a press asks the machine and opens the file (a folder's chip the Files
+diff --git a/apps/roam/plugins/transcript/README.md b/apps/roam/plugins/transcript/README.md
+index d963792d84..6e9d55722f 100644
+--- a/apps/roam/plugins/transcript/README.md
++++ b/apps/roam/plugins/transcript/README.md
+@@ -51,7 +51,7 @@ their own entries and tool cards.
+   people, things and files; `/` offers prompt templates and `/compact`. The draft is kept per device across page
+   loads.
+ - **Files**: pasted, dropped on the conversation or picked with Attach, each uploads at once into the session's
+-  uploads folder on the conversation's machine and becomes a mention; files over 25 MB are left out.
++  uploads folder on the conversation's machine and becomes a mention; files over 500 MB are left out.
+ - **The footer**: the model picker (with Configure), where the session runs, and the conversation's figures: how full
+   the context is ("9.3K/128K"), the cache hit rate ("CH 99%") and what the session cost, its subagents included; each
+   opens its detail. The cost's lists the session by kind and its agents, the costliest first; press one to see only its
+diff --git a/apps/roam/plugins/transcript/test/attach.test.ts b/apps/roam/plugins/transcript/test/attach.test.ts
+index 9218862e56..173b7395eb 100644
+--- a/apps/roam/plugins/transcript/test/attach.test.ts
++++ b/apps/roam/plugins/transcript/test/attach.test.ts
+@@ -3,7 +3,7 @@
+ // case's own, desktop and phone: a pasted image goes in as an upload chip at once, its bar filling, lands in the
+ // session's uploads folder and becomes its file's mention (the person's name of it, never the stored one), reading
+ // "Upload › screen.png", and the send gives the model an image block; files dragged over the conversation show the drop
+-// zone (dragged text shows none) and a drop attaches them, in the session's own view too; a file over 25 MB is left
++// zone (dragged text shows none) and a drop attaches them, in the session's own view too; a file over 500 MB is left
+ // out, said once until closed; a failed upload turns its chip negative, says why with Retry, and a send holding it
+ // sends nothing, Retry landing it (a PUT the browser aborted, or one that couldn't be sent, fails the same way, never
+ // left uploading); a send while its file uploads goes once the file landed; Backspace on an upload selects it, a second
+@@ -309,19 +309,19 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
+ 			}
+ 		});
+ 
+-		it(`over 25 MB, is left out, said once until closed (${form})`, async () => {
++		it(`over 500 MB, is left out, said once until closed (${form})`, async () => {
+ 			const w = await attachWorld(viewport);
+ 			try {
+ 				const { browser } = w.page;
+ 				await browser.type(FIELD, "Here are the logs ");
+ 				await pasteFiles(w.page.browser, FIELD, [
+-					`new File([new Uint8Array(26 * 1024 * 1024)], "big.zip")`,
++					`new File(Array(501).fill(new Blob([new Uint8Array(1024 * 1024)])), "big.zip")`,
+ 					plainFile("crash.log", "panic at 0x0"),
+ 				]);
+ 				const notice = "[data-coding-session] [data-upload-left-out]";
+ 				await shows(w, notice);
+ 				assert.ok(
+-					(await browser.text(notice)).includes("1 file wasn't attached: big.zip is larger than 25 MB."),
++					(await browser.text(notice)).includes("1 file wasn't attached: big.zip is larger than 500 MB."),
+ 					"the notice names the file left out and why",
+ 				);
+ 				await landed(w, 1);
+diff --git a/apps/roam/plugins/transcript/test/composer-held-files.test.tsx b/apps/roam/plugins/transcript/test/composer-held-files.test.tsx
+index 65ff6633ee..1b166536e5 100644
+--- a/apps/roam/plugins/transcript/test/composer-held-files.test.tsx
++++ b/apps/roam/plugins/transcript/test/composer-held-files.test.tsx
+@@ -172,7 +172,7 @@ describe("a composer outside a session holding files", () => {
+ 		assert.equal(chip.querySelector("[data-upload-size]")?.textContent, "10 bytes", "its size");
+ 		assert.ok(chip.querySelector('[role="progressbar"]') === null, "no bar: nothing uploads");
+ 		const leftOut = await present("[data-upload-left-out]");
+-		assert.match(leftOut.textContent ?? "", /big\.zip is larger than 25 MB/);
++		assert.match(leftOut.textContent ?? "", /big\.zip is larger than 500 MB/);
+ 		assert.deepEqual(probe.uploaded, [], "nothing uploaded before a send");
+ 		assert.deepEqual(page.errors, []);
+ 	});
+diff --git a/apps/roam/plugins/transcript/uploads.ts b/apps/roam/plugins/transcript/uploads.ts
+index 3e2711bf42..73b5ac2742 100644
+--- a/apps/roam/plugins/transcript/uploads.ts
++++ b/apps/roam/plugins/transcript/uploads.ts
+@@ -134,8 +134,11 @@ export type DraftUploads = {
+ 	) => Promise<Message | undefined>;
+ };
+ 
+-/** The largest file attached from this browser (Max's spec): 25 MB. */
+-export const ATTACH_MAX = 25 * 1024 * 1024;
++/**
++ * The largest file attached from this browser: 500 MB, a phone's video of some minutes. It goes up in one request, which
++ * the server lets take an hour (`REQUEST_TIMEOUT` in Chord's `http/node.ts`).
++ */
++export const ATTACH_MAX = 500 * 1024 * 1024;
+ 
+ /** The uploads of `person`'s draft `draft`, over its store `store`: one per draft and running code. */
+ export function useDraftUploads(person: PersonId, draft: string, store: DraftStore): DraftUploads {
+diff --git a/packages/chord/src/node/http/README.md b/packages/chord/src/node/http/README.md
+index 442327695b..63c831fe2a 100644
+--- a/packages/chord/src/node/http/README.md
++++ b/packages/chord/src/node/http/README.md
+@@ -160,8 +160,9 @@ await http.close(ctx);   // before host.close
+   `closeTimeout`), running requests and upgrades waited for up to `closeTimeout` (30 s; an aborted `ctx`: not at all),
+   then sealed. Run it before `host.close`: the host's close seals every request's scope first, so the listener's native
+   close (which runs it too, then closes its connections) only seals.
+-- **Node's own limits** stay Node's defaults on the listener: `headersTimeout` 60 s, `requestTimeout` 300 s, 16 KiB of
+-  headers (431), keep-alive 5 s.
++- **Node's own limits** stay Node's defaults on the listener: `headersTimeout` 60 s, 16 KiB of headers (431), keep-alive
++  5 s. Only `requestTimeout`, for a request with its body, is an hour instead of 300 s: a large upload over a slow
++  connection.
+ 
+ ## Examples
+ 
+diff --git a/packages/chord/src/node/http/node.ts b/packages/chord/src/node/http/node.ts
+index 2275f71230..93f36232b2 100644
+--- a/packages/chord/src/node/http/node.ts
++++ b/packages/chord/src/node/http/node.ts
+@@ -27,6 +27,12 @@ export interface Handler {
+ 	readonly upgrade: (message: IncomingMessage, socket: Duplex, head: Buffer) => void;
+ }
+ 
++/**
++ * How long a request may take to arrive whole, its body included: an hour, for a large upload over a phone's connection
++ * (Node's 5 minutes cut 500 MB off below 14 Mbit/s). Its headers alone still have Node's 60 s.
++ */
++const REQUEST_TIMEOUT = 60 * 60_000;
++
+ /** The listener's native value: a listening Node server. */
+ export class NodeListener {
+ 	readonly address: ListenAddress;
+@@ -41,7 +47,7 @@ export class NodeListener {
+ 
+ 	/** A Node server for `handler` listening at `listen`; rejects with the listen error (a port in use). */
+ 	static async listen(handler: Handler, listen: ListenAddress, context: Context): Promise<NodeListener> {
+-		const server = createServer((message, res) => {
++		const server = createServer({ requestTimeout: REQUEST_TIMEOUT }, (message, res) => {
+ 			void request(handler, message, res).catch(() => res.destroy());
+ 		});
+ 		server.on("upgrade", handler.upgrade);
+-- 
+2.56.1
+
