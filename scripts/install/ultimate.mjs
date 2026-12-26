@@ -116,16 +116,16 @@ function makeRoom(there) {
 	return doubled;
 }
 
-/** The build the running Pi was started from; undefined when it doesn't run, or from elsewhere. */
-function runs(...pi) {
+/** The build of this install the running Pi was started from; undefined when it doesn't run, or from elsewhere. */
+function runs(install, ...pi) {
 	const { status, stdout } = spawnSync(process.env.PI_ROAM, ["status", ...pi], { encoding: "utf8" });
-	return status === 0 ? buildOf(/^\s*pid\s+(\d+)$/m.exec(stdout)?.[1]) : undefined;
+	return status === 0 ? buildOf(install, /^\s*pid\s+(\d+)$/m.exec(stdout)?.[1]) : undefined;
 }
 /** The other named Pis that run from one of these builds. */
-function others(...builds) {
+function others(install, ...builds) {
 	const { pis } = JSON.parse(spawnSync(process.env.PI_ROAM, ["list", "--json"], { encoding: "utf8" }).stdout);
 	const own = target[1] ?? "default";
-	return pis.map(({ name }) => name).filter((name) => name !== own && builds.includes(runs("--pi", name)));
+	return pis.map(({ name }) => name).filter((name) => name !== own && builds.includes(runs(install, "--pi", name)));
 }
 
 function isPatched() {
@@ -147,7 +147,7 @@ async function patch() {
 			if (!isCopy(before)) throw new NoPatches(`there are none for this Pi Roam yet (build ${before}). Run this command again later`);
 			return say("The patches of Pi Roam stay as they are.");
 		}
-		const from = runs(...target);
+		const from = runs(install, ...target);
 		if (from === undefined) throw new NoPatches("this Pi runs from another Pi Roam than the command `pi-roam` starts");
 		if (before !== copy.name) {
 			say("Making a patched copy of Pi Roam beside it…");
@@ -161,7 +161,7 @@ async function patch() {
 				await restart();
 			} catch {
 				switchTo(install, isCopy(before) && before !== copy.name ? before : copy.build);
-				if (runs(...target) !== current(install)) await restart();
+				if (runs(install, ...target) !== current(install)) await restart();
 				throw new NoPatches("Pi Roam didn't start with them. It runs as before");
 			}
 			say(`Pi Roam runs with Ultimate's patches. Every other Pi on this machine that \`pi-roam\` starts gets them too, at its next restart; --without-patches leaves them out.`);
@@ -188,7 +188,7 @@ async function takeBack() {
 		throw error;
 	}
 	const before = current(install);
-	const from = runs(...target);
+	const from = runs(install, ...target);
 	if (isCopy(before)) {
 		try {
 			switchTo(install, originalOf(before));
@@ -204,8 +204,8 @@ async function takeBack() {
 	if (!isCopy(before) && removed.length === 0 && inUse.length === 0) return false;
 	say("Pi Roam is as pi.dev brought it, without the patches.");
 	if (inUse.length > 0) {
-		const names = others(...inUse);
-		say(`${names.length > 0 ? `These Pis still run with the patches, until you restart them: ${names.join(", ")}` : "Something still runs from the patched copy"}. Then \`${join(OURS, "ultimate")} undo --patches\` removes the copy.`);
+		const names = others(install, ...inUse);
+		say(`${names.length > 0 ? `These Pis still run with the patches, until you restart them: ${names.join(", ")}` : "Something still seems to run from the patched copy"}. Then \`${join(OURS, "ultimate")} undo --patches\` removes the copy.`);
 	}
 	return true;
 }
