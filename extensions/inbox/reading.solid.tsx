@@ -181,6 +181,7 @@ export function Reading(props: { entry: Entry; now: number; phone: boolean; onBa
   return (
     <div
       class="flex min-h-0 min-w-0 flex-1 flex-col"
+      data-image-group=""
       data-inbox-item={message()?.id ?? props.entry.key}
     >
       <Show when={props.phone}>
