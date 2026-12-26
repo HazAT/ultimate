@@ -61,6 +61,6 @@ node - "$work/packed.json" >&2 <<'JS'
 const [{ name, version, size, unpackedSize, entryCount, integrity }] = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
 console.log(`npm-package: ${name}@${version}, ${entryCount} files, ${(size / 1e6).toFixed(1)} MB packed, ${(unpackedSize / 1e6).toFixed(1)} MB unpacked, ${integrity}`);
 JS
-npm publish --dry-run --access public "$file" 2>&1 | tail -n 12 >&2
+{ npm publish --dry-run --access public "$file" 2>&1 || echo "npm-package: the dry run failed, as above"; } | tail -n 12 >&2
 echo "npm-package: the owner publishes it, signed in to npm: npm publish --access public $file" >&2
 echo "$file"
