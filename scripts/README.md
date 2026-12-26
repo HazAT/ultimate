@@ -168,6 +168,7 @@ those of the release before, as far as they are of the patches a folder in `upst
 
 `release` makes the commit they come from: the plugins without their tests, with their npm packages beside them, and the licence. It refuses where a name, a home folder or a session's id is left (`traces.sh`). The commit goes on the branch
 `roam-release`, which shares nothing with `roam`; only `--push` changes that branch, and a release is the owner's decision. What landed reaches an installed Pi only with the next release and the next run of the command there.
+Each release has a number, counted on from the release before, in its title and its `release.json` ([install/README.md](install/README.md)); there are no git tags for it.
 
 To try both without GitHub: `scripts/release --push file:///tmp/release.git` (a bare repository), then
 `ULTIMATE_FROM=file:///tmp/release.git scripts/install/ultimate` with a `HOME` of its own.

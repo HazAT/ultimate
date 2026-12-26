@@ -5,8 +5,8 @@ import type { Code, Commit } from "./contract.ts";
 
 /** The most commits named one by one. */
 const NAMED = 5;
-/** What a release of Ultimate is called: the commit it was made of (`scripts/release`). */
-const RELEASE = /^Ultimate as of ([0-9a-f]{7,40})$/;
+/** What a release of Ultimate is called: its number, which the first ones had not, and the commit it was made of (`scripts/release`). */
+const RELEASE = /^Ultimate (?:(\d+\.\d+\.\d+) )?as of ([0-9a-f]{7,40})$/;
 
 /** Git's answer; empty when it has none. Without the index's lock, which somebody's own command would run into. */
 const asked = (folder: string, args: readonly string[]) =>
@@ -54,8 +54,11 @@ export async function between(folder: string, from: string, to: string) {
 	return { count, commits: count === 0 ? [] : await log(folder, ["--first-parent", `-${NAMED}`, ...range]) };
 }
 
-/** The commit a release of Ultimate was made of; empty: `commit` is none. */
-export const madeOf = (commit: Commit | null) => RELEASE.exec(commit?.title ?? "")?.[1] ?? "";
+/** A release of Ultimate's number and the commit it was made of; both empty: `commit` is none. */
+export function releaseOf(commit: Commit | null) {
+	const [, number = "", madeOf = ""] = RELEASE.exec(commit?.title ?? "") ?? [];
+	return { number, madeOf };
+}
 
 /**
  * Commit `id` of a checkout of Pi Roam: the one of its `main` it stands on, and what was put on top. `version`: what

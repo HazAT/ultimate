@@ -23,3 +23,21 @@ in. There, choose a model provider; the rest sets itself up. **It gives this cod
 - **What stays after that:** projects, sessions, models, and what Ultimate remembered. Claude Code's plugin too, if it was on, as sessions may use its models.
 
 What it sets up, and what it leaves alone, is in `plugins/setup/README.md`.
+
+## Which release this is
+
+Each release is numbered `YYYY.M.N`: the year and month in UTC, and N counting from 0 within that month. It stands in the title of its commit, "Ultimate 2026.12.3 as of 1a2b3c4", where
+the short id is the commit of Ultimate's source it was made of, and in `release.json` at the top of the release. Releases before 2026.12.3 had neither: their title is "Ultimate as of 1a2b3c4".
+
+```json
+{
+	"version": "2026.12.3",
+	"asOf": "<the whole id of the commit it was made of>",
+	"date": "2026-12-26T18:53:00.798Z",
+	"releases": [
+		{ "version": "2026.12.3", "asOf": "…", "date": "…", "landings": 3, "titles": ["Newest change", "The one before"] }
+	]
+}
+```
+
+`date` is when it was made. `releases` holds the last 20, this one first. `landings` counts what landed since the release before, `titles` names up to 3 of them, the newest first (changes without a public title count but aren't named).

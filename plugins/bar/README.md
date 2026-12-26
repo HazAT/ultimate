@@ -11,7 +11,7 @@ A line along the bottom of every page: agents at work, tokens per second, what t
   nearest its end. One alone also says which limit that is, with the week's always beside it. Amber from 80%, red from 95%, dimmed when the reading is older than 6 hours. A press shows every limit
   of every plan with its reset, in your time zone, and whether at the pace of its window so far it lasts until then or when it runs out: the share used against the share of
   the window gone at the reading. Nothing is said while too little of the window has gone (5%), of a reading older than 6 hours, or of a limit whose window has no known length. A provider without a first reading isn't there.
-- **`9980760 6f3f653`,** on the right, for owners: Pi Roam's commit and, in Ultimate's colour, Ultimate's. It is the code that runs, not what lies in the folders by now. A release shows its number (`1.12.0`), `→` says that
+- **`9980760 6f3f653`,** on the right, for owners: Pi Roam's commit and, in Ultimate's colour, Ultimate's. It is the code that runs, not what lies in the folders by now. A release shows its number (Pi Roam `1.12.0`, Ultimate `2026.12.3`; Ultimate's first releases had none and show the commit they were made of), `→` says that
   something newer waits to be loaded, and `?` that nobody knows. A press shows for Pi Roam, Ultimate and every other source of plugins the commit with its title and date, or the version, the patches on top, what isn't loaded or
   committed yet, and copies all of it for a bug report. That text has folders and titles of commits in it, so read it before you post it.
 - **Which project:** the one the page is in. Outside any project it counts everything.

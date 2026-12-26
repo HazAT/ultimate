@@ -113,7 +113,7 @@ export const PluginSource = obj({
 	name: str(),
 	/** Whether it is the one with this plugin. */
 	ultimate: bool(),
-	/** Empty: its plugins have several, or it goes by its commit. */
+	/** A tag's name, or a release of Ultimate's number. Empty: its plugins have several, or it goes by its commit. */
 	version: str(),
 	/** Whether it goes by commits at all. */
 	git: bool(),
