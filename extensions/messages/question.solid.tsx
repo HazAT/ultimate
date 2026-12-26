@@ -309,7 +309,10 @@ export function QuestionItem(props: {
                         <div class="border-b border-border/60 px-2.5 py-1 font-mono text-[0.625rem] text-muted-foreground">
                           preview · {preview()?.label}
                         </div>
-                        <div class="min-h-0 min-w-0 flex-1 overflow-auto px-2.5 py-2 text-xs leading-relaxed">
+                        <div
+                          class="min-h-0 min-w-0 flex-1 overflow-auto px-2.5 py-2 text-xs leading-relaxed"
+                          data-option-preview=""
+                        >
                           <Show
                             when={preview()?.preview}
                             fallback={
