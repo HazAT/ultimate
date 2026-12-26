@@ -1,5 +1,6 @@
-import { createMemo, createRoot, getOwner, onCleanup } from 'solid-js'
+import { createMemo } from 'solid-js'
 import { ROOT, useConversations, useDocOf, useTasks } from '@/sdk/solid'
+import { createShared } from '../../lib/shared-root.web.ts'
 import { underwayMapOf, type Underway } from '../../lib/underway.shared.ts'
 import { BackgroundGroupsDoc, PendingWorkDoc } from '../coding-tools/refs.ts'
 import { OverviewDoc } from '../conversations/refs.ts'
@@ -11,29 +12,6 @@ const sameUnderway = (a: ReadonlyMap<number, Underway>, b: ReadonlyMap<number, U
   if (a.size !== b.size) return false
   for (const [id, status] of a) if (b.get(id) !== status) return false
   return true
-}
-
-function createShared<T>(factory: () => T): () => T {
-  let refs = 0
-  let current: { value: T; dispose: () => void } | undefined
-  return () => {
-    if (!current) {
-      createRoot((dispose) => {
-        current = { value: factory(), dispose }
-      })
-    }
-    const { value } = current!
-    if (getOwner()) {
-      refs++
-      onCleanup(() => {
-        if (--refs === 0) {
-          current?.dispose()
-          current = undefined
-        }
-      })
-    }
-    return value
-  }
 }
 
 const useSharedUnderway = createShared(() => {

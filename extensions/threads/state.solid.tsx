@@ -1,6 +1,6 @@
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable'
-import { createMemo, createRoot, getOwner, onCleanup } from 'solid-js'
+import { createMemo } from 'solid-js'
 import type { Accessor } from 'solid-js'
 import {
   openPanel,
@@ -15,6 +15,7 @@ import {
   keepLast,
 } from '@/sdk/solid'
 import type { ConversationSummary } from '@/sdk/solid'
+import { createShared } from '../../lib/shared-root.web.ts'
 import { parseConversationId } from '../../lib/ids.shared.ts'
 import { ActivityAction } from '../conversations/refs.ts'
 import { useConcluded, useOverview } from '../conversations/ui.solid.tsx'
@@ -93,31 +94,6 @@ const sameIdSet = (a: ReadonlySet<ConversationId>, b: ReadonlySet<ConversationId
   if (a.size !== b.size) return false
   for (const id of a) if (!b.has(id)) return false
   return true
-}
-
-function createShared<T>(factory: () => T): () => T {
-  let refs = 0
-  let value: T | undefined
-  let dispose: (() => void) | undefined
-  return () => {
-    if (refs === 0) {
-      createRoot((stop) => {
-        dispose = stop
-        value = factory()
-      })
-    }
-    if (getOwner()) {
-      refs++
-      onCleanup(() => {
-        if (--refs === 0) {
-          dispose?.()
-          dispose = undefined
-          value = undefined
-        }
-      })
-    }
-    return value!
-  }
 }
 
 const useSharedThreads = createShared(() => {
