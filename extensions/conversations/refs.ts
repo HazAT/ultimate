@@ -94,8 +94,8 @@ export const RenameAction = actionRef<{ id: ConversationId; title: string }, { o
 /**
  * `{ ids }` → `{ concluded, skipped, stopped, previews }`: conclude these conversations, stop the work they and their
  * subagents still run (`stopped` lists the conversations that were busy) and the previews they started
- * (`previews`, by instance id), then schedule freeing their worktrees in the background (checkouts with uncommitted
- * or unlanded work stay in place). Subagents among the ids are listed in `skipped` with their owner and left alone
+ * (`previews`, by instance id), then schedule freeing their worktrees in the background (one with uncommitted
+ * changes or detached commits stays; commits on its branch stay with the branch). Subagents among the ids are listed in `skipped` with their owner and left alone
  * unless it is listed too: they conclude with it.
  * A caller inside a concluded tree is not stopped: it would wait on itself.
  */

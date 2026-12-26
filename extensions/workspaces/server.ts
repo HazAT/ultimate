@@ -210,7 +210,9 @@ export default function workspaceExtension(host: ExtensionHost) {
           if (!pending.length) return
           for (const { id, reason } of await service.release(pending, context, signal))
             if (reason)
-              host.notice(`Checkout of #${id} not removed, retried on the next start: ${reason}`)
+              host.notice(
+                `Cleaning up the checkout of #${id} failed, retried on the next start: ${reason}`,
+              )
         })
         .catch((error: unknown) => {
           host.notice(`Workspace release failed: ${String(error)}`)

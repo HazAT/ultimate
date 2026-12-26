@@ -60,7 +60,8 @@ Called from the browser with `api.action`, or from codemode with `tools.action({
   transaction. Then it stops them: `abort({ background: true })` ends every task they own, subagents included, and
   withdraws queued inputs, unless an agent concludes its own tree, since it would wait for itself. It then stops the
   tree's previews (`conversations.previews` point, instance provides it) and schedules freeing checkouts in the
-  background (`conversations.release`, workspaces provides it; unlanded or uncommitted work is kept). Returns
+  background (`conversations.release`, workspaces provides it; one with uncommitted changes or detached commits stays,
+  and commits on its branch stay with the branch). Returns
   `{ concluded, skipped, stopped, previews }`. Processes started by hand (`nohup`, `systemd-run`) keep running. Only this
   action stops work: the automatic conclude of a landed branch or a closed thread calls `concludeIn` once the
   conversation is idle.
