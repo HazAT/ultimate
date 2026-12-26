@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import {
@@ -11,7 +11,7 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import type { ConversationId } from '@earendil-works/pi-durable'
 import { afterEach, expect, it } from 'vitest'
 import { context, prepareHarness } from '../../../../server/harness.ts'
@@ -96,7 +96,6 @@ function startServer(
   worktree: Record<string, unknown>,
   idFile: string,
   gitWrapperFolder?: string,
-  wrappedGit?: string,
 ) {
   const script = `
     import { writeFile } from 'node:fs/promises';
@@ -123,9 +122,7 @@ function startServer(
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       ...process.env,
-      ...(gitWrapperFolder
-        ? { PATH: `${gitWrapperFolder}:${process.env.PATH}`, GIT_SHIM_TARGET: wrappedGit }
-        : {}),
+      ...(gitWrapperFolder ? { PATH: `${gitWrapperFolder}:${process.env.PATH}` } : {}),
     },
   })
   let output = ''
@@ -184,20 +181,17 @@ it.each(['symlinked home mid-setup', 'branch creation before registration'])(
     const gate = join(paths.directory, 'gate')
     const idFile = join(paths.directory, 'id')
     const commands = [`echo attempt >> '${started}'; while [ ! -f '${gate}' ]; do sleep 0.05; done`]
-    const cwd = paths.projectRoot
-    const found = execFileSync('/bin/sh', ['-c', 'command -v git'], { cwd, encoding: 'utf8' })
-    const gitBin = resolve(cwd, found.trimEnd())
     const bin = join(paths.directory, 'bin')
     await mkdir(bin)
     await writeFile(
       join(bin, 'git'),
       `#!/bin/sh
 if [ "$1 $2" = "worktree add" ]; then
-  "$GIT_SHIM_TARGET" branch "$4" "$6" || exit 1
+  /usr/bin/git branch "$4" "$6" || exit 1
   echo branch > '${started}'
   while [ ! -f '${gate}' ]; do sleep 0.05; done
 fi
-exec "$GIT_SHIM_TARGET" "$@"
+exec /usr/bin/git "$@"
 `,
       { mode: 0o755 },
     )
@@ -206,7 +200,6 @@ exec "$GIT_SHIM_TARGET" "$@"
       { setup: commands },
       idFile,
       scenario === 'branch creation before registration' ? bin : undefined,
-      gitBin,
     )
     try {
       await until(async () => {
