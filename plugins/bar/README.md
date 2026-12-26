@@ -10,7 +10,7 @@ A line along the bottom of every page: agents at work, tokens per second, what t
 - **A sign and `34%`,** on the right: how much is used of each subscription this Pi can ask about, Claude, ChatGPT (Codex) and Google AI Ultra. With several, each has its sign and the limit that is
   nearest its end. One alone also says which limit that is, with the week's always beside it. Amber from 80%, red from 95%, dimmed when the reading is older than 6 hours. A press shows every limit
   of every plan with its reset, in your time zone. A provider without a first reading isn't there.
-- **`9980760 6f3f653`,** at the right end, for owners: Pi Roam's commit and, in Ultimate's colour, Ultimate's. It is the code that runs, not what lies in the folders by now. A release shows its number (`1.12.0`), `→` says that
+- **`9980760 6f3f653`,** on the right, for owners: Pi Roam's commit and, in Ultimate's colour, Ultimate's. It is the code that runs, not what lies in the folders by now. A release shows its number (`1.12.0`), `→` says that
   something newer waits to be loaded, and `?` that nobody knows. A press shows for Pi Roam, Ultimate and every other source of plugins the commit with its title and date, or the version, the patches on top, what isn't loaded or
   committed yet, and copies all of it for a bug report. That text has folders and titles of commits in it, so read it before you post it.
 - **Which project:** the one the page is in. Outside any project it counts everything.
