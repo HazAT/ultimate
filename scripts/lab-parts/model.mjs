@@ -156,12 +156,14 @@ export const SCRIPTS = [
 		match: /\bHELPERS\b/,
 		steps: () => {
 			const tasks = { "audit-branches": "STEPS 60", "audit-crew-and-loader": "STEPS 60", "audit-unread": "STEPS 8", "audit-shell": "FAIL" };
+			// Sent once more in the same chat, the names have to be free.
+			const at = Date.now().toString(36).slice(-3);
 			return [
 				{
 					say: "I have four helpers look at it side by side.",
 					calls: [
 						code(
-							`return await Promise.all(Object.entries(${JSON.stringify(tasks)}).map(([name, task]) => tools.pi__subagents__tools__spawn({ name, task })))`,
+							`return await Promise.all(Object.entries(${JSON.stringify(tasks)}).map(([name, task]) => tools.pi__subagents__tools__spawn({ name: name + "-${at}", task })))`,
 						),
 					],
 				},
