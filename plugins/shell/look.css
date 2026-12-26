@@ -171,10 +171,12 @@
 }
 
 /* Behind an open sheet only the sheet's own shows; the room it takes on a desktop stays. */
-:root:has([data-sheet-frame], [data-things-drawer-handle])
-	body
-	> :not(:has([data-sheet-frame], [data-things-drawer-handle])) {
+:root:has([data-sheet-frame], [data-things-drawer-handle]) {
 	scrollbar-color: transparent transparent;
+}
+
+body > :has([data-sheet-frame], [data-things-drawer-handle]) {
+	scrollbar-color: color-mix(in oklab, var(--u-muted) 45%, transparent) transparent;
 }
 
 ::selection {
