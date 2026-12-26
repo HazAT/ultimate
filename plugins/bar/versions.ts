@@ -2,7 +2,7 @@
 // build, and the branch a release of Ultimate was fetched from. It asks when an owner holds it and the last time is 6
 // hours ago, again every 6 hours while one does, and when one asks. Nothing about this Pi is sent: commits come into a
 // cache of its own in the Pi's state folder, without their files (`plugins/bar/README.md`), and nobody's checkout is
-// touched. What `ultimate update` writes of itself is read along, and every 5 seconds while it runs.
+// touched. What `ultimate update` writes of itself is read every 30 seconds, and every 5 while it runs.
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -31,6 +31,8 @@ import { BUILD, roamStarted } from "./runs.ts";
 const EVERY = 6 * 60 * 60_000;
 /** Between two looks at an update that runs. */
 const UPDATING = 5_000;
+/** Between two looks at the journal otherwise, to see an update start. */
+const JOURNAL = 30_000;
 /** For all of one check. */
 const PATIENCE = 120_000;
 /** How many of Pi Roam's commits come into the cache: what came since a build older than that isn't counted. */
@@ -63,7 +65,7 @@ const Checking = barPlugin.local("checking", {
 	params: {},
 	members: {
 		known: Told,
-		/** Checks if the last check is `EVERY` ago; reads the update's journal anyway. */
+		/** Reads the update's journal; checks if the last check is `EVERY` ago or an update ended since. */
 		due: method(obj({}), obj({})),
 		/** Checks now. */
 		check: method(obj({}), obj({})),
@@ -134,10 +136,13 @@ export function serveVersions(host: FacetHost<PiRoamPrincipal>): void {
 		return {
 			known: self.derive([known], ([value]) => value),
 			due: async () => {
-				const since = Date.now() - known.value.checkedAt;
+				await journal();
+				const { checkedAt, update } = known.value;
+				const since = Date.now() - checkedAt;
+				// What was newer before an update is of the code that ran then.
+				const updated = update !== null && update.outcome !== "" && update.at > checkedAt;
 				// A clock that was set back counts as due.
-				if (since >= EVERY || since < 0) await check();
-				else await journal();
+				if (since >= EVERY || since < 0 || updated) await check();
 				return {};
 			},
 			check: async () => {
@@ -162,7 +167,10 @@ export function serveVersions(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					const { checkedAt, update } = known.value;
 					const running = update !== null && update.outcome === "";
-					await sleep(running ? UPDATING : Math.max(1_000, checkedAt + EVERY - Date.now()), ctx);
+					await sleep(
+						running ? UPDATING : Math.max(1_000, Math.min(JOURNAL, checkedAt + EVERY - Date.now())),
+						ctx,
+					);
 				}
 			});
 			return {
@@ -371,7 +379,19 @@ function readRelease(text: string): { version: string; asOf: string; releases: R
 	}
 }
 
-/** What `ultimate update` wrote last; `null`: nothing. */
+/** Whether the process that wrote the journal still runs: it is of this machine, as the Pi it changes. */
+function isAlive(pid: unknown): boolean {
+	if (typeof pid !== "number") return true;
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		// Of another user, but there.
+		return (error as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
+/** What `ultimate update` wrote last; `null`: nothing. `outcome` "cut": it ended without saying how. */
 function readJournal(file: string): Update | null {
 	try {
 		const told = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
@@ -384,7 +404,7 @@ function readJournal(file: string): Update | null {
 			step: String(told.step ?? ""),
 			from: pair(told.from),
 			to: pair(told.to),
-			outcome: String(told.outcome ?? ""),
+			outcome: told.outcome == null ? (isAlive(told.pid) ? "" : "cut") : String(told.outcome),
 			summary: String(told.summary ?? ""),
 			at: Math.floor(statSync(file).mtimeMs) as EpochMs,
 		};

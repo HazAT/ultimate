@@ -199,7 +199,7 @@ function Gauge({ share }: { readonly share: number }) {
 }
 
 /** "3 minutes ago". */
-function ago(ms: number, locale: string | undefined): string {
+export function ago(ms: number, locale: string | undefined): string {
 	const minutes = Math.max(0, Math.floor(ms / MINUTE));
 	const [count, unit] =
 		minutes < 60
@@ -211,7 +211,7 @@ function ago(ms: number, locale: string | undefined): string {
 }
 
 /** The time, again each minute. */
-function useNow(): number {
+export function useNow(): number {
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
 		const timer = setInterval(() => setNow(Date.now()), MINUTE);
