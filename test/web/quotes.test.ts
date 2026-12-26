@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { quoteText, splitQuotes, takeQuotes, withQuotes } from '../../web/src/app/quotes.ts'
-import { parseProject, splitMentions } from '../../web/src/components/ai/mentions.ts'
+import { codeIn, parseProject, splitMentions } from '../../web/src/components/ai/mentions.ts'
 
 const source = { project: 'soup-kitchen', machine: 'studio', conversation: 812, entry: 9031 }
 const body = 'First #1234\n\n> nested\n```\ncode\n```'
@@ -53,4 +53,18 @@ it('ends a code sample only at a bare closing fence, and not at inline backticks
 it('reads a hand-written project link only when it is one whole reference', () => {
   const hrefs = ['#project=%FF', '#project=100%', '#project=junk+project%3Asoup', '#project-%FF']
   expect(hrefs.map(parseProject)).toEqual([undefined, undefined, undefined, undefined])
+})
+
+it('tells inline and fenced code from prose after many earlier spans, in any lookup order', () => {
+  const text = `${'`a` b\n'.repeat(50)}\`\`\`\n#1234\n\`\`\`\nafter \`c\``
+  const inCode = codeIn(text)
+  const at = (needle: string) => text.lastIndexOf(needle)
+  expect([at('#1234'), at('`c`') + 1, at('after'), 1, 3, 0].map(inCode)).toEqual([
+    true,
+    true,
+    false,
+    true,
+    false,
+    true,
+  ])
 })

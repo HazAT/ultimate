@@ -18,7 +18,17 @@ const codePattern = /^(`{3,}(?=[^`\n]*$)|~{3,})[\s\S]*?(?:^\1[`~]*[ \t]*$|$(?![\
 
 export function codeIn(text: string) {
   const spans = [...text.matchAll(codePattern)]
-  return (at: number) => spans.some((span) => at >= span.index && at < span.index + span[0].length)
+  return (at: number) => {
+    let low = 0
+    let high = spans.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (spans[middle].index <= at) low = middle + 1
+      else high = middle
+    }
+    const span = spans[low - 1]
+    return span !== undefined && at < span.index + span[0].length
+  }
 }
 
 export function projectReference(groups: Record<string, string | undefined>): ProjectReference {
