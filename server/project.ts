@@ -1,4 +1,4 @@
-import { basename, join, resolve } from 'node:path'
+import { basename, join } from 'node:path'
 import { readFile, readdir, realpath, writeFile, rename } from 'node:fs/promises'
 import type { ConversationSummary } from '../shared/protocol.ts'
 import { alive, readOwner } from '../lib/lock.ts'
@@ -35,9 +35,6 @@ async function readJson<T>(path: string): Promise<T | undefined> {
     return undefined
   }
 }
-async function canonical(path: string) {
-  return (await realpath(path).catch(ignoring(isMissing))) ?? resolve(path)
-}
 export async function projects(userHome: string, currentHome: string): Promise<ProjectInfo[]> {
   const directory = join(userHome, '.ultimate/projects')
   const entries =
@@ -45,32 +42,27 @@ export async function projects(userHome: string, currentHome: string): Promise<P
   const homes = entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(directory, entry.name))
-  const canonicalCurrent = await canonical(currentHome)
-  const candidates = new Map<string, string>()
-  for (const home of [...homes.toSorted(), currentHome]) {
-    const key = await canonical(home)
-    if (!candidates.has(key)) candidates.set(key, home)
-  }
+  const real = await Promise.all(homes.map((home) => realpath(home)))
+  const here = homes[real.indexOf(await realpath(currentHome))] ?? currentHome
+  if (!homes.includes(here)) homes.push(here)
   const listed = await Promise.all(
-    [...candidates]
-      .toSorted(([, a], [, b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(async ([key, home]) => {
-        const project = await readJson<{ root: string; name: string; openedAt: number }>(
-          join(home, 'project.json'),
-        )
-        const lock = await readOwner(join(home, 'ultimate.lock')).catch(meansNone)
-        return {
-          ...project,
-          name: project?.name ?? basename(home),
-          home,
-          current: key === canonicalCurrent,
-          ...(lock?.port && alive(lock.pid)
-            ? { running: { pid: lock.pid, url: `http://127.0.0.1:${lock.port}` } }
-            : {}),
-          conversations:
-            (await readJson<ProjectConversation[]>(join(home, 'conversations.json'))) ?? [],
-        }
-      }),
+    homes.toSorted().map(async (home) => {
+      const project = await readJson<{ root: string; name: string; openedAt: number }>(
+        join(home, 'project.json'),
+      )
+      const lock = await readOwner(join(home, 'ultimate.lock')).catch(meansNone)
+      return {
+        ...project,
+        name: project?.name ?? basename(home),
+        home,
+        current: home === here,
+        ...(lock?.port && alive(lock.pid)
+          ? { running: { pid: lock.pid, url: `http://127.0.0.1:${lock.port}` } }
+          : {}),
+        conversations:
+          (await readJson<ProjectConversation[]>(join(home, 'conversations.json'))) ?? [],
+      }
+    }),
   )
   const order = await projectOrder(userHome)
   const rank = (project: ProjectInfo) => {
