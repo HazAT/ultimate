@@ -1,6 +1,6 @@
 // A panel on a phone: as wide as the message box, as far from the screen's left edge as from its right, whichever button opens it.
 import { useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import styles from "./phone-panel.module.css";
+import styles from "./phone-panel.css.ts";
 
 /** On the `Popover.Popup`. */
 export const phonePanel = styles.panel!;

@@ -35,7 +35,7 @@ import { fillInPlace } from "../shared/in-place.ts";
 import { type Prompt, shownSections } from "../shared/prompt.ts";
 import { Section, SectionCard, SectionHead } from "../shared/section-card.tsx";
 import type { Branch } from "./contract.ts";
-import styles from "./handoff-card.module.css";
+import styles from "./handoff-card.css.ts";
 import { TiledLabel } from "./label.tsx";
 import { messages } from "./messages.ts";
 import type { BranchNews } from "./news.ts";

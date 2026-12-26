@@ -1,3 +1,8 @@
+import { css, sheet } from "./sheet.ts";
+
+export default sheet(
+	"failure",
+	css`
 .line {
 	display: flex;
 	align-items: start;
@@ -62,3 +67,5 @@
 	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
 	margin-block-start: 0.375rem;
 }
+`,
+);

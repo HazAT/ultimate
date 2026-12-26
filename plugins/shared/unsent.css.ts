@@ -1,3 +1,8 @@
+import { css, sheet } from "./sheet.ts";
+
+export default sheet(
+	"unsent",
+	css`
 .unsent {
 	min-inline-size: 0;
 	margin-block-start: 0.375rem;
@@ -36,3 +41,5 @@
 		font-size: var(--semantic-typography-ui-tertiary-font-size);
 	}
 }
+`,
+);

@@ -1,6 +1,11 @@
-/* A line at the edge of the column, as that of a run: small, in the code face, its sign and state in the tone's colour, its
- * words in the page's. What it unfolds to stands in a thin frame below, so that the line itself never moves. Elanor's tokens
- * only, so that it holds without `ultimate.shell` too. */
+// A line at the edge of the column, as that of a run: small, in the code face, its sign and state in the tone's colour, its
+// words in the page's. What it unfolds to stands in a thin frame below, so that the line itself never moves. Elanor's tokens
+// only, so that it holds without `ultimate.shell` too.
+import { css, sheet } from "./sheet.ts";
+
+export default sheet(
+	"event-card",
+	css`
 .event,
 .head {
 	/* Above and below the line's words. */
@@ -40,7 +45,7 @@
 }
 
 .head {
-	/* In a chat (`../transcript/transcript.css`) it counts as high as its sign: the rest lies over the room around it. */
+	/* In a chat ("../transcript/transcript.css") it counts as high as its sign: the rest lies over the room around it. */
 	--over: calc((1lh + 2 * var(--event-room) - var(--ultimate-line, 1lh + 2 * var(--event-room))) / -2);
 	position: relative;
 	margin-block: var(--over);
@@ -272,7 +277,7 @@
 	font-size: var(--semantic-typography-prose-primary-font-size);
 }
 
-/* A row of `section-card.tsx`, in the head's size. Alone in the frame it needs no line above it. */
+/* A row of "section-card.tsx", in the head's size. Alone in the frame it needs no line above it. */
 .output:first-child > * > :first-child {
 	border-block-start: 0;
 }
@@ -434,3 +439,5 @@
 .bar > .link > span {
 	display: none;
 }
+`,
+);
