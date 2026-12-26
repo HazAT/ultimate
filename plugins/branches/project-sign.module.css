@@ -19,10 +19,10 @@
 	--colour: light-dark(oklch(0.54 0.1 var(--hue)), oklch(0.59 0.075 var(--hue)));
 }
 
-/* Its shape alone counts, in the letters' colour. */
+/* Its shape alone counts, in the letters' colour. Whole pixels around it, or it stands off the middle: 15 px in a tile of 21. */
 .icon {
-	inline-size: 0.875rem;
-	block-size: 0.875rem;
+	place-self: stretch;
+	margin: 0.1875rem;
 	background: currentcolor;
 	mask: center / contain no-repeat;
 }
