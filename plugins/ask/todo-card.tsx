@@ -84,7 +84,7 @@ function TodoCard(props: {
 			) : (
 				<Folded view={view}>{body}</Folded>
 			)}
-			{away ? <ToChat session={session} /> : null}
+			{away && view.run?.sees !== "nobody" ? <ToChat session={session} /> : null}
 		</section>
 	);
 }

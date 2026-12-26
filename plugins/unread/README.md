@@ -11,8 +11,9 @@ What is meant for you stands out, and each chat shows where what is new for you 
 - **The "New" line** stands above the first thing that came after the last answer you had seen. Once you left with everything seen, it is gone.
 - **A chat with something marked for you opens at that line,** any other at its end.
 - **Seen** is a marked answer once its end was on your screen for a moment, on any device.
-- **Mark as read yourself:** the tick beside a reason does it for that chat. **Shift+Esc**, or "Mark everything as read" in the search, does it for everything in every project, after a question you can switch
+- **Mark as read yourself:** the tick beside a reason does it for that chat. **Shift+Esc**, or "Mark everything as read" in the search, does it for everything in every project, and for the news of automations in your Inbox, after a question you can switch
   off. Questions stay until they are answered or dismissed.
+- **The Inbox** has news of [automations](../automations/README.md), with a blue dot each, beside what waits for you.
 
 ## For agents
 

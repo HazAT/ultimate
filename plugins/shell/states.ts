@@ -4,10 +4,12 @@ import { type EpochMs, RequestInbox, type SessionId, sessionOf, type WorkspaceId
 import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isToRead } from "../automations/contract.web.ts";
 import type { Branch } from "../branches/contract.ts";
 import { LandingApproval, SessionsNow, StoppedRequest } from "../branches/contract.web.ts";
 import { TestsNow } from "../crew/contract.web.ts";
 import { firstSentence, unmarked } from "../shared/first-words.ts";
+import { INBOX_ONLY } from "../shared/questions.ts";
 import { useMarked } from "../unread/contract.web.ts";
 import type { OurBranch, Ours, WorkspaceRow } from "./projects.ts";
 
@@ -20,23 +22,40 @@ const SINCE = ["since"] as const;
 type Need = { readonly landing: boolean; readonly text: string; readonly count: number };
 type Needs = ReadonlyMap<WorkspaceId, Need>;
 
+/** What the Inbox holds for this person: `needs` by session, `alone` what no session's row says, and all of it. */
+type InInbox = { readonly needs: Needs; readonly alone: ForYou; readonly all: ForYou };
+
 /** The sessions whose agent asked something this person can answer. That a branch stopped is no question: it is stuck. */
-export function useAsking(): Needs {
+export function useInbox(): InInbox {
 	const hold = useHeld(RequestInbox, {}, REVISION);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const revision = held?.data.revision;
 	const { overlap } = useAction(held);
-	const [asking, setAsking] = useState<Needs>(NO_NEEDS);
+	const [inbox, setInbox] = useState(EMPTY);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new revision is what asks for the page again.
 	useEffect(() => {
 		if (held === undefined) return;
 		let shown = true;
-		void overlap((ctx) => held.plain.actionablePage({ limit: 100 }, ctx)).then((reply) => {
+		void overlap(async (ctx) => {
+			// All of it: many news may stand above a question.
+			let { rows, next } = await held.plain.actionablePage({ limit: 100 }, ctx);
+			while (next !== undefined) {
+				const page = await held.plain.actionablePage({ limit: 100, after: next }, ctx);
+				rows = [...rows, ...page.rows];
+				next = page.next;
+			}
+			return rows;
+		}).then((reply) => {
 			if (!shown || reply.kind !== "done") return;
 			const needs = new Map<WorkspaceId, Need>();
+			const rows = reply.value;
+			const countOf = (some: typeof rows): ForYou => {
+				const news = some.filter(isToRead).length;
+				return { waits: some.length - news, news };
+			};
 			// Newest first.
-			for (const { type, description, conversation } of reply.value.rows)
-				if (conversation && type !== StoppedRequest.name) {
+			for (const { type, description, conversation } of rows)
+				if (conversation && !INBOX_ONLY.has(type) && type !== StoppedRequest.name) {
 					const newest = needs.get(conversation.session);
 					const need = newest ?? {
 						landing: type === LandingApproval.name,
@@ -45,20 +64,20 @@ export function useAsking(): Needs {
 					};
 					needs.set(conversation.session, { ...need, count: need.count + 1 });
 				}
-			setAsking(needs);
+			setInbox({ needs, alone: countOf(rows.filter(({ type }) => INBOX_ONLY.has(type))), all: countOf(rows) });
 		});
 		return () => {
 			shown = false;
 		};
 	}, [held, revision, overlap]);
-	return asking;
+	return inbox;
 }
-const NO_NEEDS: Needs = new Map();
 const NONE: ReadonlySet<WorkspaceId> = new Set();
 
 /** What there is for this person: how much waits for their answer or their doing, and how many marked answers are only to be read. */
 export type ForYou = { readonly waits: number; readonly news: number };
 export const NOTHING_FOR_YOU: ForYou = { waits: 0, news: 0 };
+const EMPTY: InInbox = { needs: new Map(), alone: NOTHING_FOR_YOU, all: NOTHING_FOR_YOU };
 
 /** The same at a session, and why its answers are marked, the newest first. */
 type Unread = ForYou & {

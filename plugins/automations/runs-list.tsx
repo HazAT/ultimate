@@ -61,13 +61,14 @@ export function RunRow({ run, locale }: { readonly run: Run; readonly locale: st
 	const { t } = useMessages(messages);
 	const [open, setOpen] = useState(false);
 	const panel = useId();
-	const { outcome, line, news, more, times, sentAt } = run;
+	const { outcome, line, news, more, times, sentAt, inbox, over } = run;
 	const Sign = SIGNS[outcome];
 	const when = timeIn(locale, times[0]!, times.at(-1)!);
 	const isQuiet = outcome === "nothing";
 	const facts = [
 		when,
 		...(isQuiet || times.length > 1 ? [t("checks", times.length)] : []),
+		...(inbox ? [t("inInbox")] : []),
 		...(sentAt === null ? [] : [t("woke")]),
 	];
 	const said = outcome === "passed" ? titlesOf(news) : line;
@@ -99,6 +100,7 @@ export function RunRow({ run, locale }: { readonly run: Run; readonly locale: st
 						<Piece key={at} news={one} />
 					))}
 					{more === 0 ? null : <p className={styles.quiet}>{t("moreNews", more)}</p>}
+					{over === "" ? null : <p className={styles.quiet}>{t("isOver", over)}</p>}
 					{times.length > 1 || isQuiet ? (
 						<Times label={t("times")}>{times.toReversed().map((at) => timeIn(locale, at))}</Times>
 					) : null}
@@ -108,16 +110,26 @@ export function RunRow({ run, locale }: { readonly run: Run; readonly locale: st
 	);
 }
 
-const titlesOf = (news: readonly News[]) => news.map(({ title }) => title).join(" · ");
+export const titlesOf = (news: readonly News[]) => news.map(({ title }) => title).join(" · ");
 
 /** One piece of news: others' words, drawn as plain text and never as Markdown. */
-export function Piece({ news: { title, text, url, asks } }: { readonly news: News }) {
+export function Piece({
+	news: { title, text, url, asks },
+	isLink = true,
+	isNamed = true,
+}: {
+	readonly news: News;
+	/** Its title leads to its page; not where a key beside it does. */
+	readonly isLink?: boolean;
+	/** Its title stands in it; not where it is the heading already. */
+	readonly isNamed?: boolean;
+}) {
 	const { t } = useMessages(messages);
 	return (
 		<article className={styles.piece}>
 			<p className={styles.title}>
-				{url === "" ? (
-					title
+				{!isNamed ? null : url === "" || !isLink ? (
+					<span>{title}</span>
 				) : (
 					<a href={url} rel="noopener noreferrer" target="_blank" title={url}>
 						{title}

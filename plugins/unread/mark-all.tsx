@@ -1,5 +1,12 @@
 // "Mark everything as read": the command, its question, and the row in Preferences that has it ask again.
-import { NO_TIME, PI_WORKSPACE, SelectionList } from "@earendil-works/pi-roam/v1";
+import {
+	NO_TIME,
+	PI_WORKSPACE,
+	Request,
+	type RequestId,
+	RequestInbox,
+	SelectionList,
+} from "@earendil-works/pi-roam/v1";
 import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	CheckRow,
@@ -9,6 +16,7 @@ import {
 	SwitchRow,
 	useAction,
 	useCommand,
+	useHeld,
 	useHeldEach,
 	useKeyMatch,
 	useMessages,
@@ -16,6 +24,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type PreferenceControlProps, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isToRead } from "../automations/contract.web.ts";
 import { AskFirst, UnreadSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { unreadPlugin } from "./plugin.ts";
@@ -120,11 +129,51 @@ function Reading({ onDone }: { readonly onDone: () => void }) {
 	useEffect(() => {
 		if (ids) see(ids.split(","));
 	}, [ids, see]);
-	const isDone = ids === "" && left === "" && held.kind !== "loading" && lists.every(({ kind }) => kind !== "loading");
+	const news = useNews();
+	const isDone =
+		news?.length === 0 &&
+		ids === "" &&
+		left === "" &&
+		held.kind !== "loading" &&
+		lists.every(({ kind }) => kind !== "loading");
 	useEffect(() => {
 		const timer = setTimeout(onDone, isDone ? 0 : LONGEST);
 		return () => clearTimeout(timer);
 	}, [isDone, onDone]);
+	return news?.map((request) => <SeenNews key={request} request={request} />);
+}
+
+const REVISION = ["revision"] as const;
+/** The cards in the reader's Inbox that are only to read; `undefined` until they are known. */
+function useNews(): readonly RequestId[] | undefined {
+	const hold = useHeld(RequestInbox, {}, REVISION);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const revision = held?.data.revision;
+	const { overlap } = useAction(held);
+	const [news, setNews] = useState<readonly RequestId[]>();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new revision is what asks for the page again.
+	useEffect(() => {
+		if (held === undefined) return;
+		let shown = true;
+		void overlap((ctx) => held.plain.actionablePage({ limit: 100 }, ctx)).then((page) => {
+			if (shown && page.kind === "done") setNews(page.value.rows.filter(isToRead).map(({ request }) => request));
+		});
+		return () => {
+			shown = false;
+		};
+	}, [held, revision, overlap]);
+	return news;
+}
+
+const NOTHING = [] as const;
+/** Says of one of them that its reader has seen it. */
+function SeenNews({ request }: { readonly request: RequestId }) {
+	const hold = useHeld(Request, { request }, NOTHING);
+	const respond = hold.kind === "ready" ? hold.held.can.respond : undefined;
+	const { overlap } = useAction(respond);
+	useEffect(() => {
+		if (respond !== undefined) void overlap((ctx) => respond.answer({ answer: { act: "seen" } }, ctx));
+	}, [respond, overlap]);
 	return null;
 }
 
