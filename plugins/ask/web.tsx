@@ -39,7 +39,7 @@ import { Back } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import { askPlugin } from "./plugin.ts";
 import { useLabels } from "./question.tsx";
-import { ASK_TO_DO, DoRequest, LOOK_AT_TO_DO, RunRequest, TodoEndEntry } from "./todo.ts";
+import { ASK_TO_DO, DoRequest, LOOK_AT_TO_DO, PluginRunRequest, RunRequest, TodoEndEntry } from "./todo.ts";
 import { CallTodo, InboxTodo, TodoEnd, TodoTitle } from "./todo-card.tsx";
 import { Hand } from "./todo-icons.tsx";
 import { TakeWords } from "./todo-message.tsx";
@@ -75,7 +75,8 @@ export default defineFacet((_host, self) => {
 	});
 	const todo = { icon: Hand, description: TodoTitle } as const;
 	const inboxTodo = guarded("a to-do in the Inbox", InboxTodo, broken);
-	requestForm(self, RunRequest, inboxTodo, { ...todo, title: todoMessages.message("runTitle") });
+	for (const type of [RunRequest, PluginRunRequest])
+		requestForm(self, type, inboxTodo, { ...todo, title: todoMessages.message("runTitle") });
 	requestForm(self, DoRequest, inboxTodo, { ...todo, title: todoMessages.message("doTitle") });
 	toolCard(self, ASK_TO_DO, {
 		describe: () => ({ kind: "tool", verb: todoMessages.message("asked") }),

@@ -2,6 +2,7 @@
 import { RequestInbox, type SessionId } from "@earendil-works/pi-roam/v1";
 import { PageConnection, useAction, useHeld, useRegistry, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
+import { INBOX_ONLY } from "../shared/questions.ts";
 
 export type WaitingFor =
 	| { readonly kind: "offline" }
@@ -37,7 +38,9 @@ function useQuestion(session: SessionId): WaitingFor | undefined {
 		void overlap((ctx) => held.plain.actionablePage({ limit: 100 }, ctx)).then((reply) => {
 			if (!shown || reply.kind !== "done") return;
 			// Newest first.
-			const newest = reply.value.rows.find(({ conversation }) => conversation?.session === session);
+			const newest = reply.value.rows.find(
+				({ conversation, type }) => conversation?.session === session && !INBOX_ONLY.has(type),
+			);
 			setQuestion(newest && { kind: "question", entry: newest.conversation?.entry });
 		});
 		return () => {

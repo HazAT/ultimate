@@ -55,7 +55,7 @@ that failed or waits to be applied, and other plugins' controls are behind your 
 - **The Pi's address** (`/`) opens what an owner chose under Preferences, This Pi, Start app. "Ultimate" opens the @ultimate you used last on this device, else the first you may open, else Pi Roam's start screen.
   On a Pi that `ultimate.setup` set up it is Ultimate's Home.
 - **Theme:** your choice in Pi Roam, else the device's. Fonts are Inter and JetBrains Mono.
-- **The Inbox** shows each request as a card, and what opens from it without a second frame (`inbox.css`). Scrollbars are thin on every page; behind an open sheet none shows.
+- **The Inbox** shows each request as a card, and what opens from it without a second frame (`inbox.css`). Its number and the dot at its way in are amber for what waits for you; news of automations alone is a blue dot. No session's row counts what stands in the Inbox alone. Scrollbars are thin on every page; behind an open sheet none shows.
 - Ultimate's U stands for Pi Roam's mark, in the browser's tab too, whose name begins with the project's.
 
 ## One look

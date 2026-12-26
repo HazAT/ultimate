@@ -49,6 +49,16 @@ that name brings it back.
 **Every one also has** scripts, the questions to people, its own memory, the project's memory to read, the project's `AGENTS.md`, what was said in its chat before a summary, and the way to @ultimate. A tool of a server that connects later
 comes with its next request.
 
+## What a chat is about
+
+A chat can say which one of the project's things it is about: its subject, a name on one line such as `phone-stand`. An app of the project then opens that thing's chats from the thing's own page, or starts one
+([below](#for-an-app-of-the-project)). Without such an app nobody needs it, and nothing shows it.
+
+- **The app gives it** when it starts a chat. Until somebody writes there, the chat is called by it.
+- **The specialist gives it** in a chat started with the +, or changes it, with its tool `set_subject`. It does so only if its file or a skill says what a subject is here, in the very words the app looks for:
+  "A chat's subject is the name of the part's folder in `designs/`, such as `phone-stand`."
+- **Who may open the chat may read it, nobody else.** The specialist reads it as a name, never as something it is asked to do.
+
 ## What it isn't told
 
 The principles of those who build, what a side conversation is for, the project's helpers, and the skills and tool groups its file doesn't name. `AGENTS.md` and the project's memory are written for builders: it is told to take
@@ -98,12 +108,69 @@ By the role in the project; a guest of one chat sees that one alone, and has no 
 | --- | --- | --- | --- |
 | See them, and the chats one may open | yes | yes | yes |
 | Write in a chat, read what they remember | no | yes | yes |
-| Start a chat, read a text, delete a memory | no | no | yes |
+| Start a chat, also from an app, read a text, delete a memory | no | no | yes |
 
 ## When it is off
 
 No rows, no new chats. **A chat there is becomes an ordinary session** with the tools it had: it isn't told what it is, and `write` and `edit` work everywhere. What was stored stays. Without `ultimate.branches` nobody reads the files
 and nothing is committed; without `ultimate.shell` the thing "Specialists" is the way to them.
+
+## For an app of the project
+
+For a plugin in a repository of its own. It builds on [`contract.chats.ts`](contract.chats.ts), which needs nothing else of Ultimate. In its `package.json`, with the commit you tried:
+
+```json
+"dependencies": { "ultimate-roam-independent": "git+https://github.com/HazAT/ultimate.git#<full commit id>" }
+```
+
+Then `npm install --ignore-scripts`, and commit the lock file. If the plugin runs already, Pi Roam says "needs install" until its server restarts. A folder of the same machine (`file:…`) is refused at the build, as a link leads out of
+`node_modules`; `git+file:///<checkout>#<commit>` works. A key on the page of one part, which opens its newest chat or starts one:
+
+```tsx
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ErrorLine, useAction, useHeld, useLinks } from "@earendil-works/pi-roam/v1/web";
+import { SpecialistChats } from "ultimate-roam-independent/specialists/contract.chats";
+
+const READ = ["specialists"] as const;
+
+function ChatKey({ project, part }: { readonly project: WorkspaceId; readonly part: string }) {
+	const links = useLinks();
+	const hold = useHeld(SpecialistChats, { project }, READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const action = useAction(held?.plain);
+	const designer = held?.data.specialists.find(({ id }) => id === "designer");
+	const chat = designer?.chats.find(({ subject }) => subject === part);
+	if (!held || !designer || (!chat && !designer.canStart)) return null;
+	const go = (workspace: WorkspaceId) => links.open({ kind: "workspace", workspace });
+	const press = async () => {
+		if (chat) return go(chat.session);
+		const made = await action.run((ctx) => held.plain.start({ id: designer.id, subject: part }, ctx));
+		if (made.kind === "done") go(made.value.session);
+	};
+	return (
+		<>
+			<button disabled={action.pending} onClick={() => void press()} type="button">
+				{chat ? "Open its chat" : "Start a chat about it"}
+			</button>
+			<ErrorLine text={action.error} />
+		</>
+	);
+}
+```
+
+- **`specialists`** are the project's, by their files' names. `chats` has those about something that this reader may open, the newest first, archived ones too, and changes by itself. Several can be about one thing.
+- **Compare subjects letter by letter,** at most 200 characters, without spaces around them. Take what stays, such as a folder's name, not a title somebody may change.
+- **`start`** gives a new chat, or the reader's last one about the same thing while nobody wrote in it. It sends no message: the specialist knows the subject from its first answer on, and the person writes what they want.
+- **Hide your key** as above, and nothing fails:
+
+| | What you get |
+| --- | --- |
+| `ultimate.specialists` is off, not installed, or older than this | the hold never is `ready` |
+| the reader has no role in the project, or is a guest of one chat | `specialists` is empty |
+| they are Participant or Viewer | `canStart` is false; the chats they may open are there |
+| the specialist's file is gone | `canStart` is false; its chats are there |
+
+Don't name `ultimate.specialists` under `requires`: your plugin works without it. For people's pages only: an agent and server code are refused.
 
 ## How it works
 

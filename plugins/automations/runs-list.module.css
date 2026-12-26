@@ -237,6 +237,10 @@
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 }
 
+.asks:first-child {
+	margin-inline-start: 0;
+}
+
 .text {
 	max-block-size: 12rem;
 	margin: 0.25rem 0 0;

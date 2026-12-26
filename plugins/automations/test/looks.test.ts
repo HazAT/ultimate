@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import type { PagePerson } from "@earendil-works/pi-roam/v1/testing";
-import type { AutomationId, Run, Schedule } from "../contract.ts";
+import type { AutomationId, NewsTo, Run, Schedule } from "../contract.ts";
 import { AutomationsStore } from "../store.ts";
 import { World } from "./world.ts";
 
@@ -31,9 +31,15 @@ const now = Number(readFileSync(${JSON.stringify(site)}, "utf8"));
 if (Number.isNaN(now)) throw new Error("no number there");
 const news = seen === null ? [] : Array.from({ length: now - seen.at }, (_, i) => ({ title: "Now " + (seen.at + i + 1), url: "javascript:alert(1)" }));
 console.log(JSON.stringify({ seen: { at: now }, news }));`;
-const look = (question: string | null = null) => ({ script: script(), rule: "the number grows", question });
+const look = (question: string | null = null, to: NewsTo = "agent") => ({
+	script: script(),
+	rule: "the number grows",
+	question,
+	to,
+	signIn: null,
+});
 
-const make = (asker?: PagePerson, more: { question?: string } = {}) =>
+const make = (asker?: PagePerson, more: { question?: string; to?: NewsTo } = {}) =>
 	w.list(w.session, (list, ctx) =>
 		list.create(
 			{
@@ -42,7 +48,7 @@ const make = (asker?: PagePerson, more: { question?: string } = {}) =>
 				text: "Tell people the number.",
 				schedule: EVERY,
 				call: String(Math.random()),
-				look: look(more.question ?? null),
+				look: look(more.question ?? null, more.to),
 				...(asker === undefined ? {} : { asker: asker.person }),
 			},
 			ctx,
@@ -233,4 +239,58 @@ it("pauses instead of looking once whoever set it lost the right, or its agents 
 	assert.equal(now.problem, "machine");
 	assert.equal((await runsOf(mine.automation))[0]?.times.length, 1);
 	assert.equal(readFileSync(site, "utf8"), "1");
+});
+
+/** The cards in `who`'s Inbox once there are `count`. */
+async function cards(who: PagePerson, count: number) {
+	for (let tries = 0; tries < 300; tries++) {
+		const found = await w.inbox(who);
+		if (found.length === count) return found;
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+	return assert.fail(`${JSON.stringify(await w.inbox(who))}`);
+}
+
+it("shows news to the person it runs for and to nobody else, and lends nobody's right with it", async () => {
+	const [pat, vera] = [await w.person("Pat", "participant"), await w.person("Vera", "viewer")];
+	const { automation } = await make(pat, { to: "inbox" });
+	await until(automation, ([one]) => one?.outcome === "nothing");
+	writeFileSync(site, "2");
+	await w.pass(MINUTE);
+	const [card] = await cards(pat, 1);
+	assert.deepEqual([card!.report.kind, card!.report.news[0]?.title], ["news", "Now 2"]);
+	for (const other of [w.owner, vera]) {
+		assert.deepEqual(await w.inbox(other), []);
+		await assert.rejects(w.answer(other, card!.request, { act: "hand" }));
+	}
+	assert.equal((await runsOf(automation))[0]?.sentAt, null);
+	// The agent sees that there was news, not what it says.
+	const told = () =>
+		w.list(w.session, async (list, ctx) => [await list.list({}, ctx), await list.runs({ automation }, ctx)]);
+	assert.doesNotMatch(JSON.stringify(await told()), /Now 2/);
+	await assert.rejects(w.answer(pat, card!.request, { act: "end" }), /this card has no/);
+	await w.answer(pat, card!.request, { act: "hand" });
+	await until(automation, ([one]) => one?.sentAt != null);
+	const [message] = await w.firedData(1);
+	assert.deepEqual([message?.person, message?.news?.by, message?.news?.items[0]?.title], [null, "Pat", "Now 2"]);
+});
+
+it("takes its cards back once the person it runs for lost their right, or it is deleted", async () => {
+	const pat = await w.person("Pat", "participant");
+	const { automation } = await make(pat, { to: "inbox" });
+	const mine = await make(w.owner, { to: "inbox" });
+	for (const each of [automation, mine.automation]) await until(each, ([one]) => one?.outcome === "nothing");
+	writeFileSync(site, "2");
+	await w.pass(MINUTE);
+	const [card] = await cards(pat, 1);
+	await cards(w.owner, 1);
+	await w.list(w.owner, (list, ctx) => list.remove({ automation: mine.automation }, ctx));
+	await cards(w.owner, 0);
+	await w.setRole(pat, "none");
+	assert.deepEqual(await w.inbox(pat), []);
+	await assert.rejects(w.answer(pat, card!.request, { act: "hand" }));
+	await w.pass(MINUTE);
+	await w.until(automation, "paused", ({ state }) => state === "paused");
+	await w.setRole(pat, "participant");
+	await cards(pat, 0);
 });

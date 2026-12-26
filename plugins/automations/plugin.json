@@ -3,7 +3,7 @@
 	"name": "ultimate.automations",
 	"version": "0.2.0",
 	"title": "Automations",
-	"description": "Sends a session a message at a time, at an interval, by a cron line or when a session answers, and wakes it. Or looks first with a script, and wakes it only for news.",
+	"description": "Sends a session a message at a time, at an interval, by a cron line or when a session answers, and wakes it. Or looks first with a script, and only news reaches a person's Inbox or wakes the session.",
 	"icon": "history",
 	"requires": ["pi.sessions", "pi.agent-to-agent"]
 }

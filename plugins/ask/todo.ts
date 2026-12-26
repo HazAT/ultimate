@@ -74,7 +74,8 @@ export type TodoState = Static<typeof TodoState>;
 
 /** `machine` by its name. */
 export const COMMAND = { command: str(), machine: str(), folder: str(), sees: Sees };
-export const TodoCommand = obj(COMMAND);
+/** As its readers see it; `nobody`: a plugin asked, and no agent gets anything. */
+export const TodoCommand = obj({ ...COMMAND, sees: oneOf("ending", "output", "nobody") });
 export type TodoCommand = Static<typeof TodoCommand>;
 
 /** The most characters of a message for another chat. */
@@ -104,7 +105,7 @@ export const READ_BYTES = 256 * 1024;
 
 /** What somebody has to do in session `session`, for everybody who may read its chat. */
 export const Todo = askPlugin.remote("todo", {
-	version: 2, // a message for another chat
+	version: 3, // what a plugin asks for, of which no agent gets anything
 	params: { session: SessionId, todo: TodoId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -141,6 +142,12 @@ const request = {
 
 /** A command to run: only an Editor can have a terminal. */
 export const RunRequest = askPlugin.request("run", {
+	...request,
+	answeredBy: { atLeast: editor },
+	title: todoMessages.message("runTitle"),
+});
+/** The same asked by a plugin, not by an agent: it stands in the Inbox alone, and no agent waits for it. */
+export const PluginRunRequest = askPlugin.request("plugin-run", {
 	...request,
 	answeredBy: { atLeast: editor },
 	title: todoMessages.message("runTitle"),

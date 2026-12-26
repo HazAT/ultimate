@@ -168,8 +168,12 @@ export function TodoTerminal(props: {
 				? t("endedWell")
 				: t("endedBadly", state.exitCode)
 		: t(stands === "here" ? "runs" : stands);
-	// Looked at too late.
-	const said = ended && stands === "gone" ? `${how} ${t("gone")}` : how;
+	const said = [
+		how,
+		...(ended && view.run?.sees !== "nobody" ? [t("agentKnows")] : []),
+		// Looked at too late.
+		...(ended && stands === "gone" ? [t("gone")] : []),
+	].join(" ");
 	return (
 		<CommandScope keeps="control-keys">
 			<div className={styles.screen}>

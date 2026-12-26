@@ -59,6 +59,7 @@ import {
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { deliver, send, untilDone } from "../shared/deliver.ts";
+import { NOWHERE } from "../shared/raise.ts";
 import { askPlugin } from "./plugin.ts";
 import { COMMAND, KEPT_MS, TodoEndEntry, TodoId, TodoState } from "./todo.ts";
 import { away, follow, isRefusal, keptOf, kill, ShownTerminals, start } from "./todo-terminals.ts";
@@ -292,7 +293,8 @@ export function serveTodoStore(host: FacetHost<PiRoamPrincipal>): void {
 					const { state } = row;
 					if (["open", "starting", "running", "closed"].includes(state.kind)) return true;
 					await close(row, root);
-					await tell(row, state as Ended, root);
+					// A plugin that asked follows the request itself.
+					if (row.asked.conversation !== NOWHERE) await tell(row, state as Ended, root);
 					return true;
 				};
 				await untilDone(`ask: ending ${todo}`, () => asServer(end, ctx), ctx);
