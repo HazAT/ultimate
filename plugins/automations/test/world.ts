@@ -197,6 +197,22 @@ export class World {
 		);
 	}
 
+	/** Has `who` stop an automation on the page, with what everybody has there who may read the project or a session in it. */
+	stop(
+		who: Who,
+		verb: "pause" | "remove",
+		automation: AutomationId,
+		place: WorkspaceId = typeof who === "string" ? who : this.project,
+	): Promise<unknown> {
+		return this.asServer((ctx) => listFor(this.session, true, ctx)).then((thing) =>
+			this.as(who, async (ctx) => {
+				const held = withTicks(await hold(ctx, place, thing!), "stop");
+				if (held === undefined) throw new Error("no stop here");
+				return held[verb]({ automation }, ctx);
+			}),
+		);
+	}
+
 	create(
 		who: Who,
 		schedule: Schedule,
