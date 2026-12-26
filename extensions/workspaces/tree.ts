@@ -43,7 +43,7 @@ async function resolveExistingAncestorSymlinks(path: string): Promise<string> {
   }
 }
 
-const shellWord = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
+export const shellWord = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
 async function command(
   key: 'add' | 'remove',
