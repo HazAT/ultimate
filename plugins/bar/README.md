@@ -1,6 +1,6 @@
 # Status bar
 
-A line along the bottom of every page: agents at work, tokens per second, and what the project has used and cost.
+A line along the bottom of every page: agents at work, tokens per second, what the project has used and cost, and which code this Pi runs.
 
 ## For people
 
@@ -10,6 +10,9 @@ A line along the bottom of every page: agents at work, tokens per second, and wh
 - **A sign and `34%`,** on the right: how much is used of each subscription this Pi can ask about, Claude, ChatGPT (Codex) and Google AI Ultra. With several, each has its sign and the limit that is
   nearest its end. One alone also says which limit that is, with the week's always beside it. Amber from 80%, red from 95%, dimmed when the reading is older than 6 hours. A press shows every limit
   of every plan with its reset, in your time zone. A provider without a first reading isn't there.
+- **`9980760 6f3f653`,** on the right, for owners: Pi Roam's commit and, in Ultimate's colour, Ultimate's. It is the code that runs, not what lies in the folders by now. A release shows its number (`1.12.0`), `→` says that
+  something newer waits to be loaded, and `?` that nobody knows. A press shows for Pi Roam, Ultimate and every other source of plugins the commit with its title and date, or the version, the patches on top, what isn't loaded or
+  committed yet, and copies all of it for a bug report. That text has folders and titles of commits in it, so read it before you post it.
 - **Which project:** the one the page is in. Outside any project it counts everything.
 - **On a phone** agents and tokens per second stay, with the project's sign and name; the rest is behind ⋯, which shows the costs and limits in full at once. The bar goes while the keyboard is up.
 
@@ -20,7 +23,8 @@ A line along the bottom of every page: agents at work, tokens per second, and wh
 | An owner | everything: Private, archived and deleted sessions too |
 | Everybody else | the sessions they may open now, archived ones too |
 
-So two people can see different totals; the details say how many sessions are in them. Limits show only to whoever may open that provider in Pi Roam. Agents get neither.
+So two people can see different totals; the details say how many sessions are in them. Limits show only to whoever may open that provider in Pi Roam. What this Pi runs is for owners alone, as
+folders, titles of commits and names of plugins can be private; the server refuses it to everybody else. Agents get none of these.
 
 ## Where the limits come from
 
@@ -40,6 +44,14 @@ So two people can see different totals; the details say how many sessions are in
 - **Two providers on one ChatGPT account** show its plan once.
 - **Google AI Ultra** can be signed in to from Pi Roam 1.12 on.
 - **One more service** is an entry in `sources.ts` and a name in `limits.tsx`.
+
+## Where the versions come from
+
+- **Pi Roam:** its commit when the server started, by git's own record of where the folder was; its code changes only with a restart. In a checkout everything above its `main` counts as patches. pi.dev's build says its number, and whether it
+  is the copy with Ultimate's patches. If the folder moved since the start and git kept no record, the commit is "unknown".
+- **Plugins:** a source's commit is noted at each load, once Pi Roam says that all of its files run. As long as one waits or fails to load, the one before stays. Where there is no git, the version stands.
+- **When it looks:** at a start, after a load, when plugins begin or stop to differ from their files, and when an owner opens the details. Never on a timer, and it asks nothing of the network, so it doesn't know whether
+  something newer was released. Pi Roam's folder moving on shows at the next of these.
 
 ## How it works
 

@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type PagePerson, person, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { World } from "../../crew/test/world.ts";
-import { Numbers } from "../contract.ts";
+import { Numbers, Runs } from "../contract.ts";
 import { Meter } from "../own.ts";
 
 const EVERYTHING = "";
@@ -88,6 +88,25 @@ it("only a session's own worker says what it used, and no agent reads the totals
 	await assert.rejects(
 		w.server.host.root((ctx) => ctx.get(Numbers, { project: w.project }), context, asAgent),
 		/only a person has a page/,
+	);
+});
+
+it("what this Pi runs, with its folders and commits, is for owners only", async () => {
+	const look = async (who: PagePerson) => {
+		const client = await w.server.client(who, context);
+		return client.root(async (ctx) => {
+			const { runs } = await ctx.get(Runs, {});
+			await until(runs, (now) => now !== null, within("the first look", ctx));
+			return runs.value;
+		}, context);
+	};
+	assert.equal((await look(w.owner))?.sources.filter(({ ultimate }) => ultimate).length, 1);
+	await assert.rejects(look(viewer), /owner's only/);
+	await assert.rejects(look(guest), /owner's only/);
+	const asAgent = { principal: { kind: "worker", session: open } } as const;
+	await assert.rejects(
+		w.server.host.root((ctx) => ctx.get(Runs, {}), context, asAgent),
+		/owner's only/,
 	);
 });
 

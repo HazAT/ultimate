@@ -17,6 +17,7 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 | wait-for-model | [yes](1.10/wait-for-model.patch) | [yes](1.12/6-wait-for-model.patch) | [yes](main/1-wait-for-model.patch) | A run waits up to 5 seconds for a model that is gone for a moment, as while plugins reload | The run ends with `no_model` |
 | drafts-stay | [yes](1.10/drafts-stay.patch) | [yes](1.12/7-drafts-stay.patch) | [yes](main/2-drafts-stay.patch) | What you type outlasts other tabs, a send without a connection and an unfinished dictation | It can be lost in these cases |
 | astra-window | no | [yes](1.12/8-astra-window.patch) | [yes](main/3-astra-window.patch) | GPT-6 Astra, 6.2 Astra and 6.3 Astra have 872,000 tokens of context under a ChatGPT login ("OpenAI Codex"), which is what OpenAI allows. **Chats are summarized much later, and a long one uses up the plan's limits faster** | They have Codex's default, 272,000 |
+| large-attachments | no | no | [yes](main/4-large-attachments.patch) | The message box takes files of up to 500 MB, such as a phone's video of some minutes, and an upload may take an hour | It takes 25 MB, and any upload is cut off after 5 minutes |
 | lost-message | [yes](1.10/lost-message.patch) | solved there | solved there | A load that brings a new kind of thing reaches the sessions and pages already open | The next change of that kind cuts them off, with a tool call under way |
 | needs-install | [yes](1.10/needs-install.patch) | solved there | solved there | "Needs install" on the Plugins page goes once the packages are there | It stays until a restart, and means nothing |
 
@@ -48,10 +49,10 @@ In a checkout of Pi Roam's release 1.12.0, installed and built, while no agent w
 git am <this folder>/1.12/*.patch      # or only those you want; turn-head doesn't fit without run-line and message-foot
 ```
 
-- **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window and lost-message need that restart. For the
+- **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window, large-attachments and lost-message need that restart. For the
   others `pi-roam apply` is enough. Nothing has to be built or installed.
 - **On 1.11.0** take those in `1.10/`, message-foot and turn-head by their code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/1.10/message-foot.patch`, then commit it.
-- **On `main`** take the three in `main/`: `git am -3 <this folder>/main/*.patch`.
+- **On `main`** take the four in `main/`: `git am -3 <this folder>/main/*.patch`.
 - **To go back:** `git revert` the commit, then the same again.
 - **A restart** ends commands and background tests under way; the agents are told and go on. An answer being written is begun again.
 
@@ -68,6 +69,8 @@ A plugin that uses a patch has to load without it too. A new patch is one small 
 - **needs-install:** a change of `overrides` alone isn't noticed before npm wrote the lock file anew.
 - **astra-window:** OpenAI allows 872,000 for the other models of that login too; they keep what the list names, 272,000 or 500,000. Above 272,000 tokens the cost shown doubles, as in OpenAI's API prices; its page on the plans
   rules such a surcharge out for GPT-6.1 Sol only. The number stands in the patch: if OpenAI lowers it, a chat that is too long is refused once and then summarized.
+- **large-attachments:** a file still goes up in one piece. Cut off, as can happen when a phone puts the page to sleep, Retry sends it from the start; a page left or loaded anew drops it without a word and keeps the text.
+  Pi Roam never deletes what was attached, and a server that dies meanwhile leaves the unfinished file (`.pi-roam-upload-…`) in the same folder. The fields of a question's card (`ultimate.ask`) still take 25 MB.
 - **renamed-person:** the person's connections break for about a second after the rename, and a call under way in that moment can fail. What was sent before keeps its name.
 
 ## Worked around, and what would remove the workaround
