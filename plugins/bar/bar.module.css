@@ -434,28 +434,27 @@
 .wrote {
 	font-family: var(--semantic-font-family-ui);
 }
-/* A load of what landed: the square hollow while it is coming, full and breathing while it loads, in the failure colour
- * with its words once it failed; after a load that went well the time alone. */
+/* A load of what landed: Pi Roam's refresh sign, grey as the bar; in the colour of work while it is coming, breathing while
+ * it loads; in the text's full colour for a while after it loaded well, in the failure colour once it failed. */
 .reload {
 	display: inline-flex;
-	align-items: center;
-	gap: 5px;
+	flex: none;
+	& svg {
+		inline-size: 14px;
+		block-size: 14px;
+	}
 	&:is([data-bar-reload="coming"], [data-bar-reload="loading"]) {
+		color: var(--u-brand, var(--semantic-color-text-link));
+	}
+	&[data-fresh] {
 		color: var(--semantic-color-text-primary);
 	}
 	&[data-bar-reload="failed"] {
 		color: var(--semantic-color-text-negative);
 	}
 }
-:is([data-bar-reload="coming"] > .square, .square[data-bar-reload="coming"]) {
-	background: none;
-	box-shadow: inset 0 0 0 1px var(--u-brand, var(--semantic-color-text-link));
-}
-:is([data-bar-reload="failed"] > .square, .square[data-bar-reload="failed"]) {
-	background: var(--semantic-color-text-negative);
-}
 @media (prefers-reduced-motion: no-preference) {
-	:is([data-bar-reload="loading"] > .square, .square[data-bar-reload="loading"]) {
+	.reload[data-bar-reload="loading"] {
 		animation: breathe 1.2s ease-in-out infinite;
 	}
 }

@@ -9,7 +9,13 @@ export const InPanel = createContext(false);
 /** Closes the popup that what is drawn here stands in, as after a press that leads elsewhere. */
 export const CloseDetail = createContext<() => void>(() => {});
 
-export function Item(props: { readonly name: string; readonly detail: ReactNode; readonly children: ReactNode }) {
+/** `title`: a tooltip, where the name alone says too little. */
+export function Item(props: {
+	readonly name: string;
+	readonly title?: string;
+	readonly detail: ReactNode;
+	readonly children: ReactNode;
+}) {
 	const popup = usePopup();
 	const place = usePhonePlace();
 	const panel = useRef<HTMLDivElement>(null);
@@ -22,7 +28,7 @@ export function Item(props: { readonly name: string; readonly detail: ReactNode;
 		);
 	return (
 		<Popover.Root popup={popup}>
-			<Popover.Trigger aria-label={props.name} className={styles.item}>
+			<Popover.Trigger aria-label={props.name} className={styles.item} title={props.title}>
 				{props.children}
 			</Popover.Trigger>
 			<Popover.Portal>

@@ -1,6 +1,6 @@
-// A load of what landed, for owners, as the loader tells it: coming, loading, and for a while after it ended whether it went
-// well. Read from the server each time, so a page whose own code was just loaded anew shows it too. Nothing at all most of the time.
-import { useHeld, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
+// A load of what landed, for owners, as the loader tells it: a sign whose colour says whether it is coming, loads, went well
+// or failed, and whose tooltip says when. Read from the server each time, so a page whose own code was just loaded anew shows it too.
+import { RefreshIcon, useHeld, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { type Reload, Reloads } from "../loader/contract.ts";
 import styles from "./bar.module.css";
@@ -10,90 +10,77 @@ import { messages } from "./messages.ts";
 
 const RELOAD = ["reload"] as const;
 /**
- * How long a load that went well stays in the bar: whoever looked away for a moment, read a chat or took a call, still
- * sees that it happened, and landings, which come several in an hour, don't keep it there for good. A failed one stays
- * until it is repaired.
+ * How long the sign of a load that went well stays in the text's full colour before it turns grey like the rest of the bar:
+ * whoever looked away for a moment still sees that it just happened, and landings, which come several in an hour, don't
+ * keep it bright for good.
  */
-const SHOWN = 5 * 60_000;
+const FRESH = 5 * 60_000;
 /** Lines of a failure's reason shown before "Show all". */
 const HEAD = 3;
 
-/** What is to show now; `null`: nothing. */
+/** The newest load; `null`: none since the server started, or no loader. */
 function useReload(): Reload | null {
-	const now = useNow();
 	const hold = useHeld(Reloads, {}, RELOAD);
 	// Refused to whoever is no owner, and missing where the loader is off.
-	if (hold.kind !== "ready") return null;
-	const { reload } = hold.held.data;
-	if (reload === null || (reload.state === "loaded" && now - reload.at > SHOWN)) return null;
-	return reload;
+	return hold.kind === "ready" ? hold.held.data.reload : null;
 }
 
 export function Reloading() {
-	const { t } = useMessages(messages);
 	const reload = useReload();
-	if (reload === null) return null;
-	return (
-		<Item detail={<Details reload={reload} />} name={t("reloadName")}>
-			<Sign reload={reload} />
-		</Item>
-	);
+	return reload === null ? null : <Sign reload={reload} />;
 }
 
 /** On a phone only while it is coming, loads or failed; else it is behind ⋯. */
 export function ReloadingPhone() {
-	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const reload = useReload();
 	if (!narrow || reload === null || reload.state === "loaded") return null;
+	return <Sign reload={reload} />;
+}
+
+/** Pi Roam's refresh sign, its state in its colour; hovered it says when, pressed it shows all of it. */
+function Sign({ reload }: { readonly reload: Reload }) {
+	const { t } = useMessages(messages);
+	const now = useNow();
+	const { state, at } = reload;
+	const head = useHead();
+	const fresh = state === "loaded" && now - at < FRESH;
 	return (
-		<Item detail={<Details reload={reload} />} name={t("reloadName")}>
-			<Sign narrow reload={reload} />
+		<Item detail={<Details reload={reload} />} name={t("reloadName")} title={head(reload)}>
+			<span className={styles.reload} data-bar-reload={state} data-fresh={fresh || undefined}>
+				<RefreshIcon />
+			</span>
 		</Item>
 	);
 }
 
-/** `narrow`: without the time, as a phone's bar has little room. */
-function Sign({ reload, narrow = false }: { readonly reload: Reload; readonly narrow?: boolean }) {
+/** What a load is, in a line: the dialog's head and the sign's tooltip. */
+function useHead() {
 	const { t } = useMessages(messages);
-	const { state, at } = reload;
-	return (
-		<span className={styles.reload} data-bar-reload={state}>
-			{state === "loaded" ? null : <span className={styles.square} />}
-			<span>
-				{state === "coming"
-					? t("reloadComing")
-					: state === "loading"
-						? t("reloading")
-						: state === "loaded"
-							? t("reloaded", at)
-							: narrow
-								? t("reloadFailedShort")
-								: t("reloadFailed", at)}
-			</span>
-		</span>
-	);
+	return ({ state, since, at, waits }: Reload) =>
+		state === "coming"
+			? `${t("reloadComingSince", since)}${waits === "" ? "" : `. ${t("reloadWaits", waits)}`}`
+			: state === "loading"
+				? t("reloadingSince", since)
+				: state === "loaded"
+					? t("reloadedAt", at, at - since)
+					: t("reloadFailedAt", at);
 }
 
 function Details({ reload }: { readonly reload: Reload }) {
 	const { t } = useMessages(messages);
+	const head = useHead();
 	const [all, setAll] = useState(false);
-	const { state, since, at, commits, count, plugins, waits, failed, lines } = reload;
+	const { state, commits, count, plugins, waits, failed, lines } = reload;
 	const said = lines.split("\n");
 	return (
 		<div className={styles.dialog} data-bar-reload-detail={state}>
 			<div className={styles.section}>
 				<div className={styles.head}>
-					{state === "loaded" ? null : <span className={styles.square} data-bar-reload={state} />}
-					<span className={styles.bright}>
-						{state === "coming"
-							? t("reloadComingSince", since)
-							: state === "loading"
-								? t("reloadingSince", since)
-								: state === "loaded"
-									? t("reloadedAt", at, at - since)
-									: t("reloadFailedAt", at)}
+					<span className={styles.reload} data-bar-reload={state}>
+						<RefreshIcon />
 					</span>
+					<span className={styles.bright}>{head({ ...reload, waits: "" })}</span>
 				</div>
 				{state === "coming" && waits !== "" ? <div>{t("reloadWaits", waits)}</div> : null}
 				<div className={styles.wrote}>{t(state === "failed" ? "reloadRepair" : "reloadWhat")}</div>
