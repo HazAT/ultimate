@@ -80,6 +80,34 @@ it('calls a wait recorded without an outcome done, not answered', async () => {
   expect(body).toContain('ended its turn without an answer')
 })
 
+it('names every child a wait on ids covers, working until all answered', async () => {
+  const running = subagentCall({
+    id: 'call-wait1',
+    args: { action: 'wait', ids: [34, 35] },
+    status: 'running',
+    details: { conversationIds: [34 as ConversationId, 35 as ConversationId] },
+  })
+  const header = renderSolid(() => <SubagentCall call={running} core={null} />).textContent
+  expect(header).toContain('2 subagents')
+  expect(header).toContain('wait for #34, #35')
+  expect(header).toContain('working')
+  expect(header).not.toContain('scout')
+
+  const done = subagentCall({
+    id: 'call-wait2',
+    args: { action: 'wait', ids: [34, 35] },
+    output:
+      '[subagent 34 (scout) answered] Returned model: faux/faux-1\n71 files\n\n[subagent 35 (scout) answered] Returned model: faux/faux-1\n12 tests',
+    details: { conversationIds: [34 as ConversationId, 35 as ConversationId] },
+  })
+  const container = renderSolid(() => <SubagentCall call={done} core={null} />)
+  expect(container.textContent).toContain('done')
+  const body = await open(container)
+  expect(body).toContain('scout #3471 files')
+  expect(body).toContain('scout #3512 tests')
+  expect(body).not.toContain('Returned model')
+})
+
 it.each([
   [{ agent: 'scout', task: 'Count the files' }, 'Task', 'Count the files'],
   [{ action: 'message', id: 34, text: 'Check the tests too' }, 'Message', 'Check the tests too'],

@@ -66,7 +66,7 @@ import { WorkspacesApi } from '../workspaces/api.ts'
 import type { DeliveredMessage } from '../entries/api.ts'
 import { ConversationsApi, Marks, Thread } from '../conversations/api.ts'
 import type { AgentMarkStyle } from '../conversations/refs.ts'
-import type { SubagentCallDetails } from './types.ts'
+import type { SubagentCallDetails, SubagentWaitDetails } from './types.ts'
 import { Pin } from '../models/api.ts'
 import {
   ChildFailures,
@@ -141,6 +141,7 @@ const hasCompletedTextAnswer = (message: AssistantMessage | undefined) =>
   message !== undefined &&
   message.stopReason !== 'aborted' &&
   message.stopReason !== 'error' &&
+  message.stopReason !== 'toolUse' &&
   textOf(message).trim() !== ''
 const unanswered = (message: AssistantMessage | undefined) =>
   `ended its turn without an answer${message?.stopReason === 'aborted' || message?.stopReason === 'error' ? ` (${message.stopReason})` : ''}`
@@ -310,15 +311,23 @@ const details = (
   ...(background ? { background: true as const } : {}),
   ...delivery,
 })
-const reply = (text: string, info?: SubagentCallDetails) => ({
+const reply = (text: string, info?: SubagentCallDetails | SubagentWaitDetails) => ({
   output: [{ type: 'text' as const, text }],
   ...(info === undefined ? {} : { details: info }),
 })
 
-async function waitForChildLocally(
+type ChildWait = { id: ConversationId; instructions: TaskId[] }
+
+async function childSettled(tx: Tx, { id, instructions }: ChildWait, idle: boolean) {
+  if (idle && (await tx.doc(LiveDoc, id)).run !== undefined) return false
+  for (const instruction of instructions)
+    if ((await tx.task(instruction))?.state.status !== 'terminal') return false
+  return true
+}
+
+async function waitForChildrenLocally(
   api: ToolExecutionApi,
-  id: ConversationId,
-  instructions: TaskId[],
+  waits: ChildWait[],
   idle: boolean,
   context: Context,
 ) {
@@ -327,6 +336,7 @@ async function waitForChildLocally(
   }, context)
   const local = withCancel(context)
   const inbox = (await api.watchDoc(InboxDoc, api.conversationId, local.context))!
+  const awaited = new Set<DeliveredMessage['from'] | undefined>(waits.map(({ id }) => id))
   let wake!: () => void
   const steering = new Promise<void>((resolve) => {
     wake = resolve
@@ -334,7 +344,8 @@ async function waitForChildLocally(
   const inspect = (value: typeof inbox.value) => {
     if (
       value?.items.some(
-        (item) => item.mode === 'steer' && (item.entry?.data as DeliveredMessage)?.from !== id,
+        (item) =>
+          item.mode === 'steer' && !awaited.has((item.entry?.data as DeliveredMessage)?.from),
       )
     )
       wake()
@@ -343,19 +354,23 @@ async function waitForChildLocally(
     if (call.kind === 'value') inspect(call.value)
   })
   inspect(inbox.value)
-  const child = (await api.conversation(id, context))!
-  const instructionsSettled = async () => {
-    if (idle && (await api.snapshot(LiveDoc, id, context))?.run !== undefined) return false
-    for (const instruction of instructions)
-      if ((await api.getTask(instruction, context))?.state.status !== 'terminal') return false
-    return true
-  }
-  const completion = async () => {
-    for (const instruction of instructions) await api.waitForTask(instruction, local.context)
-    if (idle) await child.waitForIdle(local.context)
-  }
+  const children = await Promise.all(
+    waits.map(async (wait) => ({ ...wait, child: (await api.conversation(wait.id, context))! })),
+  )
+  const instructionsSettled = () =>
+    api.commit(async (tx) => {
+      for (const wait of waits) if (!(await childSettled(tx, wait, idle))) return false
+      return true
+    }, context)
+  const completion = () =>
+    Promise.all(
+      children.map(async ({ child, instructions }) => {
+        for (const instruction of instructions) await api.waitForTask(instruction, local.context)
+        if (idle) await child.waitForIdle(local.context)
+      }),
+    )
   try {
-    const result = await Promise.race([
+    return await Promise.race([
       completion().then(() => true),
       steering.then(async () => {
         if (await instructionsSettled()) {
@@ -365,7 +380,6 @@ async function waitForChildLocally(
         return false
       }),
     ])
-    return result
   } finally {
     local.cancel()
     await inbox.stop()
@@ -385,6 +399,16 @@ async function takeOver(tx: Tx, parent: ConversationId, child: ConversationId, s
   inbox.items = inbox.items.filter((item) => !taken.includes(item))
   for (const item of taken)
     tx.settleSubmission(item.id, { status: 'unanswered', reason: 'subagent-taken-by-parent' })
+}
+async function latestAnswer(tx: Tx, id: ConversationId) {
+  let cursor: Cursor | undefined
+  let latest: EntryRecord | undefined
+  do {
+    const page = await tx.scanEntries({ conversationId: id }, 256, cursor)
+    latest = page.items.find((entry) => AssistantEntry.is(entry))
+    cursor = page.next
+  } while (!latest && cursor !== undefined)
+  return latest
 }
 async function latestEntry(tx: Tx, id: ConversationId) {
   return (await tx.scanEntries({ conversationId: id }, 1)).items[0]?.id
@@ -845,7 +869,7 @@ export default function subagents(
       defineTool({
         name: 'subagent',
         description:
-          'Delegate to an agent. images on start or message forwards images to the child, which must run on a model that reads images. start returns its answer (foreground) or id (background; its answer joins your run after the tool round, or wakes you). message steers a busy child (steer: false queues it); wait returns the latest answer; stop stops current work and lists files left uncommitted (children outlive their parent until stopped); list shows your children; land fast-forwards a finished worktree child; discard removes its worktree, keeping the branch. fork: true starts it with your history.',
+          'Delegate to an agent. images on start or message forwards images to the child, which must run on a model that reads images. start returns its answer (foreground) or id (background; its answer joins your run after the tool round, or wakes you). message steers a busy child (steer: false queues it); wait returns the latest answer (ids: of several children, once all have answered); stop stops current work and lists files left uncommitted (children outlive their parent until stopped); list shows your children; land fast-forwards a finished worktree child; discard removes its worktree, keeping the branch. fork: true starts it with your history.',
         ...safeToRerun(
           'Call-id receipts deduplicate starts/messages; memoized targets and guards protect stop/workspace replays.',
         ),
@@ -884,6 +908,13 @@ export default function subagents(
           background: opt(bool()),
           fork: opt(bool()),
           id: opt(int({ minimum: 1 })),
+          ids: opt(
+            arr(int({ minimum: 1 }), {
+              minItems: 1,
+              description:
+                'For wait: several children. It returns once all of them have answered, with every answer; no separate report follows for the answers it returns.',
+            }),
+          ),
           text: opt(str()),
           steer: opt(bool()),
           isolate: opt(strEnum(['none', 'worktree'])),
@@ -892,7 +923,7 @@ export default function subagents(
         execute: async (args, api, context) => {
           const cached = await api.memo<ReturnType<typeof reply>>('result', context)
           if (cached) return cached
-          const finish = (text: string, info?: SubagentCallDetails) =>
+          const finish = (text: string, info?: SubagentCallDetails | SubagentWaitDetails) =>
             api.memo('result', reply(text, info), context)
           const index = (await api.snapshot(Subagents, api.conversationId, context)) ?? {
             agents: {},
@@ -909,9 +940,13 @@ export default function subagents(
             )
             return finish(JSON.stringify(rows))
           }
+          const waitIds =
+            args.action === 'wait' && args.ids
+              ? [...new Set([...args.ids, ...(args.id ? [args.id] : [])])].map(parseConversationId)
+              : undefined
           if (
             args.action !== 'start' &&
-            (!args.id || !Object.hasOwn(index.agents, String(args.id)))
+            (waitIds ?? [args.id]).some((id) => !id || !Object.hasOwn(index.agents, String(id)))
           )
             throw new Error(
               `id must identify a child of this conversation. Children: ${
@@ -1111,10 +1146,9 @@ export default function subagents(
                 details(action.conversationId, background),
               )
             if (
-              !(await waitForChildLocally(
+              !(await waitForChildrenLocally(
                 api,
-                action.conversationId,
-                [action.reporter],
+                [{ id: action.conversationId, instructions: [action.reporter] }],
                 false,
                 context,
               ))
@@ -1147,6 +1181,48 @@ export default function subagents(
                 outcome: result.outcome,
               }),
             )
+          }
+          const instructionsOf = (id: ConversationId) =>
+            Object.values(index.actions).flatMap((action) =>
+              action.conversationId === id ? [action.reporter] : [],
+            )
+          if (waitIds) {
+            const waits = waitIds.map((id) => ({ id, instructions: instructionsOf(id) }))
+            await api.details({ conversationIds: waitIds }, context)
+            for (;;) {
+              const done = await waitForChildrenLocally(api, waits, true, context)
+              const { working, finished } = await api.commit(async (tx) => {
+                const busy: ConversationId[] = []
+                for (const wait of waits)
+                  if (!(await childSettled(tx, wait, true))) busy.push(wait.id)
+                const taken: { id: ConversationId; answer?: EntryRecord }[] = []
+                if (!done || !busy.length)
+                  for (const id of waitIds.filter((waited) => !busy.includes(waited)))
+                    taken.push({ id, answer: await latestAnswer(tx, id) })
+                const answers: string[] = []
+                for (const { id, answer } of taken) {
+                  if (answer) await takeOver(tx, api.conversationId, id, answer.id)
+                  const result = answerOf(id, answer?.model?.[0] as AssistantMessage | undefined)
+                  answers.push(
+                    result.outcome === 'answered'
+                      ? `[subagent ${id} (${index.agents[String(id)].agent}) answered] ${result.text}`
+                      : result.text,
+                  )
+                }
+                return { working: busy, finished: answers }
+              }, context)
+              if (!working.length)
+                return finish(finished.join('\n\n'), { conversationIds: waitIds })
+              if (!done)
+                return finish(
+                  [
+                    `Wait yielded for subagents ${working.join(', ')}; work continues. ${YIELDED}`,
+                    ...(finished.length ? ['These finished; no report follows for them:'] : []),
+                    ...finished,
+                  ].join('\n\n'),
+                  { conversationIds: waitIds, yielded: true },
+                )
+            }
           }
           const id = parseConversationId(args.id!)
           const info = details(id, index.agents[String(id)].background)
@@ -1255,22 +1331,20 @@ export default function subagents(
               info,
             )
           }
-          const instructions = Object.values(index.actions).flatMap((action) =>
-            action.conversationId === id ? [action.reporter] : [],
+          if (
+            !(await waitForChildrenLocally(
+              api,
+              [{ id, instructions: instructionsOf(id) }],
+              true,
+              context,
+            ))
           )
-          if (!(await waitForChildLocally(api, id, instructions, true, context)))
             return finish(
               `Wait yielded for subagent ${id}; work continues. ${YIELDED}`,
               details(id, index.agents[String(id)].background, { yielded: true }),
             )
           const answer = await api.commit(async (tx) => {
-            let cursor: Cursor | undefined
-            let latest: EntryRecord | undefined
-            do {
-              const page = await tx.scanEntries({ conversationId: id }, 256, cursor)
-              latest = page.items.find((entry) => AssistantEntry.is(entry))
-              cursor = page.next
-            } while (!latest && cursor !== undefined)
+            const latest = await latestAnswer(tx, id)
             if (latest) await takeOver(tx, api.conversationId, id, latest.id)
             return latest
           }, context)
