@@ -289,6 +289,9 @@ export function serveToDos(host: FacetHost<PiRoamPrincipal>): void {
 				runtime.value.host.root(async (root) => {
 					const before = await store.called({ session, call }, root);
 					if (before !== null) return { request: before.todo };
+					const person = { kind: "person", person: to } as const;
+					const things = await root.get(Things, {});
+					checkMachine(run.machine, person, await machineAnswer(things, session, run.machine, person, root));
 					const at = await placed(session, { ...run, sees: "ending" }, machines.value, root);
 					const input = { session, title, command: run.command };
 					const asked = { session, by: call, call: NOWHERE, type: PluginRunRequest.name, input, to: [to] };

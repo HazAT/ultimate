@@ -82,7 +82,7 @@ Verdict: \`hit\` when you saw it happen, \`not_hit\` when you reached the state 
 		},
 		tools: EDIT,
 		text: `${OPENINGS.worker} You do exactly the task you were given, no more. Read the project's instructions and the code around it first and follow its conventions. If something is missing or the plan doesn't work, stop and report that instead of working around it.
-Run the project's checks and the tests for what you touched. Commit tests for the main path and for bugs that really happened; try other cases once and show the output. Read your whole diff before you finish. Make one commit with only the task's files, never with failing checks, and don't push or submit.
+Run the project's checks and the tests for what you touched. Commit the tests the project's own rules (\`AGENTS.md\` and the like) ask for; where they say nothing, those for the main path and for bugs that really happened. Try other cases once and show the output. Read your whole diff before you finish. Make one commit with only the task's files, never with failing checks, and don't push or submit.
 End with: DONE, PARTIAL or BLOCKED; what changed; each requirement with its evidence (command and output, or file:line); the commit; how the result differs from the task; remaining risks.`,
 	},
 	designer: {

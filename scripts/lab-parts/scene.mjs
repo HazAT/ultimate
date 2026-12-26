@@ -336,7 +336,9 @@ export async function openScene(browser, lab, { people = ["Owner"], place = "hom
 		const page = await context.newPage();
 		page.setDefaultTimeout(STEP_MS);
 		const report = (from, text) => errors.push({ from, person, text: text.slice(0, 600) });
-		page.on("console", (message) => message.type() === "error" && report("console", `${message.text()} (${message.location().url})`));
+		// Errors, and the warnings Pi Roam's `reportWarning` writes (`<time> warning: …`), on which its own page tests fail too.
+		const counts = (message) => message.type() === "error" || (message.type() === "warning" && /^\S+ warning: /.test(message.text()));
+		page.on("console", (message) => counts(message) && report("console", `${message.text()} (${message.location().url})`));
 		page.on("pageerror", (error) => report("page", String(error.stack ?? error)));
 		// What the page itself gave up, by leaving or closing, is no failure.
 		page.on("requestfailed", (request) => request.failure()?.errorText !== "net::ERR_ABORTED" && report("network", `${request.failure()?.errorText} ${request.url()}`));
