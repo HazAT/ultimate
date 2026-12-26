@@ -2,11 +2,13 @@
 // remember, ask @ultimate for something, commit its own files. Every right is looked up at the call, from the link's own caller.
 import { relative, resolve } from "node:path";
 import {
+	allow,
 	type Caller,
 	type Ctx,
 	callerKeyOf,
 	constant,
 	defineFacet,
+	deny,
 	epochNow,
 	forbidden,
 	invalid,
@@ -19,7 +21,14 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { makeWorkspace, OneThing, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import {
+	givesTo,
+	makeWorkspace,
+	OneThing,
+	ServerRuntime,
+	Things,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -27,13 +36,16 @@ import { type MainModel, MainModels, ultimateAt, ultimateIn } from "../agent/con
 import type { Memory, MemoryLine } from "../agent/contract.ts";
 import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
 import { send } from "../shared/deliver.ts";
+import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
 import { type Mine, type Specialist, type SpecialistId, SpecialistsKind, Wish, type WishData } from "./contract.ts";
 import { serveFollowing } from "./follow.ts";
 import { messages } from "./messages.ts";
+import { SubjectOf } from "./own.ts";
 import { wishText } from "./prompt.ts";
 import { ALL, type Chat, type Known, SpecialistsStore, serveStore } from "./store.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
+type Person = Extract<PiRoamPrincipal, { readonly kind: "person" }>;
 
 const refused = (why: string) => forbidden(`specialists: ${why}`);
 const notHere = () =>
@@ -47,6 +59,86 @@ export default defineFacet((host, self) => {
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(SpecialistsStore, {})).forget({ workspace: session }, ctx);
 	});
+	host.serve(
+		SpecialistChats,
+		({ project }, principal, _admitted, self) => {
+			const store = self.get(SpecialistsStore, {});
+			const runtime = self.registry(ServerRuntime);
+			const modelSet = self.registry(MainModels);
+			// Only a person is admitted.
+			const { person } = principal as Person;
+			const caller: Caller = { kind: "person", person };
+			const homes = self.liveQuery(store.homes.all, {}, { first: ALL });
+			const known = self.liveQuery(store.known.all, {}, { first: ALL });
+			const chats = self.liveQuery(store.chats.all, {}, { first: ALL });
+			const open = self.get(OpenSessions, { caller: callerKeyOf(caller) }).sessions;
+			/** What the project's thing gives them there: a guest of one chat gets nothing here. */
+			const ticks = self.derive([homes, givesTo(self, project, caller)], ([{ rows }, given]) => {
+				const thing = rows.find((each) => each.project === project)?.thing;
+				return (thing !== undefined && given[thing]?.ticks) || [];
+			});
+			return {
+				specialists: self.derive(
+					[ticks, known, chats, open],
+					([may, { rows }, { rows: all }, sessions]): ChatsOf[] =>
+						may.includes("read")
+							? rows
+									.filter((row) => row.project === project)
+									.map(({ id, is, gone }) => ({
+										id,
+										name: is?.name ?? id,
+										canStart: may.includes("use") && is !== null && gone === 0,
+										chats: all
+											.filter(
+												(chat) =>
+													chat.project === project &&
+													chat.id === id &&
+													chat.subject !== "" &&
+													sessions.includes(chat.session),
+											)
+											.map(({ session, subject }) => ({ session, subject })),
+									}))
+							: [],
+				),
+				start: ({ id, subject }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						if (!ticks.value.includes("use")) throw notHere();
+						const about = subjectOf(subject);
+						// Its name until the first message names it.
+						const asked = { id: id as SpecialistId, person, project, subject: about, called: about };
+						return { session: await chatWith(asked, modelSet.value, root) };
+					}, ctx),
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({}) : deny("specialists: this is for people")),
+		},
+	);
+	host.serve(
+		SubjectOf,
+		({ session }, _principal, _admitted, self) => {
+			const store = self.get(SpecialistsStore, {});
+			const chats = self.liveQuery(store.chats.all, {}, { first: ALL });
+			const runtime = self.registry(ServerRuntime);
+			return {
+				subject: self.derive(
+					[chats],
+					([{ rows }]) => rows.find((each) => each.session === session)?.subject || null,
+				),
+				set: ({ subject }, ctx) =>
+					runtime.value.host.root((root) => store.about({ session, subject: subjectOf(subject) }, root), ctx),
+			};
+		},
+		{
+			admit: ({ session }, principal) =>
+				constant(
+					principal.kind === "worker" && principal.session === session
+						? allow({})
+						: deny("specialists: only a chat's own agents say what it is about"),
+				),
+		},
+	);
 	thingServer(host, SpecialistsKind, {
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(SpecialistsStore, {});
@@ -127,7 +219,7 @@ export default defineFacet((host, self) => {
 				mine,
 				start: ({ id, called }, ctx) =>
 					byPerson(ctx, async (person, project, root) => ({
-						session: await chatWith({ id, called, person, project }, modelSet.value, root),
+						session: await chatWith({ id, called, person, project, subject: "" }, modelSet.value, root),
 					})),
 				text: ({ id }, ctx) =>
 					byPerson(ctx, async (_person, project, root) => (await knownAt(project, id, root)).is?.text ?? ""),
@@ -290,10 +382,25 @@ async function isLive(workspace: WorkspaceId, root: Root): Promise<boolean> {
 	return state?.archived === false;
 }
 
-type Asked = Pick<Chat, "id" | "called" | "person" | "project">;
+/** `text` as a chat's subject: one line, which no agent or list can take for more than a name. */
+function subjectOf(text: string): string {
+	const subject = text.trim();
+	if (subject === "" || /[\p{C}\p{Zl}\p{Zp}]/u.test(subject))
+		throw invalid("args", "specialists: a subject is a name on one line, without control characters");
+	return subject;
+}
 
-/** `person`'s chat with a specialist: a new one in the project's folder, or their last one while nobody wrote in it. */
-async function chatWith({ id, called, person, project }: Asked, modelSet: MainModel, root: Root): Promise<SessionId> {
+type Asked = Pick<Chat, "id" | "called" | "person" | "project" | "subject">;
+
+/**
+ * `person`'s chat with a specialist about `subject` (empty: nothing yet): a new one in the project's folder, or their last one while
+ * nobody wrote in it.
+ */
+async function chatWith(
+	{ id, called, person, project, subject }: Asked,
+	modelSet: MainModel,
+	root: Root,
+): Promise<SessionId> {
 	const { is, gone } = await knownAt(project, id, root);
 	if (is === null || gone === 1)
 		throw invalid("args", `specialists: ${id} is not in the repository now`, {
@@ -301,7 +408,7 @@ async function chatWith({ id, called, person, project }: Asked, modelSet: MainMo
 		});
 	const store = await root.get(SpecialistsStore, {});
 	const last = (await store.chats.all.page({}, ALL, root)).items.find(
-		(each) => each.project === project && each.id === id && each.person === person,
+		(each) => each.project === project && each.id === id && each.person === person && each.subject === subject,
 	);
 	if (last !== undefined && (await isLive(last.session, root))) {
 		const place = await root.get(Workspace, { workspace: last.session });
@@ -320,6 +427,6 @@ async function chatWith({ id, called, person, project }: Asked, modelSet: MainMo
 	};
 	const args = { workspace: project, name: called, input, by: { kind: "person" as const, person } };
 	const session = sessionOf((await makeWorkspace(await root.get(Things, {}), SessionWorkspace, args, root)).workspace);
-	await store.add({ session, project, id, person, called, at: epochNow() }, root);
+	await store.add({ session, project, id, person, called, subject, at: epochNow() }, root);
 	return session;
 }

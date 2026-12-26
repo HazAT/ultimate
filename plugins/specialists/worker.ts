@@ -14,6 +14,7 @@ import { conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harn
 import {
 	AgentDoc,
 	type Conversation,
+	chord,
 	configure,
 	defineExtension,
 	type ExecutionEnv,
@@ -39,12 +40,14 @@ import { isRewritten } from "../shared/rewritten.ts";
 import { type Mine, SpecialistsKind } from "./contract.ts";
 import { ASK_ULTIMATE } from "./names.ts";
 import { givenOf, isGiven, namesOf, onlyGroups, onlySkills } from "./narrow.ts";
+import { SubjectOf } from "./own.ts";
 import { specialistsPlugin } from "./plugin.ts";
-import { identity, memoryText, specialistText, ultimateText } from "./prompt.ts";
-import { askUltimate, commitFiles, look, recall, remember } from "./tools.ts";
+import { identity, memoryText, specialistText, subjectText, ultimateText } from "./prompt.ts";
+import { askUltimate, commitFiles, look, recall, remember, setSubject } from "./tools.ts";
 
 const OWN = "specialist";
 const MEMORY = "work_memory";
+const SUBJECT = "chat_subject";
 const ULTIMATES = "specialists";
 
 /** What `ultimate.crew` tells every other chat of a project: how builders work, what a side conversation is for, which helpers there are. */
@@ -171,6 +174,21 @@ export default defineFacet((host) => {
 							context.abortSignal?.throwIfAborted();
 							reportError("specialists: what it remembers; not told", error, context);
 							return had;
+						}
+					}),
+					section(SUBJECT, async ({ conversationId, shown }, context) => {
+						if (!mine() || isSubagent(conversationId)) return undefined;
+						const bounded = withAbortSignal(AbortSignal.timeout(LOAD_MS), context);
+						try {
+							const subject = await chord(async (ctx) => {
+								const of = await ctx.get(SubjectOf, { session });
+								return of.subject.value;
+							}, bounded);
+							return subject === null ? undefined : subjectText(subject);
+						} catch (error) {
+							context.abortSignal?.throwIfAborted();
+							reportError("specialists: what a chat is about; as it was told last", error, context);
+							return shownText(shown, SUBJECT);
 						}
 					}),
 					// What stands there stays until the context is made anew: a landing never has a whole conversation read again.
@@ -325,6 +343,7 @@ export default defineFacet((host) => {
 						askUltimate(at.thing),
 						remember(at.thing),
 						recall(at.thing, now.id),
+						setSubject,
 						...(now.is.writes.length === 0 ? [] : [commitFiles(at.thing, now.is.writes)]),
 					],
 				}),
