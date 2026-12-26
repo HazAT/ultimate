@@ -21,8 +21,8 @@ const PATIENCE = 3 * 60_000;
 export function LookKeys({ held, row, look, onRemove }: Props & { readonly onRemove: () => void }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
-	const { automation, state, mayUse, mayRemove } = row;
-	const write = held.can.write;
+	const { automation, state } = row;
+	const { stop, write } = held.can;
 	const [checked, setChecked] = useState<string>();
 	const now = `${look.last?.at} ${state}`;
 	const checking = checked === now || (checked !== undefined && look.last?.outcome === "judging");
@@ -31,19 +31,22 @@ export function LookKeys({ held, row, look, onRemove }: Props & { readonly onRem
 		const timer = setTimeout(() => setChecked(undefined), PATIENCE);
 		return () => clearTimeout(timer);
 	}, [checked]);
-	if (write === undefined || !(mayUse || mayRemove)) return null;
+	const run = row.mayUse ? write?.run : undefined;
+	const remove = row.mayRemove ? stop?.remove : undefined;
 	const on = state === "on";
+	const turn = state === "done" ? undefined : on ? row.mayRemove && stop?.pause : row.mayUse && write?.resume;
+	if (!run && !remove) return null;
 	return (
 		<>
 			<div className={styles.keys}>
-				{mayUse ? (
+				{run ? (
 					<Button
 						data-automations-run={automation}
 						disabled={action.pending || checking}
 						hierarchy="primary"
 						onClick={() =>
 							void action.run(async (ctx) => {
-								await write.run({ automation }, ctx);
+								await run({ automation }, ctx);
 								setChecked(now);
 							})
 						}
@@ -51,16 +54,16 @@ export function LookKeys({ held, row, look, onRemove }: Props & { readonly onRem
 						{t(checking ? "checking" : "checkNow")}
 					</Button>
 				) : null}
-				{state !== "done" && (on ? mayRemove : mayUse) ? (
+				{turn ? (
 					<Button
 						disabled={action.pending}
 						hierarchy="secondary"
-						onClick={() => void action.run((ctx) => (on ? write.pause : write.resume)({ automation }, ctx))}
+						onClick={() => void action.run((ctx) => turn({ automation }, ctx))}
 					>
 						{t(on ? "pause" : "resume")}
 					</Button>
 				) : null}
-				{mayRemove ? (
+				{remove ? (
 					<Button
 						className={styles.danger}
 						data-automations-delete={automation}

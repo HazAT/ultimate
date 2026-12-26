@@ -194,6 +194,8 @@ export default defineFacet((host, self) => {
 					attempt: { args: same, result: same },
 				},
 			},
+			// Version 6 only added a tick.
+			5: {},
 		},
 		implement: ({ thing: list, caller, self }) => {
 			const store = self.get(AutomationsStore, {});
