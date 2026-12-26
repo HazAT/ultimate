@@ -18,7 +18,7 @@ summaries and restarts. A Pi can also have one such session above all projects, 
 
 @ultimate alone writes it, with the tool `remember`. Every session of the project has its index in the prompt and reads the rest with `memory`; subagents have neither.
 
-- A memory has a slug, a kind (decision, fact, lesson, archive), a line of at most 120 characters (refused only above 160) and a body of at most 2,000 (archive: 10,000). 150 fit.
+- A memory has a slug, a kind (decision, fact, lesson, archive), a line of at most 120 characters (refused only above 160) and a body of at most 2,000 (refused only above 2,500; archive: 10,000). 150 fit.
 - Several changes in one call apply together or not at all.
 - **Everyone who reads a session can read what an agent says or looks up there,** the memory included. Whoever may write to a session can ask its agent to read it out.
   So put no secrets into it.
