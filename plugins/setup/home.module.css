@@ -286,3 +286,74 @@
 		margin: 0;
 	}
 }
+
+/* The plans found on this machine: one card each, the recommended one in Ultimate's colour. */
+.plans {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.plan {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding: 0.75rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	line-height: 1.375rem;
+
+	&[data-recommended] {
+		border-color: color-mix(in oklab, var(--brand) 40%, transparent);
+		background: color-mix(in oklab, var(--brand) 8%, transparent);
+	}
+
+	& p {
+		margin: 0;
+	}
+
+	& code {
+		align-self: start;
+		max-inline-size: 100%;
+		overflow-x: auto;
+		padding: 0.25rem 0.5rem;
+		border-radius: var(--semantic-dimension-radius-small);
+		background: var(--semantic-color-background-fill-secondary);
+		font-family: var(--semantic-font-family-code);
+		font-size: var(--semantic-typography-code-secondary-font-size);
+		white-space: nowrap;
+		user-select: all;
+	}
+
+	& .acts {
+		align-items: center;
+	}
+}
+
+.planHead {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-inline-size: 0;
+}
+
+.planMark {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+
+	& svg {
+		inline-size: 1.25rem;
+		block-size: 1.25rem;
+	}
+}
+
+.recommended {
+	margin-inline-start: auto;
+	color: var(--brand);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	font-weight: 600;
+}

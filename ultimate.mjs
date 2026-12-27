@@ -2,8 +2,9 @@
 // looks first at what is there, so it can be cut off and run again at any time. Plain JavaScript for any Node there is: it runs
 // with Pi Roam's own where that has one, else with the one on the PATH. No packages.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync } from "node:fs";
-import { createConnection } from "node:net";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createConnection, createServer } from "node:net";
+import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildOf, clean, current, installOf, isCopy, make, NoPatches, originalOf, switchTo, wanted } from "./patches.mjs";
@@ -21,6 +22,9 @@ const PATCHES = join(OURS, "patches");
 /** The oldest Pi Roam this command installs on; a later one of the same major version fits too. Not above what pi.dev's installer brings. */
 const NEEDS = [1, 11];
 const INSTALL = "curl -fsSL https://pi.dev/roam/install.sh | sh";
+/** The command `ultimate` on the PATH, where pi.dev's installer puts `pi-roam`. */
+const LINK = join(homedir(), ".local/bin/ultimate");
+const HOME_PORT = 8799;
 
 const say = (line) => console.log(line);
 class Failure extends Error {}
@@ -28,6 +32,11 @@ class Failure extends Error {}
 const [command, target, flag] = parsed(process.argv.slice(2));
 
 const onPi = target.map((each) => ` ${each}`).join("");
+/** The Pi's own part of a name: none for the default Pi. */
+const named = target[1] === undefined ? "" : `-${target[1]}`;
+/** Whether Pi Roam is to start with this computer, as the command `ultimate` asked: "yes" or "no", noted per Pi. */
+const AT_BOOT = join(dirname(OURS), `at-boot${named}`);
+const tilde = (path) => (path.startsWith(`${homedir()}/`) ? `~${path.slice(homedir().length)}` : path);
 
 function parsed(args) {
 	const command = ["undo", "status"].includes(args[0]) ? args.shift() : "install";
@@ -36,7 +45,7 @@ function parsed(args) {
 	const [pi, name, ...rest] = args.filter((arg) => !options.includes(arg));
 	if (flags.length > 1 || (pi !== undefined && (pi !== "--pi" || !name || rest.length > 0))) {
 		console.error(
-			"usage: ultimate [--without-patches] [--pi <name>]\n       ultimate status [--pi <name>]\n       ultimate undo [--patches | --all] [--pi <name>]\n       ultimate update | back … (`ultimate update --help`)\nThe Ultimate app of version 1 starts with: npx ultimate@1",
+			"usage: ultimate [--without-patches] [--yes] [--pi <name>]\n       ultimate status [--pi <name>]\n       ultimate undo [--patches | --all] [--pi <name>]\n       ultimate update | back … (`ultimate update --help`)\nThe Ultimate app of version 1 starts with: npx ultimate@1",
 		);
 		process.exit(2);
 	}
@@ -254,32 +263,69 @@ function retire() {
 	say(`Nothing uses ${FORMER}.old any more; you can delete it.`);
 }
 
-/** The sources that were taken off for ours, and whether ours are on the Pi already. */
-function prepare() {
+/** A port nothing listens on now. */
+function freePort() {
+	return new Promise((resolve, reject) => {
+		const server = createServer().once("error", reject);
+		server.listen(0, "127.0.0.1", () => {
+			const { port } = server.address();
+			server.close(() => resolve(port));
+		});
+	});
+}
+
+/**
+ * Starts the Pi unless it runs. Where its port is taken and nothing chose it, as 8799 of the default Pi by another program,
+ * on a free one kept in the Pi's pi.json: answers that, else undefined.
+ */
+async function start() {
+	try {
+		roam("start");
+		return undefined;
+	} catch (error) {
+		if (!(error instanceof Failure) || !/port is in use/.test(error.message)) throw error;
+		const file = join(asked("paths").config, "pi.json");
+		let config = {};
+		try {
+			if (existsSync(file)) config = JSON.parse(readFileSync(file, "utf8"));
+		} catch {
+			throw error;
+		}
+		if (config.port !== undefined) throw error;
+		const port = await freePort();
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, `${JSON.stringify({ ...config, port }, null, "\t")}\n`, { mode: 0o600 });
+		roam("start");
+		return { port, file };
+	}
+}
+
+/** The sources that were taken off for ours, whether ours are on the Pi already, and the port it moved to. */
+async function prepare() {
 	const version = roam("--version").trim();
 	const [major, minor] = version.split(".").map(Number);
 	if (major !== NEEDS[0] || minor < NEEDS[1])
 		throw new Failure(`Pi Roam ${version} doesn't fit: Ultimate needs ${NEEDS.join(".")} or a later ${NEEDS[0]}.x. Update it, then run this again:\n  ${INSTALL}`);
-	roam("start");
-	say(`Pi Roam ${version} runs.`);
+	const moved = await start();
+	say(`Pi Roam ${version} runs${moved ? ` on port ${moved.port}, as something else listens on ${HOME_PORT}` : ""}.`);
 
 	const there = sources();
 	const isUpdate = there.some(isFrom(PLUGINS));
 	const names = carried();
 	if (!isUpdate && plugins().some(({ name }) => names.includes(name) && !there.some((row) => row.plugins.includes(name))))
 		throw new Failure("this Pi has some of Ultimate's plugins in its own plugin folder (`pi-roam plugin list`). Nothing was changed.");
-	return { isUpdate, former: makeRoom(there) };
+	return { isUpdate, former: makeRoom(there), moved };
 }
 
 async function install() {
 	let ready;
 	try {
-		ready = prepare();
+		ready = await prepare();
 	} catch (error) {
 		unfetch();
 		throw error;
 	}
-	const { isUpdate, former } = ready;
+	const { isUpdate, former, moved } = ready;
 	if (isUpdate) {
 		retire();
 		say("Loading the newest plugins…");
@@ -309,10 +355,209 @@ async function install() {
 		throw new Failure(`these plugins don't run: ${failing.map(({ name, state }) => `${name} (${state})`).join(", ")}. The Plugins page says why.`);
 	const answer = await setup({ undo: false });
 	if (answer.kind !== "answer") throw new Failure(`the setup did not answer (${answer.error ?? answer.kind}).`);
+	const made = [linkCommand(), boot()].filter(Boolean);
 	const link = /https?:\/\/\S+/.exec(roam("start"))?.[0];
 	say(`\n${summary().join("\n")}`);
-	say(`\nOpen this link, it signs you in once within 10 minutes:\n  ${link}\n`);
-	say(`\`${join(OURS, "ultimate")} status\` says how both stand. To update, run the same command again, or \`ultimate update\`. To take Ultimate off this Pi, and its patches: \`ultimate undo${onPi}\`${existsSync(INSTALLED) ? "; Pi Roam too: `ultimate undo --all`" : ""}.`);
+	if (made.length > 0) say(`\n${made.join("\n")}`);
+	say(`\n${providers().join("\n")}`);
+	const ultimate = onPath(dirname(LINK)) && linkOf(LINK) === join(OURS, "ultimate") ? "ultimate" : join(OURS, "ultimate");
+	say(`\n\`${ultimate} status${onPi}\` says how both stand. \`${ultimate} update${onPi}\` brings the newest. \`${ultimate} undo${onPi}\` takes Ultimate off this Pi, and its patches${existsSync(INSTALLED) ? "; `undo --all` Pi Roam too" : ""}.`);
+	say(`\nOpen this link, it signs you in once within 10 minutes:\n  ${link}`);
+	say(`- A new link, any time: pi-roam login --link${onPi}`);
+	say(`- On your phone or another computer: pi-roam login --radius${onPi} (needs a Radius account; it shows a QR code)`);
+	say(`- After a restart of this computer: ${startsAtBoot() ? "the service starts Pi Roam" : `run pi-roam${onPi}`}`);
+	if (moved) say(`- Port ${HOME_PORT} was taken, so Pi Roam listens on ${moved.port}, kept in ${tilde(moved.file)}`);
+	if (!onPath(dirname(LINK))) say(`- ${tilde(dirname(LINK))} isn't on this shell's PATH yet: open a new terminal, or run: export PATH="$HOME/.local/bin:$PATH"`);
+}
+
+/** Whether `folder` is on the PATH this command was started with. */
+const onPath = (folder) => (process.env.PATH ?? "").split(":").includes(folder);
+
+/** Where `path` leads, if it is a link. */
+function linkOf(path) {
+	try {
+		return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** The command `ultimate` beside `pi-roam`, so that `ultimate status`, `update` and `undo` work as they are; what it made, or nothing. */
+function linkCommand() {
+	const ours = join(OURS, "ultimate");
+	if (linkOf(LINK) === ours) return undefined;
+	if (existsSync(LINK) || linkOf(LINK) !== undefined) return `${tilde(LINK)} is another command already, so it stays; this one is ${ours}.`;
+	mkdirSync(dirname(LINK), { recursive: true });
+	symlinkSync(ours, LINK);
+	return `Made the command ${tilde(LINK)}, which leads to ${tilde(ours)}.`;
+}
+
+/** Takes off the command `ultimate` where it is this one. */
+function unlinkCommand() {
+	if (linkOf(LINK) === join(OURS, "ultimate")) rmSync(LINK);
+}
+
+/** The service that starts the Pi with this computer: systemd's for this user on Linux, launchd's on macOS. */
+function service() {
+	if (process.platform === "darwin") {
+		const label = `dev.ultimate.pi-roam${named.replace("-", ".")}`;
+		return { kind: "launchd", label, file: join(homedir(), "Library/LaunchAgents", `${label}.plist`) };
+	}
+	const name = `pi-roam${named}`;
+	const config = process.env.XDG_CONFIG_HOME?.startsWith("/") ? process.env.XDG_CONFIG_HOME : join(homedir(), ".config");
+	return { kind: "systemd", name, file: join(config, "systemd/user", `${name}.service`) };
+}
+const MARK = "Made by Ultimate's command";
+const isOurs = (file) => existsSync(file) && readFileSync(file, "utf8").includes(MARK);
+const startsAtBoot = () => isOurs(service().file);
+const systemctl = (...args) => spawnSync("systemctl", ["--user", ...args], { encoding: "utf8" });
+
+/** What the person answered to starting with this computer, done; what it made, or why not. Asked only by the command `ultimate`. */
+function boot() {
+	const wanted = process.env.ULTIMATE_AT_BOOT;
+	if (wanted !== "yes" && wanted !== "no") return undefined;
+	if (wanted === "no") {
+		writeFileSync(AT_BOOT, "no\n");
+		return `Pi Roam won't start with this computer: after a restart, run pi-roam${onPi}.`;
+	}
+	const at = service();
+	if (existsSync(at.file) && !isOurs(at.file)) {
+		writeFileSync(AT_BOOT, "no\n");
+		return `${tilde(at.file)} is there already and not Ultimate's, so it stays as it is.`;
+	}
+	const pi = process.env.PI_ROAM;
+	const path = [...new Set([dirname(pi), ...(process.env.PATH ?? "").split(":").filter(Boolean)])].join(":");
+	if (at.kind === "launchd") {
+		const xml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+		const strings = [pi, "start", ...target].map((each) => `\t\t<string>${xml(each)}</string>`).join("\n");
+		mkdirSync(dirname(at.file), { recursive: true });
+		writeFileSync(
+			at.file,
+			`<?xml version="1.0" encoding="UTF-8"?>
+<!-- ${MARK} (\`ultimate undo\` takes it off): starts Pi Roam when you log in. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+\t<key>Label</key>
+\t<string>${at.label}</string>
+\t<key>ProgramArguments</key>
+\t<array>
+${strings}
+\t</array>
+\t<key>EnvironmentVariables</key>
+\t<dict>
+\t\t<key>PATH</key>
+\t\t<string>${xml(path)}</string>
+\t</dict>
+\t<key>RunAtLoad</key>
+\t<true/>
+\t<key>StandardOutPath</key>
+\t<string>/dev/null</string>
+</dict>
+</plist>
+`,
+		);
+		writeFileSync(AT_BOOT, "yes\n");
+		return `Made ${tilde(at.file)}, which starts Pi Roam when you log in to this Mac.`;
+	}
+	if (systemctl("show-environment").status !== 0) {
+		writeFileSync(AT_BOOT, "no\n");
+		return `This machine has no service manager of yours (systemd --user), so Pi Roam can't start with it: after a restart, run pi-roam${onPi}.`;
+	}
+	// systemd takes % as its own sign, and the quotes keep spaces.
+	const quoted = (text) => `"${text.replace(/%/g, "%%").replace(/(["\\])/g, "\\$1")}"`;
+	mkdirSync(dirname(at.file), { recursive: true });
+	writeFileSync(
+		at.file,
+		`# ${MARK} (\`ultimate undo\` takes it off): starts Pi Roam with this computer.
+[Unit]
+Description=Pi Roam${named ? ` (${target[1]})` : ""}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# \`pi-roam start\` leaves its supervisor and server running and returns; the supervisor starts the server again where it ends.
+# Not "forking": \`pi-roam restart\` hands over to a new supervisor, and systemd would stop the Pi when the old one ends.
+Type=oneshot
+RemainAfterExit=yes
+Environment=${quoted(`PATH=${path}`)}
+ExecStart=${[pi, "start", ...target].map(quoted).join(" ")}
+ExecStop=${[pi, "stop", ...target].map(quoted).join(" ")}
+# What \`pi-roam start\` prints holds a sign-in link: nothing of it is kept.
+StandardOutput=null
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
+`,
+	);
+	systemctl("daemon-reload");
+	const enabled = systemctl("enable", `${at.name}.service`);
+	if (enabled.status !== 0) {
+		rmSync(at.file);
+		systemctl("daemon-reload");
+		writeFileSync(AT_BOOT, "no\n");
+		return `systemd didn't take the service (${enabled.stderr.trim()}), so Pi Roam won't start with this computer: after a restart, run pi-roam${onPi}.`;
+	}
+	// Without lingering, systemd starts a user's services only once the user logs in.
+	const user = userInfo().username;
+	const lingers = () => spawnSync("loginctl", ["show-user", user, "--property=Linger"], { encoding: "utf8" }).stdout?.trim() === "Linger=yes";
+	let when = "when this computer starts";
+	if (!lingers()) {
+		spawnSync("loginctl", ["enable-linger", "--no-ask-password", user], { stdio: "ignore" });
+		if (lingers()) writeFileSync(`${AT_BOOT}.linger`, "");
+		else when = `when you log in. To start it before anybody logs in: sudo loginctl enable-linger ${user}`;
+	}
+	writeFileSync(AT_BOOT, "yes\n");
+	return `Made the user service ${at.name} (${tilde(at.file)}), which starts Pi Roam ${when}.`;
+}
+
+/** Takes off the service of `boot`, if it is ours, and the answer: the next install asks again. */
+function unboot() {
+	const at = service();
+	if (isOurs(at.file)) {
+		if (at.kind === "systemd") systemctl("disable", `${at.name}.service`);
+		rmSync(at.file);
+		if (at.kind === "systemd") systemctl("daemon-reload");
+		if (existsSync(`${AT_BOOT}.linger`)) spawnSync("loginctl", ["disable-linger", userInfo().username], { stdio: "ignore" });
+		say(`Pi Roam no longer starts with this computer: ${tilde(at.file)} is gone.`);
+	}
+	rmSync(AT_BOOT, { force: true });
+	rmSync(`${AT_BOOT}.linger`, { force: true });
+}
+
+/**
+ * The model providers this machine has, in the order the first page offers it: Claude Code, Codex, Google AI Ultra. It reads only
+ * whether each is signed in, never with what, and signs nothing in or out.
+ */
+function providers() {
+	const has = (name) => spawnSync("sh", ["-c", 'command -v "$1"', "sh", name], { stdio: "ignore" }).status === 0;
+	const run = (name, ...args) => spawnSync(name, args, { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] });
+	let claude = "none";
+	if (has("claude")) {
+		const { stdout = "" } = run("claude", "auth", "status");
+		try {
+			claude = JSON.parse(stdout.slice(stdout.indexOf("{"))).loggedIn === true ? "ready" : "out";
+		} catch {
+			claude = "out";
+		}
+	}
+	const codexAuth = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json");
+	const codex = has("codex") ? (run("codex", "login", "status").status === 0 ? "ready" : "out") : existsSync(codexAuth) ? "ready" : "none";
+	const google = has("agy") || has("antigravity") || existsSync("/Applications/Antigravity.app") ? "ready" : "none";
+	const rows = [
+		[claude, { ready: "Claude Code: the `claude` command, signed in.", out: "Claude Code: the `claude` command, not signed in: `claude auth login` first.", none: "Claude Code: no `claude` command here." }],
+		[codex, { ready: "Codex: signed in with ChatGPT.", out: "Codex: the `codex` command, not signed in.", none: "Codex: no login of the `codex` command here." }],
+		[google, { ready: "Google AI Ultra: Antigravity is here. With that plan, Pi signs in to it itself (Google's trial for Pi runs until 9 January 2027).", none: "Google AI Ultra: no Antigravity here." }],
+	];
+	const first = rows.findIndex(([state]) => state === "ready");
+	return [
+		"Model providers on this machine:",
+		...rows.map(([state, words], index) => `- ${words[state]}${index === first ? " Take this one." : ""}`),
+		first === -1 ? "The first page lists every provider: a sign-in or a key." : "The first page sets it up with one click.",
+		"ChatGPT and Google AI Ultra are used through Pi's own sign-in, which OpenAI and Google list Pi for.",
+		"Claude Code: Anthropic meant its plans for its own apps; for other tools it prefers an API key and may count their use against usage credits instead of the plan (support.claude.com/en/articles/13189465).",
+	];
 }
 
 /** How Pi Roam and Ultimate stand, in lines; changes nothing. */
@@ -375,6 +620,8 @@ async function undo() {
 				: `Ultimate's rights could not be taken back, so its plugins stay: ${answer.error ?? answer.kind}`,
 		);
 	say("Ultimate is no Admin of this Pi any more, and its session is archived.");
+	unboot();
+	unlinkCommand();
 	const keepsClaude = plugins().some(({ name, switch: now }) => name === CLAUDE && now.on);
 	roam("plugin", "remove", PLUGINS);
 	say("Its plugins are off this Pi. Projects, sessions, models and what Ultimate remembered stay.");

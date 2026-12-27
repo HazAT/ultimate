@@ -89,7 +89,10 @@ export async function overviewOf(
 	const seen: Seen[] = [];
 	const unseen = await tried("Who works", async () => {
 		const facts = await (await root.get(Things, {})).factsOf({ rows: [...places.keys()] }, root);
-		for (const { row, summary } of facts) {
+		const asked = await Promise.all(
+			facts.map(({ row }) => row !== own && asksPeople(row as string as SessionId, host, root)),
+		);
+		for (const [at, { row, summary }] of facts.entries()) {
 			const session = row as string as SessionId;
 			const { run, busy, reason } = (summary ?? { run: "idle", busy: 0 }) as Partial<SessionSummary>;
 			// That it works itself while it asks is no news to it, but what is set up for it is.
@@ -100,7 +103,7 @@ export async function overviewOf(
 				project: projectOf(session),
 				runs: !isOwn && (run === "busy" || (busy ?? 0) > 0),
 				failed: !isOwn && run === "failed" ? (reason ?? "") : undefined,
-				asked: !isOwn && (await asksPeople(session, host, root)),
+				asked: asked[at]!,
 				does: doing.filter((each) => each.session === session),
 			});
 		}
@@ -160,8 +163,7 @@ export async function overviewOf(
 			(await projectLines(only)).join("\n"),
 		].join("\n\n");
 	if (wanted.all === true) {
-		const projects: string[] = [];
-		for (const each of all) projects.push(...(await projectLines(each)));
+		const projects = (await Promise.all(all.map(projectLines))).flat();
 		return [
 			section("Waits for the owner you work for", waiting),
 			section(

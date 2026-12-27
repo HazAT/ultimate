@@ -18,6 +18,7 @@ import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { admitOwner, checkValue, ServerCommands, ServerRuntime, ThingKinds } from "@earendil-works/pi-roam/v1/server";
 import { NowParts, Ultimates } from "../agent/contract.server.ts";
 import { SetupNow } from "./contract.ts";
+import { serveFound } from "./machine.ts";
 import { setupPlugin } from "./plugin.ts";
 import { folderOf } from "./project.ts";
 import { type Alone, inTurn, projectsIn, redo, setUp, undo } from "./steps.ts";
@@ -37,6 +38,7 @@ export default defineFacet((host) => {
 	const alone = inTurn();
 	serveSetup(host, alone);
 	serveProjectSetup(host, alone);
+	serveFound(host);
 	host.serve(
 		SetupNow,
 		(_params, principal, _admitted, self) => {

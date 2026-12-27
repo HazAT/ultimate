@@ -122,7 +122,7 @@ export const SpecialistsStore = specialistsPlugin.local("store", {
 		homes: queries(Home, { all: obj({}) }),
 		known: queries(Known, { all: obj({}) }),
 		/** Newest first. */
-		chats: queries(Chat, { all: obj({}) }),
+		chats: queries(Chat, { all: obj({}), one: obj({ session: SessionId }) }),
 		lines: queries(Line, { all: obj({}) }),
 		/** Keeps what the files of `project` say now: each one's last good version stays while a newer one has a fault. */
 		landed: method(obj({ project: WorkspaceId, read: arr(unknown()) })),
@@ -177,7 +177,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			chats: self.queries(
 				chats,
 				{ map: (row) => row },
-				{ all: (_args: Record<never, never>) => query(Chats).orderBy((row) => row.at, "desc") },
+				{
+					all: (_args: Record<never, never>) => query(Chats).orderBy((row) => row.at, "desc"),
+					one: ({ session }: { session: SessionId }) => query(Chats).where((row) => eq(row.session, session)),
+				},
 			),
 			lines: self.queries(
 				memories,

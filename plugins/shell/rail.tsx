@@ -153,7 +153,9 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 											{search}
 										</Stack>
 									)}
-									{global === undefined ? null : <GlobalRow global={global} model={own} />}
+									{global === undefined ? null : (
+										<GlobalRow global={global} model={own} places={marked} Places={places?.component} />
+									)}
 									{model.sections.filter(({ slot }) => slot === "body").map(draw)}
 									{places === undefined ? blocks() : null}
 								</nav>

@@ -5,6 +5,7 @@ import { answered, defineTool, getThingWith } from "@earendil-works/pi-roam/v1/w
 import { indexLine, MEMORY_RULES, memoryText } from "../agent/contract.memory.ts";
 import { Subject } from "./contract.chats.ts";
 import {
+	ASKED_MAX,
 	FileName,
 	Message,
 	type Mine,
@@ -13,7 +14,7 @@ import {
 	SpecialistsKind,
 	WISH_MAX,
 } from "./contract.ts";
-import { ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER, SET_SUBJECT } from "./names.ts";
+import { ASK_SPECIALIST, ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER, SET_SUBJECT } from "./names.ts";
 import { SubjectOf } from "./own.ts";
 
 const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
@@ -39,6 +40,45 @@ export function askUltimate(specialists: SpecialistsId) {
 				await work.wish({ ...args, call: String(api.taskId) }, ctx);
 			}, context);
 			return text("Sent. Tell the person in a line what you asked for, and go on with what you can do without it.");
+		},
+	});
+}
+
+/** `others`: the project's other specialists, by their files' names. */
+export function askSpecialist(
+	specialists: SpecialistsId,
+	others: readonly { readonly id: string; readonly name: string }[],
+) {
+	return defineTool({
+		name: ASK_SPECIALIST,
+		direct: true,
+		scope: "main",
+		// A script's arguments are cut in the chat, and the card is made of them.
+		callers: ["model"],
+		description:
+			`Asks another specialist of this project (${others.map(({ id, name }) => `\`${id}\`: ${name}`).join(", ")}) for something that is its work, not yours, ` +
+			"in its chat about `subject`: a chat there already, or a new one. Only while you answer a person's own message here. It knows nothing of this chat, so say what you need, " +
+			"what for, and in what form; files go by their path. Everyone who can open its chat reads it: no secrets, nothing private. It is sent in your name, never as a person's word. " +
+			"Its answer comes here by itself and wakes you, maybe much later: don't wait for it, and don't ask again for the same.",
+		parameters: obj({
+			specialist: described(SpecialistId, "Its file's name without .md"),
+			subject: described(
+				Subject,
+				"What its chat is about, a name on one line, such as the folder of the piece: the same one again goes to the same chat",
+			),
+			text: described(str({ min: 1, max: ASKED_MAX }), "What you need, in Markdown"),
+		}),
+		execute: async ({ specialist, subject, text: words }, api, context) => {
+			const asked = await chord(async (ctx) => {
+				const work = await getThingWith(SpecialistsKind, specialists, "others", ctx);
+				return work.ask({ id: specialist, subject, text: words, call: Number(api.taskId) }, ctx);
+			}, context);
+			return {
+				...text(
+					`Asked ${asked.name}. Tell the person in a line, and go on with what you can do without its answer, which comes here by itself.`,
+				),
+				details: asked,
+			};
 		},
 	});
 }

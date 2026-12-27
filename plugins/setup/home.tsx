@@ -1,6 +1,6 @@
-// Ultimate's Home. An owner of a Pi without a model gets the choice of a provider, Claude Code first where it is on the
-// machine; from then on that owner gets Ultimate to start with, everybody the projects they may open. It stands in for Pi
-// Roam's own Home too, wherever that is opened.
+// Ultimate's Home. An owner of a Pi without a model gets the choice of a provider, the plans found on the machine first;
+// from then on that owner gets Ultimate to start with, everybody the projects they may open. It stands in for Pi Roam's
+// own Home too, wherever that is opened.
 import { Button } from "@earendil-works/elanor-react";
 import {
 	compareNames,
@@ -8,10 +8,12 @@ import {
 	idOf,
 	PI_WORKSPACE,
 	type SessionId,
+	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
 import { HomeApp as PiHome } from "@earendil-works/pi-roam/v1/home";
+import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
@@ -43,12 +45,12 @@ import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { type ProjectLook, ProjectSign, useProjectLooks, Wordmark } from "../branches/contract.web.ts";
 import { FunctionsKind } from "../functions/contract.ts";
 import { Guard } from "../shared/guard.tsx";
-import { ClaudeCard } from "./claude-card.tsx";
 import { HomeApp, SetupNow } from "./contract.ts";
 import styles from "./home.module.css";
 import mark from "./mark.svg?url";
 import { messages } from "./messages.ts";
 import { NewProjectForm } from "./new-project.tsx";
+import { Plans } from "./plans.tsx";
 
 const PLACE = ["info", "children"] as const;
 
@@ -171,7 +173,11 @@ function OwnersHome({
 		<First pi={pi} />
 	) : (
 		<Ready name={name}>
-			<Start pi={pi} />
+			{offered.kind === "ready" && offered.rows.every(({ models }) => models.length === 0) ? (
+				<NoModels pi={pi} rows={offered.rows} />
+			) : (
+				<Start pi={pi} />
+			)}
 			<Projects pi={pi} rows={projects} />
 			<Model pi={pi} />
 			<Guard fallback={null} what="the functions' model on Home">
@@ -182,22 +188,20 @@ function OwnersHome({
 	);
 }
 
-/** The mark and the words of a Pi where nothing can answer yet, and the choice. */
+/** The mark and the words of a Pi where nothing can answer yet: the plans found here first, then the other providers. */
 function First({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const Things = useComponent(GlobalThingsOf);
 	const Choice = useComponent(ProviderChoice);
-	const [offersClaude, setOffersClaude] = useState(false);
 	return (
 		<>
 			<Hero title="Ultimate" />
 			<div className={styles.first}>
-				<p className={styles.quiet}>{t("first")}</p>
-				<Guard fallback={null} what="the offer of Claude Code">
-					<ClaudeCard onOffer={setOffersClaude} pi={pi} />
+				<Guard fallback={null} what="the plans found on this machine">
+					<Plans pi={pi} />
 				</Guard>
 				<section aria-labelledby="ultimate-provider" className={styles.section}>
-					<h2 id="ultimate-provider">{t(offersClaude ? "orProvider" : "pickProvider")}</h2>
+					<h2 id="ultimate-provider">{t("orProvider")}</h2>
 					{Things === undefined || Choice === undefined ? null : (
 						<Things pi={pi}>
 							{(things) =>
@@ -208,6 +212,7 @@ function First({ pi }: { readonly pi: WorkspaceId }) {
 						</Things>
 					)}
 				</section>
+				<p className={styles.quiet}>{t("first")}</p>
 			</div>
 		</>
 	);
@@ -314,6 +319,32 @@ function Start({ pi }: { readonly pi: WorkspaceId }) {
 				/>
 			) : null}
 		</div>
+	);
+}
+
+/** Providers that offer no model yet, as a compatible endpoint until somebody adds one: nothing can start. */
+function NoModels({ pi, rows }: { readonly pi: WorkspaceId; readonly rows: readonly ProviderRows[] }) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	return (
+		<section className={styles.card} data-ultimate-no-models="">
+			{rows.map(({ provider, name }) => (
+				<div className={styles.line} key={provider}>
+					<p>{t("noModels", name)}</p>
+					<Button
+						hierarchy="secondary"
+						onClick={() =>
+							links.open(
+								{ kind: "thing", workspace: pi, thing: provider as unknown as ThingId },
+								{ kind: "settings" },
+							)
+						}
+					>
+						{t("models")}
+					</Button>
+				</div>
+			))}
+		</section>
 	);
 }
 

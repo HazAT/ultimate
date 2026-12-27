@@ -5,22 +5,18 @@ import {
 	type Context,
 	constant,
 	deny,
-	epochNow,
-	epochOf,
 	type FacetHost,
 	type FacetSelf,
 	type JsonValue,
 	type PiRoamPrincipal,
 	until,
-	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, conversationId, inputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationKey, conversationId, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import type { MentionType } from "@earendil-works/pi-roam/v1/mentions";
-import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker";
-import { type OpenHarness, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { mentionExpander } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { ASK } from "../ask/contract.ts";
-import { firstSentence } from "../shared/first-words.ts";
+import { answerOf } from "../shared/answer-of.ts";
 import { leave } from "../shared/leave.ts";
 import {
 	AgentMention,
@@ -31,16 +27,12 @@ import {
 	CrossWorker,
 	HeardEntry,
 	heardText,
-	type Looked,
 	SHOWN_MAX,
 } from "./at.ts";
 import { crewPlugin } from "./plugin.ts";
 
-/** How long a look waits for news, and between two glances at a message that isn't read yet, in ms. */
-const LOOK_MS = 25_000;
-const GLANCE_MS = 1_000;
-/** How many entries before an answer are looked through for the others it answers. */
-const LOOKED = 300;
+/** How an answer is read. */
+const READING = { ask: ASK, max: SHOWN_MAX };
 
 const PLUGIN = { kind: "plugin", plugin: crewPlugin.name, name: "Another agent" } as const;
 
@@ -59,9 +51,8 @@ export function serveCrossWorker(host: FacetHost<PiRoamPrincipal>): void {
 				await leave(harness, { conversation: at, requestId, kind, data }, context);
 			};
 			return {
-				look: async ({ conversation, request, known }, context) => {
-					return lookAt(await opened(context), conversation, request, known, context);
-				},
+				look: async ({ conversation, request, known }, context) =>
+					answerOf(await opened(context), conversation, request, known, READING, context),
 				asked: async ({ conversation, data }, context) => {
 					await show(conversation, `asked:${data.person}:${data.cross}`, AskedEntry.kind, data, context);
 					return null;
@@ -97,74 +88,6 @@ export function serveCrossWorker(host: FacetHost<PiRoamPrincipal>): void {
 				constant(principal.kind === "server" ? allow({}) : deny("crew: the server alone asks this")),
 		},
 	);
-}
-
-async function lookAt(
-	{ durable }: OpenHarness,
-	conversation: ConversationKey,
-	request: string,
-	known: "queued" | "placed" | null,
-	context: Context,
-): Promise<Looked> {
-	const found = await durable.conversation(conversationId(conversation), context);
-	const record = await found?.commit((tx) => tx.submissionByRequest(found.id, request), context);
-	const message = record && (await durable.submission(record.id, context));
-	if (found === undefined || message === undefined) return { kind: "none" };
-	for (const late = Date.now() + LOOK_MS; ; ) {
-		const now = await message.status(context);
-		if (now.type !== "input") return { kind: "none" };
-		if (now.status === "queued" || now.status === "placed") {
-			if (now.status !== known || Date.now() > late) return { kind: "open", step: now.status };
-			// It ends early once the message is settled.
-			await message.wait(withAbortSignal(AbortSignal.timeout(GLANCE_MS), context)).catch(() => {
-				context.abortSignal?.throwIfAborted();
-			});
-			continue;
-		}
-		const ended = { kind: "ended", said: "", at: epochNow() } as const;
-		if (now.status === "unanswered") {
-			if (now.reason === "aborted") return { ...ended, end: "stopped" };
-			return { ...ended, end: "failed", said: typeof now.detail === "string" ? now.detail.slice(0, 500) : "" };
-		}
-		const { items } = await found.entries(
-			{ maxEntryId: now.answer, order: "descending" },
-			LOOKED,
-			undefined,
-			context,
-		);
-		const [answer] = items;
-		const said = answer?.model?.[0];
-		if (answer?.id !== now.answer || said?.role !== "assistant") return { ...ended, end: "unclear" };
-		const at = epochOf(said.timestamp);
-		const asks = said.content.find((part) => part.type === "toolCall" && part.name === ASK);
-		if (asks?.type === "toolCall")
-			return { ...ended, end: "asks", said: firstSentence(String(asks.arguments.text ?? "")), at };
-		// Its last words stood beside another call that ended the run: no answer.
-		if (said.content.some(({ type }) => type === "toolCall")) return { ...ended, end: "unclear" };
-		const text = said.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
-		if (text.trim() === "") return { ...ended, end: "unclear" };
-		return {
-			...ended,
-			end: "answered",
-			said: text.slice(0, SHOWN_MAX).toWellFormed(),
-			...(text.length > SHOWN_MAX && { cut: true }),
-			...(isShared(items, now.entry) && { shared: true }),
-			at,
-		};
-	}
-}
-
-/** Whether the run that ended with the first of `newestFirst` answered somebody else than the message at `mine` as well. */
-function isShared(newestFirst: readonly EntryRecord[], mine: EntryRecord["id"]): boolean {
-	for (const entry of newestFirst.slice(1)) {
-		if (entry.id === mine) continue;
-		const author = inputAuthor(entry);
-		if (author?.kind === "person" || author?.kind === "agent") return true;
-		const message = entry.model?.[0];
-		// The answer before that run.
-		if (message?.role === "assistant" && !message.content.some(({ type }) => type === "toolCall")) return false;
-	}
-	return false;
 }
 
 /** What an agent reads of a name in a message to it. The person typed the name; what the agent may do there is asked then. */
