@@ -52,6 +52,21 @@ export const Memory = obj({
 });
 export type Memory = Static<typeof Memory>;
 
+/** The global @ultimate's kinds: also `taste`, what it keeps of the owners for every project's @ultimate. */
+export const GlobalMemoryKind = oneOf("decision", "fact", "lesson", "archive", "taste");
+export type GlobalMemoryKind = Static<typeof GlobalMemoryKind>;
+export const GlobalMemoryLine = obj({ slug: str(), kind: GlobalMemoryKind, line: str(), updated: EpochMs });
+export type GlobalMemoryLine = Static<typeof GlobalMemoryLine>;
+export const GlobalMemory = obj({
+	slug: str(),
+	kind: GlobalMemoryKind,
+	line: str(),
+	updated: EpochMs,
+	body: str(),
+	source: opt(MemorySource),
+});
+export type GlobalMemory = Static<typeof GlobalMemory>;
+
 /** One change of a `remember` batch, as `memory.ts` checks it. */
 export type MemoryOp =
 	| {
@@ -120,7 +135,7 @@ export const StandingKind = agentPlugin.thing("standing", {
  * every project without one. Every tick wants Admin, which below Global only its own session's agents have, and the
  * server gives owners and that session alone anything.
  */
-export const GlobalKind = agentPlugin.thing("global", {
+const GlobalKindV1 = agentPlugin.thing("global", {
 	version: 1,
 	make: { atLeast: admin, for: "people" },
 	override: true,
@@ -139,6 +154,13 @@ export const GlobalKind = agentPlugin.thing("global", {
 		},
 	},
 });
+
+/** Version 2: its memory has the kind `taste`, which every project's @ultimate reads. */
+export const GlobalKind = GlobalKindV1.evolve((e) =>
+	e
+		.state("index", union([arr(GlobalMemoryLine), nul()]))
+		.method("readMemories", obj({ slugs: arr(str(), { max: 150 }) }), arr(GlobalMemory)),
+);
 
 /** An @ultimate's thing, a project's or the global one. */
 export type StandingId = IdOf<typeof StandingKind>;

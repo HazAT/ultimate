@@ -116,7 +116,7 @@ export const FileName = str({ min: 1, max: 1_000 });
 export const Message = str({ min: 1, max: 2_000 });
 
 /** One per project that has any, made by the plugin alone. */
-export const SpecialistsKind = specialistsPlugin.thing("specialists", {
+const SpecialistsKindV1 = specialistsPlugin.thing("specialists", {
 	version: 1,
 	override: true,
 	state: {
@@ -183,6 +183,30 @@ export const SpecialistsKind = specialistsPlugin.thing("specialists", {
 	},
 	input: obj({}),
 });
+
+export const ASKED_MAX = 8_000;
+
+/** Version 2: a chat asks another specialist of the project. */
+export const SpecialistsKind = SpecialistsKindV1.evolve(
+	(e) =>
+		e
+			/**
+			 * Asks specialist `id` in its chat about `subject`, a new one where none will do, in the asking agent's name. `call` names the
+			 * tool call: whose words its run answers decides whether it may, and the same one again asks once. Its answer comes back by itself.
+			 */
+			.addMethod(
+				"ask",
+				obj({
+					id: SpecialistId,
+					subject: str({ min: 1, max: 200 }),
+					text: str({ min: 1, max: ASKED_MAX }),
+					call: int(),
+				}),
+				obj({ session: SessionId, name: str() }),
+			)
+			.addTick("others", { label: messages.message("tickAsk"), gives: ["ask"] }),
+	{ for: { others: "agents" }, atLeast: { others: participant } },
+);
 export type SpecialistsId = IdOf<typeof SpecialistsKind>;
 export const SpecialistsId = str<SpecialistsId>();
 export const SpecialistsView = specialistsPlugin.view("specialists");
@@ -195,3 +219,30 @@ export type WishData = {
 	readonly text: string;
 };
 export const Wish = specialistsPlugin.entry<WishData>("wish");
+
+/** What a specialist asked another one, in the chat it asked: the asking one's chat is named only to who may open it. */
+export type AskedData = {
+	readonly from: SessionId;
+	readonly id: SpecialistId;
+	readonly name: string;
+	readonly subject: string;
+	readonly text: string;
+};
+export const Asked = specialistsPlugin.entry<AskedData>("asked");
+
+/**
+ * What came of it, in the asking chat. `asks`: it asked people there something (`said` its first sentence); `failed`, `stopped`,
+ * `archived`, `gone`: no answer; `unclear`: it ended, and no answer can be told for certain.
+ */
+export type AnswerEnd = "answered" | "asks" | "failed" | "stopped" | "archived" | "gone" | "unclear";
+export type AnswerData = {
+	readonly to: SessionId;
+	readonly id: SpecialistId;
+	readonly name: string;
+	readonly subject: string;
+	readonly end: AnswerEnd;
+	readonly said: string;
+	/** `said` is only its start. */
+	readonly cut?: true;
+};
+export const Answer = specialistsPlugin.entry<AnswerData>("answer");

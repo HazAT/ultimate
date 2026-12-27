@@ -1,9 +1,12 @@
 // The agent's side. In a specialist's chat: its own text, its memory, the tools and skills its file names and no others, and where
 // `write` and `edit` may go. In @ultimate's session: who the specialists are. Everywhere else nothing.
 import {
+	allow,
 	type Context,
+	constant,
 	contribute,
 	defineFacet,
+	deny,
 	reportError,
 	until,
 	untilAborted,
@@ -38,14 +41,16 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { indexLine } from "../agent/contract.memory.ts";
 import { StandingKind } from "../agent/contract.ts";
+import { ASK } from "../ask/contract.ts";
+import { answerOf } from "../shared/answer-of.ts";
 import { isRewritten } from "../shared/rewritten.ts";
 import { type Mine, SpecialistsKind } from "./contract.ts";
 import { ASK_ULTIMATE } from "./names.ts";
 import { givenOf, isGiven, missingTools, namesOf, onlyGroups, onlySkills } from "./narrow.ts";
-import { SubjectOf } from "./own.ts";
+import { AnswerOf, SAID_MAX, SubjectOf } from "./own.ts";
 import { specialistsPlugin } from "./plugin.ts";
-import { identity, memoryText, specialistText, subjectText, ultimateText } from "./prompt.ts";
-import { askUltimate, commitFiles, look, recall, remember, setSubject } from "./tools.ts";
+import { identity, memoryText, type Other, specialistText, subjectText, ultimateText } from "./prompt.ts";
+import { askSpecialist, askUltimate, commitFiles, look, recall, remember, setSubject } from "./tools.ts";
 
 const OWN = "specialist";
 const MEMORY = "work_memory";
@@ -72,6 +77,24 @@ const CLOCK_MS = 20;
 const LOAD_MS = 10_000;
 
 export default defineFacet((host) => {
+	// What became of another specialist's question to this chat, for the server.
+	host.serve(
+		AnswerOf,
+		(_params, _principal, _admitted, self) => {
+			const harness = self.registry(SessionHarness);
+			return {
+				look: async ({ conversation, request, known }, context) => {
+					const open = (await until(harness, (now) => now !== undefined, context))!;
+					await open.ready(context);
+					return answerOf(open, conversation, request, known, { ask: ASK, max: SAID_MAX }, context);
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "server" ? allow({}) : deny("specialists: the server alone asks this")),
+		},
+	);
 	// Registries are read from an object's `self`.
 	contribute(host, specialistsPlugin.id("agent"), (part) => {
 		const runtime = part.registry(WorkerRuntime).value;
@@ -98,6 +121,11 @@ export default defineFacet((host) => {
 			return at && withTicks(at.ref, "read")?.session;
 		};
 		const isUltimate = () => ultimateNow()?.value === session;
+		/** The project's other specialists that start chats now, which `now` may ask. */
+		const others = (now: Mine): Other[] =>
+			(workOf(thing())?.specialists.value ?? []).flatMap(({ id, is, gone }) =>
+				id === now.id || is === null || gone ? [] : [{ id, name: is.name, description: is.description }],
+			);
 		/** The tools under way that may change files, by their tasks. */
 		const calls = new Map<number, { readonly since: number; readonly gone: string[] | null }>();
 		const isSubagent = (conversation: Parameters<typeof conversationKey>[0]) => {
@@ -157,7 +185,7 @@ export default defineFacet((host) => {
 						// The tools of the next request: a server that connected meanwhile, a file that changed.
 						const conversation = await harness.value?.durable.conversation(conversationId, context);
 						if (conversation !== undefined) await narrow(conversation, now.is, context);
-						return specialistText(now);
+						return specialistText(now, others(now));
 					}),
 					section(MEMORY, async ({ conversationId, shown }, context) => {
 						const now = mine();
@@ -340,6 +368,7 @@ export default defineFacet((host) => {
 			return {
 				again: againAll(
 					againWhen([work.mine], (own) => own && JSON.stringify([own.id, own.is])),
+					againWhen([work.specialists], () => now && JSON.stringify(others(now))),
 					// Which session is @ultimate's may be known only later.
 					againWhen([held], standing),
 					...(ultimate ? [againWhen([ultimate], isUltimate)] : []),
@@ -354,6 +383,7 @@ export default defineFacet((host) => {
 						remember(at.thing),
 						recall(at.thing, now.id),
 						setSubject,
+						...(others(now).length === 0 ? [] : [askSpecialist(at.thing, others(now))]),
 						...(now.is.writes.length === 0 ? [] : [commitFiles(at.thing, now.is.writes)]),
 					],
 				}),

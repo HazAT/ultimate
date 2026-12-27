@@ -84,7 +84,10 @@ export const messages = setupPlugin.messages({
 		askChecksWords: "This repository has no checks yet. Find out which commands fit, try them, and set them.",
 		helloPi: "Hi, I'm Ultimate",
 		greetPi:
-			"I look after this whole Pi with you: projects, agents, models, settings. Work on a project goes to that project's own @ultimate, and I tell you what became of it.",
+			"Just talk to me. Give me a folder or a GitHub address, and I set it up as a project with its own @ultimate, which does the work there. I remember where your projects are and how you like to work.",
+		getStarted: "Get me started",
+		getStartedLine: "How this works, and a first project",
+		getStartedWords: "I'm new here. Get me started: how does this work, and what do you need to know from me?",
 		startProject: "Start a new project",
 		startProjectLine: "A folder, a repository's address, or both",
 		startProjectWords: "Please set up a new project. Its folder, its repository's address, or both: ",
@@ -95,10 +98,6 @@ export const messages = setupPlugin.messages({
 		askBrokenLine: "Plugins, sessions and landings",
 		askBrokenWords:
 			"Is anything broken on this Pi? Look at the plugins, the sessions and the landings, and tell me what you would repair first.",
-		askHow: "How does all this work?",
-		askHowLine: "Ultimate and Pi Roam, explained briefly",
-		askHowWords:
-			"How does all this work? Explain in a few sentences what you do, what a project's @ultimate does, and what I see in the sidebar.",
 		youSend: "A question goes into the message box first. Nothing is sent until you send it.",
 		onlyRead: "You can read along here. To write, you need another role.",
 		noModelChosen: "Nobody can answer yet: no model is chosen. Choose one at the message box.",
@@ -190,7 +189,10 @@ export const messages = setupPlugin.messages({
 			"Dieses Repository hat noch keine Prüfungen. Finde heraus, welche Befehle passen, probiere sie aus und trag sie ein.",
 		helloPi: "Hallo, ich bin Ultimate",
 		greetPi:
-			"Ich kümmere mich mit dir um diesen ganzen Pi: Projekte, Agenten, Modelle, Einstellungen. Arbeit an einem Projekt geht an dessen eigenes @ultimate, und ich sage dir, was daraus wurde.",
+			"Sprich einfach mit mir. Gib mir einen Ordner oder eine GitHub-Adresse, und ich richte daraus ein Projekt mit eigenem @ultimate ein, das dort die Arbeit macht. Ich merke mir, wo deine Projekte liegen und wie du gern arbeitest.",
+		getStarted: "Hilf mir anzufangen",
+		getStartedLine: "Wie das geht, und ein erstes Projekt",
+		getStartedWords: "Ich bin neu hier. Hilf mir anzufangen: Wie funktioniert das, und was musst du von mir wissen?",
 		startProject: "Ein neues Projekt beginnen",
 		startProjectLine: "Ordner, Adresse eines Repositorys oder beides",
 		startProjectWords:
@@ -202,10 +204,6 @@ export const messages = setupPlugin.messages({
 		askBrokenLine: "Plugins, Sitzungen und Landungen",
 		askBrokenWords:
 			"Ist auf diesem Pi etwas kaputt? Sieh dir die Plugins, die Sitzungen und die Landungen an und sag mir, was du zuerst reparieren würdest.",
-		askHow: "Wie funktioniert das alles?",
-		askHowLine: "Ultimate und Pi Roam, kurz erklärt",
-		askHowWords:
-			"Wie funktioniert das alles? Erkläre in ein paar Sätzen, was du tust, was das @ultimate eines Projekts tut und was ich in der Seitenleiste sehe.",
 		youSend: "Eine Frage kommt erst ins Nachrichtenfeld. Gesendet wird sie erst, wenn du sie sendest.",
 		onlyRead: "Du kannst hier mitlesen. Zum Schreiben brauchst du eine andere Rolle.",
 		noModelChosen: "Noch kann niemand antworten: Es ist kein Modell gewählt. Wähle eines am Nachrichtenfeld.",

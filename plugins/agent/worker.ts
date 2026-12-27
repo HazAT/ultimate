@@ -7,6 +7,7 @@ import {
 	type Context,
 	contribute,
 	defineFacet,
+	reportError,
 	type SessionId,
 	withAbortSignal,
 	withTicks,
@@ -33,12 +34,21 @@ import {
 import { isRewritten } from "../shared/rewritten.ts";
 import { followWindows, type Windows } from "../shared/windows.ts";
 import { compacting } from "./compact.ts";
-import { GlobalKind, type MemoryLine, StandingKind } from "./contract.ts";
+import { GlobalKind, type GlobalMemoryLine, type MemoryLine, StandingKind } from "./contract.ts";
 import { indexLine } from "./memory.ts";
 import { indexIn, placeNote } from "./note.ts";
 import { State } from "./own.ts";
 import { agentPlugin } from "./plugin.ts";
-import { GLOBAL, GLOBAL_MEMORY_INTRO, IDENTITY, IDENTITY_DOCS, MEMORY_INTRO, NAMESPACE, ULTIMATE } from "./prompt.ts";
+import {
+	GLOBAL,
+	GLOBAL_MEMORY_INTRO,
+	IDENTITY,
+	IDENTITY_DOCS,
+	MEMORY_INTRO,
+	NAMESPACE,
+	TASTE_INTRO,
+	ULTIMATE,
+} from "./prompt.ts";
 import { withoutSwitches } from "./switches.ts";
 import {
 	configureProject,
@@ -77,8 +87,18 @@ export default defineFacet((host) => {
 				withAbortSignal(AbortSignal.timeout(STATE_MS), context),
 			);
 
-		/** The memory index, which stays as the model has it until its context is made anew: changes come as notes. */
-		const memorySection = (held: HeldThing<typeof StandingKind>, intro: string): PromptSection => ({
+		/** The owners' taste, which a project's @ultimate has with its memory; refused to any other session. */
+		const tasteOf = (context: Context) =>
+			runtime.host.root(
+				async (ctx) => (await ctx.get(State, { session })).taste({}, ctx),
+				withAbortSignal(AbortSignal.timeout(STATE_MS), context),
+			);
+
+		/**
+		 * The memory index, which stays as the model has it until its context is made anew: changes come as notes. With
+		 * `taste`, @ultimate's own conversation also has the owners' taste.
+		 */
+		const memorySection = (held: HeldThing<typeof StandingKind>, intro: string, taste = false): PromptSection => ({
 			key: MEMORY_KEY,
 			render: async ({ agent, conversationId, read, shown }, context) => {
 				if (!offers(agent.tools, MEMORY)) return undefined;
@@ -86,14 +106,23 @@ export default defineFacet((host) => {
 				const index = withTicks(held.ref, "memory")?.index.value;
 				// Not known: what was shown stays, or the whole prompt would be sent again.
 				if (index === undefined || index === null) return had;
-				const current = memoryIndex(intro, index);
+				const state =
+					isMain(conversationKey(conversationId)) &&
+					isStanding(withTicks(held.ref, "read")?.session.value ?? null);
+				let shared: readonly GlobalMemoryLine[] = [];
+				if (taste && state)
+					try {
+						shared = await tasteOf(context);
+					} catch (error) {
+						context.abortSignal?.throwIfAborted();
+						reportError("agent: the owners' taste; what was shown stays", error, context);
+						if (had !== undefined) return had;
+					}
+				const current = memoryIndex(intro, index, shared);
 				const conversation = await harness.value?.durable.conversation(conversationId, context);
 				if (conversation === undefined) return had ?? current;
 				const view = await conversation.context(context);
 				const text = had === undefined || isRewritten(view) ? current : had;
-				const state =
-					isMain(conversationKey(conversationId)) &&
-					isStanding(withTicks(held.ref, "read")?.session.value ?? null);
 				const told = { shown: indexIn(text), index: indexIn(current), ...(state && { now: () => now(context) }) };
 				await placeNote(conversation, view, told, read, context);
 				return text;
@@ -147,7 +176,7 @@ export default defineFacet((host) => {
 				tasks,
 				effect: followCompaction,
 				tools: [
-					memory(held.thing),
+					memory(held.thing, StandingKind, { taste: isStanding(read.session.value) }),
 					...(isStanding(read.session.value)
 						? [
 								remember(held.thing),
@@ -160,7 +189,7 @@ export default defineFacet((host) => {
 						: []),
 				],
 				...(isStanding(read.session.value) && { description: NAMESPACE }),
-				prompt: [standingSection(ULTIMATE), memorySection(held, MEMORY_INTRO)],
+				prompt: [standingSection(ULTIMATE), memorySection(held, MEMORY_INTRO, true)],
 				again: againWhen([read.session], isStanding),
 			};
 		});
@@ -206,8 +235,17 @@ function standingSection(text: string): PromptSection {
 	return { key: "ultimate", render: ({ agent }) => (offers(agent.tools, REMEMBER) ? text : undefined) };
 }
 
-const memoryIndex = (intro: string, index: readonly MemoryLine[]) =>
-	[intro, ...(index.length === 0 ? ["(nothing yet)"] : index.map((line) => `- ${indexLine(line)}`))].join("\n");
+/** The index under `intro`, then the owners' taste, but none whose slug the project's memory has too. */
+function memoryIndex(intro: string, index: readonly MemoryLine[], taste: readonly GlobalMemoryLine[]): string {
+	const own = new Set(index.map(({ slug }) => slug));
+	const shared = taste.filter(({ slug }) => !own.has(slug));
+	const lines = (memories: readonly GlobalMemoryLine[]) => memories.map((line) => `- ${indexLine(line)}`);
+	return [
+		intro,
+		...(index.length === 0 ? ["(nothing yet)"] : lines(index)),
+		...(shared.length === 0 ? [] : ["", TASTE_INTRO, ...lines(shared)]),
+	].join("\n");
+}
 
 function offers(tools: readonly { readonly name: string }[], name: string): boolean {
 	return tools.some((tool) => tool.name === name);

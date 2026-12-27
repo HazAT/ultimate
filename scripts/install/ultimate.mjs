@@ -555,7 +555,8 @@ function providers() {
 		"Model providers on this machine:",
 		...rows.map(([state, words], index) => `- ${words[state]}${index === first ? " Take this one." : ""}`),
 		first === -1 ? "The first page lists every provider: a sign-in or a key." : "The first page sets it up with one click.",
-		"Each is used the way its maker allows: Claude Code unchanged with your own sign-in, ChatGPT and Google AI Ultra through Pi's own sign-in, which OpenAI and Google list Pi for.",
+		"ChatGPT and Google AI Ultra are used through Pi's own sign-in, which OpenAI and Google list Pi for.",
+		"Claude Code: Anthropic meant its plans for its own apps; for other tools it prefers an API key and may count their use against usage credits instead of the plan (support.claude.com/en/articles/13189465).",
 	];
 }
 

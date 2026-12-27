@@ -77,8 +77,11 @@
 	white-space: pre-wrap;
 }
 
-/* Who asks stands in the card itself. */
-[data-transcript-sender]:has(+ [data-transcript-drawn] [data-ultimate-wish]) {
+/* Who asks or answers stands in the card itself. */
+[data-transcript-sender]:has(
+		+ [data-transcript-drawn]
+			:is([data-ultimate-wish], [data-ultimate-specialist-asks], [data-ultimate-specialist-answer])
+	) {
 	display: none;
 }
 
@@ -96,4 +99,9 @@
 	.who {
 		max-inline-size: 9rem;
 	}
+}
+
+.quiet {
+	margin: 0.5rem 0 0;
+	color: var(--semantic-color-text-secondary);
 }

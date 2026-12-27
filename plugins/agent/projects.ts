@@ -41,10 +41,14 @@ export type ProjectHere = {
 export async function projectsHere(root: Root): Promise<ProjectHere[]> {
 	const children = await (await root.get(Workspace, { workspace: PI_WORKSPACE })).children.watch(root);
 	await children.stop();
-	const found: ProjectHere[] = [];
-	for (const { workspace, kind, name } of children.value.rows)
-		if (kind === Project.name) found.push({ project: workspace, name, ultimate: await ultimateIn(workspace, root) });
-	return found;
+	const projects = children.value.rows.filter(({ kind }) => kind === Project.name);
+	return Promise.all(
+		projects.map(async ({ workspace, name }) => ({
+			project: workspace,
+			name,
+			ultimate: await ultimateIn(workspace, root),
+		})),
+	);
 }
 
 /**
