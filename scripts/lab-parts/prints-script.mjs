@@ -163,6 +163,35 @@ export const PRINTS = [
 		],
 	},
 	{
+		match: /Designer answered what you asked it/,
+		steps: () => [{ say: "The hook for your headphones is ready: it clamps on the 25 mm desk top, in `designs/headphone-hook/`. The Designer's chat **headphone-hook** has the details." }],
+	},
+	{
+		match: /@ultimate, this project's expert, gives you this piece of work/,
+		steps: () => [
+			...part("headphone-hook", { angle: 90, slot: 25, wall: 2.4 }, "# Headphone hook\n\nClamps on a desk top of 25 mm."),
+			{ say: "The hook is ready: it clamps on a desk top of 25 mm, walls of 2.4 mm, without supports: `designs/headphone-hook/part.json`." },
+		],
+	},
+	{
+		match: /A hook for my headphones/,
+		steps: () => [
+			{
+				calls: [
+					{
+						name: "ultimate__specialists__specialists__task",
+						args: {
+							specialist: "designer",
+							subject: "headphone-hook",
+							text: "**A hook for headphones under a desk.** The Owner wrote: \"A hook for my headphones, under the desk, the top is 25 mm thick.\" Make the part, measure it, and say where it is.",
+						},
+					},
+				],
+			},
+			{ say: "The Designer makes the hook, in its chat **headphone-hook** under its row. I tell you here once it is done." },
+		],
+	},
+	{
 		match: /A tune for a print that is done/,
 		steps: () => [{ calls: [write("tunes/done.txt", "g e c\n")] }, { say: "Three soft notes going down, under a second: `tunes/done.txt`. Quieter than the one for the start." }],
 	},
