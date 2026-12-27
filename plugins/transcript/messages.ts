@@ -78,6 +78,7 @@ export const messages = transcriptPlugin.messages({
 		anAgent: "Agent",
 		coordinator: "coordinator",
 		thread: "thread",
+		sideChat: "side chat",
 		runWorking: "Working",
 		runWorked: "Worked",
 		count: counting({
@@ -181,6 +182,7 @@ export const messages = transcriptPlugin.messages({
 		anAgent: "Agent",
 		coordinator: "Koordinator",
 		thread: "Thread",
+		sideChat: "Nebenchat",
 		runWorking: "Arbeitet",
 		runWorked: "Gearbeitet",
 		count: counting({

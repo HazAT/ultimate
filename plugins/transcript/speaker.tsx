@@ -8,13 +8,14 @@ import {
 	CoordinatorSign,
 	hueClass,
 	Label,
+	SideSign,
 	Sign,
 	UltimateSign,
 	useBranchOf,
 	useIsUltimate,
 	Wordmark,
 } from "../branches/contract.web.ts";
-import { signOf, useTask } from "../crew/contract.web.ts";
+import { signOf, useBeside, useTask } from "../crew/contract.web.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { HUE, SpecialistSign, useSpecialistOf } from "../specialists/contract.web.ts";
 import { Threads } from "../threads/contract.ts";
@@ -93,7 +94,27 @@ function Main({ session, role }: { readonly session: SessionId; readonly role?: 
 				sign={<SpecialistSign sign={specialist.is?.sign} />}
 			/>
 		);
-	return title === "" ? null : <Line kind="session" name={title} role={role} />;
+	return title === "" ? null : <Session role={role} session={session} title={title} />;
+}
+
+/** A session a person started: beside an Ultimate it is a side chat, with @ultimate's tile in grey. */
+function Session({
+	session,
+	title,
+	role,
+}: {
+	readonly session: SessionId;
+	readonly title: string;
+	readonly role?: string;
+}) {
+	const { t } = useMessages(messages);
+	const beside = useBeside(session);
+	if (beside === "loading") return <Unknown />;
+	return beside === undefined ? (
+		<Line kind="session" name={title} role={role} />
+	) : (
+		<Line kind="session" name={title} role={role ?? t("sideChat")} sign={<SideSign />} />
+	);
 }
 
 function Helper({ session, helper }: { readonly session: SessionId; readonly helper: SubagentRow }) {

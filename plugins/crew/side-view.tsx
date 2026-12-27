@@ -26,7 +26,7 @@ import type {
 	ItemCall,
 	ToolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { StandingKind } from "../agent/contract.ts";
+import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { UltimateSign, useBranchOf } from "../branches/contract.web.ts";
 import { AboveComposer } from "../shared/above-composer.tsx";
 import { EventCard, eventLink } from "../shared/event-card.tsx";
@@ -121,14 +121,41 @@ type Chat = { readonly session: SessionId; readonly conversation: ConversationKe
 
 function InSession({ session, conversation }: Chat) {
 	const main = useMainConversation(session);
+	const beside = useBeside(session);
+	return typeof beside === "object" &&
+		beside.kind === "project" &&
+		main.kind === "ready" &&
+		main.main === conversation ? (
+		<HandOffKey conversation={conversation} session={session} ultimate={beside.ultimate} />
+	) : null;
+}
+
+/** Whom a chat stands beside: the project's @ultimate, or at the top of the Pi the one above all projects. */
+export type Beside = { readonly kind: "project" | "pi"; readonly ultimate: SessionId };
+
+/**
+ * Whom `session` stands beside, if it is a side chat: none for @ultimate itself, a branch's session and a specialist's
+ * chat, nor for a session where no Ultimate is. Of the one above all projects only owners are told.
+ */
+export function useBeside(session: SessionId): Beside | "loading" | undefined {
 	const ultimate = useUltimate(session);
 	const branch = useBranchOf(session, session);
-	// It has a key of its own for that.
+	// A chat with a specialist is its own.
 	const specialist = useSpecialistOf(session);
-	const isSide = Boolean(ultimate) && ultimate !== session && branch === undefined && specialist === undefined;
-	return isSide && main.kind === "ready" && main.main === conversation ? (
-		<HandOffKey conversation={conversation} session={session} ultimate={ultimate!} />
-	) : null;
+	const info = useWorkspace(session, INFO);
+	const parent = info.kind === "ready" && info.held.data.info.present ? info.held.data.info.parent : null;
+	const above = useThings(parent ?? session, { kind: GlobalKind });
+	// Defined right where the session is: one above a project's sessions isn't theirs.
+	const row = above.kind === "ready" ? above.rows.findLast((each) => each.from === parent) : undefined;
+	const global = useThing(GlobalKind, parent ?? session, row && idOf(GlobalKind, row), SESSION);
+	if (ultimate === undefined || branch === "loading" || specialist === "loading" || info.kind === "loading")
+		return "loading";
+	if (ultimate === session || branch !== undefined || specialist !== undefined) return undefined;
+	if (ultimate !== null) return { kind: "project", ultimate };
+	if (parent !== null && (above.kind === "loading" || (row !== undefined && global.kind === "loading")))
+		return "loading";
+	const at = global.kind === "ready" ? global.held.data.session : null;
+	return at === null || at === session ? undefined : { kind: "pi", ultimate: at };
 }
 
 function HandOffKey({ session, conversation, ultimate }: Chat & { readonly ultimate: SessionId }) {

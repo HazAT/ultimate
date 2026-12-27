@@ -783,6 +783,22 @@
 	--tile: var(--hue-text);
 }
 
+/* A side chat's: @ultimate's in grey. Its row has one line, so the tile is as high as that line and stands in its middle. */
+.sideTile {
+	--tile: var(--u-faint);
+}
+
+.entry > :first-child > :has(> .sideTile) {
+	align-items: center;
+}
+
+:is(.entry, .still) .sideTile {
+	inset-block-start: 0;
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
 /* It spans both lines, in a row that is no taller for it. */
 .entry > :first-child > :has(.tile) {
 	align-items: flex-start;
