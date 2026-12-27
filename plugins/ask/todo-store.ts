@@ -23,6 +23,7 @@ import {
 	method,
 	nul,
 	obj,
+	oneOf,
 	opt,
 	PersonId,
 	type PiRoamPrincipal,
@@ -61,13 +62,18 @@ import {
 import { deliver, send, untilDone } from "../shared/deliver.ts";
 import { NOWHERE } from "../shared/raise.ts";
 import { askPlugin } from "./plugin.ts";
-import { COMMAND, KEPT_MS, TodoEndEntry, TodoId, TodoState } from "./todo.ts";
+import { KEPT_MS, TodoEndEntry, TodoId, TodoState } from "./todo.ts";
 import { away, follow, isRefusal, keptOf, kill, ShownTerminals, start } from "./todo-terminals.ts";
 import { textOf } from "./todo-text.ts";
 import { type Ended, endText, sentAs, unseenIn } from "./todo-words.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
+// What a version of the table stored is never changed: Pi Roam refuses a table whose recorded version has another
+// definition, and with it every to-do. A change takes a new version, with copies of what it changes here.
+
+/** A command as every version stored it. */
+const COMMAND = { command: str(), machine: str(), folder: str(), sees: oneOf("ending", "output") };
 const ASKED = {
 	conversation: ConversationKey,
 	title: str(),
@@ -108,6 +114,25 @@ const StateV1 = union([
 	obj({ kind: lit("expired"), at: EpochMs }),
 	obj({ kind: lit("closed"), at: EpochMs }),
 ]);
+/** How one stood in version 2, as stored then: never to be changed. */
+const StateV2 = union([
+	obj({ kind: lit("open"), failed: opt(str()), moved: opt(bool()) }),
+	obj({ kind: lit("starting"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("running"), at: EpochMs, ...Someone, stopped: bool() }),
+	obj({
+		kind: lit("ran"),
+		at: EpochMs,
+		...Someone,
+		took: int({ min: 0 }),
+		exitCode: union([int(), nul()]),
+		stopped: bool(),
+	}),
+	obj({ kind: lit("done"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("sent"), at: EpochMs, ...Someone, changed: bool() }),
+	obj({ kind: lit("dismissed"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("expired"), at: EpochMs }),
+	obj({ kind: lit("closed"), at: EpochMs }),
+]);
 export const TodosV1 = askPlugin.table("todos", {
 	version: 1,
 	columns: {
@@ -128,7 +153,7 @@ export const TodosV1 = askPlugin.table("todos", {
 	indexes: { by_session: ["session", "todo"] },
 });
 /** Version 2: words for another chat. `chat`: its session; empty: none. */
-const TodosV2 = evolveTable(TodosV1, (t) =>
+export const TodosV2 = evolveTable(TodosV1, (t) =>
 	t
 		.add("chat", str({ default: "" }))
 		.json(
@@ -140,15 +165,15 @@ const TodosV2 = evolveTable(TodosV1, (t) =>
 		)
 		.json(
 			"state",
-			json(TodoState, {
+			json(StateV2, {
 				version: 2, // `sent`
-				migrate: (old) => old as TodoState,
+				migrate: (old) => old as Static<typeof StateV2>,
 			}),
 		)
 		.index("by_chat", ["chat", "todo"]),
 );
 /** Version 3: a note, and a to-do done without waking the agent. */
-const TodoTable = evolveTable(TodosV2, (t) =>
+export const TodoTable = evolveTable(TodosV2, (t) =>
 	t
 		.json(
 			"asked",

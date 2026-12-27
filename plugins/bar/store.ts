@@ -33,7 +33,7 @@ const Row = obj({
 	/** `unread`: its file could not be read, and it said nothing since. `deleted`: only its share is left. */
 	state: oneOf("known", "unread", "deleted"),
 });
-const Spend = barPlugin.table("spend", {
+export const Spend = barPlugin.table("spend", {
 	version: 1,
 	columns: {
 		session: SessionId,

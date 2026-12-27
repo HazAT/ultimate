@@ -84,7 +84,7 @@ const Row = {
 	 */
 	step: str<CrossStep | "held" | "dropped" | "over" | "never">(),
 };
-const Table = crewPlugin.table("crossings", { version: 1, columns: Row, key: ["cross"] });
+export const Table = crewPlugin.table("crossings", { version: 1, columns: Row, key: ["cross"] });
 const Cross = obj(Row);
 type Cross = Static<typeof Cross>;
 const One = obj({ cross: CrossId });

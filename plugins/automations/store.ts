@@ -207,7 +207,7 @@ type Row = RowOf<ColumnsOf<typeof Rows>>;
 type Root = Ctx<PiRoamPrincipal>;
 
 /** The cards under way: the request of each, so that one is found again after a crash. */
-const Cards = automationsPlugin.table("cards", {
+export const Cards = automationsPlugin.table("cards", {
 	version: 1,
 	columns: { call: str(), /** Empty while it is being raised. */ request: str<RequestId | "">() },
 	key: ["call"],

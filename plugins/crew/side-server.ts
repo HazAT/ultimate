@@ -43,7 +43,7 @@ const Row = {
 	text: str(),
 	at: EpochMs,
 };
-const Table = crewPlugin.table("handoffs", { version: 1, columns: Row, key: ["session", "draft"] });
+export const Table = crewPlugin.table("handoffs", { version: 1, columns: Row, key: ["session", "draft"] });
 
 const Handoff = obj(Row);
 type Handoff = Static<typeof Handoff>;

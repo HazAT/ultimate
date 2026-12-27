@@ -63,7 +63,7 @@ const LEFT = 3 * 60_000;
 const AGAIN = 60_000;
 /** How long a message that nothing brings up again may hold up a load, in ms: one that replaces this plugin ends it. */
 const TOLD = 20_000;
-const Loaded = loaderPlugin.table("loaded", {
+export const Loaded = loaderPlugin.table("loaded", {
 	version: 1,
 	columns: {
 		/** The repository's folder. */
@@ -87,7 +87,7 @@ const Loaded = loaderPlugin.table("loaded", {
 type LoadedRow = RowOf<ColumnsOf<typeof Loaded>>;
 
 /** The last commit all of which ran: what landed after it may not, in a plugin that isn't loaded. */
-const Ran = loaderPlugin.table("ran", {
+export const Ran = loaderPlugin.table("ran", {
 	version: 1,
 	columns: { folder: str(), commit: str() },
 	key: ["folder"],
