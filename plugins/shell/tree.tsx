@@ -531,7 +531,8 @@ export function GlobalRow({
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
 				<Standing model={useStandingModel(model, pi, memory, "globalMemory", automations)} row={row} stuck={0} />
-				{Places === undefined ? null : (
+				{/* As Project memory: not while the sidebar shows no things. */}
+				{Places === undefined || places.thingsShown === "none" ? null : (
 					<div className={styles.tree}>
 						<Places model={memoryModel} root={pi} />
 					</div>
