@@ -15,13 +15,14 @@ npx ultimate
 
 It does the same as `curl -fsSL https://raw.githubusercontent.com/HazAT/ultimate/roam-release/ultimate | sh`. Before it changes anything it says what it
 installs where: Pi Roam from pi.dev with pi.dev's own installer where it is missing (an installed one is only checked), Ultimate's plugins in
-`~/.local/share/ultimate-roam/ultimate`, and our patches of Pi Roam where this release has them for its build. Then it checks both and prints a link that signs you in.
+`~/.local/share/ultimate-roam/ultimate`, and our patches of Pi Roam where this release has them for its build. It asks for git's name and email where git has none, and whether Pi Roam
+is to start with this computer (a user service), and puts the command `ultimate` in `~/.local/bin`. Then it checks both, names the model providers it found, and prints a link that signs you in.
 
 **Know what you allow.** Ultimate's code gets full access to that Pi, and its agent Ultimate becomes the Pi's Admin. Agents run commands as you, without a sandbox.
 
-- `~/.local/share/ultimate-roam/ultimate/ultimate status`: how Pi Roam and Ultimate stand.
-- `… update` and `… back`: both to their newest, and back again.
-- `… undo` takes Ultimate off; `… undo --all` Pi Roam too, where this command installed it. The Pis' data stays.
+- `ultimate status`: how Pi Roam and Ultimate stand.
+- `ultimate update` and `ultimate back`: both to their newest, and back again.
+- `ultimate undo` takes Ultimate off, and the service; `ultimate undo --all` Pi Roam too, where this command installed it. The Pis' data stays.
 
 ## As a plugin source
 
