@@ -48,7 +48,7 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 | `settings {}` | for a coordinator: how the project lands, to read alone |
 | `chat { branch, after?, project? }` | for @ultimate, and with `project` for Ultimate above all projects: what was said in a finished branch |
 
-- **`topic`** is the label people know a branch by: at most 24 characters, unlike that of every other open branch. One that is taken or left out is
+- **`topic`** is the label people know a branch by: at most 24 characters, a longer one cut to the whole words that fit, unlike that of every other open branch. One that is taken or left out is
   replaced by the first words of the title, with a number if those are taken too. Each branch also gets one of eight colours.
 - **`title`** has at most 36 characters, so that the sidebar shows it whole. Agents are told so; one of more than 40 is refused and nothing starts. The detail belongs in the
   `prompt` and in the divergence. Branches from before keep their longer titles. Markdown's signs are taken out: titles show, and are committed, as they are typed.

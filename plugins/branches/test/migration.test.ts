@@ -706,8 +706,8 @@ it("opens what 0.12.0 stored with waits: a branch cleaned up then is left archiv
 /** Runs `work` on a host with `facet` over the store file at `path`. */
 async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host<PiRoamPrincipal>) => Promise<void>) {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	// The store waits for the runtime; nothing this test does reads it.
-	const base = defineFacet((host) => host.serve(ServerRuntime, { compose: () => ({}) as ServerRuntime }));
+	// The store waits for the runtime; of it only the watch for stopped branches reads the host.
+	const base = defineFacet((each) => each.serve(ServerRuntime, { compose: () => ({ host }) as ServerRuntime }));
 	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },

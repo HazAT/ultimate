@@ -9,7 +9,8 @@ export const HUES: readonly BranchHue[] = ["sky", "orange", "teal", "pink", "lim
 /** `asked`, or where that is empty or one of `taken`, the first words of `title`; numbered where those are taken too. */
 export function labelFor(asked: string, title: string, taken: readonly string[]): string {
 	const isFree = (label: string) => !taken.some((each) => each.toLowerCase() === label.toLowerCase());
-	const wanted = unmarked(asked);
+	const plain = unmarked(asked);
+	const wanted = plain.length > LABEL_LENGTH ? wordsOf(plain) : plain;
 	if (wanted !== "" && isFree(wanted)) return wanted;
 	const words = startOf(title);
 	if (isFree(words)) return words;
@@ -21,8 +22,12 @@ export function labelFor(asked: string, title: string, taken: readonly string[])
 
 /** As many whole words of `title` as a label holds, without an article before or a small word after them. */
 function startOf(title: string): string {
-	const text = unmarked(title);
-	const cut = `${text.replace(/^(?:the|an?) (?=.)/i, "")} `.slice(0, LABEL_LENGTH + 1);
+	return wordsOf(unmarked(title).replace(/^(?:the|an?) (?=.)/i, ""));
+}
+
+/** As many whole words of `text` as a label holds, without a small word after them. */
+function wordsOf(text: string): string {
+	const cut = `${text} `.slice(0, LABEL_LENGTH + 1);
 	const words = cut.includes(" ") ? cut.slice(0, cut.lastIndexOf(" ")) : cut.slice(0, LABEL_LENGTH);
 	return words.replace(/(?: (?:the|an?|of|in|on|at|to|for|and|or|with|by|from|is|are|that|what|it))+$/i, "");
 }
