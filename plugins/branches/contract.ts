@@ -283,8 +283,8 @@ export const StartArgs = {
 	title: str({ min: 1, max: 120 }),
 	topic: opt(
 		described(
-			str({ min: 1, max: LABEL_LENGTH }),
-			"Its label, two or three words people know it by in the sidebar, on its tab and on cards: 'Sidebar tiles', not 'Sidebar'. Different from every open branch's (`list` has them as `topic`); one that is taken or left out is replaced by the title's first words.",
+			str({ min: 1, max: 120 }),
+			`Its label, two or three words people know it by in the sidebar, on its tab and on cards: 'Sidebar tiles', not 'Sidebar'. A longer one is cut to the whole words that fit ${LABEL_LENGTH} characters. Different from every open branch's (\`list\` has them as \`topic\`); one that is taken or left out is replaced by the title's first words.`,
 		),
 	),
 	prompt: str({ min: 1, max: 100_000 }),
