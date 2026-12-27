@@ -38,7 +38,7 @@ const Fault = union([obj({ en: str(), de: str() }), nul()]);
 const ID = { project: WorkspaceId, id: SpecialistId };
 const One = obj(ID);
 
-const Specialists = specialistsPlugin.table("specialists", {
+export const Specialists = specialistsPlugin.table("specialists", {
 	version: 1,
 	columns: {
 		...ID,
@@ -68,11 +68,11 @@ export const ChatsV1 = specialistsPlugin.table("chats", {
 	indexes: { by_time: ["at"] },
 });
 /** Version 2: `subject`, what a chat is about; empty: nobody said yet. */
-const Chats = evolveTable(ChatsV1, (t) => t.add("subject", str({ default: "" })));
+export const Chats = evolveTable(ChatsV1, (t) => t.add("subject", str({ default: "" })));
 export const Chat = obj({ ...CHAT, subject: str() });
 export type Chat = Static<typeof Chat>;
 
-const Memories = specialistsPlugin.table("memories", {
+export const Memories = specialistsPlugin.table("memories", {
 	version: 1,
 	columns: {
 		...ID,
@@ -92,12 +92,12 @@ const Line = obj({ ...ID, line: MemoryLine });
 export type Line = Static<typeof Line>;
 
 /** The project each thing is for, and the folder of its repository. */
-const Homes = specialistsPlugin.table("homes", { version: 1, columns: HOME, key: ["thing"] });
+export const Homes = specialistsPlugin.table("homes", { version: 1, columns: HOME, key: ["thing"] });
 const Home = obj(HOME);
 export type Home = Static<typeof Home>;
 
 /** Whose an uncommitted file in a specialist's folders is: the chat whose tool changed it last, and how it was then. */
-const Claims = specialistsPlugin.table("claims", {
+export const Claims = specialistsPlugin.table("claims", {
 	version: 1,
 	columns: {
 		project: WorkspaceId,

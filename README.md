@@ -48,7 +48,7 @@ Then run this on the same machine:
 curl -fsSL https://raw.githubusercontent.com/HazAT/ultimate/roam-release/ultimate | sh
 ```
 
-`npx ultimate` comes once Ultimate 2 is published on npm; until then npm's `ultimate` is still the Ultimate app of version 1, so use the line above. Before it changes anything it says what it installs where. It installs Pi Roam with
+Where Node is installed, `npx ultimate` does the same. npm's `ultimate` is Ultimate 2 now; the Ultimate app of version 1 stays there as `npx ultimate@1`. Before it changes anything it says what it installs where. It installs Pi Roam with
 [pi.dev's own installer](https://pi.dev/roam) if it is missing, then Ultimate's plugins, and ends with how both stand and a link that signs you in.
 
 **It asks two things first,** from your terminal: your name and email for git, if git doesn't know them yet (agents can't commit their work without), and whether Pi Roam is to start
@@ -79,7 +79,7 @@ Screen recordings show no card that way ([why](plugins/recordings/README.md#limi
 
 It brings all ten; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
 
-**A Pi Roam from npm** can also take all of Ultimate from npm's package, once Ultimate 2 is published there: `pi-roam plugin install npm:ultimate`. Its Plugins page updates it then. That way gets no patches and no `ultimate update`,
+**A Pi Roam from npm** can also take all of Ultimate from npm's package: `pi-roam plugin install npm:ultimate`. Its Plugins page updates it then. That way gets no patches and no `ultimate update`,
 and taking it off there leaves Ultimate's Admin rights in place; the command above is the way we try end to end.
 
 ## First steps

@@ -119,7 +119,7 @@ const StateV2 = union([
 export const AsksV2 = evolveTable(AsksV1, (t) =>
 	t.json("state", json(StateV2, { version: 2, migrate: (old) => old as Static<typeof StateV2> })),
 );
-const Asks = evolveTable(AsksV2, (t) =>
+export const Asks = evolveTable(AsksV2, (t) =>
 	t.json(
 		"state",
 		json(AskState, {
@@ -168,7 +168,7 @@ export const DraftsV2 = evolveTable(DraftsV1, (t) =>
 		json(union([DraftV2, nul()]), { version: 2, migrate: (old) => old as Static<typeof DraftV2> | null }),
 	),
 );
-const Drafts = evolveTable(DraftsV2, (t) =>
+export const Drafts = evolveTable(DraftsV2, (t) =>
 	t
 		.json(
 			"draft",

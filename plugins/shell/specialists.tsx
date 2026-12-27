@@ -1,4 +1,5 @@
-// A project's specialists, below what works for @ultimate: each its row, with a key that starts a chat, and below it its chats.
+// A project's specialists, below what works for @ultimate: each its row, with a key that starts a chat, and below it its chats
+// on a line from its tile.
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { AddIcon, ErrorLine, useLinks, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
@@ -44,9 +45,12 @@ export function SpecialistBlock({ project, thing, of: { id, is, fault, gone }, r
 	const isLoud = (row: WorkspaceRow, at: number) =>
 		SAYS.has(states[at]!) || (unread.get(row.workspace)?.waits ?? 0) + (unread.get(row.workspace)?.news ?? 0) > 0;
 	const quiet = rows.filter((row, at) => !isLoud(row, at));
-	const visible = all ? rows : rows.filter((row, at) => isLoud(row, at) || quiet.indexOf(row) < CHATS_SHOWN);
 	const target = { kind: "thing", workspace: project, thing } as const;
 	const at = route.kind === "target" || route.kind === "at" ? route.target : undefined;
+	const open = at?.kind === "workspace" ? at.workspace : undefined;
+	const visible = all
+		? rows
+		: rows.filter((row, at) => isLoud(row, at) || row.workspace === open || quiet.indexOf(row) < CHATS_SHOWN);
 	const isHere = at?.kind === "thing" && at.thing === thing && shown === id;
 	const name = is?.name ?? id;
 	const line = fault !== null ? t("specialistFault") : gone ? t("specialistGone") : is?.description;
@@ -82,11 +86,13 @@ export function SpecialistBlock({ project, thing, of: { id, is, fault, gone }, r
 				)}
 			</div>
 			<ErrorLine text={action.error} />
-			<div className={tree.rows}>
-				{visible.map((row) => (
-					<OneLine key={row.workspace} model={model} row={row} />
-				))}
-			</div>
+			{visible.length === 0 ? null : (
+				<div className={`${tree.rows} ${tree.chats}`}>
+					{visible.map((row) => (
+						<OneLine key={row.workspace} model={model} row={row} />
+					))}
+				</div>
+			)}
 			{rows.length === visible.length && !all ? null : quiet.length <= CHATS_SHOWN ? null : (
 				<Button className={tree.moreEnded} density="compact" hierarchy="tertiary" onClick={() => setAll(!all)}>
 					{all ? t("fewer") : t("more", rows.length - visible.length)}
