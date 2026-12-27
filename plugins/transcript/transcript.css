@@ -504,7 +504,7 @@
 		& > time,
 		&
 			> :first-child
-			> :not([data-aloud="reading"], [data-copy-state="copied"], [data-copy-state="error"], [aria-disabled="true"]) {
+			> :not([data-copy-state="copied"], [data-copy-state="error"], [aria-disabled="true"]) {
 			opacity: 0;
 		}
 	}

@@ -35,11 +35,11 @@
 	order: -1;
 }
 
-/* On the smallest phones they make room for a dictation's own buttons. */
+/* On the smallest phones they make room for voice mode's mute key, which shows while it is on (badlogic.voice). */
 @container (inline-size < 21rem) {
 	:where([data-composer-field], [data-composer-field] *):has(
-			> * > [data-dictation="taking"],
-			> * > * > [data-dictation="taking"]
+			> * > [data-voice] > [data-voice-mute],
+			> * > * > [data-voice] > [data-voice-mute]
 		)
 		.signs {
 		display: none;

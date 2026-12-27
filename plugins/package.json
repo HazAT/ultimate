@@ -6,7 +6,6 @@
 	"chord": {
 		"plugins": [
 			"agent",
-			"aloud",
 			"ask",
 			"automations",
 			"bar",
@@ -14,7 +13,6 @@
 			"claude-code",
 			"context",
 			"crew",
-			"dictation",
 			"functions",
 			"goals",
 			"loader",
