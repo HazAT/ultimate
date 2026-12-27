@@ -48,7 +48,11 @@ beforeEach(() => {
 		GIT_AUTHOR_EMAIL: "test@example.invalid",
 		GIT_COMMITTER_NAME: "test",
 		GIT_COMMITTER_EMAIL: "test@example.invalid",
+		// Nothing to ask: git knows who commits, and the answer on starting with the computer is given.
+		GIT_CONFIG_GLOBAL: join(fake, "gitconfig"),
+		ULTIMATE_AT_BOOT: "no",
 	};
+	write(join(fake, "gitconfig"), "[user]\n\tname = test\n\temail = test@example.invalid\n");
 	write(join(fake, "install.sh"), INSTALLER);
 	const source = join(fake, "source");
 	write(join(source, "ultimate.mjs"), ULTIMATE);

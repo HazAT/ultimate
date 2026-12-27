@@ -296,12 +296,14 @@ export function useFirstUltimate(): SessionId | null | undefined {
 		GlobalKind,
 	);
 	const [global] = useHeldEach(GlobalKind.contract, above, SESSION);
+	// Read on every path, as the page's read tracker counts a member read only when it is used.
+	const globalSession = global?.kind === "ready" ? global.held.data.session : null;
 	if (!search) return lastAt.kind === "ready" ? last : undefined;
 	if (isLoading(pi) || loading || standings.some(isLoading) || located.some(isLoading)) return undefined;
 	const at = located.findIndex((each) => each.kind === "ready" && each.held.data.located.kind === "ready");
 	if (sessions[at] !== undefined) return sessions[at];
 	if (finding || (global !== undefined && isLoading(global))) return undefined;
-	return global?.kind === "ready" ? global.held.data.session : null;
+	return globalSession;
 }
 const CHILDREN = ["info", "children"] as const;
 const LOCATED = ["located"] as const;
