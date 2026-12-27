@@ -27,7 +27,7 @@ export type LayerProps = Omit<AnswerFootProps, "BuiltIn"> & {
 };
 
 /** Everybody with a layer, the outermost first. In the order Pi Roam loads them, so that the row changes hands least. */
-const LAYERS = ["context", "threads", "unread"].map((name) => ({
+const LAYERS = ["aloud", "context", "threads", "unread"].map((name) => ({
 	name,
 	token: plugin(`ultimate.${name}`).component<LayerProps>("answer-layer"),
 }));
@@ -35,7 +35,7 @@ const LAYERS = ["context", "threads", "unread"].map((name) => ({
 /** Offers `Layer` as plugin `ultimate.<name>`'s, which `LAYERS` names. */
 export function answerLayer(
 	host: FacetHost<PiRoamPrincipal>,
-	name: "context" | "threads" | "unread",
+	name: "aloud" | "context" | "threads" | "unread",
 	Layer: ComponentType<LayerProps>,
 ): void {
 	const { token } = LAYERS.find((layer) => layer.name === name)!;

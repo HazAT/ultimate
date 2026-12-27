@@ -6,6 +6,7 @@
 	"chord": {
 		"plugins": [
 			"agent",
+			"aloud",
 			"ask",
 			"automations",
 			"bar",
@@ -25,7 +26,8 @@
 			"subagents",
 			"threads",
 			"transcript",
-			"unread"
+			"unread",
+			"video"
 		]
 	},
 	"exports": {
