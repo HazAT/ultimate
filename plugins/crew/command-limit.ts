@@ -6,6 +6,7 @@ import { described, num, withCancel } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { defineExtension } from "@earendil-works/pi-roam/v1/worker";
 import { commandsOf, withArgument, workOf } from "../shared/activity.ts";
+import type { CommandClock } from "../shared/command-clock.ts";
 import { crewPlugin } from "./plugin.ts";
 
 /** How long a command without a `timeout` may take, in seconds. */
@@ -69,6 +70,9 @@ export function commandLimit(working: Working) {
 									diagnostics: [{ severity: "error", code, message } as const],
 								};
 							};
+							// For its card, which counts how long it runs and how long it may: Pi Roam's page knows neither.
+							const clock: CommandClock = { startedAt: Date.now(), timeout: given.timeout ?? LIMIT };
+							await api.details(clock, context);
 							const { context: watching, cancel } = withCancel(context);
 							let hung = false;
 							const command = typeof given.command === "string" ? given.command : "";
