@@ -419,7 +419,7 @@ async function asking(
 				throw refused(
 					`${name} has no chat about this that everybody here may write in, and starting one needs the role Editor in this project. Ask an Editor to start one, or name a subject of one there is`,
 				);
-		to = await chatWith({ id, called: subject, person: asker, project, subject }, modelSet, host, root);
+		to = await chatWith({ id, called: subject, person: asker, project, subject, fixed: true }, modelSet, host, root);
 	}
 	if (!(await everyReader(from, to, root)))
 		throw refused(
@@ -557,7 +557,8 @@ function subjectOf(text: string): string {
 	return subject;
 }
 
-type Wanted = Pick<Chat, "id" | "called" | "person" | "project" | "subject">;
+/** `fixed`: it keeps its name, as one another specialist asks in, whose first message is no person's. */
+type Wanted = Pick<Chat, "id" | "called" | "person" | "project" | "subject"> & { readonly fixed?: true };
 
 /**
  * `person`'s chat with a specialist about `subject` (empty: nothing yet): a new one in the project's folder, or their last one while
@@ -574,7 +575,7 @@ function chatWith(asked: Wanted, modelSet: MainModel, host: Host, root: Root): P
 const making = new Map<string, Promise<SessionId>>();
 
 async function madeChat(
-	{ id, called, person, project, subject }: Wanted,
+	{ id, called, person, project, subject, fixed }: Wanted,
 	modelSet: MainModel,
 	host: Host,
 	root: Root,
@@ -595,7 +596,7 @@ async function madeChat(
 	const machine = (await root.get(OneThing, { kind: ThisDevice.name })).thing.value as string as MachineId;
 	const input = {
 		location: { kind: "folder" as const, location: { machine, folder } },
-		nameFromFirstMessage: true,
+		nameFromFirstMessage: fixed !== true,
 		...(model && { model }),
 	};
 	const args = { workspace: project, name: called, input, by: { kind: "person" as const, person } };
