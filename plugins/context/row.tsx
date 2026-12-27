@@ -31,7 +31,9 @@ function InChat({ session, conversation }: { readonly session: SessionId; readon
 	// Until our numbers are here, and without them, Pi Roam's figures stand here.
 	if (hold.kind !== "ready" || !now) return null;
 	const size = now.model === null ? undefined : windowOf(now.model.provider, now.model.model);
-	const details = <Details configure={hold.held.can.configure} nameOf={nameOf} now={now} size={size} />;
+	const details = (
+		<Details configure={hold.held.can.configure} nameOf={nameOf} now={now} session={session} size={size} />
+	);
 	const bar = (hint: Hint | undefined) => <Bar details={details} hint={hint} now={now} size={size} />;
 	return (
 		<span className={styles.row} data-context-row="">

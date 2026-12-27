@@ -86,7 +86,7 @@ export const RunChanges = obj({ changes: arr(Change), ended: bool() });
 export type RunChanges = Static<typeof RunChanges>;
 
 export const Measured = contextPlugin.remote("measured", {
-	version: 2, // what changed at a run's answers, and the newest answer's model
+	version: 3, // where a skill of the prompt is from, and whether it was read
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),

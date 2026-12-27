@@ -8,6 +8,9 @@ How full a chat's context is, what the chat cost and what its prompt holds, in t
   how much of the model's window is used. It warns above 70% and turns red above 90%. `~` stands before an estimate. Where room is short, the counts go first.
 - **Hover** shows what each model and tool used and cost. **A press** opens the details: the room left, the newest answer, and every section, tool and skill of the prompt with its
   estimated size and text.
+- **Skills** stand right below the system prompt: each with "home" or "project" for where its file lies, and "read" once the chat read it whole (with `read`, a lone `cat`, or as a skill
+  somebody named with `@`) and it is still in the context. With none, "Skills 0" says why, from the Skills setting in effect, and links to it; for a specialist another plugin may say it
+  (`SkillsWhy` in `contract.web.ts`, which `ultimate.specialists` fills). Where a file lies is told by its path, so a linked skill counts where its link lies.
 - **Another plugin can add a hint** to the bar (`contract.web.ts`): it stands out in colour then, and what it offers stands first in the panel. `ultimate.automations`
   does so when @ultimate's context gets full.
 - **On a phone** an answer has one row: the buttons, the time, and rounded the context and the cost, a subscription's without its mark. A press shows all of it exactly. Where the date is long the word

@@ -170,6 +170,12 @@ sessions people start there. The project's own skills stay. Ultimate above all p
 - **A link that shouldn't be committed,** as it holds a path of this machine: have git ignore it (`.git/info/exclude`), and make it in each worktree with a command under `setup` in the Repository's Settings,
   `mkdir -p .agents/skills && ln -sfn ~/.agents/skills/commit .agents/skills/commit`.
 - **On another machine** a link has to lead somewhere there.
+- **A skill of the project's own:** a folder with a `SKILL.md` (front matter `name` and `description`, then the text) in `.pi/skills/` or `.agents/skills/` of the repository, committed. Every agent of the project
+  gets it, branches too. @ultimate writes one like any change, through a branch.
+- **A specialist** is told only of the skills its file names (`skills:` in [its file](../specialists/README.md#the-file)), from those above. One for it alone is a project skill too, named only in its file.
+- **Ultimate above all projects** works in the home folder and gets the home folder's skills, `~/.config/pi/skills` and `~/.agents/skills`, as any session outside a project. Only who may write
+  there changes them; the Skills setting of the whole Pi, which an owner changes, switches them off.
+- **Which skills an agent has** shows in its context's details and in a branch's Handoff card ([context](../context/README.md)).
 
 ## Who may do what
 

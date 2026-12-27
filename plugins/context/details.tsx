@@ -1,19 +1,25 @@
 // What a press on a figure opens: the context, the cost by model and tool, and for who may configure the agent what its
 // prompt holds, part by part.
 import { Collapsible } from "@earendil-works/elanor-react";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
 import {
 	type Access,
 	ChevronRightIcon,
 	ErrorLine,
 	Popover,
 	useAction,
+	useLinks,
 	useMessages,
+	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useState } from "react";
 import { about } from "../shared/figures.ts";
-import { type Part, type Prompt, shownSections, tokensOf } from "../shared/prompt.ts";
+import { Guard } from "../shared/guard.tsx";
+import { type Part, type Prompt, type Skill, shownSections, tokensOf } from "../shared/prompt.ts";
+import { PROJECT_SKILL, useNoSkills } from "../shared/skills-here.ts";
 import styles from "./context.module.css";
 import type { Measured, Now, Spent } from "./contract.ts";
+import { SkillsWhy } from "./contract.web.ts";
 import { cacheShare, costOf, percent, price, short, sum, whole } from "./figures.ts";
 import { messages } from "./messages.ts";
 import type { NameOf } from "./offered.ts";
@@ -22,11 +28,12 @@ type Shown = { readonly now: Pick<Now, "models" | "tools">; readonly nameOf: Nam
 type DetailsProps = Shown & {
 	readonly now: Now;
 	readonly size: number | undefined;
+	readonly session: SessionId;
 	/** Only who may configure the agent sees its prompt. */
 	readonly configure: Access<typeof Measured, "configure"> | undefined;
 };
 
-export function Details({ now, nameOf, size, configure }: DetailsProps) {
+export function Details({ now, nameOf, size, session, configure }: DetailsProps) {
 	const { t, locale } = useMessages(messages);
 	const { size: used, model, last } = now;
 	const cached = last === null ? undefined : cacheShare(last);
@@ -67,7 +74,7 @@ export function Details({ now, nameOf, size, configure }: DetailsProps) {
 				{t("own")}
 				{onPlan ? ` ${t("planNote")} ${t("priceNote")}` : ""}
 			</p>
-			{configure === undefined ? null : <Breakdown configure={configure} used={used} />}
+			{configure === undefined ? null : <Breakdown configure={configure} session={session} used={used} />}
 		</>
 	);
 }
@@ -146,9 +153,11 @@ export function Cost({ cost, plan }: { readonly cost: number; readonly plan: boo
 /** What the context holds, read as the details open. */
 function Breakdown({
 	configure,
+	session,
 	used,
 }: {
 	readonly configure: NonNullable<DetailsProps["configure"]>;
+	readonly session: SessionId;
 	readonly used: Now["size"];
 }) {
 	const { t, locale } = useMessages(messages);
@@ -175,6 +184,7 @@ function Breakdown({
 				}))}
 				title={t("prompt")}
 			/>
+			<Skills session={session} skills={skills} />
 			<Parts parts={tools} title={t("tools")} />
 			{rest > 0 ? (
 				<h3 className={styles.heading}>
@@ -182,9 +192,58 @@ function Breakdown({
 					<span className={styles.sum}>{about(rest, locale)}</span>
 				</h3>
 			) : null}
-			<Parts parts={skills} title={t("skills")} />
 			<p className={styles.note}>{t("estimate")}</p>
 		</div>
+	);
+}
+
+/** The skills listed to the agent, where each is from and which it read; with none, why. */
+function Skills({ session, skills }: { readonly session: SessionId; readonly skills: readonly Skill[] }) {
+	const { t, locale } = useMessages(messages);
+	const none = useNoSkills(session);
+	const links = useLinks();
+	const Why = useRegistry(SkillsWhy);
+	if (skills.length > 0)
+		return (
+			<Parts
+				parts={skills.map((skill) => ({
+					...skill,
+					tag: [t(skill.home ? "home" : "project"), ...(skill.read === null ? [] : [t("read")])].join(" · "),
+					text: [
+						skill.hint,
+						skill.path,
+						...(skill.read === null ? [] : [t("readWhole", about(skill.read, locale))]),
+					].join("\n\n"),
+				}))}
+				title={t("skills")}
+			/>
+		);
+	const said = (why: string | undefined) => (
+		<p className={styles.note}>
+			{why ?? t(none?.why ?? "noneFound", PROJECT_SKILL)}
+			{none === undefined ? null : (
+				<>
+					{" "}
+					<a className={styles.link} href={links.href(none.setting)}>
+						{t("skillsSetting")}
+					</a>
+				</>
+			)}
+		</p>
+	);
+	return (
+		<section data-context-skills="">
+			<h3 className={styles.heading}>
+				{t("skills")} <span className={styles.quiet}>0</span>
+			</h3>
+			{Why === undefined ? (
+				said(undefined)
+			) : (
+				<Guard fallback={said(undefined)} what="why no skill is listed">
+					<Why session={session}>{said}</Why>
+				</Guard>
+			)}
+		</section>
 	);
 }
 
@@ -193,7 +252,7 @@ function Parts({
 	parts,
 }: {
 	readonly title: string;
-	readonly parts: readonly (Part & { readonly key?: string })[];
+	readonly parts: readonly (Part & { readonly key?: string; readonly tag?: string })[];
 }) {
 	const { locale } = useMessages(messages);
 	if (parts.length === 0) return null;
@@ -208,6 +267,7 @@ function Parts({
 					<Collapsible.Trigger className={styles.part}>
 						<ChevronRightIcon />
 						<span className={styles.name}>{part.name}</span>
+						{part.tag === undefined ? null : <span className={styles.tag}>{part.tag}</span>}
 						<span className={styles.hint}>{part.hint}</span>
 						<span>{about(part.tokens, locale)}</span>
 					</Collapsible.Trigger>

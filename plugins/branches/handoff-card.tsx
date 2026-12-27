@@ -30,10 +30,11 @@ import type { EntryRendererProps } from "@earendil-works/pi-roam/v1/web/transcri
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StandingKind } from "../agent/contract.ts";
 import { about, short, tokensIn } from "../shared/figures.ts";
-import { MailIcon } from "../shared/icons.tsx";
+import { CapIcon, MailIcon } from "../shared/icons.tsx";
 import { fillInPlace } from "../shared/in-place.ts";
 import { type Prompt, shownSections } from "../shared/prompt.ts";
 import { Section, SectionCard, SectionHead } from "../shared/section-card.tsx";
+import { PROJECT_SKILL, useNoSkills } from "../shared/skills-here.ts";
 import type { Branch } from "./contract.ts";
 import styles from "./handoff-card.css.ts";
 import { TiledLabel } from "./label.tsx";
@@ -176,7 +177,11 @@ function SystemPrompt({ session, conversation, answered }: Conversing & { readon
 	const hold = useHeld(StartPrompt, { session }, NOTHING);
 	const prompt = hold.kind === "ready" ? hold.held.can.configure : undefined;
 	const { overlap } = useAction(prompt);
-	const [size, setSize] = useState<{ readonly sections: number; readonly tools: number } | null>(null);
+	const [size, setSize] = useState<{
+		readonly sections: number;
+		readonly tools: number;
+		readonly skills: number;
+	} | null>(null);
 	useEffect(() => {
 		// It is written at the first request.
 		if (prompt === undefined || !answered) return;
@@ -193,6 +198,7 @@ function SystemPrompt({ session, conversation, answered }: Conversing & { readon
 			<>
 				<Section label={<Blank />} />
 				<Section label={<Blank />} />
+				<Section label={<Blank />} />
 			</>
 		);
 	if (prompt === undefined) return null;
@@ -200,17 +206,61 @@ function SystemPrompt({ session, conversation, answered }: Conversing & { readon
 		{ of: "sections", label: "systemPrompt", detail: "systemPromptParts", Icon: DescriptionIcon },
 		{ of: "tools", label: "tools", detail: "toolsParts", Icon: BuildIcon },
 	] as const;
-	return rows.map(({ of, label, detail, Icon }) => (
+	return (
+		<>
+			{rows.map(({ of, label, detail, Icon }) => (
+				<Section
+					detail={<span className={styles.wide}>· {t(detail)}</span>}
+					end={size === null ? undefined : <Tokens count={size[of]} />}
+					Icon={Icon}
+					key={of}
+					label={t(label)}
+				>
+					<Parts conversation={conversation} key={String(answered)} of={of} prompt={prompt} />
+				</Section>
+			))}
+			<SkillsRow conversation={conversation} count={size?.skills} prompt={prompt} session={session} />
+		</>
+	);
+}
+
+const sentence = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
+
+/** The skills the agent was told of, where each is from and which it read; with none, why, and where one goes. */
+function SkillsRow({
+	session,
+	conversation,
+	prompt,
+	count,
+}: Conversing & { readonly prompt: NonNullable<Reading>; readonly count: number | undefined }) {
+	const { t } = useMessages(messages);
+	const none = useNoSkills(session);
+	if (count === undefined) return <Section Icon={CapIcon} label={t("skills")} />;
+	if (count > 0)
+		return (
+			<Section
+				detail={<span className={styles.wide}>· {t("skillsListed", count)}</span>}
+				end={count}
+				Icon={CapIcon}
+				label={t("skills")}
+			>
+				<Parts conversation={conversation} of="skills" prompt={prompt} />
+			</Section>
+		);
+	return (
 		<Section
-			detail={<span className={styles.wide}>· {t(detail)}</span>}
-			end={size === null ? undefined : <Tokens count={size[of]} />}
-			Icon={Icon}
-			key={of}
-			label={t(label)}
+			detail={`· ${t("skillsNone")}${none === undefined ? "" : ` · ${t(`${none.why}Short`)}`}`}
+			end={none === undefined ? undefined : <Way label={t("skillsSetting")} target={none.setting} />}
+			Icon={CapIcon}
+			label={t("skills")}
 		>
-			<Parts conversation={conversation} key={String(answered)} of={of} prompt={prompt} />
+			<div className={styles.group}>
+				{/* On a phone the line above has no room for why. */}
+				{none === undefined ? "" : `${sentence(t(`${none.why}Short`))} `}
+				{t("addOne", PROJECT_SKILL)}
+			</div>
 		</Section>
-	));
+	);
 }
 
 type Reading = Extract<ReturnType<typeof useHeld<typeof StartPrompt>>, { kind: "ready" }>["held"]["can"]["configure"];
@@ -218,11 +268,11 @@ type Reading = Extract<ReturnType<typeof useHeld<typeof StartPrompt>>, { kind: "
 type PartsProps = {
 	readonly prompt: NonNullable<Reading>;
 	readonly conversation: ConversationKey;
-	readonly of: "sections" | "tools";
+	readonly of: "sections" | "tools" | "skills";
 };
 
 function Parts({ prompt, conversation, of }: PartsProps) {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
 	const { overlap, error } = useAction(prompt);
 	const [read, setRead] = useState<Prompt | null>();
 	const [scripts, setScripts] = useState<readonly ScriptTools[]>([]);
@@ -246,6 +296,23 @@ function Parts({ prompt, conversation, of }: PartsProps) {
 		return (
 			<div className={styles.group} ref={inside}>
 				{t(read === null ? "promptLater" : "loading")}
+			</div>
+		);
+	if (of === "skills")
+		return (
+			<div ref={inside}>
+				{read.skills.map(({ name, hint, path, home, read: whole, tokens }) => (
+					<Section
+						detail={`· ${[t(home ? "home" : "project"), ...(whole === null ? [] : [t("read")]), hint].join(" · ")}`}
+						end={<Tokens count={tokens} />}
+						key={path}
+						label={name}
+					>
+						<pre className={styles.text}>
+							{[hint, path, ...(whole === null ? [] : [t("readWhole", about(whole, locale))])].join("\n\n")}
+						</pre>
+					</Section>
+				))}
 			</div>
 		);
 	return (

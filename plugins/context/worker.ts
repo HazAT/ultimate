@@ -1,4 +1,5 @@
 // `Measured` on a session's worker: one follow per conversation of what Durable keeps of it, for everybody who reads it.
+import { homedir } from "node:os";
 import { type Context, defineFacet, invalid, unknown, until } from "@earendil-works/pi-roam/v1";
 import { ConversationKey, conversationId } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
@@ -101,7 +102,7 @@ export default defineFacet((host) => {
 					const { head, entries, messages } = await found.context(ctx);
 					// Begun anew, the whole prompt comes with the next request: what was kept has only its last changes.
 					const whole = head === undefined || entries.some((entry) => SystemEntry.is(entry) && entry.id > head.id);
-					return promptOf(whole ? messages : []);
+					return promptOf(whole ? messages : [], messages, homedir());
 				},
 			};
 		},
