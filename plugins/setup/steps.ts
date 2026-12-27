@@ -16,13 +16,15 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { HomeApp as PiHome } from "@earendil-works/pi-roam/v1/home";
-import { type ProviderRows, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { builtInKindOf, type ProviderRows, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type SessionDefaults, type SessionDefaultsId, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { GlobalSession, Ultimates } from "../agent/contract.server.ts";
 import { GlobalKind, type StandingId } from "../agent/contract.ts";
 import { ClaudeModels } from "../claude-code/contract.ts";
+import { FamiliesKind } from "../crew/contract.ts";
 import { type Chosen, HomeApp } from "./contract.ts";
 import { leftBehind } from "./folder.ts";
 import { folderOf, setUpProject } from "./project.ts";
@@ -30,8 +32,15 @@ import { dropSkills, ownSkills } from "./skills.ts";
 import { setSmall } from "./small.ts";
 import { SetupStore, STEPS } from "./store.ts";
 
-/** The model a new session starts with where Claude Code lists it, and what it calls its own pick otherwise. */
-const WANTED = "claude-opus-5-6";
+/**
+ * The plans the first page offers, in its order, each with the model new sessions, Ultimate and the coordinators start
+ * with where it lists it (December 2026: each company's strongest for long work). Claude Code's own pick otherwise.
+ */
+const PLANS: readonly (readonly [kind: string | undefined, model: string])[] = [
+	[ClaudeModels.name, "claude-opus-5-6"],
+	[builtInKindOf("openai")?.name, "gpt-6.3-astra"],
+	[builtInKindOf("google-ai-ultra")?.name, "gemini-4-carbon"],
+];
 const RECOMMENDED = "default";
 
 export type Root = Ctx<PiRoamPrincipal>;
@@ -199,16 +208,22 @@ async function setModel(
 	if (now !== null && (!isOurs || offered.providers.value.includes(now.provider))) return null;
 	const things = await root.get(Things, {});
 	const rows = (await offered.list!({}, root)).filter(({ models }) => models.length > 0);
-	let claude: ProviderRows | undefined;
-	for (const row of rows)
-		if ((await things.kindOf({ thing: row.provider as ThingId }, root)) === ClaudeModels.name) claude = row;
-	const chosen = claude === undefined ? firstOf(rows) : fromClaude(claude);
+	const plans: { row: ProviderRows; order: number }[] = [];
+	for (const row of rows) {
+		const kind = await things.kindOf({ thing: row.provider as ThingId }, root);
+		const order = PLANS.findIndex(([each]) => each !== undefined && each === kind);
+		if (order >= 0) plans.push({ row, order });
+	}
+	const plan = plans.toSorted((a, b) => a.order - b.order)[0];
+	const chosen = plan === undefined ? firstOf(rows) : fromPlan(plan.row, PLANS[plan.order]!);
 	// The provider is here and its models are not, as while they load: tried again.
 	if (chosen === undefined) throw new Error("setup: no provider offers a model yet");
 	const model = { provider: chosen.provider, model: chosen.model, thinking: "medium" as const };
 	await as(owner, host, root, async (as) => {
 		const defaults = await as.get(SessionDefaultsKind.contract, { workspace: pi, thing: found.thing });
 		await withTicks(defaults, "edit")!.setFields({ model: model as SessionDefaults["model"] }, as);
+		// Ultimate and the coordinators on a plan's strongest model, where nobody set theirs.
+		if (plan !== undefined && !chosen.instead) await setFamilies(pi, model as ModelChoice, as);
 	});
 	return chosen;
 }
@@ -219,10 +234,27 @@ function firstOf(rows: readonly ProviderRows[]): Chosen | undefined {
 	return row && { provider: row.provider, model: row.models[0]!.model, instead: false };
 }
 
-function fromClaude({ provider, models }: Pick<ProviderRows, "provider" | "models">): Chosen {
+/** `instead`: the plan doesn't list its model, so it is Claude Code's own pick, or the first it lists. */
+function fromPlan(
+	{ provider, models }: Pick<ProviderRows, "provider" | "models">,
+	[kind, wanted]: (typeof PLANS)[number],
+): Chosen {
 	const listed = (id: string) => models.find(({ model }) => model === id);
-	const wanted = listed(WANTED);
-	return { provider, model: (wanted ?? listed(RECOMMENDED) ?? models[0]!).model, instead: wanted === undefined };
+	const found = listed(wanted);
+	const instead = (kind === ClaudeModels.name ? listed(RECOMMENDED) : undefined) ?? models[0]!;
+	return { provider, model: (found ?? instead).model, instead: found === undefined };
+}
+
+/** Ultimate's and the coordinators' rows of Model families, where they are empty. */
+async function setFamilies(pi: WorkspaceId, model: ModelChoice, as: Root): Promise<void> {
+	const row = await thingIn(pi, FamiliesKind.name as ThingsKind, as);
+	const thing = row && idOf(FamiliesKind, row);
+	if (thing === undefined) return;
+	const held = withTicks(await as.get(FamiliesKind.contract, { workspace: pi, thing }), "edit");
+	if (held === undefined) return;
+	const now = await until(held.families, () => true, as);
+	for (const family of ["ultimate", "coordinator"] as const)
+		if (now[family] === null) await held.setFamily({ family, model }, as);
 }
 
 /** Ultimate above all projects, as a fixed part of this Pi, with its session at hand. One somebody made is theirs. */

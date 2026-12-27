@@ -9,7 +9,7 @@ export const messages = setupPlugin.messages({
 		piRoamHome: "Pi Roam Home",
 		broken: "Ultimate's Home can't be shown. Every app is under Switch app.",
 		tagline: "Your agents, one conversation per project.",
-		first: "Pick a provider, the rest sets itself up. A small model also gets longer commands and a session's first message, to describe them in a few words: through Radius or OpenAI Codex if connected, else, if one fits, through your chats' provider. You can turn that off in Settings, Functions.",
+		first: "A small model also describes longer commands and a session's first message in a few words: through Radius or OpenAI Codex if connected, else through your chats' provider if one fits. Settings, Functions turns it off.",
 		welcome: (name: string) => `Welcome, ${name}`,
 		projects: "Projects",
 		ultimateLine: "Start here: say what you want to do. It runs this Pi with you and knows how it all works.",
@@ -21,7 +21,8 @@ export const messages = setupPlugin.messages({
 		newProjectLine: "Pick its folder, the rest sets itself up",
 		noProjects: "Nothing here is shared with you yet.",
 		model: (name: string) => `New sessions start with ${name}.`,
-		instead: "This login doesn't list Claude Opus 5.6, so it is the model Claude Code recommends.",
+		instead:
+			"This login doesn't list the model Ultimate would start with, so it is the one the provider offers first.",
 		small: (name: string, provider: string) =>
 			`${name}${provider === "" ? "" : ` through ${provider}`} gets longer commands and a session's first message, to describe them in a few words.`,
 		smallNone:
@@ -31,21 +32,39 @@ export const messages = setupPlugin.messages({
 		choose: "Choose one",
 		change: "Change",
 		done: "Done",
-		claudeTitle: "Claude Code is on this machine. Use it?",
+		chooseTitle: "Choose how Ultimate thinks",
+		chooseLine:
+			"What this machine has comes first. One press sets it up, with the model Ultimate and its agents start on.",
+		recommended: "Recommended",
 		claudePlan: (plan: string) =>
 			`${plan === "" ? "It answers with its own login" : `It answers with its own login, on the ${named(plan)} plan`}. Everybody who may write to agents here uses it too.`,
 		claudeUse: "Use Claude Code",
-		notNow: "Not now",
-		claudeOutTitle: "Claude Code is on this machine, but not logged in",
-		claudeOut: "To use it, run this in a terminal on that machine, then check again:",
+		claudeChecking: "Looking for the claude command on this machine…",
+		claudeMissing: "Not installed on this machine. Install it and log in, in a terminal there, then check again:",
+		claudeOut: "Installed, but not logged in. Run this in a terminal on this machine, then check again:",
+		claudeTerms:
+			"Under the hood, Ultimate pipes its agents' requests through the claude command, with your login, so they count against your plan's limits. Anthropic wants other tools to use an API key instead and may stop this, but it works right now.",
 		checkAgain: "Check again",
-		claudeSilentTitle: "Claude Code is on this machine, but can't be used yet",
 		claudeNoModels: "It is logged in and listed no models. Check again in a moment.",
 		claudeUnknown: "It didn't say whether it is logged in.",
 		claudeConflict: (variables: string) =>
 			`This Pi was started with ${variables}, which makes Claude Code log in or be paid another way. Start it without.`,
+		chatgptTitle: "ChatGPT",
+		chatgptLine: "The codex command is logged in here. Sign in once more for Ultimate, with your ChatGPT plan.",
+		chatgptKey: "Sign in with ChatGPT",
+		googleTitle: "Google AI Ultra",
+		googleLine:
+			"Antigravity is on this machine. With a Google AI Ultra plan, sign in with Google. It is a pilot until 9 January 2027.",
+		googleKey: "Sign in with Google",
+		waiting: "Waiting for you to sign in…",
+		cancel: "Cancel",
+		signedIn: "Signed in",
+		terms: "ChatGPT and Google AI Ultra sign in as Pi, which OpenAI and Google allow for plans in other apps.",
 		pickProvider: "Choose a model provider",
 		orProvider: "Or choose another model provider",
+		noModels: (provider: string) =>
+			`${provider} offers no model yet, so nothing can start. Add one on its Models page.`,
+		models: "Models",
 		greeting: "Greeting",
 		helloProject: "Hi, I'm this project's @ultimate",
 		greetProject:
@@ -90,7 +109,7 @@ export const messages = setupPlugin.messages({
 		piRoamHome: "Pi Roam Home",
 		broken: "Ultimates Startseite lässt sich nicht zeigen. Alle Apps stehen unter „App wechseln“.",
 		tagline: "Deine Agenten, ein Gespräch pro Projekt.",
-		first: "Wähle einen Anbieter, der Rest richtet sich selbst ein. Ein kleines Modell bekommt auch längere Befehle und die erste Nachricht einer Sitzung, um sie in wenigen Worten zu beschreiben: über Radius oder OpenAI Codex, wenn verbunden, sonst, wenn eines passt, über den Anbieter deiner Chats. Abschalten kannst du das in den Einstellungen unter Funktionen.",
+		first: "Ein kleines Modell beschreibt auch längere Befehle und die erste Nachricht einer Sitzung in wenigen Worten: über Radius oder OpenAI Codex, wenn verbunden, sonst über den Anbieter deiner Chats, wenn eines passt. Abschalten lässt es sich in den Einstellungen unter Funktionen.",
 		welcome: (name: string) => `Willkommen, ${name}`,
 		projects: "Projekte",
 		ultimateLine:
@@ -103,7 +122,8 @@ export const messages = setupPlugin.messages({
 		newProjectLine: "Wähle seinen Ordner, der Rest richtet sich selbst ein",
 		noProjects: "Hier ist noch nichts mit dir geteilt.",
 		model: (name: string) => `Neue Sitzungen beginnen mit ${name}.`,
-		instead: "Dieses Login bietet Claude Opus 5.6 nicht an, deshalb ist es das Modell, das Claude Code empfiehlt.",
+		instead:
+			"Dieses Login bietet das Modell nicht an, mit dem Ultimate beginnen würde, deshalb ist es das, das der Anbieter zuerst nennt.",
 		small: (name: string, provider: string) =>
 			`${name}${provider === "" ? "" : ` über ${provider}`} bekommt längere Befehle und die erste Nachricht einer Sitzung, um sie in wenigen Worten zu beschreiben.`,
 		smallNone:
@@ -113,21 +133,42 @@ export const messages = setupPlugin.messages({
 		choose: "Eines wählen",
 		change: "Ändern",
 		done: "Fertig",
-		claudeTitle: "Claude Code ist auf diesem Rechner. Verwenden?",
+		chooseTitle: "Wähle, womit Ultimate denkt",
+		chooseLine:
+			"Was dieser Rechner hat, steht zuerst. Ein Druck richtet es ein, mit dem Modell, mit dem Ultimate und seine Agenten beginnen.",
+		recommended: "Empfohlen",
 		claudePlan: (plan: string) =>
 			`${plan === "" ? "Es antwortet mit seinem eigenen Login" : `Es antwortet mit seinem eigenen Login, über das Abo „${named(plan)}“`}. Alle, die hier Agenten schreiben dürfen, nutzen es mit.`,
 		claudeUse: "Claude Code verwenden",
-		notNow: "Jetzt nicht",
-		claudeOutTitle: "Claude Code ist auf diesem Rechner, aber nicht angemeldet",
-		claudeOut: "Um es zu verwenden, führe das in einem Terminal auf diesem Rechner aus und prüfe dann erneut:",
+		claudeChecking: "Suche den Befehl claude auf diesem Rechner…",
+		claudeMissing:
+			"Auf diesem Rechner nicht installiert. Installiere es und melde dich an, in einem Terminal dort, und prüfe dann erneut:",
+		claudeOut:
+			"Installiert, aber nicht angemeldet. Führe das in einem Terminal auf diesem Rechner aus und prüfe dann erneut:",
+		claudeTerms:
+			"Im Hintergrund leitet Ultimate die Anfragen seiner Agenten durch den Befehl claude, mit deinem Login, sie zählen also gegen die Limits deines Abos. Anthropic will, dass andere Programme stattdessen einen API-Schlüssel nutzen, und kann das unterbinden, doch im Moment funktioniert es.",
 		checkAgain: "Erneut prüfen",
-		claudeSilentTitle: "Claude Code ist auf diesem Rechner, lässt sich aber noch nicht verwenden",
 		claudeNoModels: "Es ist angemeldet und hat keine Modelle genannt. Prüfe es gleich noch einmal.",
 		claudeUnknown: "Es hat nicht gesagt, ob es angemeldet ist.",
 		claudeConflict: (variables: string) =>
 			`Dieser Pi wurde mit ${variables} gestartet. Damit meldet sich Claude Code anders an oder wird anders bezahlt. Starte ihn ohne.`,
+		chatgptTitle: "ChatGPT",
+		chatgptLine:
+			"Der Befehl codex ist hier angemeldet. Melde dich für Ultimate noch einmal an, mit deinem ChatGPT-Abo.",
+		chatgptKey: "Mit ChatGPT anmelden",
+		googleTitle: "Google AI Ultra",
+		googleLine:
+			"Antigravity ist auf diesem Rechner. Mit einem Google-AI-Ultra-Abo meldest du dich bei Google an. Es ist ein Pilot bis zum 9. Januar 2027.",
+		googleKey: "Mit Google anmelden",
+		waiting: "Wartet auf deine Anmeldung…",
+		cancel: "Abbrechen",
+		signedIn: "Angemeldet",
+		terms: "ChatGPT und Google AI Ultra melden sich als Pi an, was OpenAI und Google für Abos in anderen Apps erlauben.",
 		pickProvider: "Wähle einen Modellanbieter",
 		orProvider: "Oder wähle einen anderen Modellanbieter",
+		noModels: (provider: string) =>
+			`${provider} bietet noch kein Modell an, daher kann nichts beginnen. Füge eines auf seiner Seite Modelle hinzu.`,
+		models: "Modelle",
 		greeting: "Begrüßung",
 		helloProject: "Hallo, ich bin das @ultimate dieses Projekts",
 		greetProject:

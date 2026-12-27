@@ -3,6 +3,8 @@ import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { crewPlugin } from "./plugin.ts";
 
 export { AgentsKind } from "./agents.ts";
+/** The models of Ultimate, the coordinators and the helpers' families, one setting for the whole Pi. */
+export { FamiliesKind } from "./families.ts";
 
 /** The tools, each a switch in a place's Settings. */
 export const CREW_SWITCHES = ["test", "cancel", "role"] as const;

@@ -28,3 +28,17 @@ export const SetupNow = setupPlugin.remote("now", {
 		setUpProject: method(obj({ project: WorkspaceId })),
 	},
 });
+
+/**
+ * For owners only: the plans found on the machine the Pi runs on, besides Claude Code, which its own plugin tells. `codex`:
+ * a login of the `codex` command; `antigravity`: Google's Antigravity, a hint of a Google AI Ultra plan. Only whether
+ * they are there, never what is in them; `null` until it looked. `check` looks again at once.
+ */
+export const SetupFound = setupPlugin.remote("found", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { found: union([obj({ codex: bool(), antigravity: bool() }), nul()]) },
+	methods: { check: method(obj({})) },
+});

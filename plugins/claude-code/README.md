@@ -58,6 +58,10 @@ answer and sends nothing more by itself. That answer is already charged, and you
 out, turn usage credits off at claude.ai/settings/usage. To allow it, set `PI_CLAUDE_CODE_ALLOW_USAGE_CREDITS=1` where the Pi is
 started.
 
+**Anthropic's terms:** its [help](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) (read on 27 December 2026) says plans are meant for its own apps, Claude Code among them, that other tools,
+open source too, should use an API key, and that tools which route other traffic against a plan's limits are prohibited. This plugin sends Pi Roam's requests with the command's login, so it isn't covered by that wording; Anthropic
+can count it against usage credits or stop it. A login for API billing is the way its terms name.
+
 Anthropic announced, and then paused, [another way of billing](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
 for programs that use the command as this plugin does. That may still come.
 
