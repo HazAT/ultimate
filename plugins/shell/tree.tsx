@@ -503,8 +503,19 @@ const GOAL_LINES = {
 	),
 };
 
-/** The global Ultimate, above the projects: @ultimate's row, with no project around it. */
-export function GlobalRow({ global, model }: { readonly global: Global; readonly model: RailModel }) {
+/** The global Ultimate, above the projects: @ultimate's row, with no project around it, and its memory below it. */
+export function GlobalRow({
+	global,
+	model,
+	places,
+	Places,
+}: {
+	readonly global: Global;
+	readonly model: RailModel;
+	/** The sidebar's model for places and things, and Pi Roam's tree that draws them. */
+	readonly places: RailModel;
+	readonly Places: CodingRailSection["component"] | undefined;
+}) {
 	const { row, pi, memory, automations } = global;
 	const { you } = useContext(AskingNow);
 	const all = useAsked(
@@ -515,11 +526,45 @@ export function GlobalRow({ global, model }: { readonly global: Global; readonly
 	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
 	const forYou = forYouIn(useContext(UnreadOf), [row.workspace]);
 	useTellTabs(pi, { ultimate: sessionOf(row.workspace), state, forYou, tabs: [] });
+	const memoryModel = useGlobalMemory(places, pi, memory);
 	return (
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
 				<Standing model={useStandingModel(model, pi, memory, "globalMemory", automations)} row={row} stuck={0} />
+				{Places === undefined ? null : (
+					<div className={styles.tree}>
+						<Places model={memoryModel} root={pi} />
+					</div>
+				)}
 			</div>
 		</AskingNow>
 	);
+}
+
+/** The built-in tree again for Global with nothing but the global memory, under its name in the page's language. */
+function useGlobalMemory(model: RailModel, pi: WorkspaceId, memory: Global["memory"]): RailModel {
+	const nameOf = useOwnNames();
+	return useMemo<RailModel>(() => {
+		const known = new WeakMap<ThingRow, ThingRow>();
+		const named = (each: ThingRow) => {
+			const name = nameOf(each.thingKind, each.name);
+			if (name === each.name) return each;
+			const made = known.get(each) ?? { ...each, name };
+			known.set(each, made);
+			return made;
+		};
+		return {
+			...model,
+			level: (held) => {
+				const each = model.level(held);
+				return each.workspace === pi ? { ...each, sessions: [], places: [] } : each;
+			},
+			things: (workspace, path, listed, grouping) => {
+				const things = model.things(workspace, path, listed, grouping);
+				if (workspace !== pi || things.kind !== "ready") return things;
+				const content = things.content.filter(({ thing }) => thing === memory).map(named);
+				return { ...things, content, here: [], above: [], aboveCount: 0, hidden: [] };
+			},
+		};
+	}, [model, pi, memory, nameOf]);
 }

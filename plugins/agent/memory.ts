@@ -1,7 +1,15 @@
 // The project memory's rules: what an op may say, a batch that applies whole or not at all, and the texts agents read.
 
 import { type EpochMs, invalid, type SessionId } from "@earendil-works/pi-roam/v1";
-import type { Memory, MemoryKind, MemoryLine, MemoryOp, MemorySource } from "./contract.ts";
+import type {
+	GlobalMemory,
+	GlobalMemoryKind,
+	GlobalMemoryLine,
+	Memory,
+	MemoryKind,
+	MemoryOp,
+	MemorySource,
+} from "./contract.ts";
 
 export const MEMORY_LIMIT = 150;
 /** What a line and a body are asked to keep to, and what is refused: a few characters too many never cost a batch. */
@@ -12,6 +20,14 @@ const BODY_LIMIT = 2_500;
 const ARCHIVE_BODY_CHARS = 10_000;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const KINDS: readonly unknown[] = ["decision", "fact", "lesson", "archive"] satisfies MemoryKind[];
+/** The global @ultimate's, which has `taste` too. */
+const GLOBAL_KINDS: readonly unknown[] = [
+	"decision",
+	"fact",
+	"lesson",
+	"archive",
+	"taste",
+] satisfies GlobalMemoryKind[];
 
 /** The limits, as the `remember` tool says them. */
 export const MEMORY_RULES =
@@ -19,7 +35,7 @@ export const MEMORY_RULES =
 	`${BODY_CHARS} characters, ${ARCHIVE_BODY_CHARS} for kind archive; at most ${MEMORY_LIMIT} memories`;
 
 /** `value` (a model's, so untrusted) as an op; refused naming the op and what is wrong. */
-function parseOp(value: unknown, index: number): MemoryOp {
+function parseOp(value: unknown, index: number, kinds: readonly unknown[]): MemoryOp {
 	const fail = (why: string) => refused(index, why);
 	if (typeof value !== "object" || value === null || Array.isArray(value)) throw fail("expected an object");
 	const { op, slug, kind, line, body, source } = value as Record<string, unknown>;
@@ -29,7 +45,7 @@ function parseOp(value: unknown, index: number): MemoryOp {
 	if (op === "delete") return { op, slug };
 	const fields: { kind?: MemoryKind; line?: string; body?: string; source?: MemorySource } = {};
 	if (kind !== undefined) {
-		if (!KINDS.includes(kind)) throw fail("kind must be decision, fact, lesson or archive");
+		if (!kinds.includes(kind)) throw fail(`kind must be ${kinds.join(", ")}`);
 		fields.kind = kind as MemoryKind;
 	}
 	if (line !== undefined) {
@@ -62,15 +78,20 @@ function parseSource(value: unknown, fail: (why: string) => Error): MemorySource
 	return { session: session as SessionId, entry: entry as number };
 }
 
-/** `current` after the batch `ops`, and what it did in words; any bad op or broken limit throws, changing nothing. */
+/**
+ * `current` after the batch `ops`, and what it did in words; any bad op or broken limit throws, changing nothing. Kind
+ * `taste` only with `taste`: the global @ultimate's.
+ */
 export function applied(
 	current: ReadonlyMap<string, Memory>,
 	ops: readonly unknown[],
 	now: EpochMs,
+	{ taste = false }: { readonly taste?: boolean } = {},
 ): { readonly memories: ReadonlyMap<string, Memory>; readonly done: string } {
 	const memories = new Map(current);
 	const done: Record<MemoryOp["op"], Set<string>> = { add: new Set(), update: new Set(), delete: new Set() };
-	for (const [index, op] of ops.map(parseOp).entries()) {
+	const kinds = taste ? GLOBAL_KINDS : KINDS;
+	for (const [index, op] of ops.map((each, at) => parseOp(each, at, kinds)).entries()) {
 		const before = memories.get(op.slug);
 		if (op.op === "add") {
 			if (before !== undefined) throw refused(index, `${op.slug} exists; update it instead`);
@@ -116,12 +137,12 @@ function refused(index: number, why: string): Error {
 }
 
 /** A memory's index line. */
-export function indexLine({ slug, kind, line, updated }: MemoryLine): string {
+export function indexLine({ slug, kind, line, updated }: GlobalMemoryLine): string {
 	return `${slug} [${kind}] — ${line} (updated ${new Date(updated).toISOString().slice(0, 10)})`;
 }
 
 /** A whole memory, as the `memory` tool gives it. */
-export function memoryText(memory: Memory): string {
+export function memoryText(memory: GlobalMemory): string {
 	const { source, body } = memory;
 	const from = source === undefined ? [] : [`Source: session ${source.session}, entry ${source.entry}`];
 	return [indexLine(memory), ...from, "", body].join("\n");

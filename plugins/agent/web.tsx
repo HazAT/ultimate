@@ -7,12 +7,14 @@ import { composerPart, type EntryRendererProps, entryRenderer } from "@earendil-
 import { EventCard } from "../shared/event-card.tsx";
 import { guarded, saying } from "../shared/guard.tsx";
 import { type BackData, BackEntry, GlobalKind, NoteEntry, StandingKind } from "./contract.ts";
-import { GlobalView, StandingView } from "./memory-view.tsx";
+import { GlobalSettings, GlobalView, StandingSettings, StandingView } from "./memory-view.tsx";
 import { messages } from "./messages.ts";
 import { agentPlugin } from "./plugin.ts";
 import { GlobalMake, SESSION, StandingMake, StandingNote } from "./standing.tsx";
 
 const broken = saying(messages.message("broken"));
+/** The memory on its Settings page comes through `can`. */
+const NOTHING = [] as const;
 
 export default defineFacet((_host, self) => {
 	thingPage(self, StandingKind, {
@@ -28,6 +30,7 @@ export default defineFacet((_host, self) => {
 			},
 		],
 		configuration: true,
+		settings: { component: StandingSettings, read: NOTHING },
 		make: { component: guarded("@ultimate's form", StandingMake, broken) },
 	});
 	thingPage(self, GlobalKind, {
@@ -43,6 +46,7 @@ export default defineFacet((_host, self) => {
 			},
 		],
 		configuration: true,
+		settings: { component: GlobalSettings, read: NOTHING },
 		make: { component: guarded("the global Ultimate's form", GlobalMake, broken) },
 	});
 	self.contribute(Recommended, [
