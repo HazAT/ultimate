@@ -1,6 +1,6 @@
 // What git says of a folder that code runs from. Without git, or where the folder isn't in a repository, nothing.
 import { statSync } from "node:fs";
-import { git } from "../shared/git.ts";
+import { answer } from "../shared/git.ts";
 import type { Code, Commit } from "./contract.ts";
 
 /** The most commits named one by one. */
@@ -8,9 +8,12 @@ const NAMED = 5;
 /** What a release of Ultimate is called: its number, which the first ones had not, and the commit it was made of (`scripts/release`). */
 const RELEASE = /^Ultimate (?:(\d+\.\d+\.\d+) )?as of ([0-9a-f]{7,40})$/;
 
-/** Git's answer; empty when it has none. Without the index's lock, which somebody's own command would run into. */
-const asked = (folder: string, args: readonly string[]) =>
-	git(folder, ["--no-optional-locks", ...args]).catch(() => "");
+/**
+ * Git's answer; empty when it has none. Any other failure, as a broken config, throws. Without the index's lock, which
+ * somebody's own command would run into.
+ */
+export const asked = async (folder: string, args: readonly string[]) =>
+	(await answer(folder, ["--no-optional-locks", ...args])) ?? "";
 
 /** The commit `folder` is at; empty: it is in no repository, or in one that doesn't hold it, as a home folder's. */
 export const headOf = async (folder: string) =>
@@ -96,9 +99,6 @@ export async function codeAt(folder: string, id: string, version: string): Promi
 
 /** What Pi Roam called itself at commit `id`; empty: not known. */
 export async function versionAt(folder: string, id: string): Promise<string> {
-	try {
-		return String(JSON.parse(await asked(folder, ["show", `${id}:./package.json`])).version);
-	} catch {
-		return "";
-	}
+	const text = await asked(folder, ["show", `${id}:./package.json`]);
+	return text === "" ? "" : String(JSON.parse(text).version);
 }

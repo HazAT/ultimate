@@ -30,6 +30,7 @@ import { AgentConversation, ROOT_MAIN, type RunState, type SessionSummary } from
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { AnswerEntry } from "../ask/contract.ts";
 import { agentsOf } from "../shared/agents.ts";
+import { ignoring, unlessEnded } from "../shared/errors.ts";
 import { asksPeople } from "../shared/questions.ts";
 import { ThreadNote } from "../threads/contract.ts";
 import {
@@ -153,7 +154,7 @@ export async function watchStops(rows: WatchRows, host: Host, ctx: Ctx<PiRoamPri
 			if (ctx.abortSignal?.aborted) return;
 			reportError("branches: looking for branches that stopped; tried again", error, ctx);
 		}
-		await sleep(LOOK, ctx).catch(() => {});
+		await sleep(LOOK, ctx).catch(unlessEnded(ctx));
 	}
 }
 
@@ -442,7 +443,8 @@ async function step(
 	}
 	const missing = owners.filter((owner) => !counts.some((one) => one.owner === owner));
 	if (missing.length > 0) {
-		const main = (await agentsOf(session, ctx).catch(() => undefined))?.main.value;
+		// A session that is gone has none; any other failure is tried again, not taken for that.
+		const main = (await agentsOf(session, ctx).catch(ignoring((error) => isChordError(error, "gone"))))?.main.value;
 		if (!main || !(await isLive(session, ctx))) {
 			await rows.settled(active, undefined, ctx);
 			return true;

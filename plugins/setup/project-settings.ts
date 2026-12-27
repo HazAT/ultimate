@@ -23,7 +23,7 @@ import { FunctionsKind, switched } from "../functions/contract.ts";
 import { offeredAt } from "../shared/offered.ts";
 import { nearest } from "../shared/things.ts";
 import { isSameModel, type MayModel, shownModel } from "./coordinator.ts";
-import type { Root } from "./steps.ts";
+import type { Root } from "./roots.ts";
 
 const refused = (why: string) => invalid("args", `setup: ${why}. Nothing was changed`);
 

@@ -44,6 +44,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { StandingKind } from "../agent/contract.ts";
 import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
+import { unlessEnded } from "../shared/errors.ts";
 import { limitSession } from "../shared/memory-group.ts";
 import { isRewritten } from "../shared/rewritten.ts";
 import { nearest } from "../shared/things.ts";
@@ -160,7 +161,7 @@ export default defineFacet((host, self) => {
 			listed: () => listed(StandingKind.name),
 			loaded: async () => {
 				const context = withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT);
-				await until(held, (holding) => ultimateOf(holding) !== undefined, context).catch(() => {});
+				await until(held, (holding) => ultimateOf(holding) !== undefined, context).catch(unlessEnded(context));
 			},
 		});
 		/** Asks the server which sessions this one's agents may turn to. */
@@ -243,6 +244,7 @@ export default defineFacet((host, self) => {
 				runtime.host
 					.root(async (root) => (await root.get(Working, { session })).working({ conversation }, root), told)
 					// The server may be loading this plugin anew: the next look tells it again.
+					// biome-ignore lint/plugin/silent-catch: the server may be loading this plugin anew: the next look tells it again.
 					.catch(() => {});
 			}),
 			defineExtension({
@@ -367,6 +369,7 @@ function switched(
 		...tool,
 		execute: async (args, api, context) => {
 			// A link down for a moment says nothing about what is given here.
+			// biome-ignore lint/plugin/silent-catch: a link down for a moment says nothing of what is given; the check below decides.
 			await until(ref.state, ({ kind }) => kind !== "loading", context).catch(() => {});
 			context.abortSignal?.throwIfAborted();
 			if (inEffect() !== thing) throw forbidden(`${tool.name} comes from tool switches no longer in effect`);

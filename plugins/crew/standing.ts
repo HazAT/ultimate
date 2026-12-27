@@ -32,6 +32,7 @@ export function standingOf(session: SessionId, { held, listed, loaded }: Standin
 				// Listed but never held: its plugin is off.
 				if (!look()) known = "none";
 			}
+			// biome-ignore lint/plugin/silent-catch: the link is down: the last answer stays, as the head of this file says.
 		} catch {
 			// The link is down: the last answer stays.
 		}

@@ -140,6 +140,7 @@ export async function start(
 		// It is attached to by itself, from its first byte on.
 		onData: () => {},
 	});
+	// biome-ignore lint/plugin/silent-catch: the terminal runs on detached; how it ends is read where it is attached again.
 	remote.exited.catch(() => {});
 	remote.detach();
 	// Every kept terminal has one.

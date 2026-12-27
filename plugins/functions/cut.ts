@@ -221,6 +221,7 @@ export function cutCommand(command: string): string {
 
 /** Whether `code` is a script's body that can be read, which runs nothing of it. */
 function compiles(code: string): boolean {
+	// biome-ignore lint/plugin/empty-fallback: a body that doesn't compile is the answer this asks for.
 	try {
 		new Script(`(async () => {${code}\n})`);
 		return true;

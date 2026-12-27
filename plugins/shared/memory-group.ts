@@ -10,6 +10,7 @@ import { totalmem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
+import { ignoring, isMissing } from "./errors.ts";
 
 const GB = 2 ** 30;
 /** What a command, or all of a session's commands together, may use: 40 % of the machine's memory in whole GB, at least 4. */
@@ -34,9 +35,8 @@ export function endsRather(server: number, pid: number): void {
 	try {
 		const score = Number(readFileSync(`/proc/${server}/oom_score_adj`, "utf8"));
 		writeFileSync(`/proc/${pid}/oom_score_adj`, String(Math.min(1_000, score + MORE)));
-	} catch {
-		// Not Linux, or it has ended.
-	}
+		// biome-ignore lint/plugin/silent-catch: not Linux, or it has ended: then there is nothing to rank.
+	} catch {}
 }
 
 /** The two halves of a session's group. */
@@ -82,15 +82,14 @@ async function divide(path: string): Promise<void> {
 		await writeFile(join(path, COMMANDS, "memory.max"), String(LIMIT));
 		// What was started before there were halves to move it between.
 		await clear(path, OWN);
-	} catch {
-		// Then the limit of the whole group holds for all of it.
-	}
+		// biome-ignore lint/plugin/silent-catch: then the limit of the whole group holds for all of it.
+	} catch {}
 }
 
 /** Moves all but the worker from `half` to the commands. */
 function clear(path: string, half: string): Promise<void> {
 	return moveAll(path, async () => {
-		const listed = await readFile(join(path, half, "cgroup.procs"), "utf8").catch(() => "");
+		const listed = (await readFile(join(path, half, "cgroup.procs"), "utf8").catch(ignoring(isMissing))) ?? "";
 		return listed.split("\n").filter((pid) => pid !== "" && pid !== String(process.pid));
 	});
 }
@@ -102,6 +101,7 @@ async function moveAll(path: string, list: () => Promise<readonly string[]> | re
 		const pids = await list();
 		if (pids.length === 0) return;
 		// One that has ended meanwhile can't be moved.
+		// biome-ignore lint/plugin/silent-catch: one that has ended meanwhile can't be moved, and needs not be.
 		for (const pid of pids) await writeFile(join(path, COMMANDS, "cgroup.procs"), pid).catch(() => {});
 	}
 }
@@ -160,6 +160,7 @@ function toldOf(kills: Kills | undefined, whose: string): string {
 function killsOf(pid: number): Kills | undefined {
 	const group = new RegExp(`^.*/${PREFIX}[^/]+`).exec(groupOf(pid))?.[0];
 	if (group === undefined) return undefined;
+	// biome-ignore lint/plugin/empty-fallback: a group that ended with its command has nothing left to tell, which `undefined` says.
 	try {
 		// What happens in its halves counts here too.
 		const events = readFileSync(`${FILES}${group}/memory.events`, "utf8");
@@ -176,6 +177,7 @@ function killsOf(pid: number): Kills | undefined {
 
 /** The path of `pid`'s control group; empty where there are none. */
 function groupOf(pid: number): string {
+	// biome-ignore lint/plugin/empty-fallback: a process that ended, or no control groups: empty is what callers take for none.
 	try {
 		return /^0::(\/.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))?.[1] ?? "";
 	} catch {
@@ -198,6 +200,7 @@ const nameOf = (pid: number) => `${PREFIX}${pid}-${statOf(pid)?.started}.scope`;
 type Stat = { readonly parent: number; readonly session: number; readonly started: string };
 
 function statOf(pid: number): Stat | undefined {
+	// biome-ignore lint/plugin/empty-fallback: a process that ended meanwhile has no state to read.
 	try {
 		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
 		// After the name in parentheses, which may hold spaces.
@@ -255,6 +258,7 @@ async function move({
 	];
 	const manager = ["org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager"];
 	const args = [name, "fail", properties.length, ...properties.flat(), 0].map(String);
+	// biome-ignore lint/plugin/empty-fallback: without systemd's user manager there is no group to make; the caller runs it without one.
 	try {
 		await promisify(execFile)(
 			"busctl",

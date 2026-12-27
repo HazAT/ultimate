@@ -13,6 +13,7 @@ import {
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { unlessEnded } from "../shared/errors.ts";
 import { run } from "../shared/git.ts";
 import { localEnv } from "../shared/local-env.ts";
 import { GithubRepository, RepositoryId } from "./contract.ts";
@@ -75,7 +76,7 @@ async function keepLooking(look: () => Promise<void>, context: Context): Promise
 			if (!context.abortSignal?.aborted) reportError("branches: a repository on GitHub", error, context);
 		});
 		// It ends early only with `context`.
-		await sleep(LOOK, context).catch(() => {});
+		await sleep(LOOK, context).catch(unlessEnded(context));
 	}
 }
 

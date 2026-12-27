@@ -30,8 +30,9 @@ import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { NowParts } from "../agent/contract.now.ts";
 import { isClosed } from "../shared/closed.ts";
 import { deliver } from "../shared/deliver.ts";
+import { unlessEnded } from "../shared/errors.ts";
 import { git, tipOf } from "../shared/git.ts";
-import { changedIn, lacking, landedIn, locksOf, movedAt, parentOf, uncommitted } from "./checkout.ts";
+import { changedIn, hasCommit, lacking, landedIn, locksOf, movedAt, parentOf, uncommitted } from "./checkout.ts";
 import { type CutSession, type LoadProblem, LoadProblemEntry } from "./contract.ts";
 import { copyStores, dropOldCopies } from "./copies.ts";
 import { changedAt, failedObjects, loadedAnew, type ObjectFailure, reachesObjects } from "./objects.ts";
@@ -102,7 +103,10 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		const ran = self.table(Ran);
 		const copies = () => join(runtime.value.stateDir, "ultimate-loader");
 
-		/** The messages on their way or there: one to a session whose process doesn't start arrives once it does. */
+		/**
+		 * The messages on their way or there: one to a session whose process doesn't start arrives once it does. A load goes
+		 * on without waiting for its message, which reports its own failure.
+		 */
 		const sent = new Set<string>();
 		const tell = (row: LoadedRow, about: LoadProblem, keys: readonly string[], ctx: Ctx<PiRoamPrincipal>) => {
 			const id = messageId(about.kind, about.commit, keys);
@@ -157,7 +161,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const cut = { sessions: await named(lost, ultimate, ctx), alone };
 			for (const key of keys) way.add(key);
 			const lines = alone ? CUT_LINES : linesOf(failed);
-			tell(row, { kind: "failed", commit, lines, ...(lost.length > 0 && { cut }) }, keys, ctx);
+			void tell(row, { kind: "failed", commit, lines, ...(lost.length > 0 && { cut }) }, keys, ctx);
 		};
 
 		/** This Pi's plugins in folder `folder`, by Pi Roam's name of them, and the folders they are in. */
@@ -245,7 +249,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		const tellLate = async (row: LoadedRow, files: readonly string[], ctx: Ctx<PiRoamPrincipal>) => {
 			const late = await uncommitted(row.folder, files);
 			const lines = `files changed while it was loaded and may run uncommitted:\n${late}`;
-			if (late !== "") tell(row, { kind: "failed", commit: row.commit, lines }, ["late"], ctx);
+			if (late !== "") void tell(row, { kind: "failed", commit: row.commit, lines }, ["late"], ctx);
 		};
 
 		/** Installs the packages that `top` lacks for the commit in `row`; answers whether they are there, else tells why not. */
@@ -274,7 +278,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				refused.set(folder, commit);
 				waits.delete(folder);
 				const lines = `its npm packages could not be installed in ${top}, where those from before still are. It is tried again with the next commit and at a start of the Pi, where a plugin that needs a missing one fails. Installed by hand, what changed in the plugins is loaded too.\n${wordsOf(error)}`;
-				tell(row, { kind: "waiting", commit, lines }, ["install"], ctx);
+				void tell(row, { kind: "waiting", commit, lines }, ["install"], ctx);
 				reload.refused(folder, "its npm packages could not be installed");
 				return false;
 			}
@@ -379,7 +383,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 								]
 							: ["uncommitted", "the checkout has changes that aren't committed", mine.split("\n")];
 					const lines = `${head}:\n${all.slice(0, 20).join("\n")}`;
-					if (Date.now() - from > DIRTY) tell(row, { kind: "waiting", commit, lines }, [key], ctx);
+					if (Date.now() - from > DIRTY) void tell(row, { kind: "waiting", commit, lines }, [key], ctx);
 					return true;
 				}
 				return (await tipOf(folder, target)) !== commit;
@@ -400,7 +404,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				rests.set(folder, Date.now() + AGAIN);
 				why.set(folder, WAITS.copy);
 				const lines = `the stored data could not be copied first: ${wordsOf(error)}`;
-				tell(row, { kind: "waiting", commit, lines }, ["copy"], ctx);
+				void tell(row, { kind: "waiting", commit, lines }, ["copy"], ctx);
 				return;
 			}
 			// Copying took a moment.
@@ -435,7 +439,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				// This plugin was replaced: the load goes on without it.
 				ctx.abortSignal?.throwIfAborted();
 				const lines = `Pi Roam could not apply it: ${wordsOf(error)}`;
-				tell(row, { kind: "failed", commit, lines }, ["apply"], ctx);
+				void tell(row, { kind: "failed", commit, lines }, ["apply"], ctx);
 				reload.refused(folder, lines);
 			} finally {
 				loading.delete(folder);
@@ -446,7 +450,10 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		/** What a load from `from` to `to` brings to `folder`: its commits, newest first, and the plugins whose files it changes. */
 		const broughtBy = async (folder: string, from: string, to: string, changed: readonly string[] | undefined) => {
 			const { dirs, names, roots, tops } = pluginsIn(folder);
-			const commits = await landedIn(folder, from, to, [...roots, ...locksOf(tops)]).catch(() => []);
+			// Since a commit git no longer has, nobody can say what came.
+			const commits = (await hasCommit(folder, from))
+				? await landedIn(folder, from, to, [...roots, ...locksOf(tops)])
+				: [];
 			const touched = new Set((changed ?? []).map((path) => path.split("/")[0] ?? ""));
 			const plugins = [...dirs]
 				.filter(([, dir]) => touched.has(basename(dir)))
@@ -551,7 +558,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 						if (ctx.abortSignal?.aborted) return;
 						reportError("loader: looking at what landed; tried again", error, ctx);
 					}
-					await sleep(EVERY, ctx).catch(() => {});
+					await sleep(EVERY, ctx).catch(unlessEnded(ctx));
 				}
 			} finally {
 				for (const each of [failures, pageErrors, lastApply, marks]) each.stop();

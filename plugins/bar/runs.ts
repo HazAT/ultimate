@@ -15,6 +15,7 @@ import {
 	sleep,
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, type ListedSource, PI_ROAM_CODE, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { codeOf, isMissing } from "../shared/errors.ts";
 import { between, codeAt, commitAt, commitOf, headOf, releaseOf, uncommittedIn, versionAt } from "./commits.ts";
 import { type Code, type PluginSource, Runs, type Told } from "./contract.ts";
 import { barPlugin } from "./plugin.ts";
@@ -228,20 +229,27 @@ function built(root: string, version: string): Code {
 function newerBuild(root: string): string | undefined {
 	const [, install, build, ours = ""] = BUILD.exec(root) ?? [];
 	if (install === undefined) return undefined;
+	let name: string;
 	try {
-		const name = basename(readlinkSync(join(install, "current")));
-		return name === build + ours ? undefined : root.replace(`/pi-roam/${build}${ours}/`, `/pi-roam/${name}/`);
-	} catch {
-		return undefined;
+		name = basename(readlinkSync(join(install, "current")));
+	} catch (error) {
+		// No link: nothing was put in its place.
+		if (isMissing(error) || codeOf(error) === "EINVAL") return undefined;
+		throw error;
 	}
+	return name === build + ours ? undefined : root.replace(`/pi-roam/${build}${ours}/`, `/pi-roam/${name}/`);
 }
 
+/** What the build in `root` calls itself; empty: it has no `package.json`. */
 function versionIn(root: string): string {
+	let text: string;
 	try {
-		return String(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version);
-	} catch {
-		return "";
+		text = readFileSync(join(root, "package.json"), "utf8");
+	} catch (error) {
+		if (isMissing(error)) return "";
+		throw error;
 	}
+	return String(JSON.parse(text).version);
 }
 
 async function sourceNow(

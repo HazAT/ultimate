@@ -121,6 +121,7 @@ async function transcribed(audio: Uint8Array, type: AudioType, key: string, sign
 	if (answer.status === 401) throw refusal("key-refused", messages.message("keyRefused"));
 	if (!answer.ok) throw refusal("openai-failed", messages.message("openaiFailed", answer.status));
 	// A parser's error quotes what it could not read.
+	// biome-ignore lint/plugin/empty-fallback: an answer that isn't JSON has no text, which the refusal below says; the parser's error would quote it.
 	const { text } = ((await answer.json().catch(() => null)) ?? {}) as { readonly text?: unknown };
 	if (typeof text !== "string") throw refusal("openai-failed", messages.message("openaiFailed", answer.status));
 	return text.trim();

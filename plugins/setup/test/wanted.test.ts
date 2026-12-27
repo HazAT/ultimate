@@ -22,7 +22,8 @@ import { ProjectSetup, SET_UP_PROJECT, StandingKind } from "../../agent/contract
 import { Fired } from "../../automations/contract.ts";
 import { RepositoryKind } from "../../branches/contract.ts";
 import { answered, appears, code, resultsOf, World } from "../../crew/test/world.ts";
-import { projectsIn, thingIn } from "../steps.ts";
+import { thingIn } from "../roots.ts";
+import { projectsIn } from "../steps.ts";
 import { SetupStore } from "../store.ts";
 
 const w = new World();

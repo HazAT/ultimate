@@ -12,6 +12,7 @@ import {
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { ServerRuntime, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
 import { LandedFiles } from "../branches/contract.server.ts";
+import { unlessEnded } from "../shared/errors.ts";
 import { FILES } from "../shared/project-files.ts";
 import { AGENTS_FOLDER, agentsIn, isShipped, type OwnFile } from "./agent-files.ts";
 import { OwnAgents } from "./agents.ts";
@@ -70,7 +71,7 @@ export function serveOwnAgents(host: FacetHost<PiRoamPrincipal>): void {
 				let shown = (await next()) ?? { state: "failed" as const, agents: [], more: 0 };
 				void (async () => {
 					while (!own.abortSignal?.aborted) {
-						await sleep(EVERY, own).catch(() => {});
+						await sleep(EVERY, own).catch(unlessEnded(own));
 						const now = await next();
 						if (now === undefined || JSON.stringify(now) === JSON.stringify(shown)) continue;
 						shown = now;

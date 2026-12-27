@@ -312,7 +312,11 @@ export default defineFacet((host) => {
 			const since = sinceNow();
 			const gone = await workOf(thing())
 				?.gone({}, context)
-				.catch(() => undefined);
+				.catch((error) => {
+					if (!context.abortSignal?.aborted)
+						reportError("specialists: what is gone as a tool begins", error, context);
+					return undefined;
+				});
 			return { since, gone: gone ?? null };
 		};
 		/** The file `args` of `write` or `edit` name, from the repository's top; `undefined`: it is in no folder of `now`. */

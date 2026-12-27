@@ -648,6 +648,7 @@ async function cross(host: Host<PiRoamPrincipal>, leaving: Leaving, t: T, contex
 				error instanceof Refused || isChordError(error, "forbidden") || isChordError(error, "invalid");
 			if (!isRefused && Date.now() < until) continue;
 			// A try before may have arrived and only its reply been lost.
+			// biome-ignore lint/plugin/empty-fallback: not known to be there means it is sent again, and the same words sent again are the same message.
 			const isThere = await arrived().catch(() => undefined);
 			if (isThere) break;
 			// Still on its way, maybe: the same words sent again are the same message.

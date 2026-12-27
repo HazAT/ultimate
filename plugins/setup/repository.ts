@@ -25,7 +25,7 @@ import {
 } from "../branches/contract.ts";
 import { mask } from "../functions/contract.server.ts";
 import { foundIn, isShortened, remotesOf, shown } from "./found.ts";
-import { type Root, thingIn } from "./steps.ts";
+import { type Root, thingIn } from "./roots.ts";
 
 /** What was typed for a name can be an address with a password in it. */
 const refused = (why: string) => invalid("args", `setup: ${mask(why)}`);

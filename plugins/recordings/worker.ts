@@ -63,6 +63,7 @@ export const recordings: MentionTypeWorker<Recording> = {
 
 /** `bytes` as text, without the character they are `cut` within; `undefined`: no text, as Pi Roam's own files tell it. */
 function textIn(bytes: Uint8Array, cut: boolean): string | undefined {
+	// biome-ignore lint/plugin/empty-fallback: bytes that aren't UTF-8 are no text, which is what this asks.
 	try {
 		return bytes.includes(0) ? undefined : new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: cut });
 	} catch {

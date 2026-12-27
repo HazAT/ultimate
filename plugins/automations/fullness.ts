@@ -15,6 +15,7 @@ import type {
 	SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { tokensOf } from "../shared/context-size.ts";
+import { unlessEnded } from "../shared/errors.ts";
 import { followWindows, type Windows } from "../shared/windows.ts";
 import { askedAtIn } from "./by-self.ts";
 import type { Fullness } from "./contract.ts";
@@ -70,7 +71,7 @@ export function followFullness({ session, harness, settings, run }: Sources, con
 				} catch (error) {
 					if (context.abortSignal?.aborted) return;
 					reportError("automations: telling how full the context is; tried again", error, context);
-					await sleep(AGAIN_MS, context).catch(() => {});
+					await sleep(AGAIN_MS, context).catch(unlessEnded(context));
 				}
 			}
 		} finally {

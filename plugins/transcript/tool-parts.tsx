@@ -157,6 +157,7 @@ export const textOf = (value: JsonValue | undefined): string => (typeof value ==
 
 /** What the call answered, where that is a JSON object. */
 export function answerOf(call: ToolCall): JsonObject {
+	// biome-ignore lint/plugin/empty-fallback: output that isn't JSON has no fields to show, as one that is no object.
 	try {
 		const answer: unknown = JSON.parse(call.output);
 		return typeof answer === "object" && answer !== null && !Array.isArray(answer) ? (answer as JsonObject) : {};

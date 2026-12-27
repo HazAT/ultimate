@@ -27,6 +27,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, OwnerAccess, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { settled } from "../shared/errors.ts";
 import { type MainModel, MainModels } from "./contract.server.ts";
 import { StandingId } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -61,7 +62,7 @@ export function serveSession(host: FacetHost<PiRoamPrincipal>): void {
 		/** Runs `fn` after those before it, also when they failed. */
 		const queued = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> => {
 			const run = last.then(() => runtime.value.host.root(fn, BACKGROUND_CONTEXT));
-			last = run.catch(() => {});
+			last = settled(run);
 			return run;
 		};
 		return {

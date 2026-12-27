@@ -312,6 +312,7 @@ export class Clone {
 				env.remove(this.#where.worktree + suffix, { recursive: true, force: true }, this.#ctx),
 			);
 		// Only an empty one goes: other branches' clones are beside it.
+		// biome-ignore lint/plugin/silent-catch: it fails while other branches' clones are beside it, which is what it asks.
 		await this.#run('rmdir "$(dirname "$1")" 2>/dev/null', [this.#path]).catch(() => {});
 	}
 

@@ -160,11 +160,11 @@ function unsentTo(session: SessionId, person: PersonId): string {
 				(key) => key.startsWith(`pi.page-slot:${person}:pi.transcript.${slot}:`) && key.includes(`:${session}/`),
 			)
 			.map((key) => JSON.parse(localStorage.getItem(key) ?? "{}").value);
+	// biome-ignore lint/plugin/empty-fallback: no storage, or another shape than ours: nothing typed can be read.
 	try {
 		const sent: readonly { readonly message: readonly Segment[] }[] = stored("unanswered").flat();
 		return [...sent.map(({ message }) => wordsOf(message)), ...stored("draft").map(wordsOf)].join("\n").trim();
 	} catch {
-		// No storage, or another shape than ours to read.
 		return "";
 	}
 }

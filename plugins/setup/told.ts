@@ -3,7 +3,7 @@ import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { idOf, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
 import { StandingKind } from "../agent/contract.ts";
 import { RepositoryKind } from "../branches/contract.ts";
-import { type Root, thingIn } from "./steps.ts";
+import { type Root, thingIn } from "./roots.ts";
 import { SetupStore } from "./store.ts";
 
 export async function checksLine(session: SessionId, root: Root): Promise<string[]> {
