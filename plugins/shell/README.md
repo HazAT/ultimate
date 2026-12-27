@@ -4,7 +4,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 
 ## The sidebar
 
-- **A project is a tree.** @ultimate stands on top, the sessions people started there hang right below it, each a line in small type with its mark on the line, newest first, then its *coordinators* (the agents of branches, `ultimate.branches`), and everybody's helpers (subagents) stand one step further in. At the end, folded, what landed and what was concluded without landing: the same rows, the newest five first. One marked "kept" still has work nobody landed.
+- **A project is a tree.** @ultimate stands on top, the sessions people started there hang right below it, each a line in small type with its mark on the line, newest first (not at the least detail), then its *coordinators* (the agents of branches, `ultimate.branches`), and everybody's helpers (subagents) stand one step further in. At the end, folded, what landed and what was concluded without landing: the same rows, the newest five first. One marked "kept" still has work nobody landed.
 - **Only the project you are in is unfolded**, and it stands on top, below Ultimate and what is pinned; the others follow by when somebody last wrote or an agent last answered there, in the sessions you see. When you go to
   another project it unfolds, the one before folds, and everything glides to its new place in the same half second; the sidebar scrolls up, so far that the row you pressed stays in sight. A press in the sidebar counts for nothing
   meanwhile, so a double click can't hit another row. After Back, Forward or a reload, and with reduced motion, everything is in its place at once. On a page of no project the last one stays unfolded.

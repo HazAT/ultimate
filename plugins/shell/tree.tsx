@@ -265,7 +265,8 @@ export const ProjectBlock = memo(function ProjectBlock({
 		);
 	};
 	const line = itemsOf(shown.flying);
-	const sessions = shown.others.flatMap((session) => others.get(session) ?? []);
+	// Not at the sidebar's least detail, as the global Ultimate's.
+	const sessions = model.thingsShown === "none" ? [] : shown.others.flatMap((session) => others.get(session) ?? []);
 	const landing = itemsOf(shown.handed);
 	const landed = itemsOf(shown.landed);
 	const concluded = itemsOf(shown.concluded);
