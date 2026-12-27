@@ -11,6 +11,7 @@ import { type Elsewhere, isAway, OnMachine, useElsewhere } from "../branches/con
 import { GoalsKind } from "../goals/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { SpecialistsKind } from "../specialists/contract.ts";
+import { Apps } from "./apps.tsx";
 import { Ended, Sessions } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
 import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
@@ -281,7 +282,8 @@ export const ProjectBlock = memo(function ProjectBlock({
 	const things = useProjectThings(model, row, standing?.name, goal, false);
 	const apps = useProjectThings(model, row, standing?.name, goal, true);
 	const listing = apps.things(row.workspace, row.path, listed, grouping);
-	const hasApps = listing.kind === "ready" && listing.content.length > 0;
+	const appRows = listing.kind === "ready" ? listing.content : [];
+	const hasApps = appRows.length > 0;
 	const none = model.thingsShown === "none";
 	return (
 		<AskingNow value={asking}>
@@ -353,11 +355,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 									title={t("concludedTitle")}
 								/>
 							</div>
-							{Places === undefined || !hasApps ? null : (
-								<div className={`${styles.tree} ${tree.apps}`} data-ultimate-apps="">
-									<Places model={apps} root={row.workspace} />
-								</div>
-							)}
+							{hasApps ? <Apps model={apps} rows={appRows} /> : null}
 							{specialistsThing === undefined
 								? null
 								: specialists.map((each) => {
