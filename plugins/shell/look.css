@@ -32,6 +32,9 @@
 	--u-error: light-dark(oklch(0.56 0.19 25), oklch(0.7 0.17 25));
 	--u-amber: light-dark(oklch(0.555 0.163 48.998), oklch(0.879 0.169 91.605));
 	--u-news: light-dark(oklch(0.56 0.2 256), oklch(0.74 0.11 255));
+	/* The number of what waits for you: the same in both themes. */
+	--u-count: oklch(0.828 0.189 84.429);
+	--u-count-ink: oklch(0.27 0.06 60);
 	--u-diff-add: light-dark(oklch(0.46 0.13 160), oklch(0.78 0.14 160));
 	--u-diff-del: light-dark(oklch(0.5 0.18 25), oklch(0.72 0.16 25));
 	--u-terminal: light-dark(oklch(0.955 0.003 270), oklch(0.155 0.003 270));

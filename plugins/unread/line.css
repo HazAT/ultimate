@@ -1,4 +1,4 @@
-/* The colour of the line above what is new (`line.tsx`). */
+/* The colour of the line above what is new (`line.tsx`): blue, as everything new to read; amber is for what waits for an answer. */
 :root {
-	--ultimate-new: light-dark(oklch(0.555 0.163 48.998), oklch(0.828 0.189 84.429));
+	--ultimate-new: var(--u-news, var(--semantic-color-icon-information));
 }

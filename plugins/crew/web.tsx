@@ -11,6 +11,7 @@ import {
 	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentProps } from "react";
+import { duration } from "../shared/duration.ts";
 import { EventCard, EventCode } from "../shared/event-card.tsx";
 import { guarded, saying } from "../shared/guard.tsx";
 import { AgentsKind, AgentsView } from "./agents.ts";
@@ -24,7 +25,6 @@ import { crewPlugin } from "./plugin.ts";
 import { useDrawn } from "./running-view.tsx";
 import { DRAFT, HandedOver } from "./side.ts";
 import { draftCard, HandedOverCard, HandOff, PlainHandedOver, SideStart } from "./side-view.tsx";
-import { duration } from "./words.ts";
 
 const FAMILY = ["family", "own"] as const;
 const broken = saying(messages.message("broken"));
@@ -87,10 +87,10 @@ function describe({ args }: CardCall): Label {
 
 /** How a run ended: the verdict, the command, and the end of its output folded away. */
 function TestEnded({ entry }: EntryRendererProps<TestEnd>) {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
 	const { outcome, reason, command, ms, tail, log } = entry.data;
 	useDrawn(log);
-	const time = duration(ms);
+	const time = duration(ms, locale);
 	return (
 		<EventCard
 			data={{ "data-crew-test": outcome }}
