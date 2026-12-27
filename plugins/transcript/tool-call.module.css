@@ -776,6 +776,13 @@ a.pageTitle:hover {
 	}
 }
 
+/* Where the head has no room for a skill's size, its path says it. */
+@media (width >= 45rem) {
+	.skillSize {
+		display: none;
+	}
+}
+
 /* A finger's size. */
 @media (pointer: coarse) {
 	.trigger {

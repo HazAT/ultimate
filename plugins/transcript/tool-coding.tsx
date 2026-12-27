@@ -318,7 +318,10 @@ const SKILL: Look = {
 		return (
 			<>
 				<span className={styles.brand}>{name}</span>
-				<span className={styles.faint}> · {t(isHome(path) ? "skillHome" : "skillProject")}</span>
+				<span className={`${styles.faint} ${styles.lines}`}>
+					{" "}
+					· {t(isHome(path) ? "skillHome" : "skillProject")}
+				</span>
 			</>
 		);
 	},
@@ -326,15 +329,14 @@ const SKILL: Look = {
 		const { t, locale } = useMessages(messages);
 		if (call.status !== "done" || call.output === "") return null;
 		return (
-			<span>
-				{t("tokens", about(tokensIn(call.output.length), locale))}
-				<span className={styles.lines}> · {t("lines", lineCount(call.output))}</span>
+			<span className={styles.lines}>
+				{t("tokens", about(tokensIn(call.output.length), locale))} · {t("lines", lineCount(call.output))}
 			</span>
 		);
 	},
 	Action: openFile(undefined, (call) => skillFileOf(call) ?? ""),
 	Body: function SkillBody({ call }) {
-		const { t } = useMessages(messages);
+		const { t, locale } = useMessages(messages);
 		const [whole, setWhole] = useState(false);
 		const path = skillFileOf(call) ?? "";
 		const shown = useShortPath(path, call);
@@ -350,7 +352,13 @@ const SKILL: Look = {
 			<>
 				<Section tone="faint">
 					<span className={styles.skillPath}>
-						<span title={path}>{shown}</span>
+						<span title={path}>
+							{shown}
+							<span className={styles.skillSize}>
+								{" · "}
+								{t("tokens", about(tokensIn(call.output.length), locale))}
+							</span>
+						</span>
 						<button
 							aria-pressed={whole}
 							className={styles.skillSwitch}
