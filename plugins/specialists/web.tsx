@@ -4,10 +4,20 @@ import { thingPage } from "@earendil-works/pi-roam/v1/web";
 import { composerPart, entryRenderer, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentProps } from "react";
 import { guarded, saying } from "../shared/guard.tsx";
-import { AskToBuild, Greeting, PlainWish, WishEntry, wishCard } from "./chat.tsx";
-import { SpecialistsKind, SpecialistsView, Wish } from "./contract.ts";
+import {
+	AnswerEntry,
+	AskedEntry,
+	AskToBuild,
+	askCard,
+	Greeting,
+	PlainAnswer,
+	PlainWish,
+	WishEntry,
+	wishCard,
+} from "./chat.tsx";
+import { Answer, Asked, SpecialistsKind, SpecialistsView, Wish } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER } from "./names.ts";
+import { ASK_SPECIALIST, ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER } from "./names.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { SignOf } from "./signs.tsx";
 import { READ, SpecialistsPage } from "./view.tsx";
@@ -44,6 +54,7 @@ export default defineFacet((_host, self) => {
 		component: guarded("the key that asks @ultimate to build", AskToBuild),
 	});
 	toolCard(self, ASK_ULTIMATE, wishCard);
+	toolCard(self, ASK_SPECIALIST, askCard);
 	for (const [tool, words] of [
 		[REMEMBER, "remembered"],
 		[RECALL, "recalled"],
@@ -52,4 +63,6 @@ export default defineFacet((_host, self) => {
 	] as const)
 		toolCard(self, tool, { describe: () => ({ kind: "tool", verb: messages.message(words) }) });
 	entryRenderer(self, Wish, guarded("what a specialist asks for", WishEntry, PlainWish));
+	entryRenderer(self, Asked, guarded("what another specialist asks", AskedEntry, PlainWish));
+	entryRenderer(self, Answer, guarded("what came of a question to another specialist", AnswerEntry, PlainAnswer));
 });

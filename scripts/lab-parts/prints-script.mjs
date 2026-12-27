@@ -49,6 +49,7 @@ const SECTIONS = "Section views";
 export const CHATS = [
 	["composer", "A tune for a print that is done: short, and kind at night."],
 	["designer", "A box with a lid that closes by magnets, 80 × 60 × 40 mm."],
+	["designer", "A case for the beeper that snaps shut. Ask the Composer for a tune it plays when it closes."],
 	["designer", "A stand for my phone, 70 degrees, with room for the cable below.", "Show me a cut through the slot."],
 ];
 export const BRANCHES = { [SECTIONS]: "landed" };
@@ -129,6 +130,36 @@ export const PRINTS = [
 		steps: () => [
 			...part("box-with-lid", { angle: 0, slot: 0, wall: 1.8 }, "# Box with a lid\n\n80 × 60 × 40 mm, four magnets of 6 × 2 mm."),
 			{ say: "The box is ready, 80 × 60 × 40 mm inside. Four magnets of 6 × 2 mm hold the lid; the pockets are 0.1 mm wider, so they press in without glue." },
+		],
+	},
+	{
+		match: /A case for the beeper that snaps shut/,
+		steps: () => [
+			...part("beeper-case", { angle: 0, slot: 0, wall: 1.6 }, "# Beeper case\n\nSnaps shut without screws; a tune plays when it closes."),
+			{
+				calls: [
+					{
+						name: "ask_specialist",
+						args: {
+							specialist: "composer",
+							subject: "beeper-case",
+							text: "**A tune for when the beeper case snaps shut.** Under a second, and quiet: it may close at night. Put it in a file of yours and tell me its path: I name it in `designs/beeper-case/README.md`.",
+						},
+					},
+				],
+			},
+			{ say: "The case is ready: walls of 1.6 mm, and it snaps shut without screws. I asked the Composer for a tune it plays when it closes; it comes here once it is written." },
+		],
+	},
+	{
+		match: /another specialist of this project, asks you this for its work/,
+		steps: () => [{ calls: [write("tunes/beeper-case.txt", "e g\n")] }, { say: "Two short notes going up, half a second, soft enough for the night: `tunes/beeper-case.txt`." }],
+	},
+	{
+		match: /Composer answered what you asked it/,
+		steps: () => [
+			{ calls: [{ name: "edit", args: { path: "designs/beeper-case/README.md", edits: [{ oldText: "a tune plays when it closes.", newText: "it plays `tunes/beeper-case.txt` when it closes." }] } }] },
+			{ say: "The Composer wrote the tune: `tunes/beeper-case.txt`, two soft notes going up. The case's README names it." },
 		],
 	},
 	{
