@@ -4,7 +4,7 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 
 ## For people
 
-- **Who is speaking** stands above each turn of an agent: @ultimate, a coordinator by its label, a helper with its role, a specialist by its name, a thread, or the session by its title, with the sign and colour they have
+- **Who is speaking** stands above each turn of an agent: @ultimate, a coordinator by its label, a helper with its role, a specialist by its name, a thread, a side chat by its title with @ultimate's U in grey, or another session by its title, with the sign and colour they have
   in the sidebar. Once per turn, not above each paragraph; it isn't part of what you copy.
 - **Above who is speaking**, as a divider across the chat, what changed at that run: another model or thinking level, or the provider's cache missed. It is [`ultimate.context`](../context/README.md)'s.
 - **A run is one line.** While the agent works it begins with what the agent does right now ("Reading", "Scripting"), counts what it did so far and shows the step it is on with its newest thoughts. Done, one quiet line stays ("Worked · 3 reads · 1 command · 9 steps · 1m 3s"). A press unfolds the

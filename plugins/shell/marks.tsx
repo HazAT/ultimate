@@ -40,9 +40,22 @@ export const useMachineOf = (session: WorkspaceId) => {
 };
 /** The projects whose lander lands something now. */
 export const LandingAt = createContext<ReadonlySet<WorkspaceId>>(new Set());
-/** What we know of a session beyond its row: that it is @ultimate, or its branch. */
-type Known = { readonly ultimate: ReadonlySet<WorkspaceId>; readonly branches: ReadonlyMap<WorkspaceId, OurBranch> };
-export const KnownOf = createContext<Known>({ ultimate: new Set(), branches: new Map() });
+/**
+ * What we know of a session beyond its row: that it is @ultimate, or its branch, or a specialist's chat; and the places
+ * with an Ultimate, whose other sessions are side chats beside it.
+ */
+type Known = {
+	readonly ultimate: ReadonlySet<WorkspaceId>;
+	readonly branches: ReadonlyMap<WorkspaceId, OurBranch>;
+	readonly chats: ReadonlySet<WorkspaceId>;
+	readonly beside: ReadonlySet<WorkspaceId>;
+};
+export const KnownOf = createContext<Known>({
+	ultimate: new Set(),
+	branches: new Map(),
+	chats: new Set(),
+	beside: new Set(),
+});
 
 export function knownOf(ours: readonly Ours[], global: Global | undefined): Known {
 	return {
@@ -51,6 +64,11 @@ export function knownOf(ours: readonly Ours[], global: Global | undefined): Know
 			...(global === undefined ? [] : [global.row.workspace]),
 		]),
 		branches: new Map(ours.flatMap(({ branches }) => branches.map((each) => [each.session as WorkspaceId, each]))),
+		chats: new Set(ours.flatMap(({ specialists }) => specialists.flatMap(({ chats }) => chats as WorkspaceId[]))),
+		beside: new Set([
+			...ours.flatMap(({ row, ultimate }) => (ultimate === null ? [] : [row.workspace])),
+			...(global === undefined ? [] : [global.pi]),
+		]),
 	};
 }
 
@@ -66,7 +84,11 @@ export function Mark({ row }: { readonly row: RailRow }) {
 	// That an answer is new is said beside the mark.
 	const state = stands === "unread" ? restOf(branch) : stands;
 	if (known.ultimate.has(row.workspace)) return <Tile state={state} />;
-	return branch === undefined ? <Node state={state} /> : <BranchTile hue={branch.hue} state={state} />;
+	if (branch !== undefined) return <BranchTile hue={branch.hue} state={state} />;
+	// A specialist's chat hangs on the line from its tile.
+	const parent = row.path.at(-2);
+	const isSide = parent !== undefined && known.beside.has(parent) && !known.chats.has(row.workspace);
+	return isSide ? <SideTile state={state} /> : <Node state={state} />;
 }
 
 const SILENT: ReadonlySet<State> = new Set(["idle", "landed", "concluded"]);
@@ -232,6 +254,16 @@ export function LanderTile({ row }: { readonly row: RailRow }) {
 		<span className={`${styles.tile} ${styles.landerTile}`}>
 			<Merge />
 			<Dot className={`${styles.dot} ${styles.presence}`} state={lands ? "landing" : "idle"} />
+		</span>
+	);
+}
+
+/** A side chat's mark: @ultimate's tile in grey, as it is Ultimate in a chat beside the project's own. */
+export function SideTile({ state }: { readonly state: State }) {
+	return (
+		<span className={`${styles.tile} ${styles.sideTile}`} data-ultimate-side="">
+			<span aria-hidden>U</span>
+			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
 		</span>
 	);
 }

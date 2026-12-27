@@ -28,6 +28,11 @@
 	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-ui);
 }
 
+.side {
+	background: color-mix(in oklab, var(--semantic-color-text-secondary) 14%, transparent);
+	color: var(--semantic-color-text-secondary);
+}
+
 .big {
 	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-ui);
 }
