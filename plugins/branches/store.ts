@@ -459,8 +459,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			// What landed is looked for where it landed, also once the owner chose another target.
 			const landed =
 				row.last?.outcome === "landed" ? await tx.get(submissions, { submission: row.last.submission }) : undefined;
-			const { project, gitBranch, worktree, tip, discard } = row;
+			const { branch, project, gitBranch, worktree, tip, discard } = row;
 			return {
+				branch,
 				folder: repository.folder,
 				target: landed?.target ?? repository.target,
 				aim: repository.target,
@@ -732,8 +733,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const askedOf = async (tx: Tx, row: SubmissionRow): Promise<Asked | undefined> => {
 			const settings = await tx.get(repositories, { repository: row.repository });
 			if (settings?.removed !== 0) return undefined;
-			const { target, checks, setup, push } = settings;
-			return { commit: row.commit, target, checks, setup, push };
+			const { target, checks, setup, push, after } = settings;
+			return { commit: row.commit, target, checks, setup, push, after };
 		};
 		const approvals: JobHandle<{ submission: SubmissionId; session: SessionId }, unknown, undefined> = self.job(
 			ApproveJob,
@@ -865,7 +866,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			const state = landed.kind === "landed" ? "landed" : of.state === "closed" ? "closed" : "failed";
 			tx.update(branches, { branch }, { state, last, changedAt: at });
 			if (state !== "failed") clean(tx, of);
-			if (landed.kind === "landed")
+			if (landed.kind === "landed") {
 				tellStarter(tx, of, {
 					id: `landed:${submission}`,
 					text: landedText({
@@ -877,7 +878,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						unpushed: landed.push.reason && plainPush(landed.push.reason),
 					}),
 				});
-			else
+				// Its starter set it, or its @ultimate: a message that wakes, as somebody has to look.
+				if (landed.after)
+					tellStarter(tx, of, {
+						id: `after-failed:${submission}`,
+						text: `The branch "${of.title}" landed on ${target}, but the command after landing failed: ${withoutFolders(landed.after, folders)}`,
+					});
+			} else
 				tell(tx, {
 					session: of.session,
 					id: `not-landed:${submission}`,
@@ -962,9 +969,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			tx.update(submissions, { submission: row.submission }, { landing: 1 });
 			if (branch.state === "submitted")
 				tx.update(branches, { branch: row.branch }, { state: "landing", changedAt: epochNow() });
-			const { folder, common, root, checks, setup, push } = settings;
+			const { folder, common, root, checks, setup, push, after } = settings;
 			const { title, session, project } = branch;
-			return { ...row, folder, common, root, checks, setup, push, title, session, project };
+			return { ...row, folder, common, root, checks, setup, push, after, title, session, project };
 		};
 
 		/** In `tx`: closes branch `row`, drops what it had queued (`landing`: the one landing too) and cleans up. */
@@ -983,7 +990,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				repositories,
 				{
 					map: settingsOf,
-					reads: ["folder", "target", "checks", "setup", "isolate", "worktrees", "prefix", "push"],
+					reads: [
+						"folder",
+						"target",
+						"checks",
+						"setup",
+						"isolate",
+						"worktrees",
+						"prefix",
+						"push",
+						"preview",
+						"after",
+					],
 				},
 				{
 					one: ({ repository }: { repository: RepositoryId }) =>

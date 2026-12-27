@@ -212,6 +212,10 @@ export const RepositoryFields = {
 	push: str({ max: 200 }),
 	target: str({ min: 1, max: 200 }),
 	isolate: bool(),
+	/** How a branch's app starts, one command with `$PORT`; empty: no previews. */
+	preview: str({ max: 4_000 }),
+	/** Run in the project's folder once a landing moved the target; empty: none. */
+	after: str({ max: 4_000 }),
 };
 /** What to change of a project's, which only the global @ultimate names; nothing: it is only read. */
 export const RepositoryWanted = obj({
@@ -223,12 +227,14 @@ export const RepositoryWanted = obj({
 	push: opt(RepositoryFields.push),
 	target: opt(RepositoryFields.target),
 	isolate: opt(RepositoryFields.isolate),
+	preview: opt(RepositoryFields.preview),
+	after: opt(RepositoryFields.after),
 });
 export type RepositoryWanted = Static<typeof RepositoryWanted>;
 
 /** How a project lands, as an agent is told it: what looks like a secret is blanked. */
 const LANDING = { checks: arr(obj({ command: str(), minutes: int() })), setup: arr(str()), push: str() };
-export const RepositoryShown = obj({ ...LANDING, target: str(), isolate: bool() });
+export const RepositoryShown = obj({ ...LANDING, target: str(), isolate: bool(), preview: str(), after: str() });
 export type RepositoryShown = Static<typeof RepositoryShown>;
 
 /** What a folder says of it by itself, in an older Ultimate's settings and git's remotes. Nobody set it here. */
@@ -251,6 +257,8 @@ export const RepositoryNow = obj({
 		push: opt(LANDING.push),
 		target: opt(str()),
 		isolate: opt(bool()),
+		preview: opt(str()),
+		after: opt(str()),
 	}),
 	now: RepositoryShown,
 	/** What a change means for what lands and works there, in sentences. */
@@ -360,7 +368,7 @@ export type ProjectReady = Static<typeof ProjectReady>;
  * knows how serves it (`ultimate.setup`, which finds out who may); without that the tools fail.
  */
 export const ProjectSetup = agentPlugin.remote("project-setup", {
-	version: 4, // a coordinator's model, a project's other settings
+	version: 5, // previews and the command after a landing
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

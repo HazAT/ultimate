@@ -20,6 +20,8 @@ the outer one's, unless it gets its own. Its settings:
 | `checks` | shell commands run in order on the merged result, each with a limit in minutes | none; 30 minutes |
 | `setup` | shell commands run in each new worktree, such as installing packages; the lander's own worktree gets them too | none |
 | `push` | a remote the target is pushed to after each landing, never by force | none |
+| `after` | one command run in `folder` after each landing, once the target moved and was pushed, such as a restart; at most 10 minutes | none |
+| `preview` | one command that starts the app in a branch's worktree, listening on `$PORT` ([Previews](#previews)) | none |
 | `isolate` | whether each branch gets a worktree of its own | on |
 | `worktrees` | where new worktrees go | `~/.local/share/ultimate-branches/<repository>/` |
 | `prefix` | what the git branches' names start with | `ultimate/` |
@@ -90,9 +92,20 @@ rights of the server's user. A branch that needed a yes once needs one for good.
 - Every owner gets the question in their Inbox, with the commit, the changed files, the divergence, the commands that will run and the push. The first
   answer counts. An Admin who is no owner isn't asked, and no agent can answer.
 - It also names who wrote last in the session that started the branch. That is a hint, no proof of who asked.
-- A yes covers this commit, target, checks, setup and push. If one of them changes, or the branch submits again, the question is asked anew.
+- A yes covers this commit, target, checks, setup, push and `after`. If one of them changes, or the branch submits again, the question is asked anew.
 - A no goes back to the branch in the owner's words. No answer within a week counts as a no.
 - Other submissions don't wait for it.
+
+## Previews
+
+Where a project sets `preview`, a coordinator calls `preview {}` (directly) for a link to the running change, which it puts on the card that asks a person's yes.
+
+- **It starts the command** in the branch's worktree, with a free port as `$PORT`, and waits up to 60 s for an HTTP answer; one that ends or doesn't answer is refused with the end of what it printed. Called again, as after a new commit, it starts anew on the same port, so the link stays.
+- **The link** is a private port forward of This device, opened in the coordinator's name ([Pi Roam's port forwards](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/ports/README.md)): it opens for the owner whose Radius account the Pi uses, on any of their devices, and for nobody else. Without Radius, or with remote access off, there is none, and `note` says why; `local` works on this machine only. The agents' port forward tools' switches don't govern it.
+- **It ends** when the branch lands or is concluded (before its worktree goes), after 24 hours, when its command ends, and at a restart of the Pi. A coordinator that stops leaves it up until one of these; a reload of this plugin leaves it running. A third preview in a repository ends the oldest.
+- **Limits:** only for branches on This device in a worktree of their own. It shows the branch, not the branch merged with the latest target. Files git ignores, such as a `.env`, come only through `setup`.
+
+`after` runs as part of the landing, so the next one waits for it. A run after a crash may run it again. Its failure leaves the landing as it is, and is told to whoever started the branch, with the end of its output. An owner's yes covers it as it covers checks.
 
 ## Its changes, beside its chat
 
