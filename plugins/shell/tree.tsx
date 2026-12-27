@@ -12,7 +12,7 @@ import { GoalsKind } from "../goals/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { SpecialistsKind } from "../specialists/contract.ts";
 import { Apps } from "./apps.tsx";
-import { Ended, Sessions } from "./groups.tsx";
+import { Ended, OneLine, Sessions } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
 import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
 import { messages } from "./messages.ts";
@@ -503,7 +503,10 @@ const GOAL_LINES = {
 	),
 };
 
-/** The global Ultimate, above the projects: @ultimate's row, with no project around it, and its memory below it. */
+/**
+ * The global Ultimate, above the projects: @ultimate's row, with no project around it, the sessions started outside
+ * projects on a line from its tile, and its memory below them.
+ */
 export function GlobalRow({
 	global,
 	model,
@@ -527,10 +530,30 @@ export function GlobalRow({
 	const forYou = forYouIn(useContext(UnreadOf), [row.workspace]);
 	useTellTabs(pi, { ultimate: sessionOf(row.workspace), state, forYou, tabs: [] });
 	const memoryModel = useGlobalMemory(places, pi, memory);
+	const level = places.source.useLevel(places.root, places.rootPath);
+	const pins = useShownPins();
+	// As a project's sessions: not at the sidebar's least detail.
+	const loose =
+		level.kind !== "ready" || places.thingsShown === "none"
+			? []
+			: places
+					.level(level.value)
+					.sessions.filter(
+						(each): each is WorkspaceRow =>
+							each.kind === "workspace" && each.workspace !== row.workspace && !pins?.has(each.workspace),
+					)
+					.map(plainly);
 	return (
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
 				<Standing model={useStandingModel(model, pi, memory, "globalMemory", automations)} row={row} stuck={0} />
+				{loose.length === 0 ? null : (
+					<div className={`${tree.rows} ${tree.chats} ${tree.loose}`}>
+						{loose.map((each) => (
+							<OneLine key={each.workspace} model={model} row={each} />
+						))}
+					</div>
+				)}
 				{/* As Project memory: not while the sidebar shows no things. */}
 				{Places === undefined || places.thingsShown === "none" ? null : (
 					<div className={styles.tree}>
