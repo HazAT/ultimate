@@ -38,6 +38,8 @@ const kept = {
 	chord: { plugins: plugins.chord.plugins.map((name) => `plugins/${name}`) },
 	exports: Object.fromEntries(Object.entries(plugins.exports).map(([key, path]) => [key, inside(path)])),
 	os: ["linux", "darwin"],
+	// Only for npx: the command itself runs on the Node that comes with Pi Roam. Tried with 20 and 22.
+	engines: { node: ">=20" },
 	dependencies: plugins.dependencies,
 	peerDependencies: plugins.peerDependencies,
 	// So that `npx ultimate` doesn't bring a Pi Roam of npm along: the command installs pi.dev's.

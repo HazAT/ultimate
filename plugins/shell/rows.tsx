@@ -1,6 +1,8 @@
 // The rows of @ultimate, a coordinator and the lander: Pi Roam's row, and below it a line of ours that says how it stands.
 import { sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { HistoryIcon, NeurologyIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AddIcon, HistoryIcon, homePath, NeurologyIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { reasonOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
@@ -101,7 +103,7 @@ export function endedAt({ branch, row }: Pick<Item, "branch" | "row">) {
 	return row?.presence.kind === "present" ? row.presence.touchedAt : branch.changedAt;
 }
 
-/** `model` for @ultimate's row, whose menu also opens its memory. */
+/** `model` for @ultimate's row, whose menu also opens its memory, and at the sidebar's least detail starts a session where its + is gone. */
 export function useStandingModel(
 	model: RailModel,
 	workspace: WorkspaceId,
@@ -113,6 +115,9 @@ export function useStandingModel(
 	const links = useLinks();
 	const href = links.href({ kind: "thing", workspace, thing });
 	const listed = automations && links.href({ kind: "thing", workspace, thing: automations });
+	const facts = model.source.useFacts(workspace);
+	const starts =
+		model.thingsShown === "none" && facts.kind === "ready" && facts.value.makes.includes(SessionWorkspace.name);
 	return useMemo(() => {
 		const { menus } = model;
 		const memory = {
@@ -136,6 +141,17 @@ export function useStandingModel(
 							href: listed,
 						},
 					]),
+			...(starts
+				? [
+						{
+							...memory,
+							id: shellPlugin.id("new-session"),
+							title: messages.message("newSession"),
+							icon: AddIcon,
+							href: homePath(["~new", workspace], CodingApp),
+						},
+					]
+				: []),
 		];
 		return {
 			...model,
@@ -147,7 +163,7 @@ export function useStandingModel(
 				},
 			},
 		};
-	}, [model, href, listed, title]);
+	}, [model, href, listed, title, starts, workspace]);
 }
 
 /** How many are stuck: also where they are out of sight. */

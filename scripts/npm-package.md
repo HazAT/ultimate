@@ -7,13 +7,13 @@ work through agents. Version {version} is the release {release} of [HazAT/ultima
 
 ## Install
 
-On a Mac or a Linux machine with git:
+On a Mac or a Linux machine with git and Node 20 or newer:
 
 ```sh
 npx ultimate
 ```
 
-It does the same as `curl -fsSL https://raw.githubusercontent.com/HazAT/ultimate/roam-release/ultimate | sh`. Before it changes anything it says what it
+It does the same as `curl -fsSL https://raw.githubusercontent.com/HazAT/ultimate/roam-release/ultimate | sh`, which needs only curl and git, no Node. Before it changes anything it says what it
 installs where: Pi Roam from pi.dev with pi.dev's own installer where it is missing (an installed one is only checked), Ultimate's plugins in
 `~/.local/share/ultimate-roam/ultimate`, and our patches of Pi Roam where this release has them for its build. It asks for git's name and email where git has none, and whether Pi Roam
 is to start with this computer (a user service), and puts the command `ultimate` in `~/.local/bin`. Then it checks both, names the model providers it found, and prints a link that signs you in.

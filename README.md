@@ -14,8 +14,9 @@ It is a set of plugins for [Pi Roam](https://github.com/earendil-works/pi/tree/m
 the agents, connects them to a model such as Claude or GPT, and gives you the page in your browser. Ultimate adds the lasting conversation, the landing and the
 overview. You can invite others to a project and give them a role.
 
-**This is early.** Everything is version 0.x and changes often. Its maker works with it on Linux, and the installer was tried on that one machine only. Nobody has tried it on a
-Mac or on an ARM machine yet, nor on a machine that isn't the maker's. Please [say so](CONTRIBUTING.md) when something breaks.
+**This is early.** Everything is version 0.x and changes often. Its maker works with it on Linux. The installer was tried there, and in fresh Debian containers on Linux:
+the curl line from zero, as an update over an older release and taken off again with `undo --all`, and `npx ultimate` from zero. Nobody has tried it on a Mac, on an ARM machine or on a
+rented server yet. Please [say so](CONTRIBUTING.md) when something breaks.
 
 This branch changes many times a day. The command that installs the whole of Ultimate brings the last release, not the newest commit here.
 
@@ -48,7 +49,8 @@ Then run this on the same machine:
 curl -fsSL https://raw.githubusercontent.com/HazAT/ultimate/roam-release/ultimate | sh
 ```
 
-Where Node is installed, `npx ultimate` does the same. npm's `ultimate` is Ultimate 2 now; the Ultimate app of version 1 stays there as `npx ultimate@1`. Before it changes anything it says what it installs where. It installs Pi Roam with
+Where Node 20 or newer is installed, `npx ultimate` does the same (tried with Node 20 and 22); the curl line needs no Node at all, only curl and git. Both give the same result:
+the command itself runs on the Node that comes with Pi Roam. npm's `ultimate` is Ultimate 2 now; the Ultimate app of version 1 stays there as `npx ultimate@1`. Before it changes anything it says what it installs where. It installs Pi Roam with
 [pi.dev's own installer](https://pi.dev/roam) if it is missing, then Ultimate's plugins, and ends with how both stand and a link that signs you in.
 
 **It asks two things first,** from your terminal: your name and email for git, if git doesn't know them yet (agents can't commit their work without), and whether Pi Roam is to start
