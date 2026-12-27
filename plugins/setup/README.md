@@ -54,10 +54,7 @@ only to the provider its chat runs on. Settings, Functions chooses another model
   - **Google AI Ultra** where Antigravity is (its folder in the home folder, or the `antigravity` command): one press opens Google's sign-in for Pi's own client, Pi Roam's "Google AI Ultra plan". Pi Roam 1.12 has it; on 1.11 the row doesn't show.
     Antigravity's own login can't be used: Google lets each app sign in only with its own client.
   - The first that can be used is marked Recommended. Only whether those files are there is looked at, and only owners are told.
-- **What the plans allow** (looked up on 27 December 2026): OpenAI allows a ChatGPT plan in other apps through [Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms), with the app's own name, which
-  Pi's sign-in is. Google lists Pi among the [apps a Google AI Ultra plan may be used in](https://aistudio.google.com/docs/google-ai-plan-in-other-apps), a pilot until 9 January 2027. **For Claude Code, Anthropic's terms say otherwise:** its
-  [help](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) says plans are for its own apps, Claude Code among them, and other tools should use an API key; using the `claude` command's login this way
-  [still counts against the plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) today. The page says so under Claude Code, and its note that plans are used within their terms names only the other two.
+- **What the plans allow:** [Providers and their terms](#providers-and-their-terms). The note under ChatGPT and Google says they sign in as Pi; Claude Code has a line of its own instead.
 - **A provider without a model**, as a compatible endpoint until somebody adds one, says so on Home, with the way to its Models, instead of Ultimate to start with.
 - **Then** Ultimate to start with, whose press opens the chat of the one above all projects, then the projects, a new project, the model of new sessions, that of the functions, and the way to this Pi's settings.
   Where Ultimate is archived, a press opens its page, which brings it back; where it has no chat, a press starts one; where an owner removed one made by hand, a press makes it.
@@ -192,10 +189,11 @@ sessions people start there. The project's own skills stay. Ultimate above all p
 
 ## Providers and their terms
 
-The command that installs Ultimate names what it finds on the machine, in this order: Claude Code, a login of Codex, Antigravity. Each is used the way its maker allows, as their pages said on 2026-12-27:
-Claude Code as the unchanged `claude` command with the person's own sign-in ([Anthropic](https://code.claude.com/docs/en/legal-and-compliance)), a ChatGPT plan and a Google AI Ultra plan through Pi's own
-sign-in, for which [OpenAI](https://learn.chatgpt.com/docs/sign-in-with-chatgpt) and [Google](https://aistudio.google.com/docs/google-ai-plan-in-other-apps) list Pi (Google's until 9 January 2027).
-Antigravity's own sign-in may not be used by other programs ([its terms](https://antigravity.google/terms), point 6) and never is. More in [the installer's README](../../scripts/install/README.md#terms).
+The command that installs Ultimate names what it finds on the machine, in this order: Claude Code, a login of Codex, Antigravity; the first page offers the same ([Home](#home)). As the makers' pages said on 2026-12-27:
+a ChatGPT plan and a Google AI Ultra plan are used through Pi's own sign-in, for which [OpenAI](https://learn.chatgpt.com/docs/sign-in-with-chatgpt) and [Google](https://aistudio.google.com/docs/google-ai-plan-in-other-apps) list Pi (Google's until 9 January 2027).
+Antigravity's own sign-in may not be used by other programs ([its terms](https://antigravity.google/terms), point 6) and never is. **Claude Code is not covered the same way:** the command runs unchanged with the person's own sign-in
+([Anthropic](https://code.claude.com/docs/en/legal-and-compliance)), but Anthropic [asks other tools to use an API key](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) and prohibits routing their traffic against a plan's limits,
+which is what the plugin does with Pi Roam's requests. The first page says so under Claude Code. More in [the installer's README](../../scripts/install/README.md#terms).
 
 ## When it is off
 
