@@ -103,17 +103,19 @@ type StartProps = {
 	readonly about: ReactNode;
 	/** The colour of a specialist (`HUE`); left out, the quiet grey of a chat beside @ultimate. */
 	readonly hue?: string | undefined;
+	/** @ultimate's own chat: in its purple, as the handoff card. */
+	readonly own?: boolean;
 	readonly data: Readonly<Record<`data-${string}`, string>>;
 };
 
 /**
- * The start of a chat whose agent is no coordinator, drawn as the handoff card: who it is, then what it was given. The
+ * The start of a chat whose agent is no coordinator (@ultimate's own, a side chat, a specialist's), drawn as the handoff card: who it is, then what it was given. The
  * same facts, from the same places, so the two look alike wherever they show the same.
  */
-export function StartCard({ session, conversation, head, way, about, hue, data }: StartProps) {
+export function StartCard({ session, conversation, head, way, about, hue, own, data }: StartProps) {
 	return (
 		<div className={hue === undefined ? styles.handoff : `${styles.handoff} ${hueClass}`} data-hue={hue} {...data}>
-			<SectionCard className={hue === undefined ? undefined : styles.hued}>
+			<SectionCard className={own ? styles.card : hue === undefined ? undefined : styles.hued}>
 				<SectionHead>
 					{head}
 					{way === undefined ? null : <Way label={way.label} target={way.target} />}

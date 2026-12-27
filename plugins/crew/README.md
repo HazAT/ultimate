@@ -28,7 +28,8 @@ the box. Its agent is told the same. It knows the project's rules and memory, no
 
 - **Its chat starts with a card** in place of "Start of conversation": who one talks to (Ultimate in this project, a side chat), what its agent was given (the parts of its system prompt, its tools and skills,
   the project memory, its context at the start: those of a coordinator's handoff card, folded), and that real work goes up to @ultimate with "Hand off to @ultimate". Its tab, its row in the sidebar and the line above its answers
-  have @ultimate's U in grey. A chat with a [specialist](../specialists/README.md) starts with such a card too, in its colour.
+  have @ultimate's U in grey. A chat with a [specialist](../specialists/README.md) starts with such a card too, in its colour, and so does @ultimate's own chat, and that of the Ultimate above all projects, in purple: what
+  it is and how one works with it. The card stands only at the very start of a chat.
 - **Beside the Ultimate above all projects:** a session of the Pi's own, outside the projects, gets the same card, sign and line, and the way to Ultimate; there work for a project goes to that project's @ultimate. Only owners are
   told of that Ultimate, so for others it is a plain session.
 - **Pi Roam has no part for the start of a chat,** so the card is put on the page right after its line, in the pane of the session's main conversation (`entry-card.tsx`). Where that line changes its name, Pi Roam's line stays.

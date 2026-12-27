@@ -87,6 +87,15 @@ export const messages = crewPlugin.messages({
 		sideTryWords: "Let's try something, without changing the project: ",
 		handOff: "Hand off to @ultimate",
 		sideChat: "Side chat",
+		thisProject: "@ultimate",
+		aboveAll: "above all projects",
+		entryUltimate:
+			"The project's one lasting chat. It keeps the context, knows the project's rules and memory, and does the work through the coordinators and helpers in the sidebar.",
+		entryUltimateHow:
+			"Ask here for what is to be done: it starts the work, reports when it landed, and asks you what only you can decide.",
+		entryGlobal:
+			"The chat above all projects, for owners. It knows every project and the whole Pi, and remembers what holds everywhere.",
+		entryGlobalHow: "Work in a project it leaves to that project's @ultimate.",
 		beside: "beside",
 		specialist: "specialist",
 		entrySide:
@@ -262,6 +271,15 @@ export const messages = crewPlugin.messages({
 		sideTryWords: "Lass uns etwas ausprobieren, ohne das Projekt zu ändern: ",
 		handOff: "An @ultimate übergeben",
 		sideChat: "Nebenchat",
+		thisProject: "@ultimate",
+		aboveAll: "über allen Projekten",
+		entryUltimate:
+			"Der eine bleibende Chat des Projekts. Er behält den Zusammenhang, kennt die Regeln und das Gedächtnis des Projekts und erledigt die Arbeit über die Koordinatoren und Helfer in der Seitenleiste.",
+		entryUltimateHow:
+			"Frag hier, was zu tun ist: Es startet die Arbeit, meldet, wenn sie gelandet ist, und fragt dich, was nur du entscheiden kannst.",
+		entryGlobal:
+			"Der Chat über allen Projekten, für Besitzer. Er kennt jedes Projekt und den ganzen Pi und merkt sich, was überall gilt.",
+		entryGlobalHow: "Arbeit in einem Projekt überlässt er dessen @ultimate.",
 		beside: "neben",
 		specialist: "Spezialist",
 		entrySide:

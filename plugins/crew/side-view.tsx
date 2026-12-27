@@ -46,7 +46,7 @@ const SESSION = ["session"] as const;
 const SENT = ["sent"] as const;
 
 /** The session of the @ultimate in effect at `place`; `null`: there is none, or it has no session. */
-function useUltimate(place: WorkspaceId): SessionId | null | undefined {
+export function useUltimate(place: WorkspaceId): SessionId | null | undefined {
 	const list = useThings(place, { kind: StandingKind });
 	const row = list.kind === "ready" ? list.rows.findLast((each) => !each.hidden) : undefined;
 	const hold = useThing(StandingKind, place, row && idOf(StandingKind, row), SESSION);
