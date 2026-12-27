@@ -36,6 +36,7 @@ import {
 	BranchesV4,
 	BranchesV5,
 	BranchesV6,
+	BranchesV7,
 	NO_SESSION,
 	Repositories,
 	RepositoriesV1,
@@ -611,6 +612,78 @@ it("opens what 0.12.0 stored: a branch that stopped still did, and none waits fo
 		said.mock.restore();
 	} finally {
 		mock.restoreAll();
+		rmSync(base, { recursive: true, force: true });
+	}
+});
+
+it("opens what 0.12.0 stored with waits: a branch cleaned up then is left archived as it was", async () => {
+	const base = realpathSync(mkdtempSync(join(tmpdir(), "ultimate-migration-")));
+	try {
+		const repository = ids.thing("r", RepositoryKind);
+		const at = 1 as EpochMs;
+		const texts = { topic: "", conversation: "", prompt: "", base: "", machine: "", machineName: "", problem: "" };
+		const old = defineFacet((host) => {
+			host.serve(OldStore, (_params, self) => {
+				const branches = self.table(BranchesV7);
+				return {
+					fill: (_args, ctx) =>
+						self.tx(async (tx) => {
+							tx.put(branches, {
+								branch: "one" as BranchId,
+								repository,
+								project: ids.workspace("p"),
+								session: ids.session("s"),
+								title: "One",
+								gitBranch: "",
+								worktree: "",
+								model: null,
+								startedBy: ids.session("starter"),
+								call: "one",
+								state: "landed",
+								prepared: 1,
+								making: 1,
+								last: null,
+								stop: null,
+								waitsFor: "",
+								askedBy: "",
+								guarded: 0,
+								startedAt: at,
+								changedAt: at,
+								...texts,
+								...{ cleanup: "done", kept: "", work: "", discard: "", tip: "", asked: 1, gone: 0 },
+							});
+							return null;
+						}, ctx),
+				};
+			});
+		});
+		const path = join(base, "store.db");
+		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
+		const read = branchesPlugin.local("store", {
+			version: 1,
+			params: {},
+			members: { when: method(obj({}), arr(str())) },
+		});
+		await on(
+			path,
+			defineFacet((host) => {
+				host.serve(read, (_params, self) => {
+					const branches = self.table(Branches);
+					return {
+						when: (_args, ctx) =>
+							self.tx(async (tx) => {
+								const found: string[] = [];
+								for await (const { archiveAt } of tx.rows(branches, query(Branches)))
+									found.push(String(archiveAt));
+								return found;
+							}, ctx),
+					};
+				});
+			}),
+			// Its session was archived at once then; 0 has nothing archive it again once a person restored it.
+			async (host) => assert.deepEqual(await (await host.get(read, {}, context)).when({}, context), ["0"]),
+		);
+	} finally {
 		rmSync(base, { recursive: true, force: true });
 	}
 });

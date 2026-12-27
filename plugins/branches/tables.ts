@@ -178,7 +178,12 @@ export const BranchesV5 = evolveTable(BranchesV4, (t) =>
 /** Version 6: whether the starter of one that stopped hears of it. */
 export const BranchesV6 = evolveTable(BranchesV5, (t) => t.json("stop", StopColumn));
 /** Version 7: the branch it waits for, by its own or its starter's word; empty: none. */
-export const Branches = evolveTable(BranchesV6, (t) => t.add("waitsFor", str<BranchId | "">({ default: "" })));
+export const BranchesV7 = evolveTable(BranchesV6, (t) => t.add("waitsFor", str<BranchId | "">({ default: "" })));
+/**
+ * Version 8: when its cleaned-up session is archived, as it stays readable a while after it finished; 0: not by this
+ * plugin any more (archived already, or never to be). Those finished before keep 0: their sessions were archived at once.
+ */
+export const Branches = evolveTable(BranchesV7, (t) => t.add("archiveAt", int({ default: 0 })));
 export type BranchRow = RowOf<ColumnsOf<typeof Branches>>;
 
 /**
