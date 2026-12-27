@@ -485,8 +485,15 @@ export async function answerModel(request, response, log) {
 }
 
 /** Pi Roam's models.json for the scripted model on `port`. */
-export const modelsJson = (port) => ({
+/**
+ * The lab Pi's models.json: the scripted model, and with `codexAuth` (`lab up --real`) OpenAI's models through the Codex
+ * CLI's ChatGPT sign-in, whose token `codex-token.mjs` reads from that file per request: it never lies in the lab.
+ */
+export const modelsJson = (port, codexAuth) => ({
 	providers: {
+		...(codexAuth && {
+			"openai-codex": { apiKey: `!${process.execPath} ${import.meta.dirname}/codex-token.mjs ${codexAuth}` },
+		}),
 		scripted: {
 			name: "Scripted",
 			baseUrl: `http://127.0.0.1:${port}/v1`,
