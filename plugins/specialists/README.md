@@ -3,7 +3,7 @@
 Agents that use what @ultimate built in a project, each for one kind of work: a designer for the parts your tool prints, a filmmaker for the engine it renders with. Each comes from one file in the repository and has its own
 skills, tools and memory, a row in the sidebar, and as many chats as you like.
 
-**@ultimate builds, specialists use.** When one lacks something, it asks @ultimate, which has it built and tells that chat. What is another specialist's work it asks that one for.
+**@ultimate builds, specialists use.** When one lacks something, it asks @ultimate, which has it built and tells that chat. What is another specialist's work it asks that one for. For @ultimate they are a tool belt: what you ask it for that is one's work, it gives to that one, in a chat you find under its row.
 
 ## For people
 
@@ -127,12 +127,21 @@ needs no line for it. It is told who the others are, by their name and `descript
 - **The answer comes back by itself** into the asking chat, as a card with the way to the other chat, and wakes its agent. So does what came of it otherwise: it asked people there something first, failed, was stopped,
   archived or deleted. The asked one works with its own tools, as for a person.
 - **Only for a person's own message.** It may ask while its run answers a person's message, their answer to a question or their automation, never for a message of another agent, nor once that answer woke it: two agents never keep each
-  other going, and nobody gets work done that no person asked for. A run may ask several.
+  other going, and nobody gets work done that no person asked for. A run may ask several. Work @ultimate gave it counts as the message of the person behind it (below), once: the one it asks can't ask on.
 - **Never more than those behind it may:** each person whose words the run goes by (as `ultimate.automations` counts them) has to be able to write in the chat it goes to. A new chat needs each of them to be an
   Editor in the project, as starting one by hand does. Somebody who reads the asking chat but couldn't open the asked one, as a guest of that one chat, stops it: else they would read its answer.
 - **Who reads it:** everyone who can open the asked chat reads the question, also from a Private chat: the agent is told so. Files go by their path, in the project's folder on the same machine.
 
 The refusal says why, in the asking chat's steps.
+
+## @ultimate gives one work
+
+When you ask @ultimate for something that is a specialist's work, or that its building needs, it gives it to that specialist with its tool `task`, the same way one specialist asks another: in its chat about a subject, a new one in your name where none will do. The chat stands under the
+specialist's row like any you started; read along and write in it. Its first entry is @ultimate's text, in @ultimate's name: a person's word only where it quotes them with their name. What came of it comes back into @ultimate's chat by itself and
+wakes it, as above. The same subject again goes to the same chat, so @ultimate goes on talking to it there.
+
+- **Only while it answers your own message,** your answer to its question or your automation: never for a report or another agent's message. The rules above hold for each person behind it: who may write in the chat, the Editor role for a new one, no Private chat, and nobody who reads @ultimate's chat may be left out of the asked one.
+- **The watchdog** treats such a chat as every session of the project: @ultimate hears of it when it hangs.
 
 ## Who may do what
 

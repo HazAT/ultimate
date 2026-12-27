@@ -7,6 +7,7 @@ export const REMEMBER = "remember_for_work";
 export const RECALL = "work_memory";
 export const COMMIT = "commit_files";
 export const SET_SUBJECT = "set_subject";
-/** The one tool of @ultimate's. */
+/** @ultimate's tools. */
 export const LOOK = agentTool(SpecialistsKind.name, "memory");
+export const TASK = agentTool(SpecialistsKind.name, "task");
 export const ASK_SPECIALIST = "ask_specialist";
