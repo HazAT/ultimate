@@ -13,6 +13,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ACTS, type CleanupRows, cleanUp, type Finished } from "../cleanup.ts";
+import type { BranchId } from "../contract.ts";
 import { commit, git, newRepository } from "./world.ts";
 
 class Crash extends Error {}
@@ -37,6 +38,7 @@ describe("a cleanup's steps", () => {
 		newRepository(source);
 		git(source, "worktree", "add", "--quiet", "-b", "ultimate/one", worktree);
 		row = {
+			branch: "one" as BranchId,
 			folder: source,
 			target: "main",
 			aim: "main",
@@ -87,6 +89,8 @@ describe("a cleanup's steps", () => {
 				}),
 		};
 		const acts: typeof ACTS = {
+			// Ending a preview is the previews' own, safe to do again: no step here.
+			preview: async () => {},
 			idle: () => step("idle", () => {}),
 			archive: () =>
 				step("archive", () => {

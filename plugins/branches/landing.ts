@@ -44,11 +44,19 @@ export type Landing = {
 	readonly setup: readonly string[];
 	/** The remote the target is pushed to afterwards; empty: none. */
 	readonly push: string;
+	/** Run in `folder` after that; empty: none. */
+	readonly after: string;
 };
 
 /** How a landing ended; a failure with the end of a command's output, if one ran. */
 export type Landed =
-	| { readonly kind: "landed"; readonly commit: string; readonly push: Outcome["push"] }
+	| {
+			readonly kind: "landed";
+			readonly commit: string;
+			readonly push: Outcome["push"];
+			/** Why the command after it failed, with the end of its output; empty: it ran, or there is none. */
+			readonly after?: string;
+	  }
 	| { readonly kind: "failed"; readonly reason: string; readonly output: string };
 
 /** What an owner was asked and said about a submission, if one has to be, and what they would be asked now. */
@@ -94,6 +102,9 @@ const planOf = ({ checks, push }: Landing): Planned[] => [
 	...(push === "" ? [] : [stepOf("push")]),
 ];
 
+/** How long the command after a landing may run, in minutes: it holds up the next landing. */
+const AFTER_MINUTES = 10;
+
 type Failed = Extract<Landed, { kind: "failed" }>;
 const failed = (reason: string, output = ""): Failed => ({ kind: "failed", reason, output });
 
@@ -102,7 +113,9 @@ export async function landAll(queue: Queue, ctx: Ctx<PiRoamPrincipal>): Promise<
 	for (let landing = await queue.next(ctx); landing; landing = await queue.next(ctx)) {
 		let landed: Landed | undefined;
 		try {
-			landed = await withLander(landing, ctx, () => landAndPush(landing!, queue, ctx));
+			landed = await withLander(landing, ctx, async () =>
+				afterwards(landing!, await landAndPush(landing!, queue, ctx), ctx),
+			);
 		} catch (error) {
 			if (ctx.abortSignal?.aborted) throw error;
 			landed = failed(wordsOf(error));
@@ -130,6 +143,19 @@ export async function withLander<T>(
 
 /** The worktree landings of a repository are tried in. */
 export const integrationIn = (root: string) => join(root, "landing");
+
+/**
+ * Runs the owner's command after `landed`, in the repository's folder, where git just moved the files. A run after a crash
+ * may run it again. Its failure leaves the landing as it is.
+ */
+async function afterwards(landing: Landing, landed: Landed | undefined, ctx: Ctx<PiRoamPrincipal>) {
+	if (landed?.kind !== "landed" || landing.after === "") return landed;
+	const signal = ctx.abortSignal ?? new AbortController().signal;
+	const pidFile = join(landing.root, "after.pid");
+	await endLeftover(pidFile);
+	const ran = await runCommand(landing.after, { cwd: landing.folder, pidFile, signal, minutes: AFTER_MINUTES });
+	return ran.ok ? landed : { ...landed, after: `${ran.reason}${ran.output && `\n\n${ran.output.slice(-1_500)}`}` };
+}
 
 /** Lands `landing`, then pushes the target if the owner wants that; a push that fails leaves it landed. */
 async function landAndPush(landing: Landing, queue: Queue, ctx: Ctx<PiRoamPrincipal>): Promise<Landed | undefined> {

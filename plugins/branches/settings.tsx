@@ -62,6 +62,8 @@ const FIRST: Draft = {
 	worktrees: "",
 	prefix: PREFIX,
 	push: "",
+	preview: "",
+	after: "",
 };
 
 /** The fields of `next` that aren't as in `now`. */
@@ -85,6 +87,8 @@ function inputOf({ checks, setup, ...draft }: Draft): RepositoryInput | undefine
 		worktrees: draft.worktrees.trim(),
 		prefix: draft.prefix.trim(),
 		push: draft.push.trim(),
+		preview: draft.preview.trim(),
+		after: draft.after.trim(),
 		checks: set,
 		setup: setup.split("\n").filter((line) => line.trim() !== ""),
 	};
@@ -218,7 +222,11 @@ function Fields({
 			</>
 		);
 	};
-	const text = (field: "target" | "worktrees" | "prefix" | "push", placeholder?: string, description?: string) =>
+	const text = (
+		field: "target" | "worktrees" | "prefix" | "push" | "preview" | "after",
+		placeholder?: string,
+		description?: string,
+	) =>
 		onChange === undefined ? (
 			<ValueRow description={below(field)} label={t(field)} value={draft[field] || placeholder} />
 		) : (
@@ -247,6 +255,8 @@ function Fields({
 						{text("worktrees", t("worktreesDefault"))}
 						{text("prefix")}
 						{text("push", t("pushNone"), t("pushLine"))}
+						{text("after", t("afterNone"), t("afterLine"))}
+						{text("preview", t("previewNone"), t("previewLine"))}
 					</>
 				) : null}
 			</RowList>

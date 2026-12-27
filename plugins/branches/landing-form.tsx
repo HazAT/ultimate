@@ -48,11 +48,13 @@ function Whole({ request, input, canAnswer, status, mine: given, pending, failed
 	useEffect(() => {
 		if (mine) setReason("");
 	}, [mine, setReason]);
-	const { startedIn, askedBy, divergence, commit, machine, push, files, count, added, removed, checks, setup, diff } =
+	const { startedIn, askedBy, divergence, commit, machine, push, after, files, count, added, removed, checks, setup } =
 		input;
+	const { diff } = input;
 	const commands = [
 		...setup.map((command) => ({ command, note: t("approvalSetup") })),
 		...checks.map(({ command, minutes }) => ({ command, note: t("approvalMinutes", minutes) })),
+		...(after === "" ? [] : [{ command: after, note: t("approvalAfter") }]),
 	];
 	return (
 		<Stack align="stretch" className={styles.whole} data-branches-landing={commit} gap="medium">

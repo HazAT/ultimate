@@ -21,13 +21,16 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
 import { agentsOf } from "../shared/agents.ts";
 import { isLive } from "./asking.ts";
 import { ArchivedNow, chatOf } from "./chats.ts";
+import type { BranchId } from "./contract.ts";
 import { Away, type Clone } from "./elsewhere.ts";
 import { clearAside, type Holds, holdsOf, isAside, putBack, setAside } from "./holds.ts";
+import { PreviewsObject } from "./previews.ts";
 import { wordsOf } from "./reports.ts";
 import { BranchesStore } from "./stored.ts";
 
 /** A finished branch, as stored. */
 export type Finished = {
+	readonly branch: BranchId;
 	readonly folder: string;
 	/** The branch it landed on, else the one landings go to now. */
 	readonly target: string;
@@ -60,7 +63,7 @@ export type CleanupRows = {
 };
 
 /** What a cleanup does outside the store. Each may run again after it was done. */
-export const ACTS = { idle, archive, back, holds, aside, clear };
+export const ACTS = { preview, idle, archive, back, holds, aside, clear };
 
 /** The pause before a machine that was out of reach is tried again, in ms. */
 const AWAY_FOR = 2 * 60_000;
@@ -70,6 +73,7 @@ export async function cleanUp(rows: CleanupRows, acts: typeof ACTS, ctx: Ctx<PiR
 	for (let row = await rows.get(ctx); row !== undefined; row = await rows.get(ctx)) {
 		try {
 			if (!row.removing) {
+				await acts.preview(row, ctx);
 				await acts.idle(row, ctx);
 				// Submitted or discarded while its session worked.
 				const now = await rows.get(ctx);
@@ -125,6 +129,11 @@ async function aside({ worktree, clone }: Finished): Promise<void> {
 async function clear({ folder, worktree, gitBranch, tip, clone }: Finished): Promise<void> {
 	if (clone !== undefined) return clone.clear(tip);
 	if (worktree !== "") await clearAside(folder, { path: worktree, branch: gitBranch, tip });
+}
+
+/** Ends the branch's preview: it runs from the worktree, which goes, and its link would show what didn't land. */
+async function preview({ branch }: Pick<Finished, "branch">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+	await (await ctx.get(PreviewsObject, {})).close({ branch }, ctx);
 }
 
 /** Waits until nothing runs in the branch's session; one archived or deleted is idle. */

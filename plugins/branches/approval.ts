@@ -45,12 +45,23 @@ export type Asked = {
 	readonly checks: readonly Check[];
 	readonly setup: readonly string[];
 	readonly push: string;
+	/** Run once the target moved; empty: none. */
+	readonly after: string;
 };
 
-/** Names exactly what a yes covers. */
-export const digestOf = ({ commit, target, checks, setup, push }: Asked): string =>
+/** Names exactly what a yes covers. Without `after` as before it came, so that no yes given then is asked anew. */
+export const digestOf = ({ commit, target, checks, setup, push, after }: Asked): string =>
 	createHash("sha256")
-		.update(JSON.stringify([commit, target, checks.map(({ command, minutes }) => [command, minutes]), setup, push]))
+		.update(
+			JSON.stringify([
+				commit,
+				target,
+				checks.map(({ command, minutes }) => [command, minutes]),
+				setup,
+				push,
+				...(after === "" ? [] : [after]),
+			]),
+		)
 		.digest("hex");
 
 export const Approval = obj({
@@ -202,8 +213,21 @@ const WHY =
 	"People who are no owners could steer this branch, so its checks run and it lands only once an owner agrees.";
 
 async function inputOf(waiting: Waiting, ctx: Ctx<PiRoamPrincipal>): Promise<LandingInput> {
-	const { title, session, startedBy, askedBy, divergence, commit, target, checks, setup, push, folder, machine } =
-		waiting;
+	const {
+		title,
+		session,
+		startedBy,
+		askedBy,
+		divergence,
+		commit,
+		target,
+		checks,
+		setup,
+		push,
+		after,
+		folder,
+		machine,
+	} = waiting;
 	const changes = await changesOf(folder, { commit, target }, ctx.abortSignal ?? new AbortController().signal);
 	return {
 		title: line(title),
@@ -221,6 +245,7 @@ async function inputOf(waiting: Waiting, ctx: Ctx<PiRoamPrincipal>): Promise<Lan
 		checks: checks.map(({ command, minutes }) => ({ command: plain(command), minutes })),
 		setup: setup.map(plain),
 		push,
+		after: plain(after),
 		diff: `git --no-replace-objects -C ${quoted(folder)} diff ${changes.base} ${commit}`,
 	};
 }

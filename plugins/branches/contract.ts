@@ -84,11 +84,25 @@ export const RepositorySettings = obj({
 	prefix: str(),
 	/** The remote the target is pushed to after each landing, never forced; empty: none. */
 	push: str(),
+	/** How a branch's app starts, one command that listens on `$PORT`, run in its worktree; empty: no previews. */
+	preview: str(),
+	/** Run in `folder` once a landing moved the target (and pushed it), such as a restart; empty: none. */
+	after: str(),
 });
 export type RepositorySettings = Static<typeof RepositorySettings>;
 
 /** The settings that can be changed: all but the folder. */
-export const SettingName = oneOf("target", "checks", "setup", "isolate", "worktrees", "prefix", "push");
+export const SettingName = oneOf(
+	"target",
+	"checks",
+	"setup",
+	"isolate",
+	"worktrees",
+	"prefix",
+	"push",
+	"preview",
+	"after",
+);
 export type SettingName = Static<typeof SettingName>;
 /** Who changed a setting last, by their name then, and when. */
 export const SettingChange = obj({ setting: SettingName, by: str(), at: EpochMs });
@@ -300,6 +314,13 @@ export const Submitted = obj({
 });
 export type Submitted = Static<typeof Submitted>;
 
+/**
+ * A branch's running app: `url` opens it for the owner Pi Roam's forwards go out for, `null` where there is no forward
+ * (`note` says why); `local` only on This device. It ends at `endsAt`, or when the branch lands or is concluded.
+ */
+export const Preview = obj({ url: union([str(), nul()]), local: str(), endsAt: EpochMs, note: str() });
+export type Preview = Static<typeof Preview>;
+
 /** The settings an owner may give, at the make and later. */
 const SETTINGS = {
 	target: opt(BranchName),
@@ -310,6 +331,9 @@ const SETTINGS = {
 	worktrees: opt(union([lit(""), TypedPath])),
 	prefix: opt(str({ max: 100 })),
 	push: opt(str({ max: 200 })),
+	/** Empty: none. */
+	preview: opt(str({ max: 4_000 })),
+	after: opt(str({ max: 4_000 })),
 };
 /** What a new repository starts from; `folder` has no default. */
 export const RepositoryInput = obj({ folder: TypedPath, ...SETTINGS });
@@ -327,7 +351,7 @@ export type ListsBefore = Static<typeof ListsBefore>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 13, // the project's icon
+	version: 14, // previews and the command after a landing
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.
@@ -387,6 +411,11 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		discard: method(obj({ branch: BranchId, work: str({ min: 1, max: 200 }) }), Branch),
 		/** Changes the fields given. The folder stays: its branches live in that repository. */
 		configure: method(RepositoryChanges),
+		/**
+		 * Starts the calling branch's app from its worktree with the `preview` command, anew where it runs, and forwards its
+		 * port privately where This device can.
+		 */
+		preview: method(obj({ conversation: ConversationKey }), Preview),
 	},
 	ticks: {
 		read: {
@@ -397,7 +426,7 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["read", "mine", "start", "submit", "conclude", "wait", "tell"],
+			gives: ["read", "mine", "start", "submit", "conclude", "wait", "tell", "preview"],
 			atLeast: participant,
 		},
 		edit: {
