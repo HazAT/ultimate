@@ -10,6 +10,7 @@ import type {
 	PageError,
 } from "@earendil-works/pi-roam/v1";
 import type { CutSession, LoadProblem } from "./contract.ts";
+import type { ObjectFailure } from "./objects.ts";
 
 /** Pi Roam's records of what runs. */
 export type Seen = {
@@ -18,6 +19,8 @@ export type Seen = {
 	readonly lastApply: ApplyRecord | null;
 	/** What a plugin of ours that doesn't answer said, by its name. */
 	readonly silent: ReadonlyMap<string, string>;
+	/** Objects of a plugin of ours that loaded and failed to start since (`objects.ts`). */
+	readonly objects: readonly ObjectFailure[];
 };
 
 /** The most characters of a message's lines. */
@@ -59,14 +62,15 @@ function unbuilt(lastApply: ApplyRecord | null, since: EpochMs): readonly Failed
 
 /** Pi Roam's names of those of `plugins`, loaded at `since`, that don't load, or load and don't answer. */
 export function failingOf(
-	{ failures, lastApply, silent }: Omit<Seen, "pageErrors">,
+	{ failures, lastApply, silent, objects }: Omit<Seen, "pageErrors">,
 	plugins: ReadonlyMap<string, string>,
 	since: EpochMs,
 ): ReadonlySet<string> {
 	const failing = [...failures.flatMap(({ failed }) => failed), ...unbuilt(lastApply, since)].map(
 		({ plugin }) => plugin,
 	);
-	const quiet = [...plugins].filter(([, name]) => silent.has(name)).map(([plugin]) => plugin);
+	const stopped = new Set(objects.map(({ plugin }) => plugin));
+	const quiet = [...plugins].filter(([, name]) => silent.has(name) || stopped.has(name)).map(([plugin]) => plugin);
 	return new Set([...failing, ...quiet].filter((plugin) => plugins.has(plugin)));
 }
 
@@ -75,7 +79,7 @@ export function failingOf(
  * Of a page's errors only those an owner's page hit while drawing: the text is the page's, and an agent reads it.
  */
 export function problemsOf(
-	{ failures, pageErrors, lastApply, silent }: Seen,
+	{ failures, pageErrors, lastApply, silent, objects }: Seen,
 	plugins: ReadonlyMap<string, string>,
 	since: EpochMs,
 ): readonly Problem[] {
@@ -115,11 +119,17 @@ export function problemsOf(
 			add(`${name} drawing`, `${name} on the page, while drawing: ${message}${where === null ? "" : ` (${where})`}`);
 	}
 	const ours = new Set(plugins.values());
+	for (const { object, plugin, where, error } of objects)
+		if (ours.has(plugin)) add(`${object} ${where}`, objectLine({ object, plugin, where, error }));
 	for (const [name, said] of silent)
 		if (ours.has(name) && !failing.has(name))
 			add(`${name} silent`, `${name} is loaded and does not answer:\n${said}`);
 	return [...[...found].map(([key, lines]) => ({ key, lines })), ...cut];
 }
+
+/** An object that failed to start, in a line. */
+const objectLine = ({ object, plugin, where, error }: Omit<ObjectFailure, "at">) =>
+	`${plugin} loaded, and its ${object} fails to start ${WHERE[where]}: ${error.slice(0, 600)}`;
 
 /** What went wrong, in words. */
 export const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
