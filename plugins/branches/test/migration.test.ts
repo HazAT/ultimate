@@ -26,6 +26,7 @@ import { openNodeSqliteDatabase, ServerRuntime, Things } from "@earendil-works/p
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type BranchId, RepositoryKind, type SubmissionId } from "../contract.ts";
 import { branchesPlugin } from "../plugin.ts";
+import { servePreviews } from "../previews.ts";
 import { OldReportJob, serveStore } from "../store.ts";
 import { BranchesStore } from "../stored.ts";
 import {
@@ -101,7 +102,11 @@ it("opens what version 1 stored", async () => {
 		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
 		await on(
 			path,
-			defineFacet((host) => serveStore(host)),
+			defineFacet((host) => {
+				serveStore(host);
+				// A cleanup ends the branch's preview first.
+				servePreviews(host);
+			}),
 			async (host) => {
 				const store = await host.get(BranchesStore, {}, context);
 				assert.deepEqual(await store.repository({ repository }, context), {
@@ -222,7 +227,11 @@ it("opens what version 2 stored, a submission in the queue too", async () => {
 		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
 		await on(
 			path,
-			defineFacet((host) => serveStore(host)),
+			defineFacet((host) => {
+				serveStore(host);
+				// A cleanup ends the branch's preview first.
+				servePreviews(host);
+			}),
 			async (host) => {
 				const store = await host.get(BranchesStore, {}, context);
 				const stored = await store.branch({ repository, branch }, context);
@@ -441,7 +450,11 @@ it("opens what 0.5.0 stored: every branch on This device, refusals without a che
 		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
 		await on(
 			path,
-			defineFacet((host) => serveStore(host)),
+			defineFacet((host) => {
+				serveStore(host);
+				// A cleanup ends the branch's preview first.
+				servePreviews(host);
+			}),
 			async (host) => {
 				const store = await host.get(BranchesStore, {}, context);
 				assert.equal(await store.output({ submission }, context), "");

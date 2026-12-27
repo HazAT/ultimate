@@ -7,6 +7,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import {
 	type Ctx,
+	contribute,
 	type EpochMs,
 	epochNow,
 	eq,
@@ -21,13 +22,14 @@ import {
 	SessionId,
 	sleep,
 	str,
+	type TableItem,
 	type Tx,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { ForwardId } from "@earendil-works/pi-roam/v1/ports";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
-import { ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
+import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
 import { runCommand } from "../shared/command.ts";
 import { endLeftover, lastingAt } from "./command.ts";
 import { BranchId, type Preview, Preview as PreviewSchema, RepositoryId } from "./contract.ts";
@@ -75,12 +77,19 @@ const pidFileOf = ({ root, branch }: Pick<PreviewRow, "root" | "branch">) => joi
 const logOf = (row: Pick<PreviewRow, "root" | "branch">) => `${pidFileOf(row)}.log`;
 const ofRepository = (repository: RepositoryId) => query(Previews).where((row) => eq(row.repository, repository));
 
+/** The forward carriers, once `pi.ports` serves them: read apart, so that the previews, and with them cleanups, don't wait for it. */
+let carriers: ReadonlyMap<string, TableItem<ForwardCarrier>> | undefined;
+
 /** Serves `PreviewsObject` on `host`. */
 export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
+	contribute(host, branchesPlugin.id("carriers"), (self) => {
+		self.on(self.registry(ForwardCarriers), ({ value }) => {
+			carriers = value;
+		});
+	});
 	host.serve(PreviewsObject, (_params, self) => {
 		const previews = self.table(Previews);
-		const carriers = self.registry(ForwardCarriers);
-		const carrier = () => carriers.value.get(ThisDevice.name)?.value;
+		const carrier = () => carriers?.get(ThisDevice.name)?.value;
 
 		/** Takes `row` out, if it is still that run: answers whether this call did, and so ends its forward. */
 		const claim = (row: PreviewRow, ctx: Ctx<PiRoamPrincipal>) =>
