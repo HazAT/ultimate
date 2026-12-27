@@ -34,7 +34,7 @@ import { git, tipOf } from "../shared/git.ts";
 import { changedIn, lacking, landedIn, locksOf, movedAt, parentOf, uncommitted } from "./checkout.ts";
 import { type CutSession, type LoadProblem, LoadProblemEntry } from "./contract.ts";
 import { copyStores, dropOldCopies } from "./copies.ts";
-import { failedObjects, loadedAnew, type ObjectFailure, reachesObjects } from "./objects.ts";
+import { changedAt, failedObjects, loadedAnew, type ObjectFailure, reachesObjects } from "./objects.ts";
 import { installPackages, topsOf } from "./packages.ts";
 import { type Source, sourcesOf } from "./places.ts";
 import { loaderPlugin } from "./plugin.ts";
@@ -508,6 +508,20 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		};
 		self.contribute(NowParts, { name: loaderPlugin.name, lines: notLoaded, above: notLoadedAnywhere });
 
+		/** Our plugins by name, and since when each runs its objects' code: what failed before is old. */
+		const objectsSince = async (all: readonly Source[], ctx: Ctx<PiRoamPrincipal>) => {
+			const since = new Map<string, () => Promise<number>>();
+			for (const { folder, target } of all) {
+				const row = await self.tx((tx) => tx.get(loaded, { folder }), ctx);
+				const { dirs, names } = pluginsIn(folder);
+				for (const [plugin, dir] of dirs)
+					since.set(names.get(plugin)!, async () =>
+						row === undefined ? 0 : changedAt(folder, target, row.commit, dir),
+					);
+			}
+			return since;
+		};
+
 		self.onLive(async (ctx) => {
 			reload.telling(ctx);
 			const view = runtime.value.plugins;
@@ -519,8 +533,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				while (!ctx.abortSignal?.aborted) {
 					try {
 						const all = await sources(ctx);
-						const ours = new Set(all.flatMap(({ folder }) => [...pluginsIn(folder).names.values()]));
-						objects = await failedObjects(runtime.value.log, ours);
+						objects = await failedObjects(runtime.value.log, await objectsSince(all, ctx));
 						const seen = {
 							silent,
 							objects,

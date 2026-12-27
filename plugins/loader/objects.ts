@@ -2,8 +2,10 @@
 // start throws. Pi Roam lists only plugins that fail to load; such an object's failure is only a line in the server's log
 // (Chord's `activation_failed` or `object_failed`), from the server and from each session's process. So the loader reads
 // that log. Kept on `globalThis`: a load that replaces this plugin's code in the same process goes on with what was read.
+import { existsSync } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { git, run } from "../shared/git.ts";
 
 /** An object that failed to start, by its type: the newest failure of all objects of that type. */
 export type ObjectFailure = {
@@ -27,10 +29,13 @@ type Kept = {
 	failed: Map<string, ObjectFailure>;
 	/** When each plugin was loaded anew last: what failed before is gone, or says so again. */
 	loaded: Map<string, number>;
+	/** By a plugin's folder and the commit loaded: when the newest change to its objects came, as `changedAt` found. */
+	changed: Map<string, number>;
 };
-const KEPT = Symbol.for("ultimate.loader.objects.1");
+// 2: with `changed`, which the first one lacks.
+const KEPT = Symbol.for("ultimate.loader.objects.2");
 const kept = globalThis as { [KEPT]?: Kept };
-kept[KEPT] ??= { offset: -1, failed: new Map(), loaded: new Map() };
+kept[KEPT] ??= { offset: -1, failed: new Map(), loaded: new Map(), changed: new Map() };
 const state = kept[KEPT];
 
 /** When this server started: everything started anew then. */
@@ -40,8 +45,14 @@ const started = Date.now() - process.uptime() * 1_000;
 const LINE = /^(\d{4}-\d\d-\d\dT[\d:.]+Z) pi-roam(?:: host| worker \S+?)?: (\{.*\})$/;
 const KINDS = new Set(["activation_failed", "object_failed"]);
 
-/** Reads what `log` has got since the last look, and answers what of plugins `ours` fails now. */
-export async function failedObjects(log: string, ours: ReadonlySet<string>): Promise<readonly ObjectFailure[]> {
+/**
+ * Reads what `log` has got since the last look, and answers what of plugins `ours` fails now. `ours` says by each one's
+ * name since when it runs its objects' code (`changedAt`): what failed before was older code, which a load replaced.
+ */
+export async function failedObjects(
+	log: string,
+	ours: ReadonlyMap<string, () => Promise<number>>,
+): Promise<readonly ObjectFailure[]> {
 	const size = await stat(log).then(
 		({ size }) => size,
 		() => 0,
@@ -63,11 +74,13 @@ export async function failedObjects(log: string, ours: ReadonlySet<string>): Pro
 			await file.close();
 		}
 	}
-	return [...state.failed.values()].flatMap((failure) => {
-		const plugin = ownerOf(failure.object, ours);
-		const fresh = plugin !== undefined && failure.at > (state.loaded.get(plugin) ?? 0);
-		return fresh ? [{ ...failure, plugin }] : [];
-	});
+	const found: ObjectFailure[] = [];
+	for (const failure of state.failed.values()) {
+		const plugin = ownerOf(failure.object, ours.keys());
+		if (plugin === undefined || failure.at <= (state.loaded.get(plugin) ?? 0)) continue;
+		if (failure.at > (await ours.get(plugin)!())) found.push({ ...failure, plugin });
+	}
+	return found;
 }
 
 function take(line: string) {
@@ -109,17 +122,55 @@ function ownerOf(object: string, plugins: Iterable<string>): string | undefined 
  * what they import. Only then does a load start them again; one that changes its page alone leaves a failed one failed.
  */
 export async function reachesObjects(dir: string, files: ReadonlySet<string>): Promise<boolean> {
+	return [...(await objectFiles(dir))].some((file) => files.has(file));
+}
+
+/** The files of the plugin in `dir` its objects run: its `server.ts` and `worker.ts`, and what they import. */
+async function objectFiles(dir: string): Promise<ReadonlySet<string>> {
 	const seen = new Set<string>();
 	const next = [join(dir, "server.ts"), join(dir, "worker.ts")];
 	for (let file = next.pop(); file !== undefined; file = next.pop()) {
 		if (seen.has(file)) continue;
 		seen.add(file);
-		if (files.has(file)) return true;
 		const text = await readFile(file, "utf8").catch(() => "");
 		for (const [, path] of text.matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g))
 			next.push(resolve(dirname(file), path!));
 	}
-	return false;
+	return seen;
+}
+
+/**
+ * Since when the plugin in `dir`, of the checkout `folder` whose branch `target` was loaded at `commit`, runs its objects'
+ * code: when `target` came to the newest commit that changed it, by git's record of the branch. A load follows within
+ * seconds. 0: before this server started, or git keeps no record. It holds across a restart of this plugin, which forgets
+ * the loads it saw (`loadedAnew`).
+ */
+export async function changedAt(folder: string, target: string, commit: string, dir: string): Promise<number> {
+	const key = `${dir}\0${commit}`;
+	const known = state.changed.get(key);
+	if (known !== undefined) return known;
+	let at = 0;
+	const files = [...(await objectFiles(dir))].filter((file) => existsSync(file));
+	const args = ["log", "-1", "--first-parent", "--format=%H", commit, "--", ...files];
+	const newest = files.length === 0 ? "" : await git(folder, args).catch(() => "");
+	if (newest !== "") {
+		const args = ["log", "--walk-reflogs", "--date=unix", "--format=%H %gd", `refs/heads/${target}`];
+		const moves = (await git(folder, args).catch(() => "")).split("\n");
+		for (const move of moves) {
+			const [, tip, seconds] = /^(\S+) .*\{(\d+)\}$/.exec(move) ?? [];
+			if (tip === undefined) break;
+			const contains = (await run(folder, ["merge-base", "--is-ancestor", newest, tip])).code === 0;
+			if (!contains) break;
+			// It came before this server started, which ran it from the start.
+			if (Number(seconds) * 1_000 < started) {
+				at = 0;
+				break;
+			}
+			at = Number(seconds) * 1_000;
+		}
+	}
+	state.changed.set(key, at);
+	return at;
 }
 
 /** Plugins `plugins` are loaded anew now: their objects start again, and what fails says so again. */
