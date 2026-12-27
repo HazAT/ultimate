@@ -1,7 +1,7 @@
 # Ultimate for Pi Roam
 
 These are the plugins of [Ultimate](https://github.com/HazAT/ultimate/tree/roam) and the command that installs them. That page says what Ultimate is and
-[has the command](https://github.com/HazAT/ultimate/tree/roam#install), which `npx ultimate` runs too. Run it on the machine Pi Roam is to run on.
+[has the command](https://github.com/HazAT/ultimate/tree/roam#install), which `npx ultimate` will run too once Ultimate 2 is published on npm (until then npm's `ultimate` is the old app). Run it on the machine Pi Roam is to run on.
 
 First it says what it will install where. Where Pi Roam is missing it installs it with pi.dev's own installer (`--yes`: no questions, no enrollment with Radius); a Pi Roam that is there, of that installer
 or of npm, is only checked, never updated. It starts Pi Roam if it doesn't run, installs Ultimate's plugins, sees that they run, and ends with how both stand and a link that signs you
