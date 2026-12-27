@@ -1,6 +1,6 @@
-// A project with @ultimate, as a tree: one line drops from @ultimate's tile and everybody working for it hangs on it, each
-// with their helpers one step further in. The line ends in what landed and what was concluded; below it stand the sessions
-// people started and the project's things. Things of the project's own plugins stand apart, below the tree, at every detail.
+// A project with @ultimate, as a tree: one line drops from @ultimate's tile, the sessions people started hang on it first,
+// then everybody working for it, each with their helpers one step further in. The line ends in what landed and what was
+// concluded; below it stand the project's things. Things of the project's own plugins stand apart, below the tree, at every detail.
 import { type KindName, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import { type CodingRailSection, type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
@@ -12,7 +12,7 @@ import { GoalsKind } from "../goals/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { SpecialistsKind } from "../specialists/contract.ts";
 import { Apps } from "./apps.tsx";
-import { Ended, Sessions } from "./groups.tsx";
+import { Ended, NewSession, OneLine } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
 import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
 import { messages } from "./messages.ts";
@@ -134,7 +134,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 		}),
 	);
 
-	// Their chats stand below them, everybody else's sessions among "Sessions".
+	// Their chats stand below them, everybody else's sessions below @ultimate.
 	const chatsOf = new Map(
 		specialists.map(({ id, chats }) => {
 			const own = [...others.keys()].filter((session) => chats.some((chat) => chat === session));
@@ -265,6 +265,8 @@ export const ProjectBlock = memo(function ProjectBlock({
 		);
 	};
 	const line = itemsOf(shown.flying);
+	// Not at the sidebar's least detail, as the global Ultimate's.
+	const sessions = model.thingsShown === "none" ? [] : shown.others.flatMap((session) => others.get(session) ?? []);
 	const landing = itemsOf(shown.handed);
 	const landed = itemsOf(shown.landed);
 	const concluded = itemsOf(shown.concluded);
@@ -318,13 +320,24 @@ export const ProjectBlock = memo(function ProjectBlock({
 							<div
 								className={tree.tree}
 								data-bare={
-									lander === undefined && line.length + landed.length + concluded.length === 0 ? "" : undefined
+									lander === undefined &&
+									sessions.length + line.length + landed.length + concluded.length === 0
+										? ""
+										: undefined
 								}
 							>
 								{standing === undefined ? null : (
-									<div>
+									<div className={tree.lead}>
 										<Standing model={standingModel} row={standing} stuck={stuck} />
+										<NewSession model={model} project={row.workspace} />
 										{helpersAt(standing)}
+									</div>
+								)}
+								{sessions.length === 0 ? null : (
+									<div className={`${tree.rows} ${tree.loose}`}>
+										{sessions.map((each) => (
+											<OneLine key={each.workspace} model={rowModel} row={each} />
+										))}
 									</div>
 								)}
 								{line.length === 0 ? null : (
@@ -374,13 +387,6 @@ export const ProjectBlock = memo(function ProjectBlock({
 											/>
 										);
 									})}
-							<Sessions
-								bare={none}
-								model={rowModel}
-								part={group("sessions")}
-								project={row.workspace}
-								rows={shown.others.flatMap((session) => others.get(session) ?? [])}
-							/>
 							{Places === undefined || (none && level.places.length === 0) ? null : (
 								<div className={styles.tree}>
 									<Places model={things} root={row.workspace} />
@@ -503,7 +509,10 @@ const GOAL_LINES = {
 	),
 };
 
-/** The global Ultimate, above the projects: @ultimate's row, with no project around it, and its memory below it. */
+/**
+ * The global Ultimate, above the projects: @ultimate's row, with no project around it, the sessions started outside
+ * projects on a line from its tile, and its memory below them.
+ */
 export function GlobalRow({
 	global,
 	model,
@@ -527,10 +536,34 @@ export function GlobalRow({
 	const forYou = forYouIn(useContext(UnreadOf), [row.workspace]);
 	useTellTabs(pi, { ultimate: sessionOf(row.workspace), state, forYou, tabs: [] });
 	const memoryModel = useGlobalMemory(places, pi, memory);
+	const standingModel = useStandingModel(model, pi, memory, "globalMemory", automations);
+	const level = places.source.useLevel(places.root, places.rootPath);
+	const pins = useShownPins();
+	// As a project's sessions: not at the sidebar's least detail.
+	const loose =
+		level.kind !== "ready" || places.thingsShown === "none"
+			? []
+			: places
+					.level(level.value)
+					.sessions.filter(
+						(each): each is WorkspaceRow =>
+							each.kind === "workspace" && each.workspace !== row.workspace && !pins?.has(each.workspace),
+					)
+					.map(plainly);
 	return (
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
-				<Standing model={useStandingModel(model, pi, memory, "globalMemory", automations)} row={row} stuck={0} />
+				<div className={tree.lead}>
+					<Standing model={standingModel} row={row} stuck={0} />
+					<NewSession model={places} project={pi} />
+				</div>
+				{loose.length === 0 ? null : (
+					<div className={`${tree.rows} ${tree.chats} ${tree.loose}`}>
+						{loose.map((each) => (
+							<OneLine key={each.workspace} model={model} row={each} />
+						))}
+					</div>
+				)}
 				{/* As Project memory: not while the sidebar shows no things. */}
 				{Places === undefined || places.thingsShown === "none" ? null : (
 					<div className={styles.tree}>

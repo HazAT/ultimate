@@ -79,7 +79,10 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 		() => new Set([...ours.map(({ row }) => row.workspace), ...(global === undefined ? [] : [global.row.workspace])]),
 		[ours, global],
 	);
-	const rest = useMemo(() => without(marked, drawn, [global?.memory, global?.automations]), [marked, drawn, global]);
+	const rest = useMemo(
+		() => without(marked, drawn, global?.pi, [global?.memory, global?.automations]),
+		[marked, drawn, global],
+	);
 	const still = useBusyHands(nav);
 	useHomeLink(nav);
 	const places = model.sections.find(({ part }) => part === PLACES);
@@ -360,10 +363,14 @@ function owned(model: RailModel): RailModel {
 	};
 }
 
-/** `model` whose levels leave out the places and sessions in `drawn`, and the global memory and automations, which its row's menu opens. */
+/**
+ * `model` whose levels leave out the places and sessions in `drawn`, the sessions at `loose`, which hang under the global
+ * Ultimate, and the global memory and automations, which its row's menu opens.
+ */
 function without(
 	model: RailModel,
 	drawn: ReadonlySet<WorkspaceId>,
+	loose: WorkspaceId | undefined,
 	opened: readonly (ThingId | undefined)[],
 ): RailModel {
 	const left = opened.filter((thing) => thing !== undefined);
@@ -377,7 +384,8 @@ function without(
 		level: (held) => {
 			const level = model.level(held);
 			const left = (row: RailRow) => !drawn.has(row.workspace);
-			return { ...level, places: level.places.filter(left), sessions: level.sessions.filter(left) };
+			const sessions = level.workspace === loose ? [] : level.sessions.filter(left);
+			return { ...level, places: level.places.filter(left), sessions };
 		},
 	};
 }
