@@ -35,6 +35,7 @@ import { serveRunning } from "./running-server.ts";
 import { serveRuns, TestRuns } from "./runs.ts";
 import { HandoffStore, serveSide } from "./side-server.ts";
 import { TestsNow } from "./sidebar.ts";
+import { serveWatch } from "./watch.ts";
 
 const Switches = crewPlugin.thingValue(CrewToolsKind, "switches", switchesValue(CREW_SWITCHES));
 
@@ -53,7 +54,13 @@ export default defineFacet((host, self) => {
 		await (await ctx.get(HandoffStore, {})).forget({ session }, ctx);
 		await (await ctx.get(CrossStore, {})).forget({ session }, ctx);
 	});
-	self.contribute(NowParts, { name: crewPlugin.name, lines: helpersOf, everywhere: testsNow });
+	const watch = serveWatch(host);
+	self.contribute(NowParts, {
+		name: crewPlugin.name,
+		lines: async (session, ctx) => [...(await helpersOf(session, ctx)), ...(await watch.lines(session))],
+		everywhere: async (ctx) => [...(await testsNow(ctx)), ...(await watch.everywhere())],
+		above: watch.above,
+	});
 	// Registries are read from an object's `self`.
 	contribute(host, crewPlugin.id("wakes"), (part) => {
 		const runtime = part.registry(ServerRuntime);

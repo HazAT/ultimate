@@ -4,11 +4,18 @@
 import { spawn } from "node:child_process";
 import { closeSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import { workOf } from "./activity.ts";
 import { localEnv } from "./local-env.ts";
 import { type CommandGroup, endsRather, limitCommand } from "./memory-group.ts";
 
-/** In ms: how long a command may run, and how long it may print nothing (left out: as long as it runs). */
-type Limits = { readonly total: number; readonly silent?: number };
+/**
+ * In ms: how long a command may run, how long it may print nothing (left out: as long as it runs), and how long it may
+ * print nothing while its processes do no work either (`../shared/activity.ts`; left out: as long as it runs).
+ */
+type Limits = { readonly total: number; readonly silent?: number; readonly idle?: number };
+
+/** How often an `idle` limit looks at the processes, in ms. */
+const LOOK = 60_000;
 
 /** The most characters of output kept, from the end. */
 const TAIL = 4_000;
@@ -167,11 +174,29 @@ function start(
 		const total = setTimeout(() => stop(`stopped after ${minutes(limits.total)}`), limits.total);
 		const quiet = limits.silent ?? limits.total;
 		const silent = setTimeout(() => stop(`stopped: no output for ${minutes(quiet)}`), quiet);
+		let signed = Date.now();
+		let work: string | undefined;
+		const idle = limits.idle;
+		const looks =
+			idle === undefined
+				? undefined
+				: setInterval(
+						() => {
+							const now = workOf([pid]);
+							if (now === undefined || now !== work) signed = Date.now();
+							work = now;
+							if (Date.now() - signed >= idle)
+								stop(`stopped: no output and no work of its processes for ${minutes(idle)}`);
+						},
+						Math.min(LOOK, idle),
+					);
+		looks?.unref();
 		const onOutput = (text: string) => {
 			keep(text);
 			heard?.(text);
 			output = (output + text).slice(-TAIL);
 			silent.refresh();
+			signed = Date.now();
 		};
 		child.stdout.setEncoding("utf8").on("data", onOutput);
 		child.stderr.setEncoding("utf8").on("data", onOutput);
@@ -187,6 +212,7 @@ function start(
 			const told = memory?.told() ?? "";
 			clearTimeout(total);
 			clearTimeout(silent);
+			clearInterval(looks);
 			// What the command left running in its group goes with it.
 			await (stopping ?? endGroup(pid));
 			// A process that left the group may hold the pipes open.
@@ -197,6 +223,7 @@ function start(
 		} finally {
 			clearTimeout(total);
 			clearTimeout(silent);
+			clearInterval(looks);
 			await endGroup(pid);
 			memory?.leave();
 			child.stdout.destroy();

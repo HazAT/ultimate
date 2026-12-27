@@ -1,4 +1,4 @@
-// For other plugins' server code: a card in words, and asking somebody to run a command.
+// For other plugins' server code: a card in words, and asking somebody to run a command or to read a note.
 import { method, obj, PersonId, type RequestId, SessionId, str, ThingId } from "@earendil-works/pi-roam/v1";
 import { askPlugin } from "./plugin.ts";
 
@@ -6,7 +6,7 @@ export { type AskedCard, cardText } from "./words.ts";
 
 /** Trusted: no caller is checked here. */
 export const ToDos = askPlugin.local("to-dos", {
-	version: 1,
+	version: 2, // notes
 	params: {},
 	members: {
 		/**
@@ -25,6 +25,14 @@ export const ToDos = askPlugin.local("to-dos", {
 				folder: str(),
 				to: PersonId,
 			}),
+			obj({ request: str<RequestId>() }),
+		),
+		/**
+		 * Puts a note into the Inbox of `to`, about `session`, as an agent does with `ask_to_do` and `note`, but no agent
+		 * hears of it. The same `call` again answers the same request.
+		 */
+		note: method(
+			obj({ session: SessionId, call: str({ min: 1, max: 200 }), title: str(), why: str(), to: PersonId }),
 			obj({ request: str<RequestId>() }),
 		),
 	},

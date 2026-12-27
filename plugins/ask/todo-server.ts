@@ -306,6 +306,18 @@ export function serveToDos(host: FacetHost<PiRoamPrincipal>): void {
 					await store.put({ todo: request, session, call, asked: kept }, root);
 					return { request };
 				}, ctx),
+			note: ({ session, call, title, why, to }, ctx) =>
+				runtime.value.host.root(async (root) => {
+					const before = await store.called({ session, call }, root);
+					if (before !== null) return { request: before.todo };
+					const input = { session, title };
+					const asked = { session, by: call, call: NOWHERE, type: NoteRequest.name, input, to: [to] };
+					const { request } = await raise(asked, runtime.value.host, root);
+					const people = await askedBy(request, runtime.value.host, root);
+					const kept = { conversation: NOWHERE as ConversationKey, title, why, run: null, note: true, to: people };
+					await store.put({ todo: request, session, call, asked: kept }, root);
+					return { request };
+				}, ctx),
 		};
 	});
 }
