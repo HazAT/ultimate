@@ -26,7 +26,7 @@ import { promptOf } from "../shared/prompt.ts";
 import { isPlan } from "../shared/subscriptions.ts";
 import { Measured, type Now, type Spent } from "./contract.ts";
 import { type Login, modelsOf } from "./figures.ts";
-import { messageAt, runAt, spentOf } from "./message-at.ts";
+import { callerAt, messageAt, runAt, spentOf } from "./message-at.ts";
 import { contextPlugin } from "./plugin.ts";
 import { estimated } from "./prompt.ts";
 
@@ -97,6 +97,8 @@ export default defineFacet((host) => {
 				now: () => self.derive([followed.now], ([value]) => value as Now | null),
 				message: async ({ entry }, ctx: Context) => messageAt(await open(ctx), entry as EntryId, ctx),
 				run: async ({ after }, ctx: Context) => runAt(await open(ctx), after as EntryId, ctx),
+				caller: async ({ toolCall, after }, ctx: Context) =>
+					callerAt(await open(ctx), toolCall, after as EntryId, ctx),
 				prompt: async (_args: object, ctx: Context) => {
 					const found = await open(ctx);
 					const { head, entries, messages } = await found.context(ctx);
@@ -106,7 +108,8 @@ export default defineFacet((host) => {
 				},
 			};
 		},
-		{ admit: admitBySessionAccess(Measured) },
+		// A page from before `caller` asks only for what version 3 had.
+		{ admit: admitBySessionAccess(Measured), accepts: { 3: {} } },
 	);
 });
 

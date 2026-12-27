@@ -4,8 +4,8 @@ import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { answerLayer } from "../shared/answer-foot.tsx";
 import { guarded } from "../shared/guard.tsx";
 import { NextBelow } from "./changes.tsx";
-import { ContextHint, SkillsWhy } from "./contract.web.ts";
-import { AnswerFigures, MessageFigures } from "./message.tsx";
+import { CardFigures, ContextHint, SkillsWhy } from "./contract.web.ts";
+import { AnswerFigures, CardFigures as CardFiguresImpl, MessageFigures } from "./message.tsx";
 import { MessageFoot } from "./message-foot-part.ts";
 import { messages } from "./messages.ts";
 import { contextPlugin } from "./plugin.ts";
@@ -29,5 +29,6 @@ export default defineFacet((host, self) => {
 	answerLayer(host, "context", AnswerFigures);
 	self.contribute(Components, [
 		componentOf(MessageFoot, guarded("the context a message was sent into", MessageFigures)),
+		componentOf(CardFigures, guarded("the figures under a question", CardFiguresImpl)),
 	]);
 });
