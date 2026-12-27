@@ -258,10 +258,12 @@ function stored(
 	const before = kept.get(entry);
 	if (before?.states === states.join()) return before.steps;
 	const thinking = joined(content, "thinking");
+	const text = joined(content, "text");
 	const steps: RunStep[] = [
 		...(thinking === ""
 			? []
 			: [{ kind: "thought", step: `t:${timestamp}`, text: thinking, streaming: false } as const]),
+		...(text === "" ? [] : [{ kind: "note", step: `n:${timestamp}`, text, streaming: false } as const]),
 		...calls.map((call, at) => ({
 			kind: "call" as const,
 			step: call.id,

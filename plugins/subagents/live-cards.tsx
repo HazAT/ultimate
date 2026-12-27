@@ -9,7 +9,7 @@ import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
 import { createPortal, OpenInFullIcon, SmartToyIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { failureWords } from "../shared/failure.ts";
 import { guarded } from "../shared/guard.tsx";
@@ -131,12 +131,15 @@ function Waiting({ row, children }: { readonly row: SubagentRow; readonly childr
 
 function Now({ session, row }: { readonly session: SessionId; readonly row: SubagentRow }) {
 	const state = stateOf(row);
-	const [worked, setWorked] = useState(false);
-	if (state === "working" && !worked) setWorked(true);
+	// How high it was while it worked, in px: what folds up once it is done.
+	const [worked, setWorked] = useState<number>();
+	const room = useCallback((element: HTMLElement | null) => {
+		if (element !== null) return measure(element, setWorked);
+	}, []);
 	const work = row.run.kind === "busy" ? row.run.work : undefined;
 	const standing = <Standing row={row} />;
 	return state === "working" ? (
-		<div className={styles.now}>
+		<div className={styles.now} ref={room}>
 			<LiveWork conversation={row.conversation} lines={3} session={session} since={work?.startedAt}>
 				{standing}
 			</LiveWork>
@@ -147,7 +150,16 @@ function Now({ session, row }: { readonly session: SessionId; readonly row: Suba
 				{standing}
 				{state === "failed" ? <span className={styles.why}>{failureWords(failureOf(row))}</span> : null}
 			</span>
-			{worked ? <span className={styles.folding} /> : null}
+			{worked === undefined ? null : (
+				<span className={styles.folding} style={{ "--was": `${worked}px` } as CSSProperties} />
+			)}
 		</>
 	);
+}
+
+/** Follows `element`'s height until it is taken away. */
+function measure(element: HTMLElement, set: (height: number) => void) {
+	const sizes = new ResizeObserver(() => set(element.offsetHeight));
+	sizes.observe(element);
+	return () => sizes.disconnect();
 }
