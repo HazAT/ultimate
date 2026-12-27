@@ -3,6 +3,7 @@ import { agentPlugin } from "./plugin.ts";
 export const messages = agentPlugin.messages({
 	en: {
 		kindTitle: "@ultimate",
+		kindGlobal: "Ultimate",
 		tickRead: "See @ultimate",
 		tickMemory: "Read the project memory",
 		tickEdit: "Forget memories",
@@ -71,6 +72,7 @@ export const messages = agentPlugin.messages({
 	},
 	de: {
 		kindTitle: "@ultimate",
+		kindGlobal: "Ultimate",
 		tickRead: "@ultimate sehen",
 		tickMemory: "Projektgedächtnis lesen",
 		tickEdit: "Erinnerungen löschen",

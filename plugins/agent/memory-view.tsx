@@ -61,7 +61,7 @@ function Shown({ held, isGlobal = false }: Pick<Props, "held"> & { readonly isGl
 			title={t(isGlobal ? "globalMemory" : "memory")}
 		>
 			<div className={styles.view} data-ultimate-standing="">
-				<StandingState held={held} />
+				<StandingState held={held} isGlobal={isGlobal} />
 			</div>
 			{memory === undefined || index === null ? (
 				<RowNote data={{ "data-ultimate-memory": "refused" }}>{t(isGlobal ? "globalRole" : "memoryRole")}</RowNote>

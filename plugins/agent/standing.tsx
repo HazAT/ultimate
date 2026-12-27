@@ -166,7 +166,14 @@ function Session({
 	const failed = [located, archived].find((each) => each.kind === "failed");
 	if (failed?.kind === "failed") return <ErrorLine text={failed.error} />;
 	if (archived.kind !== "unavailable") return null;
-	return <PlaceNote Icon={NeurologyIcon} line={t("unseen")} name="unseen" title={t("kindTitle")} />;
+	return (
+		<PlaceNote
+			Icon={NeurologyIcon}
+			line={t("unseen")}
+			name="unseen"
+			title={t(isGlobal ? "kindGlobal" : "kindTitle")}
+		/>
+	);
 }
 
 const NOTHING = [] as const;
