@@ -62,6 +62,7 @@ function Main({ session, role }: { readonly session: SessionId; readonly role?: 
 	const branch = useBranchOf(session, session);
 	const specialist = useSpecialistOf(session);
 	const hold = useWorkspace(session, INFO);
+	const title = hold.kind === "ready" ? unmarked(hold.held.data.info.name) : "";
 	if (isUltimate === true)
 		return (
 			<Line kind="ultimate" name="Ultimate" role={role} sign={<UltimateSign />}>
@@ -72,7 +73,6 @@ function Main({ session, role }: { readonly session: SessionId; readonly role?: 
 		);
 	if (isUltimate === "loading" || branch === "loading" || specialist === "loading" || hold.kind === "loading")
 		return <Unknown />;
-	const title = hold.kind === "ready" ? unmarked(hold.held.data.info.name) : "";
 	if (branch !== undefined)
 		return (
 			<Line

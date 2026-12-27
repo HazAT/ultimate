@@ -72,7 +72,9 @@ export function useIsUltimate(session: SessionId): boolean | "loading" {
 	const above = useThings(parent ?? session, { kind: GlobalKind });
 	const row = above.kind === "ready" ? above.rows.at(-1) : undefined;
 	const global = useThing(GlobalKind, parent ?? session, row && idOf(GlobalKind, row), SESSION);
-	if ([standing, global].some((each) => each.kind === "ready" && each.held.data.session === session)) return true;
+	// Both, not the first that matches: the page's read tracker counts a member read only when it is used.
+	const isIt = [standing, global].map((each) => each.kind === "ready" && each.held.data.session === session);
+	if (isIt.includes(true)) return true;
 	return loading ||
 		(thing !== undefined && standing.kind === "loading") ||
 		hold.kind === "loading" ||

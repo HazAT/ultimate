@@ -190,6 +190,13 @@ sessions people start there. The project's own skills stay. Ultimate above all p
 - The sign-in page, the tour, and other languages than English and German are Pi Roam's.
 - If Pi Roam renames what the greeting is placed by, the greeting is missing and nothing else.
 
+## Providers and their terms
+
+The command that installs Ultimate names what it finds on the machine, in this order: Claude Code, a login of Codex, Antigravity. Each is used the way its maker allows, as their pages said on 2026-12-27:
+Claude Code as the unchanged `claude` command with the person's own sign-in ([Anthropic](https://code.claude.com/docs/en/legal-and-compliance)), a ChatGPT plan and a Google AI Ultra plan through Pi's own
+sign-in, for which [OpenAI](https://learn.chatgpt.com/docs/sign-in-with-chatgpt) and [Google](https://aistudio.google.com/docs/google-ai-plan-in-other-apps) list Pi (Google's until 9 January 2027).
+Antigravity's own sign-in may not be used by other programs ([its terms](https://antigravity.google/terms), point 6) and never is. More in [the installer's README](../../scripts/install/README.md#terms).
+
 ## When it is off
 
 Its Home is gone, Pi Roam's own is back in its place, and new projects are set up by hand. What it made stays, Ultimate with its rights and the projects' setting of skills too.
