@@ -257,7 +257,8 @@ export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 				if (old !== undefined && !same) await unforward(old, ctx);
 				await jobs.start({ branch, run: row.run }, ctx, { key: `${branch}:${row.run}` });
 				await answering(row, ctx);
-				const forwarded = row.forward === "" ? await forwardOf(row, ctx) : row;
+				const { machine, forward, url, note } = row;
+				const forwarded = forward === "" ? await forwardOf(row, ctx) : { machine, forward, url, note };
 				const kept = await self.tx(async (tx) => {
 					if ((await tx.get(previews, { branch }))?.run !== row.run) return false;
 					tx.update(previews, { branch }, forwarded);
