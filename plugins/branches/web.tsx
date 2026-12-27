@@ -4,7 +4,7 @@ import { agentTool, defineFacet, Translations } from "@earendil-works/pi-roam/v1
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { CallSplitIcon, Recommended, requestForm, thingPage, WarningIcon } from "@earendil-works/pi-roam/v1/web";
 import { ConversationPicker } from "@earendil-works/pi-roam/v1/web/sessions";
-import { composerPart, entryRenderer, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
+import { composerPart, entryRenderer, SessionComposer, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentProps } from "react";
 import { guarded, saying } from "../shared/guard.tsx";
 import { wrapPart } from "../shared/replace-parts.tsx";
@@ -17,6 +17,7 @@ import { MissingRepository } from "./missing.tsx";
 import { NewsEntry, NoteEntry } from "./news.ts";
 import { NewsCard } from "./news-card.tsx";
 import { branchesPlugin } from "./plugin.ts";
+import { ComposerOfFinished } from "./read-only.tsx";
 import { LandingApproval, StoppedRequest } from "./request.ts";
 import { RepositoryMake, RepositorySettingsPart, SETTINGS_READ } from "./settings.tsx";
 import { startCard } from "./start-card.tsx";
@@ -66,6 +67,7 @@ export default defineFacet((host, self) => {
 		},
 	);
 	wrapPart(host, branchesPlugin.id("kinds"), ConversationPicker, PickerWithKinds);
+	wrapPart(host, branchesPlugin.id("read-only"), SessionComposer, ComposerOfFinished);
 	self.contribute(Recommended, [{ place: Project, kinds: [RepositoryKind] }]);
 	composerPart(self, { slot: "below", part: branchesPlugin.id("missing"), component: MissingRepository });
 	entryRenderer(self, NewsEntry, NewsCard);

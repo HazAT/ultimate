@@ -71,6 +71,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.branches.branches 5": "6f54a35aab4d8cb9",
 	"ultimate.branches.branches 6": "f3264c1660debb05",
 	"ultimate.branches.branches 7": "5a8f6e8b9de64b16",
+	"ultimate.branches.branches 8": "2678a96474537803",
 	"ultimate.branches.changes 1": "05070dc8414e8dc3",
 	"ultimate.branches.chats 1": "cf676b26790ad3af",
 	"ultimate.branches.hues 1": "7c8f4c74d6516669",
