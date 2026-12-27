@@ -975,20 +975,6 @@
 	}
 }
 
-/* While its parts glide to their new places (on-top.ts) none lights up as it passes under the pointer. */
-.rail[data-ultimate-moving] > * {
-	pointer-events: none;
-}
-
-/* None shows through another, and the project that goes to the top passes over the others. */
-.rail[data-ultimate-moving] :is(.global, .section > *) {
-	background: var(--u-sidebar);
-}
-
-.rail[data-ultimate-moving] .project[data-ultimate-here] {
-	z-index: 1;
-}
-
 /* Talking to the project is talking to its @ultimate: in the one the page is in, its name and @ultimate's row are one block, filled as
  * one row is while either is open, and a little less while another of its rows is. */
 .project[data-ultimate-here] {
@@ -1011,4 +997,18 @@
 		--row: var(--block-hover);
 		background: var(--block-hover);
 	}
+}
+
+/* While its parts glide to their new places (on-top.ts) none lights up as it passes under the pointer. */
+.rail[data-ultimate-moving] > * {
+	pointer-events: none;
+}
+
+/* None shows through another, and the project that goes to the top passes over the others. */
+.rail[data-ultimate-moving] :is(.global, .section > *) {
+	background: var(--u-sidebar);
+}
+
+.rail[data-ultimate-moving] .project[data-ultimate-here] {
+	z-index: 1;
 }
