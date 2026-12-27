@@ -112,11 +112,13 @@ function RowEnd({ row }: { readonly row: RailRow }) {
 /** Opens the start screen of a session in `place`. */
 export const startSession = (place: WorkspaceId) => navigate(homePath(["~new", place], CodingApp));
 
-/** The + on @ultimate's row that starts a session in `project`, where this person may make one. */
+/** The + on @ultimate's row that starts a session in `project`, where this person may make one; not at the least detail. */
 export function NewSession({ project, model }: { readonly project: WorkspaceId; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const facts = model.source.useFacts(project);
-	if (facts.kind !== "ready" || !facts.value.makes.includes(SessionWorkspace.name)) return null;
+	// At the least detail @ultimate's menu has it instead.
+	if (model.thingsShown === "none" || facts.kind !== "ready" || !facts.value.makes.includes(SessionWorkspace.name))
+		return null;
 	return (
 		<IconButton
 			aria-label={t("newSession")}
