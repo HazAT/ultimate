@@ -6,6 +6,7 @@
 	"license": "MIT",
 	"chord": {
 		"plugins": [
+			"plugins/aloud",
 			"plugins/ask",
 			"plugins/automations",
 			"plugins/claude-code",
