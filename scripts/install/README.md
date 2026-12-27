@@ -3,6 +3,9 @@
 These are the plugins of [Ultimate](https://github.com/HazAT/ultimate/tree/roam) and the command that installs them. That page says what Ultimate is and
 [has the command](https://github.com/HazAT/ultimate/tree/roam#install), which `npx ultimate` runs too (the old app is `npx ultimate@1`). Run it on the machine Pi Roam is to run on.
 
+**What it needs:** the curl line only curl and git, no Node; `npx ultimate` Node 20 or newer (tried with 20 and 22). Both give the same result, as the command itself runs on the Node
+that comes with Pi Roam.
+
 First it says what it will install where. Where Pi Roam is missing it installs it with pi.dev's own installer (`--yes`: no questions, no enrollment with Radius); a Pi Roam that is there, of that installer
 or of npm, is only checked, never updated. It starts Pi Roam if it doesn't run, installs Ultimate's plugins, sees that they run, and ends with how both stand and a link that signs you
 in. There, choose a model provider; the rest sets itself up. **It gives this code full access to that Pi, and its agent Ultimate becomes the Pi's Admin.**
