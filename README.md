@@ -123,7 +123,7 @@ Together these make Ultimate. On the Plugins page they carry its U. Switch the c
 | [functions](plugins/functions/README.md) | Small prompts for a cheap model: a plain line for a command, a short name for a session, and your project's own. On from the start, with a small model through Radius or OpenAI Codex where connected, else of your chats' provider and company | Commands stand there as they are written, and a session is called by its first message |
 | [goals](plugins/goals/README.md) | One goal per project with criteria and a report, also while you are away | No goals |
 | [specialists](plugins/specialists/README.md) | Agents that use what was built in a project, each for one kind of work, with its own skills, tools and memory | No rows for them; their chats are ordinary sessions |
-| [setup](plugins/setup/README.md) | The first page, and @ultimate for each new project | New projects are set up by hand |
+| [setup](plugins/setup/README.md) | The first page, and @ultimate for each new project | New projects are set up by hand, and agents can neither read nor change a project's settings or a coordinator's model |
 | [loader](plugins/loader/README.md) | Only for those who work on Ultimate with Ultimate: loads a change once it landed | You load it yourself, on the Plugins page |
 | [shell](plugins/shell/README.md) | The sidebar, the tabs, colours and type | Pi Roam's own look |
 | [transcript](plugins/transcript/README.md) | How a chat looks: runs, tool calls, messages between agents | Pi Roam's own look |
@@ -156,8 +156,10 @@ They work on any Pi Roam, also with the core switched off.
   - What an agent did for an answer opens in a pane at the side, as in Pi Roam, instead of unfolding in the chat.
   - Your own messages don't say how full the context was, and nothing above an answer says which agent is speaking.
   - The instructions an agent works by are sent, unshown, to the browser of everyone who may read its chat. They include one line for each thing @ultimate remembered.
-  - Loading plugins while agents work can cut off a tool call or end a run.
+  - Loading plugins while agents work can end a run.
   - Text you typed can be lost in a few cases, such as sending without a connection.
+  - GPT-6 Astra, 6.2 Astra and 6.3 Astra under a ChatGPT login have 272,000 tokens of context, not 872,000.
+  - The message box takes files of up to 25 MB, and an upload is cut off after 5 minutes.
 - **Landing is an agreement, not a wall.** An agent that runs commands on your machine could write to your branch directly, past the checks.
 - **A command that uses too much memory is ended, not the whole Pi, but only on Linux with systemd.** The commands of one session together may use 40 % of the machine's memory, at least 4 GB; so may each
   check, setup command and background test. Several at that size at once can still fill the machine. On a Mac there is no limit, nor for a Pi Roam started over SSH or in a container
