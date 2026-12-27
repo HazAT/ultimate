@@ -69,6 +69,7 @@ export async function ownersBehind(
 			person = fired.person;
 			also = fired.also ?? [];
 		} else if (chat === undefined) {
+			// biome-ignore lint/plugin/empty-fallback: fails closed: an input that can't be read is nobody's word, and gives no rights.
 			const said = await inputOf(entry, asking, root).catch(() => undefined);
 			root.abortSignal?.throwIfAborted();
 			if (said !== undefined) {

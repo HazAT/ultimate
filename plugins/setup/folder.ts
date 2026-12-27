@@ -5,6 +5,7 @@ import { chmod, mkdir, readdir, realpath, rename, rm, rmdir, stat } from "node:f
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { invalid } from "@earendil-works/pi-roam/v1";
+import { ignoring, isMissing } from "../shared/errors.ts";
 import { commitOf, git, run } from "../shared/git.ts";
 import { repositoryIn } from "./project.ts";
 
@@ -158,6 +159,7 @@ async function remove({ at, above }: Left): Promise<void> {
 	await rm(at, { recursive: true, force: true, maxRetries: 10 });
 	if (above === "") return;
 	// Only those still empty, innermost first.
+	// biome-ignore lint/plugin/silent-catch: only empty ones go: one that isn't fails, as it should.
 	for (let path = dirname(at); path.length >= above.length; path = dirname(path)) await rmdir(path).catch(() => {});
 }
 
@@ -171,7 +173,7 @@ async function makeWhole(folder: string, making: Making, make: (at: string) => P
 		await making.begin(step);
 		await mkdir(dirname(folder), { recursive: true });
 		await make(at);
-		const before = await stat(folder).catch(() => undefined);
+		const before = await stat(folder).catch(ignoring(isMissing));
 		// Who may read it stays as its owner had it.
 		if (before !== undefined) await chmod(at, before.mode & 0o7777);
 		await rename(at, folder);
@@ -180,6 +182,7 @@ async function makeWhole(folder: string, making: Making, make: (at: string) => P
 		throw refused(`${wordsOf(error)}\nNothing of it is left in ${folder}`);
 	} finally {
 		// Cut off here, the next start of the server settles it.
+		// biome-ignore lint/plugin/silent-catch: cut off here, the next start of the server settles it; an error here would hide the one that brought us here.
 		await making.end(step).catch(() => {});
 	}
 }

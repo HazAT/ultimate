@@ -4,6 +4,7 @@ import { createHash, type Hash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
 import { lstat, readdir, readFile, readlink, rename, rm } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
+import { ignoring, isMissing } from "../shared/errors.ts";
 import { commitOf, git, refOf, run, tipOf } from "../shared/git.ts";
 import { dropBranch, heldBy, worktreesOf } from "./git.ts";
 
@@ -90,7 +91,7 @@ async function ownFolderOf(repository: string, path: string): Promise<string> {
 	const all = join(await git(repository, ["rev-parse", "--path-format=absolute", "--git-common-dir"]), "worktrees");
 	if (!existsSync(all)) return "";
 	for (const name of await readdir(all)) {
-		const pointer = await readFile(join(all, name, "gitdir"), "utf8").catch(() => "");
+		const pointer = (await readFile(join(all, name, "gitdir"), "utf8").catch(ignoring(isMissing))) ?? "";
 		if (pointer !== "" && resolve(all, name, pointer.trim()) === join(path, ".git")) return join(all, name);
 	}
 	return "";

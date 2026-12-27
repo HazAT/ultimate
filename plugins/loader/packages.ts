@@ -39,6 +39,7 @@ type Locked = Partial<Record<"version" | "resolved" | "integrity" | "link" | "op
 
 /** The packages in the lock file at `path`, by where they are installed; `undefined`: none that can be read. */
 async function lockedIn(path: string): Promise<ReadonlyMap<string, Locked> | undefined> {
+	// biome-ignore lint/plugin/empty-fallback: one that is missing or can't be read means "install", and npm then says what is wrong.
 	try {
 		const { packages } = JSON.parse(await readFile(path, "utf8")) as { packages: Record<string, Locked> };
 		// The others are the repository's own packages: their versions are no dependency's.

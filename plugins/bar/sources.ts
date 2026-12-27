@@ -52,13 +52,13 @@ const timeOf = (ms: number) => (ms > 0 && !Number.isNaN(new Date(ms).getTime()) 
 
 /** The ChatGPT account a token is for, as pi-ai reads it for each request. */
 function accountIn(token: string): string | undefined {
+	// biome-ignore lint/plugin/empty-fallback: a token that can't be read names no account; the parser's error would quote it.
 	try {
 		const claims: unknown = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString());
 		const auth = isObject(claims) ? claims["https://api.openai.com/auth"] : undefined;
 		const id = isObject(auth) ? auth.chatgpt_account_id : undefined;
 		return typeof id === "string" && /^[\w-]+$/.test(id) ? id : undefined;
 	} catch {
-		// The parser's error would quote the token.
 		return undefined;
 	}
 }

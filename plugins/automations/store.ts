@@ -42,6 +42,7 @@ import {
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import { deliver, send, untilDone } from "../shared/deliver.ts";
+import { unlessEnded } from "../shared/errors.ts";
 import { bySelfAt, NUDGE_TEXT, tooLateAt } from "./by-self.ts";
 import { type Answered, askedFor, askPerson, type Card } from "./cards.ts";
 import {
@@ -982,7 +983,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					reportError("automations: looking for what is due; tried again", error, ctx);
 				}
 				const { context, cancel } = withCancel(ctx);
-				await Promise.race([sleep(wait, context).catch(() => {}), promise]);
+				await Promise.race([sleep(wait, context).catch(unlessEnded(context)), promise]);
 				cancel();
 				if (ctx.abortSignal?.aborted) return;
 			}

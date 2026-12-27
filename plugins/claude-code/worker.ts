@@ -35,6 +35,7 @@ export default defineFacet((host, self) => {
 		if (reading === undefined) return;
 		worker?.host
 			.root(async (ctx) => (await ctx.get(UsageReports, {})).report(reading, ctx), BACKGROUND_CONTEXT)
+			// biome-ignore lint/plugin/silent-catch: one that gets lost is made good by the next answer's, and the server may be loading anew.
 			.catch(() => {});
 	};
 	// The warm processes end with the plugin: at a reload, and at the worker's end.

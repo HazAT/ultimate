@@ -28,6 +28,7 @@ import { ToDos } from "../ask/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { send } from "../shared/deliver.ts";
+import { unlessEnded } from "../shared/errors.ts";
 import { Working } from "./own.ts";
 import { isOwner } from "./owners.ts";
 import { crewPlugin } from "./plugin.ts";
@@ -90,7 +91,7 @@ export function serveWatch(host: FacetHost<PiRoamPrincipal>) {
 	contribute(host, crewPlugin.id("watch"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
-			await sleep(FIRST, ctx).catch(() => {});
+			await sleep(FIRST, ctx).catch(unlessEnded(ctx));
 			while (!ctx.abortSignal?.aborted) {
 				try {
 					await runtime.value.host.root(async (root) => {
@@ -101,7 +102,7 @@ export function serveWatch(host: FacetHost<PiRoamPrincipal>) {
 					if (ctx.abortSignal?.aborted) return;
 					reportError("crew: the watchdog's look; tried again", error, ctx);
 				}
-				await sleep(EVERY, ctx).catch(() => {});
+				await sleep(EVERY, ctx).catch(unlessEnded(ctx));
 			}
 		});
 		/** Does what `each` is due for now, each step once. */
@@ -231,6 +232,7 @@ async function ownersOf(root: Root): Promise<PersonId[]> {
 async function look(working: ReadonlyMap<SessionId, EpochMs>, root: Root): Promise<Silent[]> {
 	type Place = { session: SessionId; name: string; projectName?: string; ultimate?: SessionId };
 	const places: Place[] = [];
+	// biome-ignore lint/plugin/empty-fallback: the Ultimate above the projects may have no session yet, or its plugin be off: then there is none to look at.
 	const global = await (await root.get(GlobalNow, {}, { readyTimeout: 1_000 })).read({}, root).catch(() => null);
 	for (const { project, name: projectName, ultimate } of await projectsHere(root)) {
 		if (ultimate === null) continue;

@@ -23,9 +23,8 @@ const GRACE = 5_000;
 function signalGroup(pid: number | undefined, name: NodeJS.Signals): void {
 	try {
 		if (pid !== undefined) process.kill(-pid, name);
-	} catch {
-		// Ended already.
-	}
+		// biome-ignore lint/plugin/silent-catch: it has ended already, which is what the signal was for.
+	} catch {}
 }
 
 type GitResult = { readonly code: number; readonly out: string; readonly err: string };
@@ -91,6 +90,21 @@ export async function git(cwd: string, args: readonly string[], signal?: AbortSi
 	if (code !== 0)
 		throw new Error(`git ${args.find((arg) => !arg.startsWith("-"))} failed: ${err || out || `exit ${code}`}`);
 	return out;
+}
+
+/** What git says when it has no answer: no repository, no such commit, ref, tag or file. */
+const NONE =
+	/not a git repository|unknown revision|bad revision|bad object|not a valid object name|no names found|does not exist in/i;
+
+/**
+ * Git's output; `undefined` where it has none: no such commit or file, or `--quiet`'s exit 1 without a word. Any
+ * other failure throws what git said: a broken config is no missing checkout.
+ */
+export async function answer(cwd: string, args: readonly string[], signal?: AbortSignal): Promise<string | undefined> {
+	const { code, out, err } = await run(cwd, args, signal);
+	if (code === 0) return out;
+	if ((code === 1 && err === "") || NONE.test(err)) return undefined;
+	throw new Error(`git ${args.find((arg) => !arg.startsWith("-"))} failed: ${err || out || `exit ${code}`}`);
 }
 
 export const refOf = (branch: string) => `refs/heads/${branch}`;

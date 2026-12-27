@@ -75,6 +75,7 @@ const PRESSED = {
 async function isUltimate(session: SessionId, runtime: ServerRuntime, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	if (await isStanding(session, runtime, root)) return true;
 	// Its plugin may be off: then there is none.
+	// biome-ignore lint/plugin/empty-fallback: its plugin may be off: then there is no Ultimate above the projects.
 	const global = await root.get(GlobalNow, {}, { readyTimeout: 2_000 }).catch(() => undefined);
 	return (await global?.read({}, root))?.session === session;
 }

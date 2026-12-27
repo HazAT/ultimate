@@ -117,6 +117,7 @@ async function followReadable(
 	const { context: own, cancel } = withCancel(context);
 	const first = Promise.withResolvers<Marked[]>();
 	// Given up before anybody waits for it.
+	// biome-ignore lint/plugin/silent-catch: awaited below; this only keeps a rejection before that from counting as unhandled.
 	first.promise.catch(() => {});
 	own.abortSignal?.addEventListener("abort", () => first.reject(own.abortSignal?.reason), { once: true });
 	let rows: readonly Marked[] = [];

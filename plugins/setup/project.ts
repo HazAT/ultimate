@@ -1,4 +1,5 @@
 // A new project of an owner's: its @ultimate, and its repository where its folder is one.
+import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { basename } from "node:path";
 import {
@@ -15,8 +16,8 @@ import { OneThing, ThingKinds } from "@earendil-works/pi-roam/v1/server";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { StandingKind } from "../agent/contract.ts";
 import { RepositoryKind } from "../branches/contract.ts";
-import { commitOf, refOf, repositoryAt, run } from "../shared/git.ts";
-import { as, defaultsIn, type Host, type Root, thingIn } from "./steps.ts";
+import { answer, commitOf, refOf, run } from "../shared/git.ts";
+import { as, defaultsIn, type Host, type Root, thingIn } from "./roots.ts";
 
 /** The folder of `project`; empty where it is on another machine. */
 export async function folderOf(project: WorkspaceId, root: Root): Promise<string> {
@@ -110,13 +111,12 @@ async function thisDevice(root: Root) {
  * folders the project's owner didn't name, nor without a branch or a first commit.
  */
 export async function repositoryIn(folder: string): Promise<{ folder: string; target: string } | undefined> {
-	try {
-		const top = await realpath((await repositoryAt(folder)).folder);
-		if (top !== (await realpath(folder))) return undefined;
-		const { code, out: target } = await run(top, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
-		return code === 0 && (await commitOf(top, refOf(target))) !== "" ? { folder: top, target } : undefined;
-	} catch {
-		// No repository, or no such folder.
-		return undefined;
-	}
+	if (!existsSync(folder)) return undefined;
+	// Any other failure of git, as a broken config, is thrown: it is no folder without a repository.
+	const shown = await answer(folder, ["rev-parse", "--show-toplevel"]);
+	if (shown === undefined) return undefined;
+	const top = await realpath(shown);
+	if (top !== (await realpath(folder))) return undefined;
+	const { code, out: target } = await run(top, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+	return code === 0 && (await commitOf(top, refOf(target))) !== "" ? { folder: top, target } : undefined;
 }

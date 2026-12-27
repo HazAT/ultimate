@@ -6,7 +6,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Ctx, PiRoamPrincipal, SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { processLock } from "@earendil-works/pi-roam/v1/server";
-import { git, tipOf } from "../shared/git.ts";
+import { answer, git, tipOf } from "../shared/git.ts";
 import { type Approval, digestOf, NOBODY } from "./approval.ts";
 import { line, plain } from "./asking.ts";
 import { endLeftover, lastingAt, runCommand } from "./command.ts";
@@ -274,6 +274,7 @@ async function goingOn(
 	let about: { submission?: string; base?: string; merged?: string; closed?: boolean; check?: number } = {};
 	try {
 		about = JSON.parse(left?.about ?? "{}");
+		// biome-ignore lint/plugin/silent-catch: a note an older run left in another shape is no run to go on with: it is ended below.
 	} catch {}
 	const { merged = "", closed = false, check = -1 } = about;
 	const same =
@@ -281,7 +282,8 @@ async function goingOn(
 		about.submission === submission &&
 		about.base === base &&
 		checks[check]?.command === left.command &&
-		(await git(integration, ["rev-parse", "HEAD"], signal).catch(() => "")) === merged;
+		existsSync(integration) &&
+		(await answer(integration, ["rev-parse", "--verify", "--quiet", "HEAD"], signal)) === merged;
 	if (same) return { merged, closed, check };
 	await endLeftover(pidFile);
 	return undefined;

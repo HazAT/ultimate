@@ -5,7 +5,8 @@
 import { existsSync } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { git, run } from "../shared/git.ts";
+import { ignoring, isMissing } from "../shared/errors.ts";
+import { answer, run } from "../shared/git.ts";
 
 /** An object that failed to start, by its type: the newest failure of all objects of that type. */
 export type ObjectFailure = {
@@ -132,7 +133,8 @@ async function objectFiles(dir: string): Promise<ReadonlySet<string>> {
 	for (let file = next.pop(); file !== undefined; file = next.pop()) {
 		if (seen.has(file)) continue;
 		seen.add(file);
-		const text = await readFile(file, "utf8").catch(() => "");
+		// A plugin may have no `worker.ts`, or no `server.ts`.
+		const text = (await readFile(file, "utf8").catch(ignoring(isMissing))) ?? "";
 		for (const [, path] of text.matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g))
 			next.push(resolve(dirname(file), path!));
 	}
@@ -152,10 +154,10 @@ export async function changedAt(folder: string, target: string, commit: string, 
 	let at = 0;
 	const files = [...(await objectFiles(dir))].filter((file) => existsSync(file));
 	const args = ["log", "-1", "--first-parent", "--format=%H", commit, "--", ...files];
-	const newest = files.length === 0 ? "" : await git(folder, args).catch(() => "");
+	const newest = files.length === 0 ? "" : ((await answer(folder, args)) ?? "");
 	if (newest !== "") {
 		const args = ["log", "--walk-reflogs", "--date=unix", "--format=%H %gd", `refs/heads/${target}`];
-		const moves = (await git(folder, args).catch(() => "")).split("\n");
+		const moves = ((await answer(folder, args)) ?? "").split("\n");
 		for (const move of moves) {
 			const [, tip, seconds] = /^(\S+) .*\{(\d+)\}$/.exec(move) ?? [];
 			if (tip === undefined) break;

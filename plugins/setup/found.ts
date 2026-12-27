@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { FoundInFolder } from "../agent/contract.ts";
 import { MASKED, mask } from "../functions/contract.server.ts";
+import { ignoring, isMissing } from "../shared/errors.ts";
 import { run } from "../shared/git.ts";
 import { topOf } from "./folder.ts";
 
@@ -38,7 +39,7 @@ export async function foundIn(folder: string): Promise<FoundInFolder> {
 export async function remotesOf(folder: string): Promise<{ name: string; address: string }[]> {
 	// Of a larger repository around it they would be somebody else's.
 	const top = await topOf(folder);
-	if (top === "" || top !== (await realpath(folder).catch(() => undefined))) return [];
+	if (top === "" || top !== (await realpath(folder).catch(ignoring(isMissing)))) return [];
 	const { out } = await run(folder, ["remote"]);
 	const found: { name: string; address: string }[] = [];
 	for (const name of out.split("\n").filter(Boolean)) {

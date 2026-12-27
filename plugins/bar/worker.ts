@@ -63,7 +63,7 @@ export default defineFacet((host) => {
 										BACKGROUND_CONTEXT,
 									);
 							};
-							// One that gets lost is made good by the next answer.
+							// biome-ignore lint/plugin/silent-catch: one that gets lost is made good by the next answer, and the server may be loading anew.
 							tell().catch(() => {});
 						},
 					}),

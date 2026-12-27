@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { closeSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { workOf } from "./activity.ts";
+import { settled } from "./errors.ts";
 import { localEnv } from "./local-env.ts";
 import { type CommandGroup, endsRather, limitCommand } from "./memory-group.ts";
 
@@ -149,7 +150,7 @@ function start(
 		},
 		stop: (reason) => {
 			stop(reason);
-			return ended.catch(() => {});
+			return settled(ended);
 		},
 	};
 	if (lasting !== undefined && pid !== undefined) LASTING.set(pidFile, lasts);
@@ -206,6 +207,7 @@ function start(
 			writeFileSync(pidFile, `${pid} ${identity(pid)}`);
 			endsRather(process.pid, pid);
 			// Without a limit it runs all the same.
+			// biome-ignore lint/plugin/empty-fallback: without a limit it runs all the same; the whole group's limit still holds.
 			memory = await limitCommand(pid, most).catch(() => undefined);
 			child.stdin.end("\n");
 			const failure = await exited;
@@ -272,6 +274,7 @@ async function gone(pid: number, ms: number): Promise<boolean> {
 
 /** Whether group `pid` still had a process to signal. */
 function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
+	// biome-ignore lint/plugin/empty-fallback: ESRCH: none of it is left; EPERM: what has its id now is no process of ours.
 	try {
 		process.kill(-pid, signal);
 		return true;
@@ -282,6 +285,7 @@ function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
 
 /** What tells process `pid` from a later one with its id: the boot and its start; empty where that can't be read. */
 function identity(pid: number): string {
+	// biome-ignore lint/plugin/empty-fallback: a process that has ended has no start to read; empty is what callers compare.
 	try {
 		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
 		// Field 22, counted after the name in parentheses, which may hold spaces.

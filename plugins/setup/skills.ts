@@ -5,7 +5,7 @@ import { SkillsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { makeThing, ThingKinds, Things, thingIdFor } from "@earendil-works/pi-roam/v1/server";
 import { nearest } from "../shared/things.ts";
 import { setupPlugin } from "./plugin.ts";
-import type { Host, Root } from "./steps.ts";
+import type { Host, Root } from "./roots.ts";
 
 /** What this makes keeps its id by, so that an undo finds it. */
 const keyOf = (project: WorkspaceId) => `${setupPlugin.name}:${project}`;

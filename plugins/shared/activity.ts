@@ -38,6 +38,7 @@ export function commandsOf(parent: number): number[] {
 /** Of `pids`, those with an argument that `fits`. */
 export function withArgument(pids: readonly number[], fits: (arg: string) => boolean): number[] {
 	return pids.filter((pid) => {
+		// biome-ignore lint/plugin/empty-fallback: a process that ended meanwhile has no argument.
 		try {
 			return readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").some(fits);
 		} catch {
@@ -56,6 +57,7 @@ type Seen = {
 
 function processes(): Map<number, Seen> | undefined {
 	let names: string[];
+	// biome-ignore lint/plugin/empty-fallback: without /proc (not Linux) nothing can be said of processes, which `undefined` says.
 	try {
 		names = readdirSync("/proc");
 	} catch {
@@ -76,9 +78,8 @@ function processes(): Map<number, Seen> | undefined {
 				session: Number(fields[3]),
 				ticks,
 			});
-		} catch {
-			// It ended meanwhile.
-		}
+			// biome-ignore lint/plugin/silent-catch: a process that ended meanwhile is no longer one to list.
+		} catch {}
 	}
 	return all;
 }
