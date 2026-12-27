@@ -19,7 +19,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.ask.do 1": "0a93fa3cfe417e99:baa283d15d59bf94",
 	"ultimate.ask.note 1": "0a93fa3cfe417e99:baa283d15d59bf94",
 	"ultimate.automations.report 1": "ba0cc59271a7c117:771c84358225172c",
-	"ultimate.branches.landing 2": "62fe6cf08ee55243:baa283d15d59bf94",
+	"ultimate.branches.landing 3": "0b4198c71cc4c97c:baa283d15d59bf94",
 	"ultimate.branches.stopped 1": "d99f640b0e86f2ba:baa283d15d59bf94",
 	"ultimate.goals.proposal 1": "2bf2d1ae2e40e405:baa283d15d59bf94",
 };

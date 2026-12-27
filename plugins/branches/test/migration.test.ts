@@ -26,6 +26,7 @@ import { openNodeSqliteDatabase, ServerRuntime, Things } from "@earendil-works/p
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type BranchId, RepositoryKind, type SubmissionId } from "../contract.ts";
 import { branchesPlugin } from "../plugin.ts";
+import { servePreviews } from "../previews.ts";
 import { OldReportJob, serveStore } from "../store.ts";
 import { BranchesStore } from "../stored.ts";
 import {
@@ -38,8 +39,8 @@ import {
 	BranchesV6,
 	BranchesV7,
 	NO_SESSION,
-	Repositories,
 	RepositoriesV1,
+	RepositoriesV2,
 	SubmissionsV2,
 	SubmissionsV3,
 } from "../tables.ts";
@@ -101,7 +102,11 @@ it("opens what version 1 stored", async () => {
 		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
 		await on(
 			path,
-			defineFacet((host) => serveStore(host)),
+			defineFacet((host) => {
+				serveStore(host);
+				// A cleanup ends the branch's preview first.
+				servePreviews(host);
+			}),
 			async (host) => {
 				const store = await host.get(BranchesStore, {}, context);
 				assert.deepEqual(await store.repository({ repository }, context), {
@@ -115,6 +120,8 @@ it("opens what version 1 stored", async () => {
 					worktrees: "",
 					prefix: "ultimate/",
 					push: "",
+					preview: "",
+					after: "",
 				});
 				const all = async () => (await store.branches.ofRepository.page({ repository }, 10, context)).items;
 				const end = Date.now() + 10_000;
@@ -152,7 +159,7 @@ it("opens what version 2 stored, a submission in the queue too", async () => {
 		const branch = "one" as BranchId;
 		const old = defineFacet((host) => {
 			host.serve(OldStore, (_params, self) => {
-				const repositories = self.table(Repositories);
+				const repositories = self.table(RepositoriesV2);
 				const branches = self.table(BranchesV2);
 				const submissions = self.table(SubmissionsV2);
 				return {
@@ -220,7 +227,11 @@ it("opens what version 2 stored, a submission in the queue too", async () => {
 		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
 		await on(
 			path,
-			defineFacet((host) => serveStore(host)),
+			defineFacet((host) => {
+				serveStore(host);
+				// A cleanup ends the branch's preview first.
+				servePreviews(host);
+			}),
 			async (host) => {
 				const store = await host.get(BranchesStore, {}, context);
 				const stored = await store.branch({ repository, branch }, context);
@@ -279,7 +290,7 @@ it("opens what 0.4.0 stored: a label for each open one, the main conversation, a
 		});
 		const old = defineFacet((host) => {
 			host.serve(OldStore, (_params, self) => {
-				const repositories = self.table(Repositories);
+				const repositories = self.table(RepositoriesV2);
 				const branches = self.table(BranchesV3);
 				self.table(SubmissionsV3);
 				// Cut off before it could send.
@@ -361,7 +372,7 @@ it("opens what 0.5.0 stored: every branch on This device, refusals without a che
 		const submission = "s1" as SubmissionId;
 		const old = defineFacet((host) => {
 			host.serve(OldStore, (_params, self) => {
-				const repositories = self.table(Repositories);
+				const repositories = self.table(RepositoriesV2);
 				const branches = self.table(BranchesV4);
 				const submissions = self.table(SubmissionsV3);
 				return {
@@ -439,7 +450,11 @@ it("opens what 0.5.0 stored: every branch on This device, refusals without a che
 		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
 		await on(
 			path,
-			defineFacet((host) => serveStore(host)),
+			defineFacet((host) => {
+				serveStore(host);
+				// A cleanup ends the branch's preview first.
+				servePreviews(host);
+			}),
 			async (host) => {
 				const store = await host.get(BranchesStore, {}, context);
 				assert.equal(await store.output({ submission }, context), "");

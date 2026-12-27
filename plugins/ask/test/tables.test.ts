@@ -18,6 +18,7 @@ import {
 	Landings,
 	Notes,
 	Outputs,
+	Previews,
 	Repositories,
 	Submissions,
 } from "../../branches/tables.ts";
@@ -79,7 +80,9 @@ const RECORDED: Record<string, string> = {
 	"ultimate.branches.notes 1": "a4ae39c0941559df",
 	"ultimate.branches.outputs 1": "e75fc325cc6c25fe",
 	"ultimate.branches.repositories 1": "017a66ab0ce1e308",
+	"ultimate.branches.previews 1": "13bde618e82f986b",
 	"ultimate.branches.repositories 2": "fe9db4e7e08af79a",
+	"ultimate.branches.repositories 3": "9cc0aa75e1e48ff8",
 	"ultimate.branches.submissions 1": "4ddbe13b447ab4de",
 	"ultimate.branches.submissions 2": "91712c05c2ef5da4",
 	"ultimate.branches.submissions 3": "55972ca3442f5fe4",
@@ -105,7 +108,7 @@ const RECORDED: Record<string, string> = {
 it("keeps every version of every table as it was recorded", () => {
 	const newest: TableDefinition[] = [
 		...[Globals, Memories, Retired, Standings, Asks, Drafts, TodoTable, Runs, Cards, Rows, Spend],
-		...[Branches, Changes, Chats, Hues, Landings, Notes, Outputs, Repositories, Submissions],
+		...[Branches, Changes, Chats, Hues, Landings, Notes, Outputs, Previews, Repositories, Submissions],
 		...[Crossings, Moved, Handoffs, Boards, Goals, Loaded, Ran, Steps],
 		...[SpecialistAsks, Claims, Homes, SpecialistMemories, Specialists, SpecialistChats, Marks],
 	];
