@@ -87,7 +87,7 @@ function Details({ reload }: { readonly reload: Reload }) {
 			</div>
 			{state !== "failed" ? null : (
 				<div className={styles.section}>
-					{failed.length === 0 ? null : <div className={styles.bright}>{t("fails", failed.join(", "))}</div>}
+					{failed.length === 0 ? null : <div className={styles.bright}>{t("reloadFails", failed.join(", "))}</div>}
 					{lines === "" ? null : (
 						<pre className={styles.lines}>{(all ? said : said.slice(0, HEAD)).join("\n")}</pre>
 					)}

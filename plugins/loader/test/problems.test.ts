@@ -13,7 +13,7 @@ const KILLED = failed("c", "unavailable: runner: exited (SIGKILL)");
 /** The keys of what is found after a load whose step `name` did `hosts`. */
 const found = (hosts: AppliedHost[], name = "workers", failures: HostFailures[] = []) => {
 	const lastApply = { appliedAt: 2, steps: [{ name, hosts }], stopped: null } as unknown as ApplyRecord;
-	const seen = { failures, pageErrors: [], lastApply, silent: new Map() };
+	const seen = { failures, pageErrors: [], lastApply, silent: new Map(), objects: [] };
 	return problemsOf(seen, new Map([["crew", "ultimate.crew"]]), 1 as EpochMs).map(({ key }) => key);
 };
 
@@ -35,7 +35,7 @@ it("tells sessions that were cut off from code that fails", () => {
 it("tells what each session said, and session code that didn't build while none ran", () => {
 	const lines = (steps: unknown[], appliedAt = 2) => {
 		const lastApply = { appliedAt, steps, stopped: null } as unknown as ApplyRecord;
-		const seen = { failures: [], pageErrors: [], lastApply, silent: new Map() };
+		const seen = { failures: [], pageErrors: [], lastApply, silent: new Map(), objects: [] };
 		return problemsOf(seen, new Map([["crew", "ultimate.crew"]]), 1 as EpochMs).map((problem) => problem.lines);
 	};
 	const hosts = [failed("a", "crew: no such table"), failed("b", "crew: no such table"), failed("c", "ask: refused")];
