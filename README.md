@@ -174,7 +174,7 @@ They work on any Pi Roam, also with the core switched off.
 - **While you work alone, changes land without asking you.** Once somebody who is no owner has a role, each new one waits for the yes of an owner. You are the owner of the Pi Roam you installed.
 - Pi Roam's page opens only on the machine it runs on, until you set up its remote access for your phone or other computers.
 - The page is in English and German. Agents get their instructions in English.
-- **No voice input yet.** Ultimate's own dictation and reading aloud are gone; their place goes to voice mode ([badlogic.voice](https://github.com/badlogic/pi-roam-voice)), which Ultimate's install brings once pi.dev ships a Pi Roam newer than 1.12. Ultimate already draws it in its own look where it is installed.
+- **No voice input yet.** Ultimate's own dictation and reading aloud are gone; their place goes to voice mode ([badlogic.voice](https://github.com/badlogic/pi-roam-voice)), which isn't in Ultimate's install yet: it comes with a later release, once it is tried on pi.dev's Pi Roam 1.12. Ultimate already draws it in its own look where it is installed.
 - An update of Pi Roam can break parts of the look. You then mostly see Pi Roam's own.
 
 ## Work on it
