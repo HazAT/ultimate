@@ -15,6 +15,7 @@ import {
 	isChordError,
 	NO_TIME,
 	type PersonId,
+	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
@@ -25,10 +26,13 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
+	Gives,
 	givesTo,
 	makeWorkspace,
 	OneThing,
+	RolePersons,
 	ServerRuntime,
+	SessionAccess,
 	Things,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
@@ -37,14 +41,30 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type MainModel, MainModels, ultimateAt, ultimateIn } from "../agent/contract.server.ts";
 import type { Memory, MemoryLine } from "../agent/contract.ts";
+import { AnswerEntry, ASK } from "../ask/contract.ts";
+import { Fired } from "../automations/contract.ts";
 import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
+import { mainOf } from "../shared/agents.ts";
+import { type Asking, askersOf } from "../shared/asked.ts";
 import { send } from "../shared/deliver.ts";
+import { AskStore, askIdOf, askRow, serveAsking } from "./asking.ts";
 import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
-import { type Mine, type Specialist, type SpecialistId, SpecialistsKind, Wish, type WishData } from "./contract.ts";
+import {
+	Asked,
+	type AskedData,
+	type Mine,
+	type Specialist,
+	type SpecialistId,
+	type SpecialistsId,
+	SpecialistsKind,
+	Wish,
+	type WishData,
+} from "./contract.ts";
 import { serveFollowing } from "./follow.ts";
 import { messages } from "./messages.ts";
+import { ASK_SPECIALIST } from "./names.ts";
 import { SubjectOf } from "./own.ts";
-import { wishText } from "./prompt.ts";
+import { askedText, wishText } from "./prompt.ts";
 import { ALL, type Chat, type Known, SpecialistsStore, serveStore } from "./store.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -60,8 +80,10 @@ const notHere = () =>
 export default defineFacet((host, self) => {
 	serveStore(host);
 	serveFollowing(host);
+	serveAsking(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(SpecialistsStore, {})).forget({ workspace: session }, ctx);
+		await (await ctx.get(AskStore, {})).forget({ session }, ctx);
 	});
 	host.serve(
 		SpecialistChats,
@@ -277,6 +299,8 @@ export default defineFacet((host, self) => {
 						);
 						return null;
 					}),
+				ask: (args, ctx) =>
+					byChat(ctx, (chat, root) => asking(chat, args, thing, runtime.value.host, modelSet.value, root)),
 				open: (_args, ctx) =>
 					byChat(ctx, async (chat, root) => {
 						const { open, claimed } = await filesOf(chat, root);
@@ -329,6 +353,114 @@ export default defineFacet((host, self) => {
 		},
 	});
 });
+
+/** How the people behind a call are looked up (`../shared/asked.ts`). */
+const ASKING: Asking = {
+	tool: ASK_SPECIALIST,
+	unseen: "this call was not found in its chat, so nobody can say whose wish it is; try it again",
+	refused: (why) => refused(why),
+};
+const KINDS = { answer: AnswerEntry.kind, ask: ASK, fired: Fired.kind };
+
+type AskArgs = { readonly id: SpecialistId; readonly subject: string; readonly text: string; readonly call: number };
+
+/**
+ * Has `chat` ask specialist `id` in its chat about `subject`: the newest there that everybody behind the call may write in and
+ * isn't Private, else a new one in the name of the person whose message the call's run answers. Never more than each of them
+ * may: no new chat for who may start none, no chat that somebody who reads the asking one may not open. A run that answers no
+ * person's own message asks nobody, so two agents never keep each other going.
+ */
+async function asking(
+	chat: Chat,
+	{ id, subject: asked, text, call }: AskArgs,
+	thing: SpecialistsId,
+	host: Host,
+	modelSet: MainModel,
+	root: Root,
+): Promise<{ session: SessionId; name: string }> {
+	const { session: from, project } = chat;
+	const subject = subjectOf(asked);
+	if (id === chat.id) throw refused("that is you: ask another specialist");
+	const { is, gone } = await knownAt(project, id, root);
+	if (is === null || gone === 1) throw refused(`${id} is not in the repository now`);
+	const { name } = is;
+	const key = `${from}:${call}`;
+	const store = await root.get(AskStore, {});
+	const before = await store.one({ key }, root);
+	if (before !== null) return { session: before.to, name };
+	const conversation = await mainOf(from, root);
+	if (conversation === undefined) throw refused("this chat has no agent now");
+	const { asker, also = [] } = await askersOf({ session: from, conversation }, call, ASKING, KINDS, root);
+	if (asker === undefined)
+		throw refused(
+			"you may ask another specialist only while you answer a person's own message here; tell the person what you would ask",
+		);
+	const people = [asker, ...also];
+	const mayAll = async (right: Right, session: SessionId) =>
+		(await Promise.all(people.map((person) => may(person, right, session, root)))).every(Boolean);
+	const { items } = await (await root.get(SpecialistsStore, {})).chats.all.page({}, ALL, root);
+	let to: SessionId | undefined;
+	for (const each of items)
+		if (each.project === project && each.id === id && each.subject === subject)
+			if (
+				(await isLive(each.session, root)) &&
+				!(await isPrivate(each.session, root)) &&
+				(await mayAll("send", each.session))
+			) {
+				to = each.session;
+				break;
+			}
+	if (to === undefined) {
+		for (const person of people)
+			if (!(await givesUse(person, project, thing, root)))
+				throw refused(
+					`${name} has no chat about this that everybody here may write in, and starting one needs the role Editor in this project. Ask an Editor to start one, or name a subject of one there is`,
+				);
+		to = await chatWith({ id, called: subject, person: asker, project, subject, fixed: true }, modelSet, host, root);
+	}
+	if (!(await everyReader(from, to, root)))
+		throw refused(
+			`somebody who reads this chat may not open ${name}'s chat about this, so its answer can't come here`,
+		);
+	const there = await mainOf(to, root);
+	if (there === undefined) throw refused(`${name}'s chat has no agent now`);
+	const own = (await knownAt(project, chat.id, root)).is?.name ?? chat.id;
+	const data: AskedData = { from, id: chat.id, name: own, subject, text };
+	await send(
+		{ session: to, id: askIdOf(key), text: askedText(data), entry: { kind: Asked.kind, data } },
+		{ kind: "agent", session: from, name: own },
+		root,
+	);
+	await store.expect(askRow({ key, from, to, there, project, id, name, subject }), root);
+	return { session: to, name };
+}
+
+type Right = "read" | "send";
+
+/** Whether `person` may do `right` with `session`'s agent now. */
+async function may(person: PersonId, right: Right, session: SessionId, root: Root): Promise<boolean> {
+	const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
+	return access.answer.value?.ticks.includes(right) === true;
+}
+
+/** Whether `person` may start chats with the specialists of `project`. */
+async function givesUse(person: PersonId, project: WorkspaceId, thing: SpecialistsId, root: Root): Promise<boolean> {
+	const gives = await root.get(Gives, { workspace: project, callerKey: callerKeyOf({ kind: "person", person }) });
+	return gives.answers.value[thing]?.ticks.includes("use") === true;
+}
+
+async function isPrivate(session: SessionId, root: Root): Promise<boolean> {
+	const now = (await root.get(Workspace, { workspace: session })).info.value;
+	return !now.present || now.private;
+}
+
+/** Whether everybody with a role on the Pi who may read `from` may read `to` too, as things stand now. */
+async function everyReader(from: SessionId, to: SessionId, root: Root): Promise<boolean> {
+	const { persons } = await root.get(RolePersons, { workspace: PI_WORKSPACE });
+	for (const person of persons.value)
+		if ((await may(person, "read", from, root)) && !(await may(person, "read", to, root))) return false;
+	return true;
+}
 
 function shownOf({ id, is, fault, gone }: Known, chats: readonly Chat[]): Specialist {
 	const { text: _, ...shown } = is ?? { text: "" };
@@ -422,13 +554,14 @@ function subjectOf(text: string): string {
 	return subject;
 }
 
-type Asked = Pick<Chat, "id" | "called" | "person" | "project" | "subject">;
+/** `fixed`: it keeps its name, as one another specialist asks in, whose first message is no person's. */
+type Wanted = Pick<Chat, "id" | "called" | "person" | "project" | "subject"> & { readonly fixed?: true };
 
 /**
  * `person`'s chat with a specialist about `subject` (empty: nothing yet): a new one in the project's folder, or their last one while
  * nobody wrote in it.
  */
-function chatWith(asked: Asked, modelSet: MainModel, host: Host, root: Root): Promise<SessionId> {
+function chatWith(asked: Wanted, modelSet: MainModel, host: Host, root: Root): Promise<SessionId> {
 	const { project, id, person, subject } = asked;
 	const key = JSON.stringify([project, id, person, subject]);
 	const now = making.get(key) ?? madeChat(asked, modelSet, host, root).finally(() => making.delete(key));
@@ -439,7 +572,7 @@ function chatWith(asked: Asked, modelSet: MainModel, host: Host, root: Root): Pr
 const making = new Map<string, Promise<SessionId>>();
 
 async function madeChat(
-	{ id, called, person, project, subject }: Asked,
+	{ id, called, person, project, subject, fixed }: Wanted,
 	modelSet: MainModel,
 	host: Host,
 	root: Root,
@@ -460,7 +593,7 @@ async function madeChat(
 	const machine = (await root.get(OneThing, { kind: ThisDevice.name })).thing.value as string as MachineId;
 	const input = {
 		location: { kind: "folder" as const, location: { machine, folder } },
-		nameFromFirstMessage: true,
+		nameFromFirstMessage: fixed !== true,
 		...(model && { model }),
 	};
 	const args = { workspace: project, name: called, input, by: { kind: "person" as const, person } };

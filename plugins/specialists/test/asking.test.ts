@@ -1,0 +1,161 @@
+// Who may have a specialist ask another one, on a real server: only a run that answers a person's own message, never more than
+// each person behind it may, and never into a Private chat.
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { after, before, it } from "node:test";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	idOf,
+	type PiRoamPrincipal,
+	type SessionId,
+	ThingsList,
+	until,
+	Workspace,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { AgentConversation, ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
+import { callAnswer, type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
+import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { StandingKind } from "../../agent/contract.ts";
+import { commit, World } from "../../branches/test/world.ts";
+import { SpecialistChats } from "../contract.chats.ts";
+import { Answer, Asked, SpecialistsKind } from "../contract.ts";
+
+const w = new World();
+let pat: PagePerson;
+let designer: SessionId;
+const FILE = (name: string) =>
+	`---\nname: ${name}\ndescription: ${name} work\ntools: read\n---\nYou do ${name} work.\n`;
+
+const entriesOf = (session: SessionId, what: string, done: (entries: readonly EntryRecord[]) => boolean) =>
+	w.asServer(async (ctx) => {
+		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_MAIN }), "read")!;
+		const view = await until(
+			feed.view,
+			(now) => done((now as ConversationView | null)?.entries ?? []),
+			within(what, ctx),
+		);
+		return (view as ConversationView).entries as EntryRecord[];
+	});
+const answers = async (session: SessionId) =>
+	(await entriesOf(session, "it", () => true)).filter(({ kind }) => kind === "pi.assistant").length;
+const said = (text: string) => (entries: readonly EntryRecord[]) =>
+	entries.some((entry) => JSON.stringify(entry).includes(text));
+
+/** Has `session`'s next run answer from `script`, after the answers it gave already. */
+async function next(session: SessionId, script: string[]): Promise<void> {
+	const before = Array.from({ length: await answers(session) }, () => "(answered)");
+	await w.use(session, await w.scripted([...before, ...script]));
+}
+const ask = (specialist: string, subject: string) =>
+	callAnswer("ask_specialist", { specialist, subject, text: `Something about ${subject}` });
+
+/** Runs `fn` on `who`'s own connection, as their page does. */
+const page = async <T>(who: PagePerson, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> =>
+	(await w.server.client(who, context)).root(fn, context);
+
+/** A chat with `id` started by `who`, about `subject`. */
+const chat = (who: PagePerson, id: string, subject: string) =>
+	w.as(who, async (ctx) => (await ctx.get(SpecialistChats, { project: w.project })).start({ id, subject }, ctx));
+
+/** The composer's chats about `subject` that the owner sees, newest first. */
+const composerChats = (subject: string) =>
+	w.as(w.owner, async (ctx) => {
+		const held = await ctx.get(SpecialistChats, { project: w.project });
+		return held.specialists.value
+			.find(({ id }) => id === "composer")!
+			.chats.flatMap((each) => (each.subject === subject ? [each.session] : []));
+	});
+
+before(async () => {
+	await w.open([]);
+	mkdirSync(join(w.source, ".pi/specialists"), { recursive: true });
+	commit(w.source, ".pi/specialists/designer.md", FILE("Designer"));
+	commit(w.source, ".pi/specialists/composer.md", FILE("Composer"));
+	await w.as(w.owner, async (ctx) => {
+		const make = withTicks(await ctx.get(Workspace, { workspace: w.project }), "make")!;
+		await make.makeThing({ kind: StandingKind.name, name: "@ultimate", input: {} }, ctx);
+	});
+	await page(w.owner, async (ctx) => {
+		const things = await ctx.get(ThingsList, { workspace: w.project, kind: SpecialistsKind.name, from: "" });
+		const [row] = (await until(things.list, ({ rows }) => rows.length > 0, within("the thing", ctx))).rows;
+		const held = await ctx.get(SpecialistsKind.contract, {
+			workspace: w.project,
+			thing: idOf(SpecialistsKind, row!)!,
+		});
+		await until(
+			withTicks(held, "read")!.specialists,
+			(all) => all.filter(({ is }) => is !== null).length === 2,
+			within("the files read", ctx),
+		);
+	});
+	pat = await person(w.server, { name: "Pat", in: [w.project], role: "participant" }, context);
+	designer = (await chat(w.owner, "designer", "case")).session;
+});
+after(() => w.close());
+
+it("asks for a person's message, in the asking agent's name, and brings what came of it back", async () => {
+	await next(designer, [ask("composer", "tune"), "Asked."]);
+	await w.say(designer, "Ask the Composer for a tune");
+	const back = await entriesOf(designer, "what came of it", (all) => all.some(({ kind }) => kind === Answer.kind));
+	assert.equal(inputAuthor(back.find(({ kind }) => kind === Answer.kind)!)?.kind, "plugin");
+	const [to] = await composerChats("tune");
+	assert.ok(to, "a new chat about it");
+	const there = await entriesOf(to!, "the question", (all) => all.some(({ kind }) => kind === Asked.kind));
+	const author = inputAuthor(there.find(({ kind }) => kind === Asked.kind)!);
+	assert.deepEqual(author && { kind: author.kind, session: "session" in author && author.session }, {
+		kind: "agent",
+		session: designer,
+	});
+});
+
+it("never lets the asked one ask on, nor the asking one once the answer woke it", async () => {
+	const loop = (await chat(w.owner, "composer", "loop")).session;
+	await next(loop, [ask("designer", "back"), "Tried."]);
+	await next(designer, [ask("composer", "loop"), "Asked.", ask("composer", "again"), "Woken."]);
+	await w.say(designer, "Ask the Composer about the loop");
+	await entriesOf(loop, "its refusal", said("only while you answer a person's own message"));
+	await entriesOf(designer, "its own refusal", said("Woken."));
+	const all = await entriesOf(designer, "it", () => true);
+	assert.ok(said("only while you answer a person's own message")(all.slice(-4)));
+	assert.deepEqual(await composerChats("again"), []);
+});
+
+it("starts no chat for a Participant, but asks in one they may write in", async () => {
+	await next(designer, [ask("composer", "fresh"), "Refused.", ask("composer", "loop"), "Asked."]);
+	await w.as(pat, async (ctx) => {
+		const feed = withTicks(await ctx.get(AgentConversation, { session: designer, conversation: ROOT_MAIN }), "send")!;
+		await feed.submit({ parts: ["Ask about something fresh"], whenBusy: "followUp", requestId: "pat-1" }, ctx);
+	});
+	await entriesOf(designer, "the refusal", said("needs the role Editor"));
+	assert.deepEqual(await composerChats("fresh"), []);
+	await w.as(pat, async (ctx) => {
+		const feed = withTicks(await ctx.get(AgentConversation, { session: designer, conversation: ROOT_MAIN }), "send")!;
+		await feed.submit({ parts: ["Ask about the loop"], whenBusy: "followUp", requestId: "pat-2" }, ctx);
+	});
+	const [loop] = await composerChats("loop");
+	await entriesOf(loop!, "Pat's question", (all) => all.filter(({ kind }) => kind === Asked.kind).length === 2);
+});
+
+it("never asks in a Private chat: it starts another one", async () => {
+	// What came of Pat's question woke the designer: that run ends first.
+	const settled = (all: readonly EntryRecord[]) =>
+		all.filter(({ kind }) => kind === Answer.kind).length === 3 && all.at(-1)?.kind === "pi.assistant";
+	await entriesOf(designer, "the answer to Pat's question", settled);
+	const [loop] = await composerChats("loop");
+	await w.as(w.owner, async (ctx) => {
+		await withTicks(await ctx.get(Workspace, { workspace: loop! }), "share")!.setPrivate({ private: true }, ctx);
+	});
+	await next(designer, [ask("composer", "loop"), "Asked past it."]);
+	await w.say(designer, "Ask about the loop once more");
+	await entriesOf(designer, "its answer", said("Asked past it."));
+	let now = await composerChats("loop");
+	// The list hears of a new chat a moment later.
+	for (const late = Date.now() + 10_000; now.length < 2 && Date.now() < late; now = await composerChats("loop"))
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	assert.equal(now.length, 2);
+	assert.notEqual(now[0], loop);
+});
