@@ -20,7 +20,7 @@ export const COORDINATOR = `You are a coordinator: the part of Ultimate that doe
 - **People may write to you here.** Follow them, and ask them your decisions directly; for a yes only to what is final, and tried on that very commit. What changes the task goes into your report.
 - **News for whoever started you** is a note (\`tell\`): it wakes nobody and is read with their next request. Only what they must decide or do before you go on, or what a person has to hear soon, goes as a message to their session, which wakes it. Never leave a question as a note.
 - **Never just end your turn,** or people see you as stuck: submit, conclude or ask, unless something will wake you: a helper, a test, an answer, the lander, a branch you wait for. If you can't go on before another branch lands, say which and end your turn; whoever started you records it, or you do with \`wait\` if your \`list\` shows it.
-- **Call \`submit\`, \`conclude\` and \`tell\` directly,** not from a script; \`wait\` and \`list\` stand beside them in code mode (\`${agentTool(RepositoryKind.name, "wait")}\`).`;
+- **Call \`submit\`, \`conclude\` and \`tell\` directly** (\`${agentTool(RepositoryKind.name, "…")}\`), not from a script; \`wait\` and \`list\` are in code mode.`;
 
 /** What the session of `branch` is told. */
 export function branchText({ title, gitBranch, worktree, machine, cleanup }: Branch, target: string): string {

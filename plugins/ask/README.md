@@ -6,7 +6,7 @@ chat sees the question, the answer and who gave it. What only a person can do, a
 ## For people
 
 - **The card** stands in the chat and in the Inbox. "my pick" is what the agent suggests, and starts chosen. "Something else…" takes your own words. A
-  note goes along with all of it. An answered card folds to a line.
+  note goes along with all of it. An answered card stays open with its answers; one dismissed, taken back or closed otherwise folds to a line.
 - **Files and mentions:** the note, and every other field for your own words, takes what the chat's message box takes: a file pasted, dropped or picked with the paper clip, up to 500 MB, and an `@` for a person, a thing
   or a file. Without the patch large-attachments (`upstream/README.md`) the message box takes 25 MB, a card still 500 MB, but Pi Roam cuts an upload off after 5 minutes. The agent gets it as from a message, pictures shown to it.
 - **Send** becomes **Undo** for 3 seconds. Hold it for a second to send at once. Closing the page changes nothing: the answer goes once the time is over.

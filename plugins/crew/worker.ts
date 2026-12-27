@@ -78,6 +78,9 @@ const PRINCIPLES_KEY = "principles";
 const OWN_KEY = "project_helpers";
 const SIDE_KEY = "side_conversation";
 
+/** What a helper of @ultimate gets without a list: no tool that is refused to it. */
+const LOOK = EDIT.filter((tool) => !REFUSED.includes(tool));
+
 /** How long to wait for the server's list, and for an @ultimate it lists to be held, in ms. */
 const LOAD_MS = 10_000;
 
@@ -251,7 +254,8 @@ export default defineFacet((host, self) => {
 							// Pi Roam gives a helper all its starter's tools when none are named. A fork needs them for its cache.
 							if (name === SPAWN && args.tools === undefined && args.context !== "fork") {
 								const now = await standing();
-								if (now === "ultimate" || now === "member") return { arguments: { ...args, tools: EDIT } };
+								if (now === "ultimate") return { arguments: { ...args, tools: LOOK } };
+								if (now === "member") return { arguments: { ...args, tools: EDIT } };
 							}
 							const targets = targetsOf(name, args);
 							if (targets.length === 0 && !(await isGlobal(context))) return undefined;
@@ -295,25 +299,30 @@ export default defineFacet((host, self) => {
 		thingHarness(part, CrewToolsKind, (things) => {
 			const nearest = things.at(-1);
 			const use = nearest && withTicks(nearest.ref, "use");
-			if (nearest === undefined || use === undefined) return {};
 			const at = repository();
 			const mine = at && withTicks(at.ref, "work")?.mine;
+			const ultimate = ultimateOf(held.value)?.session;
+			const side = [
+				againWhen([held], isSide),
+				againWhen([noBranches], isSide),
+				...(mine ? [againWhen([mine], isSide)] : []),
+				...(ultimate ? [againWhen([ultimate], isSide)] : []),
+			];
+			// The key below the message box and the side prompt stay where the crew tools are off: so does the draft.
+			const draft = isSide() ? [draftForUltimate()] : [];
+			if (nearest === undefined || use === undefined) return { again: againAll(...side), tools: draft };
 			const off = use.disabled.value;
 			const isDirect = isCoordinator(mine?.value ?? null);
-			const ultimate = ultimateOf(held.value)?.session;
 			return {
 				...(off.includes("manage") && { kindTools: "withheld" as const }),
 				again: againAll(
 					againWhen([use.disabled], (now) => now.join()),
 					againWhen([held], repository),
 					...(mine ? [againWhen([mine], isCoordinator)] : []),
-					againWhen([held], isSide),
-					againWhen([noBranches], isSide),
-					...(mine ? [againWhen([mine], isSide)] : []),
-					...(ultimate ? [againWhen([ultimate], isSide)] : []),
+					...side,
 				),
 				tools: [
-					...(isSide() ? [draftForUltimate()] : []),
+					...draft,
 					...tools
 						.filter(({ name }) => !off.some((verb) => name === agentTool(CrewToolsKind.name, verb)))
 						.map((tool) => {
