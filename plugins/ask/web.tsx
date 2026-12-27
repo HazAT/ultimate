@@ -9,6 +9,7 @@ import {
 	type RequestFormProps,
 	requestForm,
 	TerminalIcon,
+	useComponent,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
@@ -21,6 +22,7 @@ import {
 	sidePart,
 	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+import { CardFigures } from "../context/contract.web.ts";
 import { guarded, saying } from "../shared/guard.tsx";
 import { Note } from "../shared/icons.tsx";
 import styles from "./ask.module.css";
@@ -127,7 +129,15 @@ export default defineFacet((_host, self) => {
 function CallCard({ call: { session, args, details } }: { readonly call: ItemCall }) {
 	const ask = (details as JsonObject | undefined)?.ask as AskId | undefined;
 	const text = args.kind === "object" && typeof args.value.text === "string" ? args.value.text : undefined;
-	return ask === undefined ? null : <AskCard ask={ask} session={session} text={text} />;
+	// The question ends the turn: what it cost stands under it, as under an answer.
+	const Figures = useComponent(CardFigures);
+	if (ask === undefined) return null;
+	return (
+		<>
+			<AskCard ask={ask} session={session} text={text} />
+			{Figures === undefined ? null : <Figures />}
+		</>
+	);
 }
 
 type Asked = Static<typeof AskRequest.input>;

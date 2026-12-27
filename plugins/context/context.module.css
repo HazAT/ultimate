@@ -534,3 +534,24 @@
 .link {
 	color: var(--semantic-color-text-link);
 }
+
+/* Under a card that ends a turn, a question's: the figures alone, where an answer's row has them, their text in line with the card. */
+.cardFoot {
+	display: flex;
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+
+	& > .figure {
+		max-inline-size: calc(100% + 0.75rem);
+		margin-inline: -0.375rem;
+	}
+}
+
+.cardFoot:empty {
+	display: none;
+}
+
+@media (hover: hover) {
+	[data-transcript-call]:hover .cardFoot > .figure[data-context-figure="message"] {
+		opacity: 1;
+	}
+}

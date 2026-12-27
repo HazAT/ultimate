@@ -104,13 +104,41 @@ const ROW: typeof NONE = [
 const SESSIONS = ["data-coding-session", "data-transcript-session", "data-ultimate-session"];
 
 function placeOf(element: HTMLElement): AnswerPlace | undefined {
+	const chat = chatOf(element);
+	const entry = entryOf(element.closest("[data-scroll-anchor]"));
+	return chat === undefined || entry === undefined ? undefined : { ...chat, entry };
+}
+
+/** Where a standalone tool's card stands, as a question's: its call, and the newest message before it on the page. */
+export type CallPlace = Omit<AnswerPlace, "entry"> & { readonly toolCall: string; readonly after: number };
+
+export function callPlaceOf(element: HTMLElement): CallPlace | undefined {
+	const chat = chatOf(element);
+	// `c:<tool call>`, the row of a standalone tool's call (Pi Roam's `plugins/transcript/rows.ts`, `Activity.call`).
+	const row = element.closest('[data-scroll-anchor^="c:"]');
+	if (chat === undefined || row === null) return undefined;
+	let after = 1;
+	for (let before = row.previousElementSibling; before !== null; before = before.previousElementSibling) {
+		const entry = entryOf(before);
+		if (entry === undefined) continue;
+		after = entry;
+		break;
+	}
+	return { ...chat, toolCall: row.getAttribute("data-scroll-anchor")!.slice(2), after };
+}
+
+function chatOf(element: HTMLElement): Omit<AnswerPlace, "entry"> | undefined {
 	const around = (name: string) => element.closest(`[${name}]`)?.getAttribute(name);
 	const session = SESSIONS.map(around).find(Boolean);
 	const conversation = around("data-transcript");
-	// `entry:<id>`, a stored message's scroll anchor (Pi Roam's `plugins/transcript/rows.ts`, `scrollAnchor`).
-	const entry = /^entry:(\d+)$/.exec(around("data-scroll-anchor") ?? "")?.[1];
-	if (!session || !conversation || entry === undefined) return undefined;
-	return { session: session as SessionId, conversation: conversation as ConversationKey, entry: Number(entry) };
+	if (!session || !conversation) return undefined;
+	return { session: session as SessionId, conversation: conversation as ConversationKey };
+}
+
+/** `entry:<id>`, a stored message's scroll anchor (Pi Roam's `plugins/transcript/rows.ts`, `scrollAnchor`). */
+function entryOf(row: Element | null): number | undefined {
+	const entry = /^entry:(\d+)$/.exec(row?.getAttribute("data-scroll-anchor") ?? "")?.[1];
+	return entry === undefined ? undefined : Number(entry);
 }
 
 /** An answer's time from its key, `a:<time>` (Pi Roam's `plugins/transcript/rows.ts`, `answerKey`). */

@@ -1,6 +1,7 @@
 // For other plugins' pages: something to do about how full a chat's context is, shown on the bar that says so.
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { plugin } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentType, ReactNode } from "react";
 import { contextPlugin } from "./plugin.ts";
 
@@ -39,3 +40,9 @@ export const SkillsWhy = contextPlugin.registry<
 
 /** What a run's answers did otherwise than the answer before: a divider for the place above each run (`RunHead`). */
 export { RunChanged } from "./changes.tsx";
+
+/**
+ * Under a card that ends the agent's turn, as a question's, inside its tool's card: the figures an answer's row has. It finds
+ * its call from the row Pi Roam draws the card in.
+ */
+export const CardFigures = plugin("ultimate.context").component<object>("card-figures");
