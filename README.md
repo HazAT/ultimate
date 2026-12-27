@@ -84,7 +84,7 @@ and taking it off there leaves Ultimate's Admin rights in place; the command abo
 
 ## First steps
 
-1. **Open the link and choose a model provider.** If the `claude` command is on that machine and logged in, one press has the agents answer through that login. You pay
+1. **Open the link and choose a model provider.** If the `claude` command is on that machine and logged in, one press has the agents answer through that login; Anthropic meant its plans for its own apps and prefers an API key for other tools ([Terms](scripts/install/README.md#terms)). You pay
    the provider for what the agents use, and several at once use more. Ultimate shows the cost at list prices but sets no limit.
 2. **Talk to Ultimate.** Open it on Home, where it says "Start here", and press "Get me started" or just write. Give it a folder or a GitHub address and it sets that up as a project with its own @ultimate, cloning the address where
    needed. It asks where your code lives and how you like answers, and remembers both. "New project" on Home does the same from a folder you pick.

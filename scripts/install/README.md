@@ -45,11 +45,10 @@ What it sets up, and what it leaves alone, is in `plugins/setup/README.md`.
 
 As each maker's pages said on 2026-12-27; they change, so look again before you rely on it.
 
-- **Claude Code:** Ultimate runs the `claude` command as Anthropic publishes it, unchanged, signed in by you on your machine. Anthropic's conditions for programs that run Claude Code are that it stays unmodified and that
-  each person signs in with their own credentials ([Claude Code: Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). With a Claude plan, `claude -p` and such programs count against
-  the plan's limits ([Use the Claude Agent SDK with your Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan), updated 2026-10-30; the change of billing it announced is paused).
-  Anthropic prefers API keys for third-party tools and may count their use against usage credits instead ([Log in to your Claude account](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account)),
-  which `plugins/claude-code` refuses unless allowed.
+- **Claude Code:** Ultimate runs the `claude` command as Anthropic publishes it, unchanged, signed in by you on your machine ([Claude Code: Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
+  Anthropic says its plans are meant for its own apps, Claude Code among them; for third-party tools, open-source ones included, it prefers an API key, may draw their use from usage credits rather than the plan's limits,
+  and prohibits tools that route third-party traffic against those limits ([Log in to your Claude account](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account), "Authenticating to subscription plans").
+  `plugins/claude-code` refuses to run on usage credits unless allowed.
 - **ChatGPT and Codex:** Pi signs in with ChatGPT itself; OpenAI lists Pi among the open-source apps that may use a ChatGPT plan ([Sign in with ChatGPT](https://learn.chatgpt.com/docs/sign-in-with-chatgpt),
   [terms](https://openai.com/policies/sign-in-with-chatgpt-terms)). The `codex` command's own login is only looked at, never used.
 - **Google AI Ultra:** Pi signs in to the plan itself; Google lists Pi among the coding agents that may use it, in a trial until 9 January 2027

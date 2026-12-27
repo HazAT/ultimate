@@ -39,6 +39,7 @@ import {
 } from "./contract.ts";
 import { indexLine, MEMORY_RULES, memoryText } from "./memory.ts";
 import { OverviewWanted, State } from "./own.ts";
+import { TASTE_INTRO, TASTE_RULE } from "./prompt.ts";
 
 export const REMEMBER = "remember";
 export const MEMORY = "memory";
@@ -52,30 +53,42 @@ const RESTART_MS = 60_000;
 
 type Kind = typeof StandingKind | typeof GlobalKind;
 
-export function memory(standing: StandingId, Kind: Kind = StandingKind) {
+export function memory(standing: StandingId, Kind: Kind = StandingKind, { taste = false } = {}) {
 	return defineTool({
 		name: MEMORY,
 		direct: true,
 		scope: "main",
 		description:
 			"Reads the memory kept here: decisions, facts and lessons that no file holds. Without arguments, the index, one " +
-			"line per memory; with `read`, the memories of those slugs in full with their source.",
+			"line per memory; with `read`, the memories of those slugs in full with their source." +
+			(taste ? " The owners' taste, which Ultimate above the projects keeps, is read the same way." : ""),
 		parameters: obj({ read: opt(arr(str(), { min: 1 })) }),
 		replay: "safe",
 		execute: async ({ read }, _api, context) =>
 			chord(async (ctx) => {
 				const ref = await getThingWith(Kind as typeof StandingKind, standing, "memory", ctx);
 				const index = ref.index.value ?? [];
-				const whole = index.length === 0 ? "The memory is empty." : index.map(indexLine).join("\n");
+				// A project's @ultimate also reads the global one's taste; its own memory comes first where a slug is in both.
+				const known = new Set(index.map(({ slug }) => slug));
+				const shared = taste ? (await tasteOf(ctx)).filter(({ slug }) => !known.has(slug)) : [];
+				const whole = [
+					index.length === 0 ? "The memory is empty." : index.map(indexLine).join("\n"),
+					...(shared.length === 0 ? [] : [`${TASTE_INTRO}\n${shared.map(indexLine).join("\n")}`]),
+				].join("\n\n");
 				if (read === undefined) return text(whole);
-				const known = index.map(({ slug }) => slug);
-				const missing = read.filter((slug) => !known.includes(slug));
-				const found = await ref.readMemories({ slugs: read.filter((slug) => known.includes(slug)) }, ctx);
-				const parts = found.map(memoryText);
+				const missing = read.filter((slug) => !known.has(slug) && !shared.some((each) => each.slug === slug));
+				const found = await ref.readMemories({ slugs: read.filter((slug) => known.has(slug)) }, ctx);
+				const parts = [...found, ...shared.filter(({ slug }) => read.includes(slug))].map(memoryText);
 				if (missing.length > 0) parts.push(`No memory ${missing.join(", ")}. The index:\n${whole}`);
 				return text(parts.join("\n\n"));
 			}, context),
 	});
+}
+
+/** The owners' taste, for a project's @ultimate: the server refuses any other session. */
+async function tasteOf(ctx: Ctx<PiRoamPrincipal>) {
+	if (ctx.principal?.kind !== "worker") throw new Error("agent: a session's worker calls this tool");
+	return (await ctx.get(State, { session: ctx.principal.session })).taste({}, ctx);
 }
 
 /** This Pi as a whole, for the global @ultimate. */
@@ -344,13 +357,18 @@ export function remember(standing: StandingId, Kind: Kind = StandingKind) {
 			"get wrong without it: how people here like to work, standing decisions with their reason, lessons from real " +
 			"incidents, and kind archive for a shelved feature's whole entry; never what code, docs or git show, that " +
 			`something was started, waits or landed, or a choice about one feature. Limits: ${MEMORY_RULES}. add needs kind, line and body; update changes the fields given; ` +
-			"delete needs the slug alone.",
+			"delete needs the slug alone." +
+			(Kind === StandingKind ? "" : ` Kind taste is for ${TASTE_RULE}`),
 		parameters: obj({
 			ops: arr(
 				obj({
 					op: oneOf("add", "update", "delete"),
 					slug: str(),
-					kind: opt(oneOf("decision", "fact", "lesson", "archive")),
+					kind: opt(
+						Kind === StandingKind
+							? oneOf("decision", "fact", "lesson", "archive")
+							: oneOf("decision", "fact", "lesson", "archive", "taste"),
+					),
 					line: opt(str()),
 					body: opt(str()),
 					source: opt(obj({ session: SessionId, entry: int() })),

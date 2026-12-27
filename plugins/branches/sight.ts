@@ -188,10 +188,19 @@ export async function asSeen(
 	edit: boolean,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Branch | undefined> {
-	if (caller.kind === "server") return row.branch;
+	return (await seenBy(caller, edit, ctx))(row);
+}
+
+/** `asSeen` for many rows: the sessions `caller` sees are read once. */
+export async function seenBy(
+	caller: Caller,
+	edit: boolean,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<(row: StoredBranch) => Branch | undefined> {
+	if (caller.kind === "server") return (row) => row.branch;
 	const { sessions } = await ctx.get(OpenSessions, { caller: callerKeyOf(caller) });
 	const open = new Set(sessions.value);
-	return sees(caller, edit, row, open) ? shownTo(caller, edit, row.branch, open, NONE) : undefined;
+	return (row) => (sees(caller, edit, row, open) ? shownTo(caller, edit, row.branch, open, NONE) : undefined);
 }
 
 const NONE: ReadonlySet<BranchId> = new Set();

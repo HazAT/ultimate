@@ -123,13 +123,10 @@ export default defineFacet((host, self) => {
 		SubjectOf,
 		({ session }, _principal, _admitted, self) => {
 			const store = self.get(SpecialistsStore, {});
-			const chats = self.liveQuery(store.chats.all, {}, { first: ALL });
+			const chat = self.liveQuery(store.chats.one, { session }, { first: 1 });
 			const runtime = self.registry(ServerRuntime);
 			return {
-				subject: self.derive(
-					[chats],
-					([{ rows }]) => rows.find((each) => each.session === session)?.subject || null,
-				),
+				subject: self.derive([chat], ([{ rows }]) => rows[0]?.subject || null),
 				set: ({ subject }, ctx) =>
 					runtime.value.host.root((root) => store.about({ session, subject: subjectOf(subject) }, root), ctx),
 			};
@@ -355,8 +352,8 @@ async function knownAt(project: WorkspaceId, id: SpecialistId, root: Root): Prom
 /** The chat of `project` whose own agents `caller` is. */
 async function chatOf(caller: Caller, project: WorkspaceId, root: Root): Promise<Chat | undefined> {
 	if (caller.kind !== "agent") return undefined;
-	const { items } = await (await root.get(SpecialistsStore, {})).chats.all.page({}, ALL, root);
-	return items.find((each) => each.session === caller.session && each.project === project);
+	const { items } = await (await root.get(SpecialistsStore, {})).chats.one.page({ session: caller.session }, 1, root);
+	return items.find((each) => each.project === project);
 }
 
 /** The definition behind `chat`, for its files: refused where it has no folders, or its agents no Work on this device. */

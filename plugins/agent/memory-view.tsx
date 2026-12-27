@@ -11,6 +11,7 @@ import {
 	NeurologyIcon,
 	RowNote,
 	SearchField,
+	type ThingSettingsProps,
 	type ThingViewProps,
 	useAction,
 	useMessages,
@@ -29,7 +30,7 @@ import { messages } from "./messages.ts";
 import { type SESSION, StandingState } from "./standing.tsx";
 
 const INFO = ["info"] as const;
-const KINDS = ["decision", "fact", "lesson", "archive"] as const;
+const KINDS = ["taste", "decision", "fact", "lesson", "archive"] as const;
 
 type Props = ThingViewProps<typeof StandingKind, typeof SESSION>;
 
@@ -52,8 +53,6 @@ export function GlobalView({ held }: ThingViewProps<typeof GlobalKind, typeof SE
 
 function Shown({ held, isGlobal = false }: Pick<Props, "held"> & { readonly isGlobal?: boolean }) {
 	const { t } = useMessages(messages);
-	const { memory, edit } = held.can;
-	const index = useWatch(memory?.index);
 	return (
 		<TitledPage
 			Icon={NeurologyIcon}
@@ -63,19 +62,48 @@ function Shown({ held, isGlobal = false }: Pick<Props, "held"> & { readonly isGl
 			<div className={styles.view} data-ultimate-standing="">
 				<StandingState held={held} isGlobal={isGlobal} />
 			</div>
-			{memory === undefined || index === null ? (
-				<RowNote data={{ "data-ultimate-memory": "refused" }}>{t(isGlobal ? "globalRole" : "memoryRole")}</RowNote>
-			) : index === undefined ? null : index.length === 0 ? (
-				<RowNote>{t(isGlobal ? "globalEmpty" : "empty")}</RowNote>
-			) : (
-				<MemoryIndex
-					forget={edit && (async (slug, ctx) => void (await edit.forget({ slug }, ctx)))}
-					index={index}
-					of={memory}
-					read={(slugs, ctx) => memory.readMemories({ slugs }, ctx)}
-				/>
-			)}
+			<Memories can={held.can} isGlobal={isGlobal} />
 		</TitledPage>
+	);
+}
+
+/** The memory on its Settings page, where Pi Roam has the head: who reads it, then the memories. */
+export function StandingSettings({ held }: ThingSettingsProps<typeof StandingKind, readonly []>) {
+	return <Settings can={held.can} />;
+}
+
+export function GlobalSettings({ held }: ThingSettingsProps<typeof GlobalKind, readonly []>) {
+	return <Settings can={held.can as unknown as Can} isGlobal />;
+}
+
+type Can = Props["held"]["can"];
+
+function Settings({ can, isGlobal = false }: { readonly can: Can; readonly isGlobal?: boolean }) {
+	const { t } = useMessages(messages);
+	return (
+		<Guard fallback={<Broken words={messages.message("broken")} />} what="the memory's settings">
+			<div className={`${styles.view} ${styles.who}`} data-ultimate-memory="who">
+				<p className={styles.quiet}>{t(isGlobal ? "globalMemoryLine" : "memoryLine")}</p>
+			</div>
+			<Memories can={can} isGlobal={isGlobal} />
+		</Guard>
+	);
+}
+
+function Memories({ can: { memory, edit }, isGlobal }: { readonly can: Can; readonly isGlobal: boolean }) {
+	const { t } = useMessages(messages);
+	const index = useWatch(memory?.index);
+	return memory === undefined || index === null ? (
+		<RowNote data={{ "data-ultimate-memory": "refused" }}>{t(isGlobal ? "globalRole" : "memoryRole")}</RowNote>
+	) : index === undefined ? null : index.length === 0 ? (
+		<RowNote>{t(isGlobal ? "globalEmpty" : "empty")}</RowNote>
+	) : (
+		<MemoryIndex
+			forget={edit && (async (slug, ctx) => void (await edit.forget({ slug }, ctx)))}
+			index={index}
+			of={memory}
+			read={(slugs, ctx) => memory.readMemories({ slugs }, ctx)}
+		/>
 	);
 }
 

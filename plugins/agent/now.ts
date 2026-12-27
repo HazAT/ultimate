@@ -84,6 +84,13 @@ export function serveNow(host: FacetHost<PiRoamPrincipal>): void {
 						await send({ session: global.session, id, text: message }, author, root);
 						return { to: global.session };
 					}, ctx),
+				taste: (_args, ctx) =>
+					runtime.value.host.root(async (root) => {
+						// Not its coordinators, helpers or specialists, nor the global one, whose memory it is.
+						if (!(await isStanding(session, runtime.value, root)))
+							throw forbidden("agent: only a project's @ultimate reads the owners' taste");
+						return (await root.get(AgentStore, {})).taste({}, root);
+					}, ctx),
 			};
 		},
 		{
