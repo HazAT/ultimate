@@ -68,7 +68,7 @@ ones that are there already go with `undo --patches`, below.
 
 ### Only some of the plugins
 
-Eight plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, screen recordings, Claude Code and reader mode. To add only them to a Pi Roam, run this on its machine:
+Nine plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, read aloud, screen recordings, Claude Code and reader mode. To add only them to a Pi Roam, run this on its machine:
 
 ```sh
 pi-roam plugin install git:github.com/HazAT/ultimate@roam
@@ -151,6 +151,7 @@ They work on any Pi Roam, also with the core switched off.
 | [threads](plugins/threads/README.md) | Takes one answer further in a side conversation | No side conversations |
 | [context](plugins/context/README.md) | How full a chat's context is and what it cost | Pi Roam's own figures |
 | [sounds](plugins/sounds/README.md) | Soft tones for questions, answers and landings; off until you switch them on | Silence |
+| [aloud](plugins/aloud/README.md) | A key under an answer that reads it aloud again in your voice of voice mode ([badlogic.voice](https://github.com/badlogic/pi-roam-voice)), where that is installed | No key |
 | [recordings](plugins/recordings/README.md) | A screen recording from Hex, pasted as one file, is a card with its pictures and words | It is attached as any other file |
 | [claude-code](plugins/claude-code/README.md) | Claude's models through the `claude` command on your machine, with that command's own login | No Claude Code to choose; sessions that use it need another model |
 | [reader](plugins/reader/README.md) | On a phone, a button that hides everything but the conversation | No button |
@@ -174,7 +175,7 @@ They work on any Pi Roam, also with the core switched off.
 - **While you work alone, changes land without asking you.** Once somebody who is no owner has a role, each new one waits for the yes of an owner. You are the owner of the Pi Roam you installed.
 - Pi Roam's page opens only on the machine it runs on, until you set up its remote access for your phone or other computers.
 - The page is in English and German. Agents get their instructions in English.
-- **No voice input yet.** Ultimate's own dictation and reading aloud are gone; their place goes to voice mode ([badlogic.voice](https://github.com/badlogic/pi-roam-voice)), which isn't in Ultimate's install yet: it comes with a later release, once it is tried on pi.dev's Pi Roam 1.12. Ultimate already draws it in its own look where it is installed.
+- **No voice input yet.** Ultimate's own dictation is gone, and reading an answer aloud again needs voice mode too; their place goes to voice mode ([badlogic.voice](https://github.com/badlogic/pi-roam-voice)), which isn't in Ultimate's install yet: it comes with a later release, once it is tried on pi.dev's Pi Roam 1.12. Ultimate already draws it in its own look where it is installed.
 - An update of Pi Roam can break parts of the look. You then mostly see Pi Roam's own.
 
 ## Work on it
