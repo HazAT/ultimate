@@ -86,6 +86,8 @@ export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 		self.on(self.registry(ForwardCarriers), ({ value }) => {
 			carriers = value;
 		});
+		// Held from the start, so that its jobs end what a restart cut off, and close its forwards.
+		self.get(PreviewsObject, {});
 	});
 	host.serve(PreviewsObject, (_params, self) => {
 		const previews = self.table(Previews);
