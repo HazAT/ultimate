@@ -48,6 +48,15 @@ const Minutes = int({ min: 1, max: 600 });
 export const CHECK_MINUTES = 30;
 /** How branches' git branches start where the owner set nothing. */
 export const PREFIX = "ultimate/";
+/**
+ * How long a finished branch's chat stays readable once its worktree is gone, in ms: then its session is archived. It
+ * changes then for the last time, so it is archived at `changedAt` and this.
+ */
+export const READABLE_MS = 2 * 24 * 60 * 60_000;
+
+/** When finished branch `branch`'s session is archived; `undefined` where this plugin doesn't archive it any more. */
+export const archivedAt = ({ state, cleanup, changedAt }: Pick<Branch, "state" | "cleanup" | "changedAt">) =>
+	(state === "landed" || state === "closed") && cleanup.state === "done" ? changedAt + READABLE_MS : undefined;
 
 /** A check as set: a command alone gets `CHECK_MINUTES`. */
 export const CheckInput = union([Command, obj({ command: Command, minutes: opt(Minutes) })]);

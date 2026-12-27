@@ -1,9 +1,10 @@
-// Cleaning up a finished branch, as a job that runs again after a crash or a reload: its session archived, its worktree
-// and git branch removed. Nothing goes that isn't on the target, unless a person discarded exactly that.
+// Cleaning up a finished branch, as a job that runs again after a crash or a reload: its worktree and git branch
+// removed. Nothing goes that isn't on the target, unless a person discarded exactly that. Its session stays readable
+// for `READABLE_MS`, read only on the page, and is archived after that (`archiveLater`, in the store).
 //
-// The intent is stored first, with the commit the git branch is deleted at. The session is archived before the last
-// look at the worktree, so nobody works in it afterwards. The folder is then moved aside in one step: a folder found
-// aside was judged before, so a run after a crash only has to finish deleting it.
+// The intent is stored first, with the commit the git branch is deleted at. The worktree is looked at once more right
+// before the folder is moved aside in one step: a folder found aside was judged before, so a run after a crash only
+// has to finish deleting it.
 import {
 	type Ctx,
 	epochNow,
@@ -78,7 +79,6 @@ export async function cleanUp(rows: CleanupRows, acts: typeof ACTS, ctx: Ctx<PiR
 				await rows.removing(found.tip, ctx);
 				continue;
 			}
-			await acts.archive(row, ctx);
 			if (!(await (row.clone?.isAside() ?? isAside(row.worktree)))) {
 				const found = await acts.holds(row);
 				if (stays(found, row)) {
@@ -128,7 +128,7 @@ async function clear({ folder, worktree, gitBranch, tip, clone }: Finished): Pro
 }
 
 /** Waits until nothing runs in the branch's session; one archived or deleted is idle. */
-async function idle({ session }: Finished, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+async function idle({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	while (session !== null && (await isLive(session, ctx))) {
 		try {
 			const agent = await agentsOf(session, ctx);
@@ -142,11 +142,11 @@ async function idle({ session }: Finished, ctx: Ctx<PiRoamPrincipal>): Promise<v
 	}
 }
 
-async function archive({ session }: Finished, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	if (session === null || !(await isLive(session, ctx))) return;
 	const { parent } = (await ctx.get(Workspace, { workspace: session })).info.value;
 	if (parent === null) throw new Error(`session ${session} is in no project`);
-	// Nobody can read it afterwards. A chat that can't be kept holds up no cleanup.
+	// Nobody can read it afterwards. A chat that can't be kept holds up no archive.
 	const failed = (error: unknown) => {
 		if (ctx.abortSignal?.aborted) throw error;
 		reportError(`branches: keeping the chat of session ${session}`, error, ctx);

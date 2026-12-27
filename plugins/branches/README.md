@@ -2,7 +2,7 @@
 
 An agent hands a piece of work to a *branch*: a new session with its own git worktree and its own chat. The branch commits and
 submits. The *lander* then merges that commit with the target branch, runs the project's checks on the result, and only if they pass moves the
-target forward. Whoever started the branch hears what became of it, the worktree is removed and the session archived.
+target forward. Whoever started the branch hears what became of it, the worktree is removed, and the session is archived 2 days later.
 
 So several agents can change one repository at the same time, and `main` only ever gets what passed the checks.
 
@@ -135,14 +135,21 @@ long, so what somebody must decide goes as a message.
 
 ## Cleanup
 
-Once a branch landed or was concluded and its session is idle, the session is archived, then its worktree and git branch are removed.
+Once a branch landed or was concluded and its session is idle, its worktree and git branch are removed. Its session stays for 2 days after that, then it is archived
+(once idle), and the page says that it isn't available.
+
+- **For those 2 days** its chat opens from the sidebar's Landed and Concluded rows, the lander's log, Inbox cards and links, for the same readers as before.
+  It is read only: where its message box was, in its threads' and subagents' tabs too, a note says until when. Nothing else stops a message to it, from another
+  agent say; its agent would answer without a worktree, and `submit` refuses it.
+- **A timer in the store** holds the 2 days: a restart or a load of this plugin goes on with it. A session archived by a person meanwhile stays as they left it, also once they restore it.
+- Branches finished before this came were archived at once, and stay so.
 
 **It is kept, with the reason, while anything in it isn't on the target:** uncommitted changes, untracked files, commits, or a git repository inside it with
 work of its own. Then either its session commits and submits, or an Editor discards exactly what was shown to them.
 
 **Ignored files go with the worktree** (`node_modules`, build output, a `.env`), and so do commits that only git's reflog still knows.
 
-A restored session has its chat and can answer, but no worktree: more work needs a new branch. Deleting the Repository cleans up its branches by the
+A session restored from the archive has its chat and can answer, but no worktree: more work needs a new branch. Deleting the Repository cleans up its branches by the
 same rules.
 
 ## A finished branch's chat

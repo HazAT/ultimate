@@ -29,7 +29,15 @@ import { type Asked, awaitApproval, digestOf, NOBODY, NOT_ASKED, type Waiting } 
 import { type Bell, newBell } from "./asking.ts";
 import { ACTS, cleanUp, type Finished } from "./cleanup.ts";
 import { WakesLater } from "./contract.server.ts";
-import { type BranchHue, BranchId, type Outcome, RepositoryId, type SettingName, SubmissionId } from "./contract.ts";
+import {
+	type BranchHue,
+	BranchId,
+	type Outcome,
+	READABLE_MS,
+	RepositoryId,
+	type SettingName,
+	SubmissionId,
+} from "./contract.ts";
 import { Clone, newPatience, type Where } from "./elsewhere.ts";
 import { hueFor, labelFor } from "./labels.ts";
 import { type Landed, type Landing, landAll } from "./landing.ts";
@@ -111,6 +119,15 @@ const CleanJob = branchesPlugin.job("clean", {
 	result: obj({}),
 	persist: RERUN,
 });
+/** Archives a cleaned-up branch's session once it was readable for `READABLE_MS`. */
+const ArchiveJob = branchesPlugin.job("archive", {
+	version: 1,
+	args: obj({ branch: BranchId }),
+	result: obj({}),
+	persist: RERUN,
+});
+/** How often a branch whose session is to be archived is looked at again, in ms: it may have been looked at anew. */
+const ARCHIVE_LOOK_MS = 60 * 60_000;
 /** Asks the owners about a submission, and takes back requests that no longer count. */
 const ApproveJob = branchesPlugin.job("approve", {
 	version: 1,
@@ -359,15 +376,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							self.tx(async (tx) => {
 								const row = await tx.get(branches, { branch });
 								if (row === undefined) return;
+								const changedAt = epochNow();
+								// Its session stays readable a while, and its archive holds up a retired repository's end.
+								const archiveAt = row.session === NO_SESSION ? 0 : changedAt + READABLE_MS;
 								const gone = {
 									cleanup: "done",
 									kept: "",
 									work: "",
 									discard: "",
-									changedAt: epochNow(),
+									changedAt,
+									archiveAt,
 								} as const;
 								tx.update(branches, { branch }, gone);
-								await dropRetired(tx, row.repository);
+								if (archiveAt === 0) await dropRetired(tx, row.repository);
+								else tx.start(archives, { branch }, { key: branch });
 							}, at),
 					};
 					await cleanUp(rows, ACTS, ctx);
@@ -384,6 +406,33 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					keep(tx, row, `it could not be cleaned up: ${unfinished(outcome.error)}`, "");
 				// Asked for again after the run last looked.
 				else tx.start(cleans, { branch }, { key: branch });
+			},
+		});
+		const archives: JobHandle<{ branch: BranchId }, unknown, undefined> = self.job(ArchiveJob, {
+			run: async ({ branch }, ctx) => {
+				for (;;) {
+					const row = await self.tx((tx) => tx.get(branches, { branch }), ctx);
+					if (row === undefined || row.cleanup !== "done" || row.archiveAt === 0) return {};
+					const left = row.archiveAt - epochNow();
+					if (left > 0) {
+						await sleep(Math.min(left, ARCHIVE_LOOK_MS), ctx);
+						continue;
+					}
+					// One archived meanwhile, by a person, stays as they left it, also once they restore it.
+					await ACTS.idle(row, ctx);
+					await ACTS.archive(row, ctx);
+					await self.tx(async (tx) => {
+						const now = await tx.get(branches, { branch });
+						if (now?.cleanup !== "done" || now.archiveAt !== row.archiveAt) return;
+						tx.update(branches, { branch }, { archiveAt: 0 });
+						await dropRetired(tx, now.repository);
+					}, ctx);
+				}
+			},
+			finish: (outcome) => {
+				// Tried again at the next start.
+				if (outcome.kind === "failed")
+					reportError(`branches: archiving branch ${outcome.args.branch}`, outcome.error);
 			},
 		});
 		/** In `tx`: has finished branch `row` cleaned up. */
@@ -434,8 +483,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const dropRetired = async (tx: Tx, repository: RepositoryId) => {
 			if ((await tx.get(repositories, { repository }))?.removed !== 2) return;
 			const sessions: SessionId[] = [];
-			for await (const { cleanup, session } of tx.rows(branches, ofRepository(repository))) {
-				if (cleanup !== "done") return;
+			for await (const { cleanup, session, archiveAt } of tx.rows(branches, ofRepository(repository))) {
+				if (cleanup !== "done" || archiveAt !== 0) return;
 				sessions.push(session);
 			}
 			for (const session of sessions) dropWords(tx, session);
@@ -457,6 +506,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (row.cleanup === "kept") clean(tx, row);
 					else tx.start(cleans, { branch: row.branch }, { key: row.branch });
 				}
+				for await (const { branch, archiveAt } of tx.rows(branches, cleaning("done")))
+					if (archiveAt !== 0) tx.start(archives, { branch }, { key: branch });
 			}, ctx),
 		);
 
@@ -1067,6 +1118,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						tip: "",
 						asked: 0,
 						gone: 0,
+						archiveAt: 0,
 						startedAt: now,
 						changedAt: now,
 					};
