@@ -71,6 +71,8 @@ that failed or waits to be applied, and other plugins' controls are behind your 
   by its label and title, says whether it landed or was concluded, and opens the chat that started it, mostly @ultimate. Anything else says what it may be (for one who isn't an owner: not shared with them, ask an
   owner) and leads Home. Back stands beside them where there is a page to go back to. Pi Roam draws no app around that page, so the sidebar isn't there; it would need a change of Pi Roam's frame.
 - Ultimate's U stands for Pi Roam's mark, in the browser's tab too, whose name begins with the project's.
+- **Voice mode**, where the plugin `badlogic.voice` is installed ([its repository](https://github.com/badlogic/pi-roam-voice)): its microphone stays an icon, and once voice mode is on it is a key that was taken, framed and lightly filled in its phase's colour, with a square mark in place of the glowing orb (`voice.css`). Listening is the text's colour,
+  hearing you green, working and speaking Ultimate's (working pulses), an error red. The download is a line at the microphone's foot, an error's dot a square. Its setup sheet and settings take our look from Pi Roam's tokens by themselves.
 
 ## One look
 
@@ -115,6 +117,7 @@ design tokens (`look.css`). If a part fails, Pi Roam's own shows until the page 
 - Tabs, and rows Pi Roam draws (Pinned, projects without @ultimate), don't name a machine. One that is only reached by `ssh` from a command isn't known.
 - The installed app's name and icon, the page while it loads and the signed-out page stay Pi Roam's.
 - Who asks stands in the Inbox's rows by their props (`inbox-askers.tsx`), which Pi Roam doesn't promise. A request to run a sign-in for an automation names its session, not the automation.
+- Voice mode's look goes by `badlogic.voice`'s attributes: `data-voice` with the phase, `data-voice-button`, `data-voice-mute`, `data-phase` on the orb, `data-state` on the download's ring. If one changes there, that part is its own round, glowing orb again.
 - A Pi Roam update can break what goes by its names: the model of its sidebar, `data-*` attributes, message keys, the address of a helper's tab, the drawing of its mark. Mostly Pi Roam's own shows then.
 
 ## When it is off

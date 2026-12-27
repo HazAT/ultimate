@@ -1,0 +1,120 @@
+/* Voice mode (the plugin badlogic.voice, installed beside ours) in Ultimate's look. Its microphone becomes a square key while
+ * voice mode is on, flat and in the colour of its phase, with a square mark in place of the glowing orb; the download's ring
+ * becomes a line at the key's foot, the error's dot a square. It keys on the attributes the plugin promises in its README and
+ * markup (`data-voice` with the phase, `data-voice-button`, `data-voice-mute`, `data-phase` on the orb, `data-state` on the ring):
+ * if they change, its own round orb shows again. */
+
+:root [data-voice] {
+	--voice: var(--semantic-color-text-secondary);
+}
+
+:root :is([data-voice="listening"], [data-voice="talking"]) {
+	--voice: var(--semantic-color-text-primary);
+}
+
+:root [data-voice="hearing"] {
+	--voice: var(--u-success);
+}
+
+/* Working and speaking are Ultimate's own colour: working pulses, speaking stands and moves with the sound. */
+:root :is([data-voice="thinking"], [data-voice="working"], [data-voice="preparing"], [data-voice="speaking"]) {
+	--voice: var(--u-brand);
+}
+
+:root [data-voice="error"] {
+	--voice: var(--u-error);
+}
+
+/* On, it is a key that was taken: down, framed and lightly filled in its phase's colour. */
+:root:root [data-voice-button="on"] {
+	color: var(--voice);
+	background: color-mix(in oklab, var(--voice) 10%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--voice) 45%, transparent);
+	transition:
+		background-color 150ms,
+		box-shadow 150ms;
+
+	@media (hover: hover) {
+		&:hover {
+			background: color-mix(in oklab, var(--voice) 18%, transparent);
+			box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--voice) 65%, transparent);
+		}
+	}
+}
+
+/* The orb: a square mark, flat, no glow. It grows a little with the sound (`--level`, which the plugin sets). */
+:root:root [data-voice-button] > [data-phase] {
+	--orb: var(--voice);
+
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	border-radius: 0.125rem;
+	background: var(--voice);
+	box-shadow: none;
+	opacity: 1;
+	transform: scale(calc(1 + var(--level) * 0.6));
+	animation: none;
+}
+
+:root:root [data-voice-button] > :is([data-phase="connecting"], [data-phase="talking"], [data-phase="preparing"]) {
+	opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:root:root [data-voice-button] > :is([data-phase="connecting"], [data-phase="listening"], [data-phase="preparing"]) {
+		animation: voice-breathe 2.4s ease-in-out infinite;
+	}
+
+	:root:root [data-voice-button] > :is([data-phase="thinking"], [data-phase="working"]) {
+		animation: voice-pulse 1.2s ease-in-out infinite;
+	}
+}
+
+/* Without the pulse a frame says "working". */
+@media (prefers-reduced-motion: reduce) {
+	:root:root [data-voice-button] > :is([data-phase="thinking"], [data-phase="working"]) {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px var(--voice);
+	}
+}
+
+@keyframes voice-breathe {
+	50% {
+		opacity: 0.45;
+	}
+}
+
+@keyframes voice-pulse {
+	50% {
+		background: color-mix(in oklab, var(--voice) 45%, transparent);
+	}
+}
+
+/* The download: a line at the foot of the microphone as far as it got, in Ultimate's colour; it pulses while the server starts. */
+:root:root [data-voice-button] > [data-state] {
+	inset: auto auto 0.125rem 0.25rem;
+	inline-size: calc((100% - 0.5rem) * var(--percent, 0) / 100);
+	block-size: 2px;
+	border-radius: 0;
+	background: var(--u-brand);
+	mask: none;
+	animation: none;
+}
+
+:root:root [data-voice-button] > [data-state="starting"] {
+	inline-size: calc(100% - 0.5rem);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:root:root [data-voice-button] > [data-state="starting"] {
+		animation: voice-breathe 1.2s ease-in-out infinite;
+	}
+}
+
+/* What failed: a small square in the colour of an error, as the sidebar's marks. */
+:root:root [data-voice-button] > span[aria-hidden]:not([data-phase], [data-state]) {
+	inline-size: 0.4375rem;
+	block-size: 0.4375rem;
+	border-radius: 0.125rem;
+	background: var(--u-error);
+}
