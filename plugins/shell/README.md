@@ -45,7 +45,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 - **The project's own plugins**, those neither Pi Roam's (`pi.`, `earendil.`) nor Ultimate's (`ultimate.`), have their things stand in an area of their own below the tree. Each is a row as the lander's: its own sign on a
   tile tinted in the sign's colour, its name, and below it the line its plugin gives the row, if any. The ◇ in the sidebar's foot changes how much the other things show; these show at every level. At the least they are all that stands below the tree: no Agents, Goals or memory.
 - **Its repository on GitHub** is the last row of a project that has one there, and opens it in a new tab. It says `owner/name` where that fits whole, else the name alone, and whether it is private or public, if GitHub says so. Under the pointer stands the whole name.
-- **Project memory** opens from the menu of @ultimate's row. **New session** is the + on @ultimate's first line.
+- **Project memory** opens from the menu of @ultimate's row. **New session** is the + on @ultimate's first line; at the least detail it is in that row's menu instead.
 - **Ultimate**, the session above all projects, has one row on top, for owners, with "Ultimate's memory" below it as a project has its Project memory, where the sidebar shows things.
   Sessions started outside a project, with the + on its row or the one beside Search, hang on a line from its tile above that memory, as a project's below its @ultimate; at the least detail none of them shows. Its menu opens that memory too, and the Automations at the top of the Pi, which hold its "Compaction nudge" and have no row of their own.
 
