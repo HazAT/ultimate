@@ -117,7 +117,7 @@ function Line({ after }: { readonly after: number }) {
 			background: linear-gradient(var(--ultimate-new)) no-repeat left center / calc(100% - ${word.length + 1}ch) 1px;
 			color: var(--ultimate-new);
 			content: ${JSON.stringify(word)};
-			font: 600 0.75rem / 0.75rem var(--semantic-font-family-ui);
+			font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-ui);
 			text-align: end;
 		}`);
 	}, [after, word]);

@@ -5,6 +5,7 @@ import { ToolCards } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { duration } from "../shared/duration.ts";
+import { Elapsed } from "../shared/elapsed.tsx";
 import { Guard } from "../shared/guard.tsx";
 import { Chevron } from "../shared/icons.tsx";
 import { messages } from "./messages.ts";
@@ -242,23 +243,13 @@ function Counts({ run }: { readonly run: Run }) {
 const tookOf = ({ working, startedAt, endedAt }: Run) =>
 	working || startedAt === undefined || endedAt === undefined ? undefined : duration(endedAt - startedAt);
 
-/** The run's time; while it works written into the element each second, without a render. */
+/** The run's time: counted while it works, else how long it took. */
 function Time({ run }: { readonly run: Run }) {
 	const { working, startedAt } = run;
-	const element = useRef<HTMLSpanElement>(null);
-	useEffect(() => {
-		if (!working || startedAt === undefined) return;
-		const write = () => {
-			if (element.current !== null) element.current.textContent = duration(Date.now() - startedAt);
-		};
-		write();
-		const timer = setInterval(write, 1000);
-		return () => clearInterval(timer);
-	}, [working, startedAt]);
 	if (startedAt === undefined) return null;
-	return (
-		<span className={styles.time} key={working ? "counting" : "total"} ref={element}>
-			{tookOf(run)}
-		</span>
+	return working ? (
+		<Elapsed className={styles.time} since={startedAt} />
+	) : (
+		<span className={styles.time}>{tookOf(run)}</span>
 	);
 }

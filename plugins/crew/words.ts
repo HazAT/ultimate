@@ -1,12 +1,6 @@
 // How a run's end reads: its duration, for people and agents alike, and the message its agent gets.
+import { duration } from "../shared/duration.ts";
 import type { TestEnd } from "./contract.ts";
-
-/** "850 ms", "42 s", "2 min 5 s". */
-export function duration(ms: number): string {
-	if (ms < 1_000) return `${ms} ms`;
-	const seconds = Math.round(ms / 1_000);
-	return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
-}
 
 /** What the agent that started the run reads (English: prompts are never translated). */
 export function endText({ outcome, reason, command, folder, ms, tail, log }: TestEnd): string {
