@@ -33,7 +33,7 @@ what it is for, its measures, what was tried. Read `designs/hardware.md` first.
 ```
 
 - **The file's name is what it is known by for good:** small letters, digits and dashes, a letter first, at most 40. Its chats and its memory belong to that name, so change `name`, not the file's.
-- **`name`:** what people read, at most 24 characters. Left out, it is the file's name.
+- **`name`:** what people read, at most 24 characters. Left out, it is the file's name, so a file whose name is longer needs it.
 - **`description`:** what it is for, in a line of at most 200 characters without `<` or `>`. The sidebar cuts it after about 25.
 - **`sign`:** `star` (left out), `pen`, `film`, `cube`, `game`, `music`, `camera`, `book`, `chart`, `code`, `globe` or `wrench`.
 - **`family`:** the model family its new chats start on, `review`, `fast`, `tiny` or `design` ([crew](../crew/README.md#model-families)). Left out, or where none is set, they start as new sessions of the project do.

@@ -1,10 +1,11 @@
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { pageHold } from "@earendil-works/pi-roam/v1/web";
 import { guarded } from "../shared/guard.tsx";
 import { Bar } from "./bar.tsx";
 import { BarItems } from "./contract.web.ts";
 import { Agents, Spent } from "./items.tsx";
 import { Limits } from "./limits.tsx";
+import { messages } from "./messages.ts";
 import { Reloading, ReloadingPhone } from "./reload.tsx";
 import { Running, RunningPhone } from "./runs.tsx";
 
@@ -12,6 +13,7 @@ export default defineFacet((host, self) => {
 	host.serve(BarItems, {
 		compose: (table) => table.flatMap(({ value }) => value).toSorted((a, b) => a.order - b.order),
 	});
+	self.contribute(Translations, messages.translations);
 	pageHold(self, guarded("the status bar", Bar));
 	self.contribute(BarItems, [
 		{ id: "agents", side: "left", order: 10, phone: true, component: Agents },

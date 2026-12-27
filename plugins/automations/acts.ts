@@ -129,7 +129,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 		const store = await root.get(AutomationsStore, {});
 		const found = await store.one({ automation }, root);
 		// The same words for one that is gone and one that isn't the caller's to know of.
-		if (found === null || !(await mayManage(party, found.automation, root)))
+		if (found === null || found.list !== list || !(await mayManage(party, found.automation, root)))
 			throw refused(
 				`${automation} is no automation you may change here: its maker and the session's Editors may${otherwise(party)}`,
 			);

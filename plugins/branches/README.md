@@ -44,7 +44,7 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 | `tell { text }` | from the branch: leaves its starter a note that wakes nobody |
 | `list {}` | the branches, with the reason why one was refused, stopped or waits |
 | `settings {}` | for a coordinator: how the project lands, to read alone |
-| `chat { branch, after? }` | for @ultimate: what was said in a finished branch |
+| `chat { branch, after?, project? }` | for @ultimate, and with `project` for Ultimate above all projects: what was said in a finished branch |
 
 - **`topic`** is the label people know a branch by: at most 24 characters, unlike that of every other open branch. One that is taken or left out is
   replaced by the first words of the title, with a number if those are taken too. Each branch also gets one of eight colours.

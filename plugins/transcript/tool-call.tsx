@@ -209,7 +209,7 @@ const SCRIPT: Look = {
 						))}
 						{running ? (
 							<div className={styles.stillRunning}>
-								<span aria-hidden="true">●</span>
+								<span aria-hidden="true" />
 								{t("tool_running")}…
 							</div>
 						) : null}

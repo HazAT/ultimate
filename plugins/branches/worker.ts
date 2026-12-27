@@ -225,8 +225,8 @@ function conclude() {
 	return defineTool({
 		name: "conclude",
 		description:
-			"Ends a branch that won't land: your own, or with `branch` (an id from `list`) one you started, whose run is " +
-			"stopped. `note` says why, or what was done. Once its session is idle, its worktree and git branch are removed " +
+			"Ends a branch that won't land: your own, or with `branch` (an id from `list`) one you started, whose run it " +
+			"stops. `note` says why, or what was done. Once its session is idle, its worktree and git branch are removed " +
 			"and the session archived; uncommitted or unlanded work is kept. Answers `{ state, cleanup }`.",
 		parameters: obj(ConcludeArgs),
 		structuredOutputSchema: obj({ state: BranchState, cleanup: Cleanup }),

@@ -50,4 +50,41 @@ export const messages = claudePlugin.messages({
 		checked: "Login last checked",
 		checkedAt: (at: number) => formatTime(at, MOMENT),
 	},
+	de: {
+		kindTitle: "Claude Code",
+		tickInspect: "Zeigen, wo der Befehl claude liegt",
+		checking: "Suche den Befehl claude…",
+		ready: (plan: string) => (plan === "" ? "Angemeldet" : `Angemeldet · Plan ${named(plan)}`),
+		missing: "Kein Befehl claude im PATH der Login-Shell dieser Maschine",
+		loggedOut:
+			"Nicht angemeldet: claude auth login in einem Terminal auf dieser Maschine ausführen, dann Modelle aktualisieren",
+		unknown: "Der Befehl claude hat nicht gesagt, ob er angemeldet ist",
+		conflict: (variables: string) =>
+			`Dieser Pi wurde mit ${variables} gestartet, wodurch claude sich anders anmeldet oder anders bezahlt wird. Ohne starten`,
+		noSignIn:
+			"Der Befehl claude verwaltet diese Anmeldung: claude auth login in einem Terminal auf dieser Maschine ausführen",
+		noModels: "Der Befehl claude hat seine Modelle nicht aufgelistet. Später noch einmal versuchen.",
+		usage: "Nutzung",
+		limit: (name: string) => {
+			if (name === "five_hour") return "5-Stunden-Limit";
+			if (name === "seven_day") return "Wochenlimit";
+			if (name === "seven_day_overage_included") return "Wochenlimit, einige Modelle";
+			return name.startsWith("seven_day_") ? `Wochenlimit, ${named(name.slice(10))}` : named(name);
+		},
+		used: (share: number) => `${formatNumber(share, PERCENT)} verbraucht`,
+		reached: "Limit erreicht",
+		resetsToday: (at: number) => `Neu ab ${formatTime(at)}`,
+		resets: (at: number) => `Neu ab ${formatTime(at, DAY)}`,
+		hasReset: "Zurückgesetzt, seither nichts gemeldet",
+		readNow: "Eben gemeldet.",
+		read: (ago: string) => `Gemeldet ${ago}.`,
+		noUsage: "Wie viel des Plans verbraucht ist, steht hier nach der ersten Antwort.",
+		counts: "Anfragen zählen gegen diesen Plan.",
+		countsAndStops:
+			"Anfragen zählen gegen diesen Plan. Wird eine stattdessen über bezahlte Nutzungsguthaben abgerechnet, hält die Sitzung an.",
+		details: "Details",
+		command: "Befehl claude",
+		checked: "Anmeldung zuletzt geprüft",
+		checkedAt: (at: number) => formatTime(at, MOMENT),
+	},
 });

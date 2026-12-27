@@ -126,8 +126,8 @@
 	border-radius: var(--semantic-dimension-radius-small);
 	margin: 0;
 	padding-inline: 0.25rem;
-	background: oklch(0.828 0.189 84.429);
-	color: oklch(0.27 0.06 60);
+	background: var(--u-count);
+	color: var(--u-count-ink);
 	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-code);
 	font-variant-numeric: tabular-nums;
 }

@@ -28,7 +28,7 @@ it stands in an element put into Pi Roam's card (`live-cards.tsx`). It also wrap
 
 - How long a finished run took isn't shown: Pi Roam doesn't keep it.
 - The card finds its helper by the name on it, as Pi Roam's own does. An archived one's says "Started".
-- A Pi Roam update can break some places. Without the marker `revealPlacement` the head goes, without `data-subagents-bar` the line, without `data-main-foot` the card; without `data-subagent-card` or `data-transcript-step-row` what a helper does on its card. The chat stays.
+- A Pi Roam update can break four places. Without the marker `revealPlacement` the head goes; without `data-main-foot` the card, and the list is only as wide as the line; without `data-transcript` or `data-row-key` a helper's tab shows its task twice; without `data-subagent-card` or `data-transcript-step-row` what a helper does on its card. The chat stays.
 
 ## When it is off
 

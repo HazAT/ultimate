@@ -18,7 +18,7 @@ Ask an agent: "remind me in two minutes", "look at the build every weekday at ni
 `timeZone` is the server's when left out. When the clocks go forward, a skipped time fires an hour later. When they go back, a time that comes twice
 fires once; a line for every hour fires in both.
 
-Agents have `create`, `list`, `update`, `pause`, `resume`, `run` and `delete`, in `ultimate__automations__schedule` in code mode.
+Agents have `create`, `list`, `update`, `pause`, `resume`, `run` and `delete`, and for one that looks `try`, `runs` and `script`, in `ultimate__automations__schedule` in code mode.
 
 ## One that looks first
 
@@ -84,7 +84,7 @@ its panel, which then begins with **Self-improve, then compact** and **Compact n
 - Closing the panel sends nothing, and the hint stays.
 - **Not this time** sends nothing either, and takes the hint away.
 - A press on one of the three buttons counts for everybody. The hint comes again once the context fell more than 10 points below the line and passed it anew.
-- It is the automation "Compaction nudge" of the project: an Editor can pause it there or change the percentage under ⋯. It can't be deleted. Ultimate above the projects has its own in the Automations at the top of the Pi, which the menu of its row in the sidebar opens; only owners see it there, as only they read that session.
+- It is the automation "Compaction nudge" of the project: an Editor can pause it there with its switch, or change the percentage in what its row opens. It can't be deleted. Ultimate above the projects has its own in the Automations at the top of the Pi, which the menu of its row in the sidebar opens; only owners see it there, as only they read that session.
 - People who may write to the session get the hint, and nobody while `ultimate.context` is off.
 
 **By itself.** While the hint stands and nobody writes, @ultimate does the first of the two by itself 50 minutes after its newest request; the panel says at what time. An hour after that request

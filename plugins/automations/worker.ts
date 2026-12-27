@@ -285,9 +285,18 @@ function sessionOfCaller({ principal }: Ctx<PiRoamPrincipal>): SessionId {
 
 /** The project's list, held for one call; made first with `make`. */
 async function project(make: boolean, ctx: Ctx<PiRoamPrincipal>) {
-	const id = await (await ctx.get(ListOf, { session: sessionOfCaller(ctx) })).open({ make }, ctx);
+	const id = await listOf(make, ctx);
 	return id === null ? undefined : getThingWith(ScheduleKind, id, "write", ctx);
 }
+
+/** The same for what only reads, which needs no more; never made. */
+async function looking(ctx: Ctx<PiRoamPrincipal>) {
+	const id = await listOf(false, ctx);
+	return id === null ? undefined : getThingWith(ScheduleKind, id, "read", ctx);
+}
+
+const listOf = async (make: boolean, ctx: Ctx<PiRoamPrincipal>) =>
+	(await ctx.get(ListOf, { session: sessionOfCaller(ctx) })).open({ make }, ctx);
 
 /** Whose word stands behind tool call `api`, read by the server (`AskedBy`). */
 const askersOf = (api: Pick<ToolExecutionApi, "conversationId" | "taskId">, context: Context) =>
@@ -406,7 +415,7 @@ function list() {
 			const asked = await askersOf(api, context);
 			return answered(
 				await chord(async (ctx) => {
-					const rows = (await (await project(false, ctx))?.list(asked, ctx)) ?? [];
+					const rows = (await (await looking(ctx))?.list(asked, ctx)) ?? [];
 					return { automations: rows.slice(0, LISTED).map(told), more: rows.length > LISTED };
 				}, context),
 			);
@@ -416,7 +425,15 @@ function list() {
 
 /** The list for a call on an automation there is. */
 async function held(ctx: Ctx<PiRoamPrincipal>) {
-	const found = await project(false, ctx);
+	return there(await project(false, ctx));
+}
+
+/** The same, to read it. */
+async function seen(ctx: Ctx<PiRoamPrincipal>) {
+	return there(await looking(ctx));
+}
+
+function there<T>(found: T | undefined): T {
 	if (found === undefined) throw forbidden("automations: this project has none");
 	return found;
 }
@@ -568,7 +585,7 @@ function runs() {
 			const asked = await askersOf(api, context);
 			return answered(
 				await chord(async (ctx) => {
-					const found = await (await held(ctx)).runs({ ...args, ...asked }, ctx);
+					const found = await (await seen(ctx)).runs({ ...args, ...asked }, ctx);
 					return { runs: found.runs.map(toldRun), more: found.more };
 				}, context),
 			);
@@ -588,7 +605,7 @@ function script() {
 			const asked = await askersOf(api, context);
 			return answered(
 				await chord(
-					async (ctx) => ({ script: await (await held(ctx)).script({ ...args, ...asked }, ctx) }),
+					async (ctx) => ({ script: await (await seen(ctx)).script({ ...args, ...asked }, ctx) }),
 					context,
 				),
 			);

@@ -1,6 +1,6 @@
 # What Ultimate needs from Pi Roam
 
-Every plugin loads on an unchanged Pi Roam, 1.11.0 to 1.12.0. A few things can only be done in Pi Roam itself. The patches here do them, and they are what we would ask
+Every plugin loads on an unchanged Pi Roam from 1.11.0 on, as `peerDependencies` says. A few things can only be done in Pi Roam itself. The patches here do them, and they are what we would ask
 Pi Roam's makers for. Ultimate's installer brings them to a Pi Roam from pi.dev, as finished files in a copy of it (`scripts/install/README.md`). By hand they go into a checkout of Pi Roam's source (below).
 There is a folder for each version they were made for: [`1.10/`](1.10/), [`1.12/`](1.12/), and [`main/`](main/) for what isn't released yet.
 They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil Inc.: [its licence](LICENSE).
@@ -99,10 +99,10 @@ Paths are Pi Roam's (`apps/roam/`, or `packages/chord/` where named).
 | A session or its plugin names the branch its changes are compared with (`plugins/git/backend.ts`, `baseOf`), and all changes of a stack are read from that base, not from the commit before the oldest one (`endsOf`) | `ultimate.branches` adds a backend for its worktrees that asks Pi Roam's git and changes two of the arguments it runs git with (`target-changes.ts`) | Where those commands change, the pane compares with the default branch again, and the log says so |
 | A place for a part on the card of a started subagent (`plugins/subagents/card.tsx`), with its conversation, also while a script waits for it | `plugins/subagents/live-cards.tsx` puts an element into the card, found by `data-subagent-card`, and a card of ours in place of the waiting line, found by `data-transcript-step-row`; the helper is told by its name | If one of these names changes, the plain card and line show again |
 | A place for a part on top of the Changes pane, and a way to have it show a file (`plugins/vcs/changes-pane.tsx`) | `ultimate.branches` stands around the pane's `ConversationPicker` and presses the file in the pane's own list, found by `data-vcs-…`. For files that start folded, which the pane has no setting for, it presses their chevrons before they are painted (`changes-folded.ts`) | If one of these names changes, the kinds of changes go, a file's press does nothing, or files start unfolded |
-| The speech icons (`mic`, `volume_up`) in `/v1/web`'s set (`src/api/v1/web.ts`) | `plugins/shared/icons.tsx` draws them | A copy of two paths |
+| The icons `mic`, `volume_up` and `mail` in `/v1/web`'s set (`src/api/v1/web.ts`) | `plugins/shared/icons.tsx` draws them | A copy of three paths |
 | Prompt sections of the main conversation also go to its forks (`plugins/agent-to-agent/receiver.ts`) | `ultimate.threads` wraps the section `a2a` | Another such section would cost every thread the prompt cache |
 | Durable's measure of a context (`estimateContext`) and pi-ai's estimates (`utils/estimate.ts`) handed out in `/v1/worker` | `plugins/shared/context-size.ts` and `plugins/context/prompt.ts` write the few lines anew | They can drift from what Pi Roam's compaction goes by |
-| A model provider says whether its login is a subscription: pi-ai's `isSubscription` in `ModelProviderInfo` (`plugins/providers/contract.ts`) | `ultimate.context` lists those providers by type | A new one counts as paid until it is added; Claude Code's API billing counts as a subscription |
+| A model provider says whether its login is a subscription: pi-ai's `isSubscription` in `ModelProviderInfo` (`plugins/providers/contract.ts`) | `plugins/shared/subscriptions.ts` lists those providers by type, for `ultimate.context` and `ultimate.bar` | A new one counts as paid until it is added; Claude Code's API billing counts as a subscription |
 
 ## Seen, not explained
 

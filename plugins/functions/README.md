@@ -17,7 +17,7 @@ A line can be wrong and sound sure. Nothing acts on it.
 
 ## What is sent, and to whom
 
-To the provider of the model in Settings, Functions, at most 4,000 characters per call. Until you choose another, that is Radius if it was connected when the model was set, else OpenAI Codex, **also when your chats run
+To the provider of the model in Settings, Functions, at most 4,000 characters per call, and as many again of the calling plugin's own words (`about`). Until you choose another, that is Radius if it was connected when the model was set, else OpenAI Codex, **also when your chats run
 on another provider**, else the provider and company of the model new sessions started with:
 
 | Function | Sent | Left out |
@@ -83,7 +83,7 @@ What a call costs is in the figures of the chat it was made for.
 
 ## For other plugins
 
-`contract.server.ts`: `FirstModel` is how `ultimate.setup` sets the first model; it changes nothing a person chose; `mask` blanks secrets. `contract.worker.ts`: `Functions` calls one from a session's worker, `about` adds words of the calling plugin to its prompt. In a `beforeRequest` hook its answer can still join the request that answers a new message; set a time limit of your own there. For a `classify` with choices,
+`contract.server.ts`: `FirstModel` is how `ultimate.setup` sets the first model; it changes nothing a person chose; `mask` blanks secrets. `contract.worker.ts`: `Functions` calls one from a session's worker, `about` adds words of the calling plugin to its prompt; one that classifies ignores them. In a `beforeRequest` hook its answer can still join the request that answers a new message; set a time limit of your own there. For a `classify` with choices,
 `choices` adds more to those in its file. `contract.web.ts`: `useLine` is a command's line.
 
 ## Limits
