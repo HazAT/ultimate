@@ -1,6 +1,7 @@
 // lab: the commands. Answers go to stdout as JSON (`check`: a table), progress to stderr. Exit code: 0 good, 1 what was
 // tried failed or reported errors, 2 the command itself could not run.
 import { spawnSync } from "node:child_process";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { endOf, failingPlugins, labEnv, labNamed, labs, log, makeLab, PLUGINS, remember, roam, startLab, stopLab, sweep, useLab, WORKTREE } from "./labs.mjs";
@@ -8,8 +9,10 @@ import { useClient } from "../named-pi.mjs";
 
 const HELP = `lab <command>, JSON on stdout. A command takes this worktree's newest lab, or the one named by --lab <id> or $LAB.
 
-  up [--hours 2] [--fresh]      a throwaway Pi of this worktree's plugins, with people, a project and a scripted model;
-                                --fresh: as right after the install, without people, project and model
+  up [--hours 2] [--fresh] [--real]
+                                a throwaway Pi of this worktree's plugins, with people, a project and a scripted model;
+                                --fresh: as right after the install, without people, project and model;
+                                --real: OpenAI's models too, through the Codex CLI's sign-in (README.md, "A real model")
   look [place] [options]        opens a page as people see it: pictures, errors, steps (\`lab help look\`)
   check [flow…]                 the main flows, as a table; exit 1 when one fails
   preview [place] [--title <words>] [--hours 24]
@@ -25,6 +28,8 @@ const HELP = `lab <command>, JSON on stdout. A command takes this worktree's new
   run <script> [arguments]      a script of scripts/ against the lab's Pi (choose it with $LAB), e.g. run roam-e2e --model scripted/scripted --prompt hi
   help [look|model]             this, the options and steps of look, or what the scripted model answers to`;
 
+/** The cheap real model to name in `lab run roam-e2e --model` once a lab has `--real`. */
+const REAL_MODEL = "OpenAI Codex/gpt-6.2-sol";
 const [command = "help", ...rest] = process.argv.slice(2);
 const print = (value) => console.log(JSON.stringify(value, null, 2));
 const parse = (options = {}) => parseArgs({ args: rest, allowPositionals: true, options: { lab: { type: "string" }, ...options } });
@@ -46,11 +51,15 @@ const shown = (lab) => ({
 
 const COMMANDS = {
 	async up() {
-		const { values } = parse({ hours: { type: "string", default: "2" }, fresh: { type: "boolean", default: false } });
+		const { values } = parse({ hours: { type: "string", default: "2" }, fresh: { type: "boolean", default: false }, real: { type: "boolean", default: false } });
 		const hours = Number(values.hours);
 		if (!(hours > 0 && hours <= 12)) throw new Error("--hours takes more than 0, at most 12");
+		if (values.real && values.fresh) throw new Error("--real needs the lab's models: leave out --fresh");
+		const codexAuth = values.real ? join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json") : undefined;
+		// Refused here rather than at the first request, where the provider names no reason.
+		if (codexAuth) (await import("./codex-token.mjs")).codexToken(codexAuth);
 		const from = Date.now();
-		const lab = makeLab(hours, values.fresh);
+		const lab = makeLab(hours, values.fresh, codexAuth);
 		for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
 			process.once(signal, () => {
 				stopLab(lab);
@@ -78,7 +87,7 @@ const COMMANDS = {
 			throw error;
 		}
 		const failing = failingPlugins(lab);
-		print({ ...shown(lab), ...(failing && { failing }), seconds: Math.round((Date.now() - from) / 1000) });
+		print({ ...shown(lab), ...(codexAuth && { real: REAL_MODEL }), ...(failing && { failing }), seconds: Math.round((Date.now() - from) / 1000) });
 		return failing === undefined ? 0 : 1;
 	},
 	async list() {

@@ -108,7 +108,7 @@ const model = createServer((request, response) => {
 	});
 });
 model.listen(0, "127.0.0.1", () => {
-	if (!lab().fresh) writeFileSync(join(dir, "pi", "models.json"), JSON.stringify(modelsJson(model.address().port)), { mode: 0o600 });
+	if (!lab().fresh) writeFileSync(join(dir, "pi", "models.json"), JSON.stringify(modelsJson(model.address().port, lab().codexAuth)), { mode: 0o600 });
 	start().catch((error) => {
 		log.write(`lab: ${error.message}\n`);
 		process.exit(1);

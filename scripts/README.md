@@ -86,7 +86,23 @@ scripts/lab prompt new 'SCRIPT [{"think":"Hm.","calls":[{"name":"bash","args":{"
 
 A step's `usage` is what the model reports, as OpenAI's API writes it (`{"prompt_tokens":147000,"completion_tokens":1000,"total_tokens":148000}`): for a nearly full context.
 
-It proves the plugin and the page, never how a real model behaves. A lab has no provider's sign-in, and must not get one.
+It proves the plugin and the page, never how a real model behaves: for that, a lab can get one real model (below).
+
+### A real model
+
+From time to time, when a change depends on how a real model behaves (a tool's description, a video it watches, a card's live text, thinking shown), try it with one before you
+submit, rather than on the Pi people work on afterwards. Not for every lab: it costs the account's limits, and the scripted model stays the default.
+
+```sh
+scripts/lab up --real                                                          # also OpenAI's models, through the Codex CLI's ChatGPT sign-in
+scripts/lab run roam-e2e --model 'OpenAI Codex/gpt-6.2-sol' --prompt '...'     # the cheap one; the up's "real" names it
+```
+
+- The lab's `openai-codex` provider runs `lab-parts/codex-token.mjs` for each request, which reads the token from `~/.codex/auth.json` (`$CODEX_HOME`), so it lies nowhere in the lab and is never printed.
+  It only reads the file and never refreshes: a refresh would use up the Codex CLI's own sign-in. An expired token is refused at `lab up` with its fix; a lab that runs on past it fails its requests.
+- In the page the model is chosen in a session's model picker; @ultimate and the project stay on the scripted one.
+- A preview of such a lab lends the visitor that sign-in too. It gives nothing new: the visitor already has all your user can do, the file included ("Who gets in", above).
+- No Claude or Google sign-in in a lab, and never a copy of a sign-in in it.
 
 **Landing waits for the owner's yes** while somebody who is no owner has a role in the Pi. `lab guests off`
 takes the guests' roles away, so that branches started from then on land by themselves; `lab guests on` gives them back.

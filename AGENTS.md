@@ -56,7 +56,8 @@ On the maintainer's Pi go by the steps in `MAINTAINER.md`, under this same headi
 A plugin is done only when verified end to end in a running Pi: installed, and a Pi Roam agent session calls it and
 gets the right result. The commit message records how it was verified (the call, the answer), without ids or names; READMEs don't.
 `scripts/lab run roam-e2e --model scripted/scripted --prompt '...'` does that run headless in your lab and prints the session, the
-tool calls with their results and the answer as JSON. For another Pi, as with a real model, name that Pi (`scripts/README.md`).
+tool calls with their results and the answer as JSON. Where the change depends on how a real model behaves, try it once with one:
+`scripts/lab up --real` lends the lab OpenAI's models through the Codex CLI's sign-in (`scripts/README.md`, "A real model"); it is off by default, and no other sign-in goes into a lab.
 
 A change to the UI, or one that several people see, is shown with `scripts/lab look`: look at its pictures yourself.
 
