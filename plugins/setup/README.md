@@ -11,12 +11,14 @@ Each step fills what is empty, once, and leaves alone what somebody chose. Cut o
 | --- | --- | --- |
 | The Pi's address `/` opens **Ultimate's Home** | at once | any Start app but Pi Roam's own Home |
 | **The model of new sessions**, Ultimate's too until "Model families" sets one | once a provider offers one | a model somebody chose |
+| **Ultimate's and the coordinators' rows of [Model families](../crew/README.md#model-families)**, with the same model at medium | when it chose a plan's model for new sessions | a row somebody set |
 | **The model of [Ultimate's functions](../functions/README.md)**, a small one, through Radius or OpenAI Codex where connected | once new sessions have a model | a model somebody chose there, and that somebody chose none |
 | **Ultimate**, the session above all projects | once there is a model | one an owner made before |
 | **A project with @ultimate** gets its own skills alone, not those of the home folder | once it has @ultimate | a project whose Settings have skills of their own |
 | **A new project** an owner makes on the page gets its folder's name if it has none, its repository and @ultimate | once there is a model | every other project; Ultimate finishes one when an owner asks |
 
-- **The model:** with Claude Code its Claude Opus 5.6, or what Claude Code recommends if that login doesn't have it; Home says so then. With any other provider the one Pi Roam would take.
+- **The model:** of a plan the first page offers, its strongest for long work: Claude Opus 5.6 through Claude Code, GPT-6.3 Astra through OpenAI, Gemini 4 Carbon through the Google AI Ultra plan (chosen December 2026). Where the login doesn't list it,
+  what Claude Code recommends or the first the provider lists, and Home says so; Model families stay empty then. With any other provider the one Pi Roam would take.
 - **The repository** is made only where the project's folder is the top of a git repository on This device, with a branch checked out and a first commit. Branches land on that branch, **without
   checks** and without a push. @ultimate says so once and offers to find some.
 - **Ultimate can't be removed.** Archived, its session comes back; deleted, there is a new one with the same memory. An owner can switch the plugins off.
@@ -45,8 +47,18 @@ only to the provider its chat runs on. Settings, Functions chooses another model
 
 ## Home
 
-- **An owner of a Pi without a model** sees the choice of a provider. Where the `claude` command is found, one press uses it, or it says what is missing.
-  "Not now" hides that on this device. It needs [Claude Code's plugin](../claude-code/README.md).
+- **An owner of a Pi without a model** sees "Choose how Ultimate thinks": what this machine has first, then Pi Roam's choice of a provider, then a few words on the functions' model.
+  - **Claude Code** always: logged in, one press makes its provider; logged out, `claude auth login`; not installed, the install line of its own docs; both with "Check again", which asks the command at once. It needs [Claude Code's plugin](../claude-code/README.md).
+  - **ChatGPT** where the `codex` command is logged in (`$CODEX_HOME/auth.json`, else `~/.codex/auth.json`, is there): one press opens OpenAI's "Sign in with ChatGPT" for Pi, and its end makes Pi Roam's OpenAI provider. The `codex` login itself
+    is never read or reused.
+  - **Google AI Ultra** where Antigravity is (its folder in the home folder, or the `antigravity` command): one press opens Google's sign-in for Pi's own client, Pi Roam's "Google AI Ultra plan". Pi Roam 1.12 has it; on 1.11 the row doesn't show.
+    Antigravity's own login can't be used: Google lets each app sign in only with its own client.
+  - The first that can be used is marked Recommended. Only whether those files are there is looked at, and only owners are told.
+- **What the plans allow** (looked up on 27 December 2026): OpenAI allows a ChatGPT plan in other apps through [Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms), with the app's own name, which
+  Pi's sign-in is. Google lists Pi among the [apps a Google AI Ultra plan may be used in](https://aistudio.google.com/docs/google-ai-plan-in-other-apps), a pilot until 9 January 2027. **For Claude Code, Anthropic's terms say otherwise:** its
+  [help](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) says plans are for its own apps, Claude Code among them, and other tools should use an API key; using the `claude` command's login this way
+  [still counts against the plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) today. The page says so under Claude Code, and its note that plans are used within their terms names only the other two.
+- **A provider without a model**, as a compatible endpoint until somebody adds one, says so on Home, with the way to its Models, instead of Ultimate to start with.
 - **Then** Ultimate to start with, whose press opens the chat of the one above all projects, then the projects, a new project, the model of new sessions, that of the functions, and the way to this Pi's settings.
   Where Ultimate is archived, a press opens its page, which brings it back; where it has no chat, a press starts one; where an owner removed one made by hand, a press makes it.
 - **Everybody else** sees the projects shared with them.

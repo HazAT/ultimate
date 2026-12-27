@@ -79,7 +79,8 @@ and taking it off there leaves Ultimate's Admin rights in place; the command abo
 
 ## First steps
 
-1. **Open the link and choose a model provider.** If the `claude` command is on that machine and logged in, one press has the agents answer through that login. You pay
+1. **Open the link and choose how Ultimate thinks.** What the machine has comes first: Claude Code, a ChatGPT plan where the `codex` command is logged in, a Google AI Ultra plan where Antigravity is. One press sets it up, with
+   the model Ultimate and its agents start on. Anthropic's terms ask other tools to use an API key rather than a Claude plan, and the page says so. You pay
    the provider for what the agents use, and several at once use more. Ultimate shows the cost at list prices but sets no limit.
 2. **Press "New project" and pick the folder of a git repository** with at least one commit. The project gets its @ultimate by itself.
 3. **Add your checks,** the commands that must pass, such as your tests. Until there are some, changes land untested. Press "Add checks" in the empty chat, or ask @ultimate which commands fit. You enter them
