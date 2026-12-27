@@ -27,7 +27,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { GlobalUltimate } from "./contract.server.ts";
-import { Memory, type MemoryKind, MemoryLine, MemorySource, StandingId } from "./contract.ts";
+import { GlobalMemory, Memory, type MemoryKind, MemoryLine, MemorySource, StandingId } from "./contract.ts";
 import { applied } from "./memory.ts";
 import { agentPlugin } from "./plugin.ts";
 
@@ -75,7 +75,7 @@ const Retired = agentPlugin.table("retired", { version: 1, columns: { standing: 
 const One = obj({ standing: StandingId });
 
 export const AgentStore = agentPlugin.local("store", {
-	version: 1,
+	version: 2, // taste
 	params: {},
 	members: {
 		standings: queries(StandingRow, { one: One, all: obj({}) }),
@@ -102,6 +102,11 @@ export const AgentStore = agentPlugin.local("store", {
 		/** Applies a memory batch, whole or not at all. */
 		remember: method(obj({ standing: StandingId, ops: arr(unknown()) }), obj({ done: str() })),
 		read: method(obj({ standing: StandingId, slugs: arr(str()) }), arr(Memory)),
+		/**
+		 * The global @ultimate's memories of kind `taste`, without their source, which every project's @ultimate reads;
+		 * none while it has no session.
+		 */
+		taste: method(obj({}), arr(GlobalMemory)),
 		clear: method(One),
 	},
 });
@@ -117,6 +122,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			for await (const { standing: _, source, ...memory } of tx.rows(memories, bySlug(standing)))
 				found.set(memory.slug, source === null ? memory : { ...memory, source });
 			return found;
+		};
+		/** The global @ultimate that has a session. */
+		const globalIn = async (tx: Tx) => {
+			for await (const { standing, maker } of tx.rows(globals, query(Globals))) {
+				const session = (await tx.get(standings, { standing }))?.session ?? NONE;
+				if (session !== NONE) return { standing, session, maker };
+			}
+			return null;
 		};
 		return {
 			standings: self.queries(
@@ -140,11 +153,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			maker: ({ standing }, ctx) => self.tx(async (tx) => (await tx.get(globals, { standing }))?.maker ?? null, ctx),
 			global: (_args, ctx) =>
 				self.tx(async (tx) => {
-					for await (const { standing, maker } of tx.rows(globals, query(Globals))) {
-						const session = (await tx.get(standings, { standing }))?.session ?? NONE;
-						if (session !== NONE) return { session, maker };
-					}
-					return null;
+					const found = await globalIn(tx);
+					return found === null ? null : { session: found.session, maker: found.maker };
+				}, ctx),
+			taste: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const found = await globalIn(tx);
+					if (found === null) return [];
+					const all = [...(await memoriesOf(tx, found.standing)).values()];
+					// Without the session it was learned in, which only owners may open.
+					return all.filter(({ kind }) => (kind as string) === "taste").map(({ source: _, ...each }) => each);
 				}, ctx),
 			globals: (_args, ctx) =>
 				self.tx(async (tx) => {
@@ -193,7 +211,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			remember: ({ standing, ops }, ctx) =>
 				self.tx(async (tx) => {
 					const before = await memoriesOf(tx, standing);
-					const { memories: after, done } = applied(before, ops, epochNow());
+					const taste = (await tx.get(globals, { standing })) !== undefined;
+					const { memories: after, done } = applied(before, ops, epochNow(), { taste });
 					for (const slug of before.keys()) if (!after.has(slug)) tx.delete(memories, { standing, slug });
 					for (const [slug, { source = null, ...memory }] of after)
 						if (before.get(slug) !== after.get(slug)) tx.put(memories, { standing, ...memory, source });

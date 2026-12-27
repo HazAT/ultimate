@@ -57,11 +57,20 @@ export default defineFacet((host) => {
 	serveUltimate(host, GlobalKind);
 });
 
+const same = <T>(value: T) => value;
+/** The global memory as version 1 of its kind has it: without `taste`. */
+const v1 = <T extends { readonly kind: string }>(memories: readonly T[] | null) =>
+	memories === null ? null : memories.map((each) => (each.kind === "taste" ? { ...each, kind: "decision" } : each));
+
 /** Serves @ultimate as a project has it, or the global one: the same thing at another place, for others. */
 function serveUltimate(host: FacetHost<PiRoamPrincipal>, Kind: Kind): void {
 	const isGlobal = Kind === GlobalKind;
 	const thingName = isGlobal ? "Ultimate's memory" : "Project memory";
 	thingServer(host, Kind as typeof StandingKind, {
+		// A page from before the global memory had `taste` reads it as a decision.
+		...(isGlobal && {
+			accepts: { 1: { state: { index: v1 }, methods: { readMemories: { args: same, result: v1 } } } },
+		}),
 		implement: ({ thing: standing, workspace, caller, self }) => {
 			const store = self.get(AgentStore, {});
 			const made = self.get(StandingSession, { standing });
