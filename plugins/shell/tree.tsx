@@ -554,7 +554,7 @@ export function GlobalRow({
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
 				<div className={tree.lead}>
-					<Standing model={standingModel} row={row} stuck={0} />
+					<Standing above model={standingModel} row={row} stuck={0} />
 					<NewSession model={places} project={pi} />
 				</div>
 				{loose.length === 0 ? null : (

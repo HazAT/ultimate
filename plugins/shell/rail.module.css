@@ -354,8 +354,8 @@
 	white-space: nowrap;
 }
 
-/* What it asks, or why it is stuck, is worth a second line. */
-:is([data-ultimate-state="stuck"], [data-ultimate-state="waits"]) .why {
+/* Why it is stuck is worth a second line; what it asks keeps to one, whole in the Inbox. */
+[data-ultimate-state="stuck"] .why:not([data-asks]) {
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
@@ -534,7 +534,7 @@
 }
 
 /* What waits for a person is brighter than what is only to be read. */
-[data-ultimate-state="waits"] .why {
+.why[data-asks] {
 	color: var(--semantic-color-text-primary);
 }
 
@@ -707,36 +707,31 @@
 	--dot: var(--u-brand);
 }
 
-/* @ultimate: the wordmark stands before its name. */
-.standing .below {
-	/* The age goes where the counts leave no room for it. */
+/* @ultimate: the age goes where the counts leave no room for it. */
+.standing .below:not(.inPlace) {
 	flex-wrap: wrap;
 	box-sizing: border-box;
 	block-size: var(--fact);
 	overflow: hidden;
 }
 
-/* What it asks takes a second line where it needs one, beside its age. */
+/* Its wordmark and state share one line of type. */
+.standing .said {
+	align-items: center;
+}
+
+/* What it asks stands beside its age, in one line. */
 .standing .below:has(.asks) {
-	align-items: flex-start;
 	flex-wrap: nowrap;
-	block-size: auto;
 }
 
 .asks {
-	display: -webkit-box;
+	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
 	color: var(--semantic-color-text-primary);
-	overflow-wrap: anywhere;
-}
-
-.asks[data-short] {
-	-webkit-line-clamp: 1;
-	line-clamp: 1;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* The mark of a session a person started, in the colour of what it does. */
@@ -830,18 +825,15 @@
 	outline: 2px solid var(--row, var(--u-sidebar));
 }
 
-.standing [data-coding-row-name] {
-	color: var(--u-faint);
-	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--title) var(--semantic-font-family-code);
+/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: @ultimate's name, and that of the one above all projects. */
+.wordmark {
+	flex: none;
+	color: var(--u-brand);
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--fact) var(--semantic-font-family-ui);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
 }
 
-.lander [data-coding-row-name] {
-	color: var(--semantic-color-text-primary);
-	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
-}
-
-/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: before @ultimate's name, and the name of the one above all projects. */
-.standing:not(.lander) [data-coding-row-name]::before,
 .global .standing [data-coding-row-name] {
 	color: var(--u-brand);
 	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
@@ -849,14 +841,9 @@
 	text-transform: uppercase;
 }
 
-.standing:not(.lander) [data-coding-row-name]::before {
-	content: "ULTIMATE" / "";
-	margin-inline-end: 0.375rem;
-	line-height: 1;
-}
-
-.global .standing [data-coding-row-name]::before {
-	content: none;
+.lander [data-coding-row-name] {
+	color: var(--semantic-color-text-primary);
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
 }
 
 /* The one above all projects: a full tile. */
@@ -962,6 +949,41 @@
 @media (width < 48rem) {
 	.coordinator:has(> .inPlace:last-child) {
 		block-size: var(--one-line);
+	}
+}
+
+/* @ultimate's tile stands in the middle of its first line, as a coordinator's does. */
+.standing > .coordinator .tile {
+	inset-block-start: -0.125rem;
+}
+
+/* With only its age to say, that stands before the +, and ⋯ in its place under the pointer. */
+@media (hover: hover) and (width >= 48rem) {
+	.rail .standing > [data-quiet] > :first-child [data-coding-more] {
+		inset-block-start: 50%;
+		inset-inline-end: calc(var(--rail-row-end) + 1.5rem);
+		translate: 0 -50%;
+	}
+}
+
+/* Its first line keeps room for the + at its end; where ⋯ stands there, for both. */
+.standing > .entry > .inPlace {
+	padding-inline-end: 1.5rem;
+}
+
+@media (hover: none), (width < 48rem) {
+	.standing > .entry > .inPlace {
+		padding-inline-end: 2.25rem;
+	}
+
+	.standing > [data-quiet] > .inPlace {
+		padding-inline-end: 3rem;
+	}
+
+	.rail .standing > [data-quiet] > :first-child [data-coding-more] {
+		inset-block-start: 50%;
+		padding-block-end: 0;
+		translate: 0 -50%;
 	}
 }
 
