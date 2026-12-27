@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.video",
+	"version": "0.1.0",
+	"title": "Video",
+	"description": "Agents watch a video file: its frames with their seconds, and what is said in it, written down on this machine.",
+	"icon": "visibility",
+	"requires": ["pi.harness"]
+}

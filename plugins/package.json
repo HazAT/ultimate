@@ -26,7 +26,8 @@
 			"subagents",
 			"threads",
 			"transcript",
-			"unread"
+			"unread",
+			"video"
 		]
 	},
 	"exports": {
