@@ -13,7 +13,8 @@
 			"plugins/reader",
 			"plugins/recordings",
 			"plugins/sounds",
-			"plugins/threads"
+			"plugins/threads",
+			"plugins/video"
 		]
 	},
 	"exports": {

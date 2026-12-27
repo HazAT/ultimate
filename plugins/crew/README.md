@@ -60,7 +60,7 @@ Limits: an answer that comes while you are elsewhere marks nothing as unread. Pi
 | Role | For | Tools | Answers |
 | --- | --- | --- | --- |
 | `reviewer` | reading a range of commits for faults | `read`, `bash` | findings as data; the call waits |
-| `tester` | trying something in a running app | `read`, `bash`, `write` | a verdict as data; the call waits |
+| `tester` | trying something in a running app, recording what moves and watching it | `read`, `bash`, `write`, `video_view` | a verdict as data, with seconds in a clip; the call waits |
 | `scout` | answering a question about the code | `read`, `bash` | text; the call waits |
 | `worker` | making one commit | `read`, `bash`, `write`, `edit` | a message when done |
 | `designer` | making one commit on how something looks | `read`, `bash`, `write`, `edit` | a message when done |
@@ -77,7 +77,7 @@ That the reviewer and the scout change nothing is asked of them, not enforced: t
 
 ## Model families
 
-Which model and thinking level Ultimate, the coordinators and each kind of helper run on: **review** (reviewer), **fast** (worker, tester), **tiny** (scout) and
+Which model and thinking level Ultimate, the coordinators and each kind of helper run on: **review** (reviewer, tester), **fast** (worker), **tiny** (scout) and
 **design** (designer). It is one setting for the whole Pi, "Model families" in its Settings, also behind "Their models" on the Agents page. As shipped all are empty.
 
 - **Ultimate** is one long session, so a change moves the sessions that are there, from their next answer on; one above all projects goes by the whole Pi's. New ones start on it.

@@ -37,7 +37,7 @@ export const NO_FAMILIES: Families = {
 const FAMILY_OF: Readonly<Record<RoleName, FamilyName>> = {
 	reviewer: "review",
 	worker: "fast",
-	tester: "fast",
+	tester: "review", // it watches recordings: the family that reads closely
 	scout: "tiny",
 	designer: "design",
 };

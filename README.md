@@ -154,6 +154,7 @@ They work on any Pi Roam, also with the core switched off.
 | [recordings](plugins/recordings/README.md) | A screen recording from Hex, pasted as one file, is a card with its pictures and words | It is attached as any other file |
 | [claude-code](plugins/claude-code/README.md) | Claude's models through the `claude` command on your machine, with that command's own login | No Claude Code to choose; sessions that use it need another model |
 | [reader](plugins/reader/README.md) | On a phone, a button that hides everything but the conversation | No button |
+| [video](plugins/video/README.md) | Agents watch video files: frames with their seconds, and what is said, written down on this machine | Agents can't see a clip |
 
 ## Limits
 
