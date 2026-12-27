@@ -513,7 +513,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						asks,
 						query(Asks).where((each) => eq(each.session, session)),
 					))
-						if (state.kind === "answered" && asked.conversation === conversation) {
+						if (state.kind === "answered" && asked.conversation === conversation && mentionsIn(state.reply)) {
 							const { text, mentions } = answeredWords(state, asked.text, asked.questions);
 							if (mentions !== undefined) given.push({ person: state.person, text });
 						}
@@ -617,3 +617,7 @@ function endOf(outcome: RequestOutcome): AskState {
 		reply: (first?.answer ?? outcome.result) as Reply,
 	};
 }
+
+/** Whether an answer's words mention something: only those came to the agent as a message. */
+const mentionsIn = ({ answers, noteMentions }: Reply) =>
+	(noteMentions?.length ?? 0) > 0 || answers.some(({ mentions }) => (mentions?.length ?? 0) > 0);

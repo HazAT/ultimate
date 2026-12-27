@@ -464,9 +464,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		self.onLive(async (ctx) => {
 			const found = await self.tx(async (tx) => {
 				const without: BranchRow[] = [];
-				for await (const row of tx.rows(branches, query(Branches)))
-					if (row.state !== "landed" && row.state !== "closed" && !(await tx.get(hues, { branch: row.branch })))
-						without.push(row);
+				// By state: what finished, most of them, isn't read.
+				for (const state of ["starting", "working", "submitted", "landing", "failed"] as const)
+					for await (const row of tx.rows(branches, inState(state)))
+						if (!(await tx.get(hues, { branch: row.branch }))) without.push(row);
 				return without.sort((a, b) => a.startedAt - b.startedAt);
 			}, ctx);
 			// One at a time: a transaction's queries don't find what it wrote.
@@ -490,7 +491,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			if (kept.length === 0) return;
 			const things = await ctx.get(Things, {});
 			const there = await things.archivedOf({ workspaces: kept.map(({ session }) => session) }, ctx);
-			const gone = kept.filter(({ session }) => !there.some(({ workspace }) => workspace === session));
+			const known = new Set(there.map(({ workspace }) => workspace));
+			const gone = kept.filter(({ session }) => !known.has(session));
 			await self.tx(async (tx) => {
 				for (const { branch } of gone) tx.update(branches, { branch }, { gone: 1 });
 			}, ctx);
@@ -506,7 +508,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			}, ctx);
 			if (kept.length === 0) return;
 			const there = await (await ctx.get(Things, {})).archivedOf({ workspaces: kept }, ctx);
-			const gone = kept.filter((session) => !there.some(({ workspace }) => workspace === session));
+			const known = new Set(there.map(({ workspace }) => workspace));
+			const gone = kept.filter((session) => !known.has(session));
 			await self.tx(async (tx) => {
 				for (const session of gone) dropWords(tx, session);
 			}, ctx);
