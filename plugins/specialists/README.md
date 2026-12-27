@@ -41,7 +41,7 @@ what it is for, its measures, what was tried. Read `designs/hardware.md` first.
 - **`tools`:** any of `read`, `bash`, `write`, `edit`, and tool groups by the name agents see, such as `mcp__printer` or `pi__canvas__board`, or
   single tools of a group ([below](#single-tools-of-a-group)). It gets none that a session of the project wouldn't have. One that isn't found is named to it as missing.
 - **`writes`:** folders from the repository's top, in which `write` and `edit` work and whose files it may commit. Never the whole repository, and none that starts with a dot. Left out: none.
-- **The text:** what it does and how, what to read first, what a finished piece looks like. Say it where a skill tells its agent to build what is missing: this one asks for it instead.
+- **The text:** what it does and how, what to read first, what a finished piece looks like. Where people see or wait for its work, how it should look and how they learn that a piece is done, such as a note in their Inbox; without that line it leaves them a note there. Say it where a skill tells its agent to build what is missing: this one asks for it instead.
 - **Limits:** the first 20 files by name, 20,000 bytes each. No other fields, each on one line.
 
 **It counts as it landed last.** A file with a fault says so on its row and its page, and its chats and new ones go on with the last good version. Once the file is gone, chats and memory stay, and no new chat starts; a file of

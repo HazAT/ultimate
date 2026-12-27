@@ -46,9 +46,10 @@ const attach: FollowAttach<Reload | null> = async (observer) => {
 
 /** Tells the pages `next`, if it says anything new. */
 function tell(next: Reload | null) {
-	if (JSON.stringify(next) === JSON.stringify(state.now)) return;
+	const same = JSON.stringify(next) === JSON.stringify(state.now);
+	// Kept even when it says nothing new: `check` knows the load it marks by this very object.
 	state.now = next;
-	if (ctxOf === undefined) return;
+	if (same || ctxOf === undefined) return;
 	for (const observer of observers)
 		observer.advance({ kind: "value", value: next, ops: [["r", next]], retired: false }, ctxOf);
 }
@@ -119,6 +120,12 @@ export function check(
 	lastApply: ApplyRecord | null,
 	failing: { readonly failed: readonly string[]; readonly lines: string },
 ) {
+	// Nothing loaded since the start, and something of what started fails: the start counts as the load.
+	if (state.now === null && failing.lines !== "") {
+		const at = (epochNow() - Math.round(process.uptime() * 1_000)) as EpochMs;
+		const start: Reload = { state: "loaded", since: at, commits: [], count: 0, plugins: [], ...empty, at };
+		Object.assign(state, { folder, done: start, now: start });
+	}
 	const { now } = state;
 	if (state.folder !== folder || now === null) return;
 	if (now.state === "loading" && lastApply !== null && lastApply.appliedAt >= state.started)

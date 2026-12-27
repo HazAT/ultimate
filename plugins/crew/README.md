@@ -14,7 +14,7 @@ which sessions of other projects an agent may reach.
   it can't be found out whether a session is @ultimate's, both tools are refused.
 - **A helper's tools.** A subagent started without a list of `tools` gets `read`, `write`, `edit` and `bash`, not all its starter has; one of @ultimate's only `read` and `bash`. `tools: null` gives
   it all of them. A fork keeps its starter's.
-- **A command ends after 10 minutes** where an agent gave it no `timeout`, on every machine, in every session of the Pi, for helpers and in code mode too. The agent gets the output so far and reads why. One that it gave a `timeout` keeps that, a longer one too.
+- **A command ends after 10 minutes** where an agent gave it no `timeout`, on every machine, in every session of the Pi, for helpers and in code mode too. The agent gets the output so far and reads why. One that it gave a `timeout` keeps that, a longer one too. Any command that hangs ends earlier ("The watchdog").
   What the command put into a process session of its own (`setsid`, a server that detaches itself) goes on, as after Stop. Terminals, `test` and the lander's checks have limits of their own.
 - **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
   - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly.
@@ -167,7 +167,7 @@ who may open its tab can read.
   command, the last 4,000 characters of the output as they come, and the limit. The result takes its place in the chat. The sidebar names the command too. The card is drawn by `ultimate.subagents`.
 - **Stop** in that card is for who may stop the session's agent: Participants and up. The agent is told who stopped it, and that it neither passed nor failed. When the agent itself cancels a run, no message comes.
 - **An output is shown as it was printed,** without a terminal's codes. A secret in it is not masked, neither while the test runs nor in the result.
-- It is stopped at its time limit, 30 minutes unless given, 4 hours at most, and counts as failed then.
+- It is stopped at its time limit, 30 minutes unless given, 4 hours at most, and counts as failed then; also once it hangs ("The watchdog").
 - **A reload of this plugin leaves it running:** the new code takes it over. **A restart of the Pi ends it.** It isn't started again; the agent is told that it neither passed nor failed.
 - Logs are in `~/.local/share/ultimate-crew/tests/`, 50 MB each at most, for 14 days.
 - A process that leaves the command's process group (`setsid`) outlives the time limit, a cancel and a restart.
@@ -232,7 +232,21 @@ A tool can ask for more itself: `repository_settings` ([setup](../setup/README.m
 
 The server doesn't see whether the message asked for exactly this, and `bash` on This device gets around all of it. There only the prompt holds.
 
+## The watchdog
+
+No agent hangs unnoticed for hours. Each minute the server looks at every busy agent of every project with @ultimate, helpers included, and at the Ultimate above all projects.
+
+- **A sign of life** is a new step in its chat: a message, a tool call, a tool's result. While it runs a tool, also a command of its session that works, or another of its agents that moves. Words streaming in count only once the answer is whole.
+- **After 30 minutes without one** whoever answers for it is woken with a message: for a helper its session's agent, for a coordinator, specialist or side session the project's @ultimate, for an @ultimate the Ultimate above all projects, for that one the owners, in their Inbox. `<now>` names it with the time since when, for @ultimate those of its project, for the one above every project's @ultimate, and `overview` lists all of them.
+- **After an hour** its run is stopped, and it is told to go on.
+- **The owners hear of it** only where that didn't help: still silent half an hour after the stop, or silent again within three hours of it. That second stop is the last: the agent stays stopped. A note in the Inbox of every owner of this Pi, at most one for the same agent in three hours.
+- Nothing is stored. After a load or a restart it starts over from the times in the chats, and the same message isn't placed twice; an agent that hangs again may be stopped once more before the owners hear of it.
+
+**Commands.** A command, one with a long `timeout` too, ends once it has printed nothing for 20 minutes while its processes did no work: no CPU time, no reading or writing (files, pipes and the network alike), no process started or ended. The agent reads why. A background test run ends the same way, as failed. So a render or build that prints nothing but works goes on, and a test that waits on a server that never answers doesn't wait four hours. Something that waits on purpose (`sleep`, a server in the foreground) has to print now and then. The processes are read from `/proc`: on another machine, through `ssh` or where `/proc` can't be read, nothing ends early, and the command counts as working.
+
+**What it doesn't catch:** a command that is busy without end and prints nothing (a loop at full CPU) runs until its `timeout`, a test to its time limit; a run that failed, or an agent that ended its turn without finishing its work, is no silence, and `<now>` and the sidebar say so as before; sessions outside projects with @ultimate; a model that streams one answer for over an hour.
+
 ## When it is off
 
-No principles, side conversations with their handoff, messages to other agents with @ (what is on its way there arrives, and its answer comes once it is on again), roles, model families (each @ultimate keeps its model, coordinators take their starter's), own agents of a project, background tests, memory limit for sessions or Agents page; helpers get all their starter's tools. **The guard on @ultimate and both sections above are gone too:** Pi Roam's own
+No principles, watchdog, side conversations with their handoff, messages to other agents with @ (what is on its way there arrives, and its answer comes once it is on again), roles, model families (each @ultimate keeps its model, coordinators take their starter's), own agents of a project, background tests, memory limit for sessions or Agents page; helpers get all their starter's tools. **The guard on @ultimate and both sections above are gone too:** Pi Roam's own
 rules hold, and the global Ultimate is an Admin without limits.

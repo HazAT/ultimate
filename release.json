@@ -1,8 +1,19 @@
 {
-	"version": "2026.12.4",
-	"asOf": "5b2d95d187ca0040b7d1d1b13ba3546bc90b481d",
-	"date": "2026-12-27T10:24:09.696Z",
+	"version": "2026.12.5",
+	"asOf": "d7e5c0b7bb9ac9b97d7e919c3424a8c24e1bd00a",
+	"date": "2026-12-27T11:21:36.989Z",
 	"releases": [
+		{
+			"version": "2026.12.5",
+			"asOf": "d7e5c0b7bb9ac9b97d7e919c3424a8c24e1bd00a",
+			"date": "2026-12-27T11:21:36.989Z",
+			"landings": 7,
+			"titles": [
+				"A watchdog for agents that hang",
+				"Store warning ignores old log lines",
+				"A failing store warns"
+			]
+		},
 		{
 			"version": "2026.12.4",
 			"asOf": "5b2d95d187ca0040b7d1d1b13ba3546bc90b481d",

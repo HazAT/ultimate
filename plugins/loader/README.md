@@ -26,11 +26,17 @@ project's @ultimate. On any other Pi it does nothing.
 - a plugin that doesn't build or load, on the server, in a session or on an owner's page. Session code that doesn't build is told before any session runs it only from Pi Roam 1.12 on;
 - a part of an owner's page that throws while it draws;
 - `ultimate.agent` or `ultimate.branches` loaded but silent, as after going back past a change of stored data;
+- an object of a plugin of ours that loaded and then fails to start, on the server or in a session: a store whose tables refuse its code, code that throws at its start. Pi Roam lists such a plugin as loaded and
+  says so only in the server's log (`activation_failed`, `object_failed`), so the loader reads that log at each look. It counts from the line until a load changes that plugin's `server.ts` or `worker.ts`, or what they
+  import, which starts its objects again: if it still fails, the log says so again at once. A load that changed only its page keeps it, a restart forgets it. Lines from before the last such load don't count:
+  when that was, git's record of the branch says, so that a loader loaded anew since doesn't take a mended failure for a new one;
 - packages that could not be installed, and a load that has to wait or that Pi Roam could not do.
 
 **A session that was only cut off** by a load restarts by itself. If another session took the new code in the same load, the card says that there is nothing to repair; else it counts as a failure, since broken code looks the same. The patch lost-message (`upstream/README.md`), or Pi Roam 1.12, removes one cause of that.
 
-**What it doesn't see:** code that loads and does the wrong thing, other plugins that load and refuse their data, a request type whose schema changed under the same version (Pi Roam says so only in the server's log), and everything while the server or the sessions' processes don't start. If it is broken itself, it can't say so: its repair is loaded
+**What it doesn't see:** code that loads and does the wrong thing, other plugins that load and refuse their data, an object of ours that is only waiting or failing for a while (Chord tries those again by
+itself), a failure of ours that mends itself without a load (it is told until the next load of that plugin or a restart), every object failure while the server runs without its log (`pi-roam server` in a terminal) or the log is
+written faster than 4 MB between two looks, a request type whose schema changed under the same version (Pi Roam says so only in the server's log), and everything while the server or the sessions' processes don't start. If it is broken itself, it can't say so: its repair is loaded
 by itself while its old code still runs, else somebody presses Apply.
 
 ## What was broken, and who could repair it
@@ -51,12 +57,13 @@ Each was tried once: the break loaded, the server started anew on it, then repai
 ## What owners see
 
 The status bar (`plugins/bar/README.md`) shows owners the newest load: coming, loading, loaded or failed, with its commits and the plugins they change. It is kept in the server's memory, where the code that a load puts in
-place goes on with it, and ends with the next good load; a restart forgets it. A load ended once Pi Roam records an apply that settled after it began. Failed means that something of the repository's plugins fails since, as
+place goes on with it, and ends with the next good load; a restart forgets it, but for what fails since the start: that counts as a load. A load ended once Pi Roam records an apply that settled after it began. Failed means that something of the repository's plugins fails since, as
 @ultimate's card says, or that Pi Roam couldn't apply it or its packages couldn't be installed. A load that is only repeated after 3 minutes isn't shown anew.
 
 ## What @ultimate knows by itself
 
-The `<now>` before its messages has a line on what landed and doesn't run yet: each commit's title and hash, and what the load waits for or which plugins fail to load or don't answer. No line: all of it runs. A commit that
+The `<now>` before its messages has a line on what landed and doesn't run yet: each commit's title and hash, and what the load waits for or which plugins fail to load or don't answer, and which objects of ours
+loaded and fail to start, with why. No line: all of it runs. A commit that
 touches no plugin is never in it, and one from a branch that was private when it landed is only counted.
 
 The Ultimate above all projects gets the same lines of every project, each beginning with the project's name.

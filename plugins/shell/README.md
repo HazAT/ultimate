@@ -33,8 +33,8 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 
 - **The lander** has a row of its own: what it does now, which step of how many (`3/5 checking: …`), how many wait, and when it last landed something. It opens the log of all landings.
 - **Helpers** show while they work, and, if they failed, for an hour or until their starter submitted. More than three of one starter, on a phone more than one, fold to a line.
-- **[Specialists](../specialists/README.md)** stand between what works for @ultimate and your own sessions, each with its sign on a tile, all in one colour. The + starts a chat, a press on the row opens its page. Below it stand its chats: the newest five, and every one
-  that needs you, works or has something new. The square on the tile says that it works in one of them.
+- **[Specialists](../specialists/README.md)** stand between what works for @ultimate and your own sessions, each with its sign on a tile, all in one colour. The + starts a chat, a press on the row opens its page. Below it its chats hang on a line from its tile, each a line in small type with its mark on the line:
+  the newest five, the one that is open, and every one that needs you, works or has something new. No hairline divides one specialist from the next. The square on the tile says that it works in one of them.
 - **Labels and colours:** each branch has two or three words in a colour, the same in the sidebar, on its tab and on cards, also once it landed or was concluded. No two open ones share a colour before all eight are taken; one
   that finished before there were colours is grey. A project's sign has a colour of its own; from the seventh project on they repeat.
 - **A purple square and a number** at the end of a project's name: how many agents work there now, @ultimate, coordinators, people's sessions, helpers and threads, folded or open. It counts the sessions you see in that

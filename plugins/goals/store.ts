@@ -51,7 +51,7 @@ const AUTOMATIONS_MS = 5_000;
 /** The number of a goal that is gone, in its job's arguments. */
 const GONE = -1;
 
-const Boards = goalsPlugin.table("boards", {
+export const Boards = goalsPlugin.table("boards", {
 	version: 1,
 	columns: { goals: GoalsId, session: SessionId },
 	key: ["goals"],
@@ -60,7 +60,7 @@ const Boards = goalsPlugin.table("boards", {
 /** What @ultimate is still to hear, by its change's number; `by`: whose press it was (`null`: nobody's). */
 const Untold = obj({ rev: int(), what: What, by: union([Someone, nul()]) });
 
-const Rows = goalsPlugin.table("goals", {
+export const Rows = goalsPlugin.table("goals", {
 	version: 1,
 	columns: {
 		goal: GoalId,

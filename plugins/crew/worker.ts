@@ -54,7 +54,7 @@ import { FamiliesKind } from "./families.ts";
 import { serveHands } from "./hands-worker.ts";
 import { memoryWords } from "./memory.ts";
 import { needsOf } from "./needs.ts";
-import { AgentsOf, Reach } from "./own.ts";
+import { AgentsOf, Reach, Working } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
 import {
 	EDITING_PRINCIPLES,
@@ -238,7 +238,13 @@ export default defineFacet((host, self) => {
 
 		part.contribute(HarnessPlugins, [
 			memoryWords(),
-			commandLimit(),
+			commandLimit((conversation) => {
+				const told = withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT);
+				runtime.host
+					.root(async (root) => (await root.get(Working, { session })).working({ conversation }, root), told)
+					// The server may be loading this plugin anew: the next look tells it again.
+					.catch(() => {});
+			}),
 			defineExtension({
 				name: crewPlugin.id("way-of-working"),
 				sections: [principles, side, helpers],

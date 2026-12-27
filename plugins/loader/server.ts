@@ -34,6 +34,7 @@ import { git, tipOf } from "../shared/git.ts";
 import { changedIn, lacking, landedIn, locksOf, movedAt, parentOf, uncommitted } from "./checkout.ts";
 import { type CutSession, type LoadProblem, LoadProblemEntry } from "./contract.ts";
 import { copyStores, dropOldCopies } from "./copies.ts";
+import { changedAt, failedObjects, loadedAnew, type ObjectFailure, reachesObjects } from "./objects.ts";
 import { installPackages, topsOf } from "./packages.ts";
 import { type Source, sourcesOf } from "./places.ts";
 import { loaderPlugin } from "./plugin.ts";
@@ -63,7 +64,7 @@ const LEFT = 3 * 60_000;
 const AGAIN = 60_000;
 /** How long a message that nothing brings up again may hold up a load, in ms: one that replaces this plugin ends it. */
 const TOLD = 20_000;
-const Loaded = loaderPlugin.table("loaded", {
+export const Loaded = loaderPlugin.table("loaded", {
 	version: 1,
 	columns: {
 		/** The repository's folder. */
@@ -87,7 +88,7 @@ const Loaded = loaderPlugin.table("loaded", {
 type LoadedRow = RowOf<ColumnsOf<typeof Loaded>>;
 
 /** The last commit all of which ran: what landed after it may not, in a plugin that isn't loaded. */
-const Ran = loaderPlugin.table("ran", {
+export const Ran = loaderPlugin.table("ran", {
 	version: 1,
 	columns: { folder: str(), commit: str() },
 	key: ["folder"],
@@ -181,6 +182,8 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		/** `undefined`: not looked yet. */
 		let known: readonly Source[] | undefined;
 		let silent: ReadonlyMap<string, string> = new Map();
+		/** Objects of our plugins that loaded and failed to start, as the server's log said at the last look. */
+		let objects: readonly ObjectFailure[] = [];
 		let quiet: ReadonlySet<string> = new Set();
 		/** The repositories with plugins of this Pi. */
 		const sources = async (ctx: Ctx<PiRoamPrincipal>): Promise<readonly Source[]> => {
@@ -289,7 +292,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			marks: () => PluginMarks,
 			ctx: Ctx<PiRoamPrincipal>,
 		) => {
-			const { names, roots, tops } = pluginsIn(folder);
+			const { dirs, names, roots, tops } = pluginsIn(folder);
 			const files = [...roots, ...locksOf(tops)];
 			// The plugins run from the files checked out: another branch there is somebody's own trial.
 			if ((await git(folder, ["branch", "--show-current"])) !== target) return void why.set(folder, WAITS.branch);
@@ -316,7 +319,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				// Checked out late, or an apply that got lost or cut a session off: committed, and still not what runs.
 				const failing = failingOf(seen, names, before.at);
 				// One that only doesn't answer may do so because its repair never reached it.
-				const broken = failingOf({ ...seen, silent: new Map() }, names, before.at);
+				const broken = failingOf({ ...seen, silent: new Map(), objects: [] }, names, before.at);
 				const left = marks().dirty.filter((plugin) => names.has(plugin) && !broken.has(plugin));
 				if (left.length > 0) why.set(folder, caughtUp.has(commit) ? WAITS.apply : WAITS.rest);
 				else why.delete(folder);
@@ -417,6 +420,15 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			if (row.copy !== before.copy)
 				await dropOldCopies(copies()).catch((error) => reportError("loader: dropping old copies", error, ctx));
 			looked.add(folder);
+			// Their objects start again: what still fails says so again.
+			const touched = new Set(roots.flatMap((root) => (changed ?? []).map((path) => join(root, path))));
+			const anew: string[] = [];
+			for (const plugin of marks().dirty) {
+				const dir = dirs.get(plugin);
+				if (dir !== undefined && (changed === undefined || (await reachesObjects(dir, touched))))
+					anew.push(names.get(plugin)!);
+			}
+			loadedAnew(anew);
 			try {
 				await runtime.value.apply(ctx);
 			} catch (error) {
@@ -458,7 +470,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const seen = loading.get(folder) ?? row.seen;
 			const waiting = await landedIn(folder, seen, await tipOf(folder, target), [...roots, ...locks]);
 
-			const broken = [...failingOf({ failures, lastApply, silent }, names, row.at)];
+			const broken = [...failingOf({ failures, lastApply, silent, objects }, names, row.at)];
 			const last = await self.tx((tx) => tx.get(ran, { folder }), ctx);
 			const from = last?.commit ?? (await parentOf(folder, row.commit));
 			/** What was loaded and doesn't run in one of `plugins`. */
@@ -480,6 +492,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				why.get(folder) ?? (waiting.length > 0 ? WAITS.next : WAITS.rest),
 				failed,
 				broken.map((plugin) => names.get(plugin)!),
+				objects.filter(({ plugin }) => [...names.values()].includes(plugin)),
 			);
 		};
 		/** The same, of every project, for the Ultimate above them, whose readers are owners. */
@@ -495,6 +508,20 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		};
 		self.contribute(NowParts, { name: loaderPlugin.name, lines: notLoaded, above: notLoadedAnywhere });
 
+		/** Our plugins by name, and since when each runs its objects' code: what failed before is old. */
+		const objectsSince = async (all: readonly Source[], ctx: Ctx<PiRoamPrincipal>) => {
+			const since = new Map<string, () => Promise<number>>();
+			for (const { folder, target } of all) {
+				const row = await self.tx((tx) => tx.get(loaded, { folder }), ctx);
+				const { dirs, names } = pluginsIn(folder);
+				for (const [plugin, dir] of dirs)
+					since.set(names.get(plugin)!, async () =>
+						row === undefined ? 0 : changedAt(folder, target, row.commit, dir),
+					);
+			}
+			return since;
+		};
+
 		self.onLive(async (ctx) => {
 			reload.telling(ctx);
 			const view = runtime.value.plugins;
@@ -506,8 +533,10 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				while (!ctx.abortSignal?.aborted) {
 					try {
 						const all = await sources(ctx);
+						objects = await failedObjects(runtime.value.log, await objectsSince(all, ctx));
 						const seen = {
 							silent,
+							objects,
 							failures: failures.now(),
 							pageErrors: pageErrors.now().errors,
 							lastApply: lastApply.now(),
