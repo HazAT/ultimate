@@ -60,7 +60,7 @@ export function CardFigures() {
 }
 
 function CallerFigures({ session, conversation, toolCall, after }: CallPlace) {
-	const hold = useHeld(Measured, { session, conversation }, NOW);
+	const hold = useHeld(Measured, { session, conversation }, NOTHING_READ);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const read = held?.can.read;
 	const { overlap } = useAction(held);
@@ -79,6 +79,7 @@ function CallerFigures({ session, conversation, toolCall, after }: CallPlace) {
 }
 
 const NOW = ["now"] as const;
+const NOTHING_READ = [] as const;
 
 function Figures({ session, conversation, entry, beside }: AnswerPlace & Pick<ShownProps, "beside">) {
 	const hold = useHeld(Measured, { session, conversation }, NOW);
