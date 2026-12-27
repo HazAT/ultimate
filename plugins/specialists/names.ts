@@ -9,3 +9,4 @@ export const COMMIT = "commit_files";
 export const SET_SUBJECT = "set_subject";
 /** The one tool of @ultimate's. */
 export const LOOK = agentTool(SpecialistsKind.name, "memory");
+export const ASK_SPECIALIST = "ask_specialist";
