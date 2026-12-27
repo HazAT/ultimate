@@ -18,7 +18,7 @@ import {
 } from "./chat.tsx";
 import { Answer, Asked, SpecialistsKind, SpecialistsView, Wish } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { ASK_SPECIALIST, ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER } from "./names.ts";
+import { ASK_SPECIALIST, ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER, TASK } from "./names.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { SignOf } from "./signs.tsx";
 import { NoSkills } from "./skills-why.tsx";
@@ -58,6 +58,7 @@ export default defineFacet((_host, self) => {
 	});
 	toolCard(self, ASK_ULTIMATE, wishCard);
 	toolCard(self, ASK_SPECIALIST, askCard);
+	toolCard(self, TASK, askCard);
 	for (const [tool, words] of [
 		[REMEMBER, "remembered"],
 		[RECALL, "recalled"],

@@ -1,5 +1,6 @@
 // Who may have a specialist ask another one, on a real server: only a run that answers a person's own message, never more than
-// each person behind it may, and never into a Private chat.
+// each person behind it may, and never into a Private chat. @ultimate gives one work the same way, and its question counts for
+// the person behind it once.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -22,11 +23,13 @@ import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/w
 import { StandingKind } from "../../agent/contract.ts";
 import { commit, World } from "../../branches/test/world.ts";
 import { SpecialistChats } from "../contract.chats.ts";
-import { Answer, Asked, SpecialistsKind } from "../contract.ts";
+import { Answer, Asked, type AskedData, SpecialistsKind } from "../contract.ts";
+import { TASK } from "../names.ts";
 
 const w = new World();
 let pat: PagePerson;
 let designer: SessionId;
+let ultimate: SessionId;
 const FILE = (name: string) =>
 	`---\nname: ${name}\ndescription: ${name} work\ntools: read\n---\nYou do ${name} work.\n`;
 
@@ -77,7 +80,9 @@ before(async () => {
 	commit(w.source, ".pi/specialists/composer.md", FILE("Composer"));
 	await w.as(w.owner, async (ctx) => {
 		const make = withTicks(await ctx.get(Workspace, { workspace: w.project }), "make")!;
-		await make.makeThing({ kind: StandingKind.name, name: "@ultimate", input: {} }, ctx);
+		const { thing } = await make.makeThing({ kind: StandingKind.name, name: "@ultimate", input: {} }, ctx);
+		const ref = await ctx.get(StandingKind.contract, { workspace: w.project, thing: thing as never });
+		ultimate = (await until(ref.session!, (session) => session !== null, within("@ultimate", ctx)))!;
 	});
 	await page(w.owner, async (ctx) => {
 		const things = await ctx.get(ThingsList, { workspace: w.project, kind: SpecialistsKind.name, from: "" });
@@ -158,4 +163,29 @@ it("never asks in a Private chat: it starts another one", async () => {
 		await new Promise((resolve) => setTimeout(resolve, 100));
 	assert.equal(now.length, 2);
 	assert.notEqual(now[0], loop);
+});
+
+const task = (specialist: string, subject: string) =>
+	callAnswer(TASK, { specialist, subject, text: `Work on ${subject}` });
+
+it("has @ultimate give work for a person's message, whose chat may ask one more, and not once the answer woke it", async () => {
+	const score = (await chat(w.owner, "composer", "score")).session;
+	await next(score, [ask("designer", "cover"), "Scored."]);
+	await next(ultimate, [task("composer", "score"), "Given.", task("composer", "later"), "Woken."]);
+	await w.say(ultimate, "Have the Composer write a score");
+	const there = await entriesOf(score, "the work", (all) => all.some(({ kind }) => kind === Asked.kind));
+	const given = there.find(({ kind }) => kind === Asked.kind)!;
+	const author = inputAuthor(given);
+	assert.deepEqual(author && { kind: author.kind, session: "session" in author && author.session }, {
+		kind: "agent",
+		session: ultimate,
+	});
+	assert.deepEqual((given.data as { drawn: AskedData }).drawn.people, [w.owner.person]);
+	// One level: the chat asked the designer, which answered it.
+	await entriesOf(score, "the designer's answer", (all) => all.some(({ kind }) => kind === Answer.kind));
+	await entriesOf(ultimate, "what came of it, and its refusal after", said("Woken."));
+	const all = await entriesOf(ultimate, "it", () => true);
+	assert.ok(all.some(({ kind }) => kind === Answer.kind));
+	assert.ok(said("only while you answer a person's own message")(all.slice(-4)));
+	assert.deepEqual(await composerChats("later"), []);
 });

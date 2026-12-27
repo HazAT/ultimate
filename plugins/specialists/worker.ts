@@ -50,7 +50,7 @@ import { givenOf, isGiven, missingTools, namesOf, onlyGroups, onlySkills } from 
 import { AnswerOf, SAID_MAX, SubjectOf } from "./own.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { identity, memoryText, type Other, specialistText, subjectText, ultimateText } from "./prompt.ts";
-import { askSpecialist, askUltimate, commitFiles, look, recall, remember, setSubject } from "./tools.ts";
+import { askSpecialist, askUltimate, commitFiles, look, recall, remember, setSubject, task } from "./tools.ts";
 
 const OWN = "specialist";
 const MEMORY = "work_memory";
@@ -392,8 +392,8 @@ export default defineFacet((host) => {
 					],
 				}),
 				...(isUltimate() && {
-					description: "What this project's specialists remember; yours to read.",
-					tools: [look(at.thing)],
+					description: "Work for this project's specialists, and what they remember.",
+					tools: [look(at.thing), task(at.thing)],
 				}),
 			};
 		});
