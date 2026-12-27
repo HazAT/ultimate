@@ -70,7 +70,11 @@ export const Globals = agentPlugin.table("globals", {
 });
 
 /** The global ones that were taken off this Pi: none gets a session, and so no power, until it is set up again. */
-export const Retired = agentPlugin.table("retired", { version: 1, columns: { standing: StandingId }, key: ["standing"] });
+export const Retired = agentPlugin.table("retired", {
+	version: 1,
+	columns: { standing: StandingId },
+	key: ["standing"],
+});
 
 const One = obj({ standing: StandingId });
 
