@@ -6,6 +6,7 @@
 	"chord": {
 		"plugins": [
 			"agent",
+			"aloud",
 			"ask",
 			"automations",
 			"bar",

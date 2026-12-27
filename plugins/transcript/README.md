@@ -12,7 +12,7 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **Tool calls** are cards: a line with a sign, words, figures and time, which opens to what the tool was given and gave back. A command shows its programs, an edit its diff, a script its code and calls.
 - **A skill read whole**, by `read` or a lone `cat` of its `SKILL.md`, is a card of its own: the cap, its name, "home" or "project", its size. Open, its path, its description and its text as
   Markdown, with a key to show the file as it is. A part of the file stays a plain read.
-- **Under an answer** its buttons and the time show while the mouse is on it or the keyboard is in that row; where nothing hovers, always. What tells a result stays, as Copy's "copied", and so do its threads.
+- **Under an answer** its buttons and the time show while the mouse is on it or the keyboard is in that row; where nothing hovers, always. What tells a result or is at work stays, as Copy's "copied" and the key that stops reading aloud, and so do its threads.
 - **News** (a note, a landing, a test's end) and **messages between agents** are one line that unfolds in place: what happened, whose, the start of the words. What failed has a second line with why. What people write is never folded.
 - **A failure is told once**, as the provider's sentence: "The answer failed · Overloaded · tried 4 times". A press shows all that the provider sent. What holds no sentence stands there as it came.
 - **A band of light** along the foot of the message box says that the agent of this chat works, also while you type. With reduced motion it stands still.
