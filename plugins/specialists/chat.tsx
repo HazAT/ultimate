@@ -227,7 +227,7 @@ export function WishEntry({ entry }: EntryRendererProps<WishData>) {
 type Asking = { readonly specialist?: unknown };
 type Asked = { readonly session?: SessionId; readonly name?: string };
 
-/** In the asking chat: whom it asked, for what, and the way to that chat; or why it couldn't. */
+/** In the asking chat: whom it asked, for what, and the way to that chat. Why it couldn't is its step's, as for every tool. */
 export const askCard: ToolCard = {
 	describe: () => ({ kind: "agent", verb: messages.message("askedOne") }),
 	standalone: true,
@@ -238,17 +238,6 @@ export const askCard: ToolCard = {
 			const text = textOf(call);
 			const { specialist } = (call.args.kind === "object" ? call.args.value : {}) as Asking;
 			const { session, name = typeof specialist === "string" ? specialist : "" } = (call.details ?? {}) as Asked;
-			if (call.error !== undefined)
-				return (
-					<EventCard
-						data={{ "data-ultimate-asking": "refused" }}
-						lead={{ text: call.error }}
-						state={t("askRefused", name)}
-						tone="negative"
-					>
-						<Words text={text} />
-					</EventCard>
-				);
 			return (
 				<EventCard
 					action={session === undefined ? null : <OpenChat session={session} />}

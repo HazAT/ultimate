@@ -3,7 +3,7 @@
 Agents that use what @ultimate built in a project, each for one kind of work: a designer for the parts your tool prints, a filmmaker for the engine it renders with. Each comes from one file in the repository and has its own
 skills, tools and memory, a row in the sidebar, and as many chats as you like.
 
-**@ultimate builds, specialists use.** When one lacks something, it asks @ultimate, which has it built and tells that chat.
+**@ultimate builds, specialists use.** When one lacks something, it asks @ultimate, which has it built and tells that chat. What is another specialist's work it asks that one for.
 
 ## For people
 
@@ -47,7 +47,7 @@ what it is for, its measures, what was tried. Read `designs/hardware.md` first.
 **It counts as it landed last.** A file with a fault says so on its row and its page, and its chats and new ones go on with the last good version. Once the file is gone, chats and memory stay, and no new chat starts; a file of
 that name brings it back.
 
-**Every one also has** scripts, the questions to people, its own memory, the project's memory to read, the project's `AGENTS.md`, what was said in its chat before a summary, and the way to @ultimate. A tool of a server that connects later
+**Every one also has** scripts, the questions to people, its own memory, the project's memory to read, the project's `AGENTS.md`, what was said in its chat before a summary, the way to @ultimate, and the way to the project's other specialists. A tool of a server that connects later
 comes with its next request.
 
 ### Single tools of a group
@@ -114,6 +114,23 @@ Deleting the project's thing "Specialists" deletes what all of them remember.
 
 What it asks arrives in @ultimate's chat in the agent's own name, never as a person's word: it opens nothing that needs somebody's own words. Everyone who can open @ultimate's chat reads it; the chat's name shows only to who may open that one. When it is
 built, @ultimate writes to the chat, which wakes it. That @ultimate remembers to is asked, not enforced.
+
+## Asking another specialist
+
+Where a project has more than one, each can ask the others with its tool `ask_specialist`: the film specialist asks the picture specialist for a texture, which makes it and answers with the file's path. Its file
+needs no line for it. It is told who the others are, by their name and `description`.
+
+- **It goes to that specialist's chat about a subject,** a name such as the piece's folder: the newest one about it that isn't Private and in which everybody behind the question may write, else a new one, called by
+  the subject. Its first entry is the question, in the asking agent's name, never as a person's word, with the way back to the chat it came from; that chat's name shows only to who may open it.
+- **The answer comes back by itself** into the asking chat, as a card with the way to the other chat, and wakes its agent. So does what came of it otherwise: it asked people there something first, failed, was stopped,
+  archived or deleted. The asked one works with its own tools, as for a person.
+- **Only for a person's own message.** It may ask while its run answers a person's message, their answer to a question or their automation, never for a message of another agent, nor once that answer woke it: two agents never keep each
+  other going, and nobody gets work done that no person asked for. A run may ask several.
+- **Never more than those behind it may:** each person whose words the run goes by (as `ultimate.automations` counts them) has to be able to write in the chat it goes to. A new chat needs each of them to be an
+  Editor in the project, as starting one by hand does. Somebody who reads the asking chat but couldn't open the asked one, as a guest of that one chat, stops it: else they would read its answer.
+- **Who reads it:** everyone who can open the asked chat reads the question, also from a Private chat: the agent is told so. Files go by their path, in the project's folder on the same machine.
+
+The refusal says why, in the asking chat's steps.
 
 ## Who may do what
 
@@ -189,5 +206,6 @@ Don't name `ultimate.specialists` under `requires`: your plugin works without it
 
 ## How it works
 
-`follow.ts` looks every few seconds what landed and keeps each file's last good version. A chat is a session whose row in `chats` says which one it is. `worker.ts` filters that session's tools in Durable's own agent document, so the filter outlives a
+`follow.ts` looks every few seconds what landed and keeps each file's last good version. A chat is a session whose row in `chats` says which one it is. A question to another specialist is a job on the server (`asking.ts`) that waits, also across a restart, until Pi Roam's record of that input names the answer that settled it, read on the asked
+chat's process (`../shared/answer-of.ts`, which `ultimate.crew` uses for messages people send to other agents). `worker.ts` filters that session's tools in Durable's own agent document, so the filter outlives a
 restart, asks again at each call, and wraps the prompt's sections by their names: if Pi Roam or `ultimate.crew` renames one, its own text is back and nothing breaks.
