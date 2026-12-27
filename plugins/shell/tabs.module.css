@@ -190,6 +190,12 @@
 	justify-content: center;
 }
 
+/* A tile whose kind isn't known yet keeps its room, so the tab shown doesn't grow out of sight once it is. */
+.unknown {
+	display: contents;
+	visibility: hidden;
+}
+
 /* In the list behind ⋯, in the middle of its column of icons. */
 .icon {
 	--row: var(--semantic-color-background-surface);

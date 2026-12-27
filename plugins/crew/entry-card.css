@@ -1,0 +1,35 @@
+/* The card a chat starts with (entry-card.tsx), in place of Pi Roam's line "Start of conversation", which gives way while
+ * the card stands right after it. */
+:root [data-transcript-edge="start"]:has(+ [data-ultimate-entry-place]:not(:empty)) {
+	display: none;
+}
+
+[data-ultimate-entry-head] {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+[data-ultimate-entry-name] {
+	flex: none;
+	color: var(--semantic-color-text-primary);
+	font-weight: 500;
+}
+
+[data-ultimate-entry-what] {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+[data-ultimate-entry-key] {
+	color: var(--semantic-color-text-primary);
+	font-weight: 500;
+	white-space: nowrap;
+}

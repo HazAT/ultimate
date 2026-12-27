@@ -16,6 +16,13 @@ export const UltimateSign = () => (
 	</span>
 );
 
+/** The same in grey: Ultimate in a chat beside @ultimate's own, a side chat. */
+export const SideSign = () => (
+	<span aria-hidden className={`${styles.tile} ${styles.side}`}>
+		U
+	</span>
+);
+
 /** Ultimate's name in wide capitals, as in the sidebar, in the size of its place. A screen reader says the word. */
 export const Wordmark = () => (
 	<span aria-label="Ultimate" className={styles.wordmark} role="img">

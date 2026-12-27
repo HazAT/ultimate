@@ -157,6 +157,7 @@ export const messages = branchesPlugin.messages({
 		contextAtStart: "Context at start",
 		contextLater: "known after the first answer",
 		contextCounted: "counted by the provider, with the brief",
+		contextCountedFirst: "counted by the provider, with the first message",
 		contextTokens: (used: string, window: string | undefined) =>
 			window === undefined ? `${used} tokens` : `${used} of ${window} tokens`,
 		note: "Note",
@@ -381,6 +382,7 @@ export const messages = branchesPlugin.messages({
 		contextAtStart: "Kontext am Start",
 		contextLater: "bekannt nach der ersten Antwort",
 		contextCounted: "vom Anbieter gezählt, mit dem Auftrag",
+		contextCountedFirst: "vom Anbieter gezählt, mit der ersten Nachricht",
 		contextTokens: (used: string, window: string | undefined) =>
 			window === undefined ? `${used} Tokens` : `${used} von ${window} Tokens`,
 		note: "Notiz",

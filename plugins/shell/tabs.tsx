@@ -40,7 +40,8 @@ import {
 } from "react";
 import { Label, TiledLabel, useBranchOf } from "../branches/contract.web.ts";
 import { unmarked } from "../shared/first-words.ts";
-import { BranchTile, Count, Tile } from "./marks.tsx";
+import { useSpecialistOf } from "../specialists/contract.web.ts";
+import { BranchTile, Count, SideTile, SpecialistTile, Tile } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import { type ForYou, NOTHING_FOR_YOU, type State } from "./states.ts";
@@ -248,7 +249,13 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 				title={named}
 				value={session}
 			>
-				{kind === "ultimate" ? <Tile state={state} /> : label ? <BranchTile hue={label.hue} state={state} /> : null}
+				{kind === "ultimate" ? (
+					<Tile state={state} />
+				) : label ? (
+					<BranchTile hue={label.hue} state={state} />
+				) : (
+					<OwnTile session={session} state={state} />
+				)}
 				{kind === "ultimate" ? (
 					<Whose project={project} />
 				) : label?.topic ? (
@@ -296,7 +303,7 @@ function AllTabs({
 			title: kind === "ultimate" ? (project?.name ?? "Ultimate") : title,
 			icon:
 				kind === "own"
-					? undefined
+					? ownIcon(session)
 					: iconOf(label && { hue: label.hue }, state, kind === "ultimate" && project === undefined),
 			closable: kind === "coordinator",
 			unseen: state === "unread" || hasAny(forYou),
@@ -335,6 +342,31 @@ function iconOf(coordinator: Pick<Tab, "hue"> | undefined, state: State, above: 
 			</span>
 		));
 	icons.set(key, icon);
+	return icon;
+}
+
+/** The tile of a chat beside @ultimate: a specialist's sign, else @ultimate's in grey. Its room alone until it is known which. */
+function OwnTile({ session, state }: { readonly session: SessionId; readonly state: State }) {
+	const one = useSpecialistOf(session);
+	if (one === "loading")
+		return (
+			<span className={styles.unknown}>
+				<SideTile state={state} />
+			</span>
+		);
+	return one === undefined ? <SideTile state={state} /> : <SpecialistTile sign={one.is?.sign} state={state} />;
+}
+
+const owns = new Map<SessionId, ComponentType>();
+function ownIcon(session: SessionId): ComponentType {
+	const icon =
+		owns.get(session) ??
+		(() => (
+			<span className={styles.icon}>
+				<OwnTile session={session} state="idle" />
+			</span>
+		));
+	owns.set(session, icon);
 	return icon;
 }
 

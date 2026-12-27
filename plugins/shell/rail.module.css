@@ -783,6 +783,31 @@
 	--tile: var(--hue-text);
 }
 
+/* A side chat's: @ultimate's in grey. Its row in the sidebar has one line, so there the tile is as high as that line and
+ * stands in its middle. */
+.sideTile {
+	--tile: var(--u-faint);
+}
+
+.rail .sideTile {
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.entry > :first-child > :has(> .tile.sideTile) {
+	align-items: center;
+}
+
+:is(.entry, .still) .tile.sideTile {
+	inset-block-start: 0;
+}
+
+/* Where it hangs on @ultimate's line, as the marks of a specialist's chats do (`tree.module.css`), it keeps its corner. */
+.tile.sideTile > .presence {
+	position: absolute;
+}
+
 /* It spans both lines, in a row that is no taller for it. */
 .entry > :first-child > :has(.tile) {
 	align-items: flex-start;
@@ -835,7 +860,7 @@
 }
 
 /* The one above all projects: a full tile. */
-.global .tile {
+.global .tile:not(.sideTile) {
 	background: var(--u-brand);
 	color: var(--u-background);
 }

@@ -9,6 +9,7 @@ skills, tools and memory, a row in the sidebar, and as many chats as you like.
 
 - **Get one:** tell @ultimate what you would use it for. It becomes a file in the repository and lands like any change. A few seconds later its row stands below what works for @ultimate.
 - **Start a chat** with the + of its row, for each piece of work one. The newest five show, and every one that needs you or has something new; "more" shows the rest. A chat is a session like any other: rename it, archive it, make it Private.
+- **A chat starts with a card:** its sign and name, what it is for, that what it lacks it asks @ultimate for, and what it was given (its system prompt's parts, its tools and skills, the project memory), folded. Its tab has its sign.
 - **"Ask @ultimate to build"**, below its message box, has it say what is missing. It also does that by itself. @ultimate builds what it asks for **without asking you first** and says so in a line in its own chat. A rule of
   the project still holds, such as that a visible change needs your yes before it lands.
 - **Its page**, a press on its row: what it has, its text, and what it remembers, where Editors can delete a memory.

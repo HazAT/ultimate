@@ -1,6 +1,7 @@
-// The page's side: the project's agents, the tools' switches in Settings, the test tool's card, and how a run ended.
+// The page's side: the project's agents, the tools' switches in Settings, the test tool's card, how a run ended, and the card a
+// side chat or a specialist's chat starts with.
 import { agentTool, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CheckRow, CodeText, GroupIcon, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { CheckRow, CodeText, GroupIcon, pageHold, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
 	type CardCall,
@@ -18,6 +19,7 @@ import { AgentsKind, AgentsView } from "./agents.ts";
 import { AgentsPage } from "./agents-view.tsx";
 import { crossingParts } from "./at-web.tsx";
 import { CREW_SWITCHES, CrewToolsKind, type TestEnd, TestResult } from "./contract.ts";
+import { EntryCards } from "./entry-card.tsx";
 import { FamiliesKind } from "./families.ts";
 import { FamiliesMake, FamiliesSettings } from "./families-view.tsx";
 import { messages } from "./messages.ts";
@@ -74,6 +76,7 @@ export default defineFacet((host, self) => {
 		component: guarded("the key that hands off to @ultimate", HandOff),
 	});
 	toolCard(self, DRAFT, draftCard);
+	pageHold(self, guarded("the card a chat starts with", EntryCards));
 	entryRenderer(self, HandedOver, guarded("a handoff to @ultimate", HandedOverCard, PlainHandedOver));
 	entryRenderer(self, TestResult, guarded("a test run's end", TestEnded, broken));
 });
