@@ -86,8 +86,9 @@ and taking it off there leaves Ultimate's Admin rights in place; the command abo
 
 1. **Open the link and choose a model provider.** If the `claude` command is on that machine and logged in, one press has the agents answer through that login; Anthropic meant its plans for its own apps and prefers an API key for other tools ([Terms](scripts/install/README.md#terms)). You pay
    the provider for what the agents use, and several at once use more. Ultimate shows the cost at list prices but sets no limit.
-2. **Press "New project" and pick the folder of a git repository** with at least one commit. The project gets its @ultimate by itself.
-3. **Add your checks,** the commands that must pass, such as your tests. Until there are some, changes land untested. Press "Add checks" in the empty chat, or ask @ultimate which commands fit. You enter them
+2. **Talk to Ultimate.** Open it on Home, where it says "Start here", and press "Get me started" or just write. Give it a folder or a GitHub address and it sets that up as a project with its own @ultimate, cloning the address where
+   needed. It asks where your code lives and how you like answers, and remembers both. "New project" on Home does the same from a folder you pick.
+3. **Add your checks,** the commands that must pass, such as your tests. Until there are some, changes land untested. Press "Add checks" in the project's empty chat, or ask its @ultimate which commands fit. You enter them
    in the project's Settings, under Repository.
 4. **Tell @ultimate what you want done.** Agents appear in the sidebar as it starts them. You can open each one, read along and write to it.
 
