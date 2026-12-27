@@ -48,15 +48,20 @@ Then run this on the same machine:
 curl -fsSL https://raw.githubusercontent.com/HazAT/ultimate/roam-release/ultimate | sh
 ```
 
-or, where Node is there, `npx ultimate` (the Ultimate app of version 1 is `npx ultimate@1`). Before it changes anything it says what it installs where. It installs Pi Roam with
+`npx ultimate` comes once Ultimate 2 is published on npm; until then npm's `ultimate` is still the Ultimate app of version 1, so use the line above. Before it changes anything it says what it installs where. It installs Pi Roam with
 [pi.dev's own installer](https://pi.dev/roam) if it is missing, then Ultimate's plugins, and ends with how both stand and a link that signs you in.
+
+**It asks two things first,** from your terminal: your name and email for git, if git doesn't know them yet (agents can't commit their work without), and whether Pi Roam is to start
+with this computer (yes by default: a user service of systemd on Linux, of launchd on a Mac). Put `-s -- --yes` after `sh` to take the defaults; without a terminal it does that by itself and says how to set git's name.
+It also puts the command `ultimate` in `~/.local/bin`, beside `pi-roam`, and says which model providers it found on the machine: the `claude` command, a login of `codex`, Antigravity.
+Its last lines say how to get a new link (`pi-roam login --link`), how to open Ultimate on your phone (`pi-roam login --radius`, with a Radius account) and what to do after a restart.
 
 **It also has Pi Roam run from a changed copy.** A few things Ultimate does need [patches to Pi Roam](upstream/README.md). If yours came from pi.dev, the command makes a copy of it (about 300 MB),
 puts our finished files in, checks that the copy starts, and only then restarts Pi Roam from it. Your own Pi Roam stays beside it as it was. **The copy is used by every Pi you start with `pi-roam`,**
 from its next restart on, not only by the one you put Ultimate on. To leave the patches out, put `-s -- --without-patches` after `sh`;
 ones that are there already go with `undo --patches`, below.
 
-**To go back:** `~/.local/share/ultimate-roam/ultimate/ultimate undo` takes off Ultimate and the patches, `undo --patches` only the patches, `undo --all` Pi Roam too where the command installed it. Your chats stay, and so does the Claude Code plugin if it was on, as chats may use its models; the command says how to remove it. More on this, and on updates, is in
+**To go back:** `ultimate undo` takes off Ultimate, the patches and the service that starts Pi Roam, `undo --patches` only the patches, `undo --all` Pi Roam too where the command installed it. Your chats stay, and so does the Claude Code plugin if it was on, as chats may use its models; the command says how to remove it. More on this, and on updates, is in
 [scripts/install/README.md](scripts/install/README.md).
 
 ### Only some of the plugins
@@ -74,12 +79,12 @@ Screen recordings show no card that way ([why](plugins/recordings/README.md#limi
 
 It brings all ten; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
 
-**A Pi Roam from npm** can also take all of Ultimate from npm's package: `pi-roam plugin install npm:ultimate`. Its Plugins page updates it then. That way gets no patches and no `ultimate update`,
+**A Pi Roam from npm** can also take all of Ultimate from npm's package, once Ultimate 2 is published there: `pi-roam plugin install npm:ultimate`. Its Plugins page updates it then. That way gets no patches and no `ultimate update`,
 and taking it off there leaves Ultimate's Admin rights in place; the command above is the way we try end to end.
 
 ## First steps
 
-1. **Open the link and choose a model provider.** If the `claude` command is on that machine and logged in, one press has the agents answer through that login. You pay
+1. **Open the link and choose a model provider.** If the `claude` command is on that machine and logged in, one press has the agents answer through that login; Anthropic meant its plans for its own apps and prefers an API key for other tools ([Terms](scripts/install/README.md#terms)). You pay
    the provider for what the agents use, and several at once use more. Ultimate shows the cost at list prices but sets no limit.
 2. **Press "New project" and pick the folder of a git repository** with at least one commit. The project gets its @ultimate by itself.
 3. **Add your checks,** the commands that must pass, such as your tests. Until there are some, changes land untested. Press "Add checks" in the empty chat, or ask @ultimate which commands fit. You enter them

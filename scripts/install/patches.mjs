@@ -57,8 +57,20 @@ export function current({ root }) {
 export const isCopy = (name) => COPY.test(name);
 export const originalOf = (name) => COPY.exec(name)?.[1] ?? name;
 
+/** A process's command line from Linux's /proc, which slim systems without `ps` have too; undefined where it can't be read. */
+const commandOf = (pid) => {
+	try {
+		return readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ").trim();
+	} catch {
+		return undefined;
+	}
+};
 /** Every running command line but this command's own, which may run on a copy's Node; undefined where they can't be read. */
 function running() {
+	if (existsSync("/proc/self/cmdline"))
+		return readdirSync("/proc")
+			.filter((pid) => /^\d+$/.test(pid) && Number(pid) !== process.pid)
+			.map((pid) => `${pid} ${commandOf(pid) ?? ""}`);
 	const { status, stdout } = spawnSync("ps", ["-ax", "-ww", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 64_000_000 });
 	if (status !== 0) return undefined;
 	return stdout.split("\n").filter((line) => Number.parseInt(line, 10) !== process.pid);
@@ -88,7 +100,9 @@ function names(line, { builds }, name) {
 }
 /** The build that process runs from, if it is one of this install. */
 export function buildOf(install, pid) {
-	const { stdout = "" } = spawnSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" });
+	const stdout = existsSync("/proc/self/cmdline")
+		? (commandOf(pid) ?? "")
+		: (spawnSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" }).stdout ?? "");
 	const name = /\/pi-roam\/(\d{12}(?:-ultimate-[0-9a-f]{8})?)\/node_modules\//.exec(stdout)?.[1];
 	return name !== undefined && names(stdout, install, name) ? name : undefined;
 }

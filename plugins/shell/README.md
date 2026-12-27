@@ -11,7 +11,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
   meanwhile, so a double click can't hit another row. After Back, Forward or a reload, and with reduced motion, everything is in its place at once. On a page of no project the last one stays unfolded.
   The arrow in the place of a project's sign, on a phone the sign itself, unfolds another one or folds the current one, until you go to another project.
   Who doesn't want the order to change turns off "Current project on top" (your settings, Preferences, Appearance; for all your devices): then all stand by name, and the one you press stays where it is.
-- **A project's sign** is a small tile in a colour of its own with two letters of its name: those its first two words begin with. The colour is nowhere else. The one you are in has the stronger sign and the brighter name. The same sign stands on Home and, on a phone, in the status bar.
+- **A project's sign** is a small tile in a colour of its own with two letters of its name: those its first two words begin with. The colour is nowhere else. The one you are in has the stronger sign and the brighter name, and its name and @ultimate's row are one block: talking to the project is talking to its @ultimate. While either is open both are filled as an open row, while another of its rows is a little less. The same sign stands on Home and, on a phone, in the status bar.
   **An icon of your own** takes the letters' place: commit an SVG as `.pi/icon.svg` in the project's repository. It counts as it landed, within half a minute. Its shape shows in the letters' colour, whatever colours it has, so draw it on a
   transparent ground of 15 x 15; 20,000 bytes at most. It may have plain shapes alone (`path`, `rect`, `circle` and the like): with anything else in it, or if it can't be drawn, the letters stay.
   Ultimate draws one for a project it sets up, and another or none when you say so ([how](../branches/docs/project-icon.md)).
@@ -48,7 +48,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
   Goals or memory.
 - **Its repository on GitHub** is the last row of a project that has one there, and opens it in a new tab. It says `owner/name` where that fits whole, else the name alone, and whether it is private or public, if GitHub says so. Under the pointer stands the whole name.
 - **Project memory** opens from the menu of @ultimate's row. **New session** is the + beside Sessions.
-- **Ultimate**, the session above all projects, has one row on top, for owners. Its menu opens its memory and the Automations at the top of the Pi, which hold its "Compaction nudge"; neither has a row of its own.
+- **Ultimate**, the session above all projects, has one row on top, for owners, with "Ultimate's memory" below it as a project has its Project memory, where the sidebar shows things. Its menu opens that memory too, and the Automations at the top of the Pi, which hold its "Compaction nudge" and have no row of their own.
 
 ## Tabs
 

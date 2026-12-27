@@ -1,12 +1,25 @@
 # Ultimate for Pi Roam
 
 These are the plugins of [Ultimate](https://github.com/HazAT/ultimate/tree/roam) and the command that installs them. That page says what Ultimate is and
-[has the command](https://github.com/HazAT/ultimate/tree/roam#install), which `npx ultimate` runs too. Run it on the machine Pi Roam is to run on.
+[has the command](https://github.com/HazAT/ultimate/tree/roam#install), which `npx ultimate` will run too once Ultimate 2 is published on npm (until then npm's `ultimate` is the old app). Run it on the machine Pi Roam is to run on.
 
 First it says what it will install where. Where Pi Roam is missing it installs it with pi.dev's own installer (`--yes`: no questions, no enrollment with Radius); a Pi Roam that is there, of that installer
 or of npm, is only checked, never updated. It starts Pi Roam if it doesn't run, installs Ultimate's plugins, sees that they run, and ends with how both stand and a link that signs you
 in. There, choose a model provider; the rest sets itself up. **It gives this code full access to that Pi, and its agent Ultimate becomes the Pi's Admin.**
 
+- **Before it changes anything** it asks, from the terminal (`/dev/tty`, so that `curl … | sh` can ask too), for git's `user.name` and `user.email` where git has none: every agent's commit needs them.
+  Without a terminal, or with `--yes`, it says the two `git config --global` lines instead, and that Ultimate sets them in the first chat when you tell it.
+- **"Start Ultimate when this computer starts? [Y/n]",** once per Pi; the answer is noted in `~/.local/share/ultimate-roam/at-boot`. Yes, the default, makes a user service that runs `pi-roam start`:
+  `~/.config/systemd/user/pi-roam.service` (enabled, with systemd's lingering where the system allows it, else it starts when you log in and the command says how to change that), or on a Mac
+  `~/Library/LaunchAgents/dev.ultimate.pi-roam.plist`, which starts it when you log in. It takes over from the next start; the Pi that runs now goes on as it is. Where there is no
+  systemd for the user, as in most containers, it says so: then `pi-roam` starts it after a restart. Without a terminal, or with `--yes`, a new install takes the default; one from before this question doesn't get a service
+  unasked. `ULTIMATE_AT_BOOT=yes` or `no` answers it beforehand.
+- **The command `ultimate`:** a link `~/.local/bin/ultimate`, beside `pi-roam`, to the command in its folder. Where something else has that name, it stays, and the command says so.
+- **The port:** where the default Pi's 8799 is taken by another program, it takes a free port and keeps it as `port` in the Pi's `pi.json`, and says which.
+- **Models found on the machine,** in the order the first page offers them, the first one recommended: Claude Code (the `claude` command and `claude auth status`), Codex (`codex login status`, or
+  that `~/.codex/auth.json` exists; never its content) and Antigravity (the `agy` command or the app), a sign that there may be a Google AI Ultra plan. It signs nothing in or out. See [Terms](#terms).
+- **Its last lines:** the link, which signs you in once within 10 minutes and only on this machine; `pi-roam login --link` for a new one; `pi-roam login --radius` to open it on a phone or another computer
+  (a Radius account; it shows a QR code); and what starts Pi Roam after a restart. pi.dev's installer's own lines on PATH, starting Pi Roam and Radius are left out, as this command does or says that.
 - **`ultimate status`:** how both stand, changing nothing: Pi Roam's version and build, with our patches or not, whether it runs, whether this command installed it; Ultimate's release and how many of its plugins run; what fails.
 
 - **Update:** run the same command again, or `ultimate update` (below). Running it twice, or again after it was cut off, doubles nothing.
@@ -20,7 +33,7 @@ in. There, choose a model provider; the rest sets itself up. **It gives this cod
   - The copy is one more folder in pi.dev's own (`pi/install/pi-roam/`), and the link `current` there names it. Nothing in the original is changed.
   - An update by pi.dev's installer replaces the copy without a word. Run the command again to have the patches back.
 - **Another Pi than the default one:** put `-s -- --pi <name>` after `sh`.
-- **Take it off:** `~/.local/share/ultimate-roam/ultimate/ultimate undo`. It takes Ultimate's rights first, then the plugins, then the patches. `undo --patches`
+- **Take it off:** `ultimate undo` (or `~/.local/share/ultimate-roam/ultimate/ultimate undo`). It takes Ultimate's rights first, then the service and the command `ultimate`, then the plugins, then the patches. `undo --patches`
   takes off only the patches. `undo --all` also takes off Pi Roam with pi.dev's installer (`--uninstall --yes`), and the folder `~/.local/share/ultimate-roam`, but only where this command installed Pi Roam:
   it notes that in `~/.local/share/ultimate-roam/pi-roam-installed` before it begins. The Pis' data stays, as pi.dev's uninstall keeps it. If you remove the
   plugins on Pi Roam's Plugins page instead, its session keeps those rights and nothing limits it any more.
@@ -28,9 +41,23 @@ in. There, choose a model provider; the rest sets itself up. **It gives this cod
 
 What it sets up, and what it leaves alone, is in `plugins/setup/README.md`.
 
+## Terms
+
+As each maker's pages said on 2026-12-27; they change, so look again before you rely on it.
+
+- **Claude Code:** Ultimate runs the `claude` command as Anthropic publishes it, unchanged, signed in by you on your machine ([Claude Code: Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
+  Anthropic says its plans are meant for its own apps, Claude Code among them; for third-party tools, open-source ones included, it prefers an API key, may draw their use from usage credits rather than the plan's limits,
+  and prohibits tools that route third-party traffic against those limits ([Log in to your Claude account](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account), "Authenticating to subscription plans").
+  `plugins/claude-code` refuses to run on usage credits unless allowed.
+- **ChatGPT and Codex:** Pi signs in with ChatGPT itself; OpenAI lists Pi among the open-source apps that may use a ChatGPT plan ([Sign in with ChatGPT](https://learn.chatgpt.com/docs/sign-in-with-chatgpt),
+  [terms](https://openai.com/policies/sign-in-with-chatgpt-terms)). The `codex` command's own login is only looked at, never used.
+- **Google AI Ultra:** Pi signs in to the plan itself; Google lists Pi among the coding agents that may use it, in a trial until 9 January 2027
+  ([Use your Google AI Ultra plan in eligible coding agents](https://aistudio.google.com/docs/google-ai-plan-in-other-apps)). Antigravity's own sign-in may not be used by other programs
+  ([Antigravity terms](https://antigravity.google/terms), point 6), so Ultimate never does: finding Antigravity only says that the plan may be there.
+
 ## Update and back
 
-`~/.local/share/ultimate-roam/ultimate/ultimate update` brings Pi Roam and Ultimate to their newest, with a copy of the stored data first; `ultimate back` goes back to both as they were.
+`ultimate update` brings Pi Roam and Ultimate to their newest, with a copy of the stored data first; `ultimate back` goes back to both as they were.
 Ultimate above all projects does it when an owner asks ([its guide](../plugins/agent/docs/update.md)), and anybody can in a terminal.
 
 - **`update [--pi-roam <build>] [--ultimate <version>]`:** the versions you were shown. If either isn't the newest any more it refuses, as it does with changes in its folder, and changes nothing.

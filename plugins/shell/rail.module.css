@@ -431,8 +431,8 @@
 	min-inline-size: 1rem;
 	padding-inline: 0.25rem;
 	border-radius: var(--semantic-dimension-radius-small);
-	background: oklch(0.828 0.189 84.429);
-	color: oklch(0.27 0.06 60);
+	background: var(--u-count);
+	color: var(--u-count-ink);
 	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-code);
 	font-variant-numeric: tabular-nums;
 	text-align: center;
@@ -524,8 +524,8 @@
 	min-inline-size: 1rem;
 	padding-inline: 0.25rem;
 	border-radius: var(--semantic-dimension-radius-small);
-	background: oklch(0.828 0.189 84.429);
-	color: oklch(0.27 0.06 60);
+	background: var(--u-count);
+	color: var(--u-count-ink);
 	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1rem var(--semantic-font-family-code);
 	font-variant-numeric: tabular-nums;
 	text-align: center;
@@ -972,6 +972,30 @@
 
 	.projectRow:has(.under) > :first-child {
 		min-block-size: calc(2.5 * var(--u-cell) - var(--fact) - var(--pad));
+	}
+}
+
+/* Talking to the project is talking to its @ultimate: in the one the page is in, its name and @ultimate's row are one block, filled as
+ * one row is while either is open, and a little less while another of its rows is. */
+.project[data-ultimate-here] {
+	--block: color-mix(in oklab, var(--u-accent) 50%, var(--u-sidebar));
+	--block-hover: color-mix(in oklab, var(--u-accent) 80%, var(--u-sidebar));
+}
+
+.project[data-ultimate-here]:has(> .projectRow [data-active], [data-ultimate-row="standing"] [data-active]) {
+	--block: var(--u-accent);
+	--block-hover: var(--u-accent);
+}
+
+.project[data-ultimate-here] :is(.projectRow, [data-ultimate-row="standing"]) {
+	--row: var(--block);
+	background: var(--block);
+}
+
+@media (hover: hover) {
+	.project[data-ultimate-here] :is(.projectRow, [data-ultimate-row="standing"]):hover {
+		--row: var(--block-hover);
+		background: var(--block-hover);
 	}
 }
 
