@@ -28,6 +28,16 @@ const sessionOf = (edge: Element) => {
 };
 const PLACE = "data-ultimate-entry-place";
 
+/** Whether an edge may have come, gone or changed: not so with each word of an answer, which changes a text alone. */
+const concerns = ({ type, addedNodes, removedNodes }: MutationRecord) =>
+	type === "attributes" ||
+	[...addedNodes, ...removedNodes].some(
+		(node) =>
+			node instanceof Element &&
+			(node.matches("[data-row-key], [data-transcript-edge]") ||
+				node.querySelector("[data-transcript-edge]") !== null),
+	);
+
 type Placed = { readonly id: string; readonly place: Element; readonly session: SessionId };
 let ids = 0;
 
@@ -59,7 +69,9 @@ export function EntryCards() {
 				}
 			if (changed) setPlaced([...places.values()]);
 		};
-		const rows = new MutationObserver(look);
+		const rows = new MutationObserver((changes) => {
+			if (changes.some(concerns)) look();
+		});
 		// The edge says another state by its attribute, without being drawn anew.
 		rows.observe(document.body, { childList: true, subtree: true, attributeFilter: ["data-transcript-edge"] });
 		look();
