@@ -4,7 +4,7 @@ import { Collapsible } from "@earendil-works/elanor-react";
 import { ChevronRightIcon } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { inPlace } from "./in-place.ts";
-import styles from "./section-card.module.css";
+import styles from "./section-card.css.ts";
 
 /** The frame. Its colour is `--accent` where the caller's `className` sets one. */
 export function SectionCard({ className, ...rest }: { readonly className?: string; readonly children: ReactNode }) {

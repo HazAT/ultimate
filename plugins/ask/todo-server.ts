@@ -37,7 +37,7 @@ import { GlobalNow, ultimateAt } from "../agent/contract.server.ts";
 import { NOWHERE, raise } from "../shared/raise.ts";
 import { ToDos } from "./contract.server.ts";
 import { askedBy } from "./raise.ts";
-import { ASK_TO_DO, DoRequest, KEPT_MS, PluginRunRequest, RunRequest, Todo } from "./todo.ts";
+import { ASK_TO_DO, DoRequest, KEPT_MS, NoteRequest, PluginRunRequest, RunRequest, Todo } from "./todo.ts";
 import { CHATS, COMMAND_MAX, Todos } from "./todo-own.ts";
 import { type TodoRow, TodoStore } from "./todo-store.ts";
 import { lookText, unseenIn } from "./todo-words.ts";
@@ -75,6 +75,7 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 					mayRun: asks && has && state.kind === "open",
 					mayEnd: asks && state.kind === "open",
 					mine: opened && asks && has && state.person === person,
+					note: known.asked.note === true,
 				};
 			});
 			const me = () => ({ todo, person, name: known.asked.to.find((each) => each.person === person)!.name });
@@ -94,13 +95,13 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 					if (!all.value.mayRun) throw forbidden("ask: this isn't yours to run");
 					return store.run({ ...me(), ...size }, ctx);
 				},
-				done: async (_args, ctx) => {
+				done: async ({ quiet, words }, ctx) => {
 					if (!all.value.mayEnd) throw forbidden("ask: this isn't yours to say, or isn't open any more");
-					return store.done(me(), ctx);
+					return store.done({ ...me(), ...(quiet === true ? { quiet } : {}), words }, ctx);
 				},
-				dismiss: async (_args, ctx) => {
+				dismiss: async ({ words }, ctx) => {
 					if (!all.value.mayEnd) throw forbidden("ask: this isn't yours to dismiss, or isn't open any more");
-					return store.dismiss(me(), ctx);
+					return store.dismiss({ ...me(), words }, ctx);
 				},
 				read: async ({ from }, ctx) => {
 					mine();
@@ -179,21 +180,24 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 				return may;
 			};
 			return {
-				ask: ({ call, to: named, run, message: wanted, ...given }, ctx) =>
+				ask: ({ call, to: named, run, message: wanted, note, ...given }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const before = await store.called({ session, call }, root);
 						if (before !== null) {
 							const { to, run } = before.asked;
 							return { todo: before.todo, to: to.map(({ name }) => name), where: run?.machine ?? "" };
 						}
+						if (note === true && (run ?? wanted) !== undefined)
+							throw invalid("args", "ask: a note has no command and no message: ask without `note`");
 						const message = wanted && (await addressed(wanted, root));
 						const to = message === undefined ? named : await writers(message.chat, named, root);
 						const asked = {
 							...given,
 							run: run === undefined ? null : await placed(session, run, machines.value, root),
 							...(message === undefined ? {} : { message }),
+							...(note === true ? { note } : {}),
 						};
-						const Type = run === undefined ? DoRequest : RunRequest;
+						const Type = run !== undefined ? RunRequest : note === true ? NoteRequest : DoRequest;
 						const input = { session, title: given.title, ...(run === undefined ? {} : { command: run.command }) };
 						const raised = raise(
 							{ session, by: ASK_TO_DO, call, type: Type.name, input, to },
@@ -219,7 +223,8 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 							throw invalid("args", "ask: this session asked for nothing of that id");
 						const { asked, state, output } = row;
 						const { title, run } = asked;
-						if (run === null || run.sees === "ending") return { text: lookText(title, state) };
+						if (run === null || run.sees === "ending")
+							return { text: lookText(title, state, { note: asked.note }) };
 						// As with Pi Roam's own terminals: only on a machine its agents may work on now.
 						const things = await root.get(Things, {});
 						const agents = { kind: "agent", session } as const;

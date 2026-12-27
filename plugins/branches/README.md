@@ -44,7 +44,7 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 | `tell { text }` | from the branch: leaves its starter a note that wakes nobody |
 | `list {}` | the branches, with the reason why one was refused, stopped or waits |
 | `settings {}` | for a coordinator: how the project lands, to read alone |
-| `chat { branch, after? }` | for @ultimate: what was said in a finished branch |
+| `chat { branch, after?, project? }` | for @ultimate, and with `project` for Ultimate above all projects: what was said in a finished branch |
 
 - **`topic`** is the label people know a branch by: at most 24 characters, unlike that of every other open branch. One that is taken or left out is
   replaced by the first words of the title, with a number if those are taken too. Each branch also gets one of eight colours.
@@ -79,7 +79,7 @@ printed, the commits and the changed lines. `ultimate.shell` has a row for it in
 Git needs a name and an email in its settings. The repository's git hooks don't run in a landing.
 
 **After a crash or a restart** a start goes on where it was, a landing begins again from what git says, and no message is lost or sent twice. After
-five crashes in a row the submission fails.
+five crashes in a row the submission fails. **A reload of this plugin** leaves a check running, and the landing goes on with it while the target stays where it was.
 
 ## Approvals: an owner's yes
 

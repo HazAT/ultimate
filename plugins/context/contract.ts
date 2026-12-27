@@ -26,6 +26,8 @@ export const Now = obj({
 	/** The context's tokens; `about`: estimated, as nothing was answered since it began anew. `null`: not known. */
 	size: union([obj({ tokens: int(), about: bool() }), nul()]),
 	model: union([obj({ provider: str(), model: str(), thinking: str() }), nul()]),
+	/** The newest answer's model, by the ledger's key, and thinking level (`""`: not recorded). */
+	answered: union([obj({ key: str(), thinking: str() }), nul()]),
 	/** The newest answer's own request. */
 	last: union([Spent, nul()]),
 	/** `plan`: that provider's login is a subscription, so the cost is no bill. */
@@ -63,8 +65,28 @@ export const Message = obj({
 });
 export type Message = Static<typeof Message>;
 
+const FromTo = union([obj({ from: str(), to: str() }), nul()]);
+
+/**
+ * What an answer of a run did otherwise than the answer before it: another model (by the ledger's key) or thinking level,
+ * or the provider's cache missed what that one had sent. `step`: the run's step it began at, 1 for its first. `key`: its model.
+ */
+export const Change = obj({
+	step: int({ min: 1 }),
+	key: str(),
+	model: FromTo,
+	thinking: FromTo,
+	/** Tokens sent anew, what they cost beyond a read from the cache, the time since the request before, and whether the prompt or tools changed between. */
+	miss: union([obj({ tokens: int(), cost: num(), idle: int(), prompt: bool() }), nul()]),
+});
+export type Change = Static<typeof Change>;
+
+/** A run's changes; `ended`: a message or a new context came after it, so no more come. */
+export const RunChanges = obj({ changes: arr(Change), ended: bool() });
+export type RunChanges = Static<typeof RunChanges>;
+
 export const Measured = contextPlugin.remote("measured", {
-	version: 1,
+	version: 2, // what changed at a run's answers, and the newest answer's model
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -73,9 +95,11 @@ export const Measured = contextPlugin.remote("measured", {
 	methods: {
 		/** `null`: no answer, and no message one followed. A stored message never changes, but an answer may follow it. */
 		message: method(obj({ entry: int({ min: 1 }) }), union([Message, nul()])),
+		/** The run after entry `after`, as `RunHead` names it. */
+		run: method(obj({ after: int({ min: 1 }) }), RunChanges),
 		/** The prompt the context holds now. It has the agent's instructions and files: Configure, as Pi Roam's Session Info. */
 		prompt: method(obj({}), Prompt),
 	},
 	// Named as the session's agent thing names its ticks: `admitBySessionAccess` grants what the caller has there.
-	ticks: { read: { gives: ["now", "message"] }, configure: { gives: ["prompt"] } },
+	ticks: { read: { gives: ["now", "message", "run"] }, configure: { gives: ["prompt"] } },
 });

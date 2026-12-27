@@ -1,7 +1,7 @@
 // Why something failed: the provider's words as a sentence, and under them, one press away, all that it sent.
 import { useId, useState } from "react";
 import { EventCode } from "./event-card.tsx";
-import styles from "./failure.module.css";
+import styles from "./failure.css.ts";
 import { failureStart } from "./failure.ts";
 import { Chevron } from "./icons.tsx";
 import { inPlace } from "./in-place.ts";

@@ -374,13 +374,66 @@
 	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
 }
 
-/* A specialist: its row, the link to its page, with the key that starts a chat beside it, and its chats. */
+/* A specialist: its row, the link to its page, with the key that starts a chat beside it, and its chats. The project's own
+   plugins' things are an area of theirs too. */
+.apps,
 .sessions,
 .specialist {
 	/* Its line lies over the fill of the row above. */
 	position: relative;
 	border-block-start: 1px solid var(--u-line);
 	margin-block-start: -1px;
+}
+
+/* The project's own apps: each sign on a tile tinted in the sign's own colour, as large as the tiles above. */
+.appTile {
+	--tile: var(--semantic-color-text-secondary);
+}
+
+.appTile svg {
+	inline-size: 0.9375rem;
+	block-size: 0.9375rem;
+}
+
+/* A row as the lander's, its name as bright and as strong. */
+.app [data-coding-row-name] {
+	color: var(--semantic-color-text-primary);
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
+}
+
+/* Its tile in the column of the tiles above, its name where theirs begins. */
+.app > :first-child {
+	grid-template-columns: calc(var(--mark) + 0.75rem) minmax(0, 1fr) auto;
+}
+
+.app > :first-child > :first-child {
+	justify-self: start;
+}
+
+/* With nothing below its name, a row and a half, the tile beside the name; on a phone a finger's height. */
+.app[data-one] {
+	display: flex;
+	align-items: center;
+	block-size: calc(1.5 * var(--u-cell));
+	padding-block: 0;
+}
+
+@media (width < 48rem) {
+	.app[data-one] {
+		block-size: 2.75rem;
+	}
+}
+
+.app[data-one] > :first-child {
+	flex: 1;
+}
+
+.app[data-one] .appTile {
+	inset-block-start: 0;
+}
+
+.app[data-one] > :first-child > :has(.tile) {
+	align-items: center;
 }
 
 .who {

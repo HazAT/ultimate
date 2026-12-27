@@ -11,11 +11,20 @@ A line along the bottom of every page: agents at work, tokens per second, what t
   nearest its end. One alone also says which limit that is, with the week's always beside it. Amber from 80%, red from 95%, dimmed when the reading is older than 6 hours. A press shows every limit
   of every plan with its reset, in your time zone, and whether at the pace of its window so far it lasts until then or when it runs out: the share used against the share of
   the window gone at the reading. Nothing is said while too little of the window has gone (5%), of a reading older than 6 hours, or of a limit whose window has no known length. A provider without a first reading isn't there.
-- **`9980760 6f3f653`,** on the right, for owners: Pi Roam's commit and, in Ultimate's colour, Ultimate's. It is the code that runs, not what lies in the folders by now. A release shows its number (`1.12.0`), `→` says that
-  something newer waits to be loaded, and `?` that nobody knows. A press shows for Pi Roam, Ultimate and every other source of plugins the commit with its title and date, or the version, the patches on top, what isn't loaded or
-  committed yet, and copies all of it for a bug report. That text has folders and titles of commits in it, so read it before you post it.
+- **π `9980760`, U `2026.12.3`,** on the right, for owners: Pi Roam's sign with its commit, and Ultimate's with its own. It is the code that runs, not what lies in the folders by now. A release shows its number (Pi Roam `1.12.0`, Ultimate `2026.12.3`; Ultimate's first releases had none and show the commit they were made of), `→` says that
+  something newer waits to be loaded, and `?` that nobody knows. All of it is grey. **Something newer offered:** that sign in its own colours, the version and `↑` in the text's full colour. A build of pi.dev's for which no release of Ultimate has patches yet stays grey, and only the details say so.
+  **While `ultimate update` runs:** a small square in the colour of work, both signs and "updating".
+- **A refresh sign,** beside it, for owners, where the loader loads what lands (`plugins/loader/README.md`): grey as the bar, in the colour of work while something landed and is about to load, breathing while it loads, in the text's full colour
+  for 5 minutes after it loaded well, in the failure colour once it failed, until what fails runs again. Five minutes, so that whoever looked away for a moment still sees that it just happened, while landings, which come several in an hour,
+  don't keep it bright for good. Hovered it says when the last load was and how it went; a press shows what it waits for, the commits it brings with the plugins they change, and what fails and why.
+  It isn't there until something was loaded since the server started. The page reads it from the server each time, so a page whose own code was just loaded anew shows it too.
+- **A press** shows for Pi Roam and Ultimate what runs, the newest and up to 3 titles of what came since, then every other source of plugins, what isn't loaded or committed yet, and plugins that fail. Below: when it was checked last and whether that worked, **Check now**, and, where
+  something newer is offered, a tick for each and **Update with Ultimate…**: it opens the chat of Ultimate above all projects with the request in the box ("Update Pi Roam to build 202612301200 and Ultimate to 2026.12.4."), and you send it.
+  A checkout of Pi Roam is offered its `main` ("Update Pi Roam on this Pi to main 8af3093."); a checkout of Ultimate is updated where it is made, so nothing is offered for it. An update that runs, or ended in the last day, stands above: since when, what it said, `ultimate back`, and its chat.
+  **Copy details** copies all of it for a bug report. That text has folders and titles of commits in it, so read it before you post it.
 - **Which project:** the one the page is in. Outside any project it counts everything.
-- **On a phone** agents and tokens per second stay, with the project's sign and name; the rest is behind ⋯, which shows the costs and limits in full at once. The bar goes while the keyboard is up.
+- **On a phone** the refresh sign stands in the bar only while a load is coming, under way or failed; else it is behind ⋯.
+- **On a phone** agents and tokens per second stay, with the project's sign and name, and the signs of what is newer with `↑`; the rest is behind ⋯, which shows the costs, limits and versions in full at once. The bar goes while the keyboard is up.
 
 ## Who sees what
 
@@ -24,7 +33,7 @@ A line along the bottom of every page: agents at work, tokens per second, what t
 | An owner | everything: Private, archived and deleted sessions too |
 | Everybody else | the sessions they may open now, archived ones too |
 
-So two people can see different totals; the details say how many sessions are in them. Limits show only to whoever may open that provider in Pi Roam. What this Pi runs is for owners alone, as
+So two people can see different totals; the details say how many sessions are in them. Limits show only to whoever may open that provider in Pi Roam. What this Pi runs, and a reload, are for owners alone, as
 folders, titles of commits and names of plugins can be private; the server refuses it to everybody else. Agents get none of these.
 
 ## Where the limits come from
@@ -51,8 +60,22 @@ folders, titles of commits and names of plugins can be private; the server refus
 - **Pi Roam:** its commit when the server started, by git's own record of where the folder was; its code changes only with a restart. In a checkout everything above its `main` counts as patches. pi.dev's build says its number, and whether it
   is the copy with Ultimate's patches. If the folder moved since the start and git kept no record, the commit is "unknown".
 - **Plugins:** a source's commit is noted at each load, once Pi Roam says that all of its files run. As long as one waits or fails to load, the one before stays. Where there is no git, the version stands.
-- **When it looks:** at a start, after a load, when plugins begin or stop to differ from their files, and when an owner opens the details. Never on a timer, and it asks nothing of the network, so it doesn't know whether
-  something newer was released. Pi Roam's folder moving on shows at the next of these.
+- **When it looks:** at a start, after a load, when plugins begin or stop to differ from their files, and when an owner opens the details. Never on a timer, and it asks nothing of the network.
+  Pi Roam's folder moving on shows at the next of these.
+
+## What is newer
+
+What was released since, the server keeps for owners alone (`versions.ts`).
+
+- **Pi Roam, a checkout:** the commits of its `main` since the one it stands on. **A build of pi.dev's:** the newest build of its stable channel (`dl.earendil.com/pi-roam/stable/manifest.json`), and the
+  commits since the running build's: a build's number is its commit's minute in UTC. **From npm:** nothing.
+- **Ultimate, a release:** the branch its folder was fetched from, as `git config` there names it, and the releases its `release.json` lists since the one that runs, with the builds of pi.dev's its patches fit.
+  **A checkout** is updated where it is made: nothing.
+- **How:** commits come into a cache of its own, `ultimate-bar/versions.git` in the Pi's state folder, without their files: Pi Roam's last 300, about 350 kB and under a second each time, and of each
+  release its folders and `release.json` alone, about 130 kB. Nobody's checkout is touched, and nothing about this Pi is sent.
+- **When:** as an owner's page holds it and the last check is 6 hours ago or an update ended since, every 6 hours while one does, and when one asks. When that was survives a restart. Offline, what was known stays
+  with its age, and "could not be asked" says which; the server's log says why.
+- **An update under way:** what `ultimate update` writes in `ultimate-update/journal.json` of the state folder is read every 30 seconds while an owner holds it, and every 5 while it runs. One whose process ended without an outcome shows as cut off at its step.
 
 ## How it works
 

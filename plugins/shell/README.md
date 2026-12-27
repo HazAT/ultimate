@@ -24,7 +24,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
   | Shown | Means |
   | --- | --- |
   | an amber number, with bright words below the row | it waits for you: a question you can answer, a yes to a landing, something to do, a goal that needs you |
-  | `idle` and a blue dot after it | a new answer you haven't read; a finished branch has the dot after `landed`, `concluded` or `kept`. While somebody works, tests or lands, the word for that stays. If an agent marked the answer for you, quiet words below the row say why ([`ultimate.unread`](../unread/README.md)) |
+  | `idle` and a blue dot after it | a new answer you haven't read, or a note of its agent's; a finished branch has the dot after `landed`, `concluded` or `kept`. While somebody works, tests or lands, the word for that stays. If an agent marked the answer for you, quiet words below the row say why ([`ultimate.unread`](../unread/README.md)) |
   | `stuck`, red | nobody and nothing will move it: its run failed, it could not start, or it stopped and nobody took care of it for 10 minutes. It says why |
   | `asked someone else`, `asked an owner` | a question you can't answer |
   | `working`, `testing`, `idle` | it works; a test it started runs in the background, and the command stands there for who may read that chat; it rests |
@@ -43,9 +43,12 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 - **Another machine:** what works on another one than this Pi's own says so with a small screen and the machine's name: a coordinator, also a finished one, a session, a helper that works elsewhere than its session, and below the
   project's name each machine its open branches and sessions work on now, folded or open. Work on this device says nothing. While a branch waits to start there because the machine does not answer, the screen is struck through and
   words say it. Otherwise nothing is said of whether it can be reached: Pi Roam doesn't know that for sure.
+- **The project's own plugins**, those neither Pi Roam's (`pi.`, `earendil.`) nor Ultimate's (`ultimate.`), have their things stand in an area of their own below the tree. Each is a row as the lander's: its own sign on a
+  tile tinted in the sign's colour, its name, and below it the line its plugin gives the row, if any. The ◇ in the sidebar's foot changes how much the other things show; these show at every level. At the least they and the sessions are all that stands below the tree: no Sessions heading, no +, no Agents,
+  Goals or memory.
 - **Its repository on GitHub** is the last row of a project that has one there, and opens it in a new tab. It says `owner/name` where that fits whole, else the name alone, and whether it is private or public, if GitHub says so. Under the pointer stands the whole name.
 - **Project memory** opens from the menu of @ultimate's row. **New session** is the + beside Sessions.
-- **Ultimate**, the session above all projects, has one row on top, for owners.
+- **Ultimate**, the session above all projects, has one row on top, for owners. Its menu opens its memory and the Automations at the top of the Pi, which hold its "Compaction nudge"; neither has a row of its own.
 
 ## Tabs
 
@@ -63,8 +66,11 @@ that failed or waits to be applied, and other plugins' controls are behind your 
 - **The Inbox** shows each request as a card, and what opens from it without a second frame (`inbox.css`). Each says first which project it comes from, by its sign and name, and who asks there: a coordinator by its label, also once it is finished, @ultimate, a specialist
   by its sign, a session or an automation by its name. The Ultimate above all projects stands there without one. A helper and a side conversation ask as their session. Where both don't fit in a line, the label takes one of its own. Pi Roam's own line stays for what a person or a
   plugin asks, for sessions outside projects, for a person's session that was archived, and where you have no role in the project.
-- **The way to the Inbox** in the sidebar's foot has an amber number of what waits for you there; news of automations alone is a blue dot. That a branch stopped is in it, as the Inbox asks what to do; in the sidebar's rows that is `stuck` instead, so their numbers can add up to less.
+- **The way to the Inbox** in the sidebar's foot has an amber number of what waits for you there; news of automations and an agent's notes are a blue dot. That a branch stopped is in it, as the Inbox asks what to do; in the sidebar's rows that is `stuck` instead, so their numbers can add up to less.
   A goal that waits for you is the other way round. No session's row counts what stands in the Inbox alone. Scrollbars are thin on every page; behind an open sheet none shows.
+- **Not available**, where an address leads to what you may not open or what is gone, is ours: its lock and title in one line, then why, and keys out. A finished branch's chat, which is archived with it, is named
+  by its label and title, says whether it landed or was concluded, and opens the chat that started it, mostly @ultimate. Anything else says what it may be (for one who isn't an owner: not shared with them, ask an
+  owner) and leads Home. Back stands beside them where there is a page to go back to. Pi Roam draws no app around that page, so the sidebar isn't there; it would need a change of Pi Roam's frame.
 - Ultimate's U stands for Pi Roam's mark, in the browser's tab too, whose name begins with the project's.
 
 ## One look

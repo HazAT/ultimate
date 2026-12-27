@@ -32,6 +32,9 @@
 	--u-error: light-dark(oklch(0.56 0.19 25), oklch(0.7 0.17 25));
 	--u-amber: light-dark(oklch(0.555 0.163 48.998), oklch(0.879 0.169 91.605));
 	--u-news: light-dark(oklch(0.56 0.2 256), oklch(0.74 0.11 255));
+	/* The number of what waits for you: the same in both themes. */
+	--u-count: oklch(0.828 0.189 84.429);
+	--u-count-ink: oklch(0.27 0.06 60);
 	--u-diff-add: light-dark(oklch(0.46 0.13 160), oklch(0.78 0.14 160));
 	--u-diff-del: light-dark(oklch(0.5 0.18 25), oklch(0.72 0.16 25));
 	--u-terminal: light-dark(oklch(0.955 0.003 270), oklch(0.155 0.003 270));
@@ -130,6 +133,20 @@
 [data-person-initial],
 [data-coding-inbox-badge] {
 	border-radius: 0.125rem;
+}
+
+/* The window's title row in a browser or an installed app's window is as high as the tabs in it, so that they and the sidebar
+ * start at the window's very top. Pi Roam's is a large control's height, 4 px above the tabs, and the sidebar starts 4 px down
+ * to match. A shell's titlebar area keeps its own height. */
+[data-frame][data-frame][data-bar="row"] {
+	--row-height: var(
+		--titlebar-area-height,
+		calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small))
+	);
+}
+
+[data-coding-sidebar][data-coding-sidebar][data-row-free] > :has(> * > [data-coding-rail-scroll]) {
+	padding-block-start: 0;
 }
 
 /* The width a sidebar has until the person drags it (Pi Roam then sets it on the element). */

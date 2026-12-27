@@ -114,6 +114,8 @@ function RowEnd({ row }: { readonly row: RailRow }) {
 export const startSession = (place: WorkspaceId) => navigate(homePath(["~new", place], CodingApp));
 
 type SessionsProps = {
+	/** At the sidebar's least detail: the rows alone, without their heading and its +. */
+	readonly bare: boolean;
 	readonly part: string;
 	readonly project: WorkspaceId;
 	readonly rows: readonly WorkspaceRow[];
@@ -121,7 +123,7 @@ type SessionsProps = {
 };
 
 /** The sessions people started, and the + to start one. */
-export function Sessions({ part, project, rows, model }: SessionsProps) {
+export function Sessions({ bare, part, project, rows, model }: SessionsProps) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = usePageSlot(Opened, part);
 	const forYou = forYouIn(
@@ -130,7 +132,15 @@ export function Sessions({ part, project, rows, model }: SessionsProps) {
 	);
 	const facts = model.source.useFacts(project);
 	const makes = facts.kind === "ready" && facts.value.makes.includes(SessionWorkspace.name);
-	if (rows.length === 0 && !makes) return null;
+	if (rows.length === 0 && (bare || !makes)) return null;
+	if (bare)
+		return (
+			<div className={`${tree.sessions} ${tree.rows}`}>
+				{rows.map((row) => (
+					<OneLine key={row.workspace} model={model} row={row} />
+				))}
+			</div>
+		);
 	return (
 		<Collapsible.Root className={tree.sessions} onOpenChange={setOpen} open={open}>
 			<div className={styles.top}>

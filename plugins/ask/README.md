@@ -6,7 +6,7 @@ chat sees the question, the answer and who gave it. What only a person can do, a
 ## For people
 
 - **The card** stands in the chat and in the Inbox. "my pick" is what the agent suggests, and starts chosen. "Something else…" takes your own words. A
-  note goes along with all of it. An answered card folds to a line.
+  note goes along with all of it. An answered card stays open with its answers; one dismissed, taken back or closed otherwise folds to a line.
 - **Files and mentions:** the note, and every other field for your own words, takes what the chat's message box takes: a file pasted, dropped or picked with the paper clip, up to 500 MB, and an `@` for a person, a thing
   or a file. Without the patch large-attachments (`upstream/README.md`) the message box takes 25 MB, a card still 500 MB, but Pi Roam cuts an upload off after 5 minutes. The agent gets it as from a message, pictures shown to it.
 - **Send** becomes **Undo** for 3 seconds. Hold it for a second to send at once. Closing the page changes nothing: the answer goes once the time is over.
@@ -49,7 +49,7 @@ Inbox's History, also once their role is gone.
 
 The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, message?, chat?, to? })`, called directly. It doesn't end the run, several stand side by side, and a message in the chat closes none.
 
-- **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal in a tab beside the chat and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**.
+- **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal in a tab beside the chat and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**. **Done quietly** closes any of them as done without waking the agent; a small line below the keys says so. Above the keys a field takes words for the agent: they go with Dismiss or Done (with Done quietly too, read only when the agent looks), stand in the closed card for its readers, and wait on that device, across a reload, until they are sent.
 - **Nothing runs before somebody presses Run**, and it runs once: who presses first has it, everybody else sees who that is. If the machine's name or the folder is another one by then, nothing runs and the card shows the new one.
   If the server is cut off in the moment it starts, it never starts a second time by itself: where its terminal is gone, the card and the agent say that nobody knows how it ended.
 - **The terminal** is a program of its own on that machine. Its tab stands below the chat, where Pi Roam's Terminals open, and is moved, resized and closed as theirs; on a phone it is a tab like theirs too. From the Inbox, Run goes to the chat.
@@ -63,7 +63,8 @@ The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, message?, 
   Changed more than that, or said to the people there and not to the agent, it stays open until **Done**.
 - **Who may write in both chats** is asked, nobody else; `to` with somebody who may not is refused, in the same words whether that chat is closed to them, archived or not there. Where they lose that right later, the card says so and names no chat. Those who only read the card
   aren't told the chat's name; a session's id that the agent gave stands in its call, as with every tool.
-- **The agent hears how it ended** in a message that wakes it, once: the exit code and how long it took, ended halfway, done, sent, dismissed, nobody in 90 days. Taken back with `withdraw`, it hears nothing; a command somebody runs already goes on. Archiving the session ends it.
+- **A note** (`note: true`) is only for people to read or do in their own time, as news or a result to look at: nothing waits for it. Its head says "A note for you" in the blue of something to read, and its one key, **Noted**, closes it without waking the agent. It counts as something to read, a blue dot, not as something that waits for you, and it makes no sound. The agent can still look how it stands; it is no more named to it with each message. A note has no command and no message for another chat.
+- **The agent hears how it ended** in a message that wakes it, once, but for a note or Done quietly, which it only sees when it looks: the exit code and how long it took, ended halfway, done, sent, dismissed, nobody in 90 days. Taken back with `withdraw`, it hears nothing; a command somebody runs already goes on. Archiving the session ends it.
 - **The agent can look** with `look_at_to_do({ request })`: whether it waits, runs or how it ended; of a running command since when, for how long it showed nothing new, and what its terminal shows, a full-screen program's screen too (the last 8,000 characters).
   Whether a program waits for input nobody can say for sure: the agent sees its last line and how long it is quiet. What it asked for and hasn't ended is named to it again with each message somebody writes.
 - **`sees`** says what the agent gets of a command. `output`, when left out: all that the terminal shows, while it runs and the end of it with the ending; what the agent reads stands in the chat for all its readers. `ending`: how it ended alone, for a command that shows a secret itself, as a
@@ -82,6 +83,8 @@ The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, message?, 
 A command is asked of Editors and up, anything else of Participants and up. The right to the machine is asked for at every read and every key.
 
 **A plugin's server code** asks for a command too (`ToDos` in `contract.server.ts`), as [an automation](../automations/README.md) does whose sign-in is gone. Its card stands in the Inbox alone, no agent gets anything of it, and the card says so.
+
+**A plugin's page** puts words into a chat's box as **Put in chat** does, with `useHandOver` from `contract.web.ts`: the status bar's **Update with Ultimate…** does.
 
 **What `ending` promises, and what it doesn't.** The server gives the agent no way to that terminal, its tools for terminals don't know it, and we store nothing it shows: that is in the server's memory and with the program that keeps it, until 10 minutes after
 the end. That keeps secrets out of chats and models. It is no wall: an agent with a shell on that machine runs as the same user there, and what the command itself writes into a file, the agent can read.

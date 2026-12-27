@@ -1,0 +1,18 @@
+{
+	"version": "2026.12.3",
+	"asOf": "370e0e24821919b5261723b0cfa206ade3ec7eae",
+	"date": "2026-12-27T09:35:08.294Z",
+	"releases": [
+		{
+			"version": "2026.12.3",
+			"asOf": "370e0e24821919b5261723b0cfa206ade3ec7eae",
+			"date": "2026-12-27T09:35:08.294Z",
+			"landings": 28,
+			"titles": [
+				"README: no npx until published",
+				"One look and German texts",
+				"Prompts and tools say the same"
+			]
+		}
+	]
+}

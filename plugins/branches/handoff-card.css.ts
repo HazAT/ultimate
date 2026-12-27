@@ -1,4 +1,9 @@
-/* The line above the handoff card, and the card in the purple of @ultimate's messages. */
+// The line above the handoff card, and the card in the purple of @ultimate's messages.
+import { css, sheet } from "../shared/sheet.ts";
+
+export default sheet(
+	"handoff-card",
+	css`
 .handoff {
 	display: flex;
 	flex-direction: column;
@@ -6,7 +11,7 @@
 	min-inline-size: 0;
 }
 
-/* As a card of `news-card.module.css`: the bubble gives way, as do the sender's line and the time, which the card says
+/* As a card of "news-card.module.css": the bubble gives way, as do the sender's line and the time, which the card says
  * itself. On attributes of Pi Roam's own tests: without them, the card only stands in a bubble again. */
 :has(> * > [data-transcript-drawn] > .handoff) {
 	grid-template-columns: minmax(0, 1fr);
@@ -193,3 +198,5 @@
 		display: none;
 	}
 }
+`,
+);

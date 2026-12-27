@@ -1,5 +1,5 @@
 // What only this plugin's server and worker share about what people are asked to do.
-import { arr, method, obj, opt, PersonId, Server, SessionId, str, ThingId } from "@earendil-works/pi-roam/v1";
+import { arr, bool, method, obj, opt, PersonId, Server, SessionId, str, ThingId } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { askPlugin } from "./plugin.ts";
 import { Sees, TodoId } from "./todo.ts";
@@ -12,7 +12,7 @@ export const CHATS = { project: "@ultimate", global: "global" } as const;
 
 /** What session `session` asks people to do, for its own worker. */
 export const Todos = askPlugin.remote("todos", {
-	version: 2, // a message for another chat, and what people said
+	version: 3, // a note, whose end wakes nobody
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -28,6 +28,8 @@ export const Todos = askPlugin.remote("todos", {
 				/** `chat`: a session's id, or one of `CHATS`. */
 				message: opt(obj({ text: str(), chat: str() })),
 				to: opt(arr(PersonId)),
+				/** Only for people to read or do: its end wakes nobody. */
+				note: opt(bool()),
 			}),
 			/** `to`: whom it was sent to, by name; `where`: the machine's name. */
 			obj({ todo: TodoId, to: arr(str()), where: str() }),

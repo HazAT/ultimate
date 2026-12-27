@@ -3,7 +3,7 @@
 // A card of rows, as the handoff, is `section-card.tsx`; a command's output is a row of it.
 import { CodeSnippet } from "@earendil-works/elanor-react";
 import { Children, type ComponentType, type ReactNode, useId, useState } from "react";
-import styles from "./event-card.module.css";
+import styles from "./event-card.css.ts";
 import { unmarked } from "./first-words.ts";
 import { Alert, Check, Chevron, Cross } from "./icons.tsx";
 import { inPlace } from "./in-place.ts";

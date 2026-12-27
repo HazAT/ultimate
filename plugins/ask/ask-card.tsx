@@ -1,12 +1,12 @@
 // A question as everybody who reads the chat sees it, in the chat and in the Inbox: what it is about, its pictures, and
 // the answer card or how it ended.
-import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Collapsible } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { useHeld, useLinks, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useHeld, useLinks, useLocate, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { MessageMention } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { firstWords } from "../shared/first-words.ts";
+import { PageMarkdown } from "../shared/page-markdown.tsx";
 import { Unsent } from "../shared/unsent.tsx";
 import { AnswerCard } from "./answer-card.tsx";
 import styles from "./ask.module.css";
@@ -83,11 +83,14 @@ function Left({ ask, held, view }: { readonly ask: AskId; readonly held: HeldAsk
 	return <Unsent labels={labels} onDiscard={discard} words={words} />;
 }
 
+/** The way to the chat a card came from, for a reader who may open it: a finished branch's is archived. */
 export function ToChat({ session }: { readonly session: SessionId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
+	const target = { kind: "workspace", workspace: session } as const;
+	if (useLocate(target).kind !== "ready") return null;
 	return (
-		<a className={styles.way} data-ask-chat="" href={links.href({ kind: "workspace", workspace: session })}>
+		<a className={styles.way} data-ask-chat="" href={links.href(target)}>
 			{t("openChat")}
 			<Chevron />
 		</a>
@@ -96,7 +99,7 @@ export function ToChat({ session }: { readonly session: SessionId }) {
 
 export const Said = ({ text }: { readonly text: string }) => (
 	<div className={styles.about}>
-		<Markdown text={text} />
+		<PageMarkdown text={text} />
 	</div>
 );
 

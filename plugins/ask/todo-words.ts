@@ -14,11 +14,26 @@ export function endText(
 	/** Its agents may not work on that machine any more. */
 	withheld = false,
 ): string {
+	const text = endedText(title, state, run, output, withheld);
+	if (!("words" in state) || state.words === undefined) return text;
+	return `${text}\n\n${state.name || "Somebody"} wrote to you:\n${state.words}`;
+}
+
+function endedText(
+	title: string,
+	state: Ended,
+	run: { readonly sees: TodoCommand["sees"] } | null,
+	output?: string,
+	/** Its agents may not work on that machine any more. */
+	withheld = false,
+): string {
 	const who = ("name" in state && state.name) || "Somebody";
 	const what = `what you asked for: ${title}`;
 	if (state.kind === "expired") return `Nobody did ${what}\nIt no longer waits in anybody's Inbox.`;
 	if (state.kind === "dismissed")
-		return `${who} dismissed ${what}\nIt isn't done. Don't ask for it again, in any words: go on without it, or say in your answer what can't be done.`;
+		return `${who} dismissed ${what}\nIt isn't done. Don't ask for it again, in any words: go on without it${state.words === undefined ? "" : " as their words below say"}, or say in your answer what can't be done.`;
+	if (state.kind === "done" && state.quiet === true)
+		return `${who} says this is done, and chose not to wake you: ${title}\nCheck it yourself where you can before you build on it.`;
 	if (state.kind === "done")
 		return `${who} says this is done, ${what}\nCheck it yourself where you can before you build on it.`;
 	if (state.kind === "sent")
@@ -48,9 +63,11 @@ export function endText(
 export function lookText(
 	title: string,
 	state: TodoState,
-	now?: { readonly output?: string; readonly quiet?: number },
+	now?: { readonly output?: string; readonly quiet?: number; readonly note?: boolean },
 ): string {
 	const who = ("name" in state && state.name) || "Somebody";
+	if (now?.note === true && state.kind === "open") return `Nobody has read your note yet: ${title}`;
+	if (now?.note === true && state.kind === "done") return `${who} read your note: ${title}`;
 	if (state.kind === "open" && (state.moved || state.failed !== undefined))
 		return `Somebody pressed Run, but it didn't run: ${title}\n${state.moved ? "Its machine or folder is another one by now, which their card shows." : `The terminal didn't open: ${state.failed}`}\nIt waits for them to press Run again. If that can't help, take it back and ask anew.`;
 	if (state.kind === "open") return `Nobody pressed Run or said that it is done yet: ${title}`;

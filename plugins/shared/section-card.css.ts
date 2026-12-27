@@ -1,4 +1,9 @@
-/* A card of sections: a thin frame with a breath of its accent, every line in the code face and one height. */
+// A card of sections: a thin frame with a breath of its accent, every line in the code face and one height.
+import { css, sheet } from "./sheet.ts";
+
+export default sheet(
+	"section-card",
+	css`
 .card {
 	--accent: var(--semantic-color-text-secondary);
 	min-inline-size: 0;
@@ -109,3 +114,5 @@ button.row:focus-visible {
 		min-block-size: 2.75rem;
 	}
 }
+`,
+);

@@ -59,7 +59,7 @@ function At({ place }: { readonly place: WorkspaceId }) {
 	return thing === undefined ? (
 		<Missing Kind={Kind} isGlobal={isGlobal} place={place} />
 	) : (
-		<Known Kind={Kind} place={place} thing={thing} />
+		<Known isGlobal={isGlobal} Kind={Kind} place={place} thing={thing} />
 	);
 }
 
@@ -84,21 +84,39 @@ function Missing({ place, Kind, isGlobal }: AtPlace & { readonly isGlobal: boole
 	);
 }
 
-function Known(props: AtPlace & { readonly thing: NonNullable<ReturnType<typeof idOf<typeof StandingKind>>> }) {
+function Known(
+	props: AtPlace & {
+		readonly thing: NonNullable<ReturnType<typeof idOf<typeof StandingKind>>>;
+		readonly isGlobal: boolean;
+	},
+) {
 	const hold = useThing(props.Kind, props.place, props.thing, SESSION);
-	return hold.kind === "ready" ? <StandingState held={hold.held} quiet /> : null;
+	return hold.kind === "ready" ? <StandingState held={hold.held} isGlobal={props.isGlobal} quiet /> : null;
 }
 
 /**
  * What keeps @ultimate's session from working, and what to do about it: bring it back, or start it. `quiet`: only where
  * something is to be done.
  */
-export function StandingState({ held, quiet = false }: { readonly held: HeldStanding; readonly quiet?: boolean }) {
+export function StandingState({
+	held,
+	quiet = false,
+	isGlobal = false,
+}: {
+	readonly held: HeldStanding;
+	readonly quiet?: boolean;
+	/** Ultimate above all projects, which people know by that name. */
+	readonly isGlobal?: boolean;
+}) {
 	const { session } = held.data;
-	return session === null ? <NoSession held={held} /> : <Session quiet={quiet} session={session} />;
+	return session === null ? (
+		<NoSession held={held} isGlobal={isGlobal} />
+	) : (
+		<Session isGlobal={isGlobal} quiet={quiet} session={session} />
+	);
 }
 
-function NoSession({ held }: { readonly held: HeldStanding }) {
+function NoSession({ held, isGlobal }: { readonly held: HeldStanding; readonly isGlobal: boolean }) {
 	const { t } = useMessages(messages);
 	const use = held.can.use;
 	const opening = useAction(held);
@@ -108,7 +126,7 @@ function NoSession({ held }: { readonly held: HeldStanding }) {
 			act={
 				owner
 					? {
-							label: t("start"),
+							label: t(isGlobal ? "startGlobal" : "start"),
 							pending: opening.pending,
 							run: () => void opening.run((ctx) => use.open({}, ctx)),
 						}
@@ -118,14 +136,22 @@ function NoSession({ held }: { readonly held: HeldStanding }) {
 			Icon={NeurologyIcon}
 			line={t(owner ? "noSessionLine" : "noSessionOwner")}
 			name="no-session"
-			title={t("noSession")}
+			title={t(isGlobal ? "noSessionGlobal" : "noSession")}
 		/>
 	);
 }
 
 const ARCHIVED = ["parent"] as const;
 
-function Session({ session, quiet }: { readonly session: SessionId; readonly quiet: boolean }) {
+function Session({
+	session,
+	quiet,
+	isGlobal,
+}: {
+	readonly session: SessionId;
+	readonly quiet: boolean;
+	readonly isGlobal: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const located = useLocate({ kind: "workspace", workspace: session });
 	const archived = useHeld(
@@ -134,17 +160,33 @@ function Session({ session, quiet }: { readonly session: SessionId; readonly qui
 		ARCHIVED,
 	);
 	if (located.kind === "ready") return null;
-	if (archived.kind === "ready") return <Archived parent={archived.held.data.parent} session={session} />;
+	if (archived.kind === "ready")
+		return <Archived isGlobal={isGlobal} parent={archived.held.data.parent} session={session} />;
 	if (quiet) return null;
 	const failed = [located, archived].find((each) => each.kind === "failed");
 	if (failed?.kind === "failed") return <ErrorLine text={failed.error} />;
 	if (archived.kind !== "unavailable") return null;
-	return <PlaceNote Icon={NeurologyIcon} line={t("unseen")} name="unseen" title={t("kindTitle")} />;
+	return (
+		<PlaceNote
+			Icon={NeurologyIcon}
+			line={t("unseen")}
+			name="unseen"
+			title={t(isGlobal ? "kindGlobal" : "kindTitle")}
+		/>
+	);
 }
 
 const NOTHING = [] as const;
 
-function Archived({ session, parent }: { readonly session: SessionId; readonly parent: WorkspaceId }) {
+function Archived({
+	session,
+	parent,
+	isGlobal,
+}: {
+	readonly session: SessionId;
+	readonly parent: WorkspaceId;
+	readonly isGlobal: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const hold = useWorkspace(parent, NOTHING);
 	const move = hold.kind === "ready" ? hold.held.can.move : undefined;
@@ -163,7 +205,7 @@ function Archived({ session, parent }: { readonly session: SessionId; readonly p
 			Icon={ArchiveIcon}
 			line={t("archivedLine")}
 			name="archived"
-			title={t("isArchived")}
+			title={t(isGlobal ? "isArchivedGlobal" : "isArchived")}
 		/>
 	);
 }

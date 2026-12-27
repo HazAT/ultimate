@@ -1,0 +1,64 @@
+/* What changed in a chat: dividers before a run, a line above the message box. Elanor's tokens only. */
+.changes {
+	display: flex;
+	flex-direction: column;
+	/* Apart from who speaks below it as the parts of a turn are. */
+	margin-block-end: var(--ultimate-gap-part, 0.875rem);
+}
+
+.divider,
+.next {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-inline-size: 0;
+	min-block-size: 1.5rem;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+	line-height: 1rem;
+	user-select: none;
+}
+
+/* Across the chat, as a hairline on both sides. */
+.divider::before,
+.divider::after {
+	flex: 1 1 1.5rem;
+	block-size: 1px;
+	background: var(--semantic-color-border-secondary);
+	content: "";
+}
+
+.sign {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+/* A long one wraps, as on a phone nothing hovers to show the rest. */
+.divider > .words {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	text-align: center;
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
+
+.divider > .sign {
+	margin-inline-end: -0.25rem;
+}
+
+.next {
+	padding-inline: 0.25rem;
+	margin-block-end: 0.25rem;
+}
+
+/* Wrapped as well where it is long: on a phone nothing hovers. */
+.next > .words {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}

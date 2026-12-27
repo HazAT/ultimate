@@ -3,7 +3,7 @@
 // must not keep its own repair out.
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { dirname, join, sep } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import {
 	arr,
 	type ColumnsOf,
@@ -32,7 +32,6 @@ import { isClosed } from "../shared/closed.ts";
 import { deliver } from "../shared/deliver.ts";
 import { git, tipOf } from "../shared/git.ts";
 import { changedIn, lacking, landedIn, locksOf, movedAt, parentOf, uncommitted } from "./checkout.ts";
-import { type Busy, BusyWork } from "./contract.server.ts";
 import { type CutSession, type LoadProblem, LoadProblemEntry } from "./contract.ts";
 import { copyStores, dropOldCopies } from "./copies.ts";
 import { installPackages, topsOf } from "./packages.ts";
@@ -49,6 +48,7 @@ import {
 	type Seen,
 	wordsOf,
 } from "./problems.ts";
+import * as reload from "./reload.ts";
 import { WAITS, waitingLines } from "./waiting.ts";
 
 /** How often it looks, in ms. */
@@ -63,18 +63,6 @@ const LEFT = 3 * 60_000;
 const AGAIN = 60_000;
 /** How long a message that nothing brings up again may hold up a load, in ms: one that replaces this plugin ends it. */
 const TOLD = 20_000;
-/**
- * How long work that a reload cuts off is waited for, in ms, from the first commit that waits on. After that a landing's checks
- * start over, and a test run is told as cut off.
- */
-const PATIENCE = 60 * 60_000;
-
-/**
- * The folders of plugins whose reload cuts work off, and of code they are built from. Not their page's files, `.tsx`: no
- * `.ts` file imports one, so a change there leaves their server and session code as it runs.
- */
-const CUTTING = /^(?:agent|branches|crew|loader|shared)\/(?!test\/).*\.ts$|^package(?:-lock)?\.json$/;
-
 const Loaded = loaderPlugin.table("loaded", {
 	version: 1,
 	columns: {
@@ -106,10 +94,9 @@ const Ran = loaderPlugin.table("ran", {
 });
 
 export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
-	host.serve(BusyWork, { compose: (table) => [...table].map(({ value }) => value) });
+	reload.serveReloads(host);
 	contribute(host, loaderPlugin.id("loop"), (self) => {
 		const runtime = self.registry(ServerRuntime);
-		const busy = self.registry(BusyWork);
 		const loaded = self.table(Loaded);
 		const ran = self.table(Ran);
 		const copies = () => join(runtime.value.stateDir, "ultimate-loader");
@@ -285,6 +272,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				waits.delete(folder);
 				const lines = `its npm packages could not be installed in ${top}, where those from before still are. It is tried again with the next commit and at a start of the Pi, where a plugin that needs a missing one fails. Installed by hand, what changed in the plugins is loaded too.\n${wordsOf(error)}`;
 				tell(row, { kind: "waiting", commit, lines }, ["install"], ctx);
+				reload.refused(folder, "its npm packages could not be installed");
 				return false;
 			}
 		};
@@ -314,6 +302,9 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const before = await self.tx((tx) => tx.get(loaded, { folder }), ctx);
 			// The first look: what runs was built from these files when the Pi started or they were installed.
 			if (before === undefined) return write(row);
+			const problems = problemsOf(seen, names, before.at).filter(({ cut }) => cut === undefined);
+			const failed = [...failingOf(seen, names, before.at)].map((plugin) => names.get(plugin) ?? plugin);
+			reload.check(folder, seen.lastApply, { failed, lines: linesOf(problems) });
 
 			let changed: readonly string[] | undefined;
 			if (before.seen === commit) {
@@ -359,10 +350,16 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 
 			const from = waits.get(folder) ?? Date.now();
 			waits.set(folder, from);
+			if (before.seen !== commit)
+				await reload.coming(
+					folder,
+					commit,
+					() => broughtBy(folder, before.seen, commit, changed),
+					why.get(folder) ?? WAITS.next,
+				);
 			if (Date.now() < (rests.get(folder) ?? 0)) return;
 			/** Whether another repository's landing is loaded with this one: nobody looked at what is in that. */
 			let more = false;
-			const cuts = () => more || changed === undefined || changed.some((path) => CUTTING.test(path));
 			/** Whether something is in the way now; what a person can do about is told after a while. */
 			const blocked = async (installing = false): Promise<boolean> => {
 				const mine = await uncommitted(folder, files);
@@ -380,10 +377,6 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 							: ["uncommitted", "the checkout has changes that aren't committed", mine.split("\n")];
 					const lines = `${head}:\n${all.slice(0, 20).join("\n")}`;
 					if (Date.now() - from > DIRTY) tell(row, { kind: "waiting", commit, lines }, [key], ctx);
-					return true;
-				}
-				if (cuts() && Date.now() - from < PATIENCE && (await isBusy(busy.value, ctx))) {
-					why.set(folder, WAITS.busy);
 					return true;
 				}
 				return (await tipOf(folder, target)) !== commit;
@@ -413,6 +406,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				return;
 			}
 			waits.delete(folder);
+			reload.loading(folder);
 			if (before.seen === commit) caughtUp.add(commit);
 			// Installing and copying took a while.
 			row.at = epochNow();
@@ -430,10 +424,22 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				ctx.abortSignal?.throwIfAborted();
 				const lines = `Pi Roam could not apply it: ${wordsOf(error)}`;
 				tell(row, { kind: "failed", commit, lines }, ["apply"], ctx);
+				reload.refused(folder, lines);
 			} finally {
 				loading.delete(folder);
 			}
 			await tellLate(row, files, ctx);
+		};
+
+		/** What a load from `from` to `to` brings to `folder`: its commits, newest first, and the plugins whose files it changes. */
+		const broughtBy = async (folder: string, from: string, to: string, changed: readonly string[] | undefined) => {
+			const { dirs, names, roots, tops } = pluginsIn(folder);
+			const commits = await landedIn(folder, from, to, [...roots, ...locksOf(tops)]).catch(() => []);
+			const touched = new Set((changed ?? []).map((path) => path.split("/")[0] ?? ""));
+			const plugins = [...dirs]
+				.filter(([, dir]) => touched.has(basename(dir)))
+				.map(([plugin]) => names.get(plugin)!);
+			return { commits, plugins: touched.has("shared") ? [...plugins, "shared"] : plugins };
 		};
 
 		/** What landed for the project whose @ultimate is `session` and doesn't run yet, in a line. */
@@ -476,9 +482,21 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				broken.map((plugin) => names.get(plugin)!),
 			);
 		};
-		self.contribute(NowParts, { name: loaderPlugin.name, lines: notLoaded });
+		/** The same, of every project, for the Ultimate above them, whose readers are owners. */
+		const notLoadedAnywhere = async (ctx: Ctx<PiRoamPrincipal>): Promise<string[]> => {
+			const lines: string[] = [];
+			for (const { project, ultimate } of known ?? []) {
+				const said = ultimate === "" ? [] : await notLoaded(ultimate, ctx);
+				if (said.length === 0) continue;
+				const { name } = (await ctx.get(Workspace, { workspace: project })).info.value;
+				lines.push(...said.map((line) => `In the project ${name}: ${line}`));
+			}
+			return lines;
+		};
+		self.contribute(NowParts, { name: loaderPlugin.name, lines: notLoaded, above: notLoadedAnywhere });
 
 		self.onLive(async (ctx) => {
+			reload.telling(ctx);
 			const view = runtime.value.plugins;
 			const failures = await latest(view.failures, ctx);
 			const pageErrors = await latest(view.pageErrors, ctx);
@@ -494,7 +512,12 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 							pageErrors: pageErrors.now().errors,
 							lastApply: lastApply.now(),
 						};
-						for (const source of all) await look(source, seen, marks.now, ctx);
+						for (const source of all) {
+							await look(source, seen, marks.now, ctx);
+							const { folder } = source;
+							if (waits.has(folder)) reload.waiting(folder, why.get(folder) ?? WAITS.next);
+							else if (!loading.has(folder)) reload.calledOff(folder);
+						}
 					} catch (error) {
 						if (ctx.abortSignal?.aborted) return;
 						reportError("loader: looking at what landed; tried again", error, ctx);
@@ -507,12 +530,6 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		});
 	});
 });
-
-/** Whether a plugin has work now that its reload would cut off; one that can't say has none worth waiting for. */
-async function isBusy(all: readonly Busy[], ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
-	const answers = await Promise.all(all.map((busy) => busy(ctx).catch(() => false)));
-	return answers.includes(true);
-}
 
 /** The newest value of one of Pi Roam's records. */
 async function latest<T>(attach: FollowAttach<T>, ctx: Ctx<PiRoamPrincipal>) {

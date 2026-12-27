@@ -60,9 +60,9 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const { ours, activity, loading } = useOurs(model);
 	const { ids: order, here, foldOf, turn } = useOrder(activity, nav);
 	const global = useGlobal(model);
-	const { needs: you, alone, all } = useInbox();
+	const { needs: you, notes, alone, all } = useInbox();
 	const asking = useMemo<Asking>(() => ({ you, all: new Set(you.keys()) }), [you]);
-	const unreads = useUnreads(you);
+	const unreads = useUnreads(you, notes);
 	const inRows = forYouIn(
 		unreads,
 		unreads.keys(),
@@ -79,7 +79,7 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 		() => new Set([...ours.map(({ row }) => row.workspace), ...(global === undefined ? [] : [global.row.workspace])]),
 		[ours, global],
 	);
-	const rest = useMemo(() => without(marked, drawn, global?.memory), [marked, drawn, global]);
+	const rest = useMemo(() => without(marked, drawn, [global?.memory, global?.automations]), [marked, drawn, global]);
 	const still = useBusyHands(nav);
 	useHomeLink(nav);
 	const places = model.sections.find(({ part }) => part === PLACES);
@@ -358,14 +358,19 @@ function owned(model: RailModel): RailModel {
 	};
 }
 
-/** `model` whose levels leave out the places and sessions in `drawn`, and the global memory, which its row's menu opens. */
-function without(model: RailModel, drawn: ReadonlySet<WorkspaceId>, memory: ThingId | undefined): RailModel {
+/** `model` whose levels leave out the places and sessions in `drawn`, and the global memory and automations, which its row's menu opens. */
+function without(
+	model: RailModel,
+	drawn: ReadonlySet<WorkspaceId>,
+	opened: readonly (ThingId | undefined)[],
+): RailModel {
+	const left = opened.filter((thing) => thing !== undefined);
 	return {
 		...model,
 		things: (...asked) => {
 			const things = model.things(...asked);
-			if (memory === undefined || things.kind !== "ready") return things;
-			return { ...things, content: things.content.filter(({ thing }) => thing !== memory) };
+			if (left.length === 0 || things.kind !== "ready") return things;
+			return { ...things, content: things.content.filter(({ thing }) => !left.includes(thing)) };
 		},
 		level: (held) => {
 			const level = model.level(held);

@@ -2,16 +2,13 @@
 // sent here: whoever sends it there says it in their own name, so it is theirs to read, to change and to send.
 import { Composer } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { plugin, useLinks, useLocate, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { useLocate, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, useEffect } from "react";
 import { inMainChat } from "../shared/above-composer.tsx";
 import { unmarked } from "../shared/first-words.ts";
+import { Handed } from "./contract.web.ts";
 import { sentAs } from "./todo-words.ts";
-
-/** Words on their way into the message box of `session`, which may not be on the page yet. */
-type Words = { readonly session: SessionId; readonly text: string };
-const Handed = plugin("ultimate.ask").pageSlot<Words | null>("message", { initial: null });
 
 const NOTHING = [] as const;
 
@@ -30,16 +27,6 @@ function useChat(session: SessionId): Chat {
 	// The path starts with Pi itself, which says nothing.
 	const names = at.path.slice(1).map(({ name }) => unmarked(name));
 	return { name: names.slice(-2).join(" / ") };
-}
-
-/** Opens a chat with words in its message box. */
-export function useHandOver(): (words: Words) => void {
-	const links = useLinks();
-	const [, set] = usePageSlot(Handed);
-	return (words) => {
-		set(words);
-		links.open({ kind: "workspace", workspace: words.session });
-	};
 }
 
 /** In a session's message box: puts in what was handed to it, below what somebody typed there. */

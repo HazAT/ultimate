@@ -60,6 +60,11 @@ export async function ownersBehind(
 		let isTyped = chat !== undefined;
 		if (entry.kind === Fired.kind) {
 			const fired = drawnInput(entry)?.data as FiredData | undefined;
+			// The compaction nudge by itself: nobody's word, as a report is, and as little as that may do.
+			if (fired?.bySelf === true && !fired.person) {
+				others.push(entry);
+				continue;
+			}
 			if (!fired?.person) return "nobody's word stands behind this schedule, so nothing is done on it. Say so";
 			person = fired.person;
 			also = fired.also ?? [];

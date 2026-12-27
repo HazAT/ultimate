@@ -2,7 +2,7 @@
 // come from the reader's own browser or draft, so nobody else sees them.
 import { CopyButton, IconButton } from "@earendil-works/elanor-react";
 import { CloseIcon } from "@earendil-works/pi-roam/v1/web";
-import styles from "./unsent.module.css";
+import styles from "./unsent.css.ts";
 
 export function Unsent(props: {
 	readonly words: string;

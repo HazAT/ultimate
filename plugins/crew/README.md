@@ -12,7 +12,7 @@ which sessions of other projects an agent may reach.
 - **The guard.** `write` and `edit` are refused to @ultimate and its helpers, since changes go through branches. `bash` can still write: there only the
   prompt speaks against it, with one exception: repairing the Pi itself while no branch can land. While
   it can't be found out whether a session is @ultimate's, both tools are refused.
-- **A helper's tools.** A subagent started without a list of `tools` gets `read`, `write`, `edit` and `bash`, not all its starter has. `tools: null` gives
+- **A helper's tools.** A subagent started without a list of `tools` gets `read`, `write`, `edit` and `bash`, not all its starter has; one of @ultimate's only `read` and `bash`. `tools: null` gives
   it all of them. A fork keeps its starter's.
 - **A command ends after 10 minutes** where an agent gave it no `timeout`, on every machine, in every session of the Pi, for helpers and in code mode too. The agent gets the output so far and reads why. One that it gave a `timeout` keeps that, a longer one too.
   What the command put into a process session of its own (`setsid`, a server that detaches itself) goes on, as after Stop. Terminals, `test` and the lander's checks have limits of their own.
@@ -35,7 +35,7 @@ the box. Its agent is told the same. It knows the project's rules and memory, no
 - **Files are asked, not enforced:** the agent is told to try things in a scratch folder, to give lasting changes to a branch or @ultimate, and to change the project's own folder only when somebody says so there. `write` and `edit` work.
   Changes there that aren't committed stop a landing that touches the same files, and have `ultimate.loader` wait.
 - **Sessions of branches, chats with a [specialist](../specialists/README.md), @ultimate's own, and projects without @ultimate** get none of this. Without a repository its agent isn't told of branches.
-- **The tool,** `draft_for_ultimate`, goes with the crew tools where those are switched off.
+- **The tool,** `draft_for_ultimate`, stays where the crew tools are switched off, as the key and the agent's words do.
 
 ## Writing to another agent with @
 
@@ -168,7 +168,7 @@ who may open its tab can read.
 - **Stop** in that card is for who may stop the session's agent: Participants and up. The agent is told who stopped it, and that it neither passed nor failed. When the agent itself cancels a run, no message comes.
 - **An output is shown as it was printed,** without a terminal's codes. A secret in it is not masked, neither while the test runs nor in the result.
 - It is stopped at its time limit, 30 minutes unless given, 4 hours at most, and counts as failed then.
-- **A restart of the Pi, or a reload of this plugin, ends it.** It isn't started again; the agent is told that it neither passed nor failed.
+- **A reload of this plugin leaves it running:** the new code takes it over. **A restart of the Pi ends it.** It isn't started again; the agent is told that it neither passed nor failed.
 - Logs are in `~/.local/share/ultimate-crew/tests/`, 50 MB each at most, for 14 days.
 - A process that leaves the command's process group (`setsid`) outlives the time limit, a cancel and a restart.
 - Subagents have no `test`: their last answer is their report, so they can't end a turn to wait.
@@ -213,7 +213,7 @@ The one session above all projects (`ultimate.agent`) is Admin of the whole Pi, 
 | --- | --- |
 | an owner's message, or their answer to a question | everything; what is on the list below only if that owner made it |
 | an automation set by an owner | everything but the list, and no new automation |
-| only reports, or messages of other sessions' agents that only owners speak through | go on, but turn only to sessions it wrote to before, stop none, and set up no automation |
+| only reports, its "Compaction nudge" by itself, or messages of other sessions' agents that only owners speak through | go on, but write only to sessions it wrote to before or whose agent wrote to it, read only those it wrote to, stop none, and set up no automation |
 | also somebody who is no owner, or an agent such a person could speak through | use no tool at all |
 
 **An agent's message** counts while only owners may write to its session (a role on it or above it, also through a group or an invite), and only they ever had a hand in it, in any of its chats: a message, an answer, a to-do they ended,

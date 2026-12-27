@@ -62,10 +62,11 @@ export const TodoState = union([
 		exitCode: union([int(), nul()]),
 		stopped: bool(),
 	}),
-	obj({ kind: lit("done"), at: EpochMs, ...Someone }),
+	/** `quiet`: they chose not to tell the agent. `words`: theirs to the agent. */
+	obj({ kind: lit("done"), at: EpochMs, ...Someone, quiet: opt(bool()), words: opt(str()) }),
 	/** They sent its message where it belongs; `changed`: in words of their own. */
 	obj({ kind: lit("sent"), at: EpochMs, ...Someone, changed: bool() }),
-	obj({ kind: lit("dismissed"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("dismissed"), at: EpochMs, ...Someone, words: opt(str()) }),
 	obj({ kind: lit("expired"), at: EpochMs }),
 	/** Its agent took it back, or its session was archived. */
 	obj({ kind: lit("closed"), at: EpochMs }),
@@ -77,6 +78,9 @@ export const COMMAND = { command: str(), machine: str(), folder: str(), sees: Se
 /** As its readers see it; `nobody`: a plugin asked, and no agent gets anything. */
 export const TodoCommand = obj({ ...COMMAND, sees: oneOf("ending", "output", "nobody") });
 export type TodoCommand = Static<typeof TodoCommand>;
+
+/** The most characters of what somebody writes to the agent as they end it. */
+export const WORDS_MAX = 10_000;
 
 /** The most characters of a message for another chat. */
 export const MESSAGE_MAX = 10_000;
@@ -95,6 +99,8 @@ export const TodoView = obj({
 	mayEnd: bool(),
 	/** Whether the terminal is the reader's own: they opened it. */
 	mine: bool(),
+	/** Only for people to read or do: nobody waits for it, and its end wakes nobody. */
+	note: bool(),
 });
 export type TodoView = Static<typeof TodoView>;
 
@@ -105,7 +111,7 @@ export const READ_BYTES = 256 * 1024;
 
 /** What somebody has to do in session `session`, for everybody who may read its chat. */
 export const Todo = askPlugin.remote("todo", {
-	version: 3, // what a plugin asks for, of which no agent gets anything
+	version: 4, // a note, a to-do done without waking the agent, and words to it
 	params: { session: SessionId, todo: TodoId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -116,8 +122,9 @@ export const Todo = askPlugin.remote("todo", {
 		 * was first, or the place is another one by now.
 		 */
 		run: method(obj({ ...Size, machine: str(), folder: str() }), obj({ yours: bool() })),
-		done: method(obj({})),
-		dismiss: method(obj({})),
+		/** `quiet`: the agent isn't told. `words`: theirs to the agent. */
+		done: method(obj({ quiet: opt(bool()), words: opt(str({ max: WORDS_MAX })) })),
+		dismiss: method(obj({ words: opt(str({ max: WORDS_MAX })) })),
 		/** For whoever opened the terminal: its output from `from` on, once there is some, for some seconds. */
 		read: method(obj({ from: int({ min: 0 }) }), obj({ from: int(), bytes: bytes(), ended: bool() })),
 		type: method(obj({ keys: str({ max: 64 * 1024 }) })),
@@ -157,6 +164,13 @@ export const DoRequest = askPlugin.request("do", {
 	...request,
 	answeredBy: { atLeast: participant },
 	title: todoMessages.message("doTitle"),
+});
+
+/** A note: only for people to read or do, and no agent waits for it. */
+export const NoteRequest = askPlugin.request("note", {
+	...request,
+	answeredBy: { atLeast: participant },
+	title: todoMessages.message("noteTitle"),
 });
 
 /** What its end leaves in the transcript, which wakes the agent. */

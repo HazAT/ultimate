@@ -1,7 +1,8 @@
 # The self-improvement pass
 
 How @ultimate learns from its own work: one coordinator reads back over what went wrong since the last pass and proposes changes. It
-builds nothing; people decide. Three sections, each for whoever is at that step.
+builds nothing; people decide. Three sections, each for whoever is at that step, and a fourth for Ultimate above all projects, which has
+no coordinators and does it with a helper of its own.
 
 ## Starting a pass
 
@@ -147,3 +148,80 @@ For @ultimate.
 2. Ask whoever wanted the pass (nobody did where it came by itself: then leave `to` out) with one card (`ask`): each proposal in plain words with what it changes for them and your pick, and the memory
    changes as one question. Nothing worth changing: no card, one line.
 3. After the answer, start a branch per change they want, with the evidence in its brief, and call `remember` for the memory changes.
+
+## Above all projects
+
+For Ultimate, the session above the projects, once an owner asked for a pass there, or the automation "Compaction nudge" did because nobody wrote. It has no coordinators, and what it reads are the owners' own
+chats, which only owners may read: so a helper of its own does the pass, a subagent inside its session, and nothing of those chats goes to
+a project, a branch or any other session.
+
+### Starting a pass above the projects
+
+1. Finish the step you are at, and write your `WRONG` lines as in "Starting a pass", step 2.
+2. Run this script as it is, with your lines in `WRONG`. It collects what was written in this conversation since the last pass, without any
+   of it coming into your context, and starts the helper with it. Its report comes back to you as a message.
+
+```js
+const WRONG = `- …`;
+const STARTED = "The self-improvement pass has started.";
+const TROUBLE = /did not land|refused|failed|stopped|could not|cut off/i;
+const cut = (text, max) => (text.length > max ? `${text.slice(0, max)} …` : text).replace(/\s*\n\s*/g, " ");
+const { rows } = await tools.pi__things__workspace__roles({});
+const people = new Set(["answer to its question", ...rows.filter(({ party }) => party.kind === "person").map(({ name }) => name)]);
+const isPerson = (who) => people.has(who.replace(/, to the people there$/, ""));
+const seen = new Set();
+const isNew = (who, text) => !/^(.* answered: )?yes\W*$/i.test(text) && (isPerson(who) || (!seen.has(text) && seen.add(text)));
+const { hits } = await tools.pi__context__tools__search({ query: `"${STARTED}"`, before: 1e9, limit: 20 }).catch(() => ({ hits: [] }));
+const from = Math.max(1, ...hits.filter(({ role, snippet }) => role === "assistant" && snippet.startsWith(STARTED)).map(({ entry }) => entry));
+const heard = [];
+let page = { mode: "range", from, limit: 50 };
+for (let at = 0; page && at < 400; at++) {
+	const { entries, next } = await tools.pi__context__tools__read(page);
+	for (const { role, author, text } of entries) {
+		if (role !== "user" || !author) continue;
+		if (!/^(plugin|session|subagent|main) /.test(author)) people.add(author);
+		if (author.startsWith("plugin ") && !TROUBLE.test(text)) continue;
+		if (isNew(author, text)) heard.push(`- ${author}: ${cut(text, isPerson(author) ? 2000 : 600)}`);
+	}
+	page = next && { mode: "range", cursor: next, limit: 50 };
+}
+const ROOM = 80000;
+let room = ROOM;
+const told = heard.reverse().filter((line) => (room -= line.length + 1) > 0).reverse();
+const task = `You are the self-improvement pass of Ultimate, the session above all projects. Read pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Doing the pass above the projects" }) and do what it says.
+
+## What went wrong, as Ultimate saw it
+${WRONG}
+
+## What was written to Ultimate since the last pass, and what failed
+${told.join("\n") || "Nothing."}
+${heard.length > told.length ? `\nLeft out for want of room: ${heard.length - told.length} older messages.` : ""}
+${page ? "\nThe conversation was too long to be read to its end: its newest messages are missing here." : ""}`;
+const name = `self-improvement-${Date.now()}`;
+const allowed = ["read", "bash", "codemode", "pi__docs__tools"];
+return { ...(await tools.pi__subagents__tools__spawn({ name, task, tools: allowed })), from, messages: told.length, left: heard.length - told.length };
+```
+
+3. Once it has started, say exactly `The self-improvement pass has started.`, then compact. Its report wakes you.
+
+### Doing the pass above the projects
+
+For the helper that the pass is. Do what "Doing the pass" says, with these differences:
+
+- **You have no memory tool, no branches and no project.** Read the docs, the plugins' code (`pi__docs__tools__list({ prefix: "ultimate" })` names each plugin's folder) and
+  `git log` there, read only. Propose memory changes from what you read: Ultimate checks them against its memory.
+- **What you read stays here.** Quote the chats only in your report, which goes to Ultimate alone. A proposal names what changes and why in words that
+  hold without a quote, as it may be passed on to a project.
+- **You don't conclude:** your final answer is the report, as "Doing the pass" describes it, and its last line is
+  `For Ultimate: ultimate.agent:self-improve, section "When the report comes above the projects".`
+
+### When the report comes above the projects
+
+For Ultimate.
+
+1. Check and leave out as in "When the report comes", step 1, and compare the memory changes with your memory.
+2. Ask the owner who wanted the pass with one card (`ask`, `to` them), as in step 2 there; where it came by itself, leave `to` out, as all owners read this session.
+3. After the answer, call `remember` for the memory changes. A change to Ultimate itself, or to a project, goes to that project's @ultimate, as
+   "Projects do their own work" in your prompt says: the owner's answer on the card, quoted and with their name, and the proposal in your words. Nothing
+   of the chats the report quotes goes along: everyone who may read that session would read it. Then archive the helper
+   (`pi__subagents__tools__stop({ name, archive: true })`).

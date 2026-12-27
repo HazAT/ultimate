@@ -1,8 +1,9 @@
-// The test runs: each a persisted job outside any agent's run. One cut off by a restart is never run again, since its
-// command may not be repeatable (or may have caused the restart): what is left of it is ended and its agent is told.
+// The test runs: each a persisted job outside any agent's run. A reload of this plugin leaves its command running, and the
+// new code takes it over. One cut off by a restart is never run again, since its command may not be repeatable (or may
+// have caused the restart): what is left of it is ended and its agent is told.
 // Server code of this plugin only: it checks no caller.
-import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
-import { readdir, rm, stat } from "node:fs/promises";
+import { existsSync, mkdirSync } from "node:fs";
+import { open, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import {
@@ -28,7 +29,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { endLeftover, runCommand } from "../shared/command.ts";
+import { endLeftover, lastingAt, runCommand } from "../shared/command.ts";
 import { deliver } from "../shared/deliver.ts";
 import { type TestEnd, TestResult } from "./contract.ts";
 import { Started } from "./own.ts";
@@ -38,9 +39,6 @@ import { endText } from "./words.ts";
 
 /** How long a run may take when its agent names no limit, in seconds. */
 const LIMIT = 30 * 60;
-
-/** The most bytes a log keeps, so that a runaway command doesn't fill the disk. */
-const LOG_BYTES = 50_000_000;
 
 /** How long logs stay, in ms. */
 const LOG_AGE = 14 * 24 * 3_600_000;
@@ -76,7 +74,8 @@ const RunJob = crewPlugin.job("run", {
 	version: 1,
 	args: RunArgs,
 	result: Ended,
-	persist: { resume: "abandon" },
+	// The run itself says what is left of one a restart cut off.
+	persist: { resume: "rerun" },
 });
 
 /** Ends what a crash left of a run, then tells its conversation; `end: null` tells nobody (it was cancelled). */
@@ -88,7 +87,7 @@ const TellJob = crewPlugin.job("tell", {
 });
 
 export const TestRuns = crewPlugin.local("runs", {
-	version: 4, // what people see of them
+	version: 5, // no `busy`: a reload cuts no run off
 	params: {},
 	members: {
 		/** Starts a run; the same `call` of a session again answers the run it started, while that runs. */
@@ -111,8 +110,6 @@ export const TestRuns = crewPlugin.local("runs", {
 		now: arr(obj({ run: RunArgs, ended: bool() })),
 		/** The end of what run `run` of `session` printed so far; `null`: no such run is under way. */
 		output: method(obj({ session: SessionId, run: RunId }), union([str(), nul()])),
-		/** Whether any session's is under way: a reload of this plugin cuts it off. */
-		busy: method(obj({}), bool()),
 		/**
 		 * Ends run `run` of `session`, or all of its runs, and resolves once their processes are gone. `by`: the person who
 		 * stopped it, whom its agent is then told; without one it hears nothing.
@@ -171,10 +168,17 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 		});
 
 		const runs = self.job(RunJob, {
-			run: (args, ctx) =>
-				runTest(args, ctx.abortSignal ?? new AbortController().signal, (text) =>
-					printed.set(args.run, ((printed.get(args.run) ?? "") + text).slice(-TAIL)),
-				),
+			run: async (args, ctx) => {
+				const heard = (text: string) => printed.set(args.run, ((printed.get(args.run) ?? "") + text).slice(-TAIL));
+				const { command, folder, log } = args;
+				if (lastingAt(pidFileOf(log))?.command === command) heard(await tailOf(log));
+				// Begun before a restart: it doesn't run again.
+				else if (existsSync(log)) {
+					await endLeftover(pidFileOf(log));
+					return { outcome: "cut-off", reason: "", command, folder, log, ms: 0, tail: "" } as const;
+				}
+				return runTest(args, ctx.abortSignal ?? new AbortController().signal, heard);
+			},
 			finish: (outcome, tx) => {
 				const { args } = outcome;
 				const start = (end: TestEnd | null) => void tx.start(tells, { run: args, end }, { key: args.run });
@@ -237,7 +241,6 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 				)
 					? plain(printed.get(run) ?? "")
 					: null,
-			busy: async () => runs.running.value.some(({ phase }) => phase !== "blocked"),
 			cancel: async ({ session, run, by }, ctx) => {
 				const found = runs.running.value.flatMap((entry) =>
 					entry.phase === "running" &&
@@ -267,49 +270,43 @@ const plain = (text: string) =>
 		.map((line) => line.slice(line.lastIndexOf("\r", line.length - 2) + 1))
 		.join("\n");
 
-/** Runs one test to its end, all it prints into its log, and to `heard`. */
+/** Runs one test to its end, or takes over the one a reload left running; all it prints goes into its log, and to `heard`. */
 async function runTest(
-	{ command, folder, limit, log }: RunRow,
+	{ run, command, folder, limit, log }: RunRow,
 	signal: AbortSignal,
 	heard: (text: string) => void,
 ): Promise<TestEnd> {
-	const startedAt = Date.now();
-	const file = openSync(log, "w", 0o600);
-	let left = LOG_BYTES;
-	let kept = true;
-	const keep = (text: string) => {
-		if (left <= 0 || !kept) return;
-		const bytes = Buffer.from(text);
-		try {
-			writeSync(file, bytes.subarray(0, left));
-			left -= bytes.length;
-			if (left <= 0) writeSync(file, `\n[the log ends here: ${LOG_BYTES} bytes]\n`);
-		} catch {
-			kept = false;
-		}
+	const ran = await runCommand(command, {
+		cwd: folder,
+		pidFile: pidFileOf(log),
+		signal,
+		limits: { total: limit * 1_000 },
+		onOutput: heard,
+		lasting: { about: run },
+		log,
+	});
+	return {
+		outcome: ran.ok ? "passed" : "failed",
+		reason: ran.ok ? "" : ran.reason,
+		command,
+		folder,
+		ms: Date.now() - startOf(run),
+		tail: plain(ran.output),
+		log: existsSync(log) ? log : "",
 	};
+}
+
+/** The end of what log `log` holds so far. */
+async function tailOf(log: string): Promise<string> {
+	const file = await open(log).catch(() => undefined);
+	if (file === undefined) return "";
 	try {
-		const ran = await runCommand(command, {
-			cwd: folder,
-			pidFile: pidFileOf(log),
-			signal,
-			limits: { total: limit * 1_000 },
-			onOutput: (text) => {
-				keep(text);
-				heard(text);
-			},
-		});
-		return {
-			outcome: ran.ok ? "passed" : "failed",
-			reason: ran.ok ? "" : ran.reason,
-			command,
-			folder,
-			ms: Date.now() - startedAt,
-			tail: plain(ran.output),
-			log: kept ? log : "",
-		};
+		const { size } = await file.stat();
+		const bytes = Buffer.alloc(Math.min(size, TAIL * 4));
+		await file.read(bytes, 0, bytes.length, size - bytes.length);
+		return bytes.toString("utf8");
 	} finally {
-		closeSync(file);
+		await file.close();
 	}
 }
 

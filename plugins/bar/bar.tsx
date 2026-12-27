@@ -17,7 +17,7 @@ import { Guard } from "../shared/guard.tsx";
 import { phonePanel, usePhonePlace } from "../shared/phone-panel.ts";
 import styles from "./bar.module.css";
 import { type BarItem, BarItems } from "./contract.web.ts";
-import { InPanel } from "./item.tsx";
+import { CloseDetail, InPanel } from "./item.tsx";
 import { messages } from "./messages.ts";
 
 export function Bar() {
@@ -107,7 +107,9 @@ function More({ children }: { readonly children: ReactNode }) {
 			<Popover.Portal>
 				<Popover.Positioner align="end" side="top" sideOffset={4} {...place}>
 					<Popover.Popup className={`${styles.detail} ${styles.stack} ${phonePanel}`}>
-						<InPanel value={narrow}>{children}</InPanel>
+						<CloseDetail value={() => popup.onOpenChange(false)}>
+							<InPanel value={narrow}>{children}</InPanel>
+						</CloseDetail>
 					</Popover.Popup>
 				</Popover.Positioner>
 			</Popover.Portal>

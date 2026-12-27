@@ -181,3 +181,4 @@ sessions people start there. The project's own skills stay. Ultimate above all p
 ## When it is off
 
 Its Home is gone, Pi Roam's own is back in its place, and new projects are set up by hand. What it made stays, Ultimate with its rights and the projects' setting of skills too.
+The agents' tools that it answers fail: `set_up_project` and `repository_settings` of Ultimate, `repository_settings`, `coordinator` and `configure` of @ultimate, and a coordinator's `settings`.

@@ -261,7 +261,7 @@
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 }
 
-/* The start of the conversation: between two dashed rules, as the fork line (`../branches/handoff-card.module.css`). */
+/* The start of the conversation: between two dashed rules, as the fork line (`../branches/handoff-card.css.ts`). */
 :root [data-transcript-edge="start"] {
 	gap: 0.75rem;
 	block-size: 1.25rem;
@@ -296,7 +296,7 @@
 	--ultimate-gap-near: 0.5rem;
 	--ultimate-gap-part: 0.875rem;
 	--ultimate-gap-turn: 1.25rem;
-	/* What a line with a sign counts as: its sign (`../shared/event-card.module.css`, `run-line.module.css`). */
+	/* What a line with a sign counts as: its sign (`../shared/event-card.css.ts`, `run-line.module.css`). */
 	--ultimate-line: 0.875rem;
 	/* Lines that follow each other are a cell high; below zero it is taken from the room of a part. */
 	--ultimate-gap-line: calc(1.5rem - var(--ultimate-line) - var(--ultimate-gap-part));
@@ -518,7 +518,7 @@
 	}
 }
 
-/* Pi Roam's own cards, framed as our sections are (`../shared/event-card.module.css`): a question or another request, its
+/* Pi Roam's own cards, framed as our sections are (`../shared/event-card.css.ts`): a question or another request, its
  * answer as an agent reads it, and what a subagent, another session's agent or a plugin
  * says in words. */
 [data-transcript-entry] [data-reveal-border],
@@ -722,7 +722,7 @@
 			}
 		}
 
-		/* A line as that of our news (`../shared/event-card.module.css`): only what it unfolds to is framed. */
+		/* A line as that of our news (`../shared/event-card.css.ts`): only what it unfolds to is framed. */
 		&:has(> [data-ultimate-message]) {
 			border: 0;
 			background: none;

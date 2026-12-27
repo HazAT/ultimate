@@ -15,7 +15,7 @@ import {
 	sleep,
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, type ListedSource, PI_ROAM_CODE, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { between, codeAt, commitAt, commitOf, headOf, madeOf, uncommittedIn, versionAt } from "./commits.ts";
+import { between, codeAt, commitAt, commitOf, headOf, releaseOf, uncommittedIn, versionAt } from "./commits.ts";
 import { type Code, type PluginSource, Runs, type Told } from "./contract.ts";
 import { barPlugin } from "./plugin.ts";
 
@@ -45,6 +45,12 @@ type Found = {
 	readonly rows: readonly PluginRow[];
 	readonly listed: ListedSource | undefined;
 };
+
+/** The commit Pi Roam's checkout was at when this process started; empty: not known, or no checkout. */
+export async function roamStarted(): Promise<string> {
+	notes.roam ??= await commitAt(PI_ROAM_CODE.root, Date.now() - process.uptime() * 1_000);
+	return notes.roam;
+}
 
 export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 	let told: Told | null = null;
@@ -114,8 +120,7 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 			});
 
 			const pass = async () => {
-				if (notes.roam === undefined)
-					notes.roam = await commitAt(PI_ROAM_CODE.root, Date.now() - process.uptime() * 1_000);
+				await roamStarted();
 				const news = new Map<string, Note>();
 				for (const found of sources()) {
 					if (!isLoaded(found)) continue;
@@ -133,7 +138,7 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 				notes.lookedAt = Date.now();
 				const failing = failingOf();
 				told = {
-					roam: await roamNow(notes.roam, runtime.value),
+					roam: await roamNow(await roamStarted(), runtime.value),
 					sources: await Promise.all(
 						sources().map((found) =>
 							sourceNow(found, notes.sources.get(found.folder), waiting(found.rows, []), failing),
@@ -210,7 +215,7 @@ async function roamNow(commit: string, { plugins, home }: ServerRuntime): Promis
 }
 
 /** pi.dev's folder of a build, and ours of one with our patches (`scripts/install/patches.mjs`). */
-const BUILD = /^(.*)\/pi-roam\/(\d{12})(-ultimate-[0-9a-f]+)?\/node_modules\/@earendil-works\/pi-roam$/;
+export const BUILD = /^(.*)\/pi-roam\/(\d{12})(-ultimate-[0-9a-f]+)?\/node_modules\/@earendil-works\/pi-roam$/;
 
 /** Pi Roam's code in `root` without git. */
 function built(root: string, version: string): Code {
@@ -258,20 +263,22 @@ async function sourceNow(
 	if (artifact?.kind === "git") {
 		// Its copy may have come without git's own folder.
 		const known = head === artifact.commit ? await commitOf(folder, head) : null;
-		const version = artifact.ref.kind === "tag" ? artifact.ref.name : "";
+		const { number, madeOf } = releaseOf(known);
+		const version = artifact.ref.kind === "tag" ? artifact.ref.name : number;
 		const commit = known ?? { id: artifact.commit, title: "", at: 0 as never };
-		return { ...about, version, git: true, commit, madeOf: madeOf(known) };
+		return { ...about, version, git: true, commit, madeOf };
 	}
 	if (head === "") return { ...about, version: versions.length === 1 ? versions[0]! : "", git: false, commit: null };
 	const commit = note === undefined ? null : await commitOf(folder, note.commit);
 	const isBehind = waits && note !== undefined && note.commit !== head;
 	const newer = isBehind ? await between(folder, note.commit, head) : { count: 0, commits: [] };
+	const { number, madeOf } = releaseOf(commit);
 	return {
 		...about,
-		version: "",
+		version: number,
 		git: true,
 		commit,
-		madeOf: madeOf(commit),
+		madeOf,
 		edited: note?.edited ?? false,
 		uncommitted: await uncommittedIn(folder),
 		next: isBehind ? await commitOf(folder, head) : null,
