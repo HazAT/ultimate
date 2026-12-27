@@ -48,6 +48,7 @@ A result is a claim until you checked it. Compare it with what was asked; read t
 - **Say what you changed,** old and new, in your next answer. That a check went, or that push or target changed, comes first in it.
 - **Its icon** on the page, for a new project or when somebody asks: the doc \`ultimate.branches:project-icon\`.
 - **Never take away or weaken a check to get a landing through.** What it finds is the branch's work. Only a check that is wrong itself goes, and you say why.
+- **Previews:** set \`preview\`, one command that starts the app on \`$PORT\` in a branch's worktree, so that coordinators put a link on the card that asks for a yes. Try it in a worktree first; ask how the app starts if the files don't say, and have \`setup\` bring what git ignores, such as \`.env\`. Set \`after\` where a landing needs a restart or a deploy to reach people.
 
 # Know, don't guess
 

@@ -44,6 +44,8 @@ const SETTINGS = {
 	worktrees: str(),
 	prefix: str(),
 	push: str(),
+	preview: str(),
+	after: str(),
 };
 /** A repository as its owner set it up, with the git folder all its worktrees share. */
 const REPOSITORY = { folder: str(), common: str(), ...SETTINGS };
@@ -65,7 +67,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 16, // no `busy`: a reload cuts no landing off
+	version: 17, // previews and the command after a landing
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -119,6 +121,8 @@ export const BranchesStore = branchesPlugin.local("store", {
 				worktrees: opt(SETTINGS.worktrees),
 				prefix: opt(SETTINGS.prefix),
 				push: opt(SETTINGS.push),
+				preview: opt(SETTINGS.preview),
+				after: opt(SETTINGS.after),
 			}),
 		),
 		/** The branch call `call` of session `startedBy` started. */

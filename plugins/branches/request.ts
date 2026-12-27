@@ -30,6 +30,8 @@ const LandingInput = obj({
 	setup: arr(str()),
 	/** The remote the target is pushed to afterwards; empty: none. */
 	push: str(),
+	/** Run in the repository's folder once the target moved; empty: none. */
+	after: str(),
 	/** The command that shows the whole change on This device. */
 	diff: str(),
 });
@@ -40,8 +42,11 @@ export type LandingInput = Static<typeof LandingInput>;
  * Pi Roam gives requests by rung, so `to` names the owner, and the server looks at the owner flag again.
  */
 export const LandingApproval = branchesPlugin.request("landing", {
-	version: 2,
-	migrate: { input: (old) => ({ ...(old as LandingInput), machine: "" }), answer: () => ({}) },
+	version: 3, // the command after a landing
+	migrate: {
+		input: (old) => ({ machine: "", after: "", ...(old as Partial<LandingInput>) }) as LandingInput,
+		answer: () => ({}),
+	},
 	input: LandingInput,
 	answer: obj({}),
 	answeredBy: { atLeast: admin },

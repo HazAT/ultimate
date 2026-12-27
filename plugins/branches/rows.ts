@@ -59,8 +59,8 @@ export const isAtWork = ({ state, session, problem, cleanup }: BranchRow) =>
 export const AWAY_KEPT = `${AWAY}. It is tried again`;
 
 export function settingsOf(row: Pick<RepositoryRow, keyof RepositorySettings>): RepositorySettings {
-	const { folder, target, checks, setup, isolate, worktrees, prefix, push } = row;
-	return { folder, target, checks, setup, isolate: isolate === 1, worktrees, prefix, push };
+	const { folder, target, checks, setup, isolate, worktrees, prefix, push, preview, after } = row;
+	return { folder, target, checks, setup, isolate: isolate === 1, worktrees, prefix, push, preview, after };
 }
 
 export function branchOf(row: BranchRow): Branch {

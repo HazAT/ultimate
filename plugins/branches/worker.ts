@@ -40,6 +40,7 @@ import {
 	Cleanup,
 	ConcludeArgs,
 	isCoordinator,
+	Preview,
 	RepositoryKind,
 	StartArgs,
 	SubmitArgs,
@@ -75,7 +76,7 @@ export default defineFacet((host, self) => {
 		return {
 			tools: [
 				...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
-				...(coordinates ? [settings()] : []),
+				...(coordinates ? [settings(), { ...preview(), direct: true as const }] : []),
 			].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
 			...(branch && { again: againWhen([branch], isCoordinator) }),
 			prompt: [
@@ -299,12 +300,32 @@ function list() {
 	});
 }
 
+function preview() {
+	return defineTool({
+		name: "preview",
+		description:
+			"For a branch's own session, where the project sets how its app starts: starts it from your worktree, anew if it runs, and answers `{ url, local, endsAt, note }` once it answers. " +
+			"`url` opens it for the owner alone, on any of their devices; `null` where this Pi can't forward, and `note` says why. `local` works only on this machine. " +
+			"Put `url` on the card that asks for a yes. It ends when the branch lands or is concluded, after 24 hours, or for newer ones beyond two in the project.",
+		parameters: obj({}),
+		structuredOutputSchema: Preview,
+		scope: "main",
+		execute: async (_args, api, context) =>
+			answered(
+				await chord(
+					async (ctx) => (await mine(ctx)).preview({ conversation: conversationKey(api.conversationId) }, ctx),
+					context,
+				),
+			),
+	});
+}
+
 /** For coordinators alone: @ultimate has a tool of its own for them, which sets them too. */
 function settings() {
 	return defineTool({
 		name: "settings",
 		description:
-			"Reads how this project lands, its Repository settings: checks with their limits in minutes, setup commands, push, target and isolation. " +
+			"Reads how this project lands, its Repository settings: checks with their limits in minutes, setup commands, push, target, isolation, how its app starts (`preview`) and what runs after a landing (`after`). " +
 			"You can't change them: tell whoever started you what should be different, and why. Everyone who reads here reads what you write of it.",
 		parameters: obj({}),
 		structuredOutputSchema: RepositoryNow,
