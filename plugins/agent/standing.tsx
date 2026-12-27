@@ -147,7 +147,11 @@ function Session({
 	session,
 	quiet,
 	isGlobal,
-}: { readonly session: SessionId; readonly quiet: boolean; readonly isGlobal: boolean }) {
+}: {
+	readonly session: SessionId;
+	readonly quiet: boolean;
+	readonly isGlobal: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const located = useLocate({ kind: "workspace", workspace: session });
 	const archived = useHeld(
@@ -156,7 +160,8 @@ function Session({
 		ARCHIVED,
 	);
 	if (located.kind === "ready") return null;
-	if (archived.kind === "ready") return <Archived isGlobal={isGlobal} parent={archived.held.data.parent} session={session} />;
+	if (archived.kind === "ready")
+		return <Archived isGlobal={isGlobal} parent={archived.held.data.parent} session={session} />;
 	if (quiet) return null;
 	const failed = [located, archived].find((each) => each.kind === "failed");
 	if (failed?.kind === "failed") return <ErrorLine text={failed.error} />;
@@ -170,7 +175,11 @@ function Archived({
 	session,
 	parent,
 	isGlobal,
-}: { readonly session: SessionId; readonly parent: WorkspaceId; readonly isGlobal: boolean }) {
+}: {
+	readonly session: SessionId;
+	readonly parent: WorkspaceId;
+	readonly isGlobal: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const hold = useWorkspace(parent, NOTHING);
 	const move = hold.kind === "ready" ? hold.held.can.move : undefined;

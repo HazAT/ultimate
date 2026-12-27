@@ -210,8 +210,10 @@ const SETTINGS = {
 		),
 	),
 };
+
 /** What `setup` refuses by itself (`wanted.ts`, `othersHere`). */
-const OTHERS_HERE = "Where somebody who is no owner has a role in this Pi, a change needs an owner's own message or answer here.";
+const OTHERS_HERE =
+	"Where somebody who is no owner has a role in this Pi, a change needs an owner's own message or answer here.";
 
 const SETTINGS_TOLD =
 	"All fields of a call are set, or none. Only read, it also has in `found` what the folder itself says: an older Ultimate's " +
