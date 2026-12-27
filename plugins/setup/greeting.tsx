@@ -146,6 +146,12 @@ function PiGreeting({ fill, ...chat }: Known) {
 		<Words about={t("greetPi")} chat={chat} hello={t("helloPi")} writes={fill !== undefined}>
 			{fill === undefined ? null : (
 				<>
+					<Press
+						line={t("getStartedLine")}
+						name="start"
+						onPress={() => fill(t("getStartedWords"))}
+						title={t("getStarted")}
+					/>
 					{isOwner ? (
 						<Press
 							line={t("startProjectLine")}
@@ -166,7 +172,6 @@ function PiGreeting({ fill, ...chat }: Known) {
 						onPress={() => fill(t("askBrokenWords"))}
 						title={t("askBroken")}
 					/>
-					<Press line={t("askHowLine")} name="how" onPress={() => fill(t("askHowWords"))} title={t("askHow")} />
 				</>
 			)}
 		</Words>

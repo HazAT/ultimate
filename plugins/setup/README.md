@@ -55,7 +55,7 @@ only to the provider its chat runs on. Settings, Functions chooses another model
 Pi Roam lets no plugin take another's app off that list; both open this one. **Pi Roam's own Home** is there too, as "Pi Roam Home". What it has besides is also in the Pi's Settings, the gear below the sidebar: the model providers and adding one ("New here"), Session defaults, Radius
 with opening this Pi from anywhere, and Backup. The sessions are in the sidebar, and the tour starts below a new session's message box.
 
-**An empty chat of @ultimate** says what it is for and offers things to press. A press only writes into the message box; nothing is sent by itself. No agent reads that greeting, and it goes with the
+**An empty chat of @ultimate** says what it is for and offers things to press. Ultimate's own, above the projects, says to just talk to it, and its first key, "Get me started", has it explain itself, ask where the person's code lives and how they like answers, and offer a first project. A press only writes into the message box; nothing is sent by itself. No agent reads that greeting, and it goes with the
 first message.
 
 ## A project an owner tells Ultimate to set up
