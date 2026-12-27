@@ -40,6 +40,9 @@ import { endText } from "./words.ts";
 /** How long a run may take when its agent names no limit, in seconds. */
 const LIMIT = 30 * 60;
 
+/** How long a run may print nothing while its processes do no work either, in ms: then it hangs. */
+const IDLE = 20 * 60_000;
+
 /** How long logs stay, in ms. */
 const LOG_AGE = 14 * 24 * 3_600_000;
 
@@ -280,7 +283,7 @@ async function runTest(
 		cwd: folder,
 		pidFile: pidFileOf(log),
 		signal,
-		limits: { total: limit * 1_000 },
+		limits: { total: limit * 1_000, idle: IDLE },
 		onOutput: heard,
 		lasting: { about: run },
 		log,

@@ -82,7 +82,7 @@ The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, message?, 
 
 A command is asked of Editors and up, anything else of Participants and up. The right to the machine is asked for at every read and every key.
 
-**A plugin's server code** asks for a command too (`ToDos` in `contract.server.ts`), as [an automation](../automations/README.md) does whose sign-in is gone. Its card stands in the Inbox alone, no agent gets anything of it, and the card says so.
+**A plugin's server code** asks for a command too (`ToDos` in `contract.server.ts`), as [an automation](../automations/README.md) does whose sign-in is gone, or leaves a note, as [the watchdog](../crew/README.md#the-watchdog) does. Its card stands in the Inbox alone, no agent gets anything of it, and the card says so.
 
 **A plugin's page** puts words into a chat's box as **Put in chat** does, with `useHandOver` from `contract.web.ts`: the status bar's **Update with Ultimate…** does.
 

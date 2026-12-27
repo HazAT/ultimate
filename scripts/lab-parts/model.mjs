@@ -1,6 +1,6 @@
 // The scripted model behind an OpenAI-compatible endpoint: no provider, no cost. The newest message that names a script
 // picks it; how many answers followed that message is the step. Each step is
-// { think, say, calls, fail, body, cut, pace, needs, usage }: `fail` is a status, `body` what the provider then says as text.
+// { think, say, calls, fail, body, cut, hang, pace, needs, usage }: `fail` is a status, `body` what the provider then says as text.
 import { appendFileSync, readFileSync } from "node:fs";
 import { BUSY, usageIn } from "./busy-script.mjs";
 import { PRINTS } from "./prints-script.mjs";
@@ -201,6 +201,12 @@ export const SCRIPTS = [
 		about: "the provider's connection breaks in the middle of the answer, once; the retry answers",
 		match: /\bCUT\b/,
 		steps: () => [{ say: "The second try got through.", cut: "This answer stops in the" }],
+	},
+	{
+		name: "HANG",
+		about: "the provider takes the request and never answers, until the run is stopped; then it answers",
+		match: /\bHANG\b/,
+		steps: () => [{ hang: true }],
 	},
 	{
 		name: "MACHINE <name> <folder> <command>",
@@ -444,7 +450,7 @@ export async function answerModel(request, response, log) {
 	} catch (error) {
 		step = { say: `The script in this message is broken: ${error.message}` };
 	}
-	const { think = "", say = "", calls = [], fail, body: refusal, cut, pace = 8, usage } = step;
+	const { think = "", say = "", calls = [], fail, body: refusal, cut, hang, pace = 8, usage } = step;
 	if (fail !== undefined)
 		return response
 			.writeHead(fail, { "content-type": "application/json" })
@@ -461,6 +467,8 @@ export async function answerModel(request, response, log) {
 		}
 	};
 	send({ role: "assistant" });
+	// Open until the client gives up: as a provider that never answers.
+	if (hang === true) return;
 	const key = JSON.stringify(messages.findLast(({ role }) => role === "user"));
 	if (cut !== undefined && !cutAlready.delete(key)) {
 		cutAlready.add(key);

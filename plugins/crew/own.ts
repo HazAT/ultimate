@@ -61,6 +61,15 @@ export const Tests = crewPlugin.remote("tests", {
 	},
 });
 
+/** For session `session`'s own worker: that a command of conversation `conversation` works, though it prints nothing. */
+export const Working = crewPlugin.remote("working", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: { working: method(obj({ conversation: ConversationKey })) },
+});
+
 /** For session `session`'s own worker: its project's agents. */
 export const AgentsOf = crewPlugin.remote("agents-of", {
 	version: 2,
