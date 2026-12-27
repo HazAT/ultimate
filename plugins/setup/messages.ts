@@ -43,7 +43,7 @@ export const messages = setupPlugin.messages({
 		claudeMissing: "Not installed on this machine. Install it and log in, in a terminal there, then check again:",
 		claudeOut: "Installed, but not logged in. Run this in a terminal on this machine, then check again:",
 		claudeTerms:
-			"Under the hood, Ultimate pipes its agents' requests through the claude command, with your login. Anthropic wants other tools to use an API key instead, so it may count this against usage credits or stop it.",
+			"Under the hood, Ultimate pipes its agents' requests through the claude command, with your login, so they count against your plan's limits. Anthropic wants other tools to use an API key instead, and may stop this.",
 		checkAgain: "Check again",
 		claudeNoModels: "It is logged in and listed no models. Check again in a moment.",
 		claudeUnknown: "It didn't say whether it is logged in.",
@@ -147,7 +147,7 @@ export const messages = setupPlugin.messages({
 		claudeOut:
 			"Installiert, aber nicht angemeldet. Führe das in einem Terminal auf diesem Rechner aus und prüfe dann erneut:",
 		claudeTerms:
-			"Im Hintergrund leitet Ultimate die Anfragen seiner Agenten durch den Befehl claude, mit deinem Login. Anthropic will, dass andere Programme stattdessen einen API-Schlüssel nutzen, und kann das daher über Nutzungsguthaben abrechnen oder unterbinden.",
+			"Im Hintergrund leitet Ultimate die Anfragen seiner Agenten durch den Befehl claude, mit deinem Login, sie zählen also gegen die Limits deines Abos. Anthropic will, dass andere Programme stattdessen einen API-Schlüssel nutzen, und kann das unterbinden.",
 		checkAgain: "Erneut prüfen",
 		claudeNoModels: "Es ist angemeldet und hat keine Modelle genannt. Prüfe es gleich noch einmal.",
 		claudeUnknown: "Es hat nicht gesagt, ob es angemeldet ist.",
