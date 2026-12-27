@@ -522,3 +522,15 @@
 .said {
 	margin: 0;
 }
+
+/* Where a skill is from, and whether it was read: facts, after its name. */
+.tag {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.link {
+	color: var(--semantic-color-text-link);
+}

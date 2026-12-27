@@ -3,6 +3,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { thingPage } from "@earendil-works/pi-roam/v1/web";
 import { composerPart, entryRenderer, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentProps } from "react";
+import { SkillsWhy } from "../context/contract.web.ts";
 import { guarded, saying } from "../shared/guard.tsx";
 import {
 	AnswerEntry,
@@ -20,12 +21,14 @@ import { messages } from "./messages.ts";
 import { ASK_SPECIALIST, ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER } from "./names.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { SignOf } from "./signs.tsx";
+import { NoSkills } from "./skills-why.tsx";
 import { READ, SpecialistsPage } from "./view.tsx";
 
 const broken = saying(messages.message("broken"));
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	self.contribute(SkillsWhy, NoSkills);
 	thingPage(self, SpecialistsKind, {
 		title: messages.message("kindTitle"),
 		icon: () => <SignOf sign="star" />,

@@ -799,3 +799,51 @@ a.pageTitle:hover {
 		animation: none;
 	}
 }
+
+/* A skill read whole: its path with the switch between its text and its file, then the text as Markdown. */
+.skillPath {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	justify-content: space-between;
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.skillPath > span {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.skillSwitch {
+	box-sizing: border-box;
+	flex: none;
+	block-size: var(--u-cell, 1.5rem);
+	padding: 0 0.5rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-code);
+	cursor: pointer;
+}
+
+.skillSwitch:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.skillText {
+	color: color-mix(in oklab, var(--u-foreground) 90%, transparent);
+}
+
+/* A skill's headings are of its text, not of the chat: no larger than it. */
+.skillText :is(h1, h2, h3, h4, h5, h6) {
+	margin: 0.5rem 0 0.25rem;
+	font-size: inherit;
+	font-weight: 600;
+	line-height: inherit;
+}
+
+.skillText > :first-child > :first-child {
+	margin-block-start: 0;
+}

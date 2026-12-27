@@ -37,7 +37,8 @@ what it is for, its measures, what was tried. Read `designs/hardware.md` first.
 - **`description`:** what it is for, in a line of at most 200 characters without `<` or `>`. The sidebar cuts it after about 25.
 - **`sign`:** `star` (left out), `pen`, `film`, `cube`, `game`, `music`, `camera`, `book`, `chart`, `code`, `globe` or `wrench`.
 - **`family`:** the model family its new chats start on, `review`, `fast`, `tiny` or `design` ([crew](../crew/README.md#model-families)). Left out, or where none is set, they start as new sessions of the project do.
-- **`skills`:** the names of the skills it is told of. Others aren't listed to it. One that isn't found is named to it as missing.
+- **`skills`:** the names of the skills it is told of, of those the project's agents get: the repository's `.pi/skills/` and `.agents/skills/` ([setup](../setup/README.md#skills)). A skill for it alone goes
+  there too, named only here; the project's other agents see it listed. Others aren't listed to it. One that isn't found is named to it as missing. Its context's details say which it has.
 - **`tools`:** any of `read`, `bash`, `write`, `edit`, and tool groups by the name agents see, such as `mcp__printer` or `pi__canvas__board`, or
   single tools of a group ([below](#single-tools-of-a-group)). It gets none that a session of the project wouldn't have. One that isn't found is named to it as missing.
 - **`writes`:** folders from the repository's top, in which `write` and `edit` work and whose files it may commit. Never the whole repository, and none that starts with a dot. Left out: none.

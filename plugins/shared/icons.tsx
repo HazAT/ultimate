@@ -45,6 +45,10 @@ export const Cross = lucide("M18 6 6 18m0-12 12 12");
 export const Alert = lucide("m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4m0 4h.01");
 export const Branch = lucide("M15 6a9 9 0 0 0-9 9V3m9 3a3 3 0 1 0 6 0 3 3 0 1 0-6 0M3 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0");
 export const Merge = lucide("M15 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M3 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0m3 15V9a9 9 0 0 0 9 9");
+/** A skill's sign: the cap the transcript gives a skill that is read. */
+export const CapIcon = lucide(
+	"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0zM22 10v6M6 12.5V16a6 3 0 0 0 12 0v-3.5",
+);
 export const Timer = lucide("M10 2h4m-2 12 3-3M4 14a8 8 0 1 0 16 0 8 8 0 1 0-16 0");
 export const Flag = lucide(
 	"M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528",

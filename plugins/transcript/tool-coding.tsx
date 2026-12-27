@@ -3,10 +3,12 @@ import { codeLanguage, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { FileLinks, useFileLink } from "@earendil-works/pi-roam/v1/web/files";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Fragment, use, useMemo } from "react";
+import { Fragment, use, useMemo, useState } from "react";
 import { type CommandStep, type ReadCommand, readCommand } from "../shared/command-words.ts";
 import { about, tokensIn } from "../shared/figures.ts";
 import { Out } from "../shared/icons.tsx";
+import { PageMarkdown } from "../shared/page-markdown.tsx";
+import { isHome, readWholeBy } from "../shared/prompt.ts";
 import { type DiffRow, editRows, patchRows } from "./diff-rows.ts";
 import { messages } from "./messages.ts";
 import styles from "./tool-call.module.css";
@@ -22,6 +24,7 @@ import {
 	NoOutput,
 	Output,
 	Printed,
+	Prose,
 	REACHABLE,
 	Section,
 	Shell,
@@ -200,9 +203,9 @@ function FileTitle({ call }: Of) {
 }
 
 /** Opens the file beside the conversation, where the reader may see it; it asks nothing before it is pressed. */
-function openFile(lineOf?: (call: ToolCall) => number | undefined) {
+function openFile(lineOf?: (call: ToolCall) => number | undefined, fileOf: (call: ToolCall) => string = pathOf) {
 	return function OpenFile({ call }: Of) {
-		const path = pathOf(call);
+		const path = fileOf(call);
 		return path === "" || call.status === "pending" ? null : (
 			<FileLinks session={call.session}>
 				<FileButton line={lineOf?.(call)} path={path} />
@@ -236,7 +239,27 @@ const numberArg = (call: ToolCall, name: string) => {
 const lineCount = (text: string) => (text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0));
 const failed = ({ status }: ToolCall) => status === "error";
 
-const skillOf = (path: string) => (path.endsWith("/SKILL.md") ? path.split("/").at(-2) || undefined : undefined);
+/** The skill file a call reads whole, by `read` or a lone `cat`; a part of one is a plain read. */
+function skillFileOf(call: ToolCall): string | undefined {
+	const path = readWholeBy(call.name, argsOf(call));
+	const file = call.name === "read" ? pathOf(call) : path;
+	return path !== undefined && file?.endsWith("/SKILL.md") ? file : undefined;
+}
+
+/** A skill's file: its front matter's name and description, and its text after that. */
+function skillText(path: string, file: string) {
+	const head = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(file);
+	const field = (name: string) =>
+		new RegExp(`^${name}:\\s*(.*)$`, "m")
+			.exec(head?.[1] ?? "")?.[1]
+			?.trim()
+			.replace(/^(["'])(.*)\1$/, "$2");
+	return {
+		name: field("name") || path.split("/").at(-2) || "",
+		description: field("description") ?? "",
+		text: head === null ? file : file.slice(head[0].length).trim(),
+	};
+}
 
 const READ: Look = {
 	sign: FileText,
@@ -284,19 +307,75 @@ const READ: Look = {
 	},
 };
 
+/** A skill read whole: its name and where it is from, as Markdown below. */
 const SKILL: Look = {
-	...READ,
 	sign: Cap,
 	name: "skill",
-	Title: ({ call }) => (
-		<>
-			<span className={styles.brand}>{skillOf(pathOf(call))}</span>
-			<span className={styles.faint}>
-				{" · "}
-				<FileTitle call={call} />
+	Title: function SkillTitle({ call }) {
+		const { t } = useMessages(messages);
+		const path = skillFileOf(call) ?? "";
+		const { name } = skillText(path, call.status === "done" ? call.output : "");
+		return (
+			<>
+				<span className={styles.brand}>{name}</span>
+				<span className={styles.faint}> · {t(isHome(path) ? "skillHome" : "skillProject")}</span>
+			</>
+		);
+	},
+	Meta: function SkillMeta({ call }) {
+		const { t, locale } = useMessages(messages);
+		if (call.status !== "done" || call.output === "") return null;
+		return (
+			<span>
+				{t("tokens", about(tokensIn(call.output.length), locale))}
+				<span className={styles.lines}> · {t("lines", lineCount(call.output))}</span>
 			</span>
-		</>
-	),
+		);
+	},
+	Action: openFile(undefined, (call) => skillFileOf(call) ?? ""),
+	Body: function SkillBody({ call }) {
+		const { t } = useMessages(messages);
+		const [whole, setWhole] = useState(false);
+		const path = skillFileOf(call) ?? "";
+		const shown = useShortPath(path, call);
+		if (call.status !== "done" || call.output === "")
+			return (
+				<>
+					{call.output === "" ? <NoOutput call={call} /> : <Output call={call} />}
+					<Diagnostics call={call} />
+				</>
+			);
+		const { description, text } = skillText(path, call.output);
+		return (
+			<>
+				<Section tone="faint">
+					<span className={styles.skillPath}>
+						<span title={path}>{shown}</span>
+						<button
+							aria-pressed={whole}
+							className={styles.skillSwitch}
+							data-ultimate-key=""
+							onClick={() => setWhole(!whole)}
+							type="button"
+						>
+							{t(whole ? "skillAsText" : "skillAsFile")}
+						</button>
+					</span>
+				</Section>
+				{whole ? (
+					<Code code={call.output} language="markdown" />
+				) : (
+					<Section>
+						{description === "" ? null : <Prose>{description}</Prose>}
+						<div className={styles.skillText}>
+							<PageMarkdown text={text} />
+						</div>
+					</Section>
+				)}
+				<Diagnostics call={call} />
+			</>
+		);
+	},
 };
 
 const WRITE: Look = {
@@ -379,9 +458,9 @@ const EDIT: Look = {
 export function codingLook(call: ToolCall): Look | undefined {
 	switch (call.name) {
 		case "bash":
-			return BASH;
+			return skillFileOf(call) === undefined ? BASH : SKILL;
 		case "read":
-			return skillOf(pathOf(call)) === undefined ? READ : SKILL;
+			return skillFileOf(call) === undefined ? READ : SKILL;
 		case "write":
 			return WRITE;
 		case "edit":
