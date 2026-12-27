@@ -2,7 +2,7 @@
 // can, so that a person opens the change before saying yes to it. A job per start holds it: it ends with its command, after
 // `PREVIEW_MS`, when the branch lands or is concluded (`close`, from the cleanup) and at a restart of the Pi. A reload of
 // the plugin leaves it running (`lasting`), and the job's next run goes on with it.
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import {
@@ -271,7 +271,10 @@ export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 			},
 			close: async ({ branch }, ctx) => {
 				const row = await self.tx((tx) => tx.get(previews, { branch }), ctx);
-				if (row !== undefined) await end(row, ctx);
+				if (row === undefined) return null;
+				await end(row, ctx);
+				// Nobody reads it any more: the branch is over.
+				await rm(logOf(row), { force: true });
 				return null;
 			},
 		};
