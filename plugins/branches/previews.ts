@@ -112,11 +112,15 @@ export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 				reportError(`branches: closing the forward of a preview on port ${forward}`, error, ctx);
 			}
 		};
-		/** Ends `row`'s run and its forward, unless a newer run took its place. */
-		const end = async (row: PreviewRow, ctx: Ctx<PiRoamPrincipal>) => {
+		/**
+		 * Ends `row`'s run and its forward, unless a newer run took its place. Its log stays where its command ended by itself
+		 * (`ended`): a start that waits for it to answer tells what it printed.
+		 */
+		const end = async (row: PreviewRow, ctx: Ctx<PiRoamPrincipal>, ended = false) => {
 			if (!(await claim(row, ctx))) return;
 			await endLeftover(pidFileOf(row));
 			await unforward(row, ctx);
+			if (!ended) await rm(logOf(row), { force: true });
 		};
 
 		const jobs: JobHandle<{ branch: BranchId; run: number }, unknown, undefined> = self.job(PreviewJob, {
@@ -147,10 +151,10 @@ export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 				} catch (error) {
 					// A reload leaves it running, for the next run of this job; a restart ends it, and that run cleans up.
 					if (signal.aborted) throw error;
-					await end(row, ctx);
+					await end(row, ctx, true);
 					throw error;
 				}
-				await end(row, ctx);
+				await end(row, ctx, true);
 				return {};
 			},
 		});
@@ -200,9 +204,10 @@ export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 					throw refused(`the preview command ended before it answered.${await printed(row)}`);
 				if (await answers(row.port)) return;
 			}
+			const said = await printed(row);
 			await end(row, ctx);
 			throw refused(
-				`the preview command didn't answer on its $PORT, ${row.port}, within ${UP_MS / 1000} seconds, and was stopped.${await printed(row)}`,
+				`the preview command didn't answer on its $PORT, ${row.port}, within ${UP_MS / 1000} seconds, and was stopped.${said}`,
 			);
 		};
 
@@ -271,10 +276,7 @@ export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 			},
 			close: async ({ branch }, ctx) => {
 				const row = await self.tx((tx) => tx.get(previews, { branch }), ctx);
-				if (row === undefined) return null;
-				await end(row, ctx);
-				// Nobody reads it any more: the branch is over.
-				await rm(logOf(row), { force: true });
+				if (row !== undefined) await end(row, ctx);
 				return null;
 			},
 		};
