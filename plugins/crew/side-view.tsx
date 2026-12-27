@@ -145,17 +145,23 @@ export function useBeside(session: SessionId): Beside | "loading" | undefined {
 	const info = useWorkspace(session, INFO);
 	const parent = info.kind === "ready" && info.held.data.info.present ? info.held.data.info.parent : null;
 	const above = useThings(parent ?? session, { kind: GlobalKind });
-	// Defined right where the session is: one above a project's sessions isn't theirs.
-	const row = above.kind === "ready" ? above.rows.findLast((each) => each.from === parent) : undefined;
+	const row = above.kind === "ready" ? above.rows.at(-1) : undefined;
 	const global = useThing(GlobalKind, parent ?? session, row && idOf(GlobalKind, row), SESSION);
+	const at = global.kind === "ready" ? global.held.data.session : null;
+	// Beside it is what stands where it stands, at the top of the Pi; not a session of a project without @ultimate.
+	const its = useWorkspace(at ?? undefined, INFO);
+	const where = its.kind === "ready" && its.held.data.info.present ? its.held.data.info.parent : null;
 	if (ultimate === undefined || branch === "loading" || specialist === "loading" || info.kind === "loading")
 		return "loading";
 	if (ultimate === session || branch !== undefined || specialist !== undefined) return undefined;
 	if (ultimate !== null) return { kind: "project", ultimate };
-	if (parent !== null && (above.kind === "loading" || (row !== undefined && global.kind === "loading")))
+	if (
+		above.kind === "loading" ||
+		(row !== undefined && global.kind === "loading") ||
+		(at !== null && its.kind === "loading")
+	)
 		return "loading";
-	const at = global.kind === "ready" ? global.held.data.session : null;
-	return at === null || at === session ? undefined : { kind: "pi", ultimate: at };
+	return at === null || at === session || where !== parent ? undefined : { kind: "pi", ultimate: at };
 }
 
 function HandOffKey({ session, conversation, ultimate }: Chat & { readonly ultimate: SessionId }) {

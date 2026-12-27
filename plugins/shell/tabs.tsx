@@ -345,10 +345,15 @@ function iconOf(coordinator: Pick<Tab, "hue"> | undefined, state: State, above: 
 	return icon;
 }
 
-/** The tile of a chat beside @ultimate: a specialist's sign, else @ultimate's in grey. Nothing until it is known which. */
+/** The tile of a chat beside @ultimate: a specialist's sign, else @ultimate's in grey. Its room alone until it is known which. */
 function OwnTile({ session, state }: { readonly session: SessionId; readonly state: State }) {
 	const one = useSpecialistOf(session);
-	if (one === "loading") return null;
+	if (one === "loading")
+		return (
+			<span className={styles.unknown}>
+				<SideTile state={state} />
+			</span>
+		);
 	return one === undefined ? <SideTile state={state} /> : <SpecialistTile sign={one.is?.sign} state={state} />;
 }
 

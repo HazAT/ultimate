@@ -16,15 +16,15 @@ import "./entry-card.css";
 import { messages } from "./messages.ts";
 import { type Beside, useBeside } from "./side-view.tsx";
 
-/** Pi Roam's line at the start of a conversation, of a session's main one alone: not a helper's beside it. */
-const EDGE = [
-	'[data-coding-session] [data-pane="transcript"] [data-transcript-edge="start"]',
-	'[data-transcript-session] [data-transcript-edge="start"]',
-].join(", ");
-/** Whose: in the coding app, elsewhere in Pi Roam's own view of a session. */
+/** Pi Roam's line at the start of a conversation, in a session's view: in the coding app, elsewhere in Pi Roam's own. */
+const EDGE = ["[data-coding-session]", "[data-transcript-session]"]
+	.map((view) => `${view} [data-transcript-edge="start"]`)
+	.join(", ");
+/** Of the session's main conversation: on a desktop in the chat's pane, not a helper's beside it; a phone has one alone. */
+const isMain = (edge: Element) => edge.closest("[data-pane-body]")?.matches('[data-pane="transcript"]') ?? true;
 const sessionOf = (edge: Element) => {
-	const frame = edge.closest<HTMLElement>("[data-coding-session], [data-transcript-session]");
-	return (frame?.dataset.codingSession ?? frame?.dataset.transcriptSession) as SessionId | undefined;
+	const view = edge.closest<HTMLElement>("[data-coding-session], [data-transcript-session]");
+	return (view?.dataset.codingSession ?? view?.dataset.transcriptSession) as SessionId | undefined;
 };
 const PLACE = "data-ultimate-entry-place";
 
@@ -38,7 +38,7 @@ export function EntryCards() {
 		const places = new Map<Element, Placed>();
 		const look = () => {
 			let changed = false;
-			const edges = new Set(document.querySelectorAll(EDGE));
+			const edges = new Set([...document.querySelectorAll(EDGE)].filter(isMain));
 			for (const edge of edges) {
 				const session = sessionOf(edge);
 				const known = places.get(edge);

@@ -26,6 +26,12 @@ which sessions of other projects an agent may reach.
 A session somebody starts with the + beside "Sessions" is one, in a project with @ultimate: to brainstorm, to ask, to try something. Its start screen says so, with three keys that put the start of a message into
 the box. Its agent is told the same. It knows the project's rules and memory, not @ultimate's chat.
 
+- **Its chat starts with a card** in place of "Start of conversation": who one talks to (Ultimate in this project, a side chat), what its agent was given (the parts of its system prompt, its tools and skills,
+  the project memory, its context at the start: those of a coordinator's handoff card, folded), and that real work goes up to @ultimate with "Hand off to @ultimate". Its tab, its row in the sidebar and the line above its answers
+  have @ultimate's U in grey. A chat with a [specialist](../specialists/README.md) starts with such a card too, in its colour.
+- **Beside the Ultimate above all projects:** a session of the Pi's own, outside the projects, gets the same card, sign and line, and the way to Ultimate; there work for a project goes to that project's @ultimate. Only owners are
+  told of that Ultimate, so for others it is a plain session.
+- **Pi Roam has no part for the start of a chat,** so the card is put on the page right after its line, in the pane of the session's main conversation (`entry-card.tsx`). Where that line changes its name, Pi Roam's line stays.
 - **Handing off.** "Hand off to @ultimate" below the message box, or the same in your own words, has the agent write a draft: what is wanted, what was decided, what is open. You change it in its card and send it. What you
   changed stays in your browser until then. It arrives in @ultimate's chat as your message, with the way back to the session, which goes on as before. The agent isn't told whether you sent it.
 - **Who may:** people who may write both in the session and to @ultimate. A draft goes once, whoever sends it.
