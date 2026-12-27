@@ -4,7 +4,8 @@ import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { failedObjects, loadedAnew, reachesObjects } from "../objects.ts";
+import { git } from "../../shared/git.ts";
+import { changedAt, failedObjects, loadedAnew, reachesObjects } from "../objects.ts";
 
 const line = (at: Date, from: string, object: string, kind = "broken") =>
 	`${at.toISOString()} ${from}: ${JSON.stringify({ kind: "activation_failed", object, failure: { kind, error: `unavailable: ${object}: refused` } })}\n`;
@@ -13,7 +14,10 @@ it("finds objects of our plugins that failed to start, until their plugin is loa
 	const dir = await mkdtemp(join(tmpdir(), "loader-objects-"));
 	try {
 		const log = join(dir, "server.log");
-		const ours = new Set(["ultimate.ask", "ultimate.ask.more"]);
+		const ours = new Map([
+			["ultimate.ask", async () => 0],
+			["ultimate.ask.more", async () => 0],
+		]);
 		const now = new Date();
 		const before = new Date(Date.now() - process.uptime() * 1_000 - 60_000);
 		await writeFile(
@@ -62,6 +66,43 @@ it("counts a plugin loaded anew only where the change reaches its server or sess
 		assert.equal(await reaches("shared/b.ts"), true);
 		assert.equal(await reaches("bar/messages.ts"), false);
 		assert.equal(await reaches("bar/web.tsx"), false);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+it("leaves out what failed before a load that changed the plugin's objects, also when this plugin forgot that load", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "loader-mended-"));
+	try {
+		const repo = join(dir, "repo");
+		const plugin = join(repo, "ask");
+		await mkdir(plugin, { recursive: true });
+		const commit = async (file: string, text: string) => {
+			await writeFile(join(plugin, file), text);
+			await git(repo, ["add", "-A"]);
+			await git(repo, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", file]);
+			return git(repo, ["rev-parse", "HEAD"]);
+		};
+		await git(repo, ["init", "-q", "-b", "roam"]);
+		await writeFile(join(plugin, "server.ts"), 'import { s } from "./store.ts";\n');
+		await commit("store.ts", "export const s = 1;\n");
+		const log = join(dir, "server.log");
+		const old = new Date();
+		await writeFile(log, line(old, "pi-roam: host", "ultimate.ask.todo-store"));
+		await new Promise((done) => setTimeout(done, 1_100));
+		// The mend lands and is loaded; a change of its page alone after it starts nothing again.
+		await commit("store.ts", "export const s = 2;\n");
+		const loaded = await commit("web.tsx", "export {};\n");
+		const mended = await changedAt(repo, "roam", loaded, plugin);
+		assert.ok(mended > old.getTime() && mended <= Date.now(), "the move to the mend, by the branch's record");
+		const ours = new Map([["ultimate.ask", () => changedAt(repo, "roam", loaded, plugin)]]);
+		assert.deepEqual(await failedObjects(log, ours), []);
+		// It fails again after that load: it says so.
+		await appendFile(log, line(new Date(Date.now() + 1_000), "pi-roam: host", "ultimate.ask.todo-store"));
+		assert.deepEqual(
+			(await failedObjects(log, ours)).map(({ object }) => object),
+			["ultimate.ask.todo-store"],
+		);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}

@@ -28,7 +28,8 @@ project's @ultimate. On any other Pi it does nothing.
 - `ultimate.agent` or `ultimate.branches` loaded but silent, as after going back past a change of stored data;
 - an object of a plugin of ours that loaded and then fails to start, on the server or in a session: a store whose tables refuse its code, code that throws at its start. Pi Roam lists such a plugin as loaded and
   says so only in the server's log (`activation_failed`, `object_failed`), so the loader reads that log at each look. It counts from the line until a load changes that plugin's `server.ts` or `worker.ts`, or what they
-  import, which starts its objects again: if it still fails, the log says so again at once. A restart forgets it, and so does a load that changed only its page;
+  import, which starts its objects again: if it still fails, the log says so again at once. A load that changed only its page keeps it, a restart forgets it. Lines from before the last such load don't count:
+  when that was, git's record of the branch says, so that a loader loaded anew since doesn't take a mended failure for a new one;
 - packages that could not be installed, and a load that has to wait or that Pi Roam could not do.
 
 **A session that was only cut off** by a load restarts by itself. If another session took the new code in the same load, the card says that there is nothing to repair; else it counts as a failure, since broken code looks the same. The patch lost-message (`upstream/README.md`), or Pi Roam 1.12, removes one cause of that.
