@@ -49,7 +49,7 @@ export const STEPS = {
 	undone: "undone",
 } as const;
 
-const Steps = setupPlugin.table("steps", { version: 1, columns: Row, key: ["step"] });
+export const Steps = setupPlugin.table("steps", { version: 1, columns: Row, key: ["step"] });
 
 export const SetupStore = setupPlugin.local("store", {
 	version: 1,

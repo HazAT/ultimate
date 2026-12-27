@@ -29,7 +29,7 @@ import { unreadPlugin } from "./plugin.ts";
 /** One nobody looked at goes after this time, in ms: there are accounts that no person sits at. */
 const KEPT = 30 * 86_400_000;
 
-const Marks = unreadPlugin.table("marks", {
+export const Marks = unreadPlugin.table("marks", {
 	version: 1,
 	columns: {
 		person: PersonId,

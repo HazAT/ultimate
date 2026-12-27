@@ -39,7 +39,7 @@ const NONE = "" as SessionId;
  * name it is made with (`making`, `""`: nothing under way), by which a make cut off by a crash is found again.
  */
 const Row = { standing: StandingId, project: WorkspaceId, session: SessionId, making: str() };
-const Standings = agentPlugin.table("standings", {
+export const Standings = agentPlugin.table("standings", {
 	version: 1,
 	columns: Row,
 	key: ["standing"],
@@ -48,7 +48,7 @@ const Standings = agentPlugin.table("standings", {
 export const StandingRow = obj(Row);
 export type StandingRow = Static<typeof StandingRow>;
 
-const Memories = agentPlugin.table("memories", {
+export const Memories = agentPlugin.table("memories", {
 	version: 1,
 	columns: {
 		standing: StandingId,
@@ -63,14 +63,14 @@ const Memories = agentPlugin.table("memories", {
 });
 
 /** Which @ultimate is the global one, and the owner who made it. */
-const Globals = agentPlugin.table("globals", {
+export const Globals = agentPlugin.table("globals", {
 	version: 1,
 	columns: { standing: StandingId, maker: PersonId },
 	key: ["standing"],
 });
 
 /** The global ones that were taken off this Pi: none gets a session, and so no power, until it is set up again. */
-const Retired = agentPlugin.table("retired", { version: 1, columns: { standing: StandingId }, key: ["standing"] });
+export const Retired = agentPlugin.table("retired", { version: 1, columns: { standing: StandingId }, key: ["standing"] });
 
 const One = obj({ standing: StandingId });
 

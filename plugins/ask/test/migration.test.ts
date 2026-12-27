@@ -28,7 +28,7 @@ import type { AskId, Draft } from "../contract.ts";
 import { askPlugin } from "../plugin.ts";
 import { AskStore, AsksV2, DraftsV1, DraftsV2, serveStore } from "../store.ts";
 import type { TodoId } from "../todo.ts";
-import { serveTodoStore, TodoStore, TodosV1 } from "../todo-store.ts";
+import { serveTodoStore, TodoStore, TodosV1, TodosV2 } from "../todo-store.ts";
 
 /** Version 1's store, under its name, so that its tables are the same. */
 const OldStore = askPlugin.local("store", { version: 1, params: {}, members: { fill: method(obj({})) } });
@@ -155,6 +155,59 @@ it("goes on with a to-do of version 1", async () => {
 				// It names no chat: nothing said anywhere ends it.
 				await store.said({ chat, said: [{ person, text: "Sign in" }] }, context);
 				assert.deepEqual(await state(), { kind: "open" });
+			},
+		);
+	} finally {
+		rmSync(base, { recursive: true, force: true });
+	}
+});
+
+it("goes on with to-dos of version 2: open, done and sent", async () => {
+	const base = mkdtempSync(join(tmpdir(), "ultimate-ask-"));
+	const path = join(base, "store.db");
+	const [session, chat] = [ids.session("one"), ids.session("two")];
+	const conversation = "1" as ConversationKey;
+	const asked = { conversation, title: "Sign in", why: "I can't.", run: null, to: [{ person, name: "Ann" }] };
+	const said = { ...asked, title: "Say it", message: { text: "Hello", chat } };
+	const at = 5 as EpochMs;
+	const rows = [
+		{ todo: "open" as TodoId, asked, state: { kind: "open" as const }, chat: "" },
+		{ todo: "done" as TodoId, asked, state: { kind: "done" as const, at, person, name: "Ann" }, chat: "" },
+		{
+			todo: "sent" as TodoId,
+			asked: said,
+			state: { kind: "sent" as const, at, person, name: "Ann", changed: false },
+			chat,
+		},
+	];
+	const OldTodos = askPlugin.local("todo-store", { version: 1, params: {}, members: { fill: method(obj({})) } });
+	try {
+		const old = defineFacet((host) => {
+			host.serve(OldTodos, (_params, self) => {
+				const todos = self.table(TodosV2);
+				return {
+					fill: (_args, ctx) =>
+						self.tx(async (tx) => {
+							for (const [call, row] of rows.entries())
+								tx.put(todos, { ...row, session, call: `${call}`, launched: false, kept: "", output: "" });
+							return null;
+						}, ctx),
+				};
+			});
+		});
+		await on(path, old, async (host) => void (await (await host.get(OldTodos, {}, context)).fill({}, context)));
+		await on(
+			path,
+			defineFacet((host) => serveTodoStore(host)),
+			async (host) => {
+				const store = await host.get(TodoStore, {}, context);
+				for (const { todo, state, asked } of rows) {
+					const [row] = (await store.todos.one.page({ todo }, 1, context)).items;
+					assert.deepEqual([row?.state, row?.asked], [state, asked]);
+				}
+				assert.deepEqual(await store.open({ session, conversation }, context), [
+					{ todo: "open", title: "Sign in", by: "" },
+				]);
 			},
 		);
 	} finally {

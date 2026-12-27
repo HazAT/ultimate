@@ -28,7 +28,7 @@ type Root = Ctx<PiRoamPrincipal>;
 /** How often it is looked at anyway, in ms: a setting switched off, a model offered again, a session back from the archive. */
 const EVERY = 30_000;
 
-const Moved = crewPlugin.table("moved", {
+export const Moved = crewPlugin.table("moved", {
 	version: 1,
 	columns: { session: SessionId, model: json(ModelChoice, { version: 1 }) },
 	key: ["session"],

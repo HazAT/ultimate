@@ -44,7 +44,7 @@ const Row = {
 	/** `open` until its answer, or why there is none, went to the asking chat. */
 	step: str<"open" | "over">(),
 };
-const Table = specialistsPlugin.table("asks", { version: 1, columns: Row, key: ["key"] });
+export const Table = specialistsPlugin.table("asks", { version: 1, columns: Row, key: ["key"] });
 const Ask = obj(Row);
 export type Ask = Static<typeof Ask>;
 
