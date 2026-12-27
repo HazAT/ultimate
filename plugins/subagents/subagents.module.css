@@ -544,7 +544,7 @@
 
 @keyframes fold {
 	from {
-		block-size: 7rem;
+		block-size: var(--was);
 	}
 }
 

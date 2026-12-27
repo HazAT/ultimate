@@ -13,9 +13,9 @@
 	white-space: nowrap;
 }
 
-/* The step's line, and those of the thoughts. */
+/* The step's line, and those of the thoughts: it grows with what it shows, up to its lines, as a run's in a chat. */
 .now {
 	display: block;
-	block-size: calc(1.125rem + var(--lines) * 1.25rem);
+	max-block-size: calc(1.125rem + var(--lines) * 1.25rem);
 	overflow: hidden;
 }
