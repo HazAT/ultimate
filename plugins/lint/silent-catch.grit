@@ -1,0 +1,17 @@
+language js
+
+or {
+	`$_.catch($found)` where {
+		$found <: or {
+			`() => {}`,
+			`($_) => {}`,
+			`() => { return }`,
+			`($_) => { return }`,
+			`function () {}`,
+			`function ($_) {}`
+		}
+	},
+	JsCatchClause() as $found where { $found <: r"catch[^{]*[{](?:[[:space:]]|//[^[:cntrl:]]*)*[}]" }
+} where {
+	register_diagnostic(span=$found, message="A swallowed error hides a bug where nobody looks. Handle it, log it where someone reads it, or let it through. Where nothing can go wrong by ignoring it, say why: // biome-ignore lint/plugin/silent-catch: <why>")
+}
