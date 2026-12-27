@@ -502,9 +502,7 @@
 
 	[data-transcript-answer]:not(:hover) [data-transcript-answer-foot]:not(:has(:focus-visible, [data-popup-open])) {
 		& > time,
-		&
-			> :first-child
-			> :not([data-copy-state="copied"], [data-copy-state="error"], [aria-disabled="true"]) {
+		& > :first-child > :not([data-copy-state="copied"], [data-copy-state="error"], [aria-disabled="true"]) {
 			opacity: 0;
 		}
 	}
