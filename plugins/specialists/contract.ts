@@ -204,8 +204,8 @@ export const SpecialistsKind = SpecialistsKindV1.evolve(
 				}),
 				obj({ session: SessionId, name: str() }),
 			)
-			.addTick("ask", { label: messages.message("tickAsk"), gives: ["ask"] }),
-	{ for: { ask: "agents" }, atLeast: { ask: participant } },
+			.addTick("others", { label: messages.message("tickAsk"), gives: ["ask"] }),
+	{ for: { others: "agents" }, atLeast: { others: participant } },
 );
 export type SpecialistsId = IdOf<typeof SpecialistsKind>;
 export const SpecialistsId = str<SpecialistsId>();

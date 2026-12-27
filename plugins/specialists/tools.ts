@@ -70,7 +70,7 @@ export function askSpecialist(
 		}),
 		execute: async ({ specialist, subject, text: words }, api, context) => {
 			const asked = await chord(async (ctx) => {
-				const work = await getThingWith(SpecialistsKind, specialists, "ask", ctx);
+				const work = await getThingWith(SpecialistsKind, specialists, "others", ctx);
 				return work.ask({ id: specialist, subject, text: words, call: Number(api.taskId) }, ctx);
 			}, context);
 			return {
