@@ -635,6 +635,11 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* @ultimate's age, where nothing stands below the name: as every row's. */
+.headEnd > .age {
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
 /* ⋯ shows in its place. */
 @media (hover: hover) and (width >= 48rem) {
 	.entry:not(.oneLine)
@@ -832,15 +837,7 @@
 	outline: 2px solid var(--row, var(--u-sidebar));
 }
 
-/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: @ultimate's name, and that of the one above all projects. */
-.wordmark {
-	flex: none;
-	color: var(--u-brand);
-	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--fact) var(--semantic-font-family-ui);
-	letter-spacing: 0.2em;
-	text-transform: uppercase;
-}
-
+/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: the name of the one above all projects. */
 .global .standing [data-coding-row-name] {
 	color: var(--u-brand);
 	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
@@ -959,7 +956,7 @@
 	}
 }
 
-/* With an @ultimate the row is its too: its wordmark and state below the name, the row two cells high, on a phone two and a
+/* With an @ultimate the row is its too: its state below the name, the row two cells high, on a phone two and a
  * half. A line more below them (who is stuck, where it works) takes no more than its type: the row stays as close around
  * its lines as with two. The sign stands in the middle of the first two. */
 .projectRow[data-ultimate-lead] {
@@ -1030,7 +1027,7 @@
 	pointer-events: none;
 }
 
-/* Below a project's name @ultimate's wordmark and state share one line of type. */
+/* Below a project's name @ultimate's state and what it asks share one line of type. */
 .lead .said {
 	align-items: center;
 }

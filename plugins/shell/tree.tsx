@@ -44,6 +44,7 @@ import {
 	Reasons,
 	Standing,
 	Stuck,
+	Touched,
 	useStandingModel,
 	Word,
 } from "./rows.tsx";
@@ -261,9 +262,17 @@ export const ProjectBlock = memo(function ProjectBlock({
 				seen.flatMap(({ workspace }) => (workspace === ultimate ? [] : [workspace])),
 				goalWaits(project, you),
 			);
+	// Folded, an @ultimate at rest with nothing new for this person says nothing below the name: its age ends the name's line.
+	const { shown: quiet } = useStill(
+		!open &&
+			lead !== undefined &&
+			stateOf(lead, asking, testing, now) === "idle" &&
+			(unreads.get(lead.workspace)?.news ?? 0) === 0,
+	);
 	const head = {
 		forYou: { waits: leads.waits + rest.waits, news: rest.news },
 		working: workingIn(seen),
+		age: quiet && lead !== undefined ? <Touched row={lead} /> : null,
 		look,
 		here,
 	};
@@ -320,7 +329,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 				>
 					<div
 						className={styles.projectRow}
-						data-ultimate-lead={lead === undefined ? undefined : ""}
+						data-ultimate-lead={lead === undefined || quiet ? undefined : ""}
 						data-ultimate-tree={open && !bare ? "" : undefined}
 						style={{ "--hue": look.hue } as CSSProperties}
 						title={inWords(head.forYou)}
@@ -328,7 +337,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 						<HeadNow value={head}>
 							<RailRowView model={headModel} row={row} />
 						</HeadNow>
-						{lead === undefined ? null : (
+						{lead === undefined || quiet ? null : (
 							<Lead row={lead}>
 								{open ? <NewSession className={tree.inLead} model={model} project={row.workspace} /> : null}
 							</Lead>

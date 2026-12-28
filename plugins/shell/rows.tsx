@@ -214,8 +214,8 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 }
 
 /**
- * @ultimate on the second line of its project's row, as talking to the project is talking to it: the wordmark, its state
- * and what it asks; at the end the + that starts a session, if given, and its age.
+ * @ultimate on the second line of its project's row, as talking to the project is talking to it: its state and what it
+ * asks; at the end the + that starts a session, if given, and its age.
  */
 export function Lead({ row, children }: { readonly row: WorkspaceRow; readonly children?: ReactNode }) {
 	const state = stateOf(row, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
@@ -226,9 +226,6 @@ export function Lead({ row, children }: { readonly row: WorkspaceRow; readonly c
 	return (
 		<p className={`${styles.below} ${styles.lead}`} data-ultimate-lead={state}>
 			<span className={styles.said}>
-				<span aria-hidden className={styles.wordmark}>
-					Ultimate
-				</span>
 				<Word row={row} state={state} />
 				{asks === undefined ? null : <span className={styles.asks}>{asks}</span>}
 			</span>
