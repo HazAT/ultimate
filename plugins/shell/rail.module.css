@@ -837,7 +837,31 @@
 	outline: 2px solid var(--row, var(--u-sidebar));
 }
 
-/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: the name of the one above all projects. */
+/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: below the open project's name, and the
+ * name of the one above all projects. */
+.wordmark {
+	flex: none;
+	color: var(--u-brand);
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--fact) var(--semantic-font-family-ui);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+}
+
+/* Once the project has glided to its place, it is drawn in from the left; what stands beside it keeps its place. */
+@media (prefers-reduced-motion: no-preference) {
+	.lead .wordmark {
+		animation: wordmark-in 0.6s cubic-bezier(0.3, 0, 0.1, 1) 0.3s both;
+	}
+}
+
+@keyframes wordmark-in {
+	from {
+		opacity: 0;
+		clip-path: inset(0 100% 0 0);
+		translate: -0.375rem 0;
+	}
+}
+
 .global .standing [data-coding-row-name] {
 	color: var(--u-brand);
 	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
@@ -956,7 +980,7 @@
 	}
 }
 
-/* With an @ultimate the row is its too: its state below the name, the row two cells high, on a phone two and a
+/* With an @ultimate the row is its too: its state below the name (in the open one after the wordmark), the row two cells high, on a phone two and a
  * half. A line more below them (who is stuck, where it works) takes no more than its type: the row stays as close around
  * its lines as with two. The sign stands in the middle of the first two. */
 .projectRow[data-ultimate-lead] {
@@ -1027,7 +1051,7 @@
 	pointer-events: none;
 }
 
-/* Below a project's name @ultimate's state and what it asks share one line of type. */
+/* Below a project's name @ultimate's wordmark, state and what it asks share one line of type. */
 .lead .said {
 	align-items: center;
 }
