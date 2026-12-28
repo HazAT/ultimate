@@ -52,6 +52,8 @@ export type Look = {
 	readonly Meta?: Part;
 	/** A second line, while the card is folded. */
 	readonly Under?: Part;
+	/** Why the call failed, in a line: the second line of a failed call, folded. Left out: `whyFailed`'s. */
+	readonly why?: (call: ToolCall) => string;
 	/** A control beside the head. */
 	readonly Action?: Part;
 	readonly Body: Part;
@@ -63,6 +65,7 @@ export const isRunning = (status: CallStatus) => status === "pending" || status 
 export function CallFrame({ call, look }: { readonly call: ToolCall; readonly look: Look }) {
 	const { inScript } = use(AroundCall);
 	const { Title, Meta, Under, Action, Body } = look;
+	const why = call.status === "error" ? (look.why ?? whyFailed)(call) : "";
 	return (
 		<Collapsible.Root
 			className={inScript ? styles.inner : styles.card}
@@ -82,7 +85,9 @@ export function CallFrame({ call, look }: { readonly call: ToolCall; readonly lo
 						{call.durationMs === undefined ? null : <span>{duration(call.durationMs)}</span>}
 					</span>
 					<Chevron />
-					{Under === undefined || inScript ? null : (
+					{why !== "" ? (
+						<span className={styles.under}>{why}</span>
+					) : Under === undefined || inScript ? null : (
 						<span className={styles.under}>
 							<Under call={call} />
 						</span>
@@ -120,6 +125,17 @@ function Glyph({ sign: { Icon, Running }, status }: { readonly sign: ToolSign; r
 function StatusWord({ status }: { readonly status: CallStatus }) {
 	const { t } = useMessages(messages);
 	return status === "done" ? null : <span className={styles.hidden}>{` (${t(`tool_${status}`)}) `}</span>;
+}
+
+/** Why a call failed, in a line: the first of its output, else of the error the harness told the model, as Pi Roam's steps say it. */
+export function whyFailed({ output, diagnostics }: ToolCall): string {
+	const said = output.trim() !== "" ? output : diagnostics.find(({ severity }) => severity === "error")?.message;
+	return (
+		said
+			?.split("\n")
+			.find((line) => line.trim() !== "")
+			?.trim() ?? ""
+	);
 }
 
 /** The card a tool's own plugin gave Pi Roam. */

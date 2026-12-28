@@ -11,6 +11,7 @@ import { about, tokensIn } from "../shared/figures.ts";
 import { Out } from "../shared/icons.tsx";
 import { PageMarkdown } from "../shared/page-markdown.tsx";
 import { isHome, readWholeBy } from "../shared/prompt.ts";
+import { ansiRuns } from "./ansi.ts";
 import { type Now, nowIn, nowTraced, tookOf } from "./command-now.ts";
 import { type DiffRow, editRows, patchRows } from "./diff-rows.ts";
 import { messages } from "./messages.ts";
@@ -209,9 +210,19 @@ function RunClock({ call }: Of) {
 	);
 }
 
+/** The last line a failed command printed, where a program says why; "exit 1" stands beside it already. */
+function lastLine({ output }: ToolCall): string {
+	const plain = ansiRuns(output)
+		.map(({ text }) => text)
+		.join("");
+	const lines = plain.split("\n").map((line) => line.trim());
+	return lines.findLast((line) => line !== "" && !/^Command exited with code \d+$/.test(line)) ?? "";
+}
+
 const BASH: Look = {
 	sign: Terminal,
 	name: "$",
+	why: lastLine,
 	Title: ({ call }) => <CommandTitle command={textArg(call, "command")} />,
 	Meta: function BashMeta({ call }) {
 		const command = textArg(call, "command");

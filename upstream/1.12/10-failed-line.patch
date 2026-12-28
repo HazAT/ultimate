@@ -1,0 +1,306 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Mon, 28 Dec 2026 16:30:14 +0100
+Subject: [PATCH] fix(pi-roam): a failed standalone call's line says why and
+ opens its step
+
+A `standalone` tool's call is a row of its own, outside its run. Once done it shows its card's item; while it runs, or once it failed, it shows the call's line, whose press opens the steps view at that call. Two things left a failed one unreadable, a refused question for one:
+
+- The line said only "Failed". It now adds the start of why, the same first line its step in the steps view gives as its description; a script's call of such a tool, its error's first line.
+- The steps view looked for the pressed call only among the runs' steps, where a standalone call never stands, and said "This run isn't in this conversation.". It now finds the call's row too, and shows it as a run of that one step: its words, why it failed, its input and its error.
+---
+ apps/roam/plugins/transcript/cards.ts         |  9 ++++
+ .../roam/plugins/transcript/rows/call-row.tsx |  6 ++-
+ .../plugins/transcript/rows/nested-row.tsx    |  8 ++-
+ .../roam/plugins/transcript/rows/step-row.tsx | 21 ++++++--
+ apps/roam/plugins/transcript/steps-view.tsx   | 16 ++++--
+ .../plugins/transcript/test/call-row.test.tsx | 38 +++++++++++++-
+ .../transcript/test/steps-view.test.tsx       | 51 ++++++++++++++++++-
+ 7 files changed, 135 insertions(+), 14 deletions(-)
+
+diff --git a/apps/roam/plugins/transcript/cards.ts b/apps/roam/plugins/transcript/cards.ts
+index 6e88885f2f..325a4844e2 100644
+--- a/apps/roam/plugins/transcript/cards.ts
++++ b/apps/roam/plugins/transcript/cards.ts
+@@ -165,6 +165,15 @@ export function shownOutput(call: ToolCall): string {
+ 		.join("\n");
+ }
+ 
++/** Why failed `call` failed, in a line: the first of `shownOutput`, as its step's description in the steps view. */
++export function whyFailed(call: ToolCall): string {
++	return (
++		shownOutput(call)
++			.split("\n")
++			.find((line) => line.trim() !== "") ?? ""
++	).trim();
++}
++
+ /** Whether a call failed: an error, or cut by a restart. */
+ export function callFailed(status: CallStatus): boolean {
+ 	return status === "error" || status === "interrupted";
+diff --git a/apps/roam/plugins/transcript/rows/call-row.tsx b/apps/roam/plugins/transcript/rows/call-row.tsx
+index ea86365548..f62e1398ab 100644
+--- a/apps/roam/plugins/transcript/rows/call-row.tsx
++++ b/apps/roam/plugins/transcript/rows/call-row.tsx
+@@ -1,11 +1,12 @@
+ // A `standalone` tool's call as a row of its own, outside its run (target §18, "Tool cards"): once done, its card's
+ // `Item` alone (an item card saying what happened: the thing shown, the terminal, the forward, the plugin, the server);
+-// while it runs, failed, or without an `Item`, the call's line as the steps view shows it (`CallLine`), opening its step.
++// while it runs, failed (with the start of why), or without an `Item`, the call's line as the steps view shows it
++// (`CallLine`), opening its step.
+ // It re-renders at the frames that change its own slot.
+ 
+ import { useRegistry } from "@earendil-works/pi-roam/v1/web";
+ import { useMemo } from "react";
+-import { toolCallOf } from "../cards.ts";
++import { toolCallOf, whyFailed } from "../cards.ts";
+ import { ToolCards } from "../contract.web.ts";
+ import type { CallRef } from "../rows.ts";
+ import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
+@@ -31,6 +32,7 @@ export function CallRow({ call }: { readonly call: CallRef }) {
+ 					card={card}
+ 					call={tool}
+ 					failure={status === "error" ? card?.failure?.(tool) : undefined}
++					why={status === "error" ? whyFailed(tool) : undefined}
+ 					step={call.toolCall}
+ 				/>
+ 			)}
+diff --git a/apps/roam/plugins/transcript/rows/nested-row.tsx b/apps/roam/plugins/transcript/rows/nested-row.tsx
+index 535ee3d528..8130170b28 100644
+--- a/apps/roam/plugins/transcript/rows/nested-row.tsx
++++ b/apps/roam/plugins/transcript/rows/nested-row.tsx
+@@ -44,7 +44,13 @@ function NestedCard({ call, script }: { readonly call: NestedCall; readonly scri
+ 			{Item !== undefined && call.status === "done" ? (
+ 				<Item call={call} />
+ 			) : (
+-				<CallLine card={card} call={call} failure={undefined} step={script} />
++				<CallLine
++					card={card}
++					call={call}
++					failure={undefined}
++					why={call.status === "error" ? call.error?.split("\n")[0]?.trim() : undefined}
++					step={script}
++				/>
+ 			)}
+ 		</div>
+ 	);
+diff --git a/apps/roam/plugins/transcript/rows/step-row.tsx b/apps/roam/plugins/transcript/rows/step-row.tsx
+index c6fd0ea100..b9890af523 100644
+--- a/apps/roam/plugins/transcript/rows/step-row.tsx
++++ b/apps/roam/plugins/transcript/rows/step-row.tsx
+@@ -6,7 +6,7 @@ import type { MessageData } from "@earendil-works/pi-roam/v1";
+ import { ChevronRightIcon, useRegistry } from "@earendil-works/pi-roam/v1/web";
+ import { useMemo } from "react";
+ import { CallIcon, CallWords, Extra, useFailureWord } from "../call-words.tsx";
+-import { callFailed, cardCallOf, toolCallOf } from "../cards.ts";
++import { callFailed, cardCallOf, toolCallOf, whyFailed } from "../cards.ts";
+ import { type CardCall, type ToolCard, ToolCards } from "../contract.web.ts";
+ import type { CallRef } from "../rows.ts";
+ import { useOpenSteps } from "../steps-sheet.tsx";
+@@ -23,24 +23,34 @@ export function StepRow({ call }: { readonly call: CallRef }) {
+ 	// A call known only by its result has no arguments its tool's card could read: the generic words.
+ 	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
+ 	const cardCall = useMemo(() => cardCallOf(call, status, session), [call, status, session]);
+-	const failure = status === "error" ? card?.failure?.(toolCallOf(call, slot, nested, status, session)) : undefined;
+-	return <CallLine card={card} call={cardCall} failure={failure} step={call.toolCall} />;
++	const failed = status === "error" ? toolCallOf(call, slot, nested, status, session) : undefined;
++	return (
++		<CallLine
++			card={card}
++			call={cardCall}
++			failure={failed === undefined ? undefined : card?.failure?.(failed)}
++			why={failed === undefined ? undefined : whyFailed(failed)}
++			step={call.toolCall}
++		/>
++	);
+ }
+ 
+ /**
+  * A call's line as the steps view shows it, on a Ticker of one item: its icon and words, how it failed (`failure`, its
+- * card's word, else the generic), and a press opening the steps view at step `step` (a script's call: its script's).
+- * A step's row (detail 4) and a `standalone` tool's call, a row of its own, draw it.
++ * card's word, else the generic) and the start of why (`why`, `whyFailed`), and a press opening the steps view at step
++ * `step` (a script's call: its script's). A step's row (detail 4) and a `standalone` tool's call, a row of its own, draw it.
+  */
+ export function CallLine({
+ 	card,
+ 	call,
+ 	failure,
++	why,
+ 	step,
+ }: {
+ 	readonly card: ToolCard | undefined;
+ 	readonly call: CardCall;
+ 	readonly failure: MessageData | undefined;
++	readonly why: string | undefined;
+ 	readonly step: string;
+ }) {
+ 	const { session, conversation } = useTranscript();
+@@ -68,6 +78,7 @@ export function CallLine({
+ 						<CallIcon card={card} call={call} />
+ 						<CallWords card={card} call={call} />
+ 						{word === undefined ? null : <Extra negative>{word}</Extra>}
++						{why === undefined || why === "" ? null : <Extra>{why}</Extra>}
+ 					</Ticker.Item>
+ 				</Ticker.Viewport>
+ 				{press === undefined ? null : (
+diff --git a/apps/roam/plugins/transcript/steps-view.tsx b/apps/roam/plugins/transcript/steps-view.tsx
+index de5ffe6d7d..7c2c02e7d5 100644
+--- a/apps/roam/plugins/transcript/steps-view.tsx
++++ b/apps/roam/plugins/transcript/steps-view.tsx
+@@ -213,13 +213,21 @@ export function Steps({ spot }: { readonly spot: StepsSpot }) {
+ 		[model, items, cards, session, runs],
+ 	);
+ 	const busy = useLiveSlice("busy");
++	// A `standalone` tool's call is a row of its own, outside its run (`call-row.tsx`): its press shows it as a run of
++	// that one step, as one that failed or still runs has nothing else to show.
+ 	const index = committed.findIndex(
+-		(row) => row.kind === "activity" && row.steps.some((step) => stepId(step) === spot.run),
++		(row) =>
++			(row.kind === "activity" && row.steps.some((step) => stepId(step) === spot.run)) ||
++			(row.kind === "call" && row.call.toolCall === spot.run),
+ 	);
+ 	const row = committed[index];
+-	const steps = row?.kind === "activity" ? row.steps : NO_STEPS;
+-	// Going on: the last committed row, or a run not committed yet, while the agent works.
+-	const going = busy && (row === undefined || index === goingIndex(committed));
++	const steps = useMemo<readonly Step[]>(
++		() =>
++			row?.kind === "activity" ? row.steps : row?.kind === "call" ? [{ kind: "call", call: row.call }] : NO_STEPS,
++		[row],
++	);
++	// Going on: the last committed run, or a run not committed yet, while the agent works.
++	const going = busy && (row === undefined || (row.kind === "activity" && index === goingIndex(committed)));
+ 	const committedAt = useMemo(() => new Set(steps.map((step) => entryTime(entryOf(step)))), [steps]);
+ 	const streaming = useStreamingSteps(model.live, going, false, committedAt);
+ 	const first = streaming[0];
+diff --git a/apps/roam/plugins/transcript/test/call-row.test.tsx b/apps/roam/plugins/transcript/test/call-row.test.tsx
+index acdf136de1..dd2ed0e817 100644
+--- a/apps/roam/plugins/transcript/test/call-row.test.tsx
++++ b/apps/roam/plugins/transcript/test/call-row.test.tsx
+@@ -1,6 +1,6 @@
+ // A settled call's card and its result (`rows/call-row.tsx`, `rows/results-row.tsx`) in a page, counting
+ // renders: a settled call's status is its result's, so a later run's start, and its end, render none of 20 settled
+-// calls' cards or results, and they follow none of their calls' live slots.
++// calls' cards or results, and they follow none of their calls' live slots. A failed call's line says why.
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+@@ -124,4 +124,40 @@ describe("a settled call", () => {
+ 		);
+ 		assert.deepEqual(page.errors, []);
+ 	});
++
++	// A failed question's line said only "Failed", and its press found no run: nobody could read why.
++	it("says why a failed call failed, in its line", async () => {
++		const result = {
++			id: 1,
++			conversationId: 1,
++			kind: "pi.tool-result",
++			model: [
++				{
++					role: "toolResult",
++					toolCallId: "failed",
++					content: [{ type: "text", text: "<harness>\n[error] No picture at shot.png\n</harness>" }],
++					isError: true,
++				},
++			],
++			data: { diagnostics: [{ severity: "error", code: "tool_error", message: "No picture at shot.png\nread it" }] },
++		} as unknown as EntryRecord;
++		const call: CallRef = { kind: "call", toolCall: "failed", name: "test-tool", args: {}, entry: result, result };
++		const shared = {
++			model: { live: liveStore().live },
++			session: ids.session("session"),
++		} as unknown as TranscriptShared;
++		const page = await componentPage({ builtIns: [] });
++		page.render(
++			<TranscriptContext value={shared}>
++				<CallRow call={call} />
++			</TranscriptContext>,
++		);
++		const line = await waitFor(() => {
++			const found = document.querySelector('[data-transcript-step-row="test-tool"]');
++			assert.ok(found !== null);
++			return found;
++		});
++		assert.match(line.textContent ?? "", /Failed.*No picture at shot\.png$/);
++		assert.deepEqual(page.errors, []);
++	});
+ });
+diff --git a/apps/roam/plugins/transcript/test/steps-view.test.tsx b/apps/roam/plugins/transcript/test/steps-view.test.tsx
+index a1becc3ca6..a95212d636 100644
+--- a/apps/roam/plugins/transcript/test/steps-view.test.tsx
++++ b/apps/roam/plugins/transcript/test/steps-view.test.tsx
+@@ -2,14 +2,16 @@
+ // run's start and end render none of them (each step a memo, a settled call's status its result's), and a step
+ // appended to a going run renders that step alone. While a run goes on its newest running call is open until the reader
+ // opens or closes a step. A run the loaded entries don't hold is further back, with Load earlier and Retry on failure,
+-// never "Press a run…".
++// never "Press a run…". A `standalone` tool's call, a row of its own outside its run, is a run of that one step.
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
++import { defineFacet } from "@earendil-works/pi-roam/v1";
+ import { ids } from "@earendil-works/pi-roam/v1/testing";
+ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+ import type { EntryRecord, TranscriptItem } from "@earendil-works/pi-roam/v1/web";
+ import { waitFor } from "@testing-library/dom";
++import { toolCard } from "../contract.web.ts";
+ import { LiveStore } from "../live-store.ts";
+ import { Steps } from "../steps-view.tsx";
+ import { TranscriptContext, type TranscriptShared, useLiveSlice } from "../transcript-context.ts";
+@@ -245,4 +247,51 @@ describe("the steps view's run", () => {
+ 		assert.equal(retries, 1);
+ 		assert.deepEqual(page.errors, []);
+ 	});
++
++	// A failed `standalone` call stood as a line of its own whose press said "This run isn't in this conversation.".
++	it("shows a standalone call's step alone, with why it failed", async () => {
++		id = 0;
++		const first = [
++			entry("pi.user", { role: "user", content: "go", timestamp: 1 }),
++			calling(["c0"]),
++			result("c0"),
++			entry("pi.assistant", {
++				role: "assistant",
++				content: [{ type: "toolCall", id: "q0", name: "question", arguments: { text: "Land it?" } }],
++				stopReason: "toolUse",
++				timestamp: 2000,
++			}),
++			entry("pi.tool-result", {
++				role: "toolResult",
++				toolCallId: "q0",
++				toolName: "question",
++				content: [{ type: "text", text: "No picture at shot.png: read it first" }],
++				isError: true,
++			}),
++		];
++		const { live } = liveStore();
++		const conversation = items(first);
++		const shared = {
++			model: { live, subscribe: conversation.subscribe, items: conversation.items, earlier: () => "start" },
++			session: ids.session("session"),
++			conversation: ids.conversation("1"),
++		} as unknown as TranscriptShared;
++		const standalone = defineFacet((_host, self) => toolCard(self, "question", { standalone: true }));
++		const page = await componentPage({
++			builtIns: ["preferences", "transcript"],
++			facets: [{ name: "roam-standalone-probe", facet: standalone }],
++		});
++		page.render(
++			<TranscriptContext value={shared}>
++				<Steps spot={{ conversation: ids.conversation("1"), run: "q0", step: "q0" }} />
++			</TranscriptContext>,
++		);
++		await page.screen.findAllByText("No picture at shot.png: read it first");
++		assert.deepEqual(
++			Array.from(document.querySelectorAll<HTMLElement>("[data-step]"), (step) => step.dataset.step),
++			["q0"],
++		);
++		assert.ok(!document.body.textContent?.includes("This run isn't in this conversation."));
++		assert.deepEqual(page.errors, []);
++	});
+ });
+-- 
+2.56.1
+

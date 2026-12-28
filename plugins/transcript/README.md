@@ -10,6 +10,7 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **A run is one line.** While the agent works it begins with what the agent does right now ("Reading", "Scripting"), counts what it did so far and shows the step it is on with its newest thoughts. Done, one quiet line stays ("Worked · 3 reads · 1 command · 9 steps · 1m 3s"). A press unfolds the
   steps in the chat.
 - **Tool calls** are cards: a line with a sign, words, figures and time, which opens to what the tool was given and gave back. A command shows its programs, an edit its diff, a script its code and calls.
+  One that failed has a second line with the start of why: a command's last line, a script's error, else the first line of what the tool or the harness said.
 - **A command that runs** counts how long it has run, then how long it may still take: until its `sleep` is over or its `timeout` ends it, else "/ 10m", the tool's limit. In the opened card the step that runs
   now is marked with how long it has run, or how long it may still take; each step that is over shows how long it took, from 100 ms on, also once the command is done. On the machine the Pi runs on, bash itself tells which step runs
   ([`ultimate.crew`](../crew/README.md)). Elsewhere only the words can tell (the `sleep`s, an `echo` or a `cat` into a file between them, and the last step once those are over), and after anything else nothing is marked.
@@ -28,7 +29,7 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - "Interrupted, then went on by itself" is a restart of the Pi; "Stopped" is somebody's stop.
 
 **The run's line and the cards need the patch run-line (`upstream/README.md`) in Pi Roam.** Without it Pi Roam's own line stands there and opens the steps in a pane beside the chat. **Who is speaking needs the patch turn-head (`upstream/README.md`)**; without it nothing
-stands there. The rest works without either.
+stands there. **A failed call that stands as a line of its own**, as a refused question, is Pi Roam's line: with the patch failed-line it says why, and a press shows its step; without it it says "Failed", and a press finds no run. The rest works without either.
 
 Everyone who may read a chat sees all of this. It shows nothing the reader couldn't get from Pi Roam's own page.
 
