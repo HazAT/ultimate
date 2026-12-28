@@ -33,7 +33,7 @@
 	color: var(--semantic-color-text-positive);
 }
 
-.state:is([data-state="failed"], [data-state="stopped"]) {
+.state:is([data-state="failed"], [data-state="stopped"], [data-state="refused"]) {
 	color: var(--semantic-color-text-negative);
 }
 
