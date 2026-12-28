@@ -77,7 +77,7 @@ const Row = {
 	sent: json(arr(EpochMs), { version: 1 }),
 	/** Somebody who reads `to` may not read `from`: this direction is refused. */
 	paused: bool(),
-	/** The day whose first refusal at the cap left the maker a note. */
+	/** The day whose first refusal at the cap, either way, left the maker a note. */
 	noted: str(),
 };
 export const Table = crewPlugin.table("links", { version: 1, columns: Row, key: ["from", "to"] });
@@ -198,9 +198,10 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 				}, ctx),
 			note: ({ from, to, day }, ctx) =>
 				self.tx(async (tx) => {
-					const row = await tx.get(table, { from, to });
-					if (row === undefined || row.noted === day) return false;
-					tx.update(table, { from, to }, { noted: day });
+					// Once a day for the link, whichever way.
+					const rows = [await tx.get(table, { from, to }), await tx.get(table, { from: to, to: from })];
+					if (rows.some((row) => row === undefined || row.noted === day)) return false;
+					for (const key of both(from, to)) tx.update(table, key, { noted: day });
 					return true;
 				}, ctx),
 			tell: ({ lines: told }, ctx) =>
