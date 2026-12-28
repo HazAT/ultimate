@@ -12,7 +12,7 @@ import {
 	type ReactElement,
 	type ReactNode,
 } from "react";
-import { Label, ProjectSign, UltimateSign, Wordmark } from "../branches/contract.web.ts";
+import { Label, ProjectSign, UltimateName } from "../branches/contract.web.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { Guard } from "../shared/guard.tsx";
 import { SpecialistSign } from "../specialists/contract.web.ts";
@@ -98,6 +98,15 @@ function Requester({ request, children }: { readonly request: RequestView; reado
 function AskerLine({ asker }: { readonly asker: Asker | "loading" }) {
 	if (asker === "loading") return <span className={styles.asker} data-ultimate-asker="" />;
 	const { project, who } = asker;
+	// A project's @ultimate is named as the sidebar names it: its project's sign and name, then the wordmark.
+	if (who.kind === "ultimate")
+		return (
+			<span className={styles.asker} data-ultimate-asker={who.kind}>
+				<span className={styles.who}>
+					<UltimateName project={project?.workspace} />
+				</span>
+			</span>
+		);
 	return (
 		<span className={styles.asker} data-ultimate-asker={who.kind}>
 			{project && (
@@ -114,12 +123,7 @@ function AskerLine({ asker }: { readonly asker: Asker | "loading" }) {
 function WhoAsks({ who }: { readonly who: Who }) {
 	switch (who.kind) {
 		case "ultimate":
-			return (
-				<span className={styles.who}>
-					<UltimateSign />
-					<Wordmark />
-				</span>
-			);
+			return <UltimateName />;
 		case "branch": {
 			const { branch } = who;
 			return branch.topic === "" ? <Named name={branch.title} /> : <Label {...branch} />;

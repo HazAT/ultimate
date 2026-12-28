@@ -11,6 +11,12 @@
 	user-select: none;
 }
 
+/* A project's @ultimate: the project's sign beside its name above the wordmark, as the sidebar's row. */
+.line[data-stacked] {
+	block-size: 2.25rem;
+	margin-block: 0;
+}
+
 .name {
 	flex: 0 1 auto;
 	min-inline-size: 0;
@@ -35,4 +41,9 @@
 	color: var(--semantic-color-text-secondary);
 	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+/* A project's name may be longer than a title on a tab. */
+.line[data-stacked] > .name {
+	max-inline-size: min(100%, 24rem);
 }

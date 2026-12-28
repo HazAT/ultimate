@@ -62,7 +62,7 @@ type ChatTab = {
 	/** A coordinator's label. */
 	readonly label?: Pick<Tab, "topic" | "hue">;
 	/** @ultimate's project; none for the one above all. */
-	readonly project?: Named | undefined;
+	readonly project?: (Named & { readonly workspace: WorkspaceId }) | undefined;
 	readonly state: State;
 	readonly forYou: ForYou;
 };
@@ -119,7 +119,7 @@ function useChats(element: RefObject<HTMLElement | null>): { readonly chats?: Ch
 			session: ultimate,
 			kind: "ultimate",
 			title: "@ultimate",
-			project: now.project,
+			project: now.project && { ...now.project, workspace: place },
 			state: now.state,
 			forYou: now.forYou,
 		},
@@ -250,7 +250,7 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 				value={session}
 			>
 				{kind === "ultimate" ? (
-					<Tile state={state} />
+					<Tile project={project?.workspace} state={state} />
 				) : label ? (
 					<BranchTile hue={label.hue} state={state} />
 				) : (
@@ -304,7 +304,11 @@ function AllTabs({
 			icon:
 				kind === "own"
 					? ownIcon(session)
-					: iconOf(label && { hue: label.hue }, state, kind === "ultimate" && project === undefined),
+					: iconOf(
+							label && { hue: label.hue },
+							state,
+							kind === "ultimate" ? (project?.workspace ?? null) : undefined,
+						),
 			closable: kind === "coordinator",
 			unseen: state === "unread" || hasAny(forYou),
 		})),
@@ -330,15 +334,24 @@ function AllTabs({
 	);
 }
 
-/** One component per tile and state, as an icon is given as one. */
+/** One component per tile and state, as an icon is given as one. `ultimate`: whose, a project's or (`null`) the one above all. */
 const icons = new Map<string, ComponentType>();
-function iconOf(coordinator: Pick<Tab, "hue"> | undefined, state: State, above: boolean): ComponentType {
-	const key = `${above ? "above" : coordinator === undefined ? "ultimate" : coordinator.hue} ${state}`;
+function iconOf(
+	coordinator: Pick<Tab, "hue"> | undefined,
+	state: State,
+	ultimate: WorkspaceId | null | undefined,
+): ComponentType {
+	const above = ultimate === null;
+	const key = `${above ? "above" : (ultimate ?? coordinator?.hue)} ${state}`;
 	const icon =
 		icons.get(key) ??
 		(() => (
 			<span className={styles.icon} data-ultimate-name={above ? "" : undefined}>
-				{coordinator ? <BranchTile {...coordinator} state={state} /> : <Tile state={state} />}
+				{coordinator ? (
+					<BranchTile {...coordinator} state={state} />
+				) : (
+					<Tile project={ultimate ?? undefined} state={state} />
+				)}
 			</span>
 		));
 	icons.set(key, icon);

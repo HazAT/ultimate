@@ -4,17 +4,17 @@
 // put on the page right after that line, in the pane of the session's main conversation, and `entry-card.css` hides the
 // line while it stands.
 // Where a name here changes, or this fails, Pi Roam's line stays.
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { createPortal, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, useEffect, useState } from "react";
-import { SideSign, StartCard, UltimateSign, useIsUltimate, Wordmark } from "../branches/contract.web.ts";
+import { SideSign, StartCard, UltimateName, useUltimateOf, Wordmark } from "../branches/contract.web.ts";
 import { Guard } from "../shared/guard.tsx";
 import { HUE, SpecialistSign, useSpecialistOf } from "../specialists/contract.web.ts";
 import "./entry-card.css";
 import { messages } from "./messages.ts";
-import { type Beside, useBeside, useUltimate } from "./side-view.tsx";
+import { type Beside, useBeside } from "./side-view.tsx";
 
 /** Pi Roam's line at the start of a conversation, in a session's view: in the coding app, elsewhere in Pi Roam's own. */
 const EDGE = ["[data-coding-session]", "[data-transcript-session]"]
@@ -95,11 +95,10 @@ function EntryCard({ session }: { readonly session: SessionId }) {
 	const main = useMainConversation(session);
 	const beside = useBeside(session);
 	const specialist = useSpecialistOf(session);
-	const isUltimate = useIsUltimate(session);
-	const project = useUltimate(session);
+	const ultimate = useUltimateOf(session);
 	if (main.kind !== "ready") return null;
-	if (isUltimate === true && project !== undefined)
-		return <OfUltimate conversation={main.main} global={project !== session} session={session} />;
+	if (ultimate !== false && ultimate !== "loading")
+		return <OfUltimate conversation={main.main} project={ultimate} session={session} />;
 	if (typeof specialist === "object" && specialist.is !== null)
 		return <OfSpecialist conversation={main.main} session={session} specialist={specialist.is} />;
 	return typeof beside === "object" ? <OfSide beside={beside} conversation={main.main} session={session} /> : null;
@@ -151,8 +150,9 @@ function OfSide({ session, conversation, beside }: Chat & { readonly beside: Bes
 }
 
 /** @ultimate's own chat, a project's or the one above all projects. */
-function OfUltimate({ session, conversation, global }: Chat & { readonly global: boolean }) {
+function OfUltimate({ session, conversation, project }: Chat & { readonly project: WorkspaceId | null }) {
 	const { t } = useMessages(messages);
+	const global = project === null;
 	return (
 		<StartCard
 			about={
@@ -171,8 +171,8 @@ function OfUltimate({ session, conversation, global }: Chat & { readonly global:
 			conversation={conversation}
 			data={{ "data-ultimate-entry": global ? "global" : "ultimate" }}
 			head={
-				<Head sign={<UltimateSign />} what={t(global ? "aboveAll" : "thisProject")}>
-					<Wordmark />
+				<Head what={t(global ? "aboveAll" : "thisProject")}>
+					<UltimateName project={project} />
 				</Head>
 			}
 			own
@@ -214,7 +214,7 @@ function Head({
 	children,
 	what,
 }: {
-	readonly sign: ReactNode;
+	readonly sign?: ReactNode;
 	readonly children: ReactNode;
 	readonly what: ReactNode;
 }) {

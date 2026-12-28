@@ -15,28 +15,6 @@
 	white-space: nowrap;
 }
 
-.tile {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	justify-content: center;
-	inline-size: 1.125rem;
-	block-size: 1.125rem;
-	border-radius: var(--semantic-dimension-radius-small);
-}
-
-.side {
-	color: var(--semantic-color-text-secondary);
-}
-
 .big {
 	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-ui);
-}
-
-/* The sidebar's stands on Pi Roam's own row, so it has these values again (`shell/rail.module.css`). */
-.wordmark {
-	color: var(--semantic-color-text-link);
-	font-family: var(--semantic-font-family-ui);
-	font-weight: 600;
-	letter-spacing: 0.2em;
 }
