@@ -1,20 +1,47 @@
 // Whose right an agent's automations stand on: after an answer to its question, and once a request was settled, on a real server with a real worker.
 import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as context, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, type PagePerson, person } from "@earendil-works/pi-roam/v1/testing";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { AnswerEntry, Ask, type AskId } from "../../ask/contract.ts";
 import { answered, code, resultsOf, World } from "../../crew/test/world.ts";
+import { Automations } from "../contract.server.ts";
 import { Fired, type FiredData } from "../contract.ts";
 import { AutomationsStore } from "../store.ts";
 
 const w = new World();
 let ed: PagePerson;
 let pat: PagePerson;
+/** A plugin whose own look only says how it went, and finds news under the key `news`. */
+const PROBE = "ultimate-test.look-probe";
+const UPDATE = "12 new names went out";
+const probe = (plugins: string) => {
+	const folder = join(plugins, "look-probe");
+	mkdirSync(folder);
+	const manifest = { name: PROBE, version: "0.0.0", title: "Probe", description: "A look of the tests." };
+	writeFileSync(join(folder, "plugin.json"), JSON.stringify(manifest));
+	writeFileSync(
+		join(folder, "server.ts"),
+		`import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { OwnLooks } from "../automations/contract.server.ts";
+export default defineFacet((_host, self) => {
+	self.contribute(OwnLooks, { plugin: "${PROBE}", look: async ({ key }) =>
+		key === "news" ? { line: "", news: [{ title: "Secret news" }] } : { line: "${UPDATE}" } });
+});
+`,
+	);
+	const pkg = join(plugins, "package.json");
+	const json = JSON.parse(readFileSync(pkg, "utf8"));
+	json.chord.plugins.push("look-probe");
+	writeFileSync(pkg, JSON.stringify(json));
+};
 before(async () => {
-	await w.open();
+	await w.open(probe);
 	const member = (name: string, role: "editor" | "participant") =>
 		person(w.server, { name, in: [w.project], role }, context);
 	[ed, pat] = [await member("Ed", "editor"), await member("Pat", "participant")];
@@ -141,4 +168,36 @@ it("a request that a final answer settled lends nothing to what a report wakes l
 	await ran(ed, [], schedule("list", {}), session);
 	await ran(LANDED, [], schedule("delete", { automation }), session);
 	assert.deepEqual(await all(session), []);
+});
+
+it("a plugin's own look that only says how it went reads in `runs` for its session's agent; its news don't", async () => {
+	const session = await w.session();
+	const ensured = (key: string) =>
+		w.asServer(async (ctx) => {
+			const automations = await ctx.get(Automations, {});
+			const made = { plugin: PROBE, key, title: "Probe", session, name: key, text: "x" };
+			const schedule = { kind: "every", ms: 3_600_000 } as const;
+			const owned = { for: { kind: "person", person: ed.person, name: "Ed" }, look: { rule: "news" } } as const;
+			const { automation } = await automations.ensure({ ...made, schedule, ...owned }, ctx);
+			const store = await ctx.get(AutomationsStore, {});
+			await store.run({ automation }, ctx);
+			while ((await store.runs({ automation }, ctx)).runs.length === 0) await sleep(50);
+			return automation;
+		});
+	const [update, news] = [await ensured("update"), await ensured("news")];
+	const read = (automation: string) => ran(ed, [], schedule("runs", { automation }), session);
+	const said = (await read(update)).said;
+	assert.match(said, new RegExp(UPDATE));
+	assert.doesNotMatch(said, /Nobody was given its news/);
+	// News that went to a person's Inbox stays theirs to hand over.
+	const handed = (await read(news)).said;
+	assert.match(handed, /not given to you/);
+	assert.doesNotMatch(handed, /Secret news/);
+	// An agent elsewhere may not see it at all.
+	const project = await w.makeProject("Other");
+	const other = await w.session([schedule("runs", { automation: update }), "Done."], project);
+	await w.say(other, "Look", w.owner);
+	const elsewhere = resultsOf(await w.entries(other, "Done.", answered("Done."))).at(-1)!;
+	assert.match(elsewhere, /Error: automations: /);
+	assert.doesNotMatch(elsewhere, new RegExp(UPDATE));
 });
