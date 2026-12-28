@@ -42,7 +42,9 @@ The page takes the shape alone and fills it with one colour, dark on a coloured 
 - **One form of full areas,** with two or three parts at most. A line is 2 units wide, 1.5 at least, a hole 2 at least, and so is a gap, but for a straight one on whole units, which may be 1. What is finer is gone at that size.
 - **A hole** is cut out with `fill-rule="evenodd"`. White on top doesn't work, as every colour counts as the shape. No ground behind it either: that would be a full square.
 - **Plain shapes only:** `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, in `g` if need be. With any other element, or with `style`, `filter`, `mask` or `clip-path`, the letters stay. No `width` and
-  `height` on `svg`, no colours; a line has `fill="none" stroke="currentColor"`.
+  `height` on `svg`, no colours; a line has `fill="none" stroke="currentColor"`. Only where the project asks for a colour of its own: the first `fill`, `stroke` or `color` in
+  the file, as `#rrggbb`, gives the tile its hue (how light and strong it is stays the page's); black, grey or white leave the page's.
+  A project whose sign is a whole tile already, in colours of its own, draws it with two colours or more, its ground a full square of the first: then it shows as drawn, filling the tile, in the tile's corner.
 - **Under 1,000 bytes.** It is a drawing by hand, not an export. From 20,000 on the letters stay.
 
 ### 3. Look at it
