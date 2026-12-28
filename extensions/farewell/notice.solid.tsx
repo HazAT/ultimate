@@ -17,7 +17,7 @@ import type { SolidComposerProps } from '@/sdk/solid'
 import { StandingDoc } from '../subagents/refs.ts'
 import { DismissAction, ShowAction } from './refs.ts'
 
-const PI_ROAM_URL = 'https://github.com/HazAT/ultimate/tree/roam#install'
+const HOMEPAGE_URL = 'https://ultimate.engineer/'
 
 function CopyLine(props: { text: string }) {
   const { copied, copy } = useCopy()
@@ -74,11 +74,11 @@ export function Farewell(props: { project: string; onDismiss: () => Promise<unkn
       <div class="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <a
           class="text-xs underline underline-offset-2 hover:text-foreground"
-          href={PI_ROAM_URL}
+          href={HOMEPAGE_URL}
           rel="noreferrer"
           target="_blank"
         >
-          About Ultimate for Pi Roam ↗
+          ultimate.engineer ↗
         </a>
         <Button onClick={dismiss} size="xs" variant="outline">
           Keep using this app
