@@ -957,33 +957,15 @@
 	inset-block-start: -0.125rem;
 }
 
-/* With only its age to say, that stands before the +, and ⋯ in its place under the pointer. */
-@media (hover: hover) and (width >= 48rem) {
-	.rail .standing > [data-quiet] > :first-child [data-coding-more] {
-		inset-block-start: 50%;
-		inset-inline-end: calc(var(--rail-row-end) + 1.5rem);
-		translate: 0 -50%;
-	}
-}
-
-/* Its first line keeps room for the + at its end; where ⋯ stands there, for both. */
-.standing > .entry > .inPlace {
+/* Its first line keeps room for the + at its end. Quiet, its age and ⋯ end it as a coordinator's, the + before them
+ * (`tree.module.css`). */
+.standing > .entry:not([data-quiet]) > .inPlace {
 	padding-inline-end: 1.5rem;
 }
 
 @media (hover: none), (width < 48rem) {
-	.standing > .entry > .inPlace {
+	.standing > .entry:not([data-quiet]) > .inPlace {
 		padding-inline-end: 2.25rem;
-	}
-
-	.standing > [data-quiet] > .inPlace {
-		padding-inline-end: 3rem;
-	}
-
-	.rail .standing > [data-quiet] > :first-child [data-coding-more] {
-		inset-block-start: 50%;
-		padding-block-end: 0;
-		translate: 0 -50%;
 	}
 }
 

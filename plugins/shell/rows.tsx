@@ -193,21 +193,26 @@ export function Standing({ row, model, stuck, above = false }: StandingProps) {
 	const marked = (useContext(UnreadOf).get(row.workspace)?.reasons.length ?? 0) > 0;
 	// With nothing to say below, its age stands at the end of its one line, as a coordinator's.
 	const quiet = !above && asks === undefined && stuck === 0 && !machine && (!marked || state === "waits");
-	// How much waits stands after its age, below the + at the end of its first line.
+	// Quiet, its age ends its one line where every row's end stands, and ⋯ takes its place; else how much waits stands
+	// after its age, below the + at the end of its first line.
 	const own = useMemo<RailModel>(
-		() => ({ ...model, look: (each) => ({ ...model.look(each), line: undefined }) }),
-		[model],
+		() => ({ ...model, look: (each) => ({ ...model.look(each), line: quiet ? AgeEnd : undefined }) }),
+		[model, quiet],
 	);
 	return (
 		<div className={styles.standing}>
 			<div
-				className={above ? styles.entry : `${styles.entry} ${styles.coordinator}`}
+				className={
+					above ? styles.entry : `${styles.entry} ${styles.coordinator}${quiet ? ` ${styles.oneLine}` : ""}`
+				}
 				data-quiet={quiet ? "" : undefined}
 				data-ultimate-row="standing"
 				data-ultimate-state={state}
 				title={title}
 			>
-				<RailRowView model={own} row={row} />
+				<AgeNow value={<Since row={row} state={state} />}>
+					<RailRowView model={own} row={row} />
+				</AgeNow>
 				{above ? null : (
 					<p className={`${styles.below} ${styles.inPlace}`}>
 						<span className={styles.said}>
@@ -216,7 +221,6 @@ export function Standing({ row, model, stuck, above = false }: StandingProps) {
 							</span>
 							<Word row={row} state={state} />
 						</span>
-						{quiet ? <Since row={row} state={state} /> : null}
 					</p>
 				)}
 				{quiet ? null : (

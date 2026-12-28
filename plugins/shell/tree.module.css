@@ -562,15 +562,30 @@
 	translate: 0 -50%;
 }
 
-/* Of a row of one line, in its middle. */
-.lead:has(> * > [data-quiet]) .newSession {
-	inset-block-start: 50%;
-}
-
 /* Where ⋯ stands at the title's end it goes before it. */
 @media (hover: none), (width < 48rem) {
 	.newSession {
 		inset-inline-end: 3rem;
+	}
+}
+
+/* Of a row of one line, in its middle, before its age and ⋯ in the column of every row's end. */
+.lead:has(> * > [data-quiet]) .newSession {
+	inset-block-start: 50%;
+	inset-inline-end: calc(var(--rail-row-end) + 1.5rem);
+}
+
+.lead:has(> [data-coding-new]) [data-quiet] > p:first-of-type {
+	padding-inline-end: 2rem;
+}
+
+@media (hover: none), (width < 48rem) {
+	.lead:has(> * > [data-quiet]) .newSession {
+		inset-inline-end: 4.75rem;
+	}
+
+	.lead:has(> [data-coding-new]) [data-quiet] > p:first-of-type {
+		padding-inline-end: 3rem;
 	}
 }
 
