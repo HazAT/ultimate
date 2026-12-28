@@ -19,6 +19,7 @@ import { SpecialistsKind } from "../specialists/contract.ts";
 import { Apps } from "./apps.tsx";
 import { Ended, NewSession, OneLine } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
+import { Links } from "./links.tsx";
 import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import type { Fold } from "./on-top.ts";
@@ -422,6 +423,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 									<Places model={things} root={row.workspace} />
 								</div>
 							)}
+							{ultimate === null ? null : <Links ultimate={ultimate} />}
 							{github && <Repo {...github} />}
 						</div>
 					)}

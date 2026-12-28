@@ -10,6 +10,7 @@ import { NoteEntry } from "../branches/contract.server.ts";
 import * as shared from "../shared/asked.ts";
 import { ThreadNote, ThreadStart } from "../threads/contract.ts";
 import { HeardEntry } from "./at.ts";
+import { LinkLine } from "./linked.ts";
 
 export type { Asker, Asking } from "../shared/asked.ts";
 
@@ -22,9 +23,9 @@ const PAGE = 100;
 const KINDS: shared.Kinds = {
 	answer: AnswerEntry.kind,
 	ask: ASK,
-	// That a question closed without an answer, a branch's or a thread's note, and what another agent answered somebody ask
-	// for nothing.
-	quiet: [ClosedEntry.kind, NoteEntry.kind, ThreadNote.kind, HeardEntry.kind],
+	// That a question closed without an answer, a branch's or a thread's note, what another agent answered somebody, and that
+	// a link was made or ended ask for nothing. A linked @ultimate's message is no such line: it is another agent's.
+	quiet: [ClosedEntry.kind, NoteEntry.kind, ThreadNote.kind, HeardEntry.kind, LinkLine.kind],
 	skipped: [ThreadStart.kind],
 	reports: ["ultimate.ask", "ultimate.branches", "ultimate.crew", "ultimate.loader"],
 	passed: PassedEntry.kind,

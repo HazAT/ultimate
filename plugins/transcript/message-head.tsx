@@ -55,9 +55,12 @@ function Folding({ name, helper }: { readonly name: string; readonly helper?: He
 	const body = useId();
 	const [said, setSaid] = useState<Said | null>();
 	const [open, setOpen] = useState(false);
+	/** A plugin's card stands in place of the words, and names the sender itself: this line goes. */
+	const [card, setCard] = useState(false);
 	const hasFailed = helper?.outcome === "failed";
 	useLayoutEffect(() => {
 		const words = root.current?.parentElement?.querySelector(":scope > [id]:not([data-ultimate-words])");
+		setCard(!words && root.current?.parentElement?.querySelector("[data-ultimate-event]") != null);
 		if (!words) return setSaid(null);
 		const text = textOf(words);
 		// What every helper of its role is told says nothing about this one.
@@ -74,7 +77,7 @@ function Folding({ name, helper }: { readonly name: string; readonly helper?: He
 			<div
 				data-transcript-sender={helper === undefined ? "agent" : "subagent"}
 				data-outcome={outcome}
-				data-ultimate-message={drawn ? "drawn" : shown ? "open" : "folded"}
+				data-ultimate-message={card ? "card" : drawn ? "drawn" : shown ? "open" : "folded"}
 				ref={root}
 			>
 				<EventHead

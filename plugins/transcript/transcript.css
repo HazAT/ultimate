@@ -610,6 +610,10 @@
 	}
 }
 
+[data-ultimate-message="card"] {
+	display: none;
+}
+
 :is([data-transcript-user="subagent"], [data-transcript-user="agent"], [data-transcript-user="plugin"]):has(
 		> :first-child > [data-transcript-sender]
 	):not(:has(:is([data-ultimate-event], [data-ultimate-handoff]))) {
