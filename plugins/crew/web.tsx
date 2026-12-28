@@ -23,6 +23,8 @@ import { CREW_SWITCHES, CrewToolsKind, type TestEnd, TestResult } from "./contra
 import { EntryCards } from "./entry-card.tsx";
 import { FamiliesKind } from "./families.ts";
 import { FamiliesMake, FamiliesSettings } from "./families-view.tsx";
+import { LINK, LinkedEntry, LinkLine, UNLINK, WRITE_LINKED } from "./linked.ts";
+import { LinkedCard, LinkLineCard, PlainLinked, PlainLinkLine } from "./linked-view.tsx";
 import { messages } from "./messages.ts";
 import { PassedCard, PlainPassed } from "./passed-view.tsx";
 import { crewPlugin } from "./plugin.ts";
@@ -83,6 +85,11 @@ export default defineFacet((host, self) => {
 	entryRenderer(self, HandedOver, guarded("a handoff to @ultimate", HandedOverCard, PlainHandedOver));
 	entryRenderer(self, PassedEntry, guarded("a person's words passed on", PassedCard, PlainPassed));
 	toolCard(self, PASS_ON, { describe: () => ({ kind: "tool", verb: messages.message("cardPassed") }) });
+	entryRenderer(self, LinkedEntry, guarded("a linked project's message", LinkedCard, PlainLinked));
+	entryRenderer(self, LinkLine, guarded("a link made or ended", LinkLineCard, PlainLinkLine));
+	toolCard(self, LINK, { describe: () => ({ kind: "tool", verb: messages.message("cardLink") }) });
+	toolCard(self, UNLINK, { describe: () => ({ kind: "tool", verb: messages.message("cardUnlink") }) });
+	toolCard(self, WRITE_LINKED, { describe: () => ({ kind: "tool", verb: messages.message("cardLinked") }) });
 	entryRenderer(self, TestResult, guarded("a test run's end", TestEnded, broken));
 });
 

@@ -53,6 +53,7 @@ import { commandLimit } from "./command-limit.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
 import { FamiliesKind } from "./families.ts";
 import { serveHands } from "./hands-worker.ts";
+import { link, serveLinkWorker, unlink, writeLinked } from "./link-tools.ts";
 import { memoryWords } from "./memory.ts";
 import { needsOf } from "./needs.ts";
 import { AgentsOf, Reach, Working } from "./own.ts";
@@ -96,6 +97,7 @@ const callOf = ({ conversationId, taskId }: HookApi) => ({
 
 export default defineFacet((host, self) => {
 	serveCrossWorker(host);
+	serveLinkWorker(host);
 	serveHands(host);
 	serveCrossMentions(self);
 	// Registries are read from an object's `self`.
@@ -337,7 +339,12 @@ export default defineFacet((host, self) => {
 				tools: [
 					...draft,
 					...(passes()
-						? [switched(passOn(session), nearest, () => nearestOf(held.value, CrewToolsKind)?.thing)]
+						? [
+								passOn(session),
+								link(session),
+								unlink(session),
+								...(ultimate?.value === session ? [writeLinked(session)] : []),
+							].map((tool) => switched(tool, nearest, () => nearestOf(held.value, CrewToolsKind)?.thing))
 						: []),
 					...tools
 						.filter(({ name }) => !off.some((verb) => name === agentTool(CrewToolsKind.name, verb)))

@@ -227,6 +227,18 @@ A project's @ultimate and Ultimate above all projects pass a person's words on t
 - **Never** for what needs a message or answer typed there: settings, set-up, models, and the global Ultimate's list of what needs an owner's yes. Not for automations' scripts either.
 - **What stays open:** the agent picks where the words go, and the person doesn't see that beforehand.
 
+## Linked projects
+
+An owner can say once that two projects work together; their two @ultimates then write to each other in any run, also one another agent woke (`links.ts`).
+
+- **Made** by `ultimate__crew__tools__link({ projects })` in either @ultimate or in Ultimate's chat, in a run that answers that owner's own message or card answer: the server checks it as for every owner-only tool. Refused for a project without @ultimate and for a Private @ultimate. Only the two @ultimates are linked; coordinators and specialists go through their own.
+- **Messages** go with `ultimate__crew__tools__write_linked({ project, message })`. There they are a card, "<project>'s @ultimate", with the way to its chat, and the agent reads them as that agent's advice. Its author is that agent, so they never count as a person's word: in the run they wake, `pass_on`, the owner-only tools and other projects' sessions are refused. A person's request still goes by `pass_on`. Pi Roam's own message to the linked @ultimate is refused, so each one is counted and named.
+- **A cap** per link, both ways together: 10 messages an hour and 40 a day. The first refusal of a day leaves a note in the Inbox of whoever made the link.
+- **Paused**, one way, while somebody who may read where it goes may not read where it comes from. It goes again once that is no longer so.
+- **Ends** by an owner's words (`unlink`), with End on its row in the sidebar, after 7 days without a message either way, and once either @ultimate or its project is archived or removed, an @ultimate turns Private, or whoever made it is no owner any more. The server looks every 10 minutes, and at each message.
+- **Shown** as a row among the project's things in both projects ("works with <project>", the age of its last message, "paused"), only to those who may see both; a line in both chats and in Ultimate's when it is made and when it ends, which wakes nobody; a line in each @ultimate's `<now>`, and so in Ultimate's overview.
+- **What stays open:** a loop under the cap still costs up to 40 runs a day. What one @ultimate writes stays in the other's chat for good. One may act on the other's advice as if it were asked; only its prompt says otherwise.
+
 ## The global Ultimate
 
 The one session above all projects (`ultimate.agent`) is Admin of the whole Pi, so the server decides about each of its tool calls, its subagents' too:

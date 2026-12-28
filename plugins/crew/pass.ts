@@ -204,8 +204,8 @@ async function may(person: PersonId, session: SessionId, root: Root): Promise<bo
 	return access.answer.value?.ticks.includes("send") === true;
 }
 
-/** Whether everybody with a role on the Pi who may read `from` may read `to` too, as things stand now. */
-async function everyReader(from: SessionId, to: SessionId, root: Root): Promise<boolean> {
+/** Whether everybody with a role on the Pi who may read `to` may read `from` too, as things stand now. */
+export async function everyReader(from: SessionId, to: SessionId, root: Root): Promise<boolean> {
 	const reads = async (person: PersonId, session: SessionId) => {
 		const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
 		return access.answer.value?.ticks.includes("read") === true;
@@ -215,7 +215,7 @@ async function everyReader(from: SessionId, to: SessionId, root: Root): Promise<
 	return true;
 }
 
-async function isPrivate(session: SessionId, root: Root): Promise<boolean> {
+export async function isPrivate(session: SessionId, root: Root): Promise<boolean> {
 	const now = (await root.get(Workspace, { workspace: session })).info.value;
 	return !now.present || now.private;
 }
