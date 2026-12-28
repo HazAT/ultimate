@@ -43,20 +43,21 @@ export function Farewell(props: { project: string; onDismiss: () => Promise<unkn
       class="flex max-h-[45dvh] flex-col rounded-md border border-border/80 bg-card/60 px-3 py-2.5 text-[0.8125rem] leading-relaxed text-foreground/80"
     >
       <div class="min-h-0 overflow-y-auto">
-      <h2 class="font-medium text-foreground">Ultimate is moving to Pi Roam</h2>
-      <p>
-        Thank you for using this app. Its successor is a set of plugins for Pi Roam. This app keeps
-        working, so stay as long as you like.
-      </p>
-      <p class="mt-2">
-        To bring this project along, install it from a terminal on the computer this app runs on:
-      </p>
-      <CopyLine text="npx ultimate@latest" />
-      <p class="mt-2">Then open the project in Pi Roam and tell its @ultimate:</p>
-      <CopyLine text={`Adopt the old project ${props.project}.`} />
-      <p class="mt-1 text-xs text-muted-foreground">
-        It takes over useful decisions and memories, not whole chats or code. Nothing here changes.
-      </p>
+        <h2 class="font-medium text-foreground">Ultimate is moving to Pi Roam</h2>
+        <p>
+          Thank you for using this app. Its successor is a set of plugins for Pi Roam. This app
+          keeps working, so stay as long as you like.
+        </p>
+        <p class="mt-2">
+          To bring this project along, install it from a terminal on the computer this app runs on:
+        </p>
+        <CopyLine text="npx ultimate@latest" />
+        <p class="mt-2">Then open the project in Pi Roam and tell its @ultimate:</p>
+        <CopyLine text={`Adopt the old project ${props.project}.`} />
+        <p class="mt-1 text-xs text-muted-foreground">
+          It takes over useful decisions and memories, not whole chats or code. Nothing here
+          changes.
+        </p>
       </div>
       <div class="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <a
