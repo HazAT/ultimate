@@ -61,6 +61,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.automations.automations 4": "10a82afc19fdf7df",
 	"ultimate.automations.automations 5": "38cdb643c5df9d0c",
 	"ultimate.automations.automations 6": "f9821c67949d6718",
+	"ultimate.automations.automations 7": "5384fac1e2efe426",
 	"ultimate.automations.cards 1": "257afa31207b960e",
 	"ultimate.automations.runs 1": "797eb3d9e943f0fe",
 	"ultimate.automations.runs 2": "ac97a06357693ea6",
