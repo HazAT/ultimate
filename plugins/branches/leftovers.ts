@@ -1,7 +1,8 @@
 // What a finished branch left running: servers its agents started by hand (`setsid`, `nohup`, `&`) outlive the command
-// that started them, and nothing else ends them. They end with the branch, before its worktree goes or is kept. Linux only:
-// elsewhere /proc can't be read, and nothing is found.
-import { readdirSync, readFileSync, readlinkSync } from "node:fs";
+// that started them, and nothing else ends them. They stay in the session's memory group wherever they went, so that
+// group alone says what is the branch's own: a worktree's folder may hold a person's processes too. They end with the
+// branch, before its worktree goes or is kept. Linux only: elsewhere /proc can't be read, and nothing is found.
+import { readdirSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isGone } from "../shared/errors.ts";
 import { leftOfSession } from "../shared/memory-group.ts";
@@ -19,16 +20,15 @@ type Seen = {
 };
 
 /**
- * Ends every process without a terminal whose working folder is inside `worktree` (empty: none), also once it was set
- * aside or deleted, and all it started, however deep; and those session `session` left running, with all in their process
+ * Ends what session `session` left running (`leftOfSession`), all they started, however deep, and all in their process
  * groups and sessions: SIGTERM, then SIGKILL after `GRACE`. Never a process on a terminal, which may be a person's, nor
- * this server or what it runs under. Answers how many there were.
+ * what it started, nor this server or what it runs under. Answers how many there were.
  */
-export async function endLeftovers(worktree: string, session: string | null): Promise<number> {
+export async function endLeftovers(session: string): Promise<number> {
 	let ended = 0;
 	// What one starts while it ends is found by the next look.
 	for (let round = 0; round < 3; round++) {
-		const found = await leftoversOf(worktree, session);
+		const found = await leftoversOf(session);
 		if (found.size === 0) break;
 		ended += found.size;
 		signal(found, "SIGTERM");
@@ -39,21 +39,11 @@ export async function endLeftovers(worktree: string, session: string | null): Pr
 	return ended;
 }
 
-async function leftoversOf(worktree: string, session: string | null): Promise<Map<number, Seen>> {
+async function leftoversOf(session: string): Promise<Map<number, Seen>> {
 	const all = processes();
-	// What the session left running is its own: by its process group and session too, as one whose parent has ended stays in them.
-	const tree = grown(all, new Set(session === null ? [] : await leftOfSession(session)), true);
-	// A folder is shared: only what runs in it detached, and what that started. What has a terminal may be a person's
-	// shell taken there, or its jobs: it stays, with all it started.
-	const roots = worktree === "" ? [] : [worktree, `${worktree}.removed`];
-	const inside = new Set<number>();
-	for (const [pid, { terminal }] of all) {
-		if (terminal !== 0) continue;
-		const cwd = cwdOf(pid).replace(/ \(deleted\)$/, "");
-		if (roots.some((root) => cwd === root || cwd.startsWith(`${root}/`))) inside.add(pid);
-	}
-	for (const pid of grown(all, inside, false)) tree.add(pid);
-	// A Pi started by hand in a worktree: what it runs under, and its own session and group.
+	// By its process group and session too, as one whose parent has ended stays in them.
+	const tree = grown(all, new Set(await leftOfSession(session)));
+	// A Pi started by hand from a branch: what it runs under, and its own session and group.
 	const server = all.get(process.pid);
 	for (let pid = process.pid; pid > 0; pid = all.get(pid)?.parent ?? 0) tree.delete(pid);
 	for (const [pid, { group, session }] of all)
@@ -62,16 +52,15 @@ async function leftoversOf(worktree: string, session: string | null): Promise<Ma
 }
 
 /**
- * `tree` with all its processes started, however deep, and with `sessions` also all in their process groups and sessions;
- * without any on a terminal, nor what those started.
+ * `start` with all its processes started, however deep, and all in their process groups and sessions; without any on a
+ * terminal, nor what those started.
  */
-function grown(all: ReadonlyMap<number, Seen>, start: Set<number>, sessions: boolean): Set<number> {
+function grown(all: ReadonlyMap<number, Seen>, start: Set<number>): Set<number> {
 	const tree = new Set([...start].filter((pid) => all.get(pid)?.terminal === 0));
 	for (let size = -1; size < tree.size; ) {
 		size = tree.size;
 		for (const [pid, { parent, group, session, terminal }] of all)
-			if (terminal === 0 && (tree.has(parent) || (sessions && (tree.has(group) || tree.has(session)))))
-				tree.add(pid);
+			if (terminal === 0 && (tree.has(parent) || tree.has(group) || tree.has(session))) tree.add(pid);
 	}
 	return tree;
 }
@@ -126,14 +115,5 @@ function statOf(pid: number): Seen | undefined {
 		};
 	} catch {
 		return undefined;
-	}
-}
-
-function cwdOf(pid: number): string {
-	// biome-ignore lint/plugin/empty-fallback: another user's process, or one that ended, has no folder we may read.
-	try {
-		return readlinkSync(`/proc/${pid}/cwd`);
-	} catch {
-		return "";
 	}
 }

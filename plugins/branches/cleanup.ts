@@ -129,10 +129,10 @@ async function preview({ branch }: Pick<Finished, "branch">, ctx: Ctx<PiRoamPrin
 	await (await ctx.get(PreviewsObject, {})).close({ branch }, ctx);
 }
 
-/** Ends what the branch left running in its worktree or from its session, whether the worktree goes or is kept. */
-async function leftovers({ worktree, clone, session }: Finished): Promise<void> {
+/** Ends what the branch's session left running, whether the worktree goes or is kept. */
+async function leftovers({ clone, session }: Finished): Promise<void> {
 	// A clone's processes run on its machine, out of reach here.
-	await endLeftovers(clone === undefined ? worktree : "", session);
+	if (clone === undefined && session !== null) await endLeftovers(session);
 }
 
 /** Waits until nothing runs in the branch's session; one archived or deleted is idle. */

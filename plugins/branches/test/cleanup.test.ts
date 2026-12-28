@@ -1,7 +1,7 @@
 // Cleaning up finished branches, the steps alone, on a real git repository and with rows in memory, cut off after every one
 // of them. On a real server: `finished.test.ts`.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -159,113 +159,114 @@ describe("a cleanup's steps", () => {
 		}
 	});
 
-	it("ends what was left running in the worktree, detached and deaf to SIGTERM, and nothing outside it", async (t) => {
+	it("ends what the session left running, detached and deaf to SIGTERM, and no person's terminal or other session's", async (t) => {
+		const pidsOf = (name: string) =>
+			existsSync(join(base, name)) ? readFileSync(join(base, name), "utf8").trim().split("\n").map(Number) : [];
+		const runs = (pid: number) =>
+			existsSync(`/proc/${pid}`) && !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+		// Read as they start, as `afterEach` deletes their files first.
 		const started: number[] = [];
-		const ended: number[] = [];
 		t.after(() => {
-			for (const pid of [...started.map((session) => -session), ...ended])
+			for (const pid of started)
 				try {
 					process.kill(pid, "SIGKILL");
 				} catch (error) {
 					if (!isGone(error)) throw error;
 				}
 		});
-		// Each starts a server that ignores SIGTERM in a session of its own, and ends at once: its server is reparented.
-		const detached = (cwd: string) => {
-			const pidFile = join(base, `${Math.random()}.pid`);
-			const shell = spawn(
-				"bash",
+		// A session's worker in a group of its own, as a real one: in a scope of its own, as a Pi's are, so that it may make one.
+		const worker = async (session: string, commands: readonly string[]) => {
+			const child = spawn(
+				"systemd-run",
 				[
-					"-c",
-					`setsid bash -c 'trap "" TERM; (cd /; sleep 300) & sleep 300' </dev/null >/dev/null 2>&1 & echo $! > ${pidFile}`,
+					"--user",
+					"--scope",
+					"--quiet",
+					"--collect",
+					process.execPath,
+					join(import.meta.dirname, "session-worker.ts"),
+					session,
+					worktree,
 				],
-				{ cwd, stdio: "ignore" },
+				// Not as arguments: systemd-run would expand their `$`.
+				{ stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, COMMANDS: JSON.stringify(commands) } },
 			);
-			return new Promise<number>((resolve) =>
-				shell.once("exit", () => {
-					const session = Number(readFileSync(pidFile, "utf8"));
-					started.push(session);
-					resolve(session);
-				}),
-			);
+			t.after(() => child.stdin.end());
+			await new Promise<void>((resolve, reject) => {
+				child.stdout.on("data", (data) => String(data).includes("ready") && resolve());
+				child.once("exit", (code) =>
+					reject(new Error(`the session's worker ended with ${code}: it needs systemd's user manager`)),
+				);
+			});
+			const group = readFileSync(`/proc/${child.pid}/cgroup`, "utf8");
+			assert.match(group, /ultimate-memory-[^/]+\/session$/m, "the worker took a group of its own");
+			return child;
 		};
-		const outside = join(base, "elsewhere");
 		const deeper = join(worktree, "app");
-		mkdirSync(outside);
 		mkdirSync(deeper);
-		const servers = [await detached(worktree), await detached(deeper)];
-		const other = await detached(outside);
-		// The same with `nohup` and a plain `&`, from a command without a terminal, as an agent's: its server and the child that left.
-		const plain = async (how: string) => {
-			const file = join(base, `${Math.random()}.pids`);
-			const shell = spawn(
-				"bash",
-				[
-					"-c",
-					`${how} bash -c 'trap "" TERM; (cd /; exec sleep 300) & echo $! >> ${file}; exec sleep 300' </dev/null >/dev/null 2>&1 & echo $! >> ${file}`,
-				],
-				{ cwd: worktree, stdio: "ignore", detached: true },
-			);
-			await new Promise((resolve) => shell.once("exit", resolve));
-			while (readFileSync(file, "utf8").trim().split("\n").length < 2)
-				await new Promise((resolve) => setTimeout(resolve, 20));
-			const pids = readFileSync(file, "utf8").trim().split("\n").map(Number);
-			ended.push(...pids);
-			return pids;
-		};
-		const loose = [...(await plain("nohup")), ...(await plain(""))];
-		// What runs in its process session: the server, its child that left the worktree and what that runs.
-		const left = (session: number) =>
-			execFileSync("ps", ["-o", "sid=", "-e"], { encoding: "utf8" })
-				.split("\n")
-				.filter((sid) => Number(sid) === session).length;
-		assert.deepEqual([...servers, other].map(left), [3, 3, 3]);
-		// A person's terminal: its shell elsewhere, a shell inside it taken into the worktree, with a job inside, one
-		// elsewhere, and a server it started in a session of its own.
-		const pidOf = (name: string) => Number(readFileSync(join(base, name), "utf8"));
+		const away = (file: string) => `(cd /; exec sleep 300) & echo $! >> ${base}/${file}; exec sleep 300`;
+		// As an agent starts servers by hand: with `setsid` and deaf to SIGTERM, one deeper, with `nohup`, with a plain `&`,
+		// each with a child that went to /.
+		await worker(row.session!, [
+			`setsid bash -c 'trap "" TERM; echo $$ >> ${base}/ours; ${away("ours")}' </dev/null >/dev/null 2>&1 &`,
+			`cd ${deeper} && setsid bash -c 'trap "" TERM; echo $$ >> ${base}/ours; ${away("ours")}' </dev/null >/dev/null 2>&1 &`,
+			`nohup bash -c 'trap "" TERM; echo $$ >> ${base}/ours; ${away("ours")}' </dev/null >/dev/null 2>&1 &`,
+			`bash -c 'echo $$ >> ${base}/ours; ${away("ours")}' </dev/null >/dev/null 2>&1 &`,
+		]);
+		started.push(...pidsOf("ours"));
+		// Another session's server in the same worktree.
+		await worker("another", [
+			`setsid bash -c 'echo $$ >> ${base}/theirs; ${away("theirs")}' </dev/null >/dev/null 2>&1 &`,
+		]);
+		started.push(...pidsOf("theirs"));
+		// A person's terminal in the worktree: its shell, a shell nested in it, a job of that inside, one elsewhere, and a
+		// job detached with `setsid --fork --wait`, whose parent keeps the terminal.
+		const outside = join(base, "elsewhere");
+		mkdirSync(outside);
 		const nested = join(base, "nested.sh");
 		writeFileSync(
 			nested,
-			`sleep 300 & echo $! > ${base}/in
-(cd ${outside}; exec sleep 300) & echo $! > ${base}/out
-setsid sleep 300 </dev/null >/dev/null 2>&1 & echo $! > ${base}/server
-echo $$ > ${base}/nested
+			`sleep 300 & echo $! >> ${base}/person
+(cd ${outside}; exec sleep 300) & echo $! >> ${base}/person
+setsid --fork --wait bash -c 'echo $$ >> ${base}/person; exec sleep 300' </dev/null >/dev/null 2>&1 &
+echo $$ >> ${base}/person
 wait
 `,
 		);
 		const terminal = spawn(
 			"script",
-			["-qec", `bash -c 'echo $$ > ${base}/shell; cd ${worktree} && bash ${nested}; wait'`, "/dev/null"],
+			["-qec", `bash -c 'echo $$ >> ${base}/person; cd ${worktree} && bash ${nested}; wait'`, "/dev/null"],
 			{
-				cwd: outside,
+				cwd: worktree,
 				stdio: "ignore",
 			},
 		);
 		t.after(() => terminal.kill("SIGKILL"));
-		while (!existsSync(join(base, "nested"))) await new Promise((resolve) => setTimeout(resolve, 20));
-		const [shell, inner] = [pidOf("shell"), pidOf("nested")];
-		started.push(shell, pidOf("server"));
-		const runs = (pid: number) =>
-			existsSync(`/proc/${pid}`) && !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
-		const sidAndTty = (pid: number) =>
-			execFileSync("ps", ["-o", "sid=,tty=", "-p", String(pid)], { encoding: "utf8" })
-				.trim()
-				.split(/\s+/);
-		// The outer shell leads its session on a terminal; the inner one is on it too, but doesn't lead it.
-		assert.equal(sidAndTty(shell)[0], String(shell));
-		assert.deepEqual(sidAndTty(inner), sidAndTty(shell));
-		assert.equal(readlinkSync(`/proc/${inner}/cwd`), worktree);
+		while (pidsOf("person").length < 5) await new Promise((resolve) => setTimeout(resolve, 20));
+		const ours = pidsOf("ours");
+		const theirs = pidsOf("theirs");
+		const person = pidsOf("person");
+		started.push(...person);
+		assert.equal(ours.length, 8);
+		assert.equal(theirs.length, 2);
+		// The detached job has no terminal, its parent has one.
+		const field = (pid: number, at: number) =>
+			Number(readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]!.split(" ")[at]);
+		const detached = person.find((pid) => field(pid, 4) === 0);
+		assert.ok(detached !== undefined);
+		assert.notEqual(field(field(detached, 1), 4), 0);
+		assert.equal(readlinkSync(`/proc/${detached}/cwd`), worktree);
 		await run();
 		removed();
-		assert.deepEqual([...servers, other].map(left), [0, 0, 3]);
-		assert.deepEqual(loose.map(runs), [false, false, false, false]);
-		assert.deepEqual([shell, inner, pidOf("in"), pidOf("out"), pidOf("server")].map(runs), [
-			true,
-			true,
-			true,
-			true,
-			false,
-		]);
+		assert.deepEqual(
+			ours.map(runs),
+			ours.map(() => false),
+		);
+		assert.deepEqual(theirs.map(runs), [true, true]);
+		assert.deepEqual(
+			person.map(runs),
+			person.map(() => true),
+		);
 	});
 
 	it("goes on where the clearing itself was cut off", async () => {
