@@ -25,8 +25,8 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     return Response.json({ result: false })
   }
   const store = createStore({ eventSource: (url) => new FakeSource(url), fetch })
-  const api = createApi(store, { fetch })
-  return { store, api, registry: createRegistry(), uiState: createUiState(api.updateUi) }
+  const client = createApi(store, { fetch })
+  return { store, api: client, registry: createRegistry(), uiState: createUiState(client.updateUi) }
 })
 
 it('dismisses as the person who pressed Keep using this app', async () => {
