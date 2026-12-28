@@ -31,6 +31,11 @@
         document.documentElement.classList.remove('dark')
         document.querySelector('meta[name=theme-color]').content = '#f2f3f5'
       }
+      // One text size for every Ultimate on this host: a cookie ignores the port, so it holds before the first paint.
+      {
+        const fontSize = /(?:^|; )ultimate\.font-size=(\d+)(?:;|$)/.exec(document.cookie)?.[1]
+        if (fontSize) document.documentElement.style.fontSize = `${fontSize}px`
+      }
     </script>
   </head>
   <body>
