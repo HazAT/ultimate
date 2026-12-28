@@ -407,11 +407,13 @@ const NOT_LINKED = `Only an owner links two projects, by their own words (${LINK
 /** The project named `name` (its name, its id or its @ultimate's session), with its @ultimate; refused for none or several. */
 function sideOf(name: string, all: readonly ProjectHere[], known?: ProjectHere): Side {
 	const plain = (words: string) => words.trim().toLowerCase();
-	const found =
+	const named =
 		known === undefined
 			? all.filter((each) => plain(each.name) === plain(name) || each.project === name || each.ultimate === name)
 			: [known];
-	const [one, another] = found;
+	// One with an @ultimate before others of the same name, which can't be linked anyway.
+	const withUltimate = named.filter(({ ultimate }) => ultimate !== null);
+	const [one, another] = withUltimate.length > 0 ? withUltimate : named;
 	if (one === undefined)
 		throw invalid("args", `crew: no project here is named ${name}; the projects are in Ultimate's overview`);
 	if (another !== undefined) throw invalid("args", `crew: several projects are named ${name}: name one by its id`);
