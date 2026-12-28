@@ -33,6 +33,7 @@ export function Bar() {
 	const [cut, setCut] = useState(0);
 	const here = items.filter(({ phone }) => !narrow || phone);
 	const left = here.filter(({ side }) => side === "left");
+	const right = here.filter(({ side }) => side === "right").toReversed();
 	const shown = left.map(({ id }) => id).join();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: other items are other elements to look at
 	useLayoutEffect(() => {
@@ -65,15 +66,16 @@ export function Bar() {
 			{/* On a phone the tabs at the top leave no room for it. */}
 			{narrow && place !== undefined ? <Here name={place.name} project={place.workspace} /> : null}
 			<div className={styles.right}>
-				{here
-					.filter(({ side }) => side === "right")
-					.toReversed()
-					.map(draw)}
+				{right.filter(({ order }) => order >= MORE).map(draw)}
 				{more.length > 0 ? <More>{more.map(draw)}</More> : null}
+				{right.filter(({ order }) => order < MORE).map(draw)}
 			</div>
 		</section>
 	);
 }
+
+/** On the right, an `order` below this stands outside ⋯, at the very end. */
+const MORE = 5;
 
 const CHILDREN = ["children"] as const;
 
