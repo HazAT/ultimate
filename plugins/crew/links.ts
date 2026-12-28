@@ -65,8 +65,9 @@ const DAY_MS = 24 * HOUR_MS;
 const Row = {
 	from: SessionId,
 	to: SessionId,
-	/** `to`'s project. */
+	/** `to`'s project, and its name then: an archived one is in no list. */
 	project: WorkspaceId,
+	name: str(),
 	/** The owner who made it: it ends once they are none. */
 	by: PersonId,
 	made: EpochMs,
@@ -247,6 +248,7 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 							from: from.ultimate,
 							to: to.ultimate,
 							project: to.project,
+							name: to.name,
 							by,
 							made,
 							last: made,
@@ -269,7 +271,7 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 						const by = await ownerAsking({ session, conversation }, task, ASKING(UNLINK), root);
 						const [a, b] = await pairOf(projects, root);
 						const why = `${await nameOf(by, root)} ended it`;
-						if (!(await endLink(a.ultimate, b.ultimate, [a.name, b.name], why, root)))
+						if (!(await endLink(a.ultimate, b.ultimate, why, root)))
 							throw invalid("args", `crew: ${a.name} and ${b.name} are not linked`);
 						return { projects: [a.name, b.name] };
 					}),
@@ -287,7 +289,7 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 							throw forbidden(`crew: this project is not linked with ${other.name}. ${NOT_LINKED}`);
 						const ended = await endedWhy(link, all, root);
 						if (ended !== undefined) {
-							await endLink(session, other.ultimate, [mine.name, other.name], ended, root);
+							await endLink(session, other.ultimate, ended, root);
 							throw forbidden(`crew: the link with ${other.name} has ended: ${ended}. ${NOT_LINKED}`);
 						}
 						const open = await everyReader(session, other.ultimate, root);
@@ -352,11 +354,7 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 						const { principal: who } = ctx;
 						if (who?.kind !== "person" || !(await isOwner(who.person, root)))
 							throw forbidden("crew: only an owner of this Pi ends a link");
-						const all = await projectsHere(root);
-						const names = [session, other].map(
-							(each) => all.find(({ ultimate }) => ultimate === each)?.name ?? "",
-						);
-						await endLink(session, other, names, `${await nameOf(who.person, root)} ended it`, root);
+						await endLink(session, other, `${await nameOf(who.person, root)} ended it`, root);
 						return null;
 					}, ctx),
 			};
@@ -404,7 +402,7 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 			for (const row of (await (await root.get(LinkStore, {})).all({}, root)).filter(
 				(each) => each.from === session,
 			))
-				await endLink(row.from, row.to, ["", ""], "an @ultimate was removed", root);
+				await endLink(row.from, row.to, "an @ultimate was removed", root);
 		},
 	};
 }
@@ -450,14 +448,15 @@ async function endedWhy(row: Link, all: readonly ProjectHere[], root: Root): Pro
 }
 
 /** Ends the link of `a` and `b`, telling both and Ultimate above all projects; whether there was one. */
-async function endLink(
-	a: SessionId,
-	b: SessionId,
-	names: readonly string[],
-	why: string,
-	root: Root,
-): Promise<boolean> {
-	const data = { made: false, projects: [...names], why, at: epochNow() };
+async function endLink(a: SessionId, b: SessionId, why: string, root: Root): Promise<boolean> {
+	const rows = await (await root.get(LinkStore, {})).all({}, root);
+	const all = await projectsHere(root);
+	// As they are called now, or were when linked.
+	const names = [a, b].map(
+		(session) =>
+			all.find(({ ultimate }) => ultimate === session)?.name ?? rows.find(({ to }) => to === session)?.name ?? "",
+	);
+	const data = { made: false, projects: names, why, at: epochNow() };
 	const lines = await linesFor([a, b], data, root);
 	return (await root.get(LinkStore, {})).end({ a, b, lines }, root);
 }
@@ -495,8 +494,7 @@ async function look(root: Root): Promise<void> {
 		if (ended.has(`${row.to}:${row.from}`)) continue;
 		const why = await endedWhy(row, all, root);
 		if (why !== undefined) {
-			const names = [row.from, row.to].map((each) => all.find(({ ultimate }) => ultimate === each)?.name ?? "");
-			await endLink(row.from, row.to, names, why, root);
+			await endLink(row.from, row.to, why, root);
 			ended.add(`${row.from}:${row.to}`);
 			continue;
 		}

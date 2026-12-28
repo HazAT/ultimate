@@ -13,9 +13,10 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { drawnInput, type InputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
-import { StandingKind } from "../../agent/contract.ts";
+import { GlobalKind, StandingKind } from "../../agent/contract.ts";
 import { agentsOf } from "../../shared/agents.ts";
 import { type LineData, type LinkedData, LinkedEntry, LinkLine } from "../linked.ts";
 import { answered, code, resultsOf, World } from "./world.ts";
@@ -24,6 +25,7 @@ const w = new World();
 let garden: WorkspaceId;
 let shop: SessionId;
 let gardens: SessionId;
+let global: SessionId;
 let runs = 0;
 const tried = (call: string) =>
 	`await (async () => { try { return JSON.stringify(await ${call}) ?? "done"; } catch (error) { return "refused: " + error.message; } })()`;
@@ -31,7 +33,8 @@ const tool = (name: string, args: object) => tried(`tools.ultimate__crew__tools_
 const link = (project: string) => tool("link", { projects: [project] });
 const write = (project: string, message = "Mind the shared API") => tool("write_linked", { project, message });
 
-const placeOf = (session: SessionId) => (session === gardens ? garden : w.project);
+const placeOf = (session: SessionId) => (session === gardens ? garden : session === global ? pi : w.project);
+let pi: WorkspaceId;
 const answersIn = async (session: SessionId) =>
 	(await w.entries(session, "it", () => true)).filter(({ kind }) => kind === "pi.assistant").length;
 
@@ -97,16 +100,21 @@ const setRole = (who: PagePerson, workspace: WorkspaceId, role: "viewer" | "none
 		await share.setRole({ party: { kind: "person", person: who.person }, role }, ctx);
 	});
 
+const makeUltimate = (workspace: WorkspaceId, Kind: typeof StandingKind | typeof GlobalKind, name: string) =>
+	w.asOwner(async (ctx) => {
+		const make = withTicks(await ctx.get(Workspace, { workspace }), "make")!;
+		const { thing } = await make.makeThing({ kind: Kind.name, name, input: {} }, ctx);
+		const ref = await ctx.get(Kind.contract, { workspace, thing: thing as never });
+		return (await until(ref.session!, (session) => session !== null, within(name, ctx)))!;
+	});
+
 before(async () => {
 	await w.open();
 	shop = await w.ultimate();
 	garden = await w.makeProject("Garden");
-	gardens = await w.asOwner(async (ctx) => {
-		const make = withTicks(await ctx.get(Workspace, { workspace: garden }), "make")!;
-		const { thing } = await make.makeThing({ kind: StandingKind.name, name: "@ultimate", input: {} }, ctx);
-		const ref = await ctx.get(StandingKind.contract, { workspace: garden, thing: thing as never });
-		return (await until(ref.session!, (session) => session !== null, within("@ultimate", ctx)))!;
-	});
+	gardens = await makeUltimate(garden, StandingKind, "@ultimate");
+	pi = await w.asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
+	global = await makeUltimate(pi, GlobalKind, "Ultimate");
 });
 after(() => w.close());
 
@@ -167,4 +175,11 @@ it("holds the cap of a link both ways together, and ends it on an owner's word",
 	assert.match((await woken(gardens, shop, write("Shop")))[0]!, /^refused: .*not linked/);
 	const lines = await drawn<LineData>(shop, LinkLine.kind, 2);
 	assert.equal(lines.at(-1)!.made, false);
+});
+
+it("is linked by Ultimate above all projects on an owner's words, which hears of it too", async () => {
+	const both = { projects: ["Shop", "Garden"] };
+	assert.match((await asked(w.owner, global, "Link Shop and Garden", tool("link", both)))[0]!, /"again":false/);
+	const lines = await drawn<LineData>(global, LinkLine.kind, 1);
+	assert.deepEqual(lines.at(-1)!.projects, ["Shop", "Garden"]);
 });
