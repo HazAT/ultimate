@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it, vi } from 'vitest'
@@ -107,6 +107,26 @@ it('preserves original attribution when another conversation rebases a commit', 
     expect((await git('log', '-1', '--format=%B')).stdout).toBe(original)
     expect(original).toContain('Ultimate-Conversation: 34820')
     expect(original).toContain('Other-Trailer: kept')
+  } finally {
+    vi.unstubAllEnvs()
+    await removeTemp(cwd)
+  }
+})
+
+it('leaves a call unattributed instead of failing it when git hangs', async () => {
+  const cwd = await temp('ultimate-commit-trailer-')
+  const bin = join(cwd, 'bin')
+  try {
+    await mkdir(join(cwd, '.git'))
+    await mkdir(bin)
+    await writeFile(join(bin, 'git'), '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 })
+    vi.stubEnv('PATH', `${bin}:${process.env.PATH}`)
+    const execution: BashExecution = { command: '', cwd, env: {}, inheritEnv: true }
+    const started = performance.now()
+    await prepareBash(execution, { conversationId: 42 as ConversationId })
+    expect(performance.now() - started).toBeLessThan(5_000)
+    expect(execution.env.ULTIMATE_COMMIT_WORKTREE).toBeUndefined()
+    expect(execution.env.GIT_CONFIG_COUNT).toBeUndefined()
   } finally {
     vi.unstubAllEnvs()
     await removeTemp(cwd)
