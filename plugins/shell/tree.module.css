@@ -496,11 +496,6 @@
 	.repoEnd > svg:last-child {
 		margin-inline-end: 0.0625rem;
 	}
-
-	/* Beside how many are stuck a long state gives way. */
-	.tree [data-ultimate-row="standing"]:has(.failed) > p > :first-child:not(.failed) {
-		max-inline-size: 55%;
-	}
 }
 
 /* Specialists are one area: no hairline between them. */
@@ -565,6 +560,11 @@
 	inset-block-start: calc(var(--pad) + var(--title) / 2);
 	inset-inline-end: calc(var(--rail-row-end) - 0.375rem);
 	translate: 0 -50%;
+}
+
+/* Of a row of one line, in its middle. */
+.lead:has(> * > [data-quiet]) .newSession {
+	inset-block-start: 50%;
 }
 
 /* Where ⋯ stands at the title's end it goes before it. */

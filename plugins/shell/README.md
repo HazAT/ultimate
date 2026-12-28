@@ -14,6 +14,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
   **An icon of your own** takes the letters' place: commit an SVG as `.pi/icon.svg` in the project's repository. It counts as it landed, within half a minute. Its shape shows in the letters' colour, whatever colours it has, so draw it on a
   transparent ground of 15 x 15; 20,000 bytes at most. It may have plain shapes alone (`path`, `rect`, `circle` and the like): with anything else in it, or if it can't be drawn, the letters stay.
   Ultimate draws one for a project it sets up, and another or none when you say so ([how](../branches/docs/project-icon.md)).
+- **@ultimate's row** is as a coordinator's: the wordmark ULTIMATE in purple where a label stands, its state beside it, and below it what it asks, how many are stuck, its age and the amber number. With nothing of that to say it is one line, as high as a coordinator's, its age at its end before the +. Its name, `@ultimate`, is the hover text and what one renames.
 - **A coordinator's row** is one line, also once it landed or was concluded: its label, what it does, its age; one from before there were labels has its title there. The title is the hover text, what a screen reader says, the head of its ⋯ menu on a phone, and what one renames. A second line stands there only while there is something to
   say: a question, why it is stuck, a test, the lander's step, another machine.
 - **Order in a project:** whoever needs you first, then who is stuck, then who works, then who is idle or waits, then what the lander has. While your pointer, finger or focus is in the sidebar, rows keep their places; 5 seconds
@@ -22,13 +23,22 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 
   | Shown | Means |
   | --- | --- |
-  | an amber number, with bright words below the row | it waits for you: a question you can answer, a yes to a landing, something to do, a goal that needs you |
+  | an amber number, with bright words below the row | it waits for you: a question you can answer, a yes to a landing, something to do, a goal that needs you. The question in one line; the Inbox has it whole |
   | `idle` and a blue dot after it | a new answer you haven't read, or a note of its agent's; a finished branch has the dot after `landed`, `concluded` or `kept`. While somebody works, tests or lands, the word for that stays. If an agent marked the answer for you, quiet words below the row say why ([`ultimate.unread`](../unread/README.md)) |
   | `stuck`, red | nobody and nothing will move it: its run failed, it could not start, or it stopped and nobody took care of it for 10 minutes. It says why |
   | `asked someone else`, `asked an owner` | a question you can't answer |
   | `working`, `testing`, `idle` | it works; a test it started runs in the background, and the command stands there for who may read that chat; it rests |
   | `waits for …` | another branch has to land first |
   | `queued`, `landing` | the lander has it |
+
+- **One state at a time.** What you must answer comes first, then what it does, then what is new to read. Each row says it so, @ultimate's, a coordinator's and a session's, on a phone too; a pinned one has no line below, and a folded project counts the same way:
+
+  | Its session | Its state | Below it | At its end |
+  | --- | --- | --- | --- |
+  | works, and asks you | `working` | the question, in one line | the amber number |
+  | rests, asks you, and has news | none | the question, in one line | the amber number; the blue dot and why it is marked come once you answered |
+  | rests, and has news | `idle` and the blue dot | why it is marked, if it is | its age |
+  | works, and has news | `working` | nothing | its age; the blue dot once it rests |
 
 - **The lander** has a row of its own: what it does now, which step of how many (`3/5 checking: …`), how many wait, and when it last landed something. It opens the log of all landings.
 - **Helpers** show while they work, and, if they failed, for an hour or until their starter submitted. More than three of one starter, on a phone more than one, fold to a line.

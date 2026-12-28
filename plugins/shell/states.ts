@@ -130,7 +130,8 @@ export function forYouIn(unreads: Unreads, sessions: Iterable<WorkspaceId>, goal
 	for (const session of sessions) {
 		const at = unreads.get(session) ?? NOTHING_FOR_YOU;
 		waits += at.waits;
-		news += at.news;
+		// What a session asks comes first: its news count once that is answered, as its row says.
+		news += at.waits > 0 ? 0 : at.news;
 	}
 	return { waits, news };
 }
@@ -281,8 +282,11 @@ export type Asking = { readonly you: Needs; readonly all: ReadonlySet<WorkspaceI
  */
 const PATIENCE = 10 * 60_000;
 
-/** The states that something new to read shows in; any other says what goes on, and then nothing new matters yet. */
-const AT_REST: ReadonlySet<State> = new Set(["unread", "idle", "waits", "landed", "concluded"]);
+/**
+ * The states that something new to read shows in; any other says what goes on, and then nothing new matters yet. One that
+ * waits for this person shows what it asks instead: the blue dot comes once that is answered.
+ */
+const AT_REST: ReadonlySet<State> = new Set(["unread", "idle", "landed", "concluded"]);
 /** Whether a session in `state` has something new to read: a new answer, or one marked for this person. */
 export const isUnread = (state: State, forYou: ForYou | undefined) =>
 	AT_REST.has(state) && (state === "unread" || (forYou?.news ?? 0) > 0);
