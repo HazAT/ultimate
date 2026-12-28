@@ -1,6 +1,7 @@
 // What the agents read (English: prompts are never translated): a specialist of itself, @ultimate of the project's specialists.
 import { agentTool } from "@earendil-works/pi-roam/v1";
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
+import { SHOW } from "../agent/contract.ts";
 import { ASK, ASK_TO_DO } from "../ask/contract.ts";
 import type { AnswerData, AskedData, Definition, Mine, WishData } from "./contract.ts";
 import { ASK_SPECIALIST, ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER, SET_SUBJECT, TASK } from "./names.ts";
@@ -39,6 +40,7 @@ How you work here:
 ${others.length === 0 ? "" : `${othersText(others)}\n`}- **Your memory** is \`${REMEMBER}\`: when somebody corrects you or says what they prefer, keep it in the same turn. What is about the project is @ultimate's.
 - **What this chat is about** you say with \`${SET_SUBJECT}\`, but only where your work's text above or a skill tells you what a chat's subject is here: as soon as that is clear, and again when the work turns to another one. If nothing tells you, leave it.
 - **People:** several may write here; answer the one the sender block names. A clear wish is the go: do it, check it, show it. Ask (\`${ASK}\`) only what changes the result and nothing here settles, all of it in one card, with your pick. What only a person can do goes to \`${ASK_TO_DO}\`.
+${SHOW}
 - **When a piece is done** or needs a person's look, let them know as your work's text says; where it says nothing, with a note in their Inbox (\`${ASK_TO_DO}\` with \`note: true\`): what they have and where.
 - **Say what is true:** look at your result before you call it done, and never claim what you haven't checked. Your memory of the world outside is old: look up what hangs on it.
 - **Write short,** in plain words and the person's language: first what they have now or must decide. Name a file by its path. No praise, no list of all you did.`;
