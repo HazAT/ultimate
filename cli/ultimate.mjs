@@ -17,6 +17,7 @@ const MIN_NODE_MAJOR = 26
 const MIN_GIT_MAJOR = 2
 const MIN_GIT_MINOR = 54
 const DEFAULT_REPO = 'https://github.com/HazAT/ultimate.git'
+const APP_BRANCH = 'durable'
 const RELEASE_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
 
@@ -42,7 +43,7 @@ On first run, clones Ultimate into ~/.ultimate/clone at the latest release tag.
 
   --port N       serve on port N (default: ULTIMATE_PORT, the project's settings port, or the first free from 4747)
   --no-open      do not open a window (also ULTIMATE_NO_OPEN=1)
-  --nightly      first run only: track origin's default branch instead of release tags
+  --nightly      first run only: track the app's branch (durable, or origin's default branch) instead of release tags
   --ref <ref>    first run only: check out a specific branch, tag, or commit
   -v, --version  print Ultimate and CLI versions
   -h, --help     print this help
@@ -278,7 +279,9 @@ async function bootstrapClone({ cloneDir, repoUrl, nightly, ref, env, stderr }) 
     gitMust('checkout', '-q', '-B', branch, target)
     gitMust('branch', '--set-upstream-to', upstream, branch)
   }
-  const findOriginDefault = () => {
+  const findAppBranch = () => {
+    if (gitOk('rev-parse', '--verify', '--quiet', `refs/remotes/origin/${APP_BRANCH}^{commit}`))
+      gitMust('remote', 'set-head', 'origin', APP_BRANCH)
     let head = gitCapture('symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD')
     if (head.status !== 0) {
       gitCapture('remote', 'set-head', 'origin', '--auto')
@@ -300,7 +303,8 @@ async function bootstrapClone({ cloneDir, repoUrl, nightly, ref, env, stderr }) 
     if (cloned.code !== 0)
       throw new Error(`git clone failed (exit ${cloned.code}). Check network access and re-run.`)
 
-    const origin = findOriginDefault()
+    const clonedBranch = gitCapture('symbolic-ref', '--quiet', '--short', 'HEAD').stdout.trim()
+    const origin = findAppBranch()
     if (ref) {
       if (gitOk('rev-parse', '--verify', '--quiet', `refs/remotes/origin/${ref}^{commit}`)) {
         checkoutBranch(ref, `refs/remotes/origin/${ref}`, `origin/${ref}`)
@@ -341,13 +345,21 @@ async function bootstrapClone({ cloneDir, repoUrl, nightly, ref, env, stderr }) 
       }
     }
 
+    if (!existsSync(join(stagingDir, 'bin', 'ultimate.ts')))
+      throw new Error(
+        `${ref ? `Ref "${ref}"` : origin.remote} in ${repoUrl} is not the Ultimate app (missing bin/ultimate.ts), so nothing was installed. ${ref ? 'Leave out --ref for the latest release, or pass' : 'Pass --ref with'} a branch, tag, or commit of the app.`,
+      )
+    const checkedOut = gitCapture('symbolic-ref', '--quiet', '--short', 'HEAD').stdout.trim()
+    if (clonedBranch && origin && clonedBranch !== origin.branch && clonedBranch !== checkedOut)
+      gitMust('branch', '-q', '-D', clonedBranch)
+
     try {
       renameSync(stagingDir, cloneDir)
       moved = true
     } catch (error) {
       if (existsSync(cloneDir))
         throw new Error(
-          `${cloneDir} was created while bootstrapping; re-run \`ultimate\` to use the installed checkout.`,
+          `${cloneDir} was created while bootstrapping; re-run \`npx ultimate@1\` to use the installed checkout.`,
           { cause: error },
         )
       throw error
@@ -390,7 +402,7 @@ export async function runCli(
       stdout.write(`ultimate (clone: ${cloneDir}, cli: ${cliVersion})\n`)
     else
       stdout.write(
-        `ultimate cli ${cliVersion} (not installed yet; run \`ultimate\` to bootstrap ${cloneDir})\n`,
+        `ultimate cli ${cliVersion} (not installed yet; run \`npx ultimate@1\` to bootstrap ${cloneDir})\n`,
       )
     return { code: 0, signal: null }
   }
@@ -442,7 +454,7 @@ export async function runCli(
     if (installed.signal) return { code: null, signal: installed.signal }
     if (installed.code !== 0)
       throw new Error(
-        `pnpm install --frozen-lockfile failed (exit ${installed.code}). Fix the error above and re-run \`ultimate\`.`,
+        `pnpm install --frozen-lockfile failed (exit ${installed.code}). Fix the error above and re-run \`npx ultimate@1\`.`,
       )
   }
 
