@@ -2,7 +2,7 @@ import { createServer as createHttpServer } from 'node:http'
 import type { IncomingMessage } from 'node:http'
 import { webAliases } from '../lib/web-alias.ts'
 import { fileURLToPath } from 'node:url'
-import { dirname, resolve as resolvePath } from 'node:path'
+import { dirname, join, resolve as resolvePath, sep } from 'node:path'
 import { createServer as createViteServer } from 'vite-plus'
 import type { ViteDevServer } from 'vite-plus'
 import { createApi, Events } from './api.ts'
@@ -17,7 +17,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import type { ChildMessage, SupervisorMessage } from './supervisor-protocol.ts'
 
 import { alive } from '../lib/lock.ts'
-import { inProcess } from '../lib/errors.shared.ts'
+import { ignoring, inProcess, isMissing } from '../lib/errors.shared.ts'
 import { every } from '../lib/timers.shared.ts'
 import { realpath } from 'node:fs/promises'
 import { extensionModules } from './vite-extensions.ts'
@@ -41,6 +41,30 @@ const responseProtections = {
 const noStore = { 'Cache-Control': 'no-store' } as const
 const isApi = (request: IncomingMessage) =>
   new URL(request.url ?? '/', 'http://localhost').pathname.startsWith('/api/')
+const inside = (path: string, root: string) => path === root || path.startsWith(root + sep)
+
+export async function ignoredWatchRoots(roots: {
+  ultimateRoot: string
+  projectRoot: string
+  userHome: string
+  home: string
+}) {
+  const canonical = async (path: string) =>
+    (await realpath(path).catch(ignoring(isMissing))) ?? path
+  const sources = [await canonical(roots.projectRoot), await canonical(roots.ultimateRoot)]
+  const projects = join(roots.userHome, '.ultimate', 'projects')
+  const realProjects =
+    (await realpath(projects).catch(ignoring(isMissing))) ??
+    join(await canonical(roots.userHome), '.ultimate', 'projects')
+  const storage = [
+    [roots.home, await canonical(roots.home)],
+    [projects, realProjects],
+  ]
+  const excluded = storage.flatMap(([raw, real]) =>
+    sources.some((source) => inside(source, real)) ? [] : [raw, real],
+  )
+  return ['/nix/store', ...new Set(excluded)]
+}
 
 export interface ServerOptions extends HostOptions {
   port?: number
@@ -153,13 +177,19 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
   })
   const restarted = new Set<(watcher: ViteDevServer['watcher']) => void>()
   reportCore({ type: 'web', state: 'preparing' })
+  const ignored = await ignoredWatchRoots({
+    ultimateRoot,
+    projectRoot,
+    userHome: host.userHome,
+    home: host.home,
+  })
   const vite = await createViteServer({
     customLogger: viteLogger(),
     clearScreen: false,
     configFile: resolvePath(ultimateRoot, 'vite.config.ts'),
     configLoader: 'native',
     root: resolvePath(ultimateRoot, 'web'),
-    server: { middlewareMode: true, hmr: false, ws: false },
+    server: { middlewareMode: true, hmr: false, ws: false, watch: { ignored } },
     appType: 'custom',
     optimizeDeps: { noDiscovery: true, include: [] },
     cacheDir: resolvePath(host.home, 'vite'),
