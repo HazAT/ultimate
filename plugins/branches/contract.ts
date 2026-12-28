@@ -351,7 +351,7 @@ export type ListsBefore = Static<typeof ListsBefore>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 14, // previews and the command after a landing
+	version: 15, // whether a person's words may go to @ultimate
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.
@@ -416,6 +416,11 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		 * port privately where This device can.
 		 */
 		preview: method(obj({ conversation: ConversationKey }), Preview),
+		/**
+		 * Whether a person's words in the calling session may go whole to its project's @ultimate: it isn't Private, and
+		 * everybody who may open @ultimate's chat may open it too, as things stand now.
+		 */
+		quotes: method(obj({}), bool()),
 	},
 	ticks: {
 		read: {
@@ -426,7 +431,7 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["read", "mine", "start", "submit", "conclude", "wait", "tell", "preview"],
+			gives: ["read", "mine", "start", "submit", "conclude", "wait", "tell", "preview", "quotes"],
 			atLeast: participant,
 		},
 		edit: {

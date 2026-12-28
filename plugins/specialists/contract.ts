@@ -188,7 +188,7 @@ const SpecialistsKindV1 = specialistsPlugin.thing("specialists", {
 export const ASKED_MAX = 8_000;
 
 /** Version 2: a chat asks another specialist of the project. */
-export const SpecialistsKind = SpecialistsKindV1.evolve(
+const SpecialistsKindV2 = SpecialistsKindV1.evolve(
 	(e) =>
 		e
 			/**
@@ -208,6 +208,11 @@ export const SpecialistsKind = SpecialistsKindV1.evolve(
 			)
 			.addTick("others", { label: messages.message("tickAsk"), gives: ["ask"] }),
 	{ for: { others: "agents" }, atLeast: { others: participant } },
+);
+
+/** Version 3: a wish says whether it quotes a person, whose words are refused where they have to stay. */
+export const SpecialistsKind = SpecialistsKindV2.evolve((e) =>
+	e.args("wish", obj({ text: str({ min: 1, max: WISH_MAX }), quoted: bool(), call: str({ min: 1, max: 200 }) })),
 );
 export type SpecialistsId = IdOf<typeof SpecialistsKind>;
 export const SpecialistsId = str<SpecialistsId>();
