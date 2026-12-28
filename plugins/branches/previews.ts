@@ -93,13 +93,16 @@ export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 		const previews = self.table(Previews);
 		const carrier = () => carriers?.get(ThisDevice.name)?.value;
 
-		/** Takes `row` out, if it is still that run: answers whether this call did, and so ends its forward. */
+		/**
+		 * Takes `row` out, if it is still that run: answers it as stored, with the forward opened since `row` was read, if this
+		 * call took it, and so ends that forward.
+		 */
 		const claim = (row: PreviewRow, ctx: Ctx<PiRoamPrincipal>) =>
 			self.tx(async (tx) => {
 				const now = await tx.get(previews, { branch: row.branch });
-				if (now?.run !== row.run) return false;
+				if (now?.run !== row.run) return undefined;
 				tx.delete(previews, { branch: row.branch });
-				return true;
+				return now;
 			}, ctx);
 		const unforward = async (
 			{ machine, forward }: Pick<PreviewRow, "machine" | "forward">,
@@ -119,9 +122,10 @@ export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 		 * (`ended`): a start that waits for it to answer tells what it printed.
 		 */
 		const end = async (row: PreviewRow, ctx: Ctx<PiRoamPrincipal>, ended = false) => {
-			if (!(await claim(row, ctx))) return;
+			const claimed = await claim(row, ctx);
+			if (claimed === undefined) return;
 			await endLeftover(pidFileOf(row));
-			await unforward(row, ctx);
+			await unforward(claimed, ctx);
 			if (!ended) await rm(logOf(row), { force: true });
 		};
 

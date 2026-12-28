@@ -1,7 +1,8 @@
 // Cleaning up finished branches, the steps alone, on a real git repository and with rows in memory, cut off after every one
 // of them. On a real server: `finished.test.ts`.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -12,6 +13,7 @@ import {
 	type SessionId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { isGone } from "../../shared/errors.ts";
 import { ACTS, type CleanupRows, cleanUp, type Finished } from "../cleanup.ts";
 import type { BranchId } from "../contract.ts";
 import { commit, git, newRepository } from "./world.ts";
@@ -92,6 +94,8 @@ describe("a cleanup's steps", () => {
 			// Ending a preview is the previews' own, safe to do again: no step here.
 			preview: async () => {},
 			idle: () => step("idle", () => {}),
+			// Safe to do again, and looked at by its own test.
+			leftovers: ACTS.leftovers,
 			archive: () =>
 				step("archive", () => {
 					archived = true;
@@ -144,6 +148,52 @@ describe("a cleanup's steps", () => {
 			assert.equal(await run(), true, `after ${steps[at - 1]}`);
 			removed();
 		}
+	});
+
+	it("ends what was left running in the worktree, detached and deaf to SIGTERM, and nothing outside it", async (t) => {
+		const started: number[] = [];
+		t.after(() => {
+			for (const session of started)
+				try {
+					process.kill(-session, "SIGKILL");
+				} catch (error) {
+					if (!isGone(error)) throw error;
+				}
+		});
+		// Each starts a server that ignores SIGTERM in a session of its own, and ends at once: its server is reparented.
+		const detached = (cwd: string) => {
+			const pidFile = join(base, `${Math.random()}.pid`);
+			const shell = spawn(
+				"bash",
+				[
+					"-c",
+					`setsid bash -c 'trap "" TERM; (cd /; sleep 300) & sleep 300' </dev/null >/dev/null 2>&1 & echo $! > ${pidFile}`,
+				],
+				{ cwd, stdio: "ignore" },
+			);
+			return new Promise<number>((resolve) =>
+				shell.once("exit", () => {
+					const session = Number(readFileSync(pidFile, "utf8"));
+					started.push(session);
+					resolve(session);
+				}),
+			);
+		};
+		const outside = join(base, "elsewhere");
+		const deeper = join(worktree, "app");
+		mkdirSync(outside);
+		mkdirSync(deeper);
+		const servers = [await detached(worktree), await detached(deeper)];
+		const other = await detached(outside);
+		// What runs in its process session: the server, its child that left the worktree and what that runs.
+		const left = (session: number) =>
+			execFileSync("ps", ["-o", "sid=", "-e"], { encoding: "utf8" })
+				.split("\n")
+				.filter((sid) => Number(sid) === session).length;
+		assert.deepEqual([...servers, other].map(left), [3, 3, 3]);
+		await run();
+		removed();
+		assert.deepEqual([...servers, other].map(left), [0, 0, 3]);
 	});
 
 	it("goes on where the clearing itself was cut off", async () => {
