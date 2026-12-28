@@ -3,12 +3,15 @@ import { codeLanguage, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { FileLinks, useFileLink } from "@earendil-works/pi-roam/v1/web/files";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Fragment, use, useMemo, useState } from "react";
+import { Fragment, use, useEffect, useMemo, useState } from "react";
+import { type CommandClock, clockOf } from "../shared/command-clock.ts";
 import { type CommandStep, type ReadCommand, readCommand } from "../shared/command-words.ts";
+import { duration } from "../shared/duration.ts";
 import { about, tokensIn } from "../shared/figures.ts";
 import { Out } from "../shared/icons.tsx";
 import { PageMarkdown } from "../shared/page-markdown.tsx";
 import { isHome, readWholeBy } from "../shared/prompt.ts";
+import { type Now, nowIn } from "./command-now.ts";
 import { type DiffRow, editRows, patchRows } from "./diff-rows.ts";
 import { messages } from "./messages.ts";
 import styles from "./tool-call.module.css";
@@ -80,13 +83,17 @@ function writtenTo({ heredocs }: CommandStep): string {
 	return file === undefined ? "" : ` > ${file.split("/").at(-1)}`;
 }
 
-/** The whole command, step by step. */
-export function CommandSteps({ command }: { readonly command: string }) {
+/** The whole command, step by step; the one that runs now marked, where that is known. */
+export function CommandSteps({ command, now }: { readonly command: string; readonly now?: Now | undefined }) {
+	const { t } = useMessages(messages);
 	const read = useMemo(() => readCommand(command), [command]);
+	const steps = allSteps(read);
+	// A single step's time stands in the head already.
+	const marked = steps.length > 1 ? now : undefined;
 	return (
 		<Section>
 			{read.whole ? (
-				allSteps(read).map((step, index) => (
+				steps.map((step, index) => (
 					// biome-ignore lint/suspicious/noArrayIndexKey: the steps of one command, in its order.
 					<div className={styles.step} key={index}>
 						<span className={styles.operator}>{index === 0 ? "$" : (step.operator ?? "&&")}</span>
@@ -99,6 +106,11 @@ export function CommandSteps({ command }: { readonly command: string }) {
 								</div>
 							))}
 						</div>
+						{marked?.step === index ? (
+							<span className={styles.now}>
+								{marked.left === undefined ? t("runsNow") : t("timeLeft", clock(marked.left))}
+							</span>
+						) : null}
 					</div>
 				))
 			) : (
@@ -125,6 +137,60 @@ function useEnding(call: ToolCall): string | undefined {
 	return /^Command aborted\b/m.test(said) ? t("tool_cancelled") : t("tool_error");
 }
 
+/** Whole seconds, as a clock that ticks each second shows them: "7s", "1m 12s". */
+const clock = (ms: number) => {
+	const seconds = Math.max(0, Math.ceil(ms / 1000));
+	return seconds < 10 ? `${seconds}s` : duration(seconds * 1000);
+};
+
+/** How long a running command has run, in ms, anew each second; none before its clock came or once it is over. */
+function useRunFor(call: ToolCall, known: CommandClock | undefined): number | undefined {
+	const running = call.status === "running" && known !== undefined;
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		if (!running) return;
+		setNow(Date.now());
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, [running]);
+	// Seconds that have begun: 1s shows a second after it started, as a clock does.
+	return running ? Math.max(0, Math.floor((now - known.startedAt) / 1000) * 1000) : undefined;
+}
+
+/** A running command's clock and the step that runs now. */
+function useRunning(call: ToolCall) {
+	const command = textArg(call, "command");
+	const read = useMemo(() => readCommand(command), [command]);
+	const { details } = call;
+	const known = useMemo(() => clockOf(details), [details]);
+	const runFor = useRunFor(call, known);
+	if (known === undefined || runFor === undefined) return undefined;
+	const now = nowIn(read, runFor);
+	// The tool's own limit ends it first.
+	const limit = known.timeout * 1000 - runFor;
+	const left = now?.left === undefined ? undefined : Math.min(now.left, limit);
+	return { runFor, timeout: known.timeout, now: now && (left === undefined ? now : { ...now, left }) };
+}
+
+/** How long it has run, then how long its step still may, or the tool's limit. */
+function RunClock({ call }: Of) {
+	const { t } = useMessages(messages);
+	const running = useRunning(call);
+	if (running === undefined) return null;
+	const { runFor, timeout, now } = running;
+	const limit = duration(timeout * 1000);
+	return (
+		<span className={styles.clock} title={t("timeLimit", limit)}>
+			{clock(runFor)}
+			{now?.left === undefined ? (
+				<span className={styles.faint}> / {limit}</span>
+			) : (
+				<span className={styles.left}> · {t("timeLeft", clock(now.left))}</span>
+			)}
+		</span>
+	);
+}
+
 const BASH: Look = {
 	sign: Terminal,
 	name: "$",
@@ -146,15 +212,17 @@ const BASH: Look = {
 						{ending}
 					</span>
 				)}
+				<RunClock call={call} />
 			</>
 		);
 	},
 	Body: function BashBody({ call }) {
 		const running = isRunning(call.status);
 		const follow = useFollow(running, call.output);
+		const now = useRunning(call)?.now;
 		return (
 			<>
-				<CommandSteps command={textArg(call, "command")} />
+				<CommandSteps command={textArg(call, "command")} now={now} />
 				<CutNote call={call} />
 				{call.output !== "" || call.status === "running" ? (
 					<pre {...follow} className={styles.terminal} {...REACHABLE}>

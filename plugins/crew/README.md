@@ -16,6 +16,7 @@ which sessions of other projects an agent may reach.
   it all of them. A fork keeps its starter's.
 - **A command ends after 10 minutes** where an agent gave it no `timeout`, on every machine, in every session of the Pi, for helpers and in code mode too. The agent gets the output so far and reads why. One that it gave a `timeout` keeps that, a longer one too. Any command that hangs ends earlier ("The watchdog").
   What the command put into a process session of its own (`setsid`, a server that detaches itself) goes on, as after Stop. Terminals, `test` and the lander's checks have limits of their own.
+  When it began and its limit go to the command's card with it (its details, which the model doesn't see), so the card can count (`../transcript/README.md`).
 - **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
   - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly.
   - `cancel({ run? })` ends one run of the session, or all.

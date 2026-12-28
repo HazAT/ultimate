@@ -381,6 +381,7 @@
 /* A command, step by step. */
 .step {
 	display: flex;
+	align-items: baseline;
 	gap: 0.5rem;
 }
 
@@ -801,7 +802,7 @@ a.pageTitle:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	:is(.pulse, .caret, .shimmer, .stillRunning > span::before, .pill::before),
+	:is(.pulse, .caret, .shimmer, .stillRunning > span::before, .pill::before, .now::before),
 	.code[data-writing] .line::after {
 		animation: none;
 	}
@@ -853,4 +854,33 @@ a.pageTitle:hover {
 
 .skillText > :first-child > :first-child {
 	margin-block-start: 0;
+}
+
+/* A running command: how long it has run, and how long its step still may. */
+.clock {
+	white-space: nowrap;
+}
+
+.left {
+	color: var(--u-brand);
+}
+
+/* The step that runs now: a square in the colour of what works, and how long it still may. */
+.now {
+	flex: none;
+	color: var(--u-brand);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	white-space: nowrap;
+}
+
+.now::before {
+	display: inline-block;
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	margin-inline-end: 0.375rem;
+	border-radius: 0.125rem;
+	background: currentColor;
+	vertical-align: 0.0625rem;
+	content: "";
+	animation: pulse 1.2s ease-in-out infinite;
 }
