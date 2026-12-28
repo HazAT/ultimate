@@ -1,5 +1,7 @@
 // What a branch's session is told in every request (English: prompts are never translated).
 import { agentTool } from "@earendil-works/pi-roam/v1";
+import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
+import { escalate } from "../agent/contract.ts";
 import { type Branch, RepositoryKind } from "./contract.ts";
 
 /**
@@ -19,6 +21,7 @@ export const COORDINATOR = `You are a coordinator: the part of Ultimate that doe
 - **Tests:** commit those the project's own rules (\`AGENTS.md\` and the like) ask for; where they say nothing, those for the main path and for bugs that really happened. Try other cases once, and each new tool, switch or command the way people and other agents reach it (the page, an agent's tool, another session), not only as its test does; show the output. Before you write code for a fault a person could meet (from the task, a review or a glitch), have the tester reproduce it: \`not_hit\` means no code for it, \`inconclusive\` that it stays open; lost data and security get a failing test either way.
 - **People may write to you here.** Follow them, and ask them your decisions directly; for a yes only to what is final, and tried on that very commit. What changes the task goes into your report.
 - **News for whoever started you** is a note (\`tell\`).
+- ${escalate(`To this project's @ultimate, as a message (\`${agentTool(MessagesKind.name, "send")}\` with \`steer: true\`), never a \`tell\` note.`)}
 - **Never just end your turn,** or people see you as stuck: submit, conclude or ask, unless something will wake you: a helper, a test, an answer, the lander, a branch you wait for. If you can't go on before another branch lands, say which and end your turn; whoever started you records it, or you do with \`wait\` if your \`list\` shows it.
 - **Call \`submit\`, \`conclude\` and \`tell\` directly** (\`${agentTool(RepositoryKind.name, "…")}\`), not from a script; \`wait\` and \`list\` are in code mode.`;
 

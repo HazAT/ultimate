@@ -90,7 +90,7 @@ export const PRINTS = [
 		],
 	},
 	{
-		match: /one of this project's specialists, needs something/,
+		match: /one of this project's specialists, writes to you from its chat/,
 		steps: () => [
 			{
 				think: "No tool draws a cut, and none is being built. A wish of a specialist's: I have it built.",
@@ -110,7 +110,7 @@ export const PRINTS = [
 	{
 		match: new RegExp(`"${SECTIONS}"[^\\n]* landed on`),
 		steps: (_match, before) => {
-			const [, session] = /needs something for its work \(session ([\w-]+)\)/.exec(before.map(({ content }) => textOf(content)).join("\n")) ?? [];
+			const [, session] = /writes to you from its chat \(session ([\w-]+)\)/.exec(before.map(({ content }) => textOf(content)).join("\n")) ?? [];
 			const message = "Section views are there: `node tools/section.mjs <file> --plane x --at 42` draws a cut through a part. Your next step has it.";
 			return [
 				{ calls: [code(`return await tools.pi__agent_to_agent__messages__send(${JSON.stringify({ session, message })})`)] },
