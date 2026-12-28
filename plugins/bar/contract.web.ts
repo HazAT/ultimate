@@ -9,7 +9,7 @@ export type BarItemProps = { readonly project: WorkspaceId | undefined };
 export type BarItem = {
 	readonly id: string;
 	readonly side: "left" | "right";
-	/** From the outer edge inwards. On the left, what doesn't fit goes behind ⋯, the highest first; the right always stays. */
+	/** From the outer edge inwards. On the left, what doesn't fit goes behind ⋯, the highest first; the right always stays, below 5 even outside ⋯. */
 	readonly order: number;
 	/** Whether it stays on a phone; else it is behind ⋯ there. */
 	readonly phone?: boolean;
