@@ -170,7 +170,7 @@ it("a request that a final answer settled lends nothing to what a report wakes l
 	assert.deepEqual(await all(session), []);
 });
 
-it("a plugin's own look that only says how it went reads in `runs` for its session's agent; its news don't", async () => {
+it("a plugin's own look that only says how it went reads in `runs` and `list` for its session's agent; its news don't", async () => {
 	const session = await w.session();
 	const ensured = (key: string) =>
 		w.asServer(async (ctx) => {
@@ -193,6 +193,10 @@ it("a plugin's own look that only says how it went reads in `runs` for its sessi
 	const handed = (await read(news)).said;
 	assert.match(handed, /not given to you/);
 	assert.doesNotMatch(handed, /Secret news/);
+	// `list` gives the same line, and keeps the news back.
+	const listed = (await ran(ed, [], schedule("list", {}), session)).said;
+	assert.match(listed, new RegExp(UPDATE));
+	assert.doesNotMatch(listed, /Secret news/);
 	// An agent elsewhere may not see it at all.
 	const project = await w.makeProject("Other");
 	const other = await w.session([schedule("runs", { automation: update }), "Done."], project);
