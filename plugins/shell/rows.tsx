@@ -214,7 +214,7 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 }
 
 /**
- * @ultimate on the second line of its project's row, as talking to the project is talking to it: in the open project the
+ * @ultimate on the second line of its project's row, as talking to the project is talking to it: in the one one is in the
  * wordmark, then its state and what it asks; at the end the + that starts a session, if given, and its age.
  */
 export function Lead({
@@ -223,7 +223,7 @@ export function Lead({
 	children,
 }: {
 	readonly row: WorkspaceRow;
-	/** The open project's: whose chat one is in is said once, with a short entrance as the project unfolds. */
+	/** In the project one is in, folded or not: whose chat it is, coming in below its name as one goes there. */
 	readonly wordmark: boolean;
 	readonly children?: ReactNode;
 }) {

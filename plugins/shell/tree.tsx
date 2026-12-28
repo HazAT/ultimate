@@ -263,13 +263,13 @@ export const ProjectBlock = memo(function ProjectBlock({
 				goalWaits(project, you),
 			);
 	// Folded, an @ultimate at rest with nothing new for this person says nothing below the name: its age ends the name's line.
-	// Whether it rests waits while rows keep their places; the project unfolding doesn't.
+	// Not in the project one is in, folded too. Whether it rests waits while rows keep their places; going there doesn't.
 	const { shown: rests } = useStill(
 		lead !== undefined &&
 			stateOf(lead, asking, testing, now) === "idle" &&
 			(unreads.get(lead.workspace)?.news ?? 0) === 0,
 	);
-	const quiet = !open && rests;
+	const quiet = !open && !here && rests;
 	const head = {
 		forYou: { waits: leads.waits + rest.waits, news: rest.news },
 		working: workingIn(seen),
@@ -339,7 +339,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 							<RailRowView model={headModel} row={row} />
 						</HeadNow>
 						{lead === undefined || quiet ? null : (
-							<Lead row={lead} wordmark={open}>
+							<Lead row={lead} wordmark={open || here}>
 								{open ? <NewSession className={tree.inLead} model={model} project={row.workspace} /> : null}
 							</Lead>
 						)}
