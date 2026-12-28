@@ -1,5 +1,19 @@
 # Ultimate
 
+**Ultimate is moving to Pi Roam.** Thank you for using this app, and for every idea, bug report and pull request.
+Development continues in [Ultimate for Pi Roam](https://ultimate.engineer/): the same way of working, built anew as
+plugins. Whether and when you move is up to you; your projects stay as they are until you do.
+
+- **First, take v2026.12.3** from the update item in the status line, before this repository switches over. A normal
+  install then keeps finding the app's own updates by itself. If the button says **Upgrade with @ultimate**, press that.
+- **To move,** run `npx ultimate@latest` in a terminal on the computer this app runs on. Then open the same project in Pi
+  Roam and tell its @ultimate "Adopt the old project my-app.", with your project's name. It takes over useful decisions
+  and memories and lists the extensions to rebuild. Your chats and the extensions' code are not imported.
+- **To stay,** keep using this app. `npx ultimate@1` starts it, and its code will live on in the branch `durable`.
+
+After the switch, [this repository's front page](https://github.com/HazAT/ultimate) is Ultimate for Pi Roam, and this page
+is on `durable`. Missed the update? See [Keep up to date](#keep-up-to-date).
+
 > [!NOTE]
 > **A personal project, shared as inspiration.** Ultimate is not a library or a product with users to support. Copy
 > what you like, fork it, do whatever you want with it. To make it work your way, ask Ultimate to change itself; it
@@ -7,11 +21,6 @@
 > open, unmerged, as references anyone can adopt, and I merge only clear-cut fixes or improvements to the core. I
 > change things as I go, fundamental ones included, without migration paths or regard for anyone building on top.
 > Whether that works for you is your call. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-**Using Pi Roam?** Ultimate also exists as a set of plugins for
-[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam), on the branch
-[`roam`](https://github.com/HazAT/ultimate/tree/roam). It is the same way of working, built anew: one lasting
-conversation per project that hands work to other agents. This page is about the app, which doesn't need it.
 
 A coding agent you specialize for the project you work on. Start it in your repository and it is Pi's coding agent in a
 web UI. Then build what this project needs into it, such as custom tools, panels, subagents, skills, or whole screens,
@@ -90,9 +99,10 @@ Want to talk about Ultimate? The best way to reach me is on X: [@DanielGri](http
 Paste this into Claude Code (or any agent) to get set up:
 
 ```text
-Set up Ultimate (https://github.com/HazAT/ultimate) on this machine and get me to my first prompt.
+Set up Ultimate, the standalone app, on this machine and get me to my first prompt.
+Its source is the branch `durable` of https://github.com/HazAT/ultimate, or `main` only while `durable` doesn't exist yet.
 
-Read these first; they are the source of truth, so follow them and don't invent steps: README.md (sections
+Read these on that branch first; they are the source of truth, so follow them and don't invent steps: README.md (sections
 "How work is organised", "Start", "Recommended models" and "In your project"), docs/running.md,
 and extensions/claude-code/README.md.
 
@@ -102,8 +112,10 @@ Then:
 2. Get Ultimate, either way (ask me which I prefer if I haven't said):
    - nothing to install: `npx ultimate@1` (or `pnpx ultimate@1`) runs it; on first run it clones Ultimate at the
      latest release into ~/.ultimate/clone and installs it (`npm install -g ultimate@1` keeps an `ultimate` command);
-   - or clone https://github.com/HazAT/ultimate yourself, run `pnpm install`, then `pnpm add -g "$PWD"`
-     (`pnpm setup` first if pnpm's global bin is not on my PATH). It updates to each release the same way.
+   - or clone that branch yourself (`git clone -b <branch> https://github.com/HazAT/ultimate`), then in it run
+     `git remote set-head origin "$(git branch --show-current)"` (so updates follow that branch), `pnpm install` and
+     `pnpm add -g "$PWD"` (`pnpm setup` first if pnpm's global bin is not on my PATH). It updates to each release the
+     same way.
 3. Model login, per "Recommended models": if `claude auth status` shows I'm logged in to Claude Code, Ultimate
    uses that login and this step is done. For Claude Code, install the CLI and let me run `claude auth login`
    myself; otherwise I log in from Ultimate's command palette (Ctrl+K, ⌘K on macOS) → "Log in to a provider".
@@ -136,9 +148,11 @@ cd ~/Projects/app && npx ultimate@1  # or pnpx ultimate@1; first run clones the 
 npm install -g ultimate@1           # optional: keep an `ultimate` command instead
 ```
 
-To work on Ultimate itself, clone this repository instead:
+To work on Ultimate itself, clone its branch instead (`-b main` only while `durable` doesn't exist yet):
 
 ```bash
+git clone -b durable https://github.com/HazAT/ultimate && cd ultimate
+git remote set-head origin "$(git branch --show-current)"  # updates follow the branch you cloned
 pnpm install
 pnpm add -g "$PWD"  # once, in this clone, to get the `ultimate` command (`pnpm setup` first if pnpm's global bin is not on PATH)
 pnpm start          # Ultimate on its own repository; opens http://127.0.0.1:4747
@@ -165,6 +179,20 @@ code. A clone that tracks this repository unchanged already gets everything thro
 line. For a fork or a customised copy, paste the page's [follow prompt](https://danielgriesser.com/ultimate/changelog/#follow)
 into @ultimate: once a day it checks for new entries, costing nothing on quiet days, and tells you what is worth
 bringing into your copy, changing nothing without your yes. See what's new, pull in what you want; nothing requires it.
+
+**Missed v2026.12.3 before the switch to Pi Roam, or developing the app in its own clone?** A clone you open as a
+project in Ultimate never moves by itself. Once the branch `durable` exists, run this in the clone's folder; in a
+development clone, land its open branches first. It moves nothing if the clone has changes or commits of its own, is on
+another branch than `main`, or has a local `durable`:
+
+```bash
+cd ~/.ultimate/clone &&
+  test "$(git branch --show-current)" = main && test -z "$(git status --porcelain)" &&
+  git fetch origin && git merge-base --is-ancestor HEAD origin/durable &&
+  git branch -m main durable && git branch -u origin/durable && git remote set-head origin durable
+```
+
+Then press **Check now** in the update item. Never merge the new `main` into this app: it is a different project.
 
 ### Recommended models
 
