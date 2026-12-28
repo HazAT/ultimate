@@ -56,7 +56,7 @@ export const SCRIPTS = [
 		name: "words passed on: PASS",
 		// Before PASS and the prints, whose words they quote.
 		about: "what PASS gives the other Ultimate: Ultimate passes it on to the project named, a project's @ultimate does what the words ask (a specialist's work in prints, else a branch)",
-		match: /passed on to you by the agent of session[\s\S]*?<said>\nPASS (?:TO ([^:\n]+): )?([^\n]+)/,
+		match: /passed on to you by the agent of session[\s\S]*?<said>\nPASS (?!ASK\b)(?:TO ([^:\n]+): )?([^\n]+)/,
 		steps: ([, project, words], before) => {
 			if (isGlobal(before)) return [{ calls: [code(passTo(project))] }, { say: `I passed that on to ${project ?? "the project"}'s @ultimate.` }];
 			const found = PRINTS.find(({ match }) => match.test(words));
@@ -74,15 +74,6 @@ export const SCRIPTS = [
 		steps: () => [{ say: "I read the answer that was passed on here, and its question." }],
 	},
 	{
-		name: "PASS [TO <project>:] <words>",
-		about: "the owner's own words passed on with pass_on: from Ultimate to a project's @ultimate (the first, or the one named), from a project's @ultimate to Ultimate",
-		match: /\bPASS (?:TO ([^:\n]+): )?([^\n]+)/,
-		steps: ([, project], before) => [
-			{ think: "That is work for another project, so its @ultimate gets the owner's own words.", calls: [code(isGlobal(before) ? passTo(project) : passUp(before, project))] },
-			{ say: "I passed that on in your own words. I'll tell you when it is done." },
-		],
-	},
-	{
 		name: "PASS ASK",
 		about: "to a project's @ultimate: asks whether to pass something on, then passes the answer with its question to Ultimate",
 		match: /\bPASS ASK\b/,
@@ -90,6 +81,15 @@ export const SCRIPTS = [
 			{ calls: [{ name: "ask", args: { text: "Garden wants the new greeting too.", questions: [{ text: "May Garden use the new greeting?", kind: "confirm" }] } }] },
 			{ calls: [code(passUp(before, "Garden"))] },
 			{ say: "I passed your answer on to Ultimate, with its question." },
+		],
+	},
+	{
+		name: "PASS [TO <project>:] <words>",
+		about: "the owner's own words passed on with pass_on: from Ultimate to a project's @ultimate (the first, or the one named), from a project's @ultimate to Ultimate",
+		match: /\bPASS (?:TO ([^:\n]+): )?([^\n]+)/,
+		steps: ([, project], before) => [
+			{ think: "That is work for another project, so its @ultimate gets the owner's own words.", calls: [code(isGlobal(before) ? passTo(project) : passUp(before, project))] },
+			{ say: "I passed that on in your own words. I'll tell you when it is done." },
 		],
 	},
 	{

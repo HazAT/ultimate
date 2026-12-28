@@ -33,11 +33,11 @@ export function PassedCard({ entry }: EntryRendererProps<PassedData>) {
 						{isAnswer && (
 							<>
 								<p className={styles.quiet}>{t("passedQuestion")}</p>
-								<Markdown text={question} />
+								<p className={styles.plain}>{question}</p>
 								<p className={styles.quiet}>{t("passedSaid")}</p>
 							</>
 						)}
-						<Markdown text={said} />
+						<p className={styles.plain}>{said}</p>
 						{note !== "" && (
 							<>
 								<p className={styles.quiet}>{t("passedNote")}</p>
