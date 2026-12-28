@@ -66,6 +66,11 @@ export type Asking = {
 	readonly alone?: boolean;
 	/** Whether a person's words passed on from another chat count as their message here; without it they are refused. */
 	readonly passed?: boolean;
+	/**
+	 * Refused where those inputs were said in more than one chat (one typed here counts as said here): whoever checks where
+	 * the words come from sees one place for all of them.
+	 */
+	readonly oneOrigin?: boolean;
 	/** Why, when the call isn't found under way in the conversation. */
 	readonly unseen: string;
 	readonly refused: (why: string) => Error;
@@ -223,6 +228,10 @@ export async function askerOf(at: Place, task: number, asking: Asking, kinds: Ki
 	if (newest === undefined) throw refused("this run answers nobody's message");
 	if (inputs.some(({ person }) => person !== newest.person))
 		throw refused("more than one person wrote since your last answer");
+	if (asking.oneOrigin && inputs.some(({ origin }) => origin?.session !== newest.origin?.session))
+		throw refused(
+			"what this run answers was said in more than one chat, and words go on from one at a time: answer, and ask them to say here again what is to go on",
+		);
 	const said = inputs.map((input) => input.said).reverse();
 	const questions = inputs.flatMap(({ question }) => (question ? [question] : [])).reverse();
 	return { ...newest, said: said.join("\n"), ...(questions.length > 0 && { question: questions.join("\n") }) };

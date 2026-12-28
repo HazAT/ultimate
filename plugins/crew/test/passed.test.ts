@@ -32,8 +32,8 @@ let gardens: SessionId;
 let runs = 0;
 const tried = (call: string) =>
 	`await (async () => { try { return JSON.stringify(await ${call}) ?? "done"; } catch (error) { return "refused: " + error.message; } })()`;
-const pass = (to: SessionId, note = "") =>
-	tried(`tools.ultimate__crew__tools__pass_on(${JSON.stringify({ to, note })})`);
+const pass = (to: SessionId, note = "", steer = false) =>
+	tried(`tools.ultimate__crew__tools__pass_on(${JSON.stringify({ to, note, steer })})`);
 const read = (session: SessionId) =>
 	tried(`tools.pi__agent_to_agent__messages__answer({ session: "${session}", entries: 5 })`);
 const remove = (workspace: WorkspaceId) => tried(`tools.pi__things__workspace__remove({ workspace: "${workspace}" })`);
@@ -298,4 +298,33 @@ it("passes nothing where another agent or a second person wrote after the card, 
 			who === "agent" ? /^refused: .*not only a person's messages/ : /^refused: .*more than one person/,
 		);
 	}
+});
+
+it("passes nothing where the run answers words said in more than one chat, in either order", async () => {
+	const waitFor = (name: string) => {
+		const free = join(w.folder, name);
+		const wait = `tools.bash({ command: ${JSON.stringify(`while [ ! -e ${free} ]; do sleep 0.05; done`)} })`;
+		return { free, wait: code(`return await ${wait}`) };
+	};
+	// An owner's own message in a project, then words they said in Ultimate's chat, passed on into the run it woke.
+	const local = waitFor("free-local");
+	const end = `Done ${++runs}.`;
+	const before = Array.from({ length: await answersIn(shop) }, () => "(answered)");
+	await w.setModel(shop, await w.model([...before, local.wait, code(`return ${pass(gardens)}`), end], w.project));
+	await w.say(shop, "Mow the lawn", w.owner);
+	assert.match(
+		(await asked(w.owner, global, "Tell the shop: trim the hedge", pass(shop, "", true)))[0]!,
+		/"again":false/,
+	);
+	writeFileSync(local.free, "");
+	assert.match((await came(shop, end))[0]!, /^refused: .*more than one chat/);
+	// An owner's card answer in Ultimate's chat, with a question for owners, and words passed on from a project.
+	const above = waitFor("free-above");
+	const card = await afterCard([above.wait, code(`return ${pass(gardens)}`)], global, () =>
+		w.say(global, "Ask me about the hedge", w.owner),
+	);
+	assert.match((await asked(w.owner, shop, "Ask Garden to rake", pass(global)))[0]!, /"again":false/);
+	await answerCard(global, card.ask, w.owner);
+	writeFileSync(above.free, "");
+	assert.match((await came(global, card.end))[0]!, /^refused: .*more than one chat/);
 });

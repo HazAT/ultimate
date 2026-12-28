@@ -90,6 +90,7 @@ const ASKING: Asking = {
 	tool: PASS_ON,
 	working: true,
 	passed: true,
+	oneOrigin: true,
 	unseen: "this call was not found in its conversation, so nobody can say whose words it would pass on; try it again",
 	refused: (why) => refused(`only the words of one person whose own message or answer this run answers go: ${why}`),
 };
