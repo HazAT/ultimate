@@ -53,6 +53,46 @@ export const SCRIPTS = [
 		steps: ([, json]) => JSON.parse(json),
 	},
 	{
+		name: "words passed on: PASS",
+		// Before PASS and the prints, whose words they quote.
+		about: "what PASS gives the other Ultimate: Ultimate passes it on to the project named, a project's @ultimate does what the words ask (a specialist's work in prints, else a branch)",
+		match: /passed on to you by the agent of session[\s\S]*?<said>\nPASS (?:TO ([^:\n]+): )?([^\n]+)/,
+		steps: ([, project, words], before) => {
+			if (isGlobal(before)) return [{ calls: [code(passTo(project))] }, { say: `I passed that on to ${project ?? "the project"}'s @ultimate.` }];
+			const found = PRINTS.find(({ match }) => match.test(words));
+			if (found !== undefined) return found.steps(found.match.exec(words), before);
+			return [
+				{ calls: [code(`return await tools.ultimate__branches__repository__start(${JSON.stringify({ title: words, topic: "Lab", prompt: `TASK ok ${words}` })})`)] },
+				{ say: `These are the owner's words, passed on. I started a branch for **${words}**.` },
+			];
+		},
+	},
+	{
+		name: "words passed on",
+		about: "what PASS ASK gives the other Ultimate: an answer to a card, read and said",
+		match: /passed on to you by the agent of session/,
+		steps: () => [{ say: "I read the answer that was passed on here, and its question." }],
+	},
+	{
+		name: "PASS [TO <project>:] <words>",
+		about: "the owner's own words passed on with pass_on: from Ultimate to a project's @ultimate (the first, or the one named), from a project's @ultimate to Ultimate",
+		match: /\bPASS (?:TO ([^:\n]+): )?([^\n]+)/,
+		steps: ([, project], before) => [
+			{ think: "That is work for another project, so its @ultimate gets the owner's own words.", calls: [code(isGlobal(before) ? passTo(project) : passUp(before, project))] },
+			{ say: "I passed that on in your own words. I'll tell you when it is done." },
+		],
+	},
+	{
+		name: "PASS ASK",
+		about: "to a project's @ultimate: asks whether to pass something on, then passes the answer with its question to Ultimate",
+		match: /\bPASS ASK\b/,
+		steps: (_match, before) => [
+			{ calls: [{ name: "ask", args: { text: "Garden wants the new greeting too.", questions: [{ text: "May Garden use the new greeting?", kind: "confirm" }] } }] },
+			{ calls: [code(passUp(before, "Garden"))] },
+			{ say: "I passed your answer on to Ultimate, with its question." },
+		],
+	},
+	{
 		name: "news of an automation",
 		about: "what an automation that looks first wakes the session with: tells the people so",
 		match: /looked and found news\.[\s\S]*?"title": "([^"]+)"/,
@@ -276,31 +316,6 @@ export const SCRIPTS = [
 		steps: ([said]) => [{ say: said.startsWith("Your") ? "I'm back. Nothing is open here." : `${said}.` }],
 	},
 	{
-		name: "PASS <words>",
-		about: "to the global Ultimate: passes the words on to the first project, whose @ultimate has a branch land them and says so once",
-		match: /\bPASS (.+)/,
-		steps: ([, words]) => [
-			{
-				think: "That is work on a project, so its @ultimate gets it, in the owner's own words.",
-				calls: [
-					code(
-						`const [, session] = /its @ultimate: session (\\S+)/i.exec(await tools.overview({})) ?? []; return await tools.pi__agent_to_agent__messages__send({ session, message: ${JSON.stringify(`Robin said: "${words}"\n\nPASSED ON: ${words}`)} })`,
-					),
-				],
-			},
-			{ say: "I passed that on to the project's @ultimate in your words. I'll tell you when it is done." },
-		],
-	},
-	{
-		name: "PASSED ON: <words>",
-		about: "what PASS gives the project's @ultimate",
-		match: /PASSED ON: (.+)/,
-		steps: ([, words]) => [
-			{ calls: [code(`return await tools.ultimate__branches__repository__start(${JSON.stringify({ title: words, topic: "Lab", prompt: `TASK ok ${words}` })})`)] },
-			{ say: `Ultimate passed this on from Robin. I started a branch for **${words}**.` },
-		],
-	},
-	{
 		name: "DONE: <words>",
 		about: "what comes back to the global Ultimate",
 		match: /DONE: (.+)/,
@@ -333,7 +348,7 @@ export const SCRIPTS = [
 		steps: (_match, before) => {
 			// Not a note on how things stand, which has no sender.
 			const asked = before.findLast(({ role, content }) => role === "user" && /^<sender kind="(?:person|agent)"/.test(textOf(content)));
-			const [, session, words] = /<sender kind="agent" session="([^"]+)"[\s\S]*PASSED ON: (.+)/.exec(textOf(asked?.content)) ?? [];
+			const [, session, words] = /<sender kind="agent" session="([^"]+)"[\s\S]*<said>\nPASS (?:TO [^:\n]+: )?([^\n]+)/.exec(textOf(asked?.content)) ?? [];
 			if (session === undefined) return [{ say: "Noted." }];
 			return [
 				{ calls: [code(`return await tools.pi__agent_to_agent__messages__send(${JSON.stringify({ session, message: `DONE: ${words}` })})`)] },
@@ -342,6 +357,15 @@ export const SCRIPTS = [
 		},
 	},
 ];
+
+/** Passes the owner's words on, from Ultimate, to the @ultimate of `project` (the first where none is named), as `overview` lists it. */
+const passTo = (project) =>
+	`const line = (await tools.overview({})).split("\\n").find((each) => ${JSON.stringify(project === undefined ? "" : `- ${project} (`)} === "" ? each.includes("its @ultimate: session") : each.startsWith(${JSON.stringify(`- ${project} (`)})); const [, to] = /its @ultimate: session (\\S+)/.exec(line ?? "") ?? []; return await tools.ultimate__crew__tools__pass_on({ to, note: "" })`;
+/** Passes them on from a project's @ultimate to Ultimate, as its note on how things stand names it. */
+const passUp = (before, project) => {
+	const [, to] = /the session above all projects, which passes on what this Pi's owners say, is session (\S+)\./.exec(before.map(({ content }) => textOf(content)).join("\n")) ?? [];
+	return `return await tools.ultimate__crew__tools__pass_on(${JSON.stringify({ to, note: project === undefined ? "" : `For ${project}.` })})`;
+};
 
 const tell = (text) => ({ name: "ultimate__branches__repository__tell", args: { text } });
 const NOTE =

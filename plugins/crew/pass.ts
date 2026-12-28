@@ -100,7 +100,7 @@ export function servePass(host: FacetHost<PiRoamPrincipal>): void {
 		const jobs: JobHandle<Pass, unknown, undefined> = self.job(PassJob, {
 			run: async (row, ctx) => {
 				const { from, entry, to, by, byName, person, name, said, question, project, note, steer, at } = row;
-				const data: PassedData = { person, name, said, question, from, entry, project, to, at, note };
+				const data: PassedData = { person, name, said, question, from, entry, project, to, at, by, note };
 				const report = {
 					session: to,
 					id: `passed:${from}:${entry}:${to}`,

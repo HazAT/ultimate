@@ -14,7 +14,7 @@ import { Way } from "./side-view.tsx";
 
 export function PassedCard({ entry }: EntryRendererProps<PassedData>) {
 	const { t } = useMessages(messages);
-	const { name, said, question, project, from, note } = entry.data;
+	const { name, said, question, project, from, by, note } = entry.data;
 	const isAnswer = question !== "";
 	const title =
 		project === ""
@@ -48,7 +48,7 @@ export function PassedCard({ entry }: EntryRendererProps<PassedData>) {
 					</div>
 				),
 			}}
-			state={t("passedHere")}
+			state={t(by === from && project !== "" ? "passedByOwn" : "passedByUltimate")}
 			title={title}
 			tone="link"
 		/>

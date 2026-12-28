@@ -177,6 +177,7 @@ it("counts no words passed on that are older than a day, nor those of somebody w
 		entry: 1,
 		project: "Shop",
 		to: gardens,
+		by: shop,
 		note: "",
 	};
 	for (const data of [
