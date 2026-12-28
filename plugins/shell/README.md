@@ -60,6 +60,7 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 - **Ultimate**, the session above all projects, has one row on top, for owners, with "Ultimate's memory" below it as a project has its Project memory, where the sidebar shows things.
   Sessions started outside a project, with the + on its row or the one beside Search, hang on a line from its tile above that memory, as a project's below its @ultimate; at the least detail none of them shows. Its menu opens that memory too, and the Automations at the top of the Pi, which hold its "Compaction nudge" and have no row of their own.
 
+- **Projects**, a heading in the type of a fact, parts the projects from that row where it stands above them.
 ## Tabs
 
 Over a chat of such a project: @ultimate first, with the project's name (a long one is cut; under the pointer it is whole), then its coordinators, then Pi Roam's own (Files, Changes). A side chat that is open has its tab after the coordinators, with @ultimate's U in grey, and a specialist's chat with the specialist's sign. A coordinator gets its tab by itself, in the background. × closes the tab and stops nothing; it stays closed until you open that coordinator again. Once a branch landed or

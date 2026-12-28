@@ -95,20 +95,29 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const still = useBusyHands(nav);
 	useHomeLink(nav);
 	const places = model.sections.find(({ part }) => part === PLACES);
+	// Where the one above all projects stands over them, a heading parts them from it.
+	const projectsTitle =
+		global === undefined || ours.length === 0 ? null : (
+			<h3 className={styles.projectsTitle} key="title">
+				{t("projects")}
+			</h3>
+		);
 	const blocks = (Places?: CodingRailSection["component"]) =>
-		order &&
-		placed(ours, order).map((project) => (
-			<ProjectBlock
-				fold={foldOf(project.row.workspace)}
-				here={project.row.workspace === here}
-				key={project.row.workspace}
-				model={marked}
-				own={own}
-				Places={Places}
-				project={project}
-				turn={turn}
-			/>
-		));
+		order && [
+			projectsTitle,
+			...placed(ours, order).map((project) => (
+				<ProjectBlock
+					fold={foldOf(project.row.workspace)}
+					here={project.row.workspace === here}
+					key={project.row.workspace}
+					model={marked}
+					own={own}
+					Places={Places}
+					project={project}
+					turn={turn}
+				/>
+			)),
+		];
 	const draw = ({ part, title, component: Section }: CodingRailSection) => (
 		<section
 			className={styles.section}

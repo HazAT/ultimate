@@ -97,9 +97,16 @@
 	border-block-end: 1px solid var(--u-line);
 }
 
-/* Half a cell parts the one above all projects from them, as it parts the Archive below. */
-.global {
-	margin-block-end: calc(0.5 * var(--u-cell));
+/* Below the one above all projects, the heading of the projects: a cell high, in the type of a fact. */
+.projectsTitle {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	block-size: var(--u-cell);
+	margin: 0;
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
 }
 
 .project {
