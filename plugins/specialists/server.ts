@@ -50,6 +50,7 @@ import { type Asking, answeredBy, askersOf, type Place } from "../shared/asked.t
 import { send } from "../shared/deliver.ts";
 import { AskStore, askIdOf, askRow, serveAsking } from "./asking.ts";
 import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
+import { ChatSubject } from "./contract.subject.ts";
 import {
 	Asked,
 	type AskedData,
@@ -142,6 +143,23 @@ export default defineFacet((host, self) => {
 				constant(principal.kind === "person" ? allow({}) : deny("specialists: this is for people")),
 		},
 	);
+	const ownChat = {
+		admit: ({ session }: { readonly session: SessionId }, principal: PiRoamPrincipal) =>
+			constant(
+				principal.kind === "worker" && principal.session === session
+					? allow({})
+					: deny("specialists: only a chat's own agents say what it is about"),
+			),
+	};
+	host.serve(
+		ChatSubject,
+		({ session }, _principal, _admitted, self) => {
+			const chat = self.liveQuery(self.get(SpecialistsStore, {}).chats.one, { session }, { first: 1 });
+			return { subject: self.derive([chat], ([{ rows }]) => rows[0]?.subject || null) };
+		},
+		ownChat,
+	);
+	// Its tool `set_subject` writes here; plugins elsewhere that copied `own.ts` still read here.
 	host.serve(
 		SubjectOf,
 		({ session }, _principal, _admitted, self) => {
@@ -154,14 +172,7 @@ export default defineFacet((host, self) => {
 					runtime.value.host.root((root) => store.about({ session, subject: subjectOf(subject) }, root), ctx),
 			};
 		},
-		{
-			admit: ({ session }, principal) =>
-				constant(
-					principal.kind === "worker" && principal.session === session
-						? allow({})
-						: deny("specialists: only a chat's own agents say what it is about"),
-				),
-		},
+		ownChat,
 	);
 	thingServer(host, SpecialistsKind, {
 		implement: ({ thing, workspace, caller, self }) => {
