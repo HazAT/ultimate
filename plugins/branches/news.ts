@@ -110,7 +110,7 @@ export const isAside = ({ id }: { readonly id: string }): boolean => id.startsWi
 export const asideText = (text: string): string =>
 	`The thread of this chat that started this branch was told this too. It started no run here and wants no answer.\n\n${text}`;
 
-/** What each kind of report tells, by how its id starts (`starting.ts`, `store.ts`). */
+/** What each kind of report tells, by how its id starts (`starting.ts`, `store-*.ts`). */
 const KINDS: Readonly<Record<string, BranchNews["kind"]>> = {
 	start: "task",
 	"start-failed": "not-started",

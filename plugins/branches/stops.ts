@@ -1,5 +1,5 @@
 // A branch that stopped: its session works no more and has nothing to land. Notices it and asks the owners about it. Its
-// starter hears once (`store.ts`), later if a person talks with it; an owner is asked in the Inbox, where a yes has it go on
+// starter hears once (`store-stops.ts`), later if a person talks with it; an owner is asked in the Inbox, where a yes has it go on
 // and a no leaves it.
 import {
 	arr,
