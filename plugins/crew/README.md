@@ -17,6 +17,9 @@ which sessions of other projects an agent may reach.
 - **A command ends after 10 minutes** where an agent gave it no `timeout`, on every machine, in every session of the Pi, for helpers and in code mode too. The agent gets the output so far and reads why. One that it gave a `timeout` keeps that, a longer one too. Any command that hangs ends earlier ("The watchdog").
   What the command put into a process session of its own (`setsid`, a server that detaches itself) goes on, as after Stop. Terminals, `test` and the lander's checks have limits of their own.
   When it began and its limit go to the command's card with it (its details, which the model doesn't see), so the card can count (`../transcript/README.md`).
+  **Which step runs:** a command of several steps on the machine the Pi runs on gets a DEBUG trap in front of its first line (`../shared/command-trace.ts`). It writes each simple command's time, line and words to a file in the temporary folder, which is read
+  each second, matched to the card's steps and removed at the end. `$?`, `$_`, `PIPESTATUS`, `set -e`, `set -x` and the output stay as without it, and line numbers too; the trap goes after 300 commands, and one the command sets itself replaces it. Only `trap -p`
+  and `ps` show it. One step, a command that can't be read into steps, another machine or Windows: nothing is put in front; a bash older than 5 skips it.
 - **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
   - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly.
   - `cancel({ run? })` ends one run of the session, or all.

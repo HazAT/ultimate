@@ -11,7 +11,7 @@ import { about, tokensIn } from "../shared/figures.ts";
 import { Out } from "../shared/icons.tsx";
 import { PageMarkdown } from "../shared/page-markdown.tsx";
 import { isHome, readWholeBy } from "../shared/prompt.ts";
-import { type Now, nowIn } from "./command-now.ts";
+import { type Now, nowIn, nowTraced, tookOf } from "./command-now.ts";
 import { type DiffRow, editRows, patchRows } from "./diff-rows.ts";
 import { messages } from "./messages.ts";
 import styles from "./tool-call.module.css";
@@ -83,13 +83,22 @@ function writtenTo({ heredocs }: CommandStep): string {
 	return file === undefined ? "" : ` > ${file.split("/").at(-1)}`;
 }
 
-/** The whole command, step by step; the one that runs now marked, where that is known. */
-export function CommandSteps({ command, now }: { readonly command: string; readonly now?: Now | undefined }) {
+/** The whole command, step by step; the one that runs now marked, and how long each took, where that is known. */
+export function CommandSteps({
+	command,
+	now,
+	took,
+}: {
+	readonly command: string;
+	readonly now?: Now | undefined;
+	readonly took?: readonly (number | undefined)[] | undefined;
+}) {
 	const { t } = useMessages(messages);
 	const read = useMemo(() => readCommand(command), [command]);
 	const steps = allSteps(read);
 	// A single step's time stands in the head already.
 	const marked = steps.length > 1 ? now : undefined;
+	const timed = steps.length > 1 ? took : undefined;
 	return (
 		<Section>
 			{read.whole ? (
@@ -108,8 +117,14 @@ export function CommandSteps({ command, now }: { readonly command: string; reado
 						</div>
 						{marked?.step === index ? (
 							<span className={styles.now}>
-								{marked.left === undefined ? t("runsNow") : t("timeLeft", clock(marked.left))}
+								{marked.left !== undefined
+									? t("timeLeft", clock(marked.left))
+									: marked.since !== undefined
+										? clock(marked.since)
+										: t("runsNow")}
 							</span>
+						) : (timed?.[index] ?? 0) >= SHOWN ? (
+							<span className={styles.took}>{duration(timed![index]!)}</span>
 						) : null}
 					</div>
 				))
@@ -122,6 +137,9 @@ export function CommandSteps({ command, now }: { readonly command: string; reado
 		</Section>
 	);
 }
+
+/** The shortest time a step's own is shown for, in ms: what takes less is no news. */
+const SHOWN = 100;
 
 const allSteps = ({ lead, steps }: ReadCommand) => [...lead, ...steps];
 
@@ -165,7 +183,7 @@ function useRunning(call: ToolCall) {
 	const known = useMemo(() => clockOf(details), [details]);
 	const runFor = useRunFor(call, known);
 	if (known === undefined || runFor === undefined) return undefined;
-	const now = nowIn(read, runFor);
+	const now = known.trace === undefined ? nowIn(read, runFor) : nowTraced(read, known.trace, runFor);
 	// The tool's own limit ends it first.
 	const limit = known.timeout * 1000 - runFor;
 	const left = now?.left === undefined ? undefined : Math.min(now.left, limit);
@@ -220,9 +238,14 @@ const BASH: Look = {
 		const running = isRunning(call.status);
 		const follow = useFollow(running, call.output);
 		const now = useRunning(call)?.now;
+		const { details } = call;
+		const took = useMemo(() => {
+			const known = clockOf(details);
+			return known?.trace === undefined ? undefined : tookOf(known.trace, known.endedAt);
+		}, [details]);
 		return (
 			<>
-				<CommandSteps command={textArg(call, "command")} now={now} />
+				<CommandSteps command={textArg(call, "command")} now={now} took={took} />
 				<CutNote call={call} />
 				{call.output !== "" || call.status === "running" ? (
 					<pre {...follow} className={styles.terminal} {...REACHABLE}>
