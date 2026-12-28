@@ -319,9 +319,64 @@ it('previews a workspace of another project on the host Ultimate', async () => {
     const main = await f.main()
     const preview = JSON.parse(await f.call('instance', { action: 'start' }, main.id)) as Preview
     expect(await readFile(join(main.workspace.path, 'README.md'), 'utf8')).toContain('not Ultimate')
-    await assertProject(preview, main.workspace.path, true, f.source)
+    await assertProject(preview, join(preview.home, 'checkout/project'), true, f.source)
     await f.run({ action: 'stop', id: preview.id })
   } finally {
+    await f.close()
+  }
+}, 120000)
+// A preview of another project edited a file in the caller's checkout; the git guard stopped only its commit (found in the wild).
+it("keeps a preview of another project out of the caller's checkout", async () => {
+  const f = await fixture({ foreign: true })
+  let branch = ''
+  const model = await scriptedModel(({ role, text }) =>
+    role === 'user' && text === 'edit'
+      ? { tool: { name: 'write', args: { path: 'leak.txt', content: 'leak' } } }
+      : role === 'tool' && !text.includes('README')
+        ? {
+            tool: {
+              name: 'bash',
+              args: {
+                command: `echo x >> README.md; git commit -qam leak; git update-ref refs/heads/${branch} HEAD; echo README`,
+              },
+            },
+          }
+        : { text: 'Done.' },
+  )
+  try {
+    await writeFile(
+      join(f.root, '.ultimate/settings.json'),
+      JSON.stringify({
+        extensions: { disable: ['tailscale'] },
+        instance: { model: 'scripted/scripted-1' },
+      }),
+    )
+    vi.stubEnv('PI_CODING_AGENT_DIR', model.env.PI_CODING_AGENT_DIR)
+    const main = await f.main()
+    branch = main.workspace.branch
+    const tip = await git(main.workspace.path, 'rev-parse', 'HEAD')
+    await writeFile(join(main.workspace.path, 'README.md'), 'Unsaved work\n')
+    await writeFile(join(main.workspace.path, 'draft.txt'), 'draft')
+    const status = await git(main.workspace.path, 'status', '--porcelain')
+    const preview = JSON.parse(await f.run({ action: 'start' }, main.id)) as Preview
+    const client = await attach(preview)
+    const project = client.system().execution.defaultCwd
+    await client.close()
+    expect(await post(preview, '/api/conversations/1/submit', { text: 'edit' })).toMatchObject({
+      status: 202,
+    })
+    await until(async () => (await readFile(join(project, 'README.md'), 'utf8')).endsWith('x\n'))
+    expect(await git(main.workspace.path, 'status', '--porcelain')).toBe(status)
+    expect(await git(main.workspace.path, 'rev-parse', branch)).toBe(tip)
+    expect(project).toBe(join(preview.home, 'checkout/project'))
+    expect(await readFile(join(project, 'draft.txt'), 'utf8')).toBe('draft')
+    expect(await readFile(join(project, 'README.md'), 'utf8')).toBe('Unsaved work\nx\n')
+    expect(await readFile(join(project, 'leak.txt'), 'utf8')).toBe('leak')
+    await f.run({ action: 'stop', id: preview.id })
+    expect(await git(main.workspace.path, 'worktree', 'list')).not.toContain(preview.home)
+    expect(await git(main.workspace.path, 'branch', '--list', 'ultimate/*-project')).toBe('')
+  } finally {
+    await model.close()
     await f.close()
   }
 }, 120000)
