@@ -56,8 +56,9 @@ export function Farewell(props: { project: string; onDismiss: () => Promise<unkn
       <div class="min-h-0 overflow-y-auto">
         <h2 class="font-medium text-foreground">Ultimate is moving to Pi Roam</h2>
         <p>
-          Thank you for using this app. Its successor is a set of plugins for Pi Roam. This app
-          keeps working, so stay as long as you like.
+          Thanks for using Ultimate. Development continues on Pi Roam. This app will stay available
+          on the <code class="font-mono text-xs text-foreground">durable</code> branch via{' '}
+          <code class="font-mono text-xs whitespace-nowrap text-foreground">npx ultimate@1</code>.
         </p>
         <p class="mt-2">
           To bring this project along, install it from a terminal on the computer this app runs on:
