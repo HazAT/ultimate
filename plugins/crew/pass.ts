@@ -59,7 +59,7 @@ const Row = {
 	steer: bool(),
 	at: EpochMs,
 };
-const Table = crewPlugin.table("passes", { version: 1, columns: Row, key: ["from", "entry", "to"] });
+export const Table = crewPlugin.table("passes", { version: 1, columns: Row, key: ["from", "entry", "to"] });
 
 const Pass = obj(Row);
 type Pass = Static<typeof Pass>;

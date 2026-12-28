@@ -24,6 +24,7 @@ import {
 } from "../../branches/tables.ts";
 import { Table as Crossings } from "../../crew/at-server.ts";
 import { Moved } from "../../crew/moved.ts";
+import { Table as Passes } from "../../crew/pass.ts";
 import { Table as Handoffs } from "../../crew/side-server.ts";
 import { Boards, Rows as Goals } from "../../goals/store.ts";
 import { Loaded, Ran } from "../../loader/server.ts";
@@ -91,6 +92,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.crew.crossings 1": "c932a5ae8b00322f",
 	"ultimate.crew.handoffs 1": "4efb4948205ab3d7",
 	"ultimate.crew.moved 1": "bf6356d48df7eb77",
+	"ultimate.crew.passes 1": "c157ab7a0bf1391f",
 	"ultimate.goals.boards 1": "2e4284747f392777",
 	"ultimate.goals.goals 1": "76c1aebc046dae33",
 	"ultimate.loader.loaded 1": "ed950d99afd82b0e",
@@ -110,7 +112,7 @@ it("keeps every version of every table as it was recorded", () => {
 	const newest: TableDefinition[] = [
 		...[Globals, Memories, Retired, Standings, Asks, Drafts, TodoTable, Runs, Cards, Rows, Spend],
 		...[Branches, Changes, Chats, Hues, Landings, Notes, Outputs, Previews, Repositories, Submissions],
-		...[Crossings, Moved, Handoffs, Boards, Goals, Loaded, Ran, Steps],
+		...[Crossings, Moved, Handoffs, Passes, Boards, Goals, Loaded, Ran, Steps],
 		...[SpecialistAsks, Claims, Homes, SpecialistMemories, Specialists, SpecialistChats, Marks],
 	];
 	const versions: TableDefinition[] = [];
