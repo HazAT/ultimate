@@ -244,6 +244,13 @@ it("follows up only where it wrote when no owner asked, and does nothing on nobo
 	assert.match(on!, /^\{"as":/);
 	assert.match(off!, /^refused: .*only follows up/);
 	assert.match(stop!, /^refused: .*only follows up/);
+	// A project's @ultimate takes its advice in any run, one it never wrote to too; stopping it stays the owner's word.
+	const ultimate = await w.ultimate();
+	const [advice, stopped] = await ran(global, [send(ultimate), tried(`${A2A}stop({ session: "${ultimate}" })`)], () =>
+		input(report),
+	);
+	assert.match(advice!, /^\{"as":/);
+	assert.match(stopped!, /^refused: .*only follows up/);
 	const entries = await w.entries(global, "it", () => true);
 	assert.ok(entries.length > 0);
 	const [nobodys] = await ran(global, [tried("tools.overview({})")], () => fired(null)).catch(() => ["refused"]);

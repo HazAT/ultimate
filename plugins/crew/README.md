@@ -221,7 +221,7 @@ from disk. Whoever may write to an agent with `bash` there can get at them; only
 A project's @ultimate and Ultimate above all projects pass a person's words on to another project's @ultimate, or to Ultimate, with `ultimate__crew__tools__pass_on({ to, note })`, so that nobody asks them twice (`pass.ts`).
 
 - **The run is the proof.** The server takes the words of the one person whose own message or card answer the run answers, with the card's questions; the agent names only where to and adds its note. A run that answers another person, another agent or an automation too passes nothing. A card that ended a run answered what that run read, so the answer to a card asked about another agent's report counts alone; what came in after the card still counts. This holds for every tool that asks whose words a run answers.
-- **Refused** for words from a Private chat, where somebody who reads the target may not read the chat they were said in, where that person may not write in the target, and back into the project they were said in.
+- **Refused** for words from a Private chat, where somebody who reads the target may not read the chat they were said in, where that person may not write in the target, and back into the project they were said in. Ultimate's own chat is Private so that only owners read it: an owner's own words there pass on all the same, as only they are copied, and only to where that owner may write.
 - **Once per place:** each message or answer goes to each @ultimate once; passed again, the first pass answers. Passed on from Ultimate it keeps its origin, so it can go on to a project but not around in circles.
 - **There** it is a card, "<name>'s answer in <project>, passed on by its @ultimate", with their words, the questions, the agent's note apart and the way to where it was said. In the run that answers it, it counts as that person's message, with their rights there and checked again at use, for a day: for specialists, other projects' sessions and goals.
 - **Never** for what needs a message or answer typed there: settings, set-up, models, and the global Ultimate's list of what needs an owner's yes. Not for automations' scripts either.
@@ -247,7 +247,7 @@ The one session above all projects (`ultimate.agent`) is Admin of the whole Pi, 
 | --- | --- |
 | an owner's message, or their answer to a question | everything; what is on the list below only if that owner made it |
 | an automation set by an owner | everything but the list, and no new automation |
-| only reports, its "Compaction nudge" by itself, or messages of other sessions' agents that only owners speak through | go on, but write only to sessions it wrote to before or whose agent wrote to it, read only those it wrote to, stop none, and set up no automation |
+| only reports, its "Compaction nudge" by itself, or messages of other sessions' agents that only owners speak through | go on, but write only to a project's @ultimate (as its advice, never a person's word there), to sessions it wrote to before or whose agent wrote to it, read only those it wrote to, stop none, and set up no automation |
 | also somebody who is no owner, or an agent such a person could speak through | use no tool at all |
 
 **An agent's message** counts while only owners may write to its session (a role on it or above it, also through a group or an invite), and only they ever had a hand in it, in any of its chats: a message, an answer, a to-do they ended,
