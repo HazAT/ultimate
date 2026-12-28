@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { agentDefinitions, definitionFallback } from '../../lib/agents.ts'
 import { providerKeyStandsIn } from '../../lib/openai.ts'
 import { readFamilyLayers } from '../../lib/families-settings.ts'
-import { isolatable } from '../../lib/git.ts'
+import { git, isolatable } from '../../lib/git.ts'
 import { implementAction } from '../../lib/actions.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { readSettings, userSettingsPath } from '../../lib/settings.ts'
@@ -265,21 +265,35 @@ async function projectArea(
   }
 }
 
-async function landerArea(host: AreaHost, inputs: AreaInputs): Promise<SetupIssue | undefined> {
+async function landerArea(host: AreaHost, inputs: AreaInputs): Promise<SetupAreaResult> {
   if (!host.extensions().some((extension) => extension.name === 'workspaces' && extension.enabled))
     return undefined
   const settings = await inputs.settings
   if (!settings) return undefined
-  const lander = settings.lander as { checks?: unknown } | undefined
-  if (Array.isArray(lander?.checks) && lander.checks.length)
-    return { area: 'Lander checks', status: 'ok', summary: `${lander.checks.length} configured` }
-  return {
-    area: 'Lander checks',
-    status: 'info',
-    summary: 'none: landings merge without running tests',
-    impact: 'Ask @ultimate to set them up.',
-  }
+  const lander = settings.lander as { checks?: unknown; push?: unknown } | undefined
+  const checks: SetupIssue =
+    Array.isArray(lander?.checks) && lander.checks.length
+      ? { area: 'Lander checks', status: 'ok', summary: `${lander.checks.length} configured` }
+      : {
+          area: 'Lander checks',
+          status: 'info',
+          summary: 'none: landings merge without running tests',
+          impact: 'Ask @ultimate to set them up.',
+        }
+  if (lander?.push !== undefined || !(await hasRemote(host.projectRoot, 'origin'))) return checks
+  return [
+    checks,
+    {
+      area: 'Lander push',
+      status: 'info',
+      summary: 'no push remote: landings stay on this machine though the project has origin',
+      impact: 'Ask @ultimate to set lander.push to origin.',
+    },
+  ]
 }
+
+const hasRemote = async (cwd: string, name: string) =>
+  (await git(cwd, 'remote').catch(meansNone))?.split('\n').includes(name) ?? false
 
 const INSTALL_MANIFESTS = [
   'package.json',

@@ -14,6 +14,7 @@ button (a ⌘K command, or the Secrets panel at the missing secret).
 | Cloud backup      | `cloud.url` is set but `ULTIMATE_CLOUD_TOKEN` or the snapshot key is missing; `info` while unset                              | Join              |
 | Tailscale         | never; `info` while not published                                                                                             |                   |
 | Lander checks     | never; `info` while `lander.checks` is empty                                                                                  |                   |
+| Lander push       | never; `info` while the project has an `origin` remote and `lander.push` is unset ("no push remote")                          |                   |
 | Worktree setup    | the project is isolatable, has a package manifest, and no worktree setup                                                      |                   |
 
 A definition pinned to a provider without a login still loads (Pi resolves its model among every known model) and
