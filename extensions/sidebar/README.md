@@ -85,11 +85,12 @@ only when it opens). Standing agents and subagents have no summary; touch device
 
 ## Row menu
 
-A row's `…` menu offers Rename (inline, also on double-click; Enter or
-blur saves, Escape cancels), Compact context (disabled while it works) and Conclude or Resume. Before concluding, the UI
-calls workspaces' `pending {ids}`; when the tree holds uncommitted files or unlanded commits, a dialog names the work
-and says its checkout is kept until it lands or is discarded. Otherwise it concludes at once, releasing clean, landed
-checkouts. Concluding the shown subtree switches to another live conversation.
+A row's `…` menu offers Rename (inline, also on double-click; Enter or blur saves, Escape cancels), Compact context
+(disabled while it works) and Conclude or Resume. Before concluding, the UI calls workspaces' `pending {ids}`; when the
+tree holds uncommitted files or unlanded commits, a dialog names the work and says its checkout is kept until it lands
+or is discarded. Otherwise it concludes at once, releasing clean, landed checkouts. Concluding the shown subtree
+switches to another live conversation. Threads concludes its rows through the same check and dialog (`useConclude`,
+`ConcludeDialog`).
 
 Any input that starts a run in a concluded conversation resumes it and its concluded ancestors in the commit that
 places the input (conversations' `beforeInput` hook); notes start no run and resume nothing.

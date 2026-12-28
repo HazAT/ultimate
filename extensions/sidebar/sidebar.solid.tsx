@@ -19,12 +19,6 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible.solid.tsx'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog.solid.tsx'
-import {
   Provided,
   Slot,
   api,
@@ -32,21 +26,18 @@ import {
   errorMessage,
   formatAgo,
   notify,
-  plural,
   useConversationSummary,
   useDocOf,
   useStore,
-  useSystem,
   writerNow,
   writingAs,
 } from '@/sdk/solid'
 import { ConcludeAction, ResumeAction } from '../conversations/refs.ts'
-import type { KeptWork } from '../conversations/types.ts'
 import { AgentMark, hiddenConversationIds, useAgentTitle } from '../conversations/ui.solid.tsx'
 import { conversationState, stateTone, stateWord, waitingOnUser } from '../messages/ui.solid.tsx'
 import { StartedDoc } from '../messages/refs.ts'
 import { talkToUltimate } from '../subagents/ui.solid.tsx'
-import { PendingAction } from '../workspaces/refs.ts'
+import { ConcludeDialog, useConclude } from './conclude.solid.tsx'
 import { Landed, useLandings } from './landed.solid.tsx'
 import { LanderState } from './lander.solid.tsx'
 import { UnderRow, UnderUltimate } from './points.web.ts'
@@ -75,7 +66,6 @@ export function Conversations() {
 
 function Tree() {
   const data = useData()
-  const system = useSystem()
   const listed = createMemo(() =>
     data.topLevel().filter((c) => !standingAgent(c) && !data.hidden().has(c.id)),
   )
@@ -187,55 +177,26 @@ function Tree() {
       return row
     return undefined
   })
-  const [warning, setWarning] = createSignal<{
-    id: ConversationId
-    work?: KeptWork[]
-    failure?: string
-  }>()
-  const [error, setError] = createSignal<string>()
-  const setConclude = async (id: ConversationId, close: boolean, who = writerNow()) => {
-    if (!close) {
-      await writingAs(who, () => api.action(ResumeAction, { ids: [id] }))
-      return
-    }
-    const shown = data.shownTop()
-    const rows = listed()
-    const subtree = hiddenConversationIds(data.conversations(), [id])
-    await writingAs(who, () => api.action(ConcludeAction, { ids: [id] }))
-    if (shown === undefined || !subtree.has(shown)) return
-    const other = (candidate: { id: ConversationId }) => !subtree.has(candidate.id)
-    const next = rows.slice(rows.findIndex((c) => c.id === id) + 1).find(other) ?? rows.find(other)
-    if (next) writingAs(who, () => shell.switchConversation(next.id))
-  }
-  const requestConclude = async (id: ConversationId, close: boolean) => {
-    const who = writerNow()
-    if (close && system()?.extensions.some((ext) => ext.name === 'workspaces' && ext.enabled)) {
-      setError(undefined)
-      try {
-        const work = await api.action(PendingAction, { ids: [id] })
-        if (work.length) {
-          setWarning({ id, work })
-          return
-        }
-      } catch (failure) {
-        setWarning({ id, failure: errorMessage(failure) })
-        throw failure
-      }
-    }
-    await setConclude(id, close, who)
-  }
-  const confirmConclude = async (id: ConversationId) => {
-    try {
-      await setConclude(id, true)
-      setWarning(undefined)
-    } catch (failure) {
-      setError(errorMessage(failure))
-    }
-  }
+  const concluding = useConclude({
+    conclude: async (id) => {
+      const who = writerNow()
+      const shown = data.shownTop()
+      const rows = listed()
+      const subtree = hiddenConversationIds(data.conversations(), [id])
+      await api.action(ConcludeAction, { ids: [id] })
+      if (shown === undefined || !subtree.has(shown)) return
+      const other = (candidate: { id: ConversationId }) => !subtree.has(candidate.id)
+      const next =
+        rows.slice(rows.findIndex((c) => c.id === id) + 1).find(other) ?? rows.find(other)
+      if (next) writingAs(who, () => shell.switchConversation(next.id))
+    },
+  })
   const onConclude = (id: ConversationId, close: boolean) => {
-    void requestConclude(id, close).catch((failure: unknown) =>
-      notify({ level: 'error', message: errorMessage(failure) }),
-    )
+    if (close) void concluding.request(id)
+    else
+      void api
+        .action(ResumeAction, { ids: [id] })
+        .catch((failure: unknown) => notify({ level: 'error', message: errorMessage(failure) }))
   }
   const ownBranches = (id: ConversationId, closed: boolean) =>
     !closed && (id === data.ultimateId() || standingAgent(data.byConversation(id)))
@@ -249,12 +210,7 @@ function Tree() {
 
   return (
     <div class="flex flex-1 flex-col pb-2">
-      <ConcludeDialog
-        warning={warning()}
-        error={error()}
-        cancel={() => setWarning(undefined)}
-        confirm={confirmConclude}
-      />
+      <ConcludeDialog of={concluding} />
       <Project />
       <nav aria-label="Conversations" class="flex flex-col gap-0.5">
         <div class="mb-2 flex flex-col gap-0.5 border-b border-border/60 pb-2">
@@ -332,67 +288,6 @@ function Tree() {
         </HistoryGroup>
       </div>
     </div>
-  )
-}
-
-function ConcludeDialog(props: {
-  warning?: { id: ConversationId; work?: KeptWork[]; failure?: string }
-  error?: string
-  cancel: () => void
-  confirm: (id: ConversationId) => Promise<void>
-}) {
-  const description = () => {
-    const warning = props.warning
-    if (!warning) return ''
-    if (warning.failure)
-      return `Couldn't check #${warning.id}'s checkout: ${warning.failure}. Conclude anyway?`
-    const details = warning.work
-      ?.map((item) => {
-        const parts = [
-          item.uncommitted > 0 && plural(item.uncommitted, 'uncommitted file'),
-          item.unlanded > 0 && plural(item.unlanded, 'unlanded commit'),
-        ].filter(Boolean)
-        return `#${item.id}${item.id !== warning.id ? ', a subagent,' : ''} has ${parts.join(' and ')}.`
-      })
-      .join(' ')
-    return `${details} Its checkout is kept until that work lands or is discarded.`
-  }
-  return (
-    <Dialog
-      open={!!props.warning}
-      onOpenChange={(open) => {
-        if (!open) props.cancel()
-      }}
-    >
-      <DialogContent class="gap-0 overflow-hidden p-0 sm:max-w-md" showCloseButton={false}>
-        <div class="px-5 pt-5 pb-4">
-          <DialogTitle class="text-[0.875rem] font-medium">
-            Conclude #{props.warning?.id}?
-          </DialogTitle>
-          <DialogDescription class="mt-2 text-[0.8125rem] leading-relaxed break-words">
-            {description()}
-          </DialogDescription>
-          <Show when={props.error}>
-            {(error) => (
-              <p class="mt-3 font-mono text-[0.75rem] break-words text-error">{error()}</p>
-            )}
-          </Show>
-        </div>
-        <div class="flex justify-end gap-2 border-t border-border/70 bg-sidebar px-5 py-3">
-          <Button onClick={props.cancel} size="sm" variant="ghost">
-            Cancel
-          </Button>
-          <Button
-            class="group/conclude"
-            size="sm"
-            onClick={() => props.warning && props.confirm(props.warning.id)}
-          >
-            <span class="group-data-pending/conclude:hidden">Conclude</span>
-            <span class="hidden group-data-pending/conclude:inline">Concluding…</span>
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   )
 }
 

@@ -6,6 +6,14 @@ import type { GithubRepo } from '../workspaces/refs.ts'
 import { githubMarkPath, isHiddenRepo, swatchClass, swatchStyle } from './colour.web.ts'
 
 export { stemOf } from './colour.web.ts'
+/**
+ * Concluding a conversation from a row: `request` concludes it with `conclude`, or first opens `ConcludeDialog` when it
+ * holds unlanded work or `stops` names work that would end. `keeps` adds what carries on to that dialog's text.
+ * `request` shows its failure as a notification, the dialog's own in the dialog.
+ */
+export { useConclude } from './conclude.solid.tsx'
+/** The dialog of one `useConclude`; `finalFocus` picks where focus goes when it closes. */
+export { ConcludeDialog } from './conclude.solid.tsx'
 /** Whether a preview started by this conversation is running, provided by `instance`. */
 export { PreviewUp } from './points.web.ts'
 /** Rows nested under @ultimate's row, in discovery order; the input names @ultimate's conversation when it exists. */
