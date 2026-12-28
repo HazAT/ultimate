@@ -36,6 +36,8 @@ Server factories receive exactly these `ExtensionHost` fields (import its type o
 - `projects()`: the user's central project homes read from their JSON manifests, never another project's SQLite; includes this home and live supervisor URLs.
 - `projectSetup()`: whether the project has `.ultimate/` setup, the decision of its root (a linked worktree's main checkout) and its capped README.
 - `projectSettings()`: the project's parsed settings, only after a local decision; otherwise empty.
+- `userSettings()`: the user's parsed `~/.ultimate/settings.json`, or empty when missing or unreadable (invalid files report once via a notice).
+- `updateUserSettings(modify)`: serialized, symlink-preserving atomic read-modify-write of `~/.ultimate/settings.json`; rejects if the existing file is not a valid JSON object.
 - `projectExtensions()`: a read-only inventory of the project's extension folders, including replacements of active extensions.
 - `setProjectDecision(local)`: remember the local/global choice and apply it through the live settings reload.
 - `reloadExtensions()`: apply settings writes to the registry, browser facets and styles before returning.
