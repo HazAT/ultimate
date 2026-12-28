@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { cloneState } from '../../extensions/update/clone.ts'
 import { gitIn } from '../../extensions/update/server.ts'
+import { fetchOrigin } from '../../lib/fast-forward.ts'
 import { git } from '../../lib/git.ts'
 
 const cliPath = resolve('cli/ultimate.mjs')
@@ -140,6 +141,19 @@ async function createUpstreamRepo(options: { tagged?: boolean } = {}) {
   return { repo, v1, v2Release, mainHead, v2Branch }
 }
 
+async function switchMainToPiRoam(repo: string) {
+  await git(repo, 'branch', '-m', 'main', 'durable')
+  await git(repo, 'checkout', '-q', '--orphan', 'main')
+  await git(repo, 'rm', '-rfq', '.')
+  await writeFile(join(repo, 'package.json'), JSON.stringify({ name: 'ultimate-roam' }), 'utf8')
+  await git(repo, 'add', '-A')
+  await git(repo, 'commit', '-q', '-m', 'pi roam')
+  await git(repo, 'tag', 'v2027.1.0')
+}
+
+const localBranches = async (dir: string) =>
+  (await git(dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads')).split('\n')
+
 function runProcess(
   args: string[],
   env: Record<string, string | undefined>,
@@ -206,7 +220,7 @@ describe('cli bootstrap and handoff', () => {
 
     const version = await runProcess(['--version'], env)
     expect(version.code).toBe(0)
-    expect(version.stdout).toContain('ultimate cli 1.0.0')
+    expect(version.stdout).toContain('ultimate cli 1.0.1')
     expect(version.stdout).toContain('not installed yet')
     expect(existsSync(cloneDir)).toBe(false)
   })
@@ -257,7 +271,7 @@ describe('cli bootstrap and handoff', () => {
 
     const version = await runProcess(['--version'], env)
     expect(version.code).toBe(0)
-    expect(version.stdout.trim()).toBe(`ultimate 2026.12.0 (clone: ${cloneDir}, cli: 1.0.0)`)
+    expect(version.stdout.trim()).toBe(`ultimate 2026.12.0 (clone: ${cloneDir}, cli: 1.0.1)`)
 
     await writeFile(join(cloneDir, 'marker.txt'), 'local-dirty-edit\n', 'utf8')
     const second = await runProcess(['--no-open'], {
@@ -334,6 +348,78 @@ describe('cli bootstrap and handoff', () => {
     const state = await cloneState(gitIn(cloneDir), cloneDir, { channel: 'stable' })
     expect(state).toMatchObject({ branch: 'main', noReleases: true, behind: 0 })
     expect(state.refused).toBeUndefined()
+  })
+
+  it.each(['stable', 'nightly'] as const)(
+    'installs %s from durable once an unrelated main is the default branch, and the updater follows it',
+    async (channel) => {
+      const { repo, v2Release, mainHead } = await createUpstreamRepo()
+      await switchMainToPiRoam(repo)
+      const { cloneDir, env } = await createEnv(repo)
+
+      const run = await runProcess(channel === 'nightly' ? ['--nightly'] : [], env)
+      expect(run.stderr).not.toContain('v2027.1.0')
+      expect(run.code).toBe(0)
+      expect(await git(cloneDir, 'rev-parse', 'HEAD')).toBe(
+        channel === 'nightly' ? mainHead : v2Release,
+      )
+      expect(await localBranches(cloneDir)).toEqual(['durable'])
+      expect(await git(cloneDir, 'rev-parse', '--abbrev-ref', '@{upstream}')).toBe('origin/durable')
+
+      await git(repo, 'checkout', '-q', 'durable')
+      await git(repo, 'commit', '-q', '--allow-empty', '-m', 'release 2026.12.3')
+      await git(repo, 'tag', 'v2026.12.3')
+      await git(repo, 'checkout', '-q', 'main')
+      await fetchOrigin(gitIn(cloneDir))
+      expect(await git(cloneDir, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')).toBe(
+        'origin/durable',
+      )
+      const state = await cloneState(gitIn(cloneDir), cloneDir, { channel })
+      expect(state).toMatchObject({ branch: 'durable', latestTag: 'v2026.12.3', ahead: 0 })
+      expect(state.behind).toBeGreaterThan(0)
+      expect(state.refused).toBeUndefined()
+    },
+  )
+
+  it('keeps --ref working for app tags, branches and commits after the switch', async () => {
+    const { repo, v1, v2Release, v2Branch } = await createUpstreamRepo()
+    await switchMainToPiRoam(repo)
+    for (const [ref, head, branches] of [
+      ['v2026.12.0', v2Release, ['durable']],
+      ['v2', v2Branch, ['v2']],
+      [v1, v1, ['']],
+    ] as const) {
+      const { home, env } = await createEnv(repo)
+      const cloneDir = join(home, 'clones', 'bridge')
+      const run = await runProcess(['--ref', ref], { ...env, ULTIMATE_CLONE: cloneDir })
+      expect(run.code).toBe(0)
+      expect(await git(cloneDir, 'rev-parse', 'HEAD')).toBe(head)
+      expect(await localBranches(cloneDir)).toEqual(branches)
+    }
+  })
+
+  it('refuses a checkout that is not the app and leaves no clone behind', async () => {
+    const { repo } = await createUpstreamRepo()
+    await switchMainToPiRoam(repo)
+    const { home, cloneDir, pnpmLog, env } = await createEnv(repo)
+    const expectRefused = async (args: string[], message: string) => {
+      const run = await runProcess(args, env)
+      expect(run.code).toBe(1)
+      expect(run.stderr).toContain(message)
+      expect(existsSync(cloneDir)).toBe(false)
+      expect(await readdir(join(home, '.ultimate'))).toEqual([])
+      expect(await readPnpmCalls(pnpmLog)).toEqual([])
+    }
+    await expectRefused(['--ref', 'main'], 'Ref "main"')
+    await expectRefused(['--ref', 'v2027.1.0'], 'missing bin/ultimate.ts')
+    await expectRefused(['--ref', 'nope'], 'Ref "nope" was not found')
+
+    await git(repo, 'branch', '-m', 'durable', 'elsewhere')
+    await expectRefused([], 'origin/main')
+    await expectRefused(['--nightly'], 'missing bin/ultimate.ts')
+
+    const retry = await runProcess(['--ref', 'v2026.12.0'], env)
+    expect(retry.code).toBe(0)
   })
 
   it('forwards SIGTERM to bin/ultimate.ts and waits for a clean shutdown', async () => {
