@@ -7,7 +7,7 @@ git clone --single-branch --branch roam https://github.com/HazAT/ultimate.git ul
 cd ultimate-roam
 ```
 
-Changes go to the branch `roam`, pull requests too: `main` holds another program, the Ultimate app.
+Changes go to the branch `roam`, pull requests too: [`main`](https://github.com/HazAT/ultimate/tree/main) holds another program, the Ultimate app that came before.
 
 You need Linux, as the scripts use `flock`, and Node 26.15.1 or newer.
 
