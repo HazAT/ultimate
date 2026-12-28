@@ -723,7 +723,7 @@ const CoordinatorTile = () => <CoordinatorSign hue={null} />;
 function useUltimateIcon(to: SessionId, which: Which): ComponentType {
 	const of = useUltimateOf(to);
 	if (which === "global") return ultimateSignOf(null);
-	return ultimateSignOf(of || null);
+	return ultimateSignOf(of === "loading" ? of : of || null);
 }
 
 const ENDS = {
