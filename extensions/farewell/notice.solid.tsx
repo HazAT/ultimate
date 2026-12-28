@@ -1,0 +1,99 @@
+import { Check, Copy } from '@lucide/solid'
+import { Show } from 'solid-js'
+import { Button } from '@/components/ui/button.solid.tsx'
+import {
+  api,
+  cn,
+  column,
+  ROOT,
+  useAction,
+  useConversationId,
+  useCopy,
+  useDocOf,
+  useSystem,
+} from '@/sdk/solid'
+import type { SolidComposerProps } from '@/sdk/solid'
+import { StandingDoc } from '../subagents/refs.ts'
+import { DismissAction, ShowAction } from './refs.ts'
+
+const PI_ROAM_URL = 'https://github.com/HazAT/ultimate/tree/roam#install'
+
+function CopyLine(props: { text: string }) {
+  const { copied, copy } = useCopy()
+  return (
+    <Button
+      aria-label={`Copy: ${props.text}`}
+      class="mt-1 flex h-auto max-w-full items-center justify-start gap-2 rounded-sm bg-muted/60 px-2 py-1 text-left font-mono text-xs font-normal whitespace-normal text-foreground hover:bg-muted"
+      onClick={() => copy(props.text)}
+      size={null}
+      variant={null}
+    >
+      <span class="min-w-0 break-words">{props.text}</span>
+      <Show when={copied()} fallback={<Copy class="size-3 shrink-0 text-muted-foreground" />}>
+        <Check class="size-3 shrink-0 text-success" />
+      </Show>
+    </Button>
+  )
+}
+
+export function Farewell(props: { project: string; onDismiss: () => Promise<unknown> }) {
+  return (
+    <section
+      aria-label="Ultimate is moving to Pi Roam"
+      class="rounded-md border border-border/80 bg-card/60 px-3 py-2.5 text-[0.8125rem] leading-relaxed text-foreground/80"
+    >
+      <h2 class="font-medium text-foreground">Ultimate is moving to Pi Roam</h2>
+      <p>
+        Thank you for using this app. Its successor is a set of plugins for Pi Roam. This app keeps
+        working, so stay as long as you like.
+      </p>
+      <p class="mt-2">To bring this project along, run this in a terminal on this machine:</p>
+      <CopyLine text="npx ultimate@latest" />
+      <p class="mt-2">Then open the project in Pi Roam and tell its @ultimate:</p>
+      <CopyLine text={`Adopt the old project ${props.project}.`} />
+      <p class="mt-1 text-xs text-muted-foreground">
+        It takes over useful decisions and memories, not whole chats or code. Nothing here changes.
+      </p>
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <a
+          class="text-xs underline underline-offset-2 hover:text-foreground"
+          href={PI_ROAM_URL}
+          rel="noreferrer"
+          target="_blank"
+        >
+          About Ultimate for Pi Roam ↗
+        </a>
+        <Button onClick={() => props.onDismiss()} size="xs" variant="outline">
+          Keep using this app
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+export function FarewellComposer(props: SolidComposerProps) {
+  const show = useAction(ShowAction, null, { conversation: ROOT, focus: true })
+  const standing = useDocOf(() => ROOT, StandingDoc)
+  const conversation = useConversationId()
+  const system = useSystem()
+  const project = () =>
+    show.data() && conversation() !== undefined && conversation() === standing()?.ultimate
+      ? system()?.project.name
+      : undefined
+  const dismiss = async () => {
+    await api.action(DismissAction)
+    await show.refetch()
+  }
+  return (
+    <>
+      <Show when={project()}>
+        {(name) => (
+          <div class={cn(column(props.dock), 'pb-1.5')}>
+            <Farewell onDismiss={dismiss} project={name()} />
+          </div>
+        )}
+      </Show>
+      {props.core}
+    </>
+  )
+}

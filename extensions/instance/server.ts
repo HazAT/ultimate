@@ -90,6 +90,7 @@ const PRIVATE_CONFIG_COPIES = [
   'model-families.json',
   'trust.json',
   'onboarding.json',
+  'farewell.json',
   'secrets.json',
   'claude-accounts.json',
   'AGENTS.md',
