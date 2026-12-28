@@ -209,14 +209,15 @@
 	block-size: 100%;
 }
 
-[data-tile="ultimate"] .sign {
-	background: color-mix(in oklab, var(--brand) 22%, transparent);
-	color: var(--brand);
-}
-
 .sign svg {
 	inline-size: 1rem;
 	block-size: 1rem;
+}
+
+/* Ultimate's mark is the whole tile. */
+.sign > [data-ultimate-mark] {
+	inline-size: 100%;
+	block-size: 100%;
 }
 
 .title {

@@ -73,6 +73,7 @@ export async function askPerson(
 	const { outcome } = await root.get(RequestOutcomeOf, { request });
 	const { context, cancel } = withCancel(root);
 	const settled = until(outcome, ({ kind }) => kind !== "open", context);
+	// biome-ignore lint/plugin/silent-catch: awaited below; this only keeps a rejection before that from counting as unhandled.
 	settled.catch(() => {});
 	try {
 		for (;;) {

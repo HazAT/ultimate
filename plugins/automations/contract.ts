@@ -197,6 +197,10 @@ const AUTOMATION = {
 export const Automation = obj(AUTOMATION);
 export type Automation = Static<typeof Automation>;
 const V4 = { ...AUTOMATION, madeBy: ByV1, setBy: ByV1 };
+
+/** Whether `automation` looks with the code of the plugin that made it, not with a script: no agent gives a plugin's one a script. */
+export const isOwnLook = ({ look, madeBy }: Pick<Automation, "look" | "madeBy">): boolean =>
+	look !== null && madeBy.kind === "plugin";
 /** As version 4 of the contracts had it. */
 export const AutomationV4 = obj(V4);
 

@@ -3,10 +3,16 @@ import { codeLanguage, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { FileLinks, useFileLink } from "@earendil-works/pi-roam/v1/web/files";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Fragment, use, useMemo } from "react";
+import { Fragment, use, useEffect, useMemo, useState } from "react";
+import { type CommandClock, clockOf } from "../shared/command-clock.ts";
 import { type CommandStep, type ReadCommand, readCommand } from "../shared/command-words.ts";
+import { duration } from "../shared/duration.ts";
 import { about, tokensIn } from "../shared/figures.ts";
 import { Out } from "../shared/icons.tsx";
+import { PageMarkdown } from "../shared/page-markdown.tsx";
+import { isHome, readWholeBy } from "../shared/prompt.ts";
+import { ansiRuns } from "./ansi.ts";
+import { type Now, nowIn, nowTraced, tookOf } from "./command-now.ts";
 import { type DiffRow, editRows, patchRows } from "./diff-rows.ts";
 import { messages } from "./messages.ts";
 import styles from "./tool-call.module.css";
@@ -22,6 +28,7 @@ import {
 	NoOutput,
 	Output,
 	Printed,
+	Prose,
 	REACHABLE,
 	Section,
 	Shell,
@@ -77,13 +84,26 @@ function writtenTo({ heredocs }: CommandStep): string {
 	return file === undefined ? "" : ` > ${file.split("/").at(-1)}`;
 }
 
-/** The whole command, step by step. */
-export function CommandSteps({ command }: { readonly command: string }) {
+/** The whole command, step by step; the one that runs now marked, and how long each took, where that is known. */
+export function CommandSteps({
+	command,
+	now,
+	took,
+}: {
+	readonly command: string;
+	readonly now?: Now | undefined;
+	readonly took?: readonly (number | undefined)[] | undefined;
+}) {
+	const { t } = useMessages(messages);
 	const read = useMemo(() => readCommand(command), [command]);
+	const steps = allSteps(read);
+	// A single step's time stands in the head already.
+	const marked = steps.length > 1 ? now : undefined;
+	const timed = steps.length > 1 ? took : undefined;
 	return (
 		<Section>
 			{read.whole ? (
-				allSteps(read).map((step, index) => (
+				steps.map((step, index) => (
 					// biome-ignore lint/suspicious/noArrayIndexKey: the steps of one command, in its order.
 					<div className={styles.step} key={index}>
 						<span className={styles.operator}>{index === 0 ? "$" : (step.operator ?? "&&")}</span>
@@ -96,6 +116,17 @@ export function CommandSteps({ command }: { readonly command: string }) {
 								</div>
 							))}
 						</div>
+						{marked?.step === index ? (
+							<span className={styles.now}>
+								{marked.left !== undefined
+									? t("timeLeft", clock(marked.left))
+									: marked.since !== undefined
+										? clock(marked.since)
+										: t("runsNow")}
+							</span>
+						) : (timed?.[index] ?? 0) >= SHOWN ? (
+							<span className={styles.took}>{duration(timed![index]!)}</span>
+						) : null}
 					</div>
 				))
 			) : (
@@ -107,6 +138,9 @@ export function CommandSteps({ command }: { readonly command: string }) {
 		</Section>
 	);
 }
+
+/** The shortest time a step's own is shown for, in ms: what takes less is no news. */
+const SHOWN = 100;
 
 const allSteps = ({ lead, steps }: ReadCommand) => [...lead, ...steps];
 
@@ -122,9 +156,73 @@ function useEnding(call: ToolCall): string | undefined {
 	return /^Command aborted\b/m.test(said) ? t("tool_cancelled") : t("tool_error");
 }
 
+/** Whole seconds, as a clock that ticks each second shows them: "7s", "1m 12s". */
+const clock = (ms: number) => {
+	const seconds = Math.max(0, Math.ceil(ms / 1000));
+	return seconds < 10 ? `${seconds}s` : duration(seconds * 1000);
+};
+
+/** How long a running command has run, in ms, anew each second; none before its clock came or once it is over. */
+function useRunFor(call: ToolCall, known: CommandClock | undefined): number | undefined {
+	const running = call.status === "running" && known !== undefined;
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		if (!running) return;
+		setNow(Date.now());
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, [running]);
+	// Seconds that have begun: 1s shows a second after it started, as a clock does.
+	return running ? Math.max(0, Math.floor((now - known.startedAt) / 1000) * 1000) : undefined;
+}
+
+/** A running command's clock and the step that runs now. */
+function useRunning(call: ToolCall) {
+	const command = textArg(call, "command");
+	const read = useMemo(() => readCommand(command), [command]);
+	const { details } = call;
+	const known = useMemo(() => clockOf(details), [details]);
+	const runFor = useRunFor(call, known);
+	if (known === undefined || runFor === undefined) return undefined;
+	const now = known.trace === undefined ? nowIn(read, runFor) : nowTraced(read, known.trace, runFor);
+	// The tool's own limit ends it first.
+	const limit = known.timeout * 1000 - runFor;
+	const left = now?.left === undefined ? undefined : Math.min(now.left, limit);
+	return { runFor, timeout: known.timeout, now: now && (left === undefined ? now : { ...now, left }) };
+}
+
+/** How long it has run, then how long its step still may, or the tool's limit. */
+function RunClock({ call }: Of) {
+	const { t } = useMessages(messages);
+	const running = useRunning(call);
+	if (running === undefined) return null;
+	const { runFor, timeout, now } = running;
+	const limit = duration(timeout * 1000);
+	return (
+		<span className={styles.clock} title={t("timeLimit", limit)}>
+			{clock(runFor)}
+			{now?.left === undefined ? (
+				<span className={styles.faint}> / {limit}</span>
+			) : (
+				<span className={styles.left}> · {t("timeLeft", clock(now.left))}</span>
+			)}
+		</span>
+	);
+}
+
+/** The last line a failed command printed, where a program says why; "exit 1" stands beside it already. */
+function lastLine({ output }: ToolCall): string {
+	const plain = ansiRuns(output)
+		.map(({ text }) => text)
+		.join("");
+	const lines = plain.split("\n").map((line) => line.trim());
+	return lines.findLast((line) => line !== "" && !/^Command exited with code \d+$/.test(line)) ?? "";
+}
+
 const BASH: Look = {
 	sign: Terminal,
 	name: "$",
+	why: lastLine,
 	Title: ({ call }) => <CommandTitle command={textArg(call, "command")} />,
 	Meta: function BashMeta({ call }) {
 		const command = textArg(call, "command");
@@ -143,15 +241,22 @@ const BASH: Look = {
 						{ending}
 					</span>
 				)}
+				<RunClock call={call} />
 			</>
 		);
 	},
 	Body: function BashBody({ call }) {
 		const running = isRunning(call.status);
 		const follow = useFollow(running, call.output);
+		const now = useRunning(call)?.now;
+		const { details } = call;
+		const took = useMemo(() => {
+			const known = clockOf(details);
+			return known?.trace === undefined ? undefined : tookOf(known.trace, known.endedAt);
+		}, [details]);
 		return (
 			<>
-				<CommandSteps command={textArg(call, "command")} />
+				<CommandSteps command={textArg(call, "command")} now={now} took={took} />
 				<CutNote call={call} />
 				{call.output !== "" || call.status === "running" ? (
 					<pre {...follow} className={styles.terminal} {...REACHABLE}>
@@ -200,9 +305,9 @@ function FileTitle({ call }: Of) {
 }
 
 /** Opens the file beside the conversation, where the reader may see it; it asks nothing before it is pressed. */
-function openFile(lineOf?: (call: ToolCall) => number | undefined) {
+function openFile(lineOf?: (call: ToolCall) => number | undefined, fileOf: (call: ToolCall) => string = pathOf) {
 	return function OpenFile({ call }: Of) {
-		const path = pathOf(call);
+		const path = fileOf(call);
 		return path === "" || call.status === "pending" ? null : (
 			<FileLinks session={call.session}>
 				<FileButton line={lineOf?.(call)} path={path} />
@@ -236,7 +341,27 @@ const numberArg = (call: ToolCall, name: string) => {
 const lineCount = (text: string) => (text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0));
 const failed = ({ status }: ToolCall) => status === "error";
 
-const skillOf = (path: string) => (path.endsWith("/SKILL.md") ? path.split("/").at(-2) || undefined : undefined);
+/** The skill file a call reads whole, by `read` or a lone `cat`; a part of one is a plain read. */
+function skillFileOf(call: ToolCall): string | undefined {
+	const path = readWholeBy(call.name, argsOf(call));
+	const file = call.name === "read" ? pathOf(call) : path;
+	return path !== undefined && file?.endsWith("/SKILL.md") ? file : undefined;
+}
+
+/** A skill's file: its front matter's name and description, and its text after that. */
+function skillText(path: string, file: string) {
+	const head = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(file);
+	const field = (name: string) =>
+		new RegExp(`^${name}:\\s*(.*)$`, "m")
+			.exec(head?.[1] ?? "")?.[1]
+			?.trim()
+			.replace(/^(["'])(.*)\1$/, "$2");
+	return {
+		name: field("name") || path.split("/").at(-2) || "",
+		description: field("description") ?? "",
+		text: head === null ? file : file.slice(head[0].length).trim(),
+	};
+}
 
 const READ: Look = {
 	sign: FileText,
@@ -284,19 +409,83 @@ const READ: Look = {
 	},
 };
 
+/** A skill read whole: its name and where it is from, as Markdown below. */
 const SKILL: Look = {
-	...READ,
 	sign: Cap,
 	name: "skill",
-	Title: ({ call }) => (
-		<>
-			<span className={styles.brand}>{skillOf(pathOf(call))}</span>
-			<span className={styles.faint}>
-				{" · "}
-				<FileTitle call={call} />
+	Title: function SkillTitle({ call }) {
+		const { t } = useMessages(messages);
+		const path = skillFileOf(call) ?? "";
+		const { name } = skillText(path, call.status === "done" ? call.output : "");
+		return (
+			<>
+				<span className={styles.brand}>{name}</span>
+				<span className={`${styles.faint} ${styles.lines}`}>
+					{" "}
+					· {t(isHome(path) ? "skillHome" : "skillProject")}
+				</span>
+			</>
+		);
+	},
+	Meta: function SkillMeta({ call }) {
+		const { t, locale } = useMessages(messages);
+		if (call.status !== "done" || call.output === "") return null;
+		return (
+			<span className={styles.lines}>
+				{t("tokens", about(tokensIn(call.output.length), locale))} · {t("lines", lineCount(call.output))}
 			</span>
-		</>
-	),
+		);
+	},
+	Action: openFile(undefined, (call) => skillFileOf(call) ?? ""),
+	Body: function SkillBody({ call }) {
+		const { t, locale } = useMessages(messages);
+		const [whole, setWhole] = useState(false);
+		const path = skillFileOf(call) ?? "";
+		const shown = useShortPath(path, call);
+		if (call.status !== "done" || call.output === "")
+			return (
+				<>
+					{call.output === "" ? <NoOutput call={call} /> : <Output call={call} />}
+					<Diagnostics call={call} />
+				</>
+			);
+		const { description, text } = skillText(path, call.output);
+		return (
+			<>
+				<Section tone="faint">
+					<span className={styles.skillPath}>
+						<span title={path}>
+							{shown}
+							<span className={styles.skillSize}>
+								{" · "}
+								{t("tokens", about(tokensIn(call.output.length), locale))}
+							</span>
+						</span>
+						<button
+							aria-pressed={whole}
+							className={styles.skillSwitch}
+							data-ultimate-key=""
+							onClick={() => setWhole(!whole)}
+							type="button"
+						>
+							{t(whole ? "skillAsText" : "skillAsFile")}
+						</button>
+					</span>
+				</Section>
+				{whole ? (
+					<Code code={call.output} language="markdown" />
+				) : (
+					<Section>
+						{description === "" ? null : <Prose>{description}</Prose>}
+						<div className={styles.skillText}>
+							<PageMarkdown text={text} />
+						</div>
+					</Section>
+				)}
+				<Diagnostics call={call} />
+			</>
+		);
+	},
 };
 
 const WRITE: Look = {
@@ -379,9 +568,9 @@ const EDIT: Look = {
 export function codingLook(call: ToolCall): Look | undefined {
 	switch (call.name) {
 		case "bash":
-			return BASH;
+			return skillFileOf(call) === undefined ? BASH : SKILL;
 		case "read":
-			return skillOf(pathOf(call)) === undefined ? READ : SKILL;
+			return skillFileOf(call) === undefined ? READ : SKILL;
 		case "write":
 			return WRITE;
 		case "edit":

@@ -2,7 +2,7 @@
 
 An agent hands a piece of work to a *branch*: a new session with its own git worktree and its own chat. The branch commits and
 submits. The *lander* then merges that commit with the target branch, runs the project's checks on the result, and only if they pass moves the
-target forward. Whoever started the branch hears what became of it, the worktree is removed and the session archived.
+target forward. Whoever started the branch hears what became of it, the worktree is removed, and the session is archived 2 days later.
 
 So several agents can change one repository at the same time, and `main` only ever gets what passed the checks.
 
@@ -20,6 +20,8 @@ the outer one's, unless it gets its own. Its settings:
 | `checks` | shell commands run in order on the merged result, each with a limit in minutes | none; 30 minutes |
 | `setup` | shell commands run in each new worktree, such as installing packages; the lander's own worktree gets them too | none |
 | `push` | a remote the target is pushed to after each landing, never by force | none |
+| `after` | one command run in `folder` after each landing, once the target moved and was pushed, such as a restart; at most 10 minutes | none |
+| `preview` | one command that starts the app in a branch's worktree, listening on `$PORT` ([Previews](#previews)) | none |
 | `isolate` | whether each branch gets a worktree of its own | on |
 | `worktrees` | where new worktrees go | `~/.local/share/ultimate-branches/<repository>/` |
 | `prefix` | what the git branches' names start with | `ultimate/` |
@@ -46,9 +48,9 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 | `settings {}` | for a coordinator: how the project lands, to read alone |
 | `chat { branch, after?, project? }` | for @ultimate, and with `project` for Ultimate above all projects: what was said in a finished branch |
 
-- **`topic`** is the label people know a branch by: at most 24 characters, unlike that of every other open branch. One that is taken or left out is
+- **`topic`** is the label people know a branch by: at most 24 characters, a longer one cut to the whole words that fit, unlike that of every other open branch. One that is taken or left out is
   replaced by the first words of the title, with a number if those are taken too. Each branch also gets one of eight colours.
-- **`title`** has at most 36 characters, so that the sidebar shows it whole. Agents are told so; one of more than 40 is refused and nothing starts. The detail belongs in the
+- **`title`** has at most 36 characters, so that the sidebar shows it whole. Agents are told so; one of more than 40 is cut to its whole words that fit 36, and the tool's answer names the title taken. It stays the branch's: to have another, conclude it and start anew. The detail belongs in the
   `prompt` and in the divergence. Branches from before keep their longer titles. Markdown's signs are taken out: titles show, and are committed, as they are typed.
 - **The title and the divergence** become the message of the merge commit, for good and perhaps in public. Agents are told so; nothing checks it.
 - **Its model** is the one set for coordinators under "Model families" (`ultimate.crew`). Without one it is that of the session that starts it, or the project's default where that isn't offered.
@@ -90,9 +92,20 @@ rights of the server's user. A branch that needed a yes once needs one for good.
 - Every owner gets the question in their Inbox, with the commit, the changed files, the divergence, the commands that will run and the push. The first
   answer counts. An Admin who is no owner isn't asked, and no agent can answer.
 - It also names who wrote last in the session that started the branch. That is a hint, no proof of who asked.
-- A yes covers this commit, target, checks, setup and push. If one of them changes, or the branch submits again, the question is asked anew.
+- A yes covers this commit, target, checks, setup, push and `after`. If one of them changes, or the branch submits again, the question is asked anew.
 - A no goes back to the branch in the owner's words. No answer within a week counts as a no.
 - Other submissions don't wait for it.
+
+## Previews
+
+Where a project sets `preview`, a coordinator calls `preview {}` (directly) for a link to the running change, which it puts on the card that asks a person's yes.
+
+- **It starts the command** in the branch's worktree, with a free port as `$PORT`, and waits up to 60 s for an HTTP answer; one that ends or doesn't answer is refused with the end of what it printed. Called again, as after a new commit, it starts anew on the same port, so the link stays.
+- **The link** is a private port forward of This device, opened in the coordinator's name ([Pi Roam's port forwards](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/ports/README.md)): it opens for the owner whose Radius account the Pi uses, on any of their devices, and for nobody else. Without Radius, or with remote access off, there is none, and `note` says why; `local` works on this machine only. The agents' port forward tools' switches don't govern it.
+- **It ends** when the branch lands or is concluded (before its worktree goes), after 24 hours, when its command ends, and at a restart of the Pi. A coordinator that stops leaves it up until one of these; a reload of this plugin leaves it running. A third preview in a repository ends the oldest.
+- **Limits:** only for branches on This device in a worktree of their own. It shows the branch, not the branch merged with the latest target. Files git ignores, such as a `.env`, come only through `setup`.
+
+`after` runs as part of the landing, so the next one waits for it. A run after a crash may run it again. Its failure leaves the landing as it is, and is told to whoever started the branch, with the end of its output. An owner's yes covers it as it covers checks.
 
 ## Its changes, beside its chat
 
@@ -135,14 +148,21 @@ long, so what somebody must decide goes as a message.
 
 ## Cleanup
 
-Once a branch landed or was concluded and its session is idle, the session is archived, then its worktree and git branch are removed.
+Once a branch landed or was concluded and its session is idle, its worktree and git branch are removed. Its session stays for 2 days after that, then it is archived
+(once idle), and the page says that it isn't available.
+
+- **For those 2 days** its chat opens from the sidebar's Landed and Concluded rows, the lander's log, Inbox cards and links, for the same readers as before.
+  It is read only: where its message box was, in its threads' and subagents' tabs too, a note says until when. Nothing else stops a message to it, from another
+  agent say; its agent would answer without a worktree, and `submit` refuses it.
+- **A timer in the store** holds the 2 days: a restart or a load of this plugin goes on with it. A session archived by a person meanwhile stays as they left it, also once they restore it.
+- Branches finished before this came were archived at once, and stay so.
 
 **It is kept, with the reason, while anything in it isn't on the target:** uncommitted changes, untracked files, commits, or a git repository inside it with
 work of its own. Then either its session commits and submits, or an Editor discards exactly what was shown to them.
 
 **Ignored files go with the worktree** (`node_modules`, build output, a `.env`), and so do commits that only git's reflog still knows.
 
-A restored session has its chat and can answer, but no worktree: more work needs a new branch. Deleting the Repository cleans up its branches by the
+A session restored from the archive has its chat and can answer, but no worktree: more work needs a new branch. Deleting the Repository cleans up its branches by the
 same rules.
 
 ## A finished branch's chat
@@ -219,6 +239,9 @@ code with the server's rights.
 `contract.ts` has the kind `RepositoryKind` with the live lists of branches, the queue and the log, and no server or React import.
 `GET /x/ultimate.branches/preview/<port>/<id>` leads to a preview made with this repository's `scripts/lab preview`, or says that it has ended. It asks only ports 4850 to 4899. Whoever reaches
 the Pi may open such a link; the preview itself decides who gets in.
+
+`StartCard` in `contract.web.ts` draws the start of a chat that is no branch's as the handoff card is drawn, from the same places: a head, a few words, then what the agent was given. `ultimate.crew` uses it for side chats and
+specialists' chats.
 
 `OwnCommits` in `contract.server.ts` commits single files an agent made, on the target branch in the repository's own folder and past the checks, for a plugin whose landed file gives an agent folders of its own
 ([specialists](../specialists/README.md#its-files)). It holds the landers' lock while it does, takes nothing that is staged or changed since, and pushes nothing.

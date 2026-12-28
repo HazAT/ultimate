@@ -14,7 +14,7 @@ import {
 	SpecialistsKind,
 	WISH_MAX,
 } from "./contract.ts";
-import { ASK_SPECIALIST, ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER, SET_SUBJECT } from "./names.ts";
+import { ASK_SPECIALIST, ASK_ULTIMATE, COMMIT, LOOK, RECALL, REMEMBER, SET_SUBJECT, TASK } from "./names.ts";
 import { SubjectOf } from "./own.ts";
 
 const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
@@ -57,7 +57,7 @@ export function askSpecialist(
 		callers: ["model"],
 		description:
 			`Asks another specialist of this project (${others.map(({ id, name }) => `\`${id}\`: ${name}`).join(", ")}) for something that is its work, not yours, ` +
-			"in its chat about `subject`: a chat there already, or a new one. Only while you answer a person's own message here. It knows nothing of this chat, so say what you need, " +
+			"in its chat about `subject`: a chat there already, or a new one. Only while you answer a person's own message here, or a question of @ultimate's. It knows nothing of this chat, so say what you need, " +
 			"what for, and in what form; files go by their path. Everyone who can open its chat reads it: no secrets, nothing private. It is sent in your name, never as a person's word. " +
 			"Its answer comes here by itself and wakes you, maybe much later: don't wait for it, and don't ask again for the same.",
 		parameters: obj({
@@ -222,5 +222,41 @@ export function look(specialists: SpecialistsId) {
 		replay: "safe",
 		execute: async ({ specialist, read }, _api, context) =>
 			answered(await chord((ctx) => recalled(specialists, specialist, read, ctx), context)),
+	});
+}
+
+/** For @ultimate: work for one of the project's specialists, in its chat about a subject, as `ask_specialist` asks. */
+export function task(specialists: SpecialistsId) {
+	return defineTool({
+		name: TASK,
+		direct: true,
+		scope: "main",
+		// A script's arguments are cut in the chat, and the card is made of them.
+		callers: ["model"],
+		description:
+			"Gives one of this project's specialists a piece of work, in its chat about `subject`: the same subject again goes to the same chat, so you go on talking to it there; another starts a new one. " +
+			"Only while you answer a person's own message, or their words passed on from another chat; the chat is theirs, under the specialist's row, and they can read and write there. It knows nothing of this conversation: say what is wanted, what for and in what form, " +
+			"and quote the person's own words with their name; files go by their path. Everyone who can open its chat reads it. " +
+			"Its answer comes here by itself and wakes you, also when it asks people something, fails or is stopped: don't wait for it.",
+		parameters: obj({
+			specialist: described(SpecialistId, "Its file's name without .md"),
+			subject: described(
+				Subject,
+				"What its chat is about, a name on one line, such as the folder of the piece: the same one again goes to the same chat",
+			),
+			text: described(str({ min: 1, max: ASKED_MAX }), "The work, in Markdown"),
+		}),
+		execute: async ({ specialist, subject, text: words }, api, context) => {
+			const asked = await chord(async (ctx) => {
+				const work = await getThingWith(SpecialistsKind, specialists, "others", ctx);
+				return work.ask({ id: specialist, subject, text: words, call: Number(api.taskId) }, ctx);
+			}, context);
+			return {
+				...text(
+					`Sent to ${asked.name}'s chat about ${JSON.stringify(subject)} (session ${asked.session}). Tell the person in a line where they find it, and end your turn unless there is more to do: its answer comes here by itself.`,
+				),
+				details: asked,
+			};
+		},
 	});
 }

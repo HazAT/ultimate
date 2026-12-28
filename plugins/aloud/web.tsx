@@ -5,14 +5,14 @@ import { ReadAloud } from "./read-aloud.tsx";
 
 export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
-	answerLayer(host, "aloud", WithButton);
+	answerLayer(host, "aloud", WithKey);
 });
 
-function WithButton({ BuiltIn, ...props }: LayerProps) {
+function WithKey({ BuiltIn, ...props }: LayerProps) {
 	const quoteButton = (
 		<>
 			{props.quoteButton}
-			<ReadAloud answer={props.answer} />
+			{props.place === undefined ? null : <ReadAloud answer={props.answer} place={props.place} />}
 		</>
 	);
 	return <BuiltIn {...props} BuiltIn={BuiltIn} quoteButton={quoteButton} />;

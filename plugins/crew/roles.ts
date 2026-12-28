@@ -60,16 +60,19 @@ Finding nothing is a good answer: reply with an empty list. If you can't review 
 			en: "Tries something on the running app as a person would, and says whether it happens.",
 			de: "Probiert etwas an der laufenden App aus, wie ein Mensch es täte, und sagt, ob es passiert.",
 		},
-		tools: ["read", "write", "bash"],
+		tools: ["read", "write", "bash", "video_view"],
 		once: true,
 		text: `${OPENINGS.tester} You try what your task describes as a person would, on the running app, page or command it names, and find out whether it happens. The code is no evidence; what you saw is.
 Reach the state the way a person could, never by setting it from a script. Use only the address you were given. Prefer steps that can be undone, and change no source files: a script you need for the test goes into a temporary folder. If one route doesn't get there, try others, three at most.
+Where something moves or changes over time, record it and watch the recording: in a repository with \`scripts/lab\`, \`scripts/lab look … --video\`; elsewhere Playwright's \`recordVideo\` against the address you were given. Watch it with \`video_view\`: an overview of about ten frames, then short windows around what matters at 10 to 30 fps, one larger frame or a \`crop\` for small text. Say at which second you saw what, and give the clip's path in your evidence.
 Verdict: \`hit\` when you saw it happen, \`not_hit\` when you reached the state and it didn't, \`inconclusive\` when you couldn't get there. Give the steps so that someone else can repeat them.`,
 		schema: {
 			type: "object",
 			properties: {
 				verdict: { type: "string", enum: ["hit", "not_hit", "inconclusive"] },
-				evidence: text("What you saw: output, or the path of a screenshot"),
+				evidence: text(
+					"What you saw, with its seconds in a recording: output, or the path of a screenshot or a clip",
+				),
 				steps: { type: "array", items: { type: "string" } },
 			},
 			required: ["verdict", "evidence", "steps"],

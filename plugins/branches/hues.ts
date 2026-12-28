@@ -1,5 +1,6 @@
 // Each project's own colour, as the hue of its sign (project-sign.tsx). Nothing is stored: it
 // follows from the ids of the projects' @ultimate, which carry the time they were made.
+// A colour drawn in the project's icon comes before it (`hueOf`, project-sign.tsx).
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 
 /**

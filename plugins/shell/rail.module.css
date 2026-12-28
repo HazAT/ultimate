@@ -97,6 +97,18 @@
 	border-block-end: 1px solid var(--u-line);
 }
 
+/* Below the one above all projects, the heading of the projects: a cell high, in the type of a fact. */
+.projectsTitle {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	block-size: var(--u-cell);
+	margin: 0;
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
 .project {
 	display: flex;
 	flex-direction: column;
@@ -156,16 +168,16 @@
 	margin-block: -0.125rem;
 }
 
+/* Its name in its sign's colour, a little brighter where the page is, in one weight
+   whether it is the open project or not: selecting one moves nothing. */
 .projectRow [data-coding-row-name] {
-	color: var(--semantic-color-text-primary);
+	color: light-dark(oklch(0.45 0.12 var(--hue)), oklch(0.8 0.1 var(--hue)));
 	font-size: var(--semantic-typography-ui-secondary-font-size);
 	font-weight: 600;
 }
 
-/* The one the page is in is as bright as what one reads. */
 .project:not([data-ultimate-here]) > .projectRow [data-coding-row-name] {
-	color: color-mix(in oklab, var(--semantic-color-text-primary) 75%, transparent);
-	font-weight: 500;
+	color: light-dark(oklch(0.5 0.1 var(--hue)), oklch(0.72 0.08 var(--hue)));
 }
 
 /* In the middle of both lines. */
@@ -354,8 +366,8 @@
 	white-space: nowrap;
 }
 
-/* What it asks, or why it is stuck, is worth a second line. */
-:is([data-ultimate-state="stuck"], [data-ultimate-state="waits"]) .why {
+/* Why it is stuck is worth a second line; what it asks keeps to one, whole in the Inbox. */
+[data-ultimate-state="stuck"] .why:not([data-asks]) {
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
@@ -534,7 +546,7 @@
 }
 
 /* What waits for a person is brighter than what is only to be read. */
-[data-ultimate-state="waits"] .why {
+.why[data-asks] {
 	color: var(--semantic-color-text-primary);
 }
 
@@ -623,6 +635,11 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* @ultimate's age, where nothing stands below the name: as every row's. */
+.headEnd > .age {
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+}
+
 /* ⋯ shows in its place. */
 @media (hover: hover) and (width >= 48rem) {
 	.entry:not(.oneLine)
@@ -707,36 +724,26 @@
 	--dot: var(--u-brand);
 }
 
-/* @ultimate: the wordmark stands before its name. */
+/* @ultimate: the age goes where the counts leave no room for it. */
 .standing .below {
-	/* The age goes where the counts leave no room for it. */
 	flex-wrap: wrap;
 	box-sizing: border-box;
 	block-size: var(--fact);
 	overflow: hidden;
 }
 
-/* What it asks takes a second line where it needs one, beside its age. */
+/* What it asks stands beside its age, in one line. */
 .standing .below:has(.asks) {
-	align-items: flex-start;
 	flex-wrap: nowrap;
-	block-size: auto;
 }
 
 .asks {
-	display: -webkit-box;
+	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
 	color: var(--semantic-color-text-primary);
-	overflow-wrap: anywhere;
-}
-
-.asks[data-short] {
-	-webkit-line-clamp: 1;
-	line-clamp: 1;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* The mark of a session a person started, in the colour of what it does. */
@@ -783,6 +790,36 @@
 	--tile: var(--hue-text);
 }
 
+/* @ultimate's is Ultimate's mark, which brings its own colours (`shared/mark.tsx`). */
+.markTile {
+	background: none;
+}
+
+/* A side chat's: @ultimate's in grey. Its row in the sidebar has one line, so there the tile is as high as that line and
+ * stands in its middle. */
+.sideTile {
+	--tile: var(--u-faint);
+}
+
+.rail .sideTile {
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.entry > :first-child > :has(> .tile.sideTile) {
+	align-items: center;
+}
+
+:is(.entry, .still) .tile.sideTile {
+	inset-block-start: 0;
+}
+
+/* Where it hangs on @ultimate's line, as the marks of a specialist's chats do (`tree.module.css`), it keeps its corner. */
+.tile.sideTile > .presence {
+	position: absolute;
+}
+
 /* It spans both lines, in a row that is no taller for it. */
 .entry > :first-child > :has(.tile) {
 	align-items: flex-start;
@@ -805,18 +842,31 @@
 	outline: 2px solid var(--row, var(--u-sidebar));
 }
 
-.standing [data-coding-row-name] {
-	color: var(--u-faint);
-	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--title) var(--semantic-font-family-code);
+/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: below a project's name, and the name of the one above all projects. */
+.wordmark {
+	flex: none;
+	color: var(--u-brand);
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--fact) var(--semantic-font-family-ui);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
 }
 
-.lander [data-coding-row-name] {
-	color: var(--semantic-color-text-primary);
-	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
+/* As its line comes, once a project has glided to its place, it comes down from under the name and fades in; what stands
+ * beside it keeps its place. */
+@media (prefers-reduced-motion: no-preference) {
+	.lead .wordmark {
+		animation: wordmark-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both;
+	}
 }
 
-/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: before @ultimate's name, and the name of the one above all projects. */
-.standing:not(.lander) [data-coding-row-name]::before,
+@keyframes wordmark-in {
+	from {
+		opacity: 0;
+		clip-path: inset(100% 0 0 0);
+		translate: 0 -100%;
+	}
+}
+
 .global .standing [data-coding-row-name] {
 	color: var(--u-brand);
 	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
@@ -824,20 +874,9 @@
 	text-transform: uppercase;
 }
 
-.standing:not(.lander) [data-coding-row-name]::before {
-	content: "ULTIMATE" / "";
-	margin-inline-end: 0.375rem;
-	line-height: 1;
-}
-
-.global .standing [data-coding-row-name]::before {
-	content: none;
-}
-
-/* The one above all projects: a full tile. */
-.global .tile {
-	background: var(--u-brand);
-	color: var(--u-background);
+.lander [data-coding-row-name] {
+	color: var(--semantic-color-text-primary);
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
 }
 
 .oneLine {
@@ -940,6 +979,82 @@
 	}
 }
 
+/* With an @ultimate the row is its too: its state below the name (after the wordmark), the row two cells high, on a phone two and a
+ * half. A line more below them (who is stuck, where it works) takes no more than its type: the row stays as close around
+ * its lines as with two. The sign stands in the middle of the first two. */
+.projectRow[data-ultimate-lead] {
+	--head-pad: calc((2 * var(--u-cell) - var(--title) - var(--fact)) / 2);
+
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	padding-block: var(--head-pad);
+}
+
+.rail .projectRow[data-ultimate-lead] > :first-child {
+	block-size: var(--title);
+	min-block-size: 0;
+	padding-block: 0;
+}
+
+.projectRow[data-ultimate-lead] [data-ultimate-project-sign] {
+	translate: 0 calc(var(--fact) / 2);
+}
+
+/* ⋯ and the fold are taller than the name's line. */
+.rail .projectRow[data-ultimate-lead] > :first-child :is([data-coding-more], [data-coding-fold]) {
+	max-block-size: var(--title);
+}
+
+/* A finger's ⋯ is as large as elsewhere, at the end of the name's line, and reaches into the line below. */
+@media (hover: none), (width < 48rem) {
+	.rail .projectRow[data-ultimate-lead] > :first-child [data-coding-more] {
+		position: absolute;
+		inset-block-start: calc(var(--head-pad) + var(--title) / 2 - 1.375rem);
+		inset-inline-end: 0;
+		box-sizing: border-box;
+		inline-size: 3rem;
+		block-size: 2.75rem;
+		max-block-size: none;
+		margin: 0;
+	}
+
+	.rail .projectRow[data-ultimate-lead] > :first-child {
+		padding-inline-end: 2.625rem;
+	}
+}
+
+/* How many are stuck, and where its work runs, take a line of type, and the row's own room below. */
+.rail .projectRow[data-ultimate-lead] > .under {
+	padding-block-end: 0;
+}
+
+/* Its age stays; what it asks gives way. */
+.below.lead.lead {
+	flex-wrap: nowrap;
+}
+
+.lead > .said {
+	flex: 1 1 auto;
+}
+
+/* The line of the tree below drops from the sign. */
+.projectRow[data-ultimate-tree]::after {
+	content: "";
+	position: absolute;
+	z-index: 1;
+	inset-block: calc(var(--head-pad) + (var(--title) + var(--fact)) / 2 + 0.65625rem) 0;
+	inset-inline-start: var(--u-cell);
+	inline-size: 1px;
+	background: color-mix(in oklab, var(--u-line) 85%, var(--u-foreground));
+	pointer-events: none;
+}
+
+/* Below a project's name @ultimate's wordmark, state and what it asks share one line of type. */
+.lead .said {
+	align-items: center;
+}
+
 /* The rail's own Archive covers this project too: the one its built-in tree brings stays away. */
 .tree [data-coding-archive],
 /* Its sessions stand above. */
@@ -973,6 +1088,10 @@
 	.projectRow:has(.under) > :first-child {
 		min-block-size: calc(2.5 * var(--u-cell) - var(--fact) - var(--pad));
 	}
+
+	.projectRow[data-ultimate-lead] {
+		--head-pad: calc((2.5 * var(--u-cell) - var(--title) - var(--fact)) / 2);
+	}
 }
 
 /* Talking to the project is talking to its @ultimate: in the one the page is in, its name and @ultimate's row are one block, filled as
@@ -982,18 +1101,18 @@
 	--block-hover: color-mix(in oklab, var(--u-accent) 80%, var(--u-sidebar));
 }
 
-.project[data-ultimate-here]:has(> .projectRow [data-active], [data-ultimate-row="standing"] [data-active]) {
+.project[data-ultimate-here]:has(> .projectRow [data-active]) {
 	--block: var(--u-accent);
 	--block-hover: var(--u-accent);
 }
 
-.project[data-ultimate-here] :is(.projectRow, [data-ultimate-row="standing"]) {
+.project[data-ultimate-here] .projectRow {
 	--row: var(--block);
 	background: var(--block);
 }
 
 @media (hover: hover) {
-	.project[data-ultimate-here] :is(.projectRow, [data-ultimate-row="standing"]):hover {
+	.project[data-ultimate-here] .projectRow:hover {
 		--row: var(--block-hover);
 		background: var(--block-hover);
 	}

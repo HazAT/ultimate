@@ -9,7 +9,7 @@ How a session's helpers (subagents) look: a line above the message box, their li
   cuts the name.
 - **The list** has them by failed, working and done, each with what it does now (live, as on the card below, shorter), why it failed, or how its report begins. A press opens its tab. You can archive them, one or all that are done, and restore them, and filter from
   nine on.
-- **The card of a started helper** shows live what it does while it works: whether it thinks, reads or runs something, what it did so far, the step it is on and its newest thoughts, as in its tab. Done, the card is one line again
+- **The card of a started helper** shows live what it does while it works: whether it thinks, reads or runs something, what it did so far, the step it is on and its newest thoughts and words, as in its tab. Done, the card is one line again
   that says how it ended. Asked again later, it is live again, however far up it stands. A press opens the tab. A helper a script waits for has the same card.
 - **The head of a tab** says who it is, how it stands, who started it, when, and on which model. Its task and its report open in place; the message that brought the task isn't shown a second time below. Findings a reviewer reports as data are written
   out there.

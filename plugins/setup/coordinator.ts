@@ -20,9 +20,10 @@ import { choiceOf, named } from "../crew/contract.server.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { tokensOf } from "../shared/context-size.ts";
 import { send } from "../shared/deliver.ts";
+import { unlessEnded } from "../shared/errors.ts";
 import { offeredAt } from "../shared/offered.ts";
 import { setupPlugin } from "./plugin.ts";
-import type { Root } from "./steps.ts";
+import type { Root } from "./roots.ts";
 
 const refused = (why: string) => invalid("args", `setup: ${why}`);
 
@@ -130,7 +131,7 @@ const TOKENS_MS = 5_000;
 async function tokensIn(at: { readonly session: SessionId; readonly conversation: ConversationKey }, root: Root) {
 	const feed = withTicks(await root.get(AgentConversation, at), "read")!;
 	const soon = withAbortSignal(AbortSignal.timeout(TOKENS_MS), root);
-	const view = await until(feed.view, (now) => now !== null, soon).catch(() => null);
+	const view = (await until(feed.view, (now) => now !== null, soon).catch(unlessEnded(soon))) ?? null;
 	root.abortSignal?.throwIfAborted();
 	// The feed sends Durable's shapes as `unknown()`.
 	return view === null ? undefined : tokensOf(view as ConversationView);

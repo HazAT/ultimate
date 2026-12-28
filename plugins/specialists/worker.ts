@@ -50,7 +50,7 @@ import { givenOf, isGiven, missingTools, namesOf, onlyGroups, onlySkills } from 
 import { AnswerOf, SAID_MAX, SubjectOf } from "./own.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { identity, memoryText, type Other, specialistText, subjectText, ultimateText } from "./prompt.ts";
-import { askSpecialist, askUltimate, commitFiles, look, recall, remember, setSubject } from "./tools.ts";
+import { askSpecialist, askUltimate, commitFiles, look, recall, remember, setSubject, task } from "./tools.ts";
 
 const OWN = "specialist";
 const MEMORY = "work_memory";
@@ -312,7 +312,11 @@ export default defineFacet((host) => {
 			const since = sinceNow();
 			const gone = await workOf(thing())
 				?.gone({}, context)
-				.catch(() => undefined);
+				.catch((error) => {
+					if (!context.abortSignal?.aborted)
+						reportError("specialists: what is gone as a tool begins", error, context);
+					return undefined;
+				});
 			return { since, gone: gone ?? null };
 		};
 		/** The file `args` of `write` or `edit` name, from the repository's top; `undefined`: it is in no folder of `now`. */
@@ -388,8 +392,8 @@ export default defineFacet((host) => {
 					],
 				}),
 				...(isUltimate() && {
-					description: "What this project's specialists remember; yours to read.",
-					tools: [look(at.thing)],
+					description: "Work for this project's specialists, and what they remember.",
+					tools: [look(at.thing), task(at.thing)],
 				}),
 			};
 		});

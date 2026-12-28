@@ -11,6 +11,7 @@ import "./brand.css";
 import "./inbox.css";
 import "./look.css";
 import "./touch.css";
+import "./voice.css";
 import { guarded } from "../shared/guard.tsx";
 import { replacement, replaceParts, wrapPart } from "../shared/replace-parts.tsx";
 import { FootWithInbox } from "./foot.tsx";

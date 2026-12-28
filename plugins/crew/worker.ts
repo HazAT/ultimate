@@ -42,8 +42,9 @@ import {
 	switchesTools,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { StandingKind } from "../agent/contract.ts";
+import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
+import { unlessEnded } from "../shared/errors.ts";
 import { limitSession } from "../shared/memory-group.ts";
 import { isRewritten } from "../shared/rewritten.ts";
 import { nearest } from "../shared/things.ts";
@@ -72,7 +73,7 @@ import { LIST, targetsOf } from "./reaching.ts";
 import { EDIT } from "./roles.ts";
 import { draftForUltimate } from "./side-tool.ts";
 import { standingOf } from "./standing.ts";
-import { crewTools, setFamilies } from "./tools.ts";
+import { crewTools, passOn, setFamilies } from "./tools.ts";
 
 const PRINCIPLES_KEY = "principles";
 const OWN_KEY = "project_helpers";
@@ -160,7 +161,7 @@ export default defineFacet((host, self) => {
 			listed: () => listed(StandingKind.name),
 			loaded: async () => {
 				const context = withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT);
-				await until(held, (holding) => ultimateOf(holding) !== undefined, context).catch(() => {});
+				await until(held, (holding) => ultimateOf(holding) !== undefined, context).catch(unlessEnded(context));
 			},
 		});
 		/** Asks the server which sessions this one's agents may turn to. */
@@ -243,6 +244,7 @@ export default defineFacet((host, self) => {
 				runtime.host
 					.root(async (root) => (await root.get(Working, { session })).working({ conversation }, root), told)
 					// The server may be loading this plugin anew: the next look tells it again.
+					// biome-ignore lint/plugin/silent-catch: the server may be loading this plugin anew: the next look tells it again.
 					.catch(() => {});
 			}),
 			defineExtension({
@@ -308,6 +310,9 @@ export default defineFacet((host, self) => {
 			const at = repository();
 			const mine = at && withTicks(at.ref, "work")?.mine;
 			const ultimate = ultimateOf(held.value)?.session;
+			const global = globalOf(held.value)?.session;
+			/** Whether this is a project's @ultimate or Ultimate above all projects, which pass a person's words on. */
+			const passes = () => ultimate?.value === session || global?.value === session;
 			const side = [
 				againWhen([held], isSide),
 				againWhen([noBranches], isSide),
@@ -325,10 +330,15 @@ export default defineFacet((host, self) => {
 					againWhen([use.disabled], (now) => now.join()),
 					againWhen([held], repository),
 					...(mine ? [againWhen([mine], isCoordinator)] : []),
+					...(ultimate ? [againWhen([ultimate], passes)] : []),
+					...(global ? [againWhen([global], passes)] : []),
 					...side,
 				),
 				tools: [
 					...draft,
+					...(passes()
+						? [switched(passOn(session), nearest, () => nearestOf(held.value, CrewToolsKind)?.thing)]
+						: []),
 					...tools
 						.filter(({ name }) => !off.some((verb) => name === agentTool(CrewToolsKind.name, verb)))
 						.map((tool) => {
@@ -367,6 +377,7 @@ function switched(
 		...tool,
 		execute: async (args, api, context) => {
 			// A link down for a moment says nothing about what is given here.
+			// biome-ignore lint/plugin/silent-catch: a link down for a moment says nothing of what is given; the check below decides.
 			await until(ref.state, ({ kind }) => kind !== "loading", context).catch(() => {});
 			context.abortSignal?.throwIfAborted();
 			if (inEffect() !== thing) throw forbidden(`${tool.name} comes from tool switches no longer in effect`);
@@ -383,6 +394,12 @@ function switched(
 function nearestOf<K extends AnyKind>(holding: Holding | undefined | null, kind: K): HeldThing<K> | undefined {
 	// The slot named after a kind holds that kind's things.
 	return holding?.things.get(kind.name)?.at(-1) as HeldThing<K> | undefined;
+}
+
+/** The Ultimate above all projects that `holding` has in effect here: the same shape under another name. */
+function globalOf(holding: Holding | undefined | null) {
+	const nearest = holding?.things.get(GlobalKind.name)?.at(-1) as HeldThing<typeof StandingKind> | undefined;
+	return nearest && withTicks(nearest.ref, "read");
 }
 
 /** The @ultimate `holding` has in effect here, as the agents read it. */

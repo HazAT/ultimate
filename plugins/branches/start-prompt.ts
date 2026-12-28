@@ -17,13 +17,13 @@ export const ScriptTools = obj({
 export type ScriptTools = Static<typeof ScriptTools>;
 
 export const StartPrompt = branchesPlugin.remote("start-prompt", {
-	version: 3, // the tools of scripts
+	version: 4, // the skills: how many, where from, which were read
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: {
-		/** The estimated tokens of its sections and of its tools; `null` before the first request. */
-		size: method(At, union([obj({ sections: int(), tools: int() }), nul()])),
+		/** The estimated tokens of its sections and of its tools, and how many skills it lists; `null` before the first request. */
+		size: method(At, union([obj({ sections: int(), tools: int(), skills: int() }), nul()])),
 		read: method(At, union([Prompt, nul()])),
 		/** What its scripts can call now, beside the tools it was given at the start: nothing keeps which those were then. */
 		scripts: method(At, arr(ScriptTools)),

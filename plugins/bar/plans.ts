@@ -253,6 +253,7 @@ async function tell(asked: Asked, ctx: Ctx<PiRoamPrincipal>): Promise<Told & { r
 	// Pi Roam refuses it for a configured one too, so a sign-in never goes to a service it isn't for.
 	const allowed = await withTicks(provider, "use")
 		?.authorize({}, ctx)
+		// biome-ignore lint/plugin/empty-fallback: the refusal below says it in words of ours; Pi Roam's may quote the sign-in.
 		.catch(() => undefined);
 	if (allowed === undefined) throw new Refused("Pi Roam didn't hand out the sign-in");
 	const sent = headers(allowed.auth);
@@ -263,6 +264,7 @@ async function tell(asked: Asked, ctx: Ctx<PiRoamPrincipal>): Promise<Told & { r
 		...(ctx.abortSignal && { signal: ctx.abortSignal }),
 	});
 	if (!answer.ok) throw new Refused(`the service said ${answer.status}`);
+	// biome-ignore lint/plugin/empty-fallback: an answer that isn't JSON names no limit, which the refusal below says.
 	const told = read(await answer.json().catch(() => undefined));
 	if (told === undefined) throw new Refused("the service's answer names no limit");
 	const whose = account(allowed.auth);

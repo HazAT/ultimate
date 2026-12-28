@@ -311,7 +311,7 @@ const askersOf = (api: Pick<ToolExecutionApi, "conversationId" | "taskId">, cont
 const LOOKS = {
 	script: described(
 		str({ min: 1, max: 20_000 }),
-		"JavaScript (an ES module, run by Node) that looks first: `text` then goes out only with news. It reads `{ seen }` as JSON from stdin, null the first time, and prints `{ seen, news: [{ title, text?, url?, asks? }], over? }`, or `{ signedOut: why }`. Read the doc `ultimate.automations:choose` first, and try it with `try`.",
+		"JavaScript (an ES module, run by Node) that looks first: `text` then goes out only with news. It reads `{ seen }` as JSON from stdin, null the first time, and prints `{ seen, news: [{ title, text?, url?, asks? }], over? }`, or `{ signedOut: why }`. Read the doc `ultimate.automations:choose` first, and try it with `try`. Only in the run that a person's message or answer to your card began, before your final answer: a report that wakes you later can't set one.",
 	),
 	tells: described(
 		str({ min: 1, max: 500 }),

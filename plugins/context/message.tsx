@@ -1,8 +1,8 @@
 // The small figures on each stored message: under an answer the context, the cost, and of a turn's
 // last one the model, the time and the cost of all of it; under a message to the agent the context it was sent into.
 import { Popover, useAction, useHeld, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { AnswerPlace, LayerProps } from "../shared/answer-foot.tsx";
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type AnswerPlace, type CallPlace, callPlaceOf, type LayerProps } from "../shared/answer-foot.tsx";
 import { duration } from "../shared/duration.ts";
 import styles from "./context.module.css";
 import { Measured, type Message, type Now } from "./contract.ts";
@@ -43,7 +43,43 @@ export const MessageFigures = (place: MessageFootProps) => (
 	</div>
 );
 
+/**
+ * Under a card that ends the agent's turn, a question's: the figures of the answer that made its call, where an answer's
+ * row has them. Pi Roam draws no row under that answer, as its turn ends with the call.
+ */
+export function CardFigures() {
+	const [place, setPlace] = useState<CallPlace>();
+	const ref = useCallback((element: HTMLElement | null) => {
+		if (element !== null) setPlace(callPlaceOf(element));
+	}, []);
+	return (
+		<div className={styles.cardFoot} data-context-card-foot="" ref={ref}>
+			{place === undefined ? null : <CallerFigures {...place} />}
+		</div>
+	);
+}
+
+function CallerFigures({ session, conversation, toolCall, after }: CallPlace) {
+	const hold = useHeld(Measured, { session, conversation }, NOTHING_READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const read = held?.can.read;
+	const { overlap } = useAction(held);
+	const [entry, setEntry] = useState<number | null>(null);
+	useEffect(() => {
+		if (read === undefined) return;
+		let wanted = true;
+		void overlap((ctx) => read.caller({ toolCall, after }, ctx)).then((answered) => {
+			if (wanted && answered.kind === "done") setEntry(answered.value);
+		});
+		return () => {
+			wanted = false;
+		};
+	}, [read, overlap, toolCall, after]);
+	return entry === null ? null : <Figures conversation={conversation} entry={entry} session={session} />;
+}
+
 const NOW = ["now"] as const;
+const NOTHING_READ = [] as const;
 
 function Figures({ session, conversation, entry, beside }: AnswerPlace & Pick<ShownProps, "beside">) {
 	const hold = useHeld(Measured, { session, conversation }, NOW);

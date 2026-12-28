@@ -42,6 +42,7 @@ import { agentPlugin } from "./plugin.ts";
 import {
 	GLOBAL,
 	GLOBAL_MEMORY_INTRO,
+	GLOBAL_NAMESPACE,
 	IDENTITY,
 	IDENTITY_DOCS,
 	MEMORY_INTRO,
@@ -209,6 +210,7 @@ export default defineFacet((host) => {
 						repositorySettings(),
 						compact,
 					],
+					description: GLOBAL_NAMESPACE,
 					prompt: [standingSection(GLOBAL), memorySection(held, GLOBAL_MEMORY_INTRO)],
 				}),
 				again: againWhen([read.session], isStanding),

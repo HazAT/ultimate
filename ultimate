@@ -263,7 +263,8 @@ main() {
 		say "Pi Roam and Ultimate are off this machine, and $folder too. The Pis' data stays, as pi.dev's installer said above."
 		exit 0
 	fi
-	PI_ROAM=$pi exec "$node" "$folder/ultimate/ultimate.mjs" "$@" </dev/null
+	# Whether this run fetched the folder: an install refused takes it off again.
+	PI_ROAM=$pi ULTIMATE_FRESH=$fresh exec "$node" "$folder/ultimate/ultimate.mjs" "$@" </dev/null
 }
 
 # The command `ultimate` on the PATH, where it leads into this folder: what is left once the folder goes.

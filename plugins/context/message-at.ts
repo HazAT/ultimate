@@ -17,6 +17,18 @@ export async function messageAt(conversation: Entries, id: EntryId, context: Con
 	return isInput(entry) ? ofInput(conversation, id, context) : null;
 }
 
+/** The answer that made tool call `toolCall`, at entry `after` or later. */
+export async function callerAt(
+	conversation: Entries,
+	toolCall: string,
+	after: EntryId,
+	context: Context,
+): Promise<EntryId | null> {
+	for await (const entry of each(conversation, { minEntryId: after, order: "ascending" }, 8, context))
+		if (answerOf(entry)?.content.some((part) => part.type === "toolCall" && part.id === toolCall)) return entry.id;
+	return null;
+}
+
 async function ofInput(conversation: Entries, id: EntryId, context: Context): Promise<Message | null> {
 	let answered = false;
 	for await (const entry of each(conversation, { minEntryId: id, order: "ascending" }, 8, context)) {

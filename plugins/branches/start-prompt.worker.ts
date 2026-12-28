@@ -1,4 +1,5 @@
 // `StartPrompt` on a session's worker, read from what the model was sent, never rendered anew.
+import { homedir } from "node:os";
 import { type Context, type FacetHost, kindOfAgent, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId } from "@earendil-works/pi-roam/v1/harness";
 import { admitBySessionAccess, CODEMODE_TOOL_NAME, namespacesOf, SystemEntry } from "@earendil-works/pi-roam/v1/worker";
@@ -28,12 +29,21 @@ export function serveStartPrompt(host: FacetHost<PiRoamPrincipal>): void {
 				const conversation = await find(key, ctx);
 				const { items } = await conversation.entries({ order: "ascending" }, LOOKED, undefined, ctx);
 				const system = items.find((entry) => SystemEntry.is(entry))?.model?.[0];
-				return system?.role === "system" ? promptOf([system]) : null;
+				// Which skills it read is looked for in what its context holds now.
+				return system?.role === "system"
+					? promptOf([system], (await conversation.context(ctx)).messages, homedir())
+					: null;
 			};
 			return {
 				size: async ({ conversation }, ctx) => {
 					const prompt = await read(conversation, ctx);
-					return prompt && { sections: tokensOf(prompt.sections), tools: tokensOf(prompt.tools) };
+					return (
+						prompt && {
+							sections: tokensOf(prompt.sections),
+							tools: tokensOf(prompt.tools),
+							skills: prompt.skills.length,
+						}
+					);
 				},
 				read: ({ conversation }, ctx) => read(conversation, ctx),
 				scripts: async ({ conversation }, ctx) => {

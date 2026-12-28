@@ -52,6 +52,7 @@ import {
 	setPromptCache,
 } from "@earendil-works/pi-roam/v1/server/providers";
 import { ShellVariableFollowers } from "@earendil-works/pi-roam/v1/server/shell-env";
+import { settled } from "../shared/errors.ts";
 import { usageCreditsAllowed } from "./cli/billing.ts";
 import { captureProcess, conflictingEnvironment, discoverClaudeModels, getClaudeStatus } from "./cli/claude-cli.ts";
 import { type DiscoveredClaudeModel, modelFromDiscovery } from "./cli/model-catalog.ts";
@@ -273,7 +274,7 @@ function serveCli(host: FacetHost<PiRoamPrincipal>): void {
 					schedule.dueIn(asked !== at ? 0 : listed ? CHECK_MS : RETRY_MS);
 				}
 			});
-			line = run.catch(() => {});
+			line = settled(run);
 			return run;
 		};
 

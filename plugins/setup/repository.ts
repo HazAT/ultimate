@@ -14,7 +14,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import type { RepositoryNow, RepositoryShown, RepositoryWanted } from "../agent/contract.ts";
+import { type RepositoryNow, type RepositoryShown, type RepositoryWanted, SET_UP_PROJECT } from "../agent/contract.ts";
 import { RepositoryConfiguring } from "../branches/contract.server.ts";
 import {
 	CHECK_MINUTES,
@@ -25,7 +25,7 @@ import {
 } from "../branches/contract.ts";
 import { mask } from "../functions/contract.server.ts";
 import { foundIn, isShortened, remotesOf, shown } from "./found.ts";
-import { type Root, thingIn } from "./steps.ts";
+import { type Root, thingIn } from "./roots.ts";
 
 /** What was typed for a name can be an address with a password in it. */
 const refused = (why: string) => invalid("args", `setup: ${mask(why)}`);
@@ -56,7 +56,7 @@ export async function repositoryFor(
 	const thing = await repositoryIn(place.project, as);
 	if (thing === undefined)
 		throw refused(
-			`${place.name} has no repository of its own, so there are no settings. set_up_project with its folder gives it one`,
+			`${place.name} has no repository of its own, so there are no settings. ${SET_UP_PROJECT} with its folder gives it one`,
 		);
 	const held = await as.get(RepositoryKind.contract, { workspace: place.project, thing });
 	if (withTicks(held, "edit") === undefined)
@@ -133,12 +133,14 @@ async function projectNamed(named: string, as: Root): Promise<Place> {
 	return { project: found.workspace, name: found.name };
 }
 
-const told = ({ checks, setup, push, target, isolate }: RepositorySettings): RepositoryShown => ({
+const told = ({ checks, setup, push, target, isolate, preview, after }: RepositorySettings): RepositoryShown => ({
 	checks: checks.map(({ command, minutes }) => ({ command: shown(command), minutes })),
 	setup: setup.map(shown),
 	push: shown(push),
 	target: shown(target),
 	isolate,
+	preview: shown(preview),
+	after: shown(after),
 });
 
 /**
@@ -146,7 +148,7 @@ const told = ({ checks, setup, push, target, isolate }: RepositorySettings): Rep
  * one that stands there.
  */
 function meant(
-	{ checks, setup, add, remove, push, target, isolate }: Wanted,
+	{ checks, setup, add, remove, push, target, isolate, preview, after }: Wanted,
 	old: RepositorySettings,
 ): { readonly changes: RepositoryChanges; readonly absent: string[] } {
 	for (const [list, given] of [["checks", checks] as const, ["setup", setup] as const])
@@ -192,6 +194,8 @@ function meant(
 		...(push !== undefined && { push: push.trim() }),
 		...(target !== undefined && { target: target.trim() }),
 		...(isolate !== undefined && { isolate }),
+		...(preview !== undefined && { preview: preview === "" ? "" : whole(preview, [old.preview]) }),
+		...(after !== undefined && { after: after === "" ? "" : whole(after, [old.after]) }),
 	};
 	if (checks || add?.checks || remove?.checks) {
 		const given = checks?.map(({ command: typed, minutes }) => {
@@ -224,7 +228,7 @@ function meant(
 async function notesOn(
 	changed: readonly (keyof RepositoryShown)[],
 	old: RepositoryShown,
-	{ target, push, checks, isolate }: RepositoryShown,
+	{ target, push, checks, isolate, preview, after }: RepositoryShown,
 	folder: string,
 	landings: readonly ("queued" | "waiting" | "landing")[],
 ): Promise<string[]> {
@@ -235,7 +239,7 @@ async function notesOn(
 		notes.push(
 			`Branches from now on start from ${target}. One at work started from ${old.target}: what ${old.target} has and ${target} doesn't lands with it.`,
 		);
-	if (has("checks", "setup", "push", "target") && landings.length > 0) {
+	if (has("checks", "setup", "push", "target", "after") && landings.length > 0) {
 		if (landings.includes("landing")) notes.push("The landing under way ends with the settings it began with.");
 		if (has("target") && landings.includes("queued"))
 			notes.push(`What is in the queue already still lands on ${old.target}.`);
@@ -250,6 +254,18 @@ async function notesOn(
 				: "Branches from now on work in the folder itself and land nothing, so checks and push don't count for them.",
 		);
 	if (has("checks") && checks.length === 0) notes.push(`Branches now land on ${target} untested.`);
+	if (has("preview"))
+		notes.push(
+			preview === ""
+				? "Coordinators can no longer start previews; those running go on until their branch ends."
+				: "Coordinators start it with `preview` from their worktree, after the setup commands, and a running one with its old command goes on until it is started anew.",
+		);
+	if (has("after"))
+		notes.push(
+			after === ""
+				? "Nothing runs after a landing any more."
+				: `After each landing, and after the push, this runs in ${folder} as this Pi's user, at most 10 minutes; a failure is told to whoever started the branch.`,
+		);
 	if (has("push", "target") && push !== "") {
 		const address = (await remotesOf(folder)).find(({ name }) => name === push)?.address;
 		notes.push(`After each landing ${target} is pushed to ${push}, ${address}.`);

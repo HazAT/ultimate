@@ -25,6 +25,9 @@ export const messages = specialistsPlugin.messages({
 		tools: "Tools",
 		writes: "Its folders",
 		noSkills: "none",
+		toldOnly: "None listed: a specialist is told only of the skills its file names, and its file names none.",
+		toldMissing: (names: string) =>
+			`None listed: a specialist is told only of the skills its file names, and none of those is found here: ${names}.`,
 		noWrites: "none",
 		family: "Models",
 		familyDefault: "as new sessions here",
@@ -90,6 +93,9 @@ export const messages = specialistsPlugin.messages({
 		tools: "Werkzeuge",
 		writes: "Seine Ordner",
 		noSkills: "keine",
+		toldOnly: "Keine: Ein Spezialist erfährt nur von den Skills, die seine Datei nennt, und seine Datei nennt keine.",
+		toldMissing: (names: string) =>
+			`Keine: Ein Spezialist erfährt nur von den Skills, die seine Datei nennt, und keiner davon findet sich hier: ${names}.`,
 		noWrites: "keine",
 		family: "Modelle",
 		familyDefault: "wie neue Sitzungen hier",

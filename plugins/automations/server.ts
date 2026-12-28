@@ -9,6 +9,7 @@ import {
 	deny,
 	forbidden,
 	invalid,
+	keyedEntries,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type RolePlaceRow,
@@ -32,14 +33,14 @@ import { AnswerEntry, ASK } from "../ask/contract.ts";
 import { type Asking, askersOf } from "../shared/asked.ts";
 import { actsOf, unread } from "./acts.ts";
 import { NUDGE_NAME, NUDGE_TEXT } from "./by-self.ts";
-import { Automations } from "./contract.server.ts";
+import { Automations, OwnLooks } from "./contract.server.ts";
 import { AUTOMATIONS_MAX, type Automation, type By, Fired, Nudge, ScheduleKind, type Shown, toV4 } from "./contract.ts";
 import { listFor, nameOf } from "./lists.ts";
 import { messages } from "./messages.ts";
 import { AskedBy, ListOf } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { ReportRequest } from "./report.ts";
-import { isBy, mayWrite, type Party } from "./rights.ts";
+import { isBy, mayWrite, type Party, personOf } from "./rights.ts";
 import { nextOf, type Schedule, ScheduleError, wordsOf } from "./schedule.ts";
 import { unnamed } from "./setter.ts";
 import { AutomationsStore, serveStore } from "./store.ts";
@@ -75,6 +76,7 @@ const PRESSED = {
 async function isUltimate(session: SessionId, runtime: ServerRuntime, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	if (await isStanding(session, runtime, root)) return true;
 	// Its plugin may be off: then there is none.
+	// biome-ignore lint/plugin/empty-fallback: its plugin may be off: then there is no Ultimate above the projects.
 	const global = await root.get(GlobalNow, {}, { readyTimeout: 2_000 }).catch(() => undefined);
 	return (await global?.read({}, root))?.session === session;
 }
@@ -108,6 +110,9 @@ function shownTo(party: Party, roles: Roles, automation: Automation): Shown | un
 }
 
 export default defineFacet((host, self) => {
+	host.serve(OwnLooks, {
+		compose: (table, { report }) => keyedEntries(table, (own) => ({ [own.plugin]: own }), report),
+	});
 	serveStore(host);
 	serveRequestTypes(self, [ReportRequest]);
 	self.contribute(SessionRemoved, async (session, ctx) => {
@@ -286,17 +291,22 @@ export default defineFacet((host, self) => {
 			const runtime = self.registry(ServerRuntime);
 			const keyOf = ({ plugin, key }: { plugin: string; key: string }) => `plugin:${plugin}:${key}`;
 			return {
-				ensure: ({ plugin, key, title, for: whom, ...made }, ctx) =>
+				ensure: ({ plugin, key, title, for: whom, look, ...made }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const kept = keyOf({ plugin, key });
 						const known = (await store.byKey({ key: kept }, root))?.automation;
 						// An unchanged one may be done, its last date passed.
 						if (known === undefined || !isDeepStrictEqual(known.schedule, made.schedule))
 							checkSchedule(made.schedule);
+						const by = { kind: "plugin", name: title, for: whom ?? null } as const;
+						if (look !== undefined) ownChecked(made.schedule, by);
+						const own = look && { plugin, key, rule: look.rule, to: look.to ?? ("inbox" as const) };
 						const list = (await listFor(made.session, true, root))!;
 						const sessionName = await nameOf(made.session, root);
-						const by = { kind: "plugin", name: title, for: whom ?? null } as const;
-						const automation = await store.ensure({ ...made, list, key: kept, sessionName, by }, root);
+						const automation = await store.ensure(
+							{ ...made, list, key: kept, sessionName, by, ...(own === undefined ? {} : { own }) },
+							root,
+						);
 						if (automation === null) throw invalid("args", "automations: this list is full: delete some first");
 						return automation;
 					}, ctx),
@@ -327,10 +337,20 @@ export default defineFacet((host, self) => {
 						read: { args: same, result: (found) => found && toV4(found) },
 					},
 				},
+				// Version 6 only added a look to `ensure`.
+				5: { methods: { ensure: { args: same, result: same } } },
 			},
 		},
 	);
 });
+
+/** Refuses a plugin's own look that can't be: one needs a time, and a person whom its cards reach. */
+function ownChecked(schedule: Schedule, by: By): void {
+	if (!["once", "every", "cron"].includes(schedule.kind))
+		throw invalid("args", "automations: a look goes by a time, an interval or a cron line");
+	if (personOf(by) === null)
+		throw invalid("args", "automations: a look needs `for`: the person or agent it runs for, whose cards it shows");
+}
 
 /** Refuses a schedule that can't be, in words. */
 function checkSchedule(schedule: Schedule): void {

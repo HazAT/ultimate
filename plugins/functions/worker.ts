@@ -202,7 +202,11 @@ export default defineFacet((host) => {
 							if (named || !isOn("name") || now?.known !== true) return undefined;
 							if (now.main !== conversationKey(api.conversationId)) return undefined;
 							named = true;
-							const said = await firstSaid(api, context).catch(() => undefined);
+							const said = await firstSaid(api, context).catch((error) => {
+								if (!context.abortSignal?.aborted)
+									reportError("functions: reading how the session began", error, life);
+								return undefined;
+							});
 							if (said !== undefined)
 								void nameSession(said, now.main).catch((error) => {
 									if (!life.abortSignal?.aborted) reportError("functions: naming the session", error, life);

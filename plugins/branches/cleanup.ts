@@ -1,16 +1,16 @@
-// Cleaning up a finished branch, as a job that runs again after a crash or a reload: its session archived, its worktree
-// and git branch removed. Nothing goes that isn't on the target, unless a person discarded exactly that.
+// Cleaning up a finished branch, as a job that runs again after a crash or a reload: its worktree and git branch
+// removed. Nothing goes that isn't on the target, unless a person discarded exactly that. Its session stays readable
+// for `READABLE_MS`, read only on the page, and is archived after that (`archiveLater`, in the store).
 //
-// The intent is stored first, with the commit the git branch is deleted at. The session is archived before the last
-// look at the worktree, so nobody works in it afterwards. The folder is then moved aside in one step: a folder found
-// aside was judged before, so a run after a crash only has to finish deleting it.
+// The intent is stored first, with the commit the git branch is deleted at. The worktree is looked at once more right
+// before the folder is moved aside in one step: a folder found aside was judged before, so a run after a crash only
+// has to finish deleting it.
 import {
 	type Ctx,
 	epochNow,
 	type PiRoamPrincipal,
 	reportError,
 	type SessionId,
-	sleep,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -20,13 +20,16 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
 import { agentsOf } from "../shared/agents.ts";
 import { isLive } from "./asking.ts";
 import { ArchivedNow, chatOf } from "./chats.ts";
+import type { BranchId } from "./contract.ts";
 import { Away, type Clone } from "./elsewhere.ts";
 import { clearAside, type Holds, holdsOf, isAside, putBack, setAside } from "./holds.ts";
+import { PreviewsObject } from "./previews.ts";
 import { wordsOf } from "./reports.ts";
 import { BranchesStore } from "./stored.ts";
 
 /** A finished branch, as stored. */
 export type Finished = {
+	readonly branch: BranchId;
 	readonly folder: string;
 	/** The branch it landed on, else the one landings go to now. */
 	readonly target: string;
@@ -54,21 +57,19 @@ export type CleanupRows = {
 	removing(tip: string, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	kept(reason: string, work: string, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	done(ctx: Ctx<PiRoamPrincipal>): Promise<void>;
-	/** Its machine is out of reach (`again`: to be tried again now). */
-	away?(again: boolean, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
+	/** Its machine is out of reach: the store tries it again later, with a new run. */
+	away?(ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 };
 
 /** What a cleanup does outside the store. Each may run again after it was done. */
-export const ACTS = { idle, archive, back, holds, aside, clear };
-
-/** The pause before a machine that was out of reach is tried again, in ms. */
-const AWAY_FOR = 2 * 60_000;
+export const ACTS = { preview, idle, archive, back, holds, aside, clear };
 
 /** Cleans up a branch, from wherever an earlier run got to. */
 export async function cleanUp(rows: CleanupRows, acts: typeof ACTS, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	for (let row = await rows.get(ctx); row !== undefined; row = await rows.get(ctx)) {
 		try {
 			if (!row.removing) {
+				await acts.preview(row, ctx);
 				await acts.idle(row, ctx);
 				// Submitted or discarded while its session worked.
 				const now = await rows.get(ctx);
@@ -78,7 +79,6 @@ export async function cleanUp(rows: CleanupRows, acts: typeof ACTS, ctx: Ctx<PiR
 				await rows.removing(found.tip, ctx);
 				continue;
 			}
-			await acts.archive(row, ctx);
 			if (!(await (row.clone?.isAside() ?? isAside(row.worktree)))) {
 				const found = await acts.holds(row);
 				if (stays(found, row)) {
@@ -95,12 +95,7 @@ export async function cleanUp(rows: CleanupRows, acts: typeof ACTS, ctx: Ctx<PiR
 			return await rows.done(ctx);
 		} catch (error) {
 			if (ctx.abortSignal?.aborted) throw error;
-			if (error instanceof Away) {
-				await rows.away?.(false, ctx);
-				await sleep(AWAY_FOR, ctx);
-				await rows.away?.(true, ctx);
-				continue;
-			}
+			if (error instanceof Away) return await rows.away?.(ctx);
 			if (row.removing) await acts.back(row, ctx);
 			return await rows.kept(`it could not be cleaned up: ${wordsOf(error)}`, "", ctx);
 		}
@@ -127,8 +122,13 @@ async function clear({ folder, worktree, gitBranch, tip, clone }: Finished): Pro
 	if (worktree !== "") await clearAside(folder, { path: worktree, branch: gitBranch, tip });
 }
 
+/** Ends the branch's preview: it runs from the worktree, which goes, and its link would show what didn't land. */
+async function preview({ branch }: Pick<Finished, "branch">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+	await (await ctx.get(PreviewsObject, {})).close({ branch }, ctx);
+}
+
 /** Waits until nothing runs in the branch's session; one archived or deleted is idle. */
-async function idle({ session }: Finished, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+async function idle({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	while (session !== null && (await isLive(session, ctx))) {
 		try {
 			const agent = await agentsOf(session, ctx);
@@ -142,11 +142,11 @@ async function idle({ session }: Finished, ctx: Ctx<PiRoamPrincipal>): Promise<v
 	}
 }
 
-async function archive({ session }: Finished, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	if (session === null || !(await isLive(session, ctx))) return;
 	const { parent } = (await ctx.get(Workspace, { workspace: session })).info.value;
 	if (parent === null) throw new Error(`session ${session} is in no project`);
-	// Nobody can read it afterwards. A chat that can't be kept holds up no cleanup.
+	// Nobody can read it afterwards. A chat that can't be kept holds up no archive.
 	const failed = (error: unknown) => {
 		if (ctx.abortSignal?.aborted) throw error;
 		reportError(`branches: keeping the chat of session ${session}`, error, ctx);

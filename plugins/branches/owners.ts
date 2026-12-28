@@ -39,6 +39,7 @@ export function serveOwners(host: FacetHost<PiRoamPrincipal>): void {
 			owners: self.follow<PersonId[]>(async (observer, ctx) => {
 				const first = Promise.withResolvers<PersonId[]>();
 				// Given up before anybody waits for it.
+				// biome-ignore lint/plugin/silent-catch: awaited below; this only keeps a rejection before that from counting as unhandled.
 				first.promise.catch(() => {});
 				ctx.abortSignal?.addEventListener("abort", () => first.reject(ctx.abortSignal?.reason), { once: true });
 				const flags = followEach<PersonId, boolean>(

@@ -67,7 +67,7 @@ import {
 } from "react";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { type Branch, RepositoryKind } from "../branches/contract.ts";
-import { CoordinatorSign, UltimateSign } from "../branches/contract.web.ts";
+import { CoordinatorSign, UltimateSign, ultimateSignOf, useUltimateOf } from "../branches/contract.web.ts";
 import { AboveComposer, inMainChat } from "../shared/above-composer.tsx";
 import { EventCard, type Tone } from "../shared/event-card.tsx";
 import { firstWords } from "../shared/first-words.ts";
@@ -224,13 +224,13 @@ function useUltimates(place: WorkspaceId): readonly Found[] | undefined {
 				label: isOwn ? OWN_LABEL : name,
 				hint: t(isOwn ? "crossOwn" : "crossUltimate"),
 				is: isOwn ? "own" : "other",
-				icon: Tile,
+				icon: tileOf(workspace),
 			} as const,
 		];
 	});
 	const globalAt = global?.kind === "ready" ? global.held.data.session : null;
 	if (globalAt !== null)
-		found.push({ session: globalAt, label: "Ultimate", hint: t("crossGlobal"), is: "global", icon: Tile });
+		found.push({ session: globalAt, label: "Ultimate", hint: t("crossGlobal"), is: "global", icon: tileOf(null) });
 	// In a coordinator's chat or a side conversation, the project's own comes first.
 	found.sort((a, b) => Number(b.is === "own") - Number(a.is === "own"));
 	const writable = useWritable(found.map(({ session }) => session));
@@ -309,11 +309,20 @@ function Typed({ session, text }: { readonly session: SessionId; readonly text: 
 	return null;
 }
 
-const Tile = () => (
-	<span className={styles.sign}>
-		<UltimateSign />
-	</span>
-);
+const tiles = new Map<WorkspaceId | null, ComponentType>();
+/** An Ultimate's sign in the list: its project's, or the U of the one above all. One component per project, as the list wants one. */
+function tileOf(project: WorkspaceId | null): ComponentType {
+	const made =
+		tiles.get(project) ??
+		(() => (
+			<span className={styles.sign}>
+				<UltimateSign project={project} />
+			</span>
+		));
+	tiles.set(project, made);
+	return made;
+}
+const Tile = tileOf(null);
 const signs = new Map<Branch["hue"], ComponentType>();
 /** One component per colour, as the list wants a component. */
 function signOf(hue: Branch["hue"]): ComponentType {
@@ -648,6 +657,7 @@ async function cross(host: Host<PiRoamPrincipal>, leaving: Leaving, t: T, contex
 				error instanceof Refused || isChordError(error, "forbidden") || isChordError(error, "invalid");
 			if (!isRefused && Date.now() < until) continue;
 			// A try before may have arrived and only its reply been lost.
+			// biome-ignore lint/plugin/empty-fallback: not known to be there means it is sent again, and the same words sent again are the same message.
 			const isThere = await arrived().catch(() => undefined);
 			if (isThere) break;
 			// Still on its way, maybe: the same words sent again are the same message.
@@ -687,6 +697,7 @@ const Asked = named<AskedData>(({ entry, session, agent }) => {
 	const { t } = useMessages(messages);
 	const { cross, to, person, name, text } = entry.data;
 	const { which } = agent;
+	const UltimateIcon = useUltimateIcon(to, which);
 	const me = useMe();
 	const hold = useHeld(Crossings, { session }, OPEN);
 	const step = hold.kind === "ready" ? hold.held.data.open.find((each) => each.cross === cross)?.step : undefined;
@@ -698,7 +709,7 @@ const Asked = named<AskedData>(({ entry, session, agent }) => {
 		<EventCard
 			action={<Way session={to} words={t("crossOpen")} />}
 			data={{ "data-ultimate-asked": step ?? "over" }}
-			Icon={which === "coordinator" ? CoordinatorTile : UltimateSign}
+			Icon={which === "coordinator" ? CoordinatorTile : UltimateIcon}
 			lead={{ text, line: firstWords(text), full: <Said text={text} /> }}
 			state={stands === undefined ? asked : `${asked} · ${stands}`}
 			tone="link"
@@ -707,6 +718,13 @@ const Asked = named<AskedData>(({ entry, session, agent }) => {
 });
 
 const CoordinatorTile = () => <CoordinatorSign hue={null} />;
+
+/** The sign of the Ultimate `to` is: its project's, or the U of the one above all; its room alone while that loads. */
+function useUltimateIcon(to: SessionId, which: Which): ComponentType {
+	const of = useUltimateOf(to);
+	if (which === "global") return ultimateSignOf(null);
+	return ultimateSignOf(of === "loading" ? of : of || null);
+}
 
 const ENDS = {
 	answered: { words: "crossAnswered", tone: "link" },
@@ -727,6 +745,7 @@ const Answered = named<AnsweredData>(({ entry, session, agent }) => {
 	const { t } = useMessages(messages);
 	const { cross, end, to, person, said, cut, shared } = entry.data;
 	const { which } = agent;
+	const UltimateIcon = useUltimateIcon(to, which);
 	const { words, tone } = ENDS[end];
 	const under = end === "asks" ? t("crossAsksWhere") : end === "held" ? t("crossHeldWhy") : cut ? t("crossCut") : "";
 	const text = said === "" ? under : said;
@@ -735,7 +754,7 @@ const Answered = named<AnsweredData>(({ entry, session, agent }) => {
 			action={end === "gone" ? null : <Way session={to} words={t("crossOpen")} />}
 			always={end === "held" || (end === "answered" && said.length <= OPEN_MAX)}
 			data={{ "data-ultimate-answered": end }}
-			Icon={tone === "link" ? (which === "coordinator" ? CoordinatorTile : UltimateSign) : undefined}
+			Icon={tone === "link" ? (which === "coordinator" ? CoordinatorTile : UltimateIcon) : undefined}
 			lead={text === "" ? undefined : { text, line: firstWords(text), full: <Said text={text} /> }}
 			meta={shared ? t("crossShared") : undefined}
 			state={t(words, calledOf(agent, t))}

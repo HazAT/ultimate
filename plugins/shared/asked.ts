@@ -7,6 +7,7 @@
 import {
 	CompactionEntry,
 	type Ctx,
+	callerKeyOf,
 	type JsonObject,
 	type PersonId,
 	type PiRoamPrincipal,
@@ -25,7 +26,7 @@ import {
 	inputChat,
 	saidParts,
 } from "@earendil-works/pi-roam/v1/harness";
-import { RequestOutcomeOf } from "@earendil-works/pi-roam/v1/server";
+import { RequestOutcomeOf, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-roam/v1/web";
 import { REPLY, settles } from "./settled.ts";
@@ -40,8 +41,17 @@ const PAGE = 100;
 /** A conversation of a session. */
 export type Place = { readonly session: SessionId; readonly conversation: ConversationKey };
 
-/** `message`: the newest input of the run, by its entry. */
-export type Asker = { readonly person: PersonId; readonly said: string; readonly message: number };
+/**
+ * `message`: the newest input of the run, by its entry. `question`: the questions of the cards answered, where there were
+ * some. `origin`: where words passed on here were said first.
+ */
+export type Asker = {
+	readonly person: PersonId;
+	readonly said: string;
+	readonly message: number;
+	readonly question?: string;
+	readonly origin?: { readonly session: SessionId; readonly entry: number };
+};
 
 /** How the caller looks a call up, and refuses. */
 export type Asking = {
@@ -54,6 +64,8 @@ export type Asking = {
 	readonly working?: boolean;
 	/** Such a report is refused all the same: nothing but the person's own words may stand in the run. */
 	readonly alone?: boolean;
+	/** Whether a person's words passed on from another chat count as their message here; without it they are refused. */
+	readonly passed?: boolean;
 	/** Why, when the call isn't found under way in the conversation. */
 	readonly unseen: string;
 	readonly refused: (why: string) => Error;
@@ -62,11 +74,26 @@ export type Asking = {
 /** What a person's answer to a question of `ultimate.ask` holds, as far as it is read here. */
 type Answered = {
 	readonly ask: string;
+	readonly questions?: readonly { readonly text: string }[];
 	readonly reply: {
 		readonly answers: readonly { readonly answer: string | readonly string[] }[];
 		readonly note?: string;
 	};
 };
+
+/** What words passed on from another chat hold, as far as they are read here. */
+type PassedWords = {
+	readonly person: PersonId;
+	readonly said: string;
+	readonly question: string;
+	readonly from: SessionId;
+	readonly entry: number;
+	readonly to: SessionId;
+	readonly at: number;
+};
+
+/** How long words passed on count where they were passed to, in ms. */
+export const PASSED_MS = 24 * 3_600_000;
 
 /** What an automation's message holds, as far as it is read here. */
 type FiredWords = { readonly person: PersonId | null; readonly also?: readonly PersonId[] };
@@ -75,12 +102,16 @@ type FiredWords = { readonly person: PersonId | null; readonly also?: readonly P
 export type Kinds = {
 	/** A person's answer to a question of `ultimate.ask`. */
 	readonly answer: string;
+	/** The tool of `ultimate.ask`: a run it ended was answered by its card. Left out, only a written answer settles. */
+	readonly ask?: string;
 	/** Inputs that ask for nothing, as that a question closed without an answer, or a note. */
 	readonly quiet: readonly string[];
 	/** Entries that are no input, as a thread's start. */
 	readonly skipped: readonly string[];
 	/** The plugins whose inputs report on work this session gave out. An automation is nobody's report: it asks for something. */
 	readonly reports: readonly string[];
+	/** A person's words passed on from another chat by the server. */
+	readonly passed?: string;
 };
 
 /** The same for `askersOf`. */
@@ -91,6 +122,8 @@ export type LendingKinds = {
 	readonly ask: string;
 	/** An automation's message. */
 	readonly fired: string;
+	/** A person's words passed on from another chat by the server; left out, they lend nobody, as another agent's message. */
+	readonly passed?: string;
 };
 
 /** The run in which call `task`, of tool `tool` if named, is under way; `undefined`: not in this conversation, or not yet seen. */
@@ -139,30 +172,40 @@ async function answersTo(request: RequestId, root: Root) {
 
 /**
  * The entries the run of tool call `task` answers, newest first, back to what the last answer settled; those before
- * `first` were left by runs that failed or were stopped.
+ * `first` were left by runs that failed or were stopped. A question of `ultimate.ask` that ended a run answered what that
+ * run read: it settles at its call, so what came in while it was under way still counts.
  */
 export async function answeredBy(
 	at: Place,
 	task: number,
 	asking: Asking,
-	kinds: Pick<Kinds, "skipped">,
+	kinds: Pick<Kinds, "skipped" | "ask">,
 	root: Root,
 ): Promise<{ readonly entries: EntryRecord[]; readonly first: EntryRecord["id"] }> {
 	const { feed, first } = await callIn(at, task, asking, root);
 	if (first === undefined) throw asking.refused("this run answers nobody's message");
 	const found: EntryRecord[] = [];
+	/** The calls of `ultimate.ask` whose question was asked, met by their result before their call. */
+	const asked = new Set<string>();
 	// No input joins the run while its call is under way. A thread's start is no input; the answer it starts from settles
 	// what came before, unless that was cut off.
 	await back(
 		feed,
 		(entry) => {
 			if (!kinds.skipped.includes(entry.kind)) found.push(entry);
-			return entry.id < first && settles(entry);
+			if (entry.id >= first) return false;
+			for (const said of entry.model ?? [])
+				if (said.role === "toolResult" && said.toolName === kinds.ask && !said.isError) asked.add(said.toolCallId);
+			return settles(entry) || entry.model?.some((said) => askedIn(said, asked)) === true;
 		},
 		root,
 	);
 	return { entries: found, first };
 }
+
+/** Whether `said` is the agent's message that made one of the calls `asked`. */
+const askedIn = (said: NonNullable<EntryRecord["model"]>[number], asked: ReadonlySet<string>) =>
+	said.role === "assistant" && said.content.some((part) => part.type === "toolCall" && asked.has(part.id));
 
 /**
  * The one person who typed every message that the run of tool call `task` answers, and every one before it that a failed
@@ -181,13 +224,14 @@ export async function askerOf(at: Place, task: number, asking: Asking, kinds: Ki
 	if (inputs.some(({ person }) => person !== newest.person))
 		throw refused("more than one person wrote since your last answer");
 	const said = inputs.map((input) => input.said).reverse();
-	return { ...newest, said: said.join("\n") };
+	const questions = inputs.flatMap(({ question }) => (question ? [question] : [])).reverse();
+	return { ...newest, said: said.join("\n"), ...(questions.length > 0 && { question: questions.join("\n") }) };
 }
 
 /** `entry` as a message a person typed; `undefined`: no input. Refused for any other input. */
 export async function inputOf(
 	entry: EntryRecord,
-	{ working, alone, refused }: Asking,
+	{ working, alone, passed, refused }: Asking,
 	kinds: Kinds,
 	root: Root,
 ): Promise<Asker | undefined> {
@@ -195,6 +239,17 @@ export async function inputOf(
 	// Pi Roam's summary of what came before is no input.
 	if (message === undefined || entry.kind === CompactionEntry.kind) return undefined;
 	if (kinds.quiet.includes(entry.kind)) return undefined;
+	if (kinds.passed !== undefined && entry.kind === kinds.passed) {
+		if (!passed)
+			throw refused(
+				"a person's words passed on from another chat count only for specialists, other projects' sessions and goals, not for this",
+			);
+		const words = await passedOf(entry, root);
+		if (words === undefined)
+			throw refused("the words passed on here are older than a day, or whoever said them may no longer write here");
+		const { person, said, question, from, entry: at } = words;
+		return { person, said, message: entry.id, origin: { session: from, entry: at }, ...(question && { question }) };
+	}
 	const author = inputAuthor(entry);
 	if (working && entry.kind === REPLY) {
 		const reply = await replyOf(entry.data as JsonObject, root);
@@ -208,13 +263,27 @@ export async function inputOf(
 	if (inputChat(entry) !== undefined) throw refused("this message came with what people here said to each other");
 	if (isAnswer) {
 		// Only what they answered: the words the agent reads repeat its own questions.
-		const { reply } = drawnInput(entry)?.data as unknown as Answered;
+		const { reply, questions = [] } = drawnInput(entry)?.data as unknown as Answered;
 		const words = reply.answers.flatMap(({ answer }) => answer);
-		return { person: author.person, said: [...words, reply.note ?? ""].join("\n").trim(), message: entry.id };
+		const question = questions.map(({ text }) => text).join("\n");
+		const said = [...words, reply.note ?? ""].join("\n").trim();
+		return { person: author.person, said, message: entry.id, ...(question && { question }) };
 	}
 	const parts = typeof message.content === "string" ? [] : saidParts(message.content, entry);
 	const said = parts.map((part) => (part.type === "text" ? part.text : "")).join("");
 	return { person: author.person, said, message: entry.id };
+}
+
+/**
+ * The person and words of `entry`, which passes them on from another chat, while they count: for a day, and while that
+ * person may write where they were passed to. Only server code writes such an entry, so its data is the record.
+ */
+export async function passedOf(entry: EntryRecord, root: Root): Promise<PassedWords | undefined> {
+	const words = drawnInput(entry)?.data as PassedWords | undefined;
+	if (words === undefined || Date.now() - words.at > PASSED_MS) return undefined;
+	const caller = callerKeyOf({ kind: "person", person: words.person });
+	const access = await root.get(SessionAccess, { session: words.to, callerKey: caller });
+	return access.answer.value?.ticks.includes("send") === true ? words : undefined;
 }
 
 /** Whether `author` reports on work this session gave out. */
@@ -249,8 +318,8 @@ export async function askersOf(
 	kinds: LendingKinds,
 	root: Root,
 ): Promise<{ asker?: PersonId; also?: PersonId[] }> {
-	/** The newest first; of Pi Roam's own questions its record says who answered. */
-	const found: (PersonId | Reply)[] = [];
+	/** The newest first; of Pi Roam's own questions its record says who answered, of words passed on their entry. */
+	const found: (PersonId | Reply | { readonly passed: EntryRecord })[] = [];
 	/** The questions of answers come by that are still looked for. Where one of Pi Roam's own was asked nobody can say: it stays. */
 	const questions = new Set<string>();
 	/** Whether a message brought chat along, and whether nothing but that is looked for any more. */
@@ -293,6 +362,9 @@ export async function askersOf(
 			add(author.person);
 			chatted ||= inputChat(entry) !== undefined;
 			begun = true;
+		} else if (kinds.passed !== undefined && entry.kind === kinds.passed) {
+			add({ passed: entry });
+			begun = true;
 		} else if (author?.kind === "agent") {
 			lends = false;
 			begun = true;
@@ -308,6 +380,11 @@ export async function askersOf(
 	await back((await callIn(at, task, asking, root)).feed, isLast, root);
 	const peopleOf = async (who: (typeof found)[number]): Promise<readonly PersonId[]> => {
 		if (typeof who === "string") return [who];
+		if ("passed" in who) {
+			// Too old, or their right here is gone: they lend nothing, as another agent's message.
+			const words = await passedOf(who.passed, root);
+			return words === undefined ? [] : [words.person];
+		}
 		const answers = await answersTo(who.request, root);
 		if (answers === undefined) throw asking.refused("nobody can say who answered this question");
 		return answers.map(({ person }) => person);

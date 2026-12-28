@@ -11,6 +11,7 @@ import {
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { unlessEnded } from "../shared/errors.ts";
 import { FILES } from "../shared/project-files.ts";
 import { LandedFiles } from "./contract.server.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -62,7 +63,7 @@ export function serveIcon(host: FacetHost<PiRoamPrincipal>): void {
 						await look().catch((error) => {
 							if (!own.abortSignal?.aborted) reportError("branches: a project's icon", error, own);
 						});
-						await sleep(EVERY, own).catch(() => {});
+						await sleep(EVERY, own).catch(unlessEnded(own));
 					}
 				})();
 				return { value: null, detach: cancel };

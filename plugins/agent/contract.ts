@@ -184,8 +184,29 @@ export const NoteEntry = agentPlugin.entry<Note>("note");
 export type BackData = { readonly compacted: boolean };
 export const BackEntry = agentPlugin.entry<BackData>("back");
 
-/** The global @ultimate's tool that calls `ProjectSetup`. */
-export const SET_UP_PROJECT = "set_up_project";
+/**
+ * A person's own words in another chat, which the server passed on to an @ultimate or to the Ultimate above all projects, as
+ * the agent there asked (`ultimate.crew`). Only server code writes it, so its data is the record. `project`: where they said
+ * it, empty above all projects; `question`: the questions of the card they answered, empty for a message; `at`: when it was
+ * passed on; `by`: the session whose agent passed it on; `note`: what that agent adds, nobody's word.
+ */
+export type PassedData = {
+	readonly person: string;
+	readonly name: string;
+	readonly said: string;
+	readonly question: string;
+	readonly from: string;
+	readonly entry: number;
+	readonly project: string;
+	readonly to: string;
+	readonly at: number;
+	readonly by: string;
+	readonly note: string;
+};
+export const PassedEntry = agentPlugin.entry<PassedData>("passed");
+
+/** The global @ultimate's tool, for scripts, that calls `ProjectSetup`. */
+export const SET_UP_PROJECT = agentTool(GlobalKind.name, "set_up_project");
 
 export const ProjectWanted = {
 	folder: str({ min: 1, max: 4_096 }),
@@ -194,8 +215,9 @@ export const ProjectWanted = {
 	name: str({ min: 1, max: 200 }),
 };
 
-/** The tool that reads and changes Repository settings: @ultimate's for its own project, the global one's for any. */
-export const REPOSITORY_SETTINGS = "repository_settings";
+/** The tools, for scripts, that read and change Repository settings: the global one's for any project, @ultimate's for its own. */
+export const REPOSITORY_SETTINGS = agentTool(GlobalKind.name, "repository_settings");
+export const OWN_REPOSITORY_SETTINGS = agentTool(StandingKind.name, "repository_settings");
 
 const Command = str({ min: 1, max: 4_000 });
 const Check = obj({ command: Command, minutes: opt(int()) });
@@ -212,6 +234,10 @@ export const RepositoryFields = {
 	push: str({ max: 200 }),
 	target: str({ min: 1, max: 200 }),
 	isolate: bool(),
+	/** How a branch's app starts, one command with `$PORT`; empty: no previews. */
+	preview: str({ max: 4_000 }),
+	/** Run in the project's folder once a landing moved the target; empty: none. */
+	after: str({ max: 4_000 }),
 };
 /** What to change of a project's, which only the global @ultimate names; nothing: it is only read. */
 export const RepositoryWanted = obj({
@@ -223,12 +249,14 @@ export const RepositoryWanted = obj({
 	push: opt(RepositoryFields.push),
 	target: opt(RepositoryFields.target),
 	isolate: opt(RepositoryFields.isolate),
+	preview: opt(RepositoryFields.preview),
+	after: opt(RepositoryFields.after),
 });
 export type RepositoryWanted = Static<typeof RepositoryWanted>;
 
 /** How a project lands, as an agent is told it: what looks like a secret is blanked. */
 const LANDING = { checks: arr(obj({ command: str(), minutes: int() })), setup: arr(str()), push: str() };
-export const RepositoryShown = obj({ ...LANDING, target: str(), isolate: bool() });
+export const RepositoryShown = obj({ ...LANDING, target: str(), isolate: bool(), preview: str(), after: str() });
 export type RepositoryShown = Static<typeof RepositoryShown>;
 
 /** What a folder says of it by itself, in an older Ultimate's settings and git's remotes. Nobody set it here. */
@@ -251,6 +279,8 @@ export const RepositoryNow = obj({
 		push: opt(LANDING.push),
 		target: opt(str()),
 		isolate: opt(bool()),
+		preview: opt(str()),
+		after: opt(str()),
 	}),
 	now: RepositoryShown,
 	/** What a change means for what lands and works there, in sentences. */
@@ -360,7 +390,7 @@ export type ProjectReady = Static<typeof ProjectReady>;
  * knows how serves it (`ultimate.setup`, which finds out who may); without that the tools fail.
  */
 export const ProjectSetup = agentPlugin.remote("project-setup", {
-	version: 4, // a coordinator's model, a project's other settings
+	version: 5, // previews and the command after a landing
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

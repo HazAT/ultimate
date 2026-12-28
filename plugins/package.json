@@ -14,7 +14,6 @@
 			"claude-code",
 			"context",
 			"crew",
-			"dictation",
 			"functions",
 			"goals",
 			"loader",
@@ -27,7 +26,8 @@
 			"subagents",
 			"threads",
 			"transcript",
-			"unread"
+			"unread",
+			"video"
 		]
 	},
 	"exports": {

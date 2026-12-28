@@ -215,3 +215,18 @@ export const Reach = crewPlugin.remote("reach", {
 		),
 	},
 });
+
+/** What a pass answers: where to, that project's name (empty above all projects), and whether it was passed there before. */
+export const Passed = obj({ to: SessionId, project: str(), again: bool() });
+
+/** For session `session`'s own worker: a person's words passed on to another @ultimate (`pass.ts`). */
+export const Passing = crewPlugin.remote("passing", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/** The words of whoever the run of call `task` answers, read by the server, to `to`'s @ultimate with the agent's `note`. */
+		pass: method(obj({ ...Call, to: SessionId, note: str({ max: 4_000 }), steer: opt(bool()) }), Passed),
+	},
+});

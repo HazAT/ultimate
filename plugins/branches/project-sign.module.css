@@ -26,3 +26,19 @@
 	background: currentcolor;
 	mask: center / contain no-repeat;
 }
+
+/* An icon in colours of its own fills the tile as drawn, in the tile's corner. */
+.drawn {
+	place-self: stretch;
+	inline-size: 100%;
+	block-size: 100%;
+	border-radius: inherit;
+}
+
+.sign:has(> .drawn:not([hidden])) {
+	background: none;
+}
+
+.sign[data-quiet] > .drawn {
+	opacity: 0.8;
+}

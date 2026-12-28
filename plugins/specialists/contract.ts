@@ -13,6 +13,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	type PersonId,
 	participant,
 	SessionId,
 	type Static,
@@ -191,7 +192,8 @@ export const SpecialistsKind = SpecialistsKindV1.evolve(
 	(e) =>
 		e
 			/**
-			 * Asks specialist `id` in its chat about `subject`, a new one where none will do, in the asking agent's name. `call` names the
+			 * Asks specialist `id` in its chat about `subject`, a new one where none will do, in the asking agent's name: a specialist's chat,
+			 * or the project's @ultimate. `call` names the
 			 * tool call: whose words its run answers decides whether it may, and the same one again asks once. Its answer comes back by itself.
 			 */
 			.addMethod(
@@ -220,13 +222,17 @@ export type WishData = {
 };
 export const Wish = specialistsPlugin.entry<WishData>("wish");
 
-/** What a specialist asked another one, in the chat it asked: the asking one's chat is named only to who may open it. */
+/**
+ * What a specialist asked another one, in the chat it asked: the asking one's chat is named only to who may open it. `people`:
+ * the project's @ultimate asked, for these people, the first one's message first; `id` is empty then.
+ */
 export type AskedData = {
 	readonly from: SessionId;
 	readonly id: SpecialistId;
 	readonly name: string;
 	readonly subject: string;
 	readonly text: string;
+	readonly people?: PersonId[];
 };
 export const Asked = specialistsPlugin.entry<AskedData>("asked");
 

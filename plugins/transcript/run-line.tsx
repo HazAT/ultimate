@@ -121,17 +121,22 @@ export function RunWords({ run, without = {} }: WordsProps) {
 	);
 }
 
+type NowProps = { readonly run: Run } & Pick<RunLineProps, "conversation"> & {
+		/** Its words stand nowhere else, as outside its chat: what it wrote stays among its thoughts once it is written. */
+		readonly words?: boolean;
+	};
+
 /** What stands below a working line: the step it is on and its newest thoughts. */
-export function RunNow({ run, conversation }: { readonly run: Run } & Pick<RunLineProps, "conversation">) {
+export function RunNow({ run, conversation, words = false }: NowProps) {
 	const { working, steps } = run;
 	const current = working ? currentStep(run) : undefined;
 	const thoughts = useMemo(
 		() =>
 			steps
-				.flatMap((step) => (isWords(step) ? [{ id: nameOf(step), text: plainThought(step.text) }] : []))
+				.flatMap((step) => (isWords(step, words) ? [{ id: nameOf(step), text: plainThought(step.text) }] : []))
 				.filter(({ text }) => text !== "")
 				.slice(-5),
-		[steps],
+		[steps, words],
 	);
 	return (
 		<>
@@ -143,9 +148,9 @@ export function RunNow({ run, conversation }: { readonly run: Run } & Pick<RunLi
 	);
 }
 
-/** Words an answer is only being written in stand in a chat by themselves, not in the run: these come from elsewhere (`live-run.ts`). */
-const isWords = (step: RunStep): step is Exclude<RunStep, { readonly kind: "call" }> =>
-	step.kind === "thought" || (step.kind === "note" && step.streaming);
+/** In a chat an answer's words stand by themselves once written, not in the run; only those being written come from elsewhere (`live-run.ts`). */
+const isWords = (step: RunStep, words: boolean): step is Exclude<RunStep, { readonly kind: "call" }> =>
+	step.kind === "thought" || (step.kind === "note" && (step.streaming || words));
 const phaseOf = (step: RunStep) =>
 	step.kind === "call" ? categoryOf(step.call) : step.kind === "note" ? "writing" : "thought";
 

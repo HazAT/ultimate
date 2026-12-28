@@ -105,7 +105,7 @@ export const BranchesV1 = branchesPlugin.table("branches", {
 });
 
 /** Version 2: isolation, the worktrees' folder, the branches' prefix, a limit per check, the push. */
-export const Repositories = evolveTable(RepositoriesV1, (t) =>
+export const RepositoriesV2 = evolveTable(RepositoriesV1, (t) =>
 	t
 		.json(
 			"checks",
@@ -120,6 +120,10 @@ export const Repositories = evolveTable(RepositoriesV1, (t) =>
 		.add("push", str({ default: "" }))
 		/** 1 once its thing was deleted, 2 once the lander's worktree is gone too: it goes with its last branch. */
 		.add("removed", int({ default: 0 })),
+);
+/** Version 3: how a branch's app starts, and the command after a landing. */
+export const Repositories = evolveTable(RepositoriesV2, (t) =>
+	t.add("preview", str({ default: "" })).add("after", str({ default: "" })),
 );
 export type RepositoryRow = RowOf<ColumnsOf<typeof Repositories>>;
 
@@ -178,7 +182,12 @@ export const BranchesV5 = evolveTable(BranchesV4, (t) =>
 /** Version 6: whether the starter of one that stopped hears of it. */
 export const BranchesV6 = evolveTable(BranchesV5, (t) => t.json("stop", StopColumn));
 /** Version 7: the branch it waits for, by its own or its starter's word; empty: none. */
-export const Branches = evolveTable(BranchesV6, (t) => t.add("waitsFor", str<BranchId | "">({ default: "" })));
+export const BranchesV7 = evolveTable(BranchesV6, (t) => t.add("waitsFor", str<BranchId | "">({ default: "" })));
+/**
+ * Version 8: when its cleaned-up session is archived, as it stays readable a while after it finished; 0: not by this
+ * plugin any more (archived already, or never to be). Those finished before keep 0: their sessions were archived at once.
+ */
+export const Branches = evolveTable(BranchesV7, (t) => t.add("archiveAt", int({ default: 0 })));
 export type BranchRow = RowOf<ColumnsOf<typeof Branches>>;
 
 /**
@@ -292,6 +301,42 @@ export const Landings = branchesPlugin.table("landings", {
 	indexes: { by_open: ["repository", "open", "submission"] },
 });
 export type LandingRow = RowOf<ColumnsOf<typeof Landings>>;
+
+/**
+ * A branch's app running from its worktree (`previews.ts`), until it ends. A table of its own, no version of another, for
+ * the same reason as `Notes`.
+ */
+export const Previews = branchesPlugin.table("previews", {
+	version: 1,
+	columns: {
+		branch: BranchId,
+		repository: RepositoryId,
+		/** The branch's session, and the conversation that asked: the forward is opened in their name. */
+		session: SessionId,
+		conversation: str(),
+		worktree: str(),
+		/** The repository's own folder in the plugin's: where its run's pid file and log are. */
+		root: str(),
+		/** What runs, `$PORT` given. */
+		command: str(),
+		port: int(),
+		/** This device's thing and the forward's id there; both empty: no forward. */
+		machine: str(),
+		forward: str(),
+		url: str(),
+		/** Why there is no forward; empty: there is one. */
+		note: str(),
+		/** Each start anew counts up, so that the end of an older run leaves a newer one alone. */
+		run: int(),
+		/** 1 once its command was started: a run of its job that finds nothing running then ends it. */
+		begun: int(),
+		startedAt: EpochMs,
+		endsAt: EpochMs,
+	},
+	key: ["branch"],
+	indexes: { by_repository: ["repository", "startedAt", "branch"] },
+});
+export type PreviewRow = RowOf<ColumnsOf<typeof Previews>>;
 
 /** The end of what a landing's commands printed, by the step's place in its row: read only when somebody opens it. */
 export const Outputs = branchesPlugin.table("outputs", {

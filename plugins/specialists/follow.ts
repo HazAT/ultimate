@@ -13,6 +13,7 @@ import {
 import { makeThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { Ultimates } from "../agent/contract.server.ts";
 import { LandedFiles, OwnCommits } from "../branches/contract.server.ts";
+import { unlessEnded } from "../shared/errors.ts";
 import { FILES } from "../shared/project-files.ts";
 import { nearest } from "../shared/things.ts";
 import { SpecialistsKind } from "./contract.ts";
@@ -49,7 +50,7 @@ export function serveFollowing(host: FacetHost<PiRoamPrincipal>): void {
 							reportError("specialists: reading a project's files", error, ctx);
 						known.set(project, NOTHING_READ);
 					}
-				await sleep(EVERY, ctx).catch(() => {});
+				await sleep(EVERY, ctx).catch(unlessEnded(ctx));
 			}
 		});
 	});

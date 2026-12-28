@@ -28,6 +28,7 @@ import {
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { ServerRuntime, serveSelections } from "@earendil-works/pi-roam/v1/server";
 import { type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { unlessEnded } from "../shared/errors.ts";
 import { followEach } from "../shared/follow-each.ts";
 import { barPlugin } from "./plugin.ts";
 
@@ -116,7 +117,10 @@ async function followRows(host: ServerRuntime["host"], tell: (rows: Row[]) => vo
 				});
 				const take = ({ rows, moreAfter }: typeof held.list.value) => {
 					// A list comes in pages: half of it would let sessions seem gone.
-					if (moreAfter) return void held.more(root).catch(() => {});
+					if (moreAfter)
+						return void held
+							.more(root)
+							.catch((error) => reportError("bar: the next page of sessions", error, root));
 					tell(
 						rows.map(({ row, parent, summary }) => ({
 							session: sessionOf(row as WorkspaceId),
@@ -139,7 +143,7 @@ async function followRows(host: ServerRuntime["host"], tell: (rows: Row[]) => vo
 				reportError("bar: the sessions there are", error, BACKGROUND_CONTEXT);
 		}
 		if (context.abortSignal?.aborted) return;
-		await sleep(delay, context).catch(() => {});
+		await sleep(delay, context).catch(unlessEnded(context));
 		if (context.abortSignal?.aborted) return;
 	}
 }

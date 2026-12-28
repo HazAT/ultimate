@@ -118,7 +118,7 @@ By the role at the session the automation sends to:
   script. Set so, an automation's own message lends nobody's right either. A report that comes while the agent still works belongs to the request.
 - **A card** is answered by the person it was sent to, while they may write to the session. It is taken back when they no longer may, at the next look, and when the automation is deleted. As with every request of Pi Roam's, what they were sent stays in their Inbox's History.
 - **News counts as from nobody,** handed over by a person or not. In the run it wakes, tools that act only on a person's or an owner's word refuse, and no script can be set, changed or taken away. Nor can an agent in a run nobody asked for send an automation that counts as from a person before its time.
-- **A script** is set and changed only by an agent, in a run a person asked for, while that agent may run commands on This device. It is asked again before each look; without it the automation pauses and says why. An Editor who
+- **A script** is set and changed only by an agent, in a run a person asked for, while that agent may run commands on This device. Such a run begins with that person's own message, their answer to the agent's card, or an automation that runs for them, and ends with the agent's final answer: a helper's report or a landing that wakes it afterwards isn't one, nor is another session's agent passing on their words. A refusal says which of the two was missing: a run a person asked for (the agent then asks them to say it in a message of their own) or the agent's commands on This device. It is asked again before each look; without it the automation pauses and says why. An Editor who
   resumes one has it run on theirs, with the agents of its session. Whoever may read the session now can read the script, its runs and the news, nobody else, not even who set it.
 - Waiting for a session's answer needs the right to read that session.
 - **What it can't know:** Pi Roam doesn't tell the server which person caused a run. The server reads it from the call's chat, as crew does (`plugins/shared/asked.ts`), so a message by somebody else during a run counts for the
@@ -144,6 +144,19 @@ await automations.remove({ plugin: "acme.reports", key: report }, ctx);
 
 `ensure` makes the automation of this key or brings it in line; the same call again changes nothing. A pause stays unless you give `paused: false`. `for` names the person or agent whose right is checked at each fire. Left out, it
 runs on the plugin's own.
+
+**A look of the plugin's own.** With `look`, the automation doesn't send its text: at each fire it runs the plugin's own code, contributed to `OwnLooks`, and stands in the project's list like any other, with its schedule, the
+last run's line, the switch that pauses it and **Check now**. It needs a time and `for` with a person, whom its cards reach; people can't delete it, and no agent gives it a script.
+
+```ts
+self.contribute(OwnLooks, { plugin: "acme.reports", look: async ({ key, fire }, ctx) => ({ line: "12 reports sent" }) });
+await automations.ensure({ ...asAbove, for: owner, look: { rule: "reports can't be sent for a day" } }, ctx);
+```
+
+- **What it answers:** `{ line, news? }` or `{ failed }`. News go where `look.to` says (the Inbox when left out); a line without news is an update that tells nobody; neither is "nothing new".
+- **A failure** is tried again within the hour. Once looks have failed for a day the person gets the card of a look that can't look, once, and it goes by itself once one works. It is never asked whether it is still needed.
+- **A look may take hours.** A restart of the Pi or a reload of the plugin cuts it off; it is asked again with the same `fire`, so it can go on or answer from what it keeps. Fires meanwhile are taken into it.
+- **Paused**, it doesn't fire, and a look under way counts no more once it ends: the plugin reads `read` to rest its own work meanwhile.
 
 `contract.web.ts`: `isToRead` tells a card that is only to read from a request that waits.
 

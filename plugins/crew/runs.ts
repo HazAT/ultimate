@@ -31,6 +31,7 @@ import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { endLeftover, lastingAt, runCommand } from "../shared/command.ts";
 import { deliver } from "../shared/deliver.ts";
+import { ignoring, isMissing } from "../shared/errors.ts";
 import { type TestEnd, TestResult } from "./contract.ts";
 import { Started } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
@@ -301,7 +302,8 @@ async function runTest(
 
 /** The end of what log `log` holds so far. */
 async function tailOf(log: string): Promise<string> {
-	const file = await open(log).catch(() => undefined);
+	// No log yet: nothing was written.
+	const file = await open(log).catch(ignoring(isMissing));
 	if (file === undefined) return "";
 	try {
 		const { size } = await file.stat();

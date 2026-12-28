@@ -3,7 +3,7 @@
 	"name": "ultimate.aloud",
 	"version": "0.1.0",
 	"title": "Read aloud",
-	"description": "A button under an answer that reads it with a voice of this device.",
+	"description": "A key under an answer that reads it aloud again in the person's voice of voice mode (badlogic.voice), where that is installed and its speech server is ready.",
 	"icon": "chat_bubble",
-	"requires": ["pi.transcript"]
+	"requires": ["pi.transcript", "pi.sessions", "pi.preferences"]
 }

@@ -7,6 +7,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Ctx, FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { codeOf, ignoring, isMissing } from "../shared/errors.ts";
 import { commitOf, git, refOf, run } from "../shared/git.ts";
 import { type OpenFile, OwnCommits } from "./contract.server.ts";
 import { whileMoving } from "./landing-lock.ts";
@@ -77,7 +78,7 @@ async function checkPlace(folder: string, folders: readonly string[], path: stri
 	)
 		throw refused(`${path} is not in ${folders.join(" or ")}, the only place whose files are committed this way`);
 	const full = join(folder, path);
-	const found = await lstat(full).catch(() => undefined);
+	const found = await lstat(full).catch(ignoring(isMissing));
 	if (found === undefined) return;
 	if (!found.isFile())
 		throw refused(`${path} is ${found.isDirectory() ? "a folder" : "no plain file"}: name single files`);
@@ -103,11 +104,14 @@ async function openIn(folder: string, paths: readonly string[]): Promise<OpenFil
 	return Promise.all([...found].map(async ([path, staged]) => ({ path, staged, ...(await stateOf(folder, path)) })));
 }
 
+/** A file stands where a folder of the path would. */
+const isNoFolder = (error: unknown) => codeOf(error) === "ENOTDIR";
+
 /** How `path` is on the disk now. */
 async function stateOf(folder: string, path: string): Promise<Pick<OpenFile, "changed" | "gone">> {
 	const full = join(folder, path);
 	for (let at = full; ; at = dirname(at)) {
-		const found = await lstat(at).catch(() => undefined);
+		const found = await lstat(at).catch(ignoring(isMissing, isNoFolder));
 		if (found !== undefined) return { changed: Math.trunc(found.ctimeMs * 1000), gone: at !== full };
 	}
 }

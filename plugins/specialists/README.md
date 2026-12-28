@@ -3,12 +3,13 @@
 Agents that use what @ultimate built in a project, each for one kind of work: a designer for the parts your tool prints, a filmmaker for the engine it renders with. Each comes from one file in the repository and has its own
 skills, tools and memory, a row in the sidebar, and as many chats as you like.
 
-**@ultimate builds, specialists use.** When one lacks something, it asks @ultimate, which has it built and tells that chat. What is another specialist's work it asks that one for.
+**@ultimate builds, specialists use.** When one lacks something, it asks @ultimate, which has it built and tells that chat. What is another specialist's work it asks that one for. For @ultimate they are a tool belt: what you ask it for that is one's work, it gives to that one, in a chat you find under its row.
 
 ## For people
 
 - **Get one:** tell @ultimate what you would use it for. It becomes a file in the repository and lands like any change. A few seconds later its row stands below what works for @ultimate.
 - **Start a chat** with the + of its row, for each piece of work one. The newest five show, and every one that needs you or has something new; "more" shows the rest. A chat is a session like any other: rename it, archive it, make it Private.
+- **A chat starts with a card:** its sign and name, what it is for, that what it lacks it asks @ultimate for, and what it was given (its system prompt's parts, its tools and skills, the project memory), folded. Its tab has its sign.
 - **"Ask @ultimate to build"**, below its message box, has it say what is missing. It also does that by itself. @ultimate builds what it asks for **without asking you first** and says so in a line in its own chat. A rule of
   the project still holds, such as that a visible change needs your yes before it lands.
 - **Its page**, a press on its row: what it has, its text, and what it remembers, where Editors can delete a memory.
@@ -37,7 +38,8 @@ what it is for, its measures, what was tried. Read `designs/hardware.md` first.
 - **`description`:** what it is for, in a line of at most 200 characters without `<` or `>`. The sidebar cuts it after about 25.
 - **`sign`:** `star` (left out), `pen`, `film`, `cube`, `game`, `music`, `camera`, `book`, `chart`, `code`, `globe` or `wrench`.
 - **`family`:** the model family its new chats start on, `review`, `fast`, `tiny` or `design` ([crew](../crew/README.md#model-families)). Left out, or where none is set, they start as new sessions of the project do.
-- **`skills`:** the names of the skills it is told of. Others aren't listed to it. One that isn't found is named to it as missing.
+- **`skills`:** the names of the skills it is told of, of those the project's agents get: the repository's `.pi/skills/` and `.agents/skills/` ([setup](../setup/README.md#skills)). A skill for it alone goes
+  there too, named only here; the project's other agents see it listed. Others aren't listed to it. One that isn't found is named to it as missing. Its context's details say which it has.
 - **`tools`:** any of `read`, `bash`, `write`, `edit`, and tool groups by the name agents see, such as `mcp__printer` or `pi__canvas__board`, or
   single tools of a group ([below](#single-tools-of-a-group)). It gets none that a session of the project wouldn't have. One that isn't found is named to it as missing.
 - **`writes`:** folders from the repository's top, in which `write` and `edit` work and whose files it may commit. Never the whole repository, and none that starts with a dot. Left out: none.
@@ -125,12 +127,21 @@ needs no line for it. It is told who the others are, by their name and `descript
 - **The answer comes back by itself** into the asking chat, as a card with the way to the other chat, and wakes its agent. So does what came of it otherwise: it asked people there something first, failed, was stopped,
   archived or deleted. The asked one works with its own tools, as for a person.
 - **Only for a person's own message.** It may ask while its run answers a person's message, their answer to a question or their automation, never for a message of another agent, nor once that answer woke it: two agents never keep each
-  other going, and nobody gets work done that no person asked for. A run may ask several.
+  other going, and nobody gets work done that no person asked for. A run may ask several. Work @ultimate gave it counts as the message of the person behind it (below), once: the one it asks can't ask on.
 - **Never more than those behind it may:** each person whose words the run goes by (as `ultimate.automations` counts them) has to be able to write in the chat it goes to. A new chat needs each of them to be an
   Editor in the project, as starting one by hand does. Somebody who reads the asking chat but couldn't open the asked one, as a guest of that one chat, stops it: else they would read its answer.
 - **Who reads it:** everyone who can open the asked chat reads the question, also from a Private chat: the agent is told so. Files go by their path, in the project's folder on the same machine.
 
 The refusal says why, in the asking chat's steps.
+
+## @ultimate gives one work
+
+When you ask @ultimate for something that is a specialist's work, or that its building needs, it gives it to that specialist with its tool `task`, the same way one specialist asks another: in its chat about a subject, a new one in your name where none will do. The chat stands under the
+specialist's row like any you started; read along and write in it. Its first entry is @ultimate's text, in @ultimate's name: a person's word only where it quotes them with their name. What came of it comes back into @ultimate's chat by itself and
+wakes it, as above. The same subject again goes to the same chat, so @ultimate goes on talking to it there.
+
+- **Only while it answers your own message,** your answer to its question or your automation: never for a report or another agent's message. The rules above hold for each person behind it: who may write in the chat, the Editor role for a new one, no Private chat, and nobody who reads @ultimate's chat may be left out of the asked one.
+- **The watchdog** treats such a chat as every session of the project: @ultimate hears of it when it hangs.
 
 ## Who may do what
 

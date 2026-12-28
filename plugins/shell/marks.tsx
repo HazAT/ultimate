@@ -3,8 +3,9 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { createContext, type ReactNode, useContext } from "react";
-import { hueClass, type Machines, type ProjectLook, ProjectSign } from "../branches/contract.web.ts";
+import { hueClass, type Machines, type ProjectLook, ProjectSign, useProject } from "../branches/contract.web.ts";
 import { Branch, Merge } from "../shared/icons.tsx";
+import { UltimateMark } from "../shared/mark.tsx";
 import type { Sign } from "../specialists/contract.ts";
 import { HUE, SignOf } from "../specialists/contract.web.ts";
 import { messages } from "./messages.ts";
@@ -40,9 +41,22 @@ export const useMachineOf = (session: WorkspaceId) => {
 };
 /** The projects whose lander lands something now. */
 export const LandingAt = createContext<ReadonlySet<WorkspaceId>>(new Set());
-/** What we know of a session beyond its row: that it is @ultimate, or its branch. */
-type Known = { readonly ultimate: ReadonlySet<WorkspaceId>; readonly branches: ReadonlyMap<WorkspaceId, OurBranch> };
-export const KnownOf = createContext<Known>({ ultimate: new Set(), branches: new Map() });
+/**
+ * What we know of a session beyond its row: that it is @ultimate, or its branch, or a specialist's chat; and the places
+ * with an Ultimate, whose other sessions are side chats beside it.
+ */
+type Known = {
+	readonly ultimate: ReadonlySet<WorkspaceId>;
+	readonly branches: ReadonlyMap<WorkspaceId, OurBranch>;
+	readonly chats: ReadonlySet<WorkspaceId>;
+	readonly beside: ReadonlySet<WorkspaceId>;
+};
+export const KnownOf = createContext<Known>({
+	ultimate: new Set(),
+	branches: new Map(),
+	chats: new Set(),
+	beside: new Set(),
+});
 
 export function knownOf(ours: readonly Ours[], global: Global | undefined): Known {
 	return {
@@ -51,6 +65,11 @@ export function knownOf(ours: readonly Ours[], global: Global | undefined): Know
 			...(global === undefined ? [] : [global.row.workspace]),
 		]),
 		branches: new Map(ours.flatMap(({ branches }) => branches.map((each) => [each.session as WorkspaceId, each]))),
+		chats: new Set(ours.flatMap(({ specialists }) => specialists.flatMap(({ chats }) => chats as WorkspaceId[]))),
+		beside: new Set([
+			...ours.flatMap(({ row, ultimate }) => (ultimate === null ? [] : [row.workspace])),
+			...(global === undefined ? [] : [global.pi]),
+		]),
 	};
 }
 
@@ -66,7 +85,11 @@ export function Mark({ row }: { readonly row: RailRow }) {
 	// That an answer is new is said beside the mark.
 	const state = stands === "unread" ? restOf(branch) : stands;
 	if (known.ultimate.has(row.workspace)) return <Tile state={state} />;
-	return branch === undefined ? <Node state={state} /> : <BranchTile hue={branch.hue} state={state} />;
+	if (branch !== undefined) return <BranchTile hue={branch.hue} state={state} />;
+	// A specialist's chat hangs on the line from its tile.
+	const parent = row.path.at(-2);
+	const isSide = parent !== undefined && known.beside.has(parent) && !known.chats.has(row.workspace);
+	return isSide ? <SideTile state={state} /> : <Node state={state} />;
 }
 
 const SILENT: ReadonlySet<State> = new Set(["idle", "landed", "concluded"]);
@@ -170,6 +193,8 @@ export const HeadNow = createContext<{
 	readonly here: boolean;
 	readonly forYou: ForYou;
 	readonly working: number;
+	/** @ultimate's age, where nothing stands below the name. */
+	readonly age?: ReactNode;
 }>({ look: { hue: 0, icon: null }, here: false, forYou: NOTHING_FOR_YOU, working: 0 });
 
 export function HeadSign({ row }: { readonly row: RailRow }) {
@@ -180,7 +205,7 @@ export function HeadSign({ row }: { readonly row: RailRow }) {
 /** Its end, drawn. What there is for this person stands last, so that it keeps its place whoever works. */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
-	const { forYou, working } = useContext(HeadNow);
+	const { forYou, working, age } = useContext(HeadNow);
 	return (
 		<span className={styles.headEnd}>
 			{working === 0 ? null : (
@@ -194,6 +219,7 @@ export function HeadEnd() {
 					{working > 99 ? "99+" : working}
 				</span>
 			)}
+			{age}
 			<Folded of={forYou} />
 		</span>
 	);
@@ -236,11 +262,22 @@ export function LanderTile({ row }: { readonly row: RailRow }) {
 	);
 }
 
-/** @ultimate's mark, with what it does in its corner. */
-export function Tile({ state }: { readonly state: State }) {
+/** A side chat's mark: @ultimate's in grey, as it is Ultimate in a chat beside the project's own. */
+export function SideTile({ state }: { readonly state: State }) {
 	return (
-		<span className={styles.tile}>
-			<span aria-hidden>U</span>
+		<span className={`${styles.tile} ${styles.markTile} ${styles.sideTile}`} data-ultimate-side="">
+			<UltimateMark quiet />
+			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
+		</span>
+	);
+}
+
+/** @ultimate's mark, with what it does in its corner. */
+export function Tile({ state, project }: { readonly state: State; readonly project?: WorkspaceId | undefined }) {
+	const known = useProject(project);
+	return (
+		<span className={`${styles.tile} ${styles.markTile}`}>
+			{project === undefined ? <UltimateMark /> : known && <ProjectSign look={known.look} name={known.name} />}
 			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
 		</span>
 	);

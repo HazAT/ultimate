@@ -22,8 +22,8 @@ export default defineFacet((host, self) => {
 		// On a phone what is newer stands in the bar; the rest is behind ⋯ with "runs".
 		{ id: "runs-phone", side: "right", order: 31, phone: true, component: RunningPhone },
 		{ id: "limits", side: "right", order: 10, component: Limits },
-		// Beside what runs; on a phone only while it is coming, loads or failed, else behind ⋯.
-		{ id: "reload", side: "right", order: 32, component: Reloading },
-		{ id: "reload-phone", side: "right", order: 33, phone: true, component: ReloadingPhone },
+		// At the right end; on a phone only while it is coming, loads or failed, else behind ⋯.
+		{ id: "reload", side: "right", order: 1, component: Reloading },
+		{ id: "reload-phone", side: "right", order: 2, phone: true, component: ReloadingPhone },
 	]);
 });

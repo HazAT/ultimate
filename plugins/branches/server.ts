@@ -54,6 +54,7 @@ import { OwnersNow, serveOwners } from "./owners.ts";
 import { withoutPaths } from "./plain.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { servePreview } from "./preview.ts";
+import { PreviewsObject, servePreviews } from "./previews.ts";
 import { recordOf } from "./record.ts";
 import { wordsOf } from "./reports.ts";
 import { LandingApproval, StoppedRequest } from "./request.ts";
@@ -63,7 +64,17 @@ import { BranchesStore } from "./stored.ts";
 import { serveTargetChanges } from "./target-changes.ts";
 import { serveTold } from "./told.ts";
 
-const DEFAULTS = { target: "main", checks: [], setup: [], isolate: true, worktrees: "", prefix: PREFIX, push: "" };
+const DEFAULTS = {
+	target: "main",
+	checks: [],
+	setup: [],
+	isolate: true,
+	worktrees: "",
+	prefix: PREFIX,
+	push: "",
+	preview: "",
+	after: "",
+};
 /** More than there are settings. */
 const MANY = 20;
 const NONE: RepositorySettings = { ...DEFAULTS, folder: "", target: "" };
@@ -88,6 +99,7 @@ export default defineFacet((host, self) => {
 	});
 	serveTold(host);
 	servePreview(host);
+	servePreviews(host);
 	serveLanded(host);
 	serveIcon(host);
 	serveOwnCommits(host);
@@ -141,6 +153,37 @@ export default defineFacet((host, self) => {
 					runtime.value.host.root((root) => conclude(repository, caller, args, edit, root), ctx),
 				wait: (args, ctx) => runtime.value.host.root((root) => wait(repository, caller, args, root), ctx),
 				tell: (args, ctx) => runtime.value.host.root((root) => tell(repository, caller, args, root), ctx),
+				preview: ({ conversation }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						if (caller.kind !== "agent") throw refused("a branch's own agents start its preview");
+						const [mine] = (await store.branches.ofSession.page({ repository, session: caller.session }, 1, root))
+							.items;
+						if (
+							mine === undefined ||
+							mine.cleanup.state !== "none" ||
+							mine.state === "landed" ||
+							mine.state === "closed"
+						)
+							throw refused("only a branch at work has a preview, from its own session");
+						if (mine.machine !== "") throw refused("a preview runs only for a branch on This device");
+						if (mine.worktree === "")
+							throw refused("this branch works in the project's own folder: start the app there yourself");
+						const settings = await store.repository({ repository }, root);
+						if (settings === null) throw refused("this repository was removed");
+						if (settings.preview === "")
+							throw refused(
+								"this project has no preview command. Tell whoever started you how its app starts, so that it sets `preview` in the Repository settings",
+							);
+						await usesDevice(workspace, caller, root);
+						const { session } = caller;
+						const { worktree, branch } = mine;
+						const previews = await root.get(PreviewsObject, {});
+						const { root: folder, preview: command } = settings;
+						return previews.open(
+							{ branch, repository, session, conversation, worktree, root: folder, command },
+							root,
+						);
+					}, ctx),
 				record: ({ submission }, ctx) =>
 					runtime.value.host.root((root) => recordOf(repository, caller, submission, edit, root), ctx),
 				discard: async ({ branch, work }, ctx) => {

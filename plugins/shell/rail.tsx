@@ -2,19 +2,23 @@
 // session's row (`RailRowView`: link, menu, rename, drag, selection) with our mark at its start, and we add the line below
 // it (rail.module.css makes both one row). Its Pinned and Places sections draw the rest, Places without what is drawn here.
 import { Button, Heading, IconButton, Stack } from "@earendil-works/elanor-react";
-import type { SessionId, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { Context, SessionId, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
 	AddThing,
+	CheckIcon,
 	MoreHorizIcon,
 	useMessages,
 	useMessageText,
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
+import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetUpMade } from "../setup/contract.web.ts";
+import { useReadChat } from "../unread/contract.web.ts";
+import { useLeastDetailFirst } from "./detail.ts";
 import { even } from "./even.tsx";
 import { startSession } from "./groups.tsx";
 import { useHomeLink } from "./home-link.ts";
@@ -36,12 +40,14 @@ import { messages } from "./messages.ts";
 import { useOrder } from "./on-top.ts";
 import { LastUltimate, type Ours, useGlobal, useOurs, type WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
+import { MARK_READ } from "./rows.tsx";
 import {
 	type Asking,
 	type ForYou,
 	forYouIn,
 	goalWaits,
 	NOTHING_FOR_YOU,
+	type Unreads,
 	useInbox,
 	useTesting,
 	useUnreads,
@@ -57,6 +63,7 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const nav = useRef<HTMLElement>(null);
+	useLeastDetailFirst(model);
 	const { ours, activity, loading } = useOurs(model);
 	const { ids: order, here, foldOf, turn } = useOrder(activity, nav);
 	const global = useGlobal(model);
@@ -73,30 +80,44 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const testing = useTesting();
 	const minute = useMinute();
 	const known = useMemo(() => knownOf(ours, global), [ours, global]);
-	const marked = useMemo(() => marking(model), [model]);
+	const readChat = useReadChat();
+	const readable = useMemo(() => reading(model, unreads, readChat), [model, unreads, readChat]);
+	const marked = useMemo(() => marking(readable), [readable]);
 	const own = useMemo(() => owned(marked), [marked]);
 	const drawn = useMemo(
 		() => new Set([...ours.map(({ row }) => row.workspace), ...(global === undefined ? [] : [global.row.workspace])]),
 		[ours, global],
 	);
-	const rest = useMemo(() => without(marked, drawn, [global?.memory, global?.automations]), [marked, drawn, global]);
+	const rest = useMemo(
+		() => without(marked, drawn, global?.pi, [global?.memory, global?.automations]),
+		[marked, drawn, global],
+	);
 	const still = useBusyHands(nav);
 	useHomeLink(nav);
 	const places = model.sections.find(({ part }) => part === PLACES);
+	// Where the one above all projects stands over them, a heading parts them from it.
+	const projectsTitle =
+		global === undefined || ours.length === 0 ? null : (
+			<h3 className={styles.projectsTitle} key="title">
+				{t("projects")}
+			</h3>
+		);
 	const blocks = (Places?: CodingRailSection["component"]) =>
-		order &&
-		placed(ours, order).map((project) => (
-			<ProjectBlock
-				fold={foldOf(project.row.workspace)}
-				here={project.row.workspace === here}
-				key={project.row.workspace}
-				model={marked}
-				own={own}
-				Places={Places}
-				project={project}
-				turn={turn}
-			/>
-		));
+		order && [
+			projectsTitle,
+			...placed(ours, order).map((project) => (
+				<ProjectBlock
+					fold={foldOf(project.row.workspace)}
+					here={project.row.workspace === here}
+					key={project.row.workspace}
+					model={marked}
+					own={own}
+					Places={Places}
+					project={project}
+					turn={turn}
+				/>
+			)),
+		];
 	const draw = ({ part, title, component: Section }: CodingRailSection) => (
 		<section
 			className={styles.section}
@@ -330,6 +351,33 @@ function withUnread(Line: Line): NonNullable<Line> {
 	return Both;
 }
 
+/** `model` whose sessions with something new for this person, a blue dot, have "Mark as read" first in their menu. */
+function reading(model: RailModel, unreads: Unreads, read: ReturnType<typeof useReadChat>): RailModel {
+	const { menus } = model;
+	return {
+		...model,
+		menus: {
+			...menus,
+			menu: (row, levels) => {
+				const menu = menus.menu(row, levels);
+				if (menu.kind !== "ready" || row.kind !== "workspace" || row.presence.kind !== "present") return menu;
+				const { presence } = row;
+				const news = (unreads.get(row.workspace)?.news ?? 0) > 0 || markOf(presence) === "unread";
+				if (!isSession(row) || !news) return menu;
+				const item = {
+					id: MARK_READ,
+					title: messages.message("markReadItem"),
+					icon: CheckIcon,
+					danger: false,
+					kind: "run",
+					run: (ctx: Context) => read(row.workspace, presence.summary?.answeredAt, ctx),
+				} as const;
+				return { ...menu, items: [item, ...menu.items] };
+			},
+		},
+	};
+}
+
 /** `model` whose sessions start with our mark. With things on, their start is a fold: Pi Roam's mark stays at the end. */
 function marking(model: RailModel): RailModel {
 	return {
@@ -360,10 +408,14 @@ function owned(model: RailModel): RailModel {
 	};
 }
 
-/** `model` whose levels leave out the places and sessions in `drawn`, and the global memory and automations, which its row's menu opens. */
+/**
+ * `model` whose levels leave out the places and sessions in `drawn`, the sessions at `loose`, which hang under the global
+ * Ultimate, and the global memory and automations, which its row's menu opens.
+ */
 function without(
 	model: RailModel,
 	drawn: ReadonlySet<WorkspaceId>,
+	loose: WorkspaceId | undefined,
 	opened: readonly (ThingId | undefined)[],
 ): RailModel {
 	const left = opened.filter((thing) => thing !== undefined);
@@ -377,7 +429,8 @@ function without(
 		level: (held) => {
 			const level = model.level(held);
 			const left = (row: RailRow) => !drawn.has(row.workspace);
-			return { ...level, places: level.places.filter(left), sessions: level.sessions.filter(left) };
+			const sessions = level.workspace === loose ? [] : level.sessions.filter(left);
+			return { ...level, places: level.places.filter(left), sessions };
 		},
 	};
 }

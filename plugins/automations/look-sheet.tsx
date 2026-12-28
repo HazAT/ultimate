@@ -4,7 +4,7 @@ import { ErrorLine, type ThingViewProps, useAction, useMessages } from "@earendi
 import { type ReactNode, useEffect, useState } from "react";
 import { EventCode } from "../shared/event-card.tsx";
 import { Chevron } from "../shared/icons.tsx";
-import type { Run, ScheduleKind, Shown } from "./contract.ts";
+import { isOwnLook, type Run, type ScheduleKind, type Shown } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./runs-list.module.css";
 import { RunRow } from "./runs-list.tsx";
@@ -32,7 +32,8 @@ export function LookKeys({ held, row, look, onRemove }: Props & { readonly onRem
 		return () => clearTimeout(timer);
 	}, [checked]);
 	const run = row.mayUse ? write?.run : undefined;
-	const remove = row.mayRemove ? stop?.remove : undefined;
+	// Its plugin would make it again.
+	const remove = row.mayRemove && !isOwnLook(row) ? stop?.remove : undefined;
 	const on = state === "on";
 	const turn = state === "done" ? undefined : on ? row.mayRemove && stop?.pause : row.mayUse && write?.resume;
 	if (!run && !remove) return null;
@@ -96,10 +97,7 @@ export function Setup({ children }: { readonly children: ReactNode }) {
 /** What it goes by. Without a model nothing is said of one: it lacks nothing. */
 export function LookRows({ held, row, look }: Props) {
 	const { t } = useMessages(messages);
-	const read = held.can.read;
-	const { overlap, error } = useAction(read);
-	const [script, setScript] = useState<string>();
-	const { automation, text } = row;
+	const { automation, text, madeBy } = row;
 	return (
 		<dl className={styles.parts}>
 			{look.question === null ? null : (
@@ -120,6 +118,26 @@ export function LookRows({ held, row, look }: Props) {
 					</dd>
 				</>
 			)}
+			{madeBy.kind === "plugin" && isOwnLook(row) ? (
+				<>
+					<dt>{t("ownLook")}</dt>
+					<dd>{t("ownLine", madeBy.name)}</dd>
+				</>
+			) : (
+				<ScriptRow automation={automation} held={held} />
+			)}
+		</dl>
+	);
+}
+
+/** The script, shown on a press. */
+function ScriptRow({ held, automation }: Pick<Props, "held"> & { readonly automation: Shown["automation"] }) {
+	const { t } = useMessages(messages);
+	const read = held.can.read;
+	const { overlap, error } = useAction(read);
+	const [script, setScript] = useState<string>();
+	return (
+		<>
 			<dt>{t("script")}</dt>
 			<dd>
 				{t("scriptLine")}{" "}
@@ -141,7 +159,7 @@ export function LookRows({ held, row, look }: Props) {
 				{script === undefined ? null : <EventCode>{script}</EventCode>}
 				<ErrorLine text={error} />
 			</dd>
-		</dl>
+		</>
 	);
 }
 

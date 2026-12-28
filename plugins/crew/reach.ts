@@ -34,13 +34,18 @@ type Root = Ctx<PiRoamPrincipal>;
 const FINISHED =
 	"What was said in a finished branch of this project, @ultimate reads with ultimate__branches__repository__chat";
 
+/** When an agent here may reach another project's session at all, and what to do instead; the end of each refusal. */
+const ALLOWED =
+	"An agent here may read, write to or stop another project's session only (1) in a run that answers the message of one person alone, and only as far as that person may do it there themselves, or (2) to write back to that session once, after its agent wrote here and before you wrote there again. " +
+	"Don't try again with other words: tell the people here plainly what you wanted done there and why, so that whoever may do it there asks for it in their next message; @ultimate can pass their words on with ultimate__crew__tools__pass_on in the run that answers them, to that project's @ultimate or to Ultimate above all projects, and any other session asks @ultimate for that. " +
+	`${FINISHED}.`;
+
 const ASKING: Asking = {
 	working: true,
+	passed: true,
 	unseen: "nobody's message was found that this call answers",
 	refused: (why) =>
-		forbidden(
-			`crew: this is another project's session, and it is only for a person here who asks for it themselves: ${why}. Tell the people here plainly what you wanted to do there; whoever may do it there can ask for it in their next message. ${FINISHED}`,
-		),
+		forbidden(`crew: that session is in another project, and this call may not reach it: ${why}. ${ALLOWED}`),
 };
 
 /** How long an answer under way keeps a second one to the same message out, in ms: by then the first is written there. */
@@ -158,7 +163,7 @@ async function refusalOf(
 	if (typeof person === "string") return person;
 	for (const { session, right } of others)
 		if (!(await holds(person.person, right, session, root)))
-			return `crew: session ${session} is in no project of yours, and whoever asked you may not ${WORDS[right]} it, or there is no such session. In other projects you may do what they may, no more: tell them so. ${FINISHED}`;
+			return `crew: session ${session} is in no project of yours, and the person whose message this run answers may not ${WORDS[right]} it, or there is no such session. ${ALLOWED}`;
 	return "";
 }
 

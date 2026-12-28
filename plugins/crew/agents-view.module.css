@@ -90,8 +90,6 @@ a.trigger {
 
 .sign[data-agent="ultimate"] {
 	border-radius: var(--semantic-dimension-radius-small);
-	background: color-mix(in oklab, var(--semantic-color-text-link) 22%, transparent);
-	font-weight: 700;
 }
 
 .words {

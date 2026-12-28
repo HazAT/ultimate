@@ -25,6 +25,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { drawnInput, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import {
 	Gives,
 	givesTo,
@@ -40,12 +41,12 @@ import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/e
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type MainModel, MainModels, ultimateAt, ultimateIn } from "../agent/contract.server.ts";
-import type { Memory, MemoryLine } from "../agent/contract.ts";
+import { type Memory, type MemoryLine, PassedEntry } from "../agent/contract.ts";
 import { AnswerEntry, ASK } from "../ask/contract.ts";
 import { Fired } from "../automations/contract.ts";
 import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
 import { mainOf } from "../shared/agents.ts";
-import { type Asking, askersOf } from "../shared/asked.ts";
+import { type Asking, answeredBy, askersOf, type Place } from "../shared/asked.ts";
 import { send } from "../shared/deliver.ts";
 import { AskStore, askIdOf, askRow, serveAsking } from "./asking.ts";
 import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
@@ -62,7 +63,7 @@ import {
 } from "./contract.ts";
 import { serveFollowing } from "./follow.ts";
 import { messages } from "./messages.ts";
-import { ASK_SPECIALIST } from "./names.ts";
+import { ASK_SPECIALIST, TASK } from "./names.ts";
 import { SubjectOf } from "./own.ts";
 import { askedText, wishText } from "./prompt.ts";
 import { ALL, type Chat, type Known, SpecialistsStore, serveStore } from "./store.ts";
@@ -300,7 +301,14 @@ export default defineFacet((host, self) => {
 						return null;
 					}),
 				ask: (args, ctx) =>
-					byChat(ctx, (chat, root) => asking(chat, args, thing, runtime.value.host, modelSet.value, root)),
+					acting(ctx, async (project, root) => {
+						const chat = await chatOf(caller, project, root);
+						const isUltimate = caller.kind === "agent" && caller.session === (await ultimateIn(project, root));
+						if (chat === undefined && !isUltimate)
+							throw refused("only a specialist's own chat and the project's @ultimate ask a specialist");
+						const from = chat ?? { session: (caller as Extract<Caller, { kind: "agent" }>).session, project };
+						return asking(from, args, thing, runtime.value.host, modelSet.value, root);
+					}),
 				open: (_args, ctx) =>
 					byChat(ctx, async (chat, root) => {
 						const { open, claimed } = await filesOf(chat, root);
@@ -360,18 +368,24 @@ const ASKING: Asking = {
 	unseen: "this call was not found in its chat, so nobody can say whose wish it is; try it again",
 	refused: (why) => refused(why),
 };
-const KINDS = { answer: AnswerEntry.kind, ask: ASK, fired: Fired.kind };
+/** The same for @ultimate's tool. */
+const TASKING: Asking = { ...ASKING, tool: TASK };
+const KINDS = { answer: AnswerEntry.kind, ask: ASK, fired: Fired.kind, passed: PassedEntry.kind };
 
 type AskArgs = { readonly id: SpecialistId; readonly subject: string; readonly text: string; readonly call: number };
+
+/** Who asks: a specialist's chat, or the project's @ultimate, which has no `id`. */
+type From = Pick<Chat, "session" | "project"> & { readonly id?: SpecialistId };
 
 /**
  * Has `chat` ask specialist `id` in its chat about `subject`: the newest there that everybody behind the call may write in and
  * isn't Private, else a new one in the name of the person whose message the call's run answers. Never more than each of them
  * may: no new chat for who may start none, no chat that somebody who reads the asking one may not open. A run that answers no
- * person's own message asks nobody, so two agents never keep each other going.
+ * person's own message asks nobody, so two agents never keep each other going; @ultimate's question counts as the message of
+ * the people behind it, once: the asked chat may ask on, the one it asks can't.
  */
 async function asking(
-	chat: Chat,
+	chat: From,
 	{ id, subject: asked, text, call }: AskArgs,
 	thing: SpecialistsId,
 	host: Host,
@@ -390,10 +404,20 @@ async function asking(
 	if (before !== null) return { session: before.to, name };
 	const conversation = await mainOf(from, root);
 	if (conversation === undefined) throw refused("this chat has no agent now");
-	const { asker, also = [] } = await askersOf({ session: from, conversation }, call, ASKING, KINDS, root);
+	const at = { session: from, conversation };
+	const lent = await askersOf(at, call, chat.id === undefined ? TASKING : ASKING, KINDS, root);
+	const ultimate = await ultimateIn(project, root);
+	const [asker, ...also] =
+		lent.asker !== undefined
+			? [lent.asker, ...(lent.also ?? [])]
+			: chat.id === undefined || ultimate === null
+				? []
+				: await taskedBy(at, call, ultimate, root);
 	if (asker === undefined)
 		throw refused(
-			"you may ask another specialist only while you answer a person's own message here; tell the person what you would ask",
+			chat.id === undefined
+				? "you may give a specialist work only while you answer a person's own message; tell the person what you would ask it"
+				: "you may ask another specialist only while you answer a person's own message here, or @ultimate's question for one; tell the person what you would ask",
 		);
 	const people = [asker, ...also];
 	const mayAll = async (right: Right, session: SessionId) =>
@@ -424,8 +448,11 @@ async function asking(
 		);
 	const there = await mainOf(to, root);
 	if (there === undefined) throw refused(`${name}'s chat has no agent now`);
-	const own = (await knownAt(project, chat.id, root)).is?.name ?? chat.id;
-	const data: AskedData = { from, id: chat.id, name: own, subject, text };
+	const own = chat.id === undefined ? ULTIMATE_NAME : ((await knownAt(project, chat.id, root)).is?.name ?? chat.id);
+	const data: AskedData =
+		chat.id === undefined
+			? { from, id: "" as SpecialistId, name: own, subject, text, people }
+			: { from, id: chat.id, name: own, subject, text };
 	await send(
 		{ session: to, id: askIdOf(key), text: askedText(data), entry: { kind: Asked.kind, data } },
 		{ kind: "agent", session: from, name: own },
@@ -433,6 +460,24 @@ async function asking(
 	);
 	await store.expect(askRow({ key, from, to, there, project, id, name, subject }), root);
 	return { session: to, name };
+}
+
+const ULTIMATE_NAME = "@ultimate";
+
+/**
+ * The people behind @ultimate's questions that the run of call `task` answers, the first one's asker first; none where it
+ * answers anything else too: an answer that came back, another agent's question, a person's message (which `askersOf` reads).
+ */
+async function taskedBy(at: Place, task: number, ultimate: SessionId, root: Root): Promise<PersonId[]> {
+	const people = new Set<PersonId>();
+	for (const entry of (await answeredBy(at, task, ASKING, { skipped: [] }, root)).entries) {
+		const author = inputAuthor(entry);
+		if (author === undefined) continue;
+		const data = entry.kind === Asked.kind ? (drawnInput(entry)?.data as Partial<AskedData> | undefined) : undefined;
+		if (author.kind !== "agent" || author.session !== ultimate || !data?.people?.length) return [];
+		for (const person of data.people) people.add(person);
+	}
+	return [...people];
 }
 
 type Right = "read" | "send";

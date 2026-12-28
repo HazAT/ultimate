@@ -103,6 +103,7 @@ type Opened = Omit<Unpacked, "shots"> & {
 
 /** The recording in `file` with its pictures looked at; `undefined`: it is none, or one of them can't be drawn. */
 async function opened(file: File): Promise<Opened | undefined> {
+	// biome-ignore lint/plugin/empty-fallback: a file that can't be unpacked or drawn is no recording, which is what this asks.
 	try {
 		const recording = unpacked(new Uint8Array(await file.arrayBuffer()));
 		if (recording === undefined) return undefined;

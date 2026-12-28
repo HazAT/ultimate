@@ -1,10 +1,15 @@
-// A project with @ultimate, as a tree: one line drops from @ultimate's tile and everybody working for it hangs on it, each
-// with their helpers one step further in. The line ends in what landed and what was concluded; below it stand the sessions
-// people started and the project's things. Things of the project's own plugins stand apart, below the tree, at every detail.
+// A project with @ultimate, as a tree: one line drops from @ultimate's tile, the sessions people started hang on it first,
+// then everybody working for it, each with their helpers one step further in. The line ends in what landed and what was
+// concluded; below it stand the project's things. Things of the project's own plugins stand apart, below the tree, at every detail.
 import { type KindName, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { type CodingRailSection, type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
-import { memo, useContext, useMemo } from "react";
+import {
+	type CodingRailSection,
+	type RailModel,
+	type RailRow,
+	RailRowView,
+} from "@earendil-works/pi-roam/v1/web/coding";
+import { type CSSProperties, memo, useContext, useMemo } from "react";
 import { StandingKind } from "../agent/contract.ts";
 import { type BranchId, RepositoryKind } from "../branches/contract.ts";
 import { type Elsewhere, isAway, OnMachine, useElsewhere } from "../branches/contract.web.ts";
@@ -12,7 +17,7 @@ import { GoalsKind } from "../goals/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { SpecialistsKind } from "../specialists/contract.ts";
 import { Apps } from "./apps.tsx";
-import { Ended, Sessions } from "./groups.tsx";
+import { Ended, NewSession, OneLine } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
 import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
 import { messages } from "./messages.ts";
@@ -30,7 +35,19 @@ import {
 } from "./projects.ts";
 import styles from "./rail.module.css";
 import { Repo } from "./repo.tsx";
-import { Coordinator, endedAt, type Item, Lander, Standing, Stuck, useStandingModel, Word } from "./rows.tsx";
+import {
+	Coordinator,
+	endedAt,
+	type Item,
+	Lander,
+	Lead,
+	Reasons,
+	Standing,
+	Stuck,
+	Touched,
+	useStandingModel,
+	Word,
+} from "./rows.tsx";
 import { SpecialistBlock } from "./specialists.tsx";
 import {
 	type Asking,
@@ -134,7 +151,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 		}),
 	);
 
-	// Their chats stand below them, everybody else's sessions among "Sessions".
+	// Their chats stand below them, everybody else's sessions below @ultimate.
 	const chatsOf = new Map(
 		specialists.map(({ id, chats }) => {
 			const own = [...others.keys()].filter((session) => chats.some((chat) => chat === session));
@@ -236,16 +253,27 @@ export const ProjectBlock = memo(function ProjectBlock({
 	// Only whether the line is there waits; its number is that of now.
 	const { shown: hasStuck } = useStill(hidden > 0);
 	const seen = [...rows.keys()].flatMap((session) => shownRow(session) ?? []);
+	// What @ultimate asks counts here; that it has news its state below the name says. Folded, the rest counts too.
+	const leads = forYouIn(unreads, lead === undefined ? [] : [lead.workspace]);
+	const rest = open
+		? NOTHING_FOR_YOU
+		: forYouIn(
+				unreads,
+				seen.flatMap(({ workspace }) => (workspace === ultimate ? [] : [workspace])),
+				goalWaits(project, you),
+			);
+	// Folded, an @ultimate at rest with nothing new for this person says nothing below the name: its age ends the name's line.
+	// Not in the project one is in, folded too. Whether it rests waits while rows keep their places; going there doesn't.
+	const { shown: rests } = useStill(
+		lead !== undefined &&
+			stateOf(lead, asking, testing, now) === "idle" &&
+			(unreads.get(lead.workspace)?.news ?? 0) === 0,
+	);
+	const quiet = !open && !here && rests;
 	const head = {
-		// Open, the rows say it.
-		forYou: open
-			? NOTHING_FOR_YOU
-			: forYouIn(
-					unreads,
-					seen.map(({ workspace }) => workspace),
-					goalWaits(project, you),
-				),
+		forYou: { waits: leads.waits + rest.waits, news: rest.news },
 		working: workingIn(seen),
+		age: quiet && lead !== undefined ? <Touched row={lead} /> : null,
 		look,
 		here,
 	};
@@ -265,13 +293,19 @@ export const ProjectBlock = memo(function ProjectBlock({
 		);
 	};
 	const line = itemsOf(shown.flying);
+	// Not at the sidebar's least detail, as the global Ultimate's.
+	const sessions = model.thingsShown === "none" ? [] : shown.others.flatMap((session) => others.get(session) ?? []);
 	const landing = itemsOf(shown.handed);
 	const landed = itemsOf(shown.landed);
 	const concluded = itemsOf(shown.concluded);
 	const group = (name: string) => `${row.workspace}:${name}`;
+	const bare =
+		lander === undefined &&
+		sessions.length + line.length + landed.length + concluded.length === 0 &&
+		(standing === undefined || !shown.helpers.has(standing.workspace));
 
-	const headModel = useHeadModel(rowModel, lead, open, turn);
 	const standingModel = useStandingModel(rowModel, row.workspace, memory, "memory");
+	const headModel = useHeadModel(rowModel, standingModel, row, lead, open, turn);
 	const branchRows = (items: readonly Item[]) =>
 		items.map((item) => (
 			<li className={tree.branch} key={item.branch.branch}>
@@ -294,18 +328,30 @@ export const ProjectBlock = memo(function ProjectBlock({
 					data-ultimate-here={here ? "" : undefined}
 					data-ultimate-project={row.workspace}
 				>
-					<div className={styles.projectRow} title={inWords(head.forYou)}>
+					<div
+						className={styles.projectRow}
+						data-ultimate-lead={lead === undefined || quiet ? undefined : ""}
+						data-ultimate-tree={open && !bare ? "" : undefined}
+						style={{ "--hue": look.hue } as CSSProperties}
+						title={inWords(head.forYou)}
+					>
 						<HeadNow value={head}>
 							<RailRowView model={headModel} row={row} />
 						</HeadNow>
-						{runsOn.length > 0 || (!open && hasStuck) ? (
+						{lead === undefined || quiet ? null : (
+							<Lead row={lead}>
+								{open ? <NewSession className={tree.inLead} model={model} project={row.workspace} /> : null}
+							</Lead>
+						)}
+						{runsOn.length > 0 || (open ? stuck > 0 : hasStuck) ? (
 							<div className={open ? styles.under : `${styles.under} ${tree.foldedLine}`}>
-								{!open && hasStuck ? <Stuck count={hidden} /> : null}
+								<Stuck count={open ? stuck : hasStuck ? hidden : 0} />
 								{runsOn.map(([id, machine]) => (
 									<OnMachine key={id} machine={machine} whole={!open && runsOn.length === 1} />
 								))}
 							</div>
 						) : null}
+						<Reasons row={lead} />
 					</div>
 					{fold === "folded" ? null : level === undefined ? (
 						answer.kind === "failed" ? (
@@ -315,16 +361,13 @@ export const ProjectBlock = memo(function ProjectBlock({
 						) : null
 					) : (
 						<div className={styles.rows} data-ultimate-closing={open ? undefined : ""} inert={!open}>
-							<div
-								className={tree.tree}
-								data-bare={
-									lander === undefined && line.length + landed.length + concluded.length === 0 ? "" : undefined
-								}
-							>
-								{standing === undefined ? null : (
-									<div>
-										<Standing model={standingModel} row={standing} stuck={stuck} />
-										{helpersAt(standing)}
+							<div className={tree.tree} data-bare={bare ? "" : undefined}>
+								{standing === undefined ? null : helpersAt(standing)}
+								{sessions.length === 0 ? null : (
+									<div className={`${tree.rows} ${tree.loose}`}>
+										{sessions.map((each) => (
+											<OneLine key={each.workspace} model={rowModel} row={each} />
+										))}
 									</div>
 								)}
 								{line.length === 0 ? null : (
@@ -374,13 +417,6 @@ export const ProjectBlock = memo(function ProjectBlock({
 											/>
 										);
 									})}
-							<Sessions
-								bare={none}
-								model={rowModel}
-								part={group("sessions")}
-								project={row.workspace}
-								rows={shown.others.flatMap((session) => others.get(session) ?? [])}
-							/>
 							{Places === undefined || (none && level.places.length === 0) ? null : (
 								<div className={styles.tree}>
 									<Places model={things} root={row.workspace} />
@@ -468,26 +504,68 @@ function useProjectThings(
 	}, [model, row, repeated, goal, nameOf, apps]);
 }
 
-/** `model` for a project's row: folded as the sidebar has it, its name opening `lead`, its @ultimate; without one the start screen as Pi Roam has it. */
+/**
+ * `model` for a project's row: folded as the sidebar has it. With an @ultimate, the row is its too: its name opens it, it is
+ * selected while that is open, and its menu has @ultimate's own items (`standing`'s), and its settings, besides the project's.
+ * Without one, it opens the start screen as Pi Roam has it.
+ */
 function useHeadModel(
 	model: RailModel,
+	standing: RailModel,
+	project: WorkspaceRow,
 	lead: WorkspaceRow | undefined,
 	open: boolean,
 	turn: (project: WorkspaceId) => void,
 ): RailModel {
-	return useMemo(
-		() => ({
+	const { menus } = model;
+	// The project's menu reads its own facts and its parent's; @ultimate's its own and the project's.
+	const above = menus.source.useFacts(menus.levelsOf(project).parent);
+	return useMemo(() => {
+		const state = { ...model.state, useOpening: () => (open ? "person" : "folded") } as const;
+		if (lead === undefined) return { ...model, state, toggle: turn };
+		const isHead = (row: RailRow) => row.kind === "workspace" && row.workspace === project.workspace;
+		return {
 			...model,
-			state: { ...model.state, useOpening: () => (open ? "person" : "folded") },
+			state: {
+				...state,
+				// Pi Roam's row calls it at its top, as the hook it is, and it calls both hooks every time.
+				useSelected: (row) => {
+					// biome-ignore lint/correctness/useHookAtTopLevel: in the model's own hook, see above.
+					const self = model.state.useSelected(row);
+					// biome-ignore lint/correctness/useHookAtTopLevel: in the model's own hook, see above.
+					const its = model.state.useSelected(lead);
+					return self || (isHead(row) && its);
+				},
+			},
 			toggle: turn,
-			...(lead && {
-				linkOf: () => model.linkOf(lead),
-				press: (_row, preHold) => model.press(lead, preHold),
-			}),
-		}),
-		[model, lead, open, turn],
-	);
+			linkOf: (row) => model.linkOf(isHead(row) ? lead : row),
+			press: (row, preHold) => model.press(isHead(row) ? lead : row, preHold),
+			menus: {
+				...menus,
+				levelsOf: (row) =>
+					isHead(row)
+						? { own: lead.workspace, parent: project.workspace, sessions: undefined }
+						: menus.levelsOf(row),
+				menu: (row, levels) => {
+					if (!isHead(row)) return menus.menu(row, levels);
+					const own = menus.menu(row, { ...levels, own: levels.parent, parent: above });
+					const its = standing.menus.menu(lead, levels);
+					if (own.kind !== "ready") return own;
+					if (its.kind !== "ready") return its.kind === "loading" ? its : own;
+					// Pi Roam's own items for a session would act on @ultimate where one expects the project: only its settings stay.
+					const ours = its.items.filter(({ id }) => !id.startsWith(PI_ROAMS));
+					const settings = its.items.flatMap((item) =>
+						item.id === SETTINGS ? [{ ...item, title: messages.message("ultimateSettings") }] : [],
+					);
+					return { ...own, items: [...ours, ...own.items, ...settings] };
+				},
+			},
+		};
+	}, [model, standing, menus, above, project, lead, open, turn]);
 }
+/** Pi Roam's own menu items, and its Settings. */
+const PI_ROAMS = "pi.coding.";
+const SETTINGS = "pi.coding.settings";
 
 /** The end of the Goals row while the goal waits: for this person as anything else that does, as a number. */
 const GOAL_LINES = {
@@ -503,7 +581,10 @@ const GOAL_LINES = {
 	),
 };
 
-/** The global Ultimate, above the projects: @ultimate's row, with no project around it, and its memory below it. */
+/**
+ * The global Ultimate, above the projects: @ultimate's row, with no project around it, the sessions started outside
+ * projects on a line from its tile, and its memory below them.
+ */
 export function GlobalRow({
 	global,
 	model,
@@ -527,10 +608,34 @@ export function GlobalRow({
 	const forYou = forYouIn(useContext(UnreadOf), [row.workspace]);
 	useTellTabs(pi, { ultimate: sessionOf(row.workspace), state, forYou, tabs: [] });
 	const memoryModel = useGlobalMemory(places, pi, memory);
+	const standingModel = useStandingModel(model, pi, memory, "globalMemory", automations);
+	const level = places.source.useLevel(places.root, places.rootPath);
+	const pins = useShownPins();
+	// As a project's sessions: not at the sidebar's least detail.
+	const loose =
+		level.kind !== "ready" || places.thingsShown === "none"
+			? []
+			: places
+					.level(level.value)
+					.sessions.filter(
+						(each): each is WorkspaceRow =>
+							each.kind === "workspace" && each.workspace !== row.workspace && !pins?.has(each.workspace),
+					)
+					.map(plainly);
 	return (
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
-				<Standing model={useStandingModel(model, pi, memory, "globalMemory", automations)} row={row} stuck={0} />
+				<div className={tree.lead}>
+					<Standing model={standingModel} row={row} />
+					<NewSession model={places} project={pi} />
+				</div>
+				{loose.length === 0 ? null : (
+					<div className={`${tree.rows} ${tree.chats} ${tree.loose}`}>
+						{loose.map((each) => (
+							<OneLine key={each.workspace} model={model} row={each} />
+						))}
+					</div>
+				)}
 				{/* As Project memory: not while the sidebar shows no things. */}
 				{Places === undefined || places.thingsShown === "none" ? null : (
 					<div className={styles.tree}>

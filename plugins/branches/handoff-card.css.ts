@@ -32,6 +32,29 @@ export default sheet(
 	--accent: oklch(0.627 0.265 303.9);
 }
 
+/* A specialist's start, in its colour; a side chat's keeps the card's quiet grey. */
+.hued {
+	--accent: var(--hue-text);
+}
+
+/* Who it is and where work goes, in words: what one reads, not a fact of the system. */
+.about {
+	padding: 0.25rem 0.75rem 0.375rem;
+	border-block-start: 1px solid color-mix(in oklab, var(--semantic-color-border-secondary) 60%, transparent);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.about > p {
+	margin: 0;
+}
+
+.about > p + p {
+	margin-block-start: 0.25rem;
+	color: var(--semantic-color-text-secondary);
+}
+
 .sign {
 	display: inline-flex;
 	flex: none;

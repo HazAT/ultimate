@@ -45,6 +45,7 @@ import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { type ProjectLook, ProjectSign, useProjectLooks, Wordmark } from "../branches/contract.web.ts";
 import { FunctionsKind } from "../functions/contract.ts";
 import { Guard } from "../shared/guard.tsx";
+import { UltimateMark } from "../shared/mark.tsx";
 import { HomeApp, SetupNow } from "./contract.ts";
 import styles from "./home.module.css";
 import mark from "./mark.svg?url";
@@ -306,7 +307,7 @@ function Start({ pi }: { readonly pi: WorkspaceId }) {
 				line={t(isMissing ? "makeUltimateLine" : isReady ? "ultimateLine" : "gettingReady")}
 				name="ultimate"
 				onPress={isReady ? press : undefined}
-				sign="U"
+				sign={<UltimateMark />}
 				title={<Wordmark />}
 			/>
 			<ErrorLine text={opening.error} />

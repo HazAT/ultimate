@@ -16,6 +16,7 @@ import {
 	type Automation,
 	type AutomationId,
 	type By,
+	isOwnLook,
 	type Last,
 	type LookInput,
 	type Run,
@@ -40,7 +41,9 @@ export const unread = (automation: Automation): Automation =>
 /** `automation` for an agent, whose news goes to a person: what others wrote is theirs to hand over. */
 function unworded(automation: Automation): Automation {
 	const { last, lastNews, ...look } = automation.look!;
-	const quiet = (one: Last | null) => one && { ...one, line: "" };
+	// A plugin's own look's run that found no news told nobody: its line is for whoever may see the automation, as in `runs`.
+	const said = (one: Last) => isOwnLook(automation) && (one.outcome === "update" || one.outcome === "nothing");
+	const quiet = (one: Last | null) => one && (said(one) ? one : { ...one, line: "" });
 	return { ...automation, look: { ...look, last: quiet(last), lastNews: quiet(lastNews) } };
 }
 
@@ -71,6 +74,11 @@ const ONLY_A_BAR =
 /** Why a script wasn't taken. */
 const NO_SCRIPT =
 	"a script runs by itself on This device, so only an agent that runs commands there sets, changes or resumes one, and only in a run that a person asked for. Tell the people here so; one of them can ask for it in a message";
+/** The same, where the run has nobody's word: the agent's means differ from those of `NO_DEVICE`. */
+const UNASKED =
+	"a script runs by itself on This device, so it is set, changed or resumed only in a run that a person asked for: one that their own message, their answer to your card or an automation that runs for them began, up to your final answer. In this one nobody's word counts: a report, a note or another agent's message came since, or your final answer did. Nothing was changed. Ask the person to say it in a message of their own, and do it in the run that message starts";
+const NO_DEVICE =
+	"a script runs by itself on This device, and this session's agent may not run commands there, so it can't set, change or resume one. Nothing was changed. Tell the people here so: one who may give this session's agent This device can, or another session whose agent works there sets it";
 /** What else to say to an agent that is refused, where it may be for want of somebody else's right than its asker's. */
 const otherwise = (party: Party) =>
 	party.kind === "agent" && party.also.length > (party.asker === null ? 1 : 0)
@@ -117,7 +125,8 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 	};
 	/** Refuses a script of `by` for `session`, which they may not have run. */
 	const looker = async (by: By, session: SessionId, root: Ctx<PiRoamPrincipal>) => {
-		if (!(await mayLook(by, session, root))) throw refused(NO_SCRIPT);
+		if (by.kind === "agent" && by.asker === null) throw refused(UNASKED);
+		if (!(await mayLook(by, session, root))) throw refused(NO_DEVICE);
 	};
 	const timed = (schedule: Schedule) => {
 		if (!CLOCKS.includes(schedule.kind))
@@ -220,7 +229,9 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				else if (found.schedule.kind !== "once") await checked(party, found.schedule, root);
 				if (schedule?.kind === "context") await listFor(found.session, true, root);
 				const by = await actorOf(party, root);
-				if (look !== undefined || found.look !== null) {
+				if ((look !== undefined || startOver === true) && found.madeBy.kind === "plugin")
+					throw wrong(`it belongs to ${found.madeBy.name}, whose own code says what it does`);
+				if (look !== undefined || (found.look !== null && !isOwnLook(found))) {
 					if (look !== null) timed(schedule ?? found.schedule);
 					if (look !== undefined && party.kind !== "agent") throw refused(NO_SCRIPT);
 					// From now on it runs for the caller, whatever they change.
@@ -249,7 +260,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				if (found.state === "done") throw wrong("it is done: give it a new time instead");
 				if (found.schedule.kind !== "once") await checked(party, found.schedule, root);
 				const by = await actorOf(party, root);
-				if (found.look !== null) await looker(by, found.session, root);
+				if (found.look !== null && !isOwnLook(found)) await looker(by, found.session, root);
 				return readable(there(await store.resume({ automation, by }, root)), party, root);
 			}),
 		run: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
@@ -280,9 +291,15 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				const store = await seen(automation, party, root);
 				const found = await store.runs({ automation, ...(before === undefined ? {} : { before }) }, root);
 				if (party.kind === "person") return found;
+				const one = (await store.one({ automation }, root))?.automation;
 				// One whose script was taken away says no more for whom its news was.
-				const toAgent = (await store.one({ automation }, root))?.automation.look?.to === "agent";
-				return { ...found, runs: found.runs.map((run) => (toAgent && !run.inbox ? run : unwordedRun(run))) };
+				const toAgent = one?.look?.to === "agent";
+				// A plugin's own look that only says how it went tells nobody: its line is for whoever may see the automation.
+				const said = (run: Run) => one !== undefined && isOwnLook(one) && run.news.length + run.more === 0;
+				return {
+					...found,
+					runs: found.runs.map((run) => ((toAgent && !run.inbox) || said(run) ? run : unwordedRun(run))),
+				};
 			}),
 		script: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => (await seen(automation, partyFor(asked), root)).script({ automation }, root)),

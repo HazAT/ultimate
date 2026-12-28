@@ -263,7 +263,7 @@ export function AskedEntry({ entry }: EntryRendererProps<AskedData>) {
 			action={<OpenChat session={from} />}
 			data={{ "data-ultimate-specialist-asks": from }}
 			Icon={MailIcon}
-			label={chat === undefined ? undefined : <span className={styles.who}>{chat}</span>}
+			label={chat === undefined || entry.data.people ? undefined : <span className={styles.who}>{chat}</span>}
 			lead={{ text, line: firstWords(text), full: <Words text={text} /> }}
 			state={t("asks", name)}
 			tone="link"

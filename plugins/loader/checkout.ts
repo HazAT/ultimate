@@ -1,6 +1,6 @@
 // What git and the disk say of the checkout plugins run from.
 import { join } from "node:path";
-import { git } from "../shared/git.ts";
+import { answer, git } from "../shared/git.ts";
 import { needsInstall } from "./packages.ts";
 
 /** What `paths` have that isn't committed; empty: nothing. Without the index's lock, which a lander's merge would run into. */
@@ -22,7 +22,7 @@ export async function changedIn(roots: readonly string[], from: string, to: stri
 	const changed: string[] = [];
 	for (const root of roots) {
 		const args = ["diff", "--name-only", "--no-renames", "--relative", from, to, "--", "."];
-		const out = await git(root, args).catch(() => undefined);
+		const out = await answer(root, args);
 		if (out === undefined) return undefined;
 		changed.push(...out.split("\n").filter((path) => path !== ""));
 	}
@@ -43,13 +43,17 @@ export async function landedIn(folder: string, from: string | undefined, to: str
 	});
 }
 
+/** Whether git has commit `id`: one landed over by force may be gone. */
+export const hasCommit = async (folder: string, id: string) =>
+	(await answer(folder, ["rev-parse", "--verify", "--quiet", `${id}^{commit}`])) !== undefined;
+
 /** The commit before `commit`; none before a repository's first one, or where a shallow clone ends. */
 export const parentOf = (folder: string, commit: string) =>
-	git(folder, ["rev-parse", "--verify", "--quiet", `${commit}^`]).catch(() => undefined);
+	answer(folder, ["rev-parse", "--verify", "--quiet", `${commit}^`]);
 
 /** When branch `target` came to where it is, in ms, by git's own record; now, where git keeps none. */
 export async function movedAt(folder: string, target: string): Promise<number> {
 	const args = ["log", "--walk-reflogs", "--max-count=1", "--date=unix", "--format=%gd", `refs/heads/${target}`];
-	const [, seconds] = /\{(\d+)\}$/.exec(await git(folder, args).catch(() => "")) ?? [];
+	const [, seconds] = /\{(\d+)\}$/.exec((await answer(folder, args)) ?? "") ?? [];
 	return seconds === undefined ? Date.now() : Number(seconds) * 1_000;
 }

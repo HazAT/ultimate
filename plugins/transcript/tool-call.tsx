@@ -29,6 +29,7 @@ import {
 	Section,
 	textArg,
 	useCard,
+	whyFailed,
 } from "./tool-parts.tsx";
 import { Pictures } from "./tool-pictures.tsx";
 import { signOf } from "./tool-signs.ts";
@@ -151,6 +152,10 @@ const firstLine = (code: string) =>
 const onlyCall = ({ calls: [only, more] = NO_CALLS }: ToolCall) =>
 	only === undefined || more !== undefined ? undefined : asCall(only);
 
+/** A script's error, as Durable puts it after the script's output, else what the harness said. */
+const scriptError = (call: ToolCall) =>
+	/^Script error:\n(?:Error: )?(.+)$/m.exec(call.output)?.[1]?.trim() ?? whyFailed(call);
+
 /** A script: named by the one call it made and with its sign, else by its first line. */
 const SCRIPT: Look = {
 	sign: (call) => {
@@ -158,6 +163,7 @@ const SCRIPT: Look = {
 		const sign = only === undefined ? Braces : lookOf(only).sign;
 		return typeof sign === "function" ? Braces : sign;
 	},
+	why: scriptError,
 	Title: function ScriptTitle({ call }) {
 		const nested = useMemo(() => onlyCall(call), [call]);
 		if (nested === undefined)

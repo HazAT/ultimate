@@ -30,13 +30,14 @@ import type { EntryRendererProps } from "@earendil-works/pi-roam/v1/web/transcri
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StandingKind } from "../agent/contract.ts";
 import { about, short, tokensIn } from "../shared/figures.ts";
-import { MailIcon } from "../shared/icons.tsx";
+import { CapIcon, MailIcon } from "../shared/icons.tsx";
 import { fillInPlace } from "../shared/in-place.ts";
 import { type Prompt, shownSections } from "../shared/prompt.ts";
 import { Section, SectionCard, SectionHead } from "../shared/section-card.tsx";
+import { PROJECT_SKILL, useNoSkills } from "../shared/skills-here.ts";
 import type { Branch } from "./contract.ts";
 import styles from "./handoff-card.css.ts";
-import { TiledLabel } from "./label.tsx";
+import { hueClass, TiledLabel } from "./label.tsx";
 import { messages } from "./messages.ts";
 import type { BranchNews } from "./news.ts";
 import { type ScriptTools, StartPrompt } from "./start-prompt.ts";
@@ -49,7 +50,6 @@ export function HandoffCard({ task, committed, session, conversation }: Props) {
 	const { t } = useMessages(messages);
 	const own = useBranchOf(session, session);
 	const branch = own === "loading" ? undefined : own;
-	const first = useFirstAnswer(session, conversation, committed?.id);
 	const at = committed?.model?.[0]?.timestamp;
 	return (
 		<div className={styles.handoff} data-ultimate-handoff="">
@@ -75,23 +75,78 @@ export function HandoffCard({ task, committed, session, conversation }: Props) {
 						<Way label={t("source")} target={{ kind: "workspace", workspace: branch.startedBy }} />
 					)}
 				</SectionHead>
-				<SystemPrompt answered={typeof first === "object"} conversation={conversation} session={session} />
-				<Memory session={session} />
-				<Section
-					detail={`· ${t("inFull")}`}
-					end={<Tokens count={tokensIn(task.length)} />}
-					Icon={MailIcon}
-					label={t("brief")}
-				>
-					<div className={styles.brief}>
-						<Markdown text={task} />
-					</div>
-				</Section>
-				<div className={styles.foot}>
-					<ContextAtStart first={first} session={session} />
-				</div>
+				<StartedWith after={committed?.id} conversation={conversation} session={session}>
+					<Section
+						detail={`· ${t("inFull")}`}
+						end={<Tokens count={tokensIn(task.length)} />}
+						Icon={MailIcon}
+						label={t("brief")}
+					>
+						<div className={styles.brief}>
+							<Markdown text={task} />
+						</div>
+					</Section>
+				</StartedWith>
 			</SectionCard>
 		</div>
+	);
+}
+
+type StartProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	/** Who it is: its sign and name, in one line. */
+	readonly head: ReactNode;
+	/** The way to where it comes from or whom it asks, for a reader who may open that. */
+	readonly way?: { readonly label: string; readonly target: Target } | undefined;
+	/** A few words on what it is for and where work goes, below the head. */
+	readonly about: ReactNode;
+	/** The colour of a specialist (`HUE`); left out, the quiet grey of a chat beside @ultimate. */
+	readonly hue?: string | undefined;
+	/** @ultimate's own chat: in its purple, as the handoff card. */
+	readonly own?: boolean;
+	readonly data: Readonly<Record<`data-${string}`, string>>;
+};
+
+/**
+ * The start of a chat whose agent is no coordinator (@ultimate's own, a side chat, a specialist's), drawn as the handoff card: who it is, then what it was given. The
+ * same facts, from the same places, so the two look alike wherever they show the same.
+ */
+export function StartCard({ session, conversation, head, way, about, hue, own, data }: StartProps) {
+	return (
+		<div className={hue === undefined ? styles.handoff : `${styles.handoff} ${hueClass}`} data-hue={hue} {...data}>
+			<SectionCard className={own ? styles.card : hue === undefined ? undefined : styles.hued}>
+				<SectionHead>
+					{head}
+					{way === undefined ? null : <Way label={way.label} target={way.target} />}
+				</SectionHead>
+				<div className={styles.about}>{about}</div>
+				<StartedWith after={null} conversation={conversation} session={session} />
+			</SectionCard>
+		</div>
+	);
+}
+
+/**
+ * What the agent started with: its system prompt's sections, its tools and skills, the project memory, what `children`
+ * add, and how large its context was at the first answer, counted from the entry `after` on (`null`: from the start).
+ */
+function StartedWith({
+	session,
+	conversation,
+	after,
+	children,
+}: Conversing & { readonly after: EntryRecord["id"] | null | undefined; readonly children?: ReactNode }) {
+	const first = useFirstAnswer(session, conversation, after);
+	return (
+		<>
+			<SystemPrompt answered={typeof first === "object"} conversation={conversation} session={session} />
+			<Memory session={session} />
+			{children}
+			<div className={styles.foot}>
+				<ContextAtStart first={first} fromStart={after === null} session={session} />
+			</div>
+		</>
 	);
 }
 
@@ -176,7 +231,11 @@ function SystemPrompt({ session, conversation, answered }: Conversing & { readon
 	const hold = useHeld(StartPrompt, { session }, NOTHING);
 	const prompt = hold.kind === "ready" ? hold.held.can.configure : undefined;
 	const { overlap } = useAction(prompt);
-	const [size, setSize] = useState<{ readonly sections: number; readonly tools: number } | null>(null);
+	const [size, setSize] = useState<{
+		readonly sections: number;
+		readonly tools: number;
+		readonly skills: number;
+	} | null>(null);
 	useEffect(() => {
 		// It is written at the first request.
 		if (prompt === undefined || !answered) return;
@@ -193,6 +252,7 @@ function SystemPrompt({ session, conversation, answered }: Conversing & { readon
 			<>
 				<Section label={<Blank />} />
 				<Section label={<Blank />} />
+				<Section label={<Blank />} />
 			</>
 		);
 	if (prompt === undefined) return null;
@@ -200,17 +260,61 @@ function SystemPrompt({ session, conversation, answered }: Conversing & { readon
 		{ of: "sections", label: "systemPrompt", detail: "systemPromptParts", Icon: DescriptionIcon },
 		{ of: "tools", label: "tools", detail: "toolsParts", Icon: BuildIcon },
 	] as const;
-	return rows.map(({ of, label, detail, Icon }) => (
+	return (
+		<>
+			{rows.map(({ of, label, detail, Icon }) => (
+				<Section
+					detail={<span className={styles.wide}>· {t(detail)}</span>}
+					end={size === null ? undefined : <Tokens count={size[of]} />}
+					Icon={Icon}
+					key={of}
+					label={t(label)}
+				>
+					<Parts conversation={conversation} key={String(answered)} of={of} prompt={prompt} />
+				</Section>
+			))}
+			<SkillsRow conversation={conversation} count={size?.skills} prompt={prompt} session={session} />
+		</>
+	);
+}
+
+const sentence = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
+
+/** The skills the agent was told of, where each is from and which it read; with none, why, and where one goes. */
+function SkillsRow({
+	session,
+	conversation,
+	prompt,
+	count,
+}: Conversing & { readonly prompt: NonNullable<Reading>; readonly count: number | undefined }) {
+	const { t } = useMessages(messages);
+	const none = useNoSkills(session);
+	if (count === undefined) return <Section Icon={CapIcon} label={t("skills")} />;
+	if (count > 0)
+		return (
+			<Section
+				detail={<span className={styles.wide}>· {t("skillsListed", count)}</span>}
+				end={count}
+				Icon={CapIcon}
+				label={t("skills")}
+			>
+				<Parts conversation={conversation} of="skills" prompt={prompt} />
+			</Section>
+		);
+	return (
 		<Section
-			detail={<span className={styles.wide}>· {t(detail)}</span>}
-			end={size === null ? undefined : <Tokens count={size[of]} />}
-			Icon={Icon}
-			key={of}
-			label={t(label)}
+			detail={`· ${t("skillsNone")}${none === undefined ? "" : ` · ${t(`${none.why}Short`)}`}`}
+			end={none === undefined ? undefined : <Way label={t("skillsSetting")} target={none.setting} />}
+			Icon={CapIcon}
+			label={t("skills")}
 		>
-			<Parts conversation={conversation} key={String(answered)} of={of} prompt={prompt} />
+			<div className={styles.group}>
+				{/* On a phone the line above has no room for why. */}
+				{none === undefined ? "" : `${sentence(t(`${none.why}Short`))} `}
+				{t("addOne", PROJECT_SKILL)}
+			</div>
 		</Section>
-	));
+	);
 }
 
 type Reading = Extract<ReturnType<typeof useHeld<typeof StartPrompt>>, { kind: "ready" }>["held"]["can"]["configure"];
@@ -218,11 +322,11 @@ type Reading = Extract<ReturnType<typeof useHeld<typeof StartPrompt>>, { kind: "
 type PartsProps = {
 	readonly prompt: NonNullable<Reading>;
 	readonly conversation: ConversationKey;
-	readonly of: "sections" | "tools";
+	readonly of: "sections" | "tools" | "skills";
 };
 
 function Parts({ prompt, conversation, of }: PartsProps) {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
 	const { overlap, error } = useAction(prompt);
 	const [read, setRead] = useState<Prompt | null>();
 	const [scripts, setScripts] = useState<readonly ScriptTools[]>([]);
@@ -246,6 +350,23 @@ function Parts({ prompt, conversation, of }: PartsProps) {
 		return (
 			<div className={styles.group} ref={inside}>
 				{t(read === null ? "promptLater" : "loading")}
+			</div>
+		);
+	if (of === "skills")
+		return (
+			<div ref={inside}>
+				{read.skills.map(({ name, hint, path, home, read: whole, tokens }) => (
+					<Section
+						detail={`· ${[t(home ? "home" : "project"), ...(whole === null ? [] : [t("read")]), hint].join(" · ")}`}
+						end={<Tokens count={tokens} />}
+						key={path}
+						label={name}
+					>
+						<pre className={styles.text}>
+							{[hint, path, ...(whole === null ? [] : [t("readWhole", about(whole, locale))])].join("\n\n")}
+						</pre>
+					</Section>
+				))}
 			</div>
 		);
 	return (
@@ -329,13 +450,13 @@ function measured(entries: readonly EntryRecord[]): AssistantMessage | undefined
 const LOOKED = 50;
 
 /**
- * The first answer after the task `entry`, with the provider's own count of what it was sent; `waiting` before there is
- * one, none where it isn't found.
+ * The first answer after the task `entry` (`null`: from the start), with the provider's own count of what it was sent;
+ * `waiting` before there is one, none where it isn't found.
  */
 function useFirstAnswer(
 	session: SessionId,
 	conversation: ConversationKey,
-	entry: EntryRecord["id"] | undefined,
+	entry: EntryRecord["id"] | null | undefined,
 ): AssistantMessage | "loading" | "waiting" | undefined {
 	const hold = useHeld(AgentConversation, { session, conversation }, NOTHING);
 	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
@@ -347,12 +468,11 @@ function useFirstAnswer(
 	useEffect(() => {
 		if (read === undefined || entry === undefined || !answered) return;
 		let shown = true;
-		void overlap((ctx) => read.entries({ minEntry: entry, order: "ascending", limit: LOOKED }, ctx)).then(
-			(answer) => {
-				// Durable's entries, as the transcript's own.
-				if (shown && answer.kind === "done") setFirst(measured(answer.value.items as EntryRecord[]));
-			},
-		);
+		const from = entry === null ? {} : { minEntry: entry };
+		void overlap((ctx) => read.entries({ ...from, order: "ascending", limit: LOOKED }, ctx)).then((answer) => {
+			// Durable's entries, as the transcript's own.
+			if (shown && answer.kind === "done") setFirst(measured(answer.value.items as EntryRecord[]));
+		});
 		return () => {
 			shown = false;
 		};
@@ -360,8 +480,13 @@ function useFirstAnswer(
 	return first === "loading" && view != null && !answered ? "waiting" : first;
 }
 
-function ContextAtStart(props: { readonly first: ReturnType<typeof useFirstAnswer>; readonly session: SessionId }) {
-	const { first, session } = props;
+function ContextAtStart(props: {
+	readonly first: ReturnType<typeof useFirstAnswer>;
+	readonly session: SessionId;
+	/** Counted with the chat's first message, not with a brief. */
+	readonly fromStart: boolean;
+}) {
+	const { first, session, fromStart } = props;
 	const { t, locale } = useMessages(messages);
 	const models = useSessionModels(session, "own");
 	if (first === undefined) return null;
@@ -381,7 +506,7 @@ function ContextAtStart(props: { readonly first: ReturnType<typeof useFirstAnswe
 			detail={
 				<>
 					{t("contextTokens", short(promptOf(first), locale), size)}
-					<span className={styles.wide}> · {t("contextCounted")}</span>
+					<span className={styles.wide}> · {t(fromStart ? "contextCountedFirst" : "contextCounted")}</span>
 				</>
 			}
 			label={t("contextAtStart")}

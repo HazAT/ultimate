@@ -287,6 +287,7 @@ async function asCaller<Row>(
 					const watch = await held.list.watch(ctx);
 					const failed = Promise.withResolvers<never>();
 					// It may fail before anything waits for it below, as when the reader goes this moment.
+					// biome-ignore lint/plugin/silent-catch: awaited below; this only keeps a rejection before that from counting as unhandled.
 					failed.promise.catch(() => {});
 					const hear = (now: Rows<Row>) => {
 						if (now.moreAfter && held.more !== undefined) held.more(ctx).catch(failed.reject);

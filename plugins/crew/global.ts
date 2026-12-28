@@ -94,6 +94,7 @@ export async function globalRefusal(
 		// Whose agent wrote here may be answered: who could speak through it was looked at above.
 		if (right === "send" && own !== undefined && (await hasWritten(other, { session, conversation: own }, root)))
 			continue;
+		// biome-ignore lint/plugin/empty-fallback: fails closed: a session whose agent can't be read is one nobody wrote from, and the run is refused.
 		const main = await mainOf(other, root).catch(() => undefined);
 		if (
 			right === "stop" ||

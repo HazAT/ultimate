@@ -1,8 +1,19 @@
 {
-	"version": "2026.12.5",
-	"asOf": "d7e5c0b7bb9ac9b97d7e919c3424a8c24e1bd00a",
-	"date": "2026-12-27T11:21:36.989Z",
+	"version": "2027.1.0",
+	"asOf": "62cf5353c4e65f9b72f7f1e61ac1a345cdd4f1ff",
+	"date": "2026-12-28T19:58:40.228Z",
 	"releases": [
+		{
+			"version": "2027.1.0",
+			"asOf": "62cf5353c4e65f9b72f7f1e61ac1a345cdd4f1ff",
+			"date": "2026-12-28T19:58:40.228Z",
+			"landings": 51,
+			"titles": [
+				"scripts/release takes a version",
+				"README fits roam as default branch",
+				"ultimate undo leaves nothing behind"
+			]
+		},
 		{
 			"version": "2026.12.5",
 			"asOf": "d7e5c0b7bb9ac9b97d7e919c3424a8c24e1bd00a",

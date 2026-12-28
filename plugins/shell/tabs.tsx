@@ -40,7 +40,8 @@ import {
 } from "react";
 import { Label, TiledLabel, useBranchOf } from "../branches/contract.web.ts";
 import { unmarked } from "../shared/first-words.ts";
-import { BranchTile, Count, Tile } from "./marks.tsx";
+import { useSpecialistOf } from "../specialists/contract.web.ts";
+import { BranchTile, Count, SideTile, SpecialistTile, Tile } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import { type ForYou, NOTHING_FOR_YOU, type State } from "./states.ts";
@@ -61,7 +62,7 @@ type ChatTab = {
 	/** A coordinator's label. */
 	readonly label?: Pick<Tab, "topic" | "hue">;
 	/** @ultimate's project; none for the one above all. */
-	readonly project?: Named | undefined;
+	readonly project?: (Named & { readonly workspace: WorkspaceId }) | undefined;
 	readonly state: State;
 	readonly forYou: ForYou;
 };
@@ -118,7 +119,7 @@ function useChats(element: RefObject<HTMLElement | null>): { readonly chats?: Ch
 			session: ultimate,
 			kind: "ultimate",
 			title: "@ultimate",
-			project: now.project,
+			project: now.project && { ...now.project, workspace: place },
 			state: now.state,
 			forYou: now.forYou,
 		},
@@ -248,7 +249,13 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 				title={named}
 				value={session}
 			>
-				{kind === "ultimate" ? <Tile state={state} /> : label ? <BranchTile hue={label.hue} state={state} /> : null}
+				{kind === "ultimate" ? (
+					<Tile project={project?.workspace} state={state} />
+				) : label ? (
+					<BranchTile hue={label.hue} state={state} />
+				) : (
+					<OwnTile session={session} state={state} />
+				)}
 				{kind === "ultimate" ? (
 					<Whose project={project} />
 				) : label?.topic ? (
@@ -296,8 +303,12 @@ function AllTabs({
 			title: kind === "ultimate" ? (project?.name ?? "Ultimate") : title,
 			icon:
 				kind === "own"
-					? undefined
-					: iconOf(label && { hue: label.hue }, state, kind === "ultimate" && project === undefined),
+					? ownIcon(session)
+					: iconOf(
+							label && { hue: label.hue },
+							state,
+							kind === "ultimate" ? (project?.workspace ?? null) : undefined,
+						),
 			closable: kind === "coordinator",
 			unseen: state === "unread" || hasAny(forYou),
 		})),
@@ -323,18 +334,52 @@ function AllTabs({
 	);
 }
 
-/** One component per tile and state, as an icon is given as one. */
+/** One component per tile and state, as an icon is given as one. `ultimate`: whose, a project's or (`null`) the one above all. */
 const icons = new Map<string, ComponentType>();
-function iconOf(coordinator: Pick<Tab, "hue"> | undefined, state: State, above: boolean): ComponentType {
-	const key = `${above ? "above" : coordinator === undefined ? "ultimate" : coordinator.hue} ${state}`;
+function iconOf(
+	coordinator: Pick<Tab, "hue"> | undefined,
+	state: State,
+	ultimate: WorkspaceId | null | undefined,
+): ComponentType {
+	const above = ultimate === null;
+	const key = `${above ? "above" : (ultimate ?? coordinator?.hue)} ${state}`;
 	const icon =
 		icons.get(key) ??
 		(() => (
 			<span className={styles.icon} data-ultimate-name={above ? "" : undefined}>
-				{coordinator ? <BranchTile {...coordinator} state={state} /> : <Tile state={state} />}
+				{coordinator ? (
+					<BranchTile {...coordinator} state={state} />
+				) : (
+					<Tile project={ultimate ?? undefined} state={state} />
+				)}
 			</span>
 		));
 	icons.set(key, icon);
+	return icon;
+}
+
+/** The tile of a chat beside @ultimate: a specialist's sign, else @ultimate's in grey. Its room alone until it is known which. */
+function OwnTile({ session, state }: { readonly session: SessionId; readonly state: State }) {
+	const one = useSpecialistOf(session);
+	if (one === "loading")
+		return (
+			<span className={styles.unknown}>
+				<SideTile state={state} />
+			</span>
+		);
+	return one === undefined ? <SideTile state={state} /> : <SpecialistTile sign={one.is?.sign} state={state} />;
+}
+
+const owns = new Map<SessionId, ComponentType>();
+function ownIcon(session: SessionId): ComponentType {
+	const icon =
+		owns.get(session) ??
+		(() => (
+			<span className={styles.icon}>
+				<OwnTile session={session} state="idle" />
+			</span>
+		));
+	owns.set(session, icon);
 	return icon;
 }
 

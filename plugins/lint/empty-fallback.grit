@@ -1,0 +1,30 @@
+language js
+
+pattern empty() {
+	or {
+		`""`,
+		`[]`,
+		`{}`,
+		`({})`,
+		`null`,
+		`undefined`,
+		`false`
+	}
+}
+
+or {
+	`$_.catch($found)` where {
+		// The block forms first: `() => $v` would take a whole block as $v and end the search.
+		$found <: or {
+			`() => { return $v }`,
+			`($_) => { return $v }`,
+			`() => $v`,
+			`($_) => $v`
+		},
+		$v <: empty()
+	},
+	`try { $_ } catch { return $v }` as $found where { $v <: empty() },
+	`try { $_ } catch ($_) { return $v }` as $found where { $v <: empty() }
+} where {
+	register_diagnostic(span=$found, message="An error turned into an empty value looks like a real answer: a broken git config once read as a missing checkout. Let the error through, or catch only the error you expect (a missing file, say) and rethrow the rest. Where the empty value is the honest answer, say why: // biome-ignore lint/plugin/empty-fallback: <why>")
+}

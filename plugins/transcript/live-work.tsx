@@ -1,5 +1,5 @@
 // What an agent does right now, for places outside its own chat: the head of its run's line with the step and the newest
-// thoughts below it, in a room that stays as high as it is.
+// thoughts below it, in a room that grows with them.
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
@@ -42,7 +42,7 @@ function Work({ session, conversation, since, lines, children }: Props) {
 				)}
 			</span>
 			<span aria-hidden className={styles.now}>
-				{shown === undefined ? null : <RunNow conversation={conversation} run={shown} />}
+				{shown === undefined ? null : <RunNow conversation={conversation} run={shown} words />}
 			</span>
 		</span>
 	);

@@ -1,4 +1,4 @@
-// The groups of a project that fold: what landed, what was concluded, and the sessions people started.
+// What landed and what was concluded, folded at the end of a project's line; one-line rows of sessions, and the + that starts one.
 import { Button, Collapsible, IconButton } from "@earendil-works/elanor-react";
 import { bool, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
@@ -27,8 +27,7 @@ import tree from "./tree.module.css";
 /** What an opened "Landed" or "Concluded" shows before "more". */
 const ENDED_SHOWN = 5;
 
-/** Whether a project's sessions are open, and whether what landed or was concluded is: kept per person on this device. */
-const Opened = shellPlugin.pageSlot<boolean>("group", { initial: true, stored: { version: 1, schema: bool() } });
+/** Whether what landed or was concluded is open: kept per person on this device. */
 const EndedOpened = shellPlugin.pageSlot<boolean>("ended", { initial: false, stored: { version: 1, schema: bool() } });
 
 type EndedProps = {
@@ -113,65 +112,31 @@ function RowEnd({ row }: { readonly row: RailRow }) {
 /** Opens the start screen of a session in `place`. */
 export const startSession = (place: WorkspaceId) => navigate(homePath(["~new", place], CodingApp));
 
-type SessionsProps = {
-	/** At the sidebar's least detail: the rows alone, without their heading and its +. */
-	readonly bare: boolean;
-	readonly part: string;
+/** The + on @ultimate's row that starts a session in `project`, where this person may make one; not at the least detail. */
+export function NewSession({
+	project,
+	model,
+	className = tree.newSession,
+}: {
 	readonly project: WorkspaceId;
-	readonly rows: readonly WorkspaceRow[];
 	readonly model: RailModel;
-};
-
-/** The sessions people started, and the + to start one. */
-export function Sessions({ bare, part, project, rows, model }: SessionsProps) {
+	readonly className?: string;
+}) {
 	const { t } = useMessages(messages);
-	const [open, setOpen] = usePageSlot(Opened, part);
-	const forYou = forYouIn(
-		useContext(UnreadOf),
-		rows.map(({ workspace }) => workspace),
-	);
 	const facts = model.source.useFacts(project);
-	const makes = facts.kind === "ready" && facts.value.makes.includes(SessionWorkspace.name);
-	if (rows.length === 0 && (bare || !makes)) return null;
-	if (bare)
-		return (
-			<div className={`${tree.sessions} ${tree.rows}`}>
-				{rows.map((row) => (
-					<OneLine key={row.workspace} model={model} row={row} />
-				))}
-			</div>
-		);
+	// At the least detail @ultimate's menu has it instead.
+	if (model.thingsShown === "none" || facts.kind !== "ready" || !facts.value.makes.includes(SessionWorkspace.name))
+		return null;
 	return (
-		<Collapsible.Root className={tree.sessions} onOpenChange={setOpen} open={open}>
-			<div className={styles.top}>
-				{rows.length === 0 ? (
-					<span className={`${tree.label} ${tree.empty}`}>{t("sessions")}</span>
-				) : (
-					<Collapsible.Trigger className={tree.label}>
-						<KeyboardArrowDownIcon />
-						{t("sessions")}
-						<span className={tree.number}>{rows.length}</span>
-						{open ? null : <Folded of={forYou} />}
-					</Collapsible.Trigger>
-				)}
-				{makes ? (
-					<IconButton
-						aria-label={t("newSession")}
-						className={styles.add}
-						data-coding-new=""
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => startSession(project)}
-					>
-						<AddIcon />
-					</IconButton>
-				) : null}
-			</div>
-			<Collapsible.Panel className={tree.rows}>
-				{rows.map((row) => (
-					<OneLine key={row.workspace} model={model} row={row} />
-				))}
-			</Collapsible.Panel>
-		</Collapsible.Root>
+		<IconButton
+			aria-label={t("newSession")}
+			className={`${styles.add} ${className}`}
+			data-coding-new=""
+			density="compact"
+			hierarchy="tertiary"
+			onClick={() => startSession(project)}
+		>
+			<AddIcon />
+		</IconButton>
 	);
 }

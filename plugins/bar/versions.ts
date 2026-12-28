@@ -21,8 +21,9 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, PI_ROAM_CODE, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { ignoring, isMissing } from "../shared/errors.ts";
 import { run } from "../shared/git.ts";
-import { between, codeAt, commitOf, headOf, releaseOf } from "./commits.ts";
+import { asked, between, codeAt, commitOf, headOf, releaseOf } from "./commits.ts";
 import { type Commit, type Release, RoamNews, UltimateNews, Update, Versions } from "./contract.ts";
 import { barPlugin } from "./plugin.ts";
 import { BUILD, roamStarted } from "./runs.ts";
@@ -78,6 +79,9 @@ const inCache = async (cache: string, args: readonly string[], signal?: AbortSig
 	if (code !== 0) throw new Error(`git ${args[0]} in the cache: ${err || out}`);
 	return out;
 };
+/** Git's word for a file the commit doesn't hold. */
+const isNoFile = (error: unknown) =>
+	error instanceof Error && /does not exist in|not a valid object name/i.test(error.message);
 const has = async (cache: string, id: string) =>
 	id !== "" &&
 	(await run(cache, ["cat-file", "-e", `${id}^{commit}`], undefined, { GIT_NO_LAZY_FETCH: "1" })).code === 0;
@@ -316,7 +320,9 @@ async function ultimateNews(cache: string, ours: string | undefined, signal: Abo
 	if (tip === null) throw new Error("the release's branch has no commit");
 	// One file, fetched alone.
 	const newest = readRelease(
-		await inCache(cache, ["cat-file", "blob", "refs/ultimate/release:release.json"], signal, true).catch(() => ""),
+		await inCache(cache, ["cat-file", "blob", "refs/ultimate/release:release.json"], signal, true).catch(
+			ignoring(isNoFile),
+		),
 	);
 	const builds = (await inCache(cache, ["ls-tree", "--name-only", "refs/ultimate/release", "patches/"], signal))
 		.split("\n")
@@ -343,40 +349,32 @@ async function ultimateNews(cache: string, ours: string | undefined, signal: Abo
 	};
 }
 
-/** Git's answer, or empty; read-only, in somebody's folder. */
-const asked = (folder: string, args: readonly string[]) =>
-	run(folder, ["--no-optional-locks", ...args]).then(
-		({ code, out }) => (code === 0 ? out : ""),
-		() => "",
-	);
-
+/** A file's text; empty: there is none. */
 function textOf(file: string): string {
 	try {
 		return readFileSync(file, "utf8");
-	} catch {
-		return "";
+	} catch (error) {
+		if (isMissing(error)) return "";
+		throw error;
 	}
 }
 
-/** A `release.json`'s text; `undefined`: none, or not one. */
-function readRelease(text: string): { version: string; asOf: string; releases: Release[] } | undefined {
-	try {
-		const told = JSON.parse(text) as Record<string, unknown>;
-		const releases = Array.isArray(told.releases) ? told.releases : [];
-		return {
-			version: String(told.version ?? ""),
-			asOf: String(told.asOf ?? ""),
-			releases: releases.map((each: Record<string, unknown>) => ({
-				version: String(each.version ?? ""),
-				asOf: String(each.asOf ?? ""),
-				at: (Date.parse(String(each.date)) || NO_TIME) as EpochMs,
-				landings: Number(each.landings) || 0,
-				titles: Array.isArray(each.titles) ? each.titles.map(String) : [],
-			})),
-		};
-	} catch {
-		return undefined;
-	}
+/** A `release.json`'s text; `undefined`: there is none. One that isn't JSON throws. */
+function readRelease(text: string | undefined): { version: string; asOf: string; releases: Release[] } | undefined {
+	if (!text) return undefined;
+	const told = JSON.parse(text) as Record<string, unknown>;
+	const releases = Array.isArray(told.releases) ? told.releases : [];
+	return {
+		version: String(told.version ?? ""),
+		asOf: String(told.asOf ?? ""),
+		releases: releases.map((each: Record<string, unknown>) => ({
+			version: String(each.version ?? ""),
+			asOf: String(each.asOf ?? ""),
+			at: (Date.parse(String(each.date)) || NO_TIME) as EpochMs,
+			landings: Number(each.landings) || 0,
+			titles: Array.isArray(each.titles) ? each.titles.map(String) : [],
+		})),
+	};
 }
 
 /** Whether the process that wrote the journal still runs: it is of this machine, as the Pi it changes. */
@@ -391,24 +389,25 @@ function isAlive(pid: unknown): boolean {
 	}
 }
 
-/** What `ultimate update` wrote last; `null`: nothing. `outcome` "cut": it ended without saying how. */
+/**
+ * What `ultimate update` wrote last; `null`: nothing. `outcome` "cut": it ended without saying how. One that can't be
+ * read throws: it is written whole or not at all.
+ */
 function readJournal(file: string): Update | null {
-	try {
-		const told = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-		const pair = (value: unknown) => {
-			// `null`: Pi Roam not of pi.dev's, or a change that leaves Ultimate as it is.
-			const { build, commit } = (value ?? {}) as Record<string, unknown>;
-			return { build: String(build ?? ""), commit: String(commit ?? "") };
-		};
-		return {
-			step: String(told.step ?? ""),
-			from: pair(told.from),
-			to: pair(told.to),
-			outcome: told.outcome == null ? (isAlive(told.pid) ? "" : "cut") : String(told.outcome),
-			summary: String(told.summary ?? ""),
-			at: Math.floor(statSync(file).mtimeMs) as EpochMs,
-		};
-	} catch {
-		return null;
-	}
+	const text = textOf(file);
+	if (text === "") return null;
+	const told = JSON.parse(text) as Record<string, unknown>;
+	const pair = (value: unknown) => {
+		// `null`: Pi Roam not of pi.dev's, or a change that leaves Ultimate as it is.
+		const { build, commit } = (value ?? {}) as Record<string, unknown>;
+		return { build: String(build ?? ""), commit: String(commit ?? "") };
+	};
+	return {
+		step: String(told.step ?? ""),
+		from: pair(told.from),
+		to: pair(told.to),
+		outcome: told.outcome == null ? (isAlive(told.pid) ? "" : "cut") : String(told.outcome),
+		summary: String(told.summary ?? ""),
+		at: Math.floor(statSync(file).mtimeMs) as EpochMs,
+	};
 }

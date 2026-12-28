@@ -1,15 +1,12 @@
 // What the setup does. It fills what is empty and never changes what somebody chose. It acts as this Pi's own owner, in a
 // project as the owner who made it, so Pi Roam's checks and those of our plugins hold for all of it.
 import {
-	type Ctx,
 	DefaultApp,
 	idOf,
 	type PersonId,
 	PI_WORKSPACE,
-	type PiRoamPrincipal,
 	reportError,
 	type ThingId,
-	ThingsList,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -19,15 +16,17 @@ import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { HomeApp as PiHome } from "@earendil-works/pi-roam/v1/home";
 import { builtInKindOf, type ProviderRows, SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { makeThing, type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { type SessionDefaults, type SessionDefaultsId, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
+import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { type SessionDefaults, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { GlobalSession, Ultimates } from "../agent/contract.server.ts";
 import { GlobalKind, type StandingId } from "../agent/contract.ts";
 import { ClaudeModels } from "../claude-code/contract.ts";
 import { FamiliesKind } from "../crew/contract.ts";
+import { settled } from "../shared/errors.ts";
 import { type Chosen, HomeApp } from "./contract.ts";
 import { leftBehind } from "./folder.ts";
 import { folderOf, setUpProject } from "./project.ts";
+import { as, defaultsIn, type Host, type Root, type ThingsKind, thingIn } from "./roots.ts";
 import { dropSkills, ownSkills } from "./skills.ts";
 import { setSmall } from "./small.ts";
 import { SetupStore, STEPS } from "./store.ts";
@@ -43,9 +42,6 @@ const PLANS: readonly (readonly [kind: string | undefined, model: string])[] = [
 ];
 const RECOMMENDED = "default";
 
-export type Root = Ctx<PiRoamPrincipal>;
-export type Host = ServerRuntime["host"];
-
 export type Alone = <T>(fn: () => Promise<T>) => Promise<T>;
 
 /** Runs what it is given one after the other. */
@@ -53,7 +49,7 @@ export function inTurn(): Alone {
 	let last: Promise<unknown> = Promise.resolve();
 	return (fn) => {
 		const run = last.then(fn);
-		last = run.catch(() => {});
+		last = settled(run);
 		return run;
 	};
 }
@@ -171,6 +167,16 @@ export async function undo(host: Host, root: Root): Promise<void> {
 	}
 }
 
+/**
+ * Whether a model provider of Claude Code's lives in the Pi's settings or a project's: then sessions or the default model
+ * may use its models, and the installer's `undo` keeps its plugin.
+ */
+export async function usesClaude(root: Root): Promise<boolean> {
+	for (const place of [PI_WORKSPACE, ...(await projectsIn(root))])
+		if ((await thingIn(place, ClaudeModels.name as ThingsKind, root)) !== undefined) return true;
+	return false;
+}
+
 /** Sets up again after `undo`. */
 export async function redo(root: Root): Promise<void> {
 	const store = await root.get(SetupStore, {});
@@ -273,35 +279,9 @@ async function keep({ thing }: { readonly thing: ThingId }, person: PersonId, ro
 	await (await root.get(GlobalSession, {})).keep({ standing, person }, root);
 }
 
-/** Runs `fn` as `person`. */
-export function as<T>(person: PersonId, host: Host, root: Root, fn: (as: Root) => Promise<T>): Promise<T> {
-	return host.root(fn, root, { principal: { kind: "person", person, name: "" } });
-}
-
-/** The thing of kind `kind` living in `workspace`. */
-export async function thingIn(workspace: WorkspaceId, kind: ThingsKind, root: Root) {
-	const { list } = await root.get(ThingsList, { workspace, kind, from: "here" });
-	const watch = await list.watch(root);
-	await watch.stop();
-	return watch.value.rows[0];
-}
-type ThingsKind = (typeof GlobalKind)["name"];
-
 /** The projects right below Pi. */
 export async function projectsIn(root: Root): Promise<WorkspaceId[]> {
 	const watch = await (await root.get(Workspace, { workspace: PI_WORKSPACE })).children.watch(root);
 	await watch.stop();
 	return watch.value.rows.filter(({ kind }) => kind === Project.name).map(({ workspace }) => workspace);
-}
-
-/** The session defaults living in `workspace`. */
-export async function defaultsIn(
-	workspace: WorkspaceId,
-	root: Root,
-): Promise<{ readonly thing: SessionDefaultsId; readonly defaults: SessionDefaults } | undefined> {
-	const row = await thingIn(workspace, SessionDefaultsKind.name, root);
-	const thing = row && idOf(SessionDefaultsKind, row);
-	if (thing === undefined) return undefined;
-	const held = withTicks(await root.get(SessionDefaultsKind.contract, { workspace, thing }), "read")!;
-	return { thing, defaults: held.defaults.value };
 }

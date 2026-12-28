@@ -9,6 +9,7 @@ import {
 	type RequestFormProps,
 	requestForm,
 	TerminalIcon,
+	useComponent,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
@@ -21,8 +22,10 @@ import {
 	sidePart,
 	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+import { CardFigures } from "../context/contract.web.ts";
 import { guarded, saying } from "../shared/guard.tsx";
 import { Note } from "../shared/icons.tsx";
+import { AwayChat } from "../shared/page-markdown.tsx";
 import styles from "./ask.module.css";
 import { AskCard } from "./ask-card.tsx";
 import {
@@ -127,7 +130,15 @@ export default defineFacet((_host, self) => {
 function CallCard({ call: { session, args, details } }: { readonly call: ItemCall }) {
 	const ask = (details as JsonObject | undefined)?.ask as AskId | undefined;
 	const text = args.kind === "object" && typeof args.value.text === "string" ? args.value.text : undefined;
-	return ask === undefined ? null : <AskCard ask={ask} session={session} text={text} />;
+	// The question ends the turn: what it cost stands under it, as under an answer.
+	const Figures = useComponent(CardFigures);
+	if (ask === undefined) return null;
+	return (
+		<>
+			<AskCard ask={ask} session={session} text={text} />
+			{Figures === undefined ? null : <Figures />}
+		</>
+	);
 }
 
 type Asked = Static<typeof AskRequest.input>;
@@ -136,7 +147,11 @@ type Asked = Static<typeof AskRequest.input>;
 const AskTitle = ({ input: { text, questions } }: { readonly input: Asked }) => gist(text, questions);
 
 function InboxCard({ request, input }: RequestFormProps<Asked, Static<typeof AskRequest.answer>>) {
-	return <AskCard ask={request} away session={input.session} text={input.text} />;
+	return (
+		<AwayChat value={input.session}>
+			<AskCard ask={request} away session={input.session} text={input.text} />
+		</AwayChat>
+	);
 }
 
 /** Under its card, an answer is one quiet line: the card has the words. */

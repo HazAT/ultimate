@@ -24,6 +24,7 @@ async function lead(request: HttpRequest): Promise<HttpResponse> {
 	const { port = "", id = "" } = request.params;
 	if (!isPreviewPort(Number(port)) || !/^\w+$/.test(id)) return { kind: "error", status: 404 };
 	const to = `https://${new URL(request.origin).hostname}:${Number(port)}/preview/${id}`;
+	// biome-ignore lint/plugin/empty-fallback: a preview that doesn't answer is not up, which the page below says.
 	const answer = await fetch(to, { method: "HEAD", signal: AbortSignal.timeout(5000) }).catch(() => undefined);
 	if (answer?.ok) return { kind: "redirect", to };
 	const page = previewPage({

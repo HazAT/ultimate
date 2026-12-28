@@ -18,6 +18,7 @@ import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { RepositoryKind } from "../branches/contract.ts";
 import { Wordmark } from "../branches/contract.web.ts";
 import { Alert, Branch } from "../shared/icons.tsx";
+import { UltimateMark } from "../shared/mark.tsx";
 import { SpecialistsKind } from "../specialists/contract.ts";
 import { Shown, SpecialistSign } from "../specialists/contract.web.ts";
 import type { Agent, AgentsKind, OwnAgents, ShippedName } from "./agents.ts";
@@ -31,7 +32,7 @@ type Props = ThingViewProps<typeof AgentsKind, ["family", "own"]>;
 type Inspect = Props["held"]["can"]["inspect"];
 
 const SIGNS: Record<ShippedName, ComponentType> = {
-	ultimate: () => "U",
+	ultimate: () => <UltimateMark />,
 	coordinator: Branch,
 	...ROLE_SIGNS,
 };

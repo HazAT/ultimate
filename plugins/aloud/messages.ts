@@ -1,6 +1,14 @@
 import { aloudPlugin } from "./plugin.ts";
 
 export const messages = aloudPlugin.messages({
-	en: { read: "Read aloud", stop: "Stop reading", noVoice: "This device has no voice of its own to read with." },
-	de: { read: "Vorlesen", stop: "Vorlesen stoppen", noVoice: "Dieses Gerät hat keine eigene Stimme zum Vorlesen." },
+	en: {
+		read: "Read aloud again",
+		stop: "Stop reading",
+		failed: (why: string) => `Couldn't read it aloud: ${why}`,
+	},
+	de: {
+		read: "Nochmal vorlesen",
+		stop: "Vorlesen stoppen",
+		failed: (why: string) => `Vorlesen ging nicht: ${why}`,
+	},
 });
