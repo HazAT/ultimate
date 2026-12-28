@@ -191,9 +191,27 @@ describe("a cleanup's steps", () => {
 				.split("\n")
 				.filter((sid) => Number(sid) === session).length;
 		assert.deepEqual([...servers, other].map(left), [3, 3, 3]);
+		// A person's terminal whose shell was taken into the worktree: a job of its inside, one elsewhere.
+		const pidOf = (name: string) => Number(readFileSync(join(base, name), "utf8"));
+		const job = `cd ${worktree}; sleep 300 & echo $! > ${base}/in; (cd ${outside}; exec sleep 300) & echo $! > ${base}/out; echo $$ > ${base}/shell; wait`;
+		const terminal = spawn("script", ["-qec", `bash -c '${job}'`, "/dev/null"], { cwd: outside, stdio: "ignore" });
+		t.after(() => terminal.kill("SIGKILL"));
+		while (!existsSync(join(base, "shell"))) await new Promise((resolve) => setTimeout(resolve, 20));
+		const shell = pidOf("shell");
+		started.push(shell);
+		const runs = (pid: number) =>
+			existsSync(`/proc/${pid}`) && !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+		// It leads its session, on a terminal.
+		assert.equal(
+			execFileSync("ps", ["-o", "sid=,tty=", "-p", String(shell)], { encoding: "utf8" })
+				.trim()
+				.split(/\s+/)[0],
+			String(shell),
+		);
 		await run();
 		removed();
 		assert.deepEqual([...servers, other].map(left), [0, 0, 3]);
+		assert.deepEqual([shell, pidOf("in"), pidOf("out")].map(runs), [true, false, true]);
 	});
 
 	it("goes on where the clearing itself was cut off", async () => {
