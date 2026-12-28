@@ -260,6 +260,28 @@ export const senderOf = (entry: Entry): Sender =>
 export const titleOf = (entry: Entry) =>
   entry.message ? lead(entry.message.text).title : (entry.own?.text ?? entry.item!.title)
 
+const itemPrompts: Record<Item['kind'], (item: Item) => string> = {
+  todo: (item) =>
+    `${item.owner === 'user' ? 'Help me with' : 'Work on'} to-do #${item.id}: ${item.text}`,
+  notice: (item) => `Regarding notice #${item.id}: ${item.text}`,
+  failure: (item) =>
+    `Regarding failed run #${item.id}${item.conversation === undefined ? '' : ` (in #${item.conversation})`}: ${item.text}`,
+}
+
+export const itemPrompt = (item: Item): string => itemPrompts[item.kind](item)
+
+export function entryPrompt(entry: Entry): string {
+  if (entry.own) return itemPrompt(entry.own)
+  if (entry.message) {
+    const title = readerText(lead(entry.message.text).title)
+    const from = typeof entry.message.from === 'number' ? ` from #${entry.message.from}` : ''
+    return `Regarding message #${entry.message.id}${from}${title ? `: ${title}` : ''}`
+  }
+  const title = readerText(entry.item.title)
+  const from = entry.item.conversation === undefined ? '' : ` (in #${entry.item.conversation})`
+  return `Regarding ${entry.item.tag}${from}${title ? `: ${title}` : ''}`
+}
+
 export function toRow(entry: Entry): Row {
   const { key, message, item, closed } = entry
   const at = closed?.at ?? entry.at

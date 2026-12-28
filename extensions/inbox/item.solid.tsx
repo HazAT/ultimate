@@ -6,7 +6,7 @@ import {
   Info,
   ListTodo,
   MessageCircleQuestionMark,
-  Play,
+  Send,
 } from '@lucide/solid'
 import { Dynamic } from '@solidjs/web'
 import type { JSX } from '@solidjs/web'
@@ -17,19 +17,19 @@ import {
   cn,
   errorMessage,
   events,
+  focusComposer,
+  insertIntoComposer,
   Provided,
   showSurface,
   switchConversation,
   writingAs,
 } from '@/sdk/solid'
 import { StandingAction } from '../subagents/refs.ts'
+import { itemPrompt } from './items.web.ts'
 import type { Look, Row } from './items.web.ts'
 import { TodoActions } from './points.web.ts'
 import { DoneAction } from './refs.ts'
 import type { Item } from './refs.ts'
-
-const todoPrompt = (item: Item) =>
-  `${item.owner === 'user' ? 'Help me with' : 'Work on'} to-do #${item.id}: ${item.text}`
 
 const doneWord = { todo: 'Done', notice: 'Dismiss', failure: 'Dismiss' }
 
@@ -99,20 +99,47 @@ export function LookIcon(props: { look: Look | undefined; class?: string }) {
   )
 }
 
+export function SendToUltimate(props: {
+  label: string
+  prompt: string
+  run: (action: Promise<unknown>) => Promise<unknown>
+}) {
+  const [busy, setBusy] = createSignal(false)
+  const send = async (source: string, text: string) => {
+    if (busy()) return
+    setBusy(true)
+    try {
+      const id = await writingAs(source, () => api.action(StandingAction, { name: 'ultimate' }))
+      writingAs(source, () => {
+        insertIntoComposer(id, `${text}\n`)
+        showSurface('agent')
+        switchConversation(id)
+        requestAnimationFrame(focusComposer)
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button
+      aria-label={props.label}
+      class="text-muted-foreground"
+      disabled={busy()}
+      onClick={(_, details) => props.run(send(details.source, props.prompt))}
+      size="sm"
+      variant="ghost"
+    >
+      <Send class="size-3.5" />
+      Send to @ultimate
+    </Button>
+  )
+}
+
 export function ItemActions(props: { item: Item; children?: JSX.Element }) {
   const [error, setError] = createSignal<string>()
   const run = (action: Promise<unknown>) => {
     setError(undefined)
     return action.catch((cause: unknown) => setError(errorMessage(cause)))
-  }
-  const start = async (item: Item, source: string) => {
-    const id = await api.action(StandingAction, { name: 'ultimate' })
-    events.emit('ultimate:sent', { conversationId: id })
-    await writingAs(source, () => api.submit(todoPrompt(item), 'followUp', id))
-    writingAs(source, () => {
-      showSurface('agent')
-      switchConversation(id)
-    })
   }
   return (
     <div class="flex flex-wrap items-center gap-2" data-inbox-actions={props.item.id}>
@@ -124,20 +151,15 @@ export function ItemActions(props: { item: Item; children?: JSX.Element }) {
       >
         <Check class="size-3.5" /> {doneWord[props.item.kind]}
       </Button>
+      <SendToUltimate
+        label={`Send #${props.item.id} to @ultimate`}
+        prompt={itemPrompt(props.item)}
+        run={run}
+      />
       <Show when={props.item.kind === 'todo'}>
-        <Button
-          aria-label={`${props.item.owner === 'user' ? 'Ask @ultimate to help with' : 'Have @ultimate work on'} #${props.item.id}`}
-          class="text-muted-foreground"
-          onClick={(_, details) => run(start(props.item, details.source))}
-          size="sm"
-          variant="ghost"
-        >
-          <Play class="size-3.5" />
-          {props.item.owner === 'user' ? 'Ask @ultimate to help' : 'Have @ultimate work on it'}
-        </Button>
         <Provided
           point={TodoActions}
-          input={{ item: props.item, prompt: todoPrompt(props.item), run }}
+          input={{ item: props.item, prompt: itemPrompt(props.item), run }}
         />
       </Show>
       <span class="ml-auto empty:hidden">{props.children}</span>

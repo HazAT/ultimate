@@ -1,17 +1,21 @@
 import { settle } from '@ui-sdk/core/testing'
 import { createAgent } from '@ui-sdk/solid/agent'
 import { flush } from 'solid-js'
-import { expect, it, vi } from 'vitest'
-import { SOURCE_HEADER } from '../../../../shared/protocol.ts'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { parseConversationId } from '../../../../lib/ids.shared.ts'
+import { SOURCE_HEADER, UI_REVISION } from '../../../../shared/protocol.ts'
+import type { UiUpdateRequest } from '../../../../shared/protocol.ts'
 import type { FakeSource } from '../../../../test/web/fake-source.ts'
 import { renderSolid } from '../../../../test/web/solid-dom-setup.ts'
-import { ItemActions } from '../../item.solid.tsx'
-import type { Item } from '../../refs.ts'
+import type { UiWrite } from '../../../../web/src/sdk/ui-state.ts'
 
 const harness = vi.hoisted(() => ({
   sources: [] as FakeSource[],
   calls: [] as { path: string; args: unknown; source: string | null }[],
+  writes: [] as UiUpdateRequest['ops'],
+  write: vi.fn<UiWrite>(),
   refuse: false,
+  standing: undefined as (() => Promise<Response>) | undefined,
 }))
 vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const { createStore } = await import('../../../../web/src/sdk/store.ts')
@@ -22,13 +26,19 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
   const subscriptions = fakeSubscriptions(harness.sources)
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = input as string
-    if (!path.startsWith('/api/extensions/'))
-      return subscriptions.handle(path, init) ?? Response.json({ ok: true })
-    const source = new Headers(init?.headers).get(SOURCE_HEADER)
-    harness.calls.push({ path, args: JSON.parse(init!.body as string).args, source })
-    return harness.refuse
-      ? Response.json({ error: 'Item #7 is already done' }, { status: 500 })
-      : Response.json({ result: null })
+    if (path.startsWith('/api/extensions/') || path.includes('/submit')) {
+      const source = new Headers(init?.headers).get(SOURCE_HEADER)
+      harness.calls.push({
+        path,
+        args: init?.body ? (JSON.parse(init.body as string) as { args?: unknown }).args : null,
+        source,
+      })
+      if (path === '/api/extensions/subagents/actions/standing') return harness.standing!()
+      return harness.refuse
+        ? Response.json({ error: 'Item #7 is already done' }, { status: 500 })
+        : Response.json({ result: null })
+    }
+    return subscriptions.handle(path, init) ?? Response.json({ ok: true })
   }
   const store = createStore({
     eventSource: (url) => {
@@ -39,10 +49,17 @@ vi.mock('../../../../web/src/sdk/client.ts', async () => {
     fetch,
   })
   const api = createApi(store, { fetch })
-  return { store, api, registry: createRegistry(), uiState: createUiState(api.updateUi) }
+  return { store, api, registry: createRegistry(), uiState: createUiState(harness.write) }
 })
 
+import { composerDraft, fillComposer } from '@/sdk/solid'
+import { uiState } from '../../../../web/src/sdk/client.ts'
+import { ItemActions } from '../../item.solid.tsx'
+import type { Item } from '../../refs.ts'
+
 const agent = createAgent()
+const ultimate = parseConversationId(2)
+const STANDING = '/api/extensions/subagents/actions/standing'
 
 const item = (fields: Partial<Item>): Item => ({
   id: 7,
@@ -51,6 +68,35 @@ const item = (fields: Partial<Item>): Item => ({
   owner: 'user',
   at: 0,
   ...fields,
+})
+
+let rev = 0
+
+beforeEach(() => {
+  harness.calls.length = 0
+  harness.writes.length = 0
+  harness.refuse = false
+  rev = 0
+  harness.write.mockReset()
+  harness.write.mockImplementation(async ({ ops }) => {
+    harness.writes.push(...ops)
+    return { ok: true, rev: ++rev }
+  })
+  harness.standing = async () => Response.json({ result: ultimate })
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  fillComposer(ultimate, '')
+  uiState.restarted()
+  uiState.receive({ [UI_REVISION]: rev })
+})
+
+afterEach(async () => {
+  await uiState.flush()
+  fillComposer(ultimate, '')
+  vi.unstubAllGlobals()
 })
 
 it('dismisses as whoever pressed, and keeps the card with the error when the action fails', async () => {
@@ -88,10 +134,87 @@ it('dismisses as whoever pressed, and keeps the card with the error when the act
   expect(container.querySelector('[role="alert"]')).toBeNull()
 })
 
-it('names a to-do’s own action Done and offers @ultimate’s help', () => {
+it('offers Done or Dismiss alongside Send to @ultimate on every inbox item kind', () => {
+  for (const [id, kind, first] of [
+    [7, 'todo', 'Done #7: Unknown extension: health'],
+    [8, 'notice', 'Dismiss #8: Unknown extension: health'],
+    [9, 'failure', 'Dismiss #9: Unknown extension: health'],
+  ] as const) {
+    const container = renderSolid(() => <ItemActions item={item({ id, kind })} />)
+    const labels = [...container.querySelectorAll('button')].map((button) =>
+      button.getAttribute('aria-label'),
+    )
+    expect(labels).toEqual([first, `Send #${id} to @ultimate`])
+  }
+})
+
+it('prefills @ultimate’s composer and switches there without submitting or starting a thread', async () => {
   const container = renderSolid(() => <ItemActions item={item({ kind: 'todo' })} />)
-  const labels = [...container.querySelectorAll('button')].map((button) =>
-    button.getAttribute('aria-label'),
+  const send = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Send #7 to @ultimate"]',
+  )!
+  send.click()
+  await settle()
+  await uiState.flush()
+  flush()
+
+  expect(harness.calls).toEqual([{ path: STANDING, args: { name: 'ultimate' }, source: 'person' }])
+  expect(composerDraft(ultimate).text).toBe('Help me with to-do #7: Unknown extension: health\n')
+  expect(harness.writes).toContainEqual(
+    expect.objectContaining({ key: 'shell.surface', value: 'agent', who: 'person' }),
   )
-  expect(labels).toEqual(['Done #7: Unknown extension: health', 'Ask @ultimate to help with #7'])
+  expect(harness.writes).toContainEqual(
+    expect.objectContaining({ key: 'shell.conversation', value: ultimate, who: 'person' }),
+  )
+})
+
+it('records an agent press as the agent, guards double clicks, and surfaces failures inline', async () => {
+  let release!: () => void
+  harness.standing = () =>
+    new Promise((resolve) => {
+      release = () => resolve(Response.json({ result: ultimate }))
+    })
+  const container = renderSolid(() => (
+    <ItemActions item={item({ kind: 'failure', conversation: parseConversationId(14) })} />
+  ))
+  const send = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Send #7 to @ultimate"]',
+  )!
+  send.click()
+  await settle()
+  flush()
+  expect(send.disabled).toBe(true)
+  send.click()
+  expect(harness.calls.filter((call) => call.path === STANDING)).toHaveLength(1)
+
+  release()
+  await settle()
+  await uiState.flush()
+  flush()
+  expect(send.disabled).toBe(false)
+  expect(composerDraft(ultimate).text).toBe(
+    'Regarding failed run #7 (in #14): Unknown extension: health\n',
+  )
+
+  harness.calls.length = 0
+  harness.writes.length = 0
+  fillComposer(ultimate, '')
+  harness.standing = async () =>
+    Response.json({ error: 'Standing agent unavailable' }, { status: 500 })
+  const button = agent
+    .snapshot()
+    .find((entry) => !entry.offPage && entry.label === 'Send #7 to @ultimate')!
+  expect(await agent.act({ steps: [{ ref: button.ref, action: 'press' }] })).toMatchObject({
+    ok: true,
+  })
+  await settle()
+  await uiState.flush()
+  flush()
+
+  expect(harness.calls).toEqual([{ path: STANDING, args: { name: 'ultimate' }, source: 'agent' }])
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    'Standing agent unavailable',
+  )
+  expect(harness.writes).toEqual([])
+  expect(composerDraft(ultimate).text).toBe('')
 })
