@@ -42,7 +42,7 @@ import {
 	switchesTools,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { StandingKind } from "../agent/contract.ts";
+import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
 import { unlessEnded } from "../shared/errors.ts";
 import { limitSession } from "../shared/memory-group.ts";
@@ -73,7 +73,7 @@ import { LIST, targetsOf } from "./reaching.ts";
 import { EDIT } from "./roles.ts";
 import { draftForUltimate } from "./side-tool.ts";
 import { standingOf } from "./standing.ts";
-import { crewTools, setFamilies } from "./tools.ts";
+import { crewTools, passOn, setFamilies } from "./tools.ts";
 
 const PRINCIPLES_KEY = "principles";
 const OWN_KEY = "project_helpers";
@@ -310,6 +310,9 @@ export default defineFacet((host, self) => {
 			const at = repository();
 			const mine = at && withTicks(at.ref, "work")?.mine;
 			const ultimate = ultimateOf(held.value)?.session;
+			const global = globalOf(held.value)?.session;
+			/** Whether this is a project's @ultimate or Ultimate above all projects, which pass a person's words on. */
+			const passes = () => ultimate?.value === session || global?.value === session;
 			const side = [
 				againWhen([held], isSide),
 				againWhen([noBranches], isSide),
@@ -327,10 +330,15 @@ export default defineFacet((host, self) => {
 					againWhen([use.disabled], (now) => now.join()),
 					againWhen([held], repository),
 					...(mine ? [againWhen([mine], isCoordinator)] : []),
+					...(ultimate ? [againWhen([ultimate], passes)] : []),
+					...(global ? [againWhen([global], passes)] : []),
 					...side,
 				),
 				tools: [
 					...draft,
+					...(passes()
+						? [switched(passOn(session), nearest, () => nearestOf(held.value, CrewToolsKind)?.thing)]
+						: []),
 					...tools
 						.filter(({ name }) => !off.some((verb) => name === agentTool(CrewToolsKind.name, verb)))
 						.map((tool) => {
@@ -386,6 +394,12 @@ function switched(
 function nearestOf<K extends AnyKind>(holding: Holding | undefined | null, kind: K): HeldThing<K> | undefined {
 	// The slot named after a kind holds that kind's things.
 	return holding?.things.get(kind.name)?.at(-1) as HeldThing<K> | undefined;
+}
+
+/** The Ultimate above all projects that `holding` has in effect here: the same shape under another name. */
+function globalOf(holding: Holding | undefined | null) {
+	const nearest = holding?.things.get(GlobalKind.name)?.at(-1) as HeldThing<typeof StandingKind> | undefined;
+	return nearest && withTicks(nearest.ref, "read");
 }
 
 /** The @ultimate `holding` has in effect here, as the agents read it. */

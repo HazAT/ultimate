@@ -4,7 +4,9 @@ import { drawnInput, inputAuthor, inputChat } from "@earendil-works/pi-roam/v1/h
 import { OwnerAccess } from "@earendil-works/pi-roam/v1/server";
 import { type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { PassedEntry } from "../agent/contract.ts";
 import { Fired, type FiredData } from "../automations/contract.ts";
+import { passedOf } from "../shared/asked.ts";
 import { type Asking, answeredBy, askerOf, inputOf } from "./asker.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -68,6 +70,10 @@ export async function ownersBehind(
 			if (!fired?.person) return "nobody's word stands behind this schedule, so nothing is done on it. Say so";
 			person = fired.person;
 			also = fired.also ?? [];
+		} else if (entry.kind === PassedEntry.kind) {
+			// Their own words, but not typed here: what needs that stays theirs to say here. Too old, or their right here
+			// gone: another agent's message.
+			person = (await passedOf(entry, root))?.person;
 		} else if (chat === undefined) {
 			// biome-ignore lint/plugin/empty-fallback: fails closed: an input that can't be read is nobody's word, and gives no rights.
 			const said = await inputOf(entry, asking, root).catch(() => undefined);

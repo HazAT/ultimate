@@ -235,7 +235,7 @@ export function task(specialists: SpecialistsId) {
 		callers: ["model"],
 		description:
 			"Gives one of this project's specialists a piece of work, in its chat about `subject`: the same subject again goes to the same chat, so you go on talking to it there; another starts a new one. " +
-			"Only while you answer a person's own message; the chat is theirs, under the specialist's row, and they can read and write there. It knows nothing of this conversation: say what is wanted, what for and in what form, " +
+			"Only while you answer a person's own message, or their words passed on from another chat; the chat is theirs, under the specialist's row, and they can read and write there. It knows nothing of this conversation: say what is wanted, what for and in what form, " +
 			"and quote the person's own words with their name; files go by their path. Everyone who can open its chat reads it. " +
 			"Its answer comes here by itself and wakes you, also when it asks people something, fails or is stopped: don't wait for it.",
 		parameters: obj({

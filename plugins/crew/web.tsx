@@ -12,6 +12,7 @@ import {
 	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentProps } from "react";
+import { PassedEntry } from "../agent/contract.ts";
 import { duration } from "../shared/duration.ts";
 import { EventCard, EventCode } from "../shared/event-card.tsx";
 import { guarded, saying } from "../shared/guard.tsx";
@@ -23,7 +24,9 @@ import { EntryCards } from "./entry-card.tsx";
 import { FamiliesKind } from "./families.ts";
 import { FamiliesMake, FamiliesSettings } from "./families-view.tsx";
 import { messages } from "./messages.ts";
+import { PassedCard, PlainPassed } from "./passed-view.tsx";
 import { crewPlugin } from "./plugin.ts";
+import { PASS_ON } from "./prompt.ts";
 import { useDrawn } from "./running-view.tsx";
 import { DRAFT, HandedOver } from "./side.ts";
 import { draftCard, HandedOverCard, HandOff, PlainHandedOver, SideStart } from "./side-view.tsx";
@@ -78,6 +81,8 @@ export default defineFacet((host, self) => {
 	toolCard(self, DRAFT, draftCard);
 	pageHold(self, guarded("the card a chat starts with", EntryCards));
 	entryRenderer(self, HandedOver, guarded("a handoff to @ultimate", HandedOverCard, PlainHandedOver));
+	entryRenderer(self, PassedEntry, guarded("a person's words passed on", PassedCard, PlainPassed));
+	toolCard(self, PASS_ON, { describe: () => ({ kind: "tool", verb: messages.message("cardPassed") }) });
 	entryRenderer(self, TestResult, guarded("a test run's end", TestEnded, broken));
 });
 

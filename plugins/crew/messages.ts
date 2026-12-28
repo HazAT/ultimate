@@ -181,6 +181,18 @@ export const messages = crewPlugin.messages({
 		crossOpen: "Open that chat",
 		crossBack: "another chat",
 		crossBackWhat: "The chat this was written in. The answer goes back there.",
+		passedHere: "Passed on",
+		passedAnswer: (name: string, project: string) => `${name}'s answer in ${project}, passed on by its @ultimate`,
+		passedMessage: (name: string, project: string) => `${name}'s message in ${project}, passed on by its @ultimate`,
+		passedAnswerAbove: (name: string) => `${name}'s answer to Ultimate, passed on by Ultimate`,
+		passedMessageAbove: (name: string) => `${name}'s message to Ultimate, passed on by Ultimate`,
+		passedQuestion: "Question",
+		passedSaid: "Their words",
+		passedNote: "Added by the agent that passed it on",
+		passedLine:
+			"Counts here as their own message for a day, for specialists, other projects and goals. Not for settings, money, publishing or deleting.",
+		passedOpen: "Open where it was said",
+		cardPassed: "Passed a person's words on",
 	},
 	de: {
 		kindTitle: "Crew",
@@ -369,5 +381,19 @@ export const messages = crewPlugin.messages({
 		crossOpen: "Jenen Chat öffnen",
 		crossBack: "ein anderer Chat",
 		crossBackWhat: "Der Chat, in dem das geschrieben wurde. Die Antwort geht dorthin zurück.",
+		passedHere: "Weitergegeben",
+		passedAnswer: (name: string, project: string) =>
+			`${name}s Antwort in ${project}, weitergegeben von dessen @ultimate`,
+		passedMessage: (name: string, project: string) =>
+			`${name}s Nachricht in ${project}, weitergegeben von dessen @ultimate`,
+		passedAnswerAbove: (name: string) => `${name}s Antwort an Ultimate, weitergegeben von Ultimate`,
+		passedMessageAbove: (name: string) => `${name}s Nachricht an Ultimate, weitergegeben von Ultimate`,
+		passedQuestion: "Frage",
+		passedSaid: "Ihre Worte",
+		passedNote: "Hinzugefügt vom Agenten, der es weitergab",
+		passedLine:
+			"Gilt hier einen Tag lang als ihre eigene Nachricht, für Spezialisten, andere Projekte und Ziele. Nicht für Einstellungen, Geld, Veröffentlichen oder Löschen.",
+		passedOpen: "Öffnen, wo es gesagt wurde",
+		cardPassed: "Die Worte einer Person weitergegeben",
 	},
 });
