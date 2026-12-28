@@ -15,6 +15,8 @@ export type CommandStep = {
 	/** The programs of its pipeline, with their subcommand ("git status"); empty where none can be read. */
 	readonly programs: readonly string[];
 	readonly heredocs: readonly Heredoc[];
+	/** The lines it stands on, the first and the last, counted from 1 as bash's `$LINENO` counts them. */
+	readonly lines: readonly [number, number];
 };
 
 export type ReadCommand = {
@@ -35,13 +37,16 @@ export const commandWords = (command: string): string => firstLine(readCommand(c
 
 const firstLine = (text: string) => text.trim().split("\n")[0]!.trim();
 
+/** The line `offset` stands on, counted from 1. */
+const lineAt = (text: string, offset: number) => text.slice(0, offset).split("\n").length;
+
 /** The longest command that is read: the parser takes ever longer on nested braces, and it runs while the page draws. */
 const LONGEST = 10_000;
 
 export function readCommand(command: string): ReadCommand {
 	const asWritten: ReadCommand = {
 		lead: [],
-		steps: [{ text: command, programs: [], heredocs: [] }],
+		steps: [{ text: command, programs: [], heredocs: [], lines: [1, lineAt(command, command.length)] }],
 		rest: command,
 		whole: true,
 	};
@@ -70,6 +75,7 @@ function read(command: string, statements: readonly Statement[]): ReadCommand | 
 				text: command.slice(node.pos, end),
 				programs: stages(node).map(stageLabel).filter(Boolean),
 				heredocs: heredocs(command, node),
+				lines: [lineAt(command, node.pos), lineAt(command, end)],
 				node,
 				end,
 			});

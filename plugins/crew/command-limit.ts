@@ -2,11 +2,17 @@
 // and one that hangs would keep the agent waiting for good. Any command, one with a long `timeout` too, ends once it has
 // printed nothing while its processes did no work for a while (`../shared/activity.ts`): it hangs. While it works, the
 // server hears so, as the agent's run shows no step meanwhile (`./watch.ts`).
-import { described, num, withCancel } from "@earendil-works/pi-roam/v1";
+import { randomUUID } from "node:crypto";
+import { readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Context, described, num, withCancel } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { defineExtension } from "@earendil-works/pi-roam/v1/worker";
 import { commandsOf, withArgument, workOf } from "../shared/activity.ts";
 import type { CommandClock } from "../shared/command-clock.ts";
+import { type Trace, traceable, traced, traceOf } from "../shared/command-trace.ts";
+import { type ReadCommand, readCommand } from "../shared/command-words.ts";
 import { crewPlugin } from "./plugin.ts";
 
 /** How long a command without a `timeout` may take, in seconds. */
@@ -18,6 +24,12 @@ const IDLE = 20 * 60_000;
 
 /** How often its processes are looked at, in ms. */
 const LOOK = 60_000;
+
+/** How often its steps are read, in ms: as often as its card's clock ticks. */
+const STEPS = 1000;
+
+/** The id of the files of the machine this Pi runs on (Pi Roam's `NodeExecutionEnv`). */
+const HERE = "node:local";
 
 const BEFORE = `Without a \`timeout\` a command ends after ${MINUTES} minutes: name a longer one, in seconds, for what takes long, such as a build, a whole test suite or a render.`;
 const AFTER = `Ended after ${MINUTES} minutes, as no \`timeout\` was given. If it was just slow, run it again with a longer \`timeout\` (in seconds). If it hung, find out why first.`;
@@ -73,12 +85,21 @@ export function commandLimit(working: Working) {
 							// For its card, which counts how long it runs and how long it may: Pi Roam's page knows neither.
 							const clock: CommandClock = { startedAt: Date.now(), timeout: given.timeout ?? LIMIT };
 							await api.details(clock, context);
+							const command = typeof given.command === "string" ? given.command : "";
+							// Which step runs, as bash says: only here, where its file can be read.
+							const read =
+								api.env?.id === HERE && process.platform !== "win32" ? readCommand(command) : undefined;
+							const file =
+								read !== undefined && traceable(read)
+									? join(tmpdir(), `ultimate-steps-${randomUUID()}`)
+									: undefined;
+							const run = file === undefined ? command : traced(command, file);
+							const steps = file === undefined ? undefined : follow(read!, file, clock, api, context);
 							const { context: watching, cancel } = withCancel(context);
 							let hung = false;
-							const command = typeof given.command === "string" ? given.command : "";
 							const conversation = conversationKey(api.conversationId);
 							const looking = look(
-								command,
+								run,
 								() => heard,
 								conversation,
 								working,
@@ -88,8 +109,12 @@ export function commandLimit(working: Working) {
 								},
 							);
 							try {
-								if (given.timeout !== undefined) return await bash.execute(args, watched, watching);
-								return await bash.execute({ ...given, timeout: LIMIT }, watched, watching);
+								const ran = {
+									...given,
+									...(file === undefined ? {} : { command: run }),
+									timeout: given.timeout ?? LIMIT,
+								};
+								return await bash.execute(ran, watched, watching);
 							} catch (error) {
 								if (hung && context.abortSignal?.aborted !== true) return ended(HUNG, "hung");
 								if (given.timeout !== undefined) throw error;
@@ -99,6 +124,7 @@ export function commandLimit(working: Working) {
 								return ended(AFTER + more.replace(/^\./, ""), "timeout");
 							} finally {
 								clearInterval(looking);
+								await steps?.end();
 							}
 						},
 					};
@@ -106,6 +132,53 @@ export function commandLimit(working: Working) {
 			},
 		],
 	});
+}
+
+/**
+ * Reads the steps of `read`'s command that ran from `file` now and then, and gives them to its card with `clock`; `end` reads them a last
+ * time, with when it was over, and removes the file. What fails there stops it and goes to the log: the command's own
+ * result counts more than its card's marks.
+ */
+function follow(
+	read: ReadCommand,
+	file: string,
+	clock: CommandClock,
+	api: { details(value: CommandClock, context: Context): Promise<void> },
+	context: Context,
+) {
+	let told = "";
+	let failed = false;
+	const tell = async (ended?: number) => {
+		if (failed || context.abortSignal?.aborted === true) return;
+		try {
+			const written = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+				// Nothing ran yet, or a bash that can't trace ran it.
+				if (error.code === "ENOENT") return "";
+				throw error;
+			});
+			const trace: Trace | undefined = traceOf(read, written, clock.startedAt);
+			const now = JSON.stringify(trace);
+			if (trace === undefined || (now === told && ended === undefined)) return;
+			told = now;
+			await api.details({ ...clock, trace, ...(ended === undefined ? {} : { endedAt: ended }) }, context);
+		} catch (error) {
+			failed = true;
+			console.warn("ultimate.crew: a command's steps can't be followed:", error);
+		}
+	};
+	let reading = Promise.resolve();
+	const reads = setInterval(() => {
+		reading = reading.then(() => tell());
+	}, STEPS);
+	reads.unref();
+	return {
+		end: async () => {
+			clearInterval(reads);
+			const ended = Date.now() - clock.startedAt;
+			await reading.then(() => tell(ended));
+			await rm(file, { force: true });
+		},
+	};
 }
 
 /**

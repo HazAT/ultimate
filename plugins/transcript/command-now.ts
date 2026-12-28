@@ -1,5 +1,7 @@
-// Which step of a running command runs now, where its words alone say so: `sleep`s take what they name, an `echo` no time,
-// and once those are over the last step is the one left. Anything else could take any time, and after it nobody knows.
+// Which step of a running command runs now. Where bash said so (`../shared/command-trace.ts`), that one; else where its
+// words alone say so: `sleep`s take what they name, an `echo` no time, and once those are over the last step is the one
+// left. Anything else could take any time, and after it nobody knows.
+import type { Trace } from "../shared/command-trace.ts";
 import type { CommandStep, ReadCommand } from "../shared/command-words.ts";
 
 export type Now = {
@@ -7,6 +9,8 @@ export type Now = {
 	readonly step: number;
 	/** In ms, until it is over at the latest; none where nothing bounds it. */
 	readonly left?: number;
+	/** In ms, how long it has run, where bash said when it began. */
+	readonly since?: number;
 };
 
 /** Words that take no time and never fail, so the next step surely follows at once; not with a command inside. */
@@ -67,4 +71,35 @@ export function nowIn({ lead, steps, whole }: ReadCommand, elapsed: number): Now
 		} else if (!instant(step)) return undefined;
 	}
 	return undefined;
+}
+
+/** How long its `sleep` or `timeout` lets `step` run from its start, in ms; none where nothing bounds it. */
+function boundOf(step: CommandStep): number | undefined {
+	const seconds = sleepOf(step.text) ?? timeoutOf(step.text);
+	return seconds === undefined ? undefined : seconds * 1000;
+}
+
+/** The step bash said runs `elapsed` ms after the command began; none once its trap went. */
+export function nowTraced(
+	{ lead, steps }: ReadCommand,
+	{ steps: began, gone }: Trace,
+	elapsed: number,
+): Now | undefined {
+	const step = began.length - 1;
+	const at = began[step];
+	const running = [...lead, ...steps][step];
+	if (gone || at === undefined || at === null || running === undefined) return undefined;
+	const since = Math.max(0, elapsed - at);
+	const bound = boundOf(running);
+	return bound === undefined || bound < since ? { step, since } : { step, since, left: bound - since };
+}
+
+/** How long each step took, in ms, where bash said when it began and the next one did; `ended` is when the command was over. */
+export function tookOf({ steps: began, gone }: Trace, ended: number | undefined): (number | undefined)[] {
+	return began.map((at, index) => {
+		if (at === null) return undefined;
+		const next = began.slice(index + 1).find((later) => later !== null);
+		const end = next ?? (gone ? undefined : ended);
+		return end === undefined || end === null ? undefined : end - at;
+	});
 }

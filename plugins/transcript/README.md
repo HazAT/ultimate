@@ -10,9 +10,10 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **A run is one line.** While the agent works it begins with what the agent does right now ("Reading", "Scripting"), counts what it did so far and shows the step it is on with its newest thoughts. Done, one quiet line stays ("Worked · 3 reads · 1 command · 9 steps · 1m 3s"). A press unfolds the
   steps in the chat.
 - **Tool calls** are cards: a line with a sign, words, figures and time, which opens to what the tool was given and gave back. A command shows its programs, an edit its diff, a script its code and calls.
-- **A command that runs** counts how long it has run, then how long it may still take: until its `sleep` is over or its `timeout` ends it, else "/ 10m", the tool's limit. Where its words alone tell which
-  step runs (the `sleep`s, an `echo` or a `cat` into a file between them, and the last step once those are over), that step is marked in the opened card. After anything else nobody knows, so nothing is marked. The clock comes from
-  [`ultimate.crew`](../crew/README.md), which gives each command its start and limit; without it the card counts nothing until the command is done.
+- **A command that runs** counts how long it has run, then how long it may still take: until its `sleep` is over or its `timeout` ends it, else "/ 10m", the tool's limit. In the opened card the step that runs
+  now is marked with how long it has run, or how long it may still take; each step that is over shows how long it took, from 100 ms on, also once the command is done. On the machine the Pi runs on, bash itself tells which step runs
+  ([`ultimate.crew`](../crew/README.md)). Elsewhere only the words can tell (the `sleep`s, an `echo` or a `cat` into a file between them, and the last step once those are over), and after anything else nothing is marked.
+  Without crew the card counts nothing until the command is done.
 - **A skill read whole**, by `read` or a lone `cat` of its `SKILL.md`, is a card of its own: the cap, its name, "home" or "project", its size. Open, its path, its description and its text as
   Markdown, with a key to show the file as it is. A part of the file stays a plain read.
 - **Under an answer** its buttons and the time show while the mouse is on it or the keyboard is in that row; where nothing hovers, always. What tells a result or is at work stays, as Copy's "copied" and the key that stops reading aloud, and so do its threads.
