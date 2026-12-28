@@ -20,6 +20,8 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **News** (a note, a landing, a test's end) and **messages between agents** are one line that unfolds in place: what happened, whose, the start of the words. What failed has a second line with why. What people write is never folded.
 - **A failure is told once**, as the provider's sentence: "The answer failed · Overloaded · tried 4 times". A press shows all that the provider sent. What holds no sentence stands there as it came.
 - **A band of light** along the foot of the message box says that the agent of this chat works, also while you type. With reduced motion it stands still.
+- **A link to a thing** (a widget, a document, a board) in an answer, a question, a to-do or any other card opens it in a tab beside the chat, as "Showed something" does; pressed again it shows that tab. The chat stays where it was. On a phone the
+  thing is a tab of its own beside the chat's. Ctrl, ⌘ or the middle button open its own page in a new browser tab. In the Inbox a link in a question or a to-do opens its chat with the thing beside it.
 - **The share button** stands in the message box, beside the microphone, with who else is here, how many have access and the lock of a Private session. A long name is cut before anything else
   moves. Who may only read has no message box, and finds it above the foot of the chat.
 - **The arrow to the chat's end** shows once you scrolled up, at the right end of the helpers' line, or where that line isn't, at the text's right edge.
@@ -43,6 +45,9 @@ can't read stays as written. The colours come from [`ultimate.shell`](../shell/R
   part of a pixel each time, which flickers.
 - **A sign of another plugin in the message box** goes into the element `data-ultimate-box-signs` with `createPortal`, as reader mode's does: an `IconButton`, `density="default"`,
   `hierarchy="tertiary"`. A session's own box has one, a helper's and a thread's too. On a phone there is room for two beside the microphone.
+- **Links to things** (`things-beside.tsx`): a listener on Pi Roam's session frame (`data-coding-session`), mounted with the share button, takes a plain press on a link to `/at/w/…/t/<thing>` or `/w/…/t/<thing>` before the
+  page's own and opens the thing with the area's `useSessionSide().open`. The first tab beside the chat moves the chat into a split, which loses its scroll: it is put back to where the link stood. Away from a chat the cards' Markdown
+  (`../shared/page-markdown.tsx`, `AwayChat`) opens the chat at `~thing/<thing>`, the coding app's address of a view beside it.
 - **For whoever changes the CSS:** the order of the plugins' style sheets isn't yours to choose. A rule that has to win over another plugin's needs the stronger selector.
 
 ## Limits

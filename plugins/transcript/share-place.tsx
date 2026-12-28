@@ -9,6 +9,7 @@ import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcr
 import { type ComponentType, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Guard } from "../shared/guard.tsx";
 import styles from "./share-place.module.css";
+import { ThingsBeside } from "./things-beside.tsx";
 
 type Of = { readonly session: SessionId };
 type Place = Of & { readonly element: HTMLElement };
@@ -45,9 +46,14 @@ type Props = Of & { readonly BuiltIn: ComponentType<Of> };
 
 export function PlacedShare({ BuiltIn, session }: Props) {
 	return (
-		<Guard fallback={<BuiltIn session={session} />} what="the share button's place">
-			<Placed BuiltIn={BuiltIn} session={session} />
-		</Guard>
+		<>
+			<Guard fallback={null} what="links to things beside the chat">
+				<ThingsBeside />
+			</Guard>
+			<Guard fallback={<BuiltIn session={session} />} what="the share button's place">
+				<Placed BuiltIn={BuiltIn} session={session} />
+			</Guard>
+		</>
 	);
 }
 
