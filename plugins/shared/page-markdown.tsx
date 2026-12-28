@@ -1,4 +1,5 @@
-// An agent's Markdown whose links to a page of this Pi open in the page; every other link stays as Elanor draws it.
+// An agent's Markdown whose links to a page of this Pi open in the page; every other link stays as Elanor draws it. Away
+// from its chat (`AwayChat`, the Inbox), a link to a thing opens that chat with the thing beside it.
 import type { UrlTransform } from "@earendil-works/elanor-markdown/core";
 import {
 	Markdown,
@@ -8,8 +9,16 @@ import {
 	markdownComponents,
 } from "@earendil-works/elanor-markdown/react";
 import { Link } from "@earendil-works/elanor-react";
-import { useLinkHref } from "@earendil-works/pi-roam/v1/web";
-import { useCallback } from "react";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { useLinkHref, useLinks } from "@earendil-works/pi-roam/v1/web";
+import { createContext, type MouseEvent, use, useCallback } from "react";
+import { pressedThing } from "./thing-links.ts";
+
+/**
+ * The chat a card stands for where it is shown away from it (the Inbox): a plain press on a link to a thing opens that chat
+ * with the thing in a tab beside it. In a chat its frame does that for every link (`ultimate.transcript`'s `ThingsBeside`).
+ */
+export const AwayChat = createContext<SessionId | undefined>(undefined);
 
 /** `text` as Elanor's Markdown, but a link to `/`, `/-/…`, `/w/…` or `/at/…`, as a path or on the page's own origin, moves the page. */
 export function PageMarkdown(props: Omit<MarkdownProps, "components" | "urlTransform">) {
@@ -42,13 +51,21 @@ function pagePath(url: string): string | undefined {
 /** A link to one of the page's addresses has no new tab: the page's own listener follows a plain click in place. */
 function PageLink(props: MarkdownLinkProps) {
 	const root = useLinkHref()("/");
+	const away = use(AwayChat);
+	const links = useLinks();
 	const href = props.target.kind === "web" ? props.target.href : "";
 	// Under a framing host's link base, its addresses; else the paths `PageMarkdown` alone makes of links.
 	const own =
 		root === "/" ? href.startsWith("/") : href.startsWith(root) && /^(?:$|[/?#])/.test(href.slice(root.length));
 	if (!own) return <ElanorLink {...props} />;
+	const beside = (event: MouseEvent) => {
+		const pressed = away === undefined ? undefined : pressedThing(event.nativeEvent, root);
+		if (away === undefined || pressed === undefined) return;
+		event.preventDefault();
+		links.open({ kind: "workspace", workspace: away }, { kind: "piece", piece: ["~thing", pressed.thing] });
+	};
 	return (
-		<Link href={href} title={props.title ?? undefined} data-reveal="whole">
+		<Link href={href} onClick={beside} title={props.title ?? undefined} data-reveal="whole">
 			{props.children}
 		</Link>
 	);

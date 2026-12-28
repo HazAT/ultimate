@@ -8,6 +8,7 @@ import type { EntryRendererProps, ItemCall } from "@earendil-works/pi-roam/v1/we
 import { type ReactNode, useState } from "react";
 import { EventCard, type Tone } from "../shared/event-card.tsx";
 import { Note, Talk } from "../shared/icons.tsx";
+import { AwayChat } from "../shared/page-markdown.tsx";
 import styles from "./ask.module.css";
 import { Time, ToChat } from "./ask-card.tsx";
 import { useHandOver } from "./contract.web.ts";
@@ -38,7 +39,9 @@ type Asked = Static<typeof RunRequest.input>;
 export const TodoTitle = ({ input: { title } }: { readonly input: Asked }) => title;
 
 export const InboxTodo = ({ request, input }: RequestFormProps<Asked, Record<never, never>>) => (
-	<TodoCard away session={input.session} title={input.title} todo={request} />
+	<AwayChat value={input.session}>
+		<TodoCard away session={input.session} title={input.title} todo={request} />
+	</AwayChat>
 );
 
 export function CallTodo({ call: { session, args, details } }: { readonly call: ItemCall }) {

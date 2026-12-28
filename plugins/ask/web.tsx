@@ -25,6 +25,7 @@ import {
 import { CardFigures } from "../context/contract.web.ts";
 import { guarded, saying } from "../shared/guard.tsx";
 import { Note } from "../shared/icons.tsx";
+import { AwayChat } from "../shared/page-markdown.tsx";
 import styles from "./ask.module.css";
 import { AskCard } from "./ask-card.tsx";
 import {
@@ -146,7 +147,11 @@ type Asked = Static<typeof AskRequest.input>;
 const AskTitle = ({ input: { text, questions } }: { readonly input: Asked }) => gist(text, questions);
 
 function InboxCard({ request, input }: RequestFormProps<Asked, Static<typeof AskRequest.answer>>) {
-	return <AskCard ask={request} away session={input.session} text={input.text} />;
+	return (
+		<AwayChat value={input.session}>
+			<AskCard ask={request} away session={input.session} text={input.text} />
+		</AwayChat>
+	);
 }
 
 /** Under its card, an answer is one quiet line: the card has the words. */
