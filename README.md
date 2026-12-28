@@ -1,31 +1,42 @@
-# Ultimate for Pi Roam
+# Ultimate
 
-> This is Ultimate for Pi Roam, on the branch `roam`, the home of this repository. The Ultimate app that came before it, a coding agent with a web page
-> of its own, lives on the branch [`main`](https://github.com/HazAT/ultimate/tree/main) and still installs with `npx ultimate@1`. Both are the same way of
-> working, one lasting conversation that hands work to other agents; this one is built anew as plugins for Pi Roam. Neither needs the other, and
-> installing this changes nothing in the app.
+**The next generation of agentic developer experience: plugins on top of [Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam).**
+Each of your projects gets one lasting conversation, **@ultimate**. You say what you want; it plans, hands the work to agents in their own copies of
+the repository, checks what comes back, lands it once your checks pass, and remembers what you decided. On your machine, with the model you choose.
 
-Ultimate is a way to work with several coding agents at once without losing the overview. Each of your projects gets one lasting conversation, called
-**@ultimate**. You tell it what you want. It plans, hands the work to other agents, checks what comes back and remembers what you decided.
+**[ultimate.engineer](https://ultimate.engineer/)** shows how it works.
+
+## Install
+
+On a Mac or Linux machine with git and curl:
+
+```sh
+npx ultimate
+```
+
+No Node on the machine? This does the same:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HazAT/ultimate/roam-release/ultimate | sh
+```
+
+It says what it installs where before it changes anything. You get Pi Roam, if it isn't there yet, with Ultimate's plugins on it, and a link that
+signs you in; there you choose a model, such as the Claude, ChatGPT or Google AI Ultra plan you already have. `ultimate undo` takes Ultimate off again, `ultimate undo --all` Pi Roam too where it installed it.
+
+Agents run commands on your machine as you, without a sandbox: read [Before you install](#before-you-install) first.
+
+![A project's conversation. One change has landed, two more were just started. The sidebar lists the agents at work, and one of them has a question.](pictures/chat.png)
+
+> The Ultimate app that came before, a coding agent with a web page of its own, lives on the branch [`main`](https://github.com/HazAT/ultimate/tree/main)
+> and installs with `npx ultimate@1`. Installing this changes nothing in it.
+
+## How it works
 
 Each piece of work is done by an agent of its own, in its own copy of the repository. When it is finished, it *lands*: the change is merged, your project's own checks
 run on the result, and only if they pass does your branch move forward. A sidebar shows who works, who is stuck and who waits for you.
 
-It is a set of plugins for [Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam), a server you run on your own machine. Pi Roam runs
-the agents, connects them to a model such as Claude or GPT, and gives you the page in your browser. Ultimate adds the lasting conversation, the landing and the
-overview. You can invite others to a project and give them a role.
-
-**This is early.** Everything is version 0.x and changes often. Its maker works with it on Linux. The installer was tried there, and in fresh Debian containers on Linux:
-the curl line from zero, as an update over an older release and taken off again with `undo --all`, and `npx ultimate` from zero. Nobody has tried it on a Mac, on an ARM machine or on a
-rented server yet. Please [say so](CONTRIBUTING.md) when something breaks.
-
-This branch changes many times a day. The command that installs the whole of Ultimate brings the last release, not the newest commit here.
-
-## What it looks like
-
-These pictures show a made-up project with scripted answers, on a Pi Roam as the installer leaves it.
-
-![A project's conversation. One change has landed, two more were just started. The sidebar lists the agents at work, and one of them has a question.](pictures/chat.png)
+[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) is a server you run on your own machine. It runs the agents, connects them to a model such as
+Claude or GPT, and gives you the page in your browser. Ultimate adds the lasting conversation, the landing and the overview. You can invite others to a project and give them a role.
 
 An agent asks when a decision is yours, and says what it would pick:
 
@@ -35,37 +46,36 @@ On a phone the same sidebar tells you who needs you:
 
 <img src="pictures/phone.png" width="300" alt="The sidebar on a phone: a project with three agents, one marked with a number because it asks something.">
 
-## Install
+The pictures show a made-up project with scripted answers, on a Pi Roam as the installer leaves it.
 
-You need a Mac or a Linux machine with git 2.36 or newer and curl, and access to a model (a login of the `claude` command, or an account or key with
-another provider). Pi Roam 1.11 or a later 1.x, from its own installer or from npm, is used where it is there; else the command installs it from pi.dev.
+**This is early.** Everything is version 0.x and changes often. Its maker works with it on Linux. The installer was tried there, and in fresh Debian containers on Linux:
+the curl line from zero, as an update over an older release and taken off again with `undo --all`, and `npx ultimate` from zero. Nobody has tried it on a Mac, on an ARM machine or on a
+rented server yet. Please [say so](CONTRIBUTING.md) when something breaks. This branch changes many times a day; the install brings the last release, not the newest commit here.
+
+## Before you install
+
+**What it needs:** a Mac or a Linux machine with git 2.36 or newer and curl, and access to a model (a login of the `claude` command, or an account or key with
+another provider). `npx ultimate` needs Node 20 or newer (tried with 20 and 22); the curl line needs no Node. Both give the same result, as the command itself runs on the Node that comes with
+Pi Roam. Pi Roam 1.11 or a later 1.x, from its own installer or from npm, is used where it is there; else it is installed with [pi.dev's own installer](https://pi.dev/roam).
 
 **Know what you allow.** Agents run commands on your machine as you, without a sandbox: they can reach what you can. Ultimate's code gets full access to your Pi Roam. Besides
 the @ultimate of each project there is one agent above all projects, called just **Ultimate**, which helps you run Pi Roam and may change all its settings. If that is too much for your
 machine, use another one or a virtual machine.
 
-Then run this on the same machine:
+## What the install does
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/HazAT/ultimate/roam-release/ultimate | sh
-```
+Run it on the machine Pi Roam is to run on. It installs Pi Roam where it is missing, then Ultimate's plugins, and ends with how both stand and a link that signs you in.
+More on all of this, and on updates, is in [scripts/install/README.md](scripts/install/README.md).
 
-Where Node 20 or newer is installed, `npx ultimate` does the same (tried with Node 20 and 22); the curl line needs no Node at all, only curl and git. Both give the same result:
-the command itself runs on the Node that comes with Pi Roam. npm's `ultimate` is Ultimate 2 now; the Ultimate app of version 1 stays there as `npx ultimate@1`. Before it changes anything it says what it installs where. It installs Pi Roam with
-[pi.dev's own installer](https://pi.dev/roam) if it is missing, then Ultimate's plugins, and ends with how both stand and a link that signs you in.
-
-**It asks two things first,** from your terminal: your name and email for git, if git doesn't know them yet (agents can't commit their work without), and whether Pi Roam is to start
-with this computer (yes by default: a user service of systemd on Linux, of launchd on a Mac). Put `-s -- --yes` after `sh` to take the defaults; without a terminal it does that by itself and says how to set git's name.
-It also puts the command `ultimate` in `~/.local/bin`, beside `pi-roam`, and says which model providers it found on the machine: the `claude` command, a login of `codex`, Antigravity.
-Its last lines say how to get a new link (`pi-roam login --link`), how to open Ultimate on your phone (`pi-roam login --radius`, with a Radius account) and what to do after a restart.
-
-**It also has Pi Roam run from a changed copy.** A few things Ultimate does need [patches to Pi Roam](upstream/README.md). If yours came from pi.dev, the command makes a copy of it (about 300 MB),
-puts our finished files in, checks that the copy starts, and only then restarts Pi Roam from it. Your own Pi Roam stays beside it as it was. **The copy is used by every Pi you start with `pi-roam`,**
-from its next restart on, not only by the one you put Ultimate on. To leave the patches out, put `-s -- --without-patches` after `sh`;
-ones that are there already go with `undo --patches`, below.
-
-**To go back:** `ultimate undo` takes off Ultimate, the patches and the service that starts Pi Roam, `undo --patches` only the patches, `undo --all` Pi Roam too where the command installed it. Your chats stay, and so does the Claude Code plugin if it was on, as chats may use its models; the command says how to remove it. More on this, and on updates, is in
-[scripts/install/README.md](scripts/install/README.md).
+- **It asks two things first,** from your terminal: your name and email for git, if git doesn't know them yet (agents can't commit their work without), and whether Pi Roam is to start
+  with this computer (yes by default: a user service of systemd on Linux, of launchd on a Mac). Put `-s -- --yes` after `sh` to take the defaults; without a terminal it does that by itself and says how to set git's name.
+- **It puts the command `ultimate`** in `~/.local/bin`, beside `pi-roam`, and says which model providers it found on the machine: the `claude` command, a login of `codex`, Antigravity.
+- **Its last lines** say how to get a new link (`pi-roam login --link`), how to open Ultimate on your phone (`pi-roam login --radius`, with a Radius account) and what to do after a restart.
+- **It has Pi Roam run from a changed copy.** A few things Ultimate does need [patches to Pi Roam](upstream/README.md). If yours came from pi.dev, the command makes a copy of it (about 300 MB),
+  puts our finished files in, checks that the copy starts, and only then restarts Pi Roam from it. Your own Pi Roam stays beside it as it was. **The copy is used by every Pi you start with `pi-roam`,**
+  from its next restart on, not only by the one you put Ultimate on. To leave the patches out, put `-s -- --without-patches` after `sh`.
+- **To go back:** `ultimate undo` takes off Ultimate, the patches and the service that starts Pi Roam; `undo --patches` only the patches; `undo --all` Pi Roam too, where the command installed it.
+  Your chats stay, and so does the Claude Code plugin if chats use its models; the command says how to remove it.
 
 ### Only some of the plugins
 
@@ -75,15 +85,13 @@ Some plugins need nothing else of Ultimate: ask, automations, threads, context, 
 pi-roam plugin install git:github.com/HazAT/ultimate@roam
 ```
 
-Screen recordings show no card that way ([why](plugins/recordings/README.md#limits)).
+It brings all of them; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the install above: it takes this address off by itself, and settings and data stay.
 
-**This way needs `npm`,** in the `PATH` Pi Roam was started with: pi.dev's installer doesn't bring it, and without it the command stops with "installing its dependencies failed" and Pi Roam's log says
-"spawn npm ENOENT". The command that installs the whole of Ultimate needs no `npm`.
-
-It brings all of them; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
-
-**A Pi Roam from npm** can also take all of Ultimate from npm's package: `pi-roam plugin install npm:ultimate`. Its Plugins page updates it then. That way gets no patches and no `ultimate update`,
-and taking it off there leaves Ultimate's Admin rights in place; the command above is the way we try end to end.
+- **This way needs `npm`** in the `PATH` Pi Roam was started with: pi.dev's installer doesn't bring it. Without it the command stops with "installing its dependencies failed", and Pi Roam's log says
+  "spawn npm ENOENT". The whole install needs no `npm`.
+- Screen recordings show no card this way ([why](plugins/recordings/README.md#limits)).
+- **A Pi Roam from npm** can also take all of Ultimate from npm's package: `pi-roam plugin install npm:ultimate`. Its Plugins page updates it then. That way gets no patches and no `ultimate update`,
+  and taking it off there leaves Ultimate's Admin rights in place; the install above is the way we try end to end.
 
 ## First steps
 
