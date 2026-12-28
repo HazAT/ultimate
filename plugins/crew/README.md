@@ -205,7 +205,7 @@ run answers:
 
 | The run answers | A session of another project |
 | --- | --- |
-| messages of one person | what that person may do there at that moment |
+| messages of one person, or their words passed on to it | what that person may do there at that moment |
 | messages of several people | nothing |
 | an automation, a branch's report, a helper, another session's agent | nothing |
 
@@ -215,6 +215,17 @@ run answers:
 
 **What stays open:** a right taken away doesn't stop a call already running. What an agent brings back stands in a chat that others may read. And `bash` on This device runs as the server's user, who can read every project's sessions
 from disk. Whoever may write to an agent with `bash` there can get at them; only taking that machine from the agents prevents it.
+
+## A person's words passed on
+
+A project's @ultimate and Ultimate above all projects pass a person's words on to another project's @ultimate, or to Ultimate, with `ultimate__crew__tools__pass_on({ to, note })`, so that nobody asks them twice (`pass.ts`).
+
+- **The run is the proof.** The server takes the words of the one person whose own message or card answer the run answers, with the card's questions; the agent names only where to and adds its note. A run that answers another person, another agent or an automation too passes nothing.
+- **Refused** for words from a Private chat, where somebody who reads the target may not read the chat they were said in, where that person may not write in the target, and back into the project they were said in.
+- **Once per place:** each message or answer goes to each @ultimate once; passed again, the first pass answers. Passed on from Ultimate it keeps its origin, so it can go on to a project but not around in circles.
+- **There** it is a card, "<name>'s answer in <project>, passed on by its @ultimate", with their words, the questions, the agent's note apart and the way to where it was said. In the run that answers it, it counts as that person's message, with their rights there and checked again at use, for a day: for specialists, other projects' sessions and goals.
+- **Never** for what needs a message or answer typed there: settings, set-up, models, and the global Ultimate's list of what needs an owner's yes. Not for automations' scripts either.
+- **What stays open:** the agent picks where the words go, and the person doesn't see that beforehand.
 
 ## The global Ultimate
 

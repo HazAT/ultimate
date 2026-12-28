@@ -59,6 +59,7 @@ const refused = (why: string) => forbidden(`goals: ${why}`);
 
 const ASKING: Asking = {
 	tool: agentTool(GoalsKind.name, START_TOOL),
+	passed: true,
 	unseen: "only @ultimate's main conversation starts a goal, in the run that answers whoever asked",
 	refused: (why) => refused(`${why}. Use \`propose\` instead: whoever wants the goal presses Start`),
 };

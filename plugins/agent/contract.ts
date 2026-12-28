@@ -184,6 +184,27 @@ export const NoteEntry = agentPlugin.entry<Note>("note");
 export type BackData = { readonly compacted: boolean };
 export const BackEntry = agentPlugin.entry<BackData>("back");
 
+/**
+ * A person's own words in another chat, which the server passed on to an @ultimate or to the Ultimate above all projects, as
+ * the agent there asked (`ultimate.crew`). Only server code writes it, so its data is the record. `project`: where they said
+ * it, empty above all projects; `question`: the questions of the card they answered, empty for a message; `at`: when it was
+ * passed on; `by`: the session whose agent passed it on; `note`: what that agent adds, nobody's word.
+ */
+export type PassedData = {
+	readonly person: string;
+	readonly name: string;
+	readonly said: string;
+	readonly question: string;
+	readonly from: string;
+	readonly entry: number;
+	readonly project: string;
+	readonly to: string;
+	readonly at: number;
+	readonly by: string;
+	readonly note: string;
+};
+export const PassedEntry = agentPlugin.entry<PassedData>("passed");
+
 /** The global @ultimate's tool, for scripts, that calls `ProjectSetup`. */
 export const SET_UP_PROJECT = agentTool(GlobalKind.name, "set_up_project");
 

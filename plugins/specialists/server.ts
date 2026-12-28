@@ -41,7 +41,7 @@ import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/e
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type MainModel, MainModels, ultimateAt, ultimateIn } from "../agent/contract.server.ts";
-import type { Memory, MemoryLine } from "../agent/contract.ts";
+import { type Memory, type MemoryLine, PassedEntry } from "../agent/contract.ts";
 import { AnswerEntry, ASK } from "../ask/contract.ts";
 import { Fired } from "../automations/contract.ts";
 import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
@@ -370,7 +370,7 @@ const ASKING: Asking = {
 };
 /** The same for @ultimate's tool. */
 const TASKING: Asking = { ...ASKING, tool: TASK };
-const KINDS = { answer: AnswerEntry.kind, ask: ASK, fired: Fired.kind };
+const KINDS = { answer: AnswerEntry.kind, ask: ASK, fired: Fired.kind, passed: PassedEntry.kind };
 
 type AskArgs = { readonly id: SpecialistId; readonly subject: string; readonly text: string; readonly call: number };
 
