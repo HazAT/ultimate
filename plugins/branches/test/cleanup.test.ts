@@ -2,7 +2,16 @@
 // of them. On a real server: `finished.test.ts`.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	readlinkSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -152,10 +161,11 @@ describe("a cleanup's steps", () => {
 
 	it("ends what was left running in the worktree, detached and deaf to SIGTERM, and nothing outside it", async (t) => {
 		const started: number[] = [];
+		const ended: number[] = [];
 		t.after(() => {
-			for (const session of started)
+			for (const pid of [...started.map((session) => -session), ...ended])
 				try {
-					process.kill(-session, "SIGKILL");
+					process.kill(pid, "SIGKILL");
 				} catch (error) {
 					if (!isGone(error)) throw error;
 				}
@@ -185,33 +195,77 @@ describe("a cleanup's steps", () => {
 		mkdirSync(deeper);
 		const servers = [await detached(worktree), await detached(deeper)];
 		const other = await detached(outside);
+		// The same with `nohup` and a plain `&`, from a command without a terminal, as an agent's: its server and the child that left.
+		const plain = async (how: string) => {
+			const file = join(base, `${Math.random()}.pids`);
+			const shell = spawn(
+				"bash",
+				[
+					"-c",
+					`${how} bash -c 'trap "" TERM; (cd /; exec sleep 300) & echo $! >> ${file}; exec sleep 300' </dev/null >/dev/null 2>&1 & echo $! >> ${file}`,
+				],
+				{ cwd: worktree, stdio: "ignore", detached: true },
+			);
+			await new Promise((resolve) => shell.once("exit", resolve));
+			while (readFileSync(file, "utf8").trim().split("\n").length < 2)
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			const pids = readFileSync(file, "utf8").trim().split("\n").map(Number);
+			ended.push(...pids);
+			return pids;
+		};
+		const loose = [...(await plain("nohup")), ...(await plain(""))];
 		// What runs in its process session: the server, its child that left the worktree and what that runs.
 		const left = (session: number) =>
 			execFileSync("ps", ["-o", "sid=", "-e"], { encoding: "utf8" })
 				.split("\n")
 				.filter((sid) => Number(sid) === session).length;
 		assert.deepEqual([...servers, other].map(left), [3, 3, 3]);
-		// A person's terminal whose shell was taken into the worktree: a job of its inside, one elsewhere.
+		// A person's terminal: its shell elsewhere, a shell inside it taken into the worktree, with a job inside, one
+		// elsewhere, and a server it started in a session of its own.
 		const pidOf = (name: string) => Number(readFileSync(join(base, name), "utf8"));
-		const job = `cd ${worktree}; sleep 300 & echo $! > ${base}/in; (cd ${outside}; exec sleep 300) & echo $! > ${base}/out; echo $$ > ${base}/shell; wait`;
-		const terminal = spawn("script", ["-qec", `bash -c '${job}'`, "/dev/null"], { cwd: outside, stdio: "ignore" });
+		const nested = join(base, "nested.sh");
+		writeFileSync(
+			nested,
+			`sleep 300 & echo $! > ${base}/in
+(cd ${outside}; exec sleep 300) & echo $! > ${base}/out
+setsid sleep 300 </dev/null >/dev/null 2>&1 & echo $! > ${base}/server
+echo $$ > ${base}/nested
+wait
+`,
+		);
+		const terminal = spawn(
+			"script",
+			["-qec", `bash -c 'echo $$ > ${base}/shell; cd ${worktree} && bash ${nested}; wait'`, "/dev/null"],
+			{
+				cwd: outside,
+				stdio: "ignore",
+			},
+		);
 		t.after(() => terminal.kill("SIGKILL"));
-		while (!existsSync(join(base, "shell"))) await new Promise((resolve) => setTimeout(resolve, 20));
-		const shell = pidOf("shell");
-		started.push(shell);
+		while (!existsSync(join(base, "nested"))) await new Promise((resolve) => setTimeout(resolve, 20));
+		const [shell, inner] = [pidOf("shell"), pidOf("nested")];
+		started.push(shell, pidOf("server"));
 		const runs = (pid: number) =>
 			existsSync(`/proc/${pid}`) && !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
-		// It leads its session, on a terminal.
-		assert.equal(
-			execFileSync("ps", ["-o", "sid=,tty=", "-p", String(shell)], { encoding: "utf8" })
+		const sidAndTty = (pid: number) =>
+			execFileSync("ps", ["-o", "sid=,tty=", "-p", String(pid)], { encoding: "utf8" })
 				.trim()
-				.split(/\s+/)[0],
-			String(shell),
-		);
+				.split(/\s+/);
+		// The outer shell leads its session on a terminal; the inner one is on it too, but doesn't lead it.
+		assert.equal(sidAndTty(shell)[0], String(shell));
+		assert.deepEqual(sidAndTty(inner), sidAndTty(shell));
+		assert.equal(readlinkSync(`/proc/${inner}/cwd`), worktree);
 		await run();
 		removed();
 		assert.deepEqual([...servers, other].map(left), [0, 0, 3]);
-		assert.deepEqual([shell, pidOf("in"), pidOf("out")].map(runs), [true, false, true]);
+		assert.deepEqual(loose.map(runs), [false, false, false, false]);
+		assert.deepEqual([shell, inner, pidOf("in"), pidOf("out"), pidOf("server")].map(runs), [
+			true,
+			true,
+			true,
+			true,
+			false,
+		]);
 	});
 
 	it("goes on where the clearing itself was cut off", async () => {
