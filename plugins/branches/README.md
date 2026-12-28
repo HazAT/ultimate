@@ -156,6 +156,7 @@ Once a branch landed or was concluded and its session is idle, its worktree and 
   agent say; its agent would answer without a worktree, and `submit` refuses it.
 - **A timer in the store** holds the 2 days: a restart or a load of this plugin goes on with it. A session archived by a person meanwhile stays as they left it, also once they restore it.
 - Branches finished before this came were archived at once, and stay so.
+- **What it left running ends first,** whether its worktree goes or is kept: what its session's commands left behind, found by the session's memory group (`../shared/memory-group.ts`) wherever it went, also detached (`setsid`, `nohup`, `&`), with all it started and its process groups and sessions: SIGTERM, SIGKILL after 5 s. A process is never ended for its working folder alone, nor one on a terminal or what that started: a person's shell in the worktree stays, with its jobs. A branch at work is never touched. Linux with systemd only, and not for a clone on another machine.
 
 **It is kept, with the reason, while anything in it isn't on the target:** uncommitted changes, untracked files, commits, or a git repository inside it with
 work of its own. Then either its session commits and submits, or an Editor discards exactly what was shown to them.

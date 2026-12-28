@@ -23,6 +23,7 @@ import { ArchivedNow, chatOf } from "./chats.ts";
 import type { BranchId } from "./contract.ts";
 import { Away, type Clone } from "./elsewhere.ts";
 import { clearAside, type Holds, holdsOf, isAside, putBack, setAside } from "./holds.ts";
+import { endLeftovers } from "./leftovers.ts";
 import { PreviewsObject } from "./previews.ts";
 import { wordsOf } from "./reports.ts";
 import { BranchesStore } from "./stored.ts";
@@ -62,7 +63,7 @@ export type CleanupRows = {
 };
 
 /** What a cleanup does outside the store. Each may run again after it was done. */
-export const ACTS = { preview, idle, archive, back, holds, aside, clear };
+export const ACTS = { preview, idle, leftovers, archive, back, holds, aside, clear };
 
 /** Cleans up a branch, from wherever an earlier run got to. */
 export async function cleanUp(rows: CleanupRows, acts: typeof ACTS, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
@@ -71,6 +72,7 @@ export async function cleanUp(rows: CleanupRows, acts: typeof ACTS, ctx: Ctx<PiR
 			if (!row.removing) {
 				await acts.preview(row, ctx);
 				await acts.idle(row, ctx);
+				await acts.leftovers(row);
 				// Submitted or discarded while its session worked.
 				const now = await rows.get(ctx);
 				if (now === undefined) return;
@@ -125,6 +127,12 @@ async function clear({ folder, worktree, gitBranch, tip, clone }: Finished): Pro
 /** Ends the branch's preview: it runs from the worktree, which goes, and its link would show what didn't land. */
 async function preview({ branch }: Pick<Finished, "branch">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	await (await ctx.get(PreviewsObject, {})).close({ branch }, ctx);
+}
+
+/** Ends what the branch's session left running, whether the worktree goes or is kept. */
+async function leftovers({ clone, session }: Finished): Promise<void> {
+	// A clone's processes run on its machine, out of reach here.
+	if (clone === undefined && session !== null) await endLeftovers(session);
 }
 
 /** Waits until nothing runs in the branch's session; one archived or deleted is idle. */

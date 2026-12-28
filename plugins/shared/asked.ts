@@ -43,13 +43,15 @@ export type Place = { readonly session: SessionId; readonly conversation: Conver
 
 /**
  * `message`: the newest input of the run, by its entry. `question`: the questions of the cards answered, where there were
- * some. `origin`: where words passed on here were said first.
+ * some. `answered`: some of the words are an answer to a card, whose options its agent may have written. `origin`: where
+ * words passed on here were said first.
  */
 export type Asker = {
 	readonly person: PersonId;
 	readonly said: string;
 	readonly message: number;
 	readonly question?: string;
+	readonly answered?: true;
 	readonly origin?: { readonly session: SessionId; readonly entry: number };
 };
 
@@ -66,6 +68,11 @@ export type Asking = {
 	readonly alone?: boolean;
 	/** Whether a person's words passed on from another chat count as their message here; without it they are refused. */
 	readonly passed?: boolean;
+	/**
+	 * Refused where those inputs were said in more than one chat (one typed here counts as said here): whoever checks where
+	 * the words come from sees one place for all of them.
+	 */
+	readonly oneOrigin?: boolean;
 	/** Why, when the call isn't found under way in the conversation. */
 	readonly unseen: string;
 	readonly refused: (why: string) => Error;
@@ -223,9 +230,18 @@ export async function askerOf(at: Place, task: number, asking: Asking, kinds: Ki
 	if (newest === undefined) throw refused("this run answers nobody's message");
 	if (inputs.some(({ person }) => person !== newest.person))
 		throw refused("more than one person wrote since your last answer");
+	if (asking.oneOrigin && inputs.some(({ origin }) => origin?.session !== newest.origin?.session))
+		throw refused(
+			"what this run answers was said in more than one chat, and words go on from one at a time: answer, and ask them to say here again what is to go on",
+		);
 	const said = inputs.map((input) => input.said).reverse();
 	const questions = inputs.flatMap(({ question }) => (question ? [question] : [])).reverse();
-	return { ...newest, said: said.join("\n"), ...(questions.length > 0 && { question: questions.join("\n") }) };
+	return {
+		...newest,
+		said: said.join("\n"),
+		...(questions.length > 0 && { question: questions.join("\n") }),
+		...(inputs.some(({ answered }) => answered) && { answered: true }),
+	};
 }
 
 /** `entry` as a message a person typed; `undefined`: no input. Refused for any other input. */
@@ -253,7 +269,7 @@ export async function inputOf(
 	const author = inputAuthor(entry);
 	if (working && entry.kind === REPLY) {
 		const reply = await replyOf(entry.data as JsonObject, root);
-		if (reply !== undefined) return { ...reply, message: entry.id };
+		if (reply !== undefined) return { ...reply, message: entry.id, answered: true };
 	}
 	if (working && !alone && isReport(author, kinds)) return undefined;
 	// Inputs of other kinds carry what a page, a widget or a thread's agent wrote, also in a person's name.
@@ -267,7 +283,7 @@ export async function inputOf(
 		const words = reply.answers.flatMap(({ answer }) => answer);
 		const question = questions.map(({ text }) => text).join("\n");
 		const said = [...words, reply.note ?? ""].join("\n").trim();
-		return { person: author.person, said, message: entry.id, ...(question && { question }) };
+		return { person: author.person, said, message: entry.id, answered: true, ...(question && { question }) };
 	}
 	const parts = typeof message.content === "string" ? [] : saidParts(message.content, entry);
 	const said = parts.map((part) => (part.type === "text" ? part.text : "")).join("");

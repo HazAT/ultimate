@@ -1,7 +1,7 @@
 // What the global @ultimate may do in a run, decided on the server by what that run answers: nothing for somebody who is no
 // owner, nor for an agent that such a person may speak through; what needs the owner's yes only on a message or an answer they
 // typed themselves; and other sessions on an owner's word, their schedule, to follow up what it wrote there before, or to
-// answer an agent that wrote to it.
+// answer an agent that wrote to it. A project's @ultimate it may write to in any run, as its advice.
 import {
 	type Ctx,
 	isChordError,
@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { GlobalNow, type GlobalUltimate } from "../agent/contract.server.ts";
+import { GlobalNow, type GlobalUltimate, isStanding } from "../agent/contract.server.ts";
 import { mainOf } from "../shared/agents.ts";
 import { type Asking, hasWritten } from "./asker.ts";
 import type { Needs, Right } from "./own.ts";
@@ -70,9 +70,10 @@ export async function globalRefusal(
 	task: number,
 	needs: Needs,
 	others: readonly { readonly session: SessionId; readonly right: Right }[],
-	host: ServerRuntime["host"],
+	runtime: ServerRuntime,
 	root: Root,
 ): Promise<string> {
+	const { host } = runtime;
 	const owners = await ownersBehind({ session, conversation }, task, ASKING, root);
 	if (typeof owners === "string") return `crew: ${owners}`;
 	const { people, typed } = owners;
@@ -91,6 +92,8 @@ export async function globalRefusal(
 	const own = await mainOf(session, root);
 	for (const { session: other, right } of others) {
 		if (other === session) continue;
+		// A project's @ultimate, one it just set up too, takes its advice in any run: it is never a person's word there.
+		if (right === "send" && (await isStanding(other, runtime, root))) continue;
 		// Whose agent wrote here may be answered: who could speak through it was looked at above.
 		if (right === "send" && own !== undefined && (await hasWritten(other, { session, conversation: own }, root)))
 			continue;

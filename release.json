@@ -1,8 +1,19 @@
 {
-	"version": "2027.1.1",
-	"asOf": "9c39e132d8a317defa775837801700b4be221d8e",
-	"date": "2026-12-28T20:28:22.917Z",
+	"version": "2027.1.2",
+	"asOf": "2a5dc1beb469ec17527ff1909aea8ef4031f93fe",
+	"date": "2026-12-28T23:41:16.875Z",
 	"releases": [
+		{
+			"version": "2027.1.2",
+			"asOf": "2a5dc1beb469ec17527ff1909aea8ef4031f93fe",
+			"date": "2026-12-28T23:41:16.875Z",
+			"landings": 19,
+			"titles": [
+				"Cleanup ends only the session's own",
+				"No part of a wish gets lost",
+				"README: two new pictures"
+			]
+		},
 		{
 			"version": "2027.1.1",
 			"asOf": "9c39e132d8a317defa775837801700b4be221d8e",

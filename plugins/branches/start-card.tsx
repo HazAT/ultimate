@@ -41,7 +41,7 @@ export const startCard: ToolCard = {
  * `waitsFor` another branch, by its title (`undefined` for one the reader may not see).
  */
 type Shown = Omit<Branch, "state" | "waitsFor"> & {
-	readonly state: BranchState | "waiting" | "stopped" | "waitsFor";
+	readonly state: BranchState | "waiting" | "stopped" | "waitsFor" | "refused";
 	readonly other: string | undefined;
 };
 
@@ -53,6 +53,7 @@ const WORDS = {
 	landing: "stateLanding",
 	landed: "stateLanded",
 	failed: "stateFailed",
+	refused: "stateRefused",
 	closed: "stateClosed",
 	stopped: "stateStopped",
 	waitsFor: "stateWaitsForOne",
@@ -90,6 +91,9 @@ function Item({ call }: { readonly call: ItemCall }) {
 
 const READ = ["branches", "queue"] as const;
 
+/** An owner said no to its landing (`approval.ts`): it didn't break, it waits for its next try. */
+const REFUSED = /^.*, an owner, refused it/;
+
 /** Branch `id` as it is now; none where the reader isn't told of it, or it is gone. */
 function useBranch(session: SessionId, id: string | undefined): Shown | undefined {
 	const { repository } = useRepository(session);
@@ -103,7 +107,15 @@ function useBranch(session: SessionId, id: string | undefined): Shown | undefine
 	const rests = waitsFor !== null && found.state !== "starting";
 	return {
 		...found,
-		state: waits ? "waiting" : found.stopped ? "stopped" : rests ? "waitsFor" : found.state,
+		state: waits
+			? "waiting"
+			: found.stopped
+				? "stopped"
+				: rests
+					? "waitsFor"
+					: found.state === "failed" && REFUSED.test(found.last?.reason ?? "")
+						? "refused"
+						: found.state,
 		other: branches.rows.find(({ branch }) => branch === waitsFor)?.title,
 	};
 }

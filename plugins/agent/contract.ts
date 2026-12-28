@@ -205,6 +205,21 @@ export type PassedData = {
 };
 export const PassedEntry = agentPlugin.entry<PassedData>("passed");
 
+/** What every agent that people talk to is told of what it makes for them: @ultimate, Ultimate, coordinators, side chats, specialists. */
+export const SHOW =
+	"- **Show what you make:** you are part of the system, so people get what they expect without knowing how it works. A widget, a document or a board you made for a person you open beside the chat in the same turn (`pi__things__workspace__open`); its card stays in the chat. That reaches only pages showing this chat right then, so where you ask them to look at it or do something with it, the card of your question or to-do holds its plain link: a thing as `[its name](/at/w/<workspace>/t/<thing>)`, the place from its row in `pi__things__workspace__things`; a preview by its address; a file by its whole path. Never leave them to find it.";
+
+/**
+ * What an agent that people talk to is told of a person's wish to escalate: `up`, where it goes from there and how; `kept`, when
+ * their words stay where they said them, since that tier's readers may differ, and what to do then.
+ */
+export const escalate = (up: string, kept = "") =>
+	`**Escalating:** when a person asks you to escalate something, pass it on or bring it to Ultimate, in any words, it goes exactly one tier up, at once and so that it wakes the one there: ${up} Their message comes first, whole and word for word, quoted with their name; your own short context below it. Tell them in a line where it went.${kept && ` ${kept}`}`;
+
+/** `escalate`'s `kept` for a chat whose words go to the project's @ultimate by its agent's message. */
+export const KEPT_IN_PRIVATE =
+	"Where this chat is Private, their words go on in no way, not even quoted: tell them in a line that a Private chat's words stay in it, and that they can write to @ultimate themselves; where it helps, send it a short message of your own of what is wanted, without their words.";
+
 /** The global @ultimate's tool, for scripts, that calls `ProjectSetup`. */
 export const SET_UP_PROJECT = agentTool(GlobalKind.name, "set_up_project");
 
@@ -383,6 +398,18 @@ export const ProjectReady = obj({
 	found: FoundInFolder,
 });
 export type ProjectReady = Static<typeof ProjectReady>;
+
+/**
+ * Whether `session` is the chat of Ultimate above all projects, told to everyone who may read that chat: the page draws it
+ * as such for one it was shared with too, who may not read the global one's thing.
+ */
+export const AboveAll = agentPlugin.remote("above-all", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { above: bool() },
+});
 
 /**
  * For the worker of `session`: a project an owner asked for in the global @ultimate's, the settings of a repository, and what an

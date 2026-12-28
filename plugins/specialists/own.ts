@@ -17,7 +17,7 @@ import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Subject } from "./contract.chats.ts";
 import { specialistsPlugin } from "./plugin.ts";
 
-/** What the specialist's chat `session` is about, for its own worker. */
+/** Sets what the specialist's chat `session` is about, for its own worker; others read it with `ChatSubject` (`contract.subject.ts`). */
 export const SubjectOf = specialistsPlugin.remote("subject-of", {
 	version: 1,
 	params: { session: SessionId },

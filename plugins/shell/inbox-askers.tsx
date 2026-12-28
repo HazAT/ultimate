@@ -68,8 +68,14 @@ type SheetProps = ComponentProps<typeof RequestSheet>;
 
 export function SheetWithAsker({ BuiltIn, ...props }: Wraps<SheetProps>) {
 	const { state, requester } = props;
-	// Without a requester it is a card's in a chat, which says it by being there.
-	if (requester === undefined || state.shown === undefined) return <BuiltIn {...props} />;
+	if (state.shown === undefined) return <BuiltIn {...props} />;
+	// Without a requester it is a card's in a chat, where Pi Roam names the asker in its own words.
+	if (requester === undefined)
+		return (
+			<Guard fallback={<BuiltIn {...props} />} what="who asks, on a card's sheet">
+				<SheetOfCard BuiltIn={BuiltIn} {...props} request={state.shown} />
+			</Guard>
+		);
 	return (
 		<BuiltIn
 			{...props}
@@ -77,6 +83,22 @@ export function SheetWithAsker({ BuiltIn, ...props }: Wraps<SheetProps>) {
 				<Guard fallback={requester} what="who asks, in the Inbox">
 					<Requester request={state.shown}>{requester}</Requester>
 				</Guard>
+			}
+		/>
+	);
+}
+
+/** A card's sheet names who asks as the Inbox does; one this reader doesn't know of keeps Pi Roam's line. */
+function SheetOfCard({ BuiltIn, request, ...props }: Wraps<SheetProps> & { readonly request: RequestView }) {
+	const asker = useAsker(request, useKnown());
+	if (asker === undefined) return <BuiltIn {...props} />;
+	return (
+		<BuiltIn
+			{...props}
+			requester={
+				<div data-ultimate-requester="">
+					<AskerLine asker={asker} />
+				</div>
 			}
 		/>
 	);

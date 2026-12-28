@@ -28,7 +28,7 @@ export function askUltimate(specialists: SpecialistsId) {
 		callers: ["model"],
 		description:
 			"Asks this project's @ultimate to build or repair something you need for your work here: a tool, a skill or an ability that " +
-			"is missing, or one that is broken. One call for each gap, never the same again. It knows nothing of this chat, so say what you wanted to do, " +
+			"is missing, or one that is broken; or brings it what a person here asked you to escalate, their words first, whole and quoted with their name. One call for each gap, never the same again. It knows nothing of this chat, so say what you wanted to do, " +
 			"what is missing or how it fails (the command and its output), and how you would like to use it; not how to build it. " +
 			"Everyone who can open @ultimate's chat reads it: no secrets, nothing private. It is sent in your name, never as a person's word. The answer comes here by itself, maybe much later.",
 		parameters: obj({

@@ -9,6 +9,7 @@ import {
 	nul,
 	PI_WORKSPACE,
 	SessionId,
+	sessionOf,
 	type ThingId,
 	type ThingListRow,
 	ThingsList,
@@ -21,7 +22,7 @@ import { AgentKind, SessionWorkspace, type SubagentRow } from "@earendil-works/p
 import { namedContext, useHeldEach, useLocate, usePageSlot, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import type { RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useContext, useMemo } from "react";
-import { GlobalKind, StandingKind } from "../agent/contract.ts";
+import { AboveAll, GlobalKind, StandingKind } from "../agent/contract.ts";
 import { ScheduleKind } from "../automations/contract.ts";
 import { type Branch, type GithubRepository, type QueueItem, RepositoryKind } from "../branches/contract.ts";
 import { type ProjectLook, useProjectLooks } from "../branches/contract.web.ts";
@@ -199,12 +200,16 @@ const landerRow = ({ workspace, path }: WorkspaceRow, row: ThingListRow): ThingR
 	path,
 });
 
-/** The global Ultimate, for owners alone: its session's row among those right at Global, its memory and automations. */
+/**
+ * The global Ultimate: for owners its session's row among those right at Global, its memory and automations; for one its
+ * session was shared with, the row alone.
+ */
 export type Global = {
 	readonly row: WorkspaceRow;
 	/** Global itself, where the memory lives. */
 	readonly pi: WorkspaceId;
-	readonly memory: ThingId;
+	/** None for one who isn't an owner. */
+	readonly memory: ThingId | undefined;
 	/** The automations at Global, its own among them, which its row's menu opens instead of a row of their own. */
 	readonly automations: ThingId | undefined;
 };
@@ -214,18 +219,37 @@ export function useGlobal(model: RailModel): Global | undefined {
 	const level = root.kind === "ready" ? model.level(root.value) : undefined;
 	const pi = level?.workspace;
 	const here = useMemo(() => (pi === undefined ? [] : [{ workspace: pi }]), [pi]);
-	const { things } = useThingsOf(here, GlobalKind);
+	const { things, loading } = useThingsOf(here, GlobalKind);
 	const [held] = useHeldEach(GlobalKind.contract, things, SESSION);
-	const session = held?.kind === "ready" ? held.held.data.session : null;
-	const row = level?.sessions.find((each) => each.workspace === session);
-	const memory = things[0]?.thing;
-	const automations = useThingsOf(here, ScheduleKind).things[0]?.thing;
-	const isThere = row?.kind === "workspace" && pi !== undefined && memory !== undefined;
+	const owned = held?.kind === "ready" ? held.held.data.session : null;
+	// Looked for only once it is known that Global doesn't tell, as it tells owners.
+	const told = !loading && (held === undefined || !isLoading(held));
+	const shared = useShared(told && owned === null ? level?.sessions : undefined);
+	const row = level?.sessions.find((each) => each.workspace === (owned ?? shared));
+	const memory = owned === null ? undefined : things[0]?.thing;
+	const scheduled = useThingsOf(here, ScheduleKind).things[0]?.thing;
+	const automations = owned === null ? undefined : scheduled;
+	const isThere = row?.kind === "workspace" && pi !== undefined;
 	return useMemo(
 		() => (isThere ? { row, pi, memory, automations } : undefined),
 		[isThere, row, pi, memory, automations],
 	);
 }
+
+/** Which of `sessions`, right at Global, is the global Ultimate's, as the server tells whoever may read it. */
+function useShared(sessions: readonly RailRow[] | undefined): WorkspaceId | null {
+	const asked = useMemo(
+		() =>
+			(sessions ?? []).flatMap((each) =>
+				each.kind === "workspace" ? [{ session: sessionOf(each.workspace) }] : [],
+			),
+		[sessions],
+	);
+	const above = useHeldEach(AboveAll, asked, ABOVE);
+	const at = above.findIndex((each) => each.kind === "ready" && each.held.data.above);
+	return asked[at]?.session ?? null;
+}
+const ABOVE = ["above"] as const;
 
 const isProject = (row: RailRow): row is WorkspaceRow =>
 	row.kind === "workspace" && row.workspaceKind === Project.name && row.presence.kind === "present";
