@@ -213,6 +213,17 @@ function ChatKey({ project, part }: { readonly project: WorkspaceId; readonly pa
 | they are Participant or Viewer | `canStart` is false; the chats they may open are there |
 | the specialist's file is gone | `canStart` is false; its chats are there |
 
+**What a chat is about, for a worker in it** (a prompt section, a tool), from [`contract.subject.ts`](contract.subject.ts), read only:
+
+```ts
+import { ChatSubject } from "ultimate-roam-independent/specialists/contract.subject";
+
+// `session`: the chat the worker runs in. `subject`: a string, or null when nothing is said yet or it is no specialist's chat.
+const subject = await chord(async (ctx) => (await ctx.get(ChatSubject, { session })).subject.value, context);
+```
+
+Only that session's own workers are let in; any other caller is refused. It changes by itself when the specialist sets another subject. Where `ultimate.specialists` is off or older than this, the call fails: catch it and say nothing.
+
 Don't name `ultimate.specialists` under `requires`: your plugin works without it. For people's pages only: an agent and server code are refused.
 
 ## How it works

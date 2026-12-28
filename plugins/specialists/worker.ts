@@ -44,10 +44,11 @@ import { StandingKind } from "../agent/contract.ts";
 import { ASK } from "../ask/contract.ts";
 import { answerOf } from "../shared/answer-of.ts";
 import { isRewritten } from "../shared/rewritten.ts";
+import { ChatSubject } from "./contract.subject.ts";
 import { type Mine, SpecialistsKind } from "./contract.ts";
 import { ASK_ULTIMATE } from "./names.ts";
 import { givenOf, isGiven, missingTools, namesOf, onlyGroups, onlySkills } from "./narrow.ts";
-import { AnswerOf, SAID_MAX, SubjectOf } from "./own.ts";
+import { AnswerOf, SAID_MAX } from "./own.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { identity, memoryText, type Other, specialistText, subjectText, ultimateText } from "./prompt.ts";
 import { askSpecialist, askUltimate, commitFiles, look, recall, remember, setSubject, task } from "./tools.ts";
@@ -212,7 +213,7 @@ export default defineFacet((host) => {
 						const bounded = withAbortSignal(AbortSignal.timeout(LOAD_MS), context);
 						try {
 							const subject = await chord(async (ctx) => {
-								const of = await ctx.get(SubjectOf, { session });
+								const of = await ctx.get(ChatSubject, { session });
 								return of.subject.value;
 							}, bounded);
 							return subject === null ? undefined : subjectText(subject);
