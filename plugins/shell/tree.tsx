@@ -523,22 +523,25 @@ function useHeadModel(
 	// The project's menu reads its own facts and its parent's; @ultimate's its own and the project's.
 	const above = menus.source.useFacts(menus.levelsOf(project).parent);
 	return useMemo(() => {
-		const state = { ...model.state, useOpening: () => (open ? "person" : "folded") } as const;
+		const isHead = (row: RailRow) =>
+			lead !== undefined && row.kind === "workspace" && row.workspace === project.workspace;
+		const state = {
+			...model.state,
+			useOpening: () => (open ? "person" : "folded"),
+			// Pi Roam's row calls it at its top, as the hook it is. It calls both hooks every time, with @ultimate or
+			// without: one that comes or goes while the row stands would change the row's hooks, and React throws.
+			useSelected: (row: RailRow) => {
+				// biome-ignore lint/correctness/useHookAtTopLevel: in the model's own hook, see above.
+				const self = model.state.useSelected(row);
+				// biome-ignore lint/correctness/useHookAtTopLevel: in the model's own hook, see above.
+				const its = model.state.useSelected(lead ?? row);
+				return self || (isHead(row) && its);
+			},
+		} as const;
 		if (lead === undefined) return { ...model, state, toggle: turn };
-		const isHead = (row: RailRow) => row.kind === "workspace" && row.workspace === project.workspace;
 		return {
 			...model,
-			state: {
-				...state,
-				// Pi Roam's row calls it at its top, as the hook it is, and it calls both hooks every time.
-				useSelected: (row) => {
-					// biome-ignore lint/correctness/useHookAtTopLevel: in the model's own hook, see above.
-					const self = model.state.useSelected(row);
-					// biome-ignore lint/correctness/useHookAtTopLevel: in the model's own hook, see above.
-					const its = model.state.useSelected(lead);
-					return self || (isHead(row) && its);
-				},
-			},
+			state,
 			toggle: turn,
 			linkOf: (row) => model.linkOf(isHead(row) ? lead : row),
 			press: (row, preHold) => model.press(isHead(row) ? lead : row, preHold),
