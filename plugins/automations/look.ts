@@ -28,6 +28,8 @@ export type Looked =
 			readonly more: number;
 			/** Why what it watches is over; empty: it isn't. */
 			readonly over: string;
+			/** What a plugin's own look did; empty for a script. */
+			readonly line: string;
 	  }
 	| { readonly ok: false; readonly why: string; readonly signedOut: boolean };
 
@@ -96,10 +98,32 @@ export function answerIn(said: string): Looked {
 		return failed("it has to print { seen, news }: what it has seen now, and a list");
 	const seen = JSON.stringify(answer.seen);
 	if (seen.length > SEEN) return failed(`what it has seen is longer than ${SEEN} characters: keep ids or times alone`);
+	const found = newsIn(answer.news);
+	if (typeof found === "string") return failed(found);
+	const over = typeof answer.over === "string" ? cut(answer.over, TITLE) : "";
+	return { ok: true, seen, ...found, over, line: "" };
+}
+
+/**
+ * What a plugin's own look answered (`OwnLooks` in `contract.server.ts`), in a script's terms, with the line that says
+ * what it did. A plugin keeps what it has seen itself.
+ */
+export function ownAnswerIn(answer: unknown): Looked {
+	if (isObject(answer) && typeof answer.failed === "string")
+		return { ok: false, why: cut(answer.failed, WHY) || "it failed", signedOut: false };
+	if (!isObject(answer) || typeof answer.line !== "string")
+		return failed("the plugin answered neither { line, news } nor { failed }");
+	const found = newsIn(Array.isArray(answer.news) ? answer.news : []);
+	if (typeof found === "string") return failed(found);
+	return { ok: true, seen: "", ...found, over: "", line: cut(answer.line.replace(/\s+/g, " "), TITLE) };
+}
+
+/** News as far as they have the right form, and how many were left out; a text: what is wrong with them. */
+function newsIn(list: readonly unknown[]): { news: News[]; more: number } | string {
 	const news: News[] = [];
-	for (const one of answer.news.slice(0, NEWS)) {
+	for (const one of list.slice(0, NEWS)) {
 		if (!isObject(one) || typeof one.title !== "string" || one.title.trim() === "")
-			return failed("each of its news needs a title");
+			return "each of its news needs a title";
 		news.push({
 			title: cut(one.title.replace(/\s+/g, " "), TITLE),
 			text: typeof one.text === "string" ? cut(one.text, TEXT) : "",
@@ -107,8 +131,7 @@ export function answerIn(said: string): Looked {
 			asks: one.asks === true,
 		});
 	}
-	const over = typeof answer.over === "string" ? cut(answer.over, TITLE) : "";
-	return { ok: true, seen, news, more: Math.max(0, answer.news.length - NEWS), over };
+	return { news, more: Math.max(0, list.length - NEWS) };
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

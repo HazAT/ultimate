@@ -19,6 +19,7 @@
 		]
 	},
 	"exports": {
+		"./automations/contract.server": "./plugins/automations/contract.server.ts",
 		"./specialists/contract.chats": "./plugins/specialists/contract.chats.ts"
 	},
 	"engines": {

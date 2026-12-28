@@ -14,12 +14,15 @@ import {
 	type StoreSelf,
 	sleep,
 	type Tx,
+	until,
+	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
+import { type OwnLook, OwnLooks } from "./contract.server.ts";
 import { AUTOMATIONS_MAX, type AutomationId, type News, type Problem, type ScheduleId } from "./contract.ts";
 import { toJudge, type Verdict, verdictIn } from "./judge.ts";
-import { type Looked, runScript } from "./look.ts";
+import { type Looked, ownAnswerIn, runScript } from "./look.ts";
 import { Judging } from "./own.ts";
 import { lastOf, type RunRow, Runs } from "./runs.ts";
 import type { Schedule } from "./schedule.ts";
@@ -33,6 +36,9 @@ const AT_ONCE = 2;
 /** How often a model that gives no answer is asked for a verdict, and how long after the first time, in ms. */
 const JUDGED = 2;
 const JUDGED_AGAIN = 5_000;
+/** How long a look waits for its plugin's code after a start or a reload, and for its new code after a failure, in ms. */
+const PLUGIN_WAIT = 60_000;
+const RELOAD_WAIT = 30_000;
 
 export function storeOf(self: StoreSelf<PiRoamPrincipal>) {
 	const rows = self.table(Rows);
@@ -93,6 +99,42 @@ export function storeOf(self: StoreSelf<PiRoamPrincipal>) {
 	const looked = (script: string, known: string, name: string, ctx: Context): Promise<Looked> => {
 		const folder = join(runtime.value.home, ".local", "share", "ultimate-automations", name);
 		return runScript(script, known, folder, ctx.abortSignal ?? new AbortController().signal);
+	};
+	const ownLooks = self.registry(OwnLooks);
+	/** Until `plugin`'s look is not `was`, at most `ms`; `undefined`: it is off. */
+	const ownLookOf = async (plugin: string, was: OwnLook["look"] | undefined, ms: number, ctx: Context) => {
+		const now = ownLooks.value.get(plugin)?.value.look;
+		if (now !== undefined && now !== was) return now;
+		const wait = withAbortSignal(AbortSignal.timeout(ms), ctx);
+		try {
+			const lookOf = (looks: typeof ownLooks.value) => looks.get(plugin)?.value.look;
+			return lookOf(await until(ownLooks, (looks) => (lookOf(looks) ?? was) !== was, wait));
+		} catch (error) {
+			ctx.abortSignal?.throwIfAborted();
+			if (!wait.abortSignal?.aborted) throw error;
+			return ownLooks.value.get(plugin)?.value.look;
+		}
+	};
+	/** What plugin `name`'s own look of `key` answers; asked again of its new code where a reload cut it off. */
+	const ownLooked = async (
+		{ name, key }: { name: string; key: string },
+		fire: number,
+		ctx: Context,
+	): Promise<Looked> => {
+		for (let look = await ownLookOf(name, undefined, PLUGIN_WAIT, ctx); ; ) {
+			if (look === undefined) return { ok: false, why: `the plugin ${name} is off`, signedOut: false };
+			try {
+				const answer = await runtime.value.host.root((root) => look!({ key, fire }, root), ctx);
+				return ownAnswerIn(answer);
+			} catch (error) {
+				ctx.abortSignal?.throwIfAborted();
+				const was = look;
+				look = await ownLookOf(name, was, RELOAD_WAIT, ctx);
+				if (look !== was) continue;
+				const why = error instanceof Error ? error.message : String(error);
+				return { ok: false, why: why || "it failed", signedOut: false };
+			}
+		}
 	};
 	/** What the model of `session` says of `news`; it counts where there is none, or no usable answer. */
 	const judged = async (
@@ -190,6 +232,7 @@ export function storeOf(self: StoreSelf<PiRoamPrincipal>) {
 		pausedBy,
 		inTurn,
 		looked,
+		ownLooked,
 		judged,
 		changeRun,
 		dropWith,

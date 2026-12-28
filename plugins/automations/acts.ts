@@ -16,6 +16,7 @@ import {
 	type Automation,
 	type AutomationId,
 	type By,
+	isOwnLook,
 	type Last,
 	type LookInput,
 	type Run,
@@ -226,7 +227,9 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				else if (found.schedule.kind !== "once") await checked(party, found.schedule, root);
 				if (schedule?.kind === "context") await listFor(found.session, true, root);
 				const by = await actorOf(party, root);
-				if (look !== undefined || found.look !== null) {
+				if ((look !== undefined || startOver === true) && found.madeBy.kind === "plugin")
+					throw wrong(`it belongs to ${found.madeBy.name}, whose own code says what it does`);
+				if (look !== undefined || (found.look !== null && !isOwnLook(found))) {
 					if (look !== null) timed(schedule ?? found.schedule);
 					if (look !== undefined && party.kind !== "agent") throw refused(NO_SCRIPT);
 					// From now on it runs for the caller, whatever they change.
@@ -255,7 +258,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				if (found.state === "done") throw wrong("it is done: give it a new time instead");
 				if (found.schedule.kind !== "once") await checked(party, found.schedule, root);
 				const by = await actorOf(party, root);
-				if (found.look !== null) await looker(by, found.session, root);
+				if (found.look !== null && !isOwnLook(found)) await looker(by, found.session, root);
 				return readable(there(await store.resume({ automation, by }, root)), party, root);
 			}),
 		run: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>

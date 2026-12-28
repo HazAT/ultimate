@@ -6,8 +6,8 @@ import { NUDGE_TEXT } from "./by-self.ts";
 import type { Automation, AutomationId, By } from "./contract.ts";
 import { peopleOf, personOf } from "./rights.ts";
 import { nextOf, type Schedule, ScheduleError } from "./schedule.ts";
-import { NEVER, NONE, type Row } from "./store-tables.ts";
-import type { Listed, Made } from "./stored.ts";
+import { NEVER, NONE, type Row, type StoredLook } from "./store-tables.ts";
+import type { Listed, Made, OwnLook } from "./stored.ts";
 
 /** The columns of `schedule` waiting from `now` on. */
 export const armed = (schedule: Schedule, now: number, seen: EpochMs) => ({
@@ -19,12 +19,23 @@ export const armed = (schedule: Schedule, now: number, seen: EpochMs) => ({
 	seen,
 	armed: 1,
 });
+/** How a plugin's own look is stored. */
+export const ownLook = ({ plugin, key, rule, to }: OwnLook): StoredLook => ({
+	script: "",
+	rule,
+	question: null,
+	to,
+	signIn: null,
+	plugin: { name: plugin, key },
+});
+
 export const resting = { nextAt: NEVER, waiting: 0, shown: 0 } as const;
 
-export const newRow = ({ by, ...made }: Made, seen: EpochMs): Row => {
+export const newRow = ({ by, look, ...made }: Made, seen: EpochMs): Row => {
 	const now = epochNow();
 	return {
 		...made,
+		...(look === undefined ? {} : { look: { ...look, plugin: null } }),
 		...armed(made.schedule, now, seen),
 		automation: uuidv7() as string as AutomationId,
 		bar: 0,
