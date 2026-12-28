@@ -15,7 +15,19 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { Attempt, Automation, AutomationId, By, Fullness, LookInput, Name, Run, ScheduleId, Text } from "./contract.ts";
+import {
+	Attempt,
+	Automation,
+	AutomationId,
+	By,
+	Fullness,
+	LookInput,
+	Name,
+	NewsTo,
+	Run,
+	ScheduleId,
+	Text,
+} from "./contract.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { Schedule } from "./schedule.ts";
 
@@ -39,6 +51,10 @@ export type Made = Static<typeof Made>;
 const Listed = obj({ list: ScheduleId, automation: Automation });
 export type Listed = Static<typeof Listed>;
 
+/** A look by plugin `plugin`'s own code, for its key `key` (`OwnLooks`). */
+const OwnLook = obj({ plugin: str(), key: str(), rule: str(), to: NewsTo });
+export type OwnLook = Static<typeof OwnLook>;
+
 /** A bar that is shown. */
 const BarRow = obj({ automation: AutomationId, fullness: Fullness, bySelfAt: union([EpochMs, nul()]) });
 
@@ -54,8 +70,11 @@ export const AutomationsStore = automationsPlugin.local("store", {
 		byKey: method(obj({ key: str() }), union([Listed, nul()])),
 		/** The one of this key, made if there is none; `null` when its list is full. */
 		make: method(Made, OrNone),
-		/** Makes the one of this key, or brings it in line (`Automations.ensure`); `null` when its list is full. */
-		ensure: method(obj({ ...MADE, bar: opt(bool()), paused: opt(bool()) }), OrNone),
+		/**
+		 * Makes the one of this key, or brings it in line (`Automations.ensure`); `null` when its list is full. Without `own`
+		 * one that looked with a plugin's code sends its text from now on.
+		 */
+		ensure: method(obj({ ...MADE, bar: opt(bool()), paused: opt(bool()), own: opt(OwnLook) }), OrNone),
 		/** Changes what is given; `by` is who it runs for from now on. `null`: gone. */
 		update: method(
 			obj({

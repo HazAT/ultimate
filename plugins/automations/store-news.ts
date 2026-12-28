@@ -65,7 +65,8 @@ export function serveNews(
 ) {
 	/** In `tx`, `row` found nothing for anybody at `at`: asks whether it is still needed, or pauses it unanswered. */
 	const quiet = (tx: Tx, row: Row, at: EpochMs): Partial<Row> => {
-		if (row.state !== "on") return {};
+		// A plugin's own look is its plugin's to end.
+		if (row.state !== "on" || (row.look?.plugin ?? null) !== null) return {};
 		if (row.neededAskedAt > 0)
 			return at - row.neededAskedAt < PATIENCE ? {} : { ...resting, state: "paused", problem: "unneeded" };
 		if (at - row.quietSince < QUIET) return {};

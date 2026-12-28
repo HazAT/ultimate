@@ -1,5 +1,6 @@
 // Tables of earlier versions, opened by the code now: every automation is as it was, none became a bar, and nobody knows
-// when a context was asked for that was measured before. One that looks with a script still wakes its agent.
+// when a context was asked for that was measured before. One that looks with a script still wakes its agent, and still
+// looks with its script.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +25,7 @@ import { openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type AutomationId, ScheduleKind } from "../contract.ts";
 import { automationsPlugin } from "../plugin.ts";
-import { Rows, RowsV1, RowsV2, RowsV3, RowsV4, RowsV5 } from "../store.ts";
+import { Rows, RowsV1, RowsV2, RowsV3, RowsV4, RowsV5, RowsV6 } from "../store.ts";
 
 /** The store's name, whose table it is. */
 const Store = automationsPlugin.local("store", {
@@ -121,7 +122,9 @@ it("opens what version 4 stored: its news still goes to its agent", async () => 
 			return { run: (_args, ctx) => self.tx(async (tx) => tx.put(rows, row) ?? null, ctx) };
 		});
 	});
-	assert.deepEqual(await opened(write), [{ ...row, told: 0, look: { ...look, to: "agent", signIn: null } }]);
+	assert.deepEqual(await opened(write), [
+		{ ...row, told: 0, look: { ...look, to: "agent", signIn: null, plugin: null } },
+	]);
 });
 
 it("opens what version 5 stored: whoever it runs for stays", async () => {
@@ -136,6 +139,18 @@ it("opens what version 5 stored: whoever it runs for stays", async () => {
 		});
 	});
 	assert.deepEqual(await opened(write), [row]);
+});
+
+it("opens what version 6 stored: its script still looks", async () => {
+	const look = { script: "1", rule: "it grows", question: "Does it?", to: "inbox", signIn: null } as const;
+	const row = { ...kept, bar: 0, shown: 0, armed: 1, ...LOOKS, look };
+	const write = defineFacet((host) => {
+		host.serve(Store, (_params, self) => {
+			const rows = self.table(RowsV6);
+			return { run: (_args, ctx) => self.tx(async (tx) => tx.put(rows, row) ?? null, ctx) };
+		});
+	});
+	assert.deepEqual(await opened(write), [{ ...row, look: { ...look, plugin: null } }]);
 });
 
 /** What the store of `facet` answers over the database at `path`. */

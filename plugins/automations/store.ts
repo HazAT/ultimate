@@ -13,7 +13,7 @@ import { serveNews } from "./store-news.ts";
 import { reads } from "./store-reads.ts";
 import { AutomationsStore } from "./stored.ts";
 
-export { Cards, Rows, RowsV1, RowsV2, RowsV3, RowsV4, RowsV5 } from "./store-tables.ts";
+export { Cards, Rows, RowsV1, RowsV2, RowsV3, RowsV4, RowsV5, RowsV6 } from "./store-tables.ts";
 export { AutomationsStore } from "./stored.ts";
 
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {

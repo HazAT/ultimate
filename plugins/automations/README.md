@@ -145,6 +145,19 @@ await automations.remove({ plugin: "acme.reports", key: report }, ctx);
 `ensure` makes the automation of this key or brings it in line; the same call again changes nothing. A pause stays unless you give `paused: false`. `for` names the person or agent whose right is checked at each fire. Left out, it
 runs on the plugin's own.
 
+**A look of the plugin's own.** With `look`, the automation doesn't send its text: at each fire it runs the plugin's own code, contributed to `OwnLooks`, and stands in the project's list like any other, with its schedule, the
+last run's line, the switch that pauses it and **Check now**. It needs a time and `for` with a person, whom its cards reach; people can't delete it, and no agent gives it a script.
+
+```ts
+self.contribute(OwnLooks, { plugin: "acme.reports", look: async ({ key, fire }, ctx) => ({ line: "12 reports sent" }) });
+await automations.ensure({ ...asAbove, for: owner, look: { rule: "reports can't be sent for a day" } }, ctx);
+```
+
+- **What it answers:** `{ line, news? }` or `{ failed }`. News go where `look.to` says (the Inbox when left out); a line without news is an update that tells nobody; neither is "nothing new".
+- **A failure** is tried again within the hour. Once looks have failed for a day the person gets the card of a look that can't look, once, and it goes by itself once one works. It is never asked whether it is still needed.
+- **A look may take hours.** A restart of the Pi or a reload of the plugin cuts it off; it is asked again with the same `fire`, so it can go on or answer from what it keeps. Fires meanwhile are taken into it.
+- **Paused**, it doesn't fire, and a look under way counts no more once it ends: the plugin reads `read` to rest its own work meanwhile.
+
 `contract.web.ts`: `isToRead` tells a card that is only to read from a request that waits.
 
 `contract.worker.ts`: `Judges` is where a plugin on a session's worker offers the model that judges news; `ultimate.functions` does. Without one all news counts.

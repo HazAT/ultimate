@@ -94,12 +94,19 @@ export const RowsV3 = evolveTable(RowsV2, (t) =>
 const LOOK = { script: str(), rule: str(), question: union([str(), nul()]) };
 /** A look as version 4 stored it: never to be changed. */
 const StoredLookV1 = obj(LOOK);
-/** A look as it is stored: without the bounds the wire has. */
-const StoredLook = obj({
+const LOOK_V2 = {
 	...LOOK,
 	to: NewsTo,
 	signIn: union([obj({ title: str(), why: str(), command: str() }), nul()]),
-});
+};
+/** A look as version 5 stored it: never to be changed. */
+const StoredLookV2 = obj(LOOK_V2);
+/**
+ * A look as it is stored: without the bounds the wire has. `plugin`: the plugin whose own code looks, with its key, and
+ * `script` is empty; `null`: the script looks.
+ */
+const StoredLook = obj({ ...LOOK_V2, plugin: union([obj({ name: str(), key: str() }), nul()]) });
+export type StoredLook = Static<typeof StoredLook>;
 /** Version 4: those that look with a script before they send anything. */
 export const RowsV4 = evolveTable(RowsV3, (t) =>
 	t
@@ -126,7 +133,7 @@ export const RowsV5 = evolveTable(RowsV4, (t) =>
 	t
 		.json(
 			"look",
-			json(StoredLook, {
+			json(StoredLookV2, {
 				version: 2, // where news goes, and how to sign in again
 				migrate: (old) => ({ ...(old as Static<typeof StoredLookV1>), to: "agent" as const, signIn: null }),
 			}),
@@ -136,7 +143,23 @@ export const RowsV5 = evolveTable(RowsV4, (t) =>
 );
 const behind = () => json(By, { version: 2, migrate: (old) => old as By }); // the others an agent acts for
 /** Version 6: with everybody whose word stood behind the run that made or set it. */
-export const Rows = evolveTable(RowsV5, (t) => t.json("madeBy", behind()).json("setBy", behind()));
+export const RowsV6 = evolveTable(RowsV5, (t) => t.json("madeBy", behind()).json("setBy", behind()));
+/** Version 7: those that look with a plugin's own code. */
+export const Rows = evolveTable(RowsV6, (t) =>
+	t.json(
+		"look",
+		json(StoredLook, {
+			version: 3, // a plugin's own look
+			// A cell is read as it was written: one of version 1 may still be there.
+			migrate: (old, from) => ({
+				...(from === 1
+					? { ...(old as Static<typeof StoredLookV1>), to: "agent" as const, signIn: null }
+					: (old as Static<typeof StoredLookV2>)),
+				plugin: null,
+			}),
+		}),
+	),
+);
 export type Row = RowOf<ColumnsOf<typeof Rows>>;
 
 /** The cards under way: the request of each, so that one is found again after a crash. */

@@ -15,7 +15,7 @@ import { personOf } from "./rights.ts";
 import type { Bars } from "./store-bars.ts";
 import type { Store } from "./store-context.ts";
 import type { Fires } from "./store-fire.ts";
-import { armed, automationOf, listed, newRow, resting, takenOver } from "./store-rows.ts";
+import { armed, automationOf, listed, newRow, ownLook, resting, takenOver } from "./store-rows.ts";
 import type { Row } from "./store-tables.ts";
 import type { AutomationsStore } from "./stored.ts";
 
@@ -64,13 +64,15 @@ export function changeMethods(
 			wake();
 			return row === null ? null : automationOf(row);
 		},
-		ensure: async ({ paused, bar = false, ...made }, ctx) => {
+		// A plugin gives no script: its look is its own code.
+		ensure: async ({ paused, bar = false, own, look: _script, ...made }, ctx) => {
 			const seen = await seenOf(made.schedule, ctx);
+			const look = own === undefined ? undefined : ownLook(own);
 			const row = await self.tx(async (tx) => {
 				const known = await firstOf(tx, made.key);
 				if (known === undefined) {
 					if ((await roomIn(tx, made.list)) === 0) return null;
-					const fresh = { ...newRow(made, seen), bar: bar ? 1 : 0 };
+					const fresh = { ...newRow(made, seen), bar: bar ? 1 : 0, ...(look === undefined ? {} : { look }) };
 					const row: Row = paused === true ? { ...fresh, ...resting, state: "paused" } : fresh;
 					tx.put(rows, row);
 					return row;
@@ -80,8 +82,11 @@ export function changeMethods(
 				const again = !isDeepStrictEqual(known.schedule, made.schedule);
 				const rest = paused === true || (paused === undefined && known.state === "paused");
 				const wakes = again ? !rest : paused === false && known.state === "paused";
+				// A look an agent gave it stays; one of the plugin's own goes with the plugin's word.
+				const looks = look !== undefined || (known.look?.plugin ?? null) !== null;
 				const set: Partial<Row> = {
 					...fields,
+					...(looks ? { look } : {}),
 					bar: bar ? 1 : 0,
 					setBy: by,
 					...(wakes ? armed(made.schedule, epochNow(), seen) : {}),
@@ -113,7 +118,7 @@ export function changeMethods(
 					...(personOf(row.setBy) === personOf(by) ? {} : { told: 0 }),
 				};
 				if (look === undefined && !(startOver && row.look !== undefined)) return set;
-				if (look !== undefined) set.look = look ?? undefined;
+				if (look !== undefined) set.look = look === null ? undefined : { ...look, plugin: null };
 				Object.assign(set, { failures: 0, told: 0 });
 				// One under way counts no more; the new one looks at once.
 				const now = { ...row, ...set, calledOff: row.fires };
