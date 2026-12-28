@@ -865,6 +865,14 @@ a.pageTitle:hover {
 	color: var(--u-brand);
 }
 
+/* How long a step took. */
+.took {
+	flex: none;
+	color: var(--u-faint);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	white-space: nowrap;
+}
+
 /* The step that runs now: a square in the colour of what works, and how long it still may. */
 .now {
 	flex: none;
