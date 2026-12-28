@@ -68,7 +68,7 @@ ones that are there already go with `undo --patches`, below.
 
 ### Only some of the plugins
 
-Nine plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, read aloud, screen recordings, Claude Code and reader mode. To add only them to a Pi Roam, run this on its machine:
+Some plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, read aloud, screen recordings, Claude Code, reader mode and video ([the list](#independent-plugins)). To add only them to a Pi Roam, run this on its machine:
 
 ```sh
 pi-roam plugin install git:github.com/HazAT/ultimate@roam
@@ -79,7 +79,7 @@ Screen recordings show no card that way ([why](plugins/recordings/README.md#limi
 **This way needs `npm`,** in the `PATH` Pi Roam was started with: pi.dev's installer doesn't bring it, and without it the command stops with "installing its dependencies failed" and Pi Roam's log says
 "spawn npm ENOENT". The command that installs the whole of Ultimate needs no `npm`.
 
-It brings all ten; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
+It brings all of them; switch off what you don't want on Pi Roam's Plugins page. If you want the whole of Ultimate later, run the command above: it takes this address off by itself, and settings and data stay.
 
 **A Pi Roam from npm** can also take all of Ultimate from npm's package: `pi-roam plugin install npm:ultimate`. Its Plugins page updates it then. That way gets no patches and no `ultimate update`,
 and taking it off there leaves Ultimate's Admin rights in place; the command above is the way we try end to end.
