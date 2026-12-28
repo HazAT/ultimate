@@ -110,13 +110,14 @@ export const MARK_READ = shellPlugin.id("mark-read");
 export function useStandingModel(
 	model: RailModel,
 	workspace: WorkspaceId,
-	thing: Ours["memory"],
+	/** None where this person may not read it. */
+	thing: Ours["memory"] | undefined,
 	title: "memory" | "globalMemory",
 	/** The global one's: they have no row of their own. */
 	automations?: ThingId,
 ): RailModel {
 	const links = useLinks();
-	const href = links.href({ kind: "thing", workspace, thing });
+	const href = thing && links.href({ kind: "thing", workspace, thing });
 	const listed = automations && links.href({ kind: "thing", workspace, thing: automations });
 	const facts = model.source.useFacts(workspace);
 	const starts =
@@ -129,10 +130,10 @@ export function useStandingModel(
 			icon: NeurologyIcon,
 			danger: false,
 			kind: "link",
-			href,
+			href: href ?? "",
 		} as const;
 		const items = [
-			memory,
+			...(href === undefined ? [] : [memory]),
 			...(listed === undefined
 				? []
 				: [

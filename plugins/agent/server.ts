@@ -1,22 +1,26 @@
 // @ultimate on the server: who may make one, what it is for a caller, its session made once it exists.
 
 import {
+	allow,
 	type Ctx,
 	callerKeyOf,
 	constant,
 	defineFacet,
+	deny,
 	type FacetHost,
 	forbidden,
 	invalid,
+	PI_WORKSPACE,
 	Pi,
 	type PiRoamPrincipal,
 	sessionOf,
 	until,
+	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { OwnerAccess, Things, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
+import { OwnerAccess, SessionAccess, Things, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, GlobalSession, MainModels, Ultimates } from "./contract.server.ts";
-import { GlobalKind, StandingKind } from "./contract.ts";
+import { AboveAll, GlobalKind, StandingKind } from "./contract.ts";
 import { MEMORY_LIMIT } from "./memory.ts";
 import { messages } from "./messages.ts";
 import { serveNow } from "./now.ts";
@@ -27,6 +31,8 @@ import { AgentStore, type StandingRow, serveStore } from "./store.ts";
 const MANY = 1_000;
 
 type Kind = typeof StandingKind | typeof GlobalKind;
+
+const NOT_TOLD = deny("agent: only people who may read this chat are told whose it is");
 
 export default defineFacet((host) => {
 	serveStore(host);
@@ -45,6 +51,28 @@ export default defineFacet((host) => {
 			),
 		};
 	});
+	host.serve(
+		AboveAll,
+		({ session }, _principal, _admitted, self) => {
+			const all = self.liveQuery(self.get(AgentStore, {}).standings.all, {}, { first: MANY });
+			// The global one's @ultimate lives right at Pi, as no project's does.
+			const pi = self.get(Workspace, { workspace: PI_WORKSPACE }).info;
+			return {
+				above: self.derive([all, pi], ([{ rows }, info]) =>
+					rows.some((row) => row.session === session && row.project === info?.workspace),
+				),
+			};
+		},
+		{
+			admit: ({ session }, principal, self) => {
+				if (principal.kind !== "person") return constant(NOT_TOLD);
+				const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(principal) });
+				return self.derive([answer], ([access]) =>
+					access?.ticks.includes("read") === true ? allow({}) : NOT_TOLD,
+				);
+			},
+		},
+	);
 	host.serve(GlobalSession, () => ({
 		keep: async ({ standing, person }, ctx) => (await ctx.get(StandingSession, { standing })).keep({ person }, ctx),
 		retire: async (_args, ctx) => {

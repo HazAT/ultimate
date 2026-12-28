@@ -1,7 +1,7 @@
 // Who started a session: @ultimate with its tile, or another session by its name; and which session is @ultimate's own.
 import { idOf, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { useMessages, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
-import { GlobalKind, StandingKind } from "../agent/contract.ts";
+import { useHeld, useMessages, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { AboveAll, StandingKind } from "../agent/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { messages } from "./messages.ts";
 import styles from "./starter.module.css";
@@ -12,6 +12,7 @@ export const Blank = () => <span>{"\u00a0"}</span>;
 
 const INFO = ["info"] as const;
 const SESSION = ["session"] as const;
+const ABOVE = ["above"] as const;
 
 /** Who started it: @ultimate, or another session by its name. The server names none that the reader may not open. */
 export function Starter(props: { readonly session: SessionId; readonly startedBy: SessionId; readonly big?: boolean }) {
@@ -43,7 +44,7 @@ export function useStanding(session: SessionId) {
 	return { loading: list.kind === "loading", thing, project: row?.from ?? session };
 }
 
-/** Whether `session` is @ultimate's, a project's or the global one's: of that one only owners are told. */
+/** Whether `session` is @ultimate's, a project's or the global one's: of that one whoever may read it is told. */
 export function useIsUltimate(session: SessionId): boolean | "loading" {
 	const of = useUltimateOf(session);
 	return of === "loading" ? "loading" : of !== false;
@@ -53,22 +54,13 @@ export function useIsUltimate(session: SessionId): boolean | "loading" {
 export function useUltimateOf(session: SessionId): WorkspaceId | null | false | "loading" {
 	const { loading, thing, project } = useStanding(session);
 	const standing = useThing(StandingKind, session, thing, SESSION);
-	const hold = useWorkspace(session, INFO);
-	const parent = hold.kind === "ready" ? hold.held.data.info.parent : null;
-	const above = useThings(parent ?? session, { kind: GlobalKind });
-	const row = above.kind === "ready" ? above.rows.at(-1) : undefined;
-	const global = useThing(GlobalKind, parent ?? session, row && idOf(GlobalKind, row), SESSION);
+	const above = useHeld(AboveAll, { session }, ABOVE);
 	// Both, not the first that matches: the page's read tracker counts a member read only when it is used.
-	const [isOwn, isGlobal] = [standing, global].map(
-		(each) => each.kind === "ready" && each.held.data.session === session,
-	);
+	const isOwn = standing.kind === "ready" && standing.held.data.session === session;
+	const isGlobal = above.kind === "ready" && above.held.data.above;
 	if (isOwn) return project;
 	if (isGlobal) return null;
-	return loading ||
-		(thing !== undefined && standing.kind === "loading") ||
-		hold.kind === "loading" ||
-		above.kind === "loading" ||
-		(row !== undefined && global.kind === "loading")
+	return loading || (thing !== undefined && standing.kind === "loading") || above.kind === "loading"
 		? "loading"
 		: false;
 }
