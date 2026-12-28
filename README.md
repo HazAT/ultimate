@@ -1,7 +1,8 @@
 # Ultimate for Pi Roam
 
-> **You are on the branch `roam`.** The [main page of this repository](https://github.com/HazAT/ultimate) is the Ultimate app, a coding agent with a web page of its own. This branch is
-> the same way of working, one lasting conversation that hands work to other agents, built anew as plugins for Pi Roam. Neither needs the other, and
+> This is Ultimate for Pi Roam, on the branch `roam`, the home of this repository. The Ultimate app that came before it, a coding agent with a web page
+> of its own, lives on the branch [`main`](https://github.com/HazAT/ultimate/tree/main) and still installs with `npx ultimate@1`. Both are the same way of
+> working, one lasting conversation that hands work to other agents; this one is built anew as plugins for Pi Roam. Neither needs the other, and
 > installing this changes nothing in the app.
 
 Ultimate is a way to work with several coding agents at once without losing the overview. Each of your projects gets one lasting conversation, called
