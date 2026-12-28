@@ -185,6 +185,7 @@ those of the release before, as far as they are of the patches a folder in `upst
 `release` makes the commit they come from: the plugins without their tests, with their npm packages beside them, and the licence. It refuses where a name, a home folder or a session's id is left (`traces.sh`). The commit goes on the branch
 `roam-release`, which shares nothing with `roam`; only `--push` changes that branch, and a release is the owner's decision. What landed reaches an installed Pi only with the next release and the next run of the command there.
 Each release has a number, counted on from the release before, in its title and its `release.json` ([install/README.md](install/README.md)); there are no git tags for it.
+`--version YYYY.M.N` names the number instead (`scripts/release --version 2027.1.0`): it has to be higher than the release before's, else nothing is made; `release.json` keeps the true date of the build beside it.
 
 `npm-package <release commit>`, which `release` runs, makes npm's package `ultimate` of the same tree into `dist/npm/ultimate-<version>.tgz` and prints what `npm publish` would send; it never publishes.
 The package is the command (`npx ultimate`) and the plugins as a source of Pi Roam from npm (`npm:ultimate`), without the patches and the rest of the command, which it fetches as the curl line does.
