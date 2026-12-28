@@ -92,7 +92,7 @@ const LinkStore = crewPlugin.local("link-store", {
 	version: 1,
 	params: {},
 	members: {
-		of: queries(Link, { of: obj({ session: SessionId }) }),
+		of: queries(Link, { of: obj({ session: SessionId }), into: obj({ session: SessionId }) }),
 		all: method(obj({}), arr(Link)),
 		/** Puts both directions; answers whether they were there already. */
 		make: method(obj({ there: Link, back: Link }), bool()),
@@ -149,7 +149,10 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 			of: self.queries(
 				table,
 				{ map: (row) => row },
-				{ of: ({ session }: { session: SessionId }) => query(Table).where((row) => eq(row.from, session)) },
+				{
+					of: ({ session }: { session: SessionId }) => query(Table).where((row) => eq(row.from, session)),
+					into: ({ session }: { session: SessionId }) => query(Table).where((row) => eq(row.to, session)),
+				},
 			),
 			all: (_args, ctx) =>
 				self.tx(async (tx) => {
@@ -329,8 +332,19 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 			// Only a person is admitted.
 			const caller = callerKeyOf({ kind: "person", person: (principal as { person: PersonId }).person });
 			return {
-				links: self.derive([self.liveQuery(store.of.of, { session }, { first: ALL })], ([{ rows }]) =>
-					rows.map(({ to, project, last, paused }) => ({ other: to, project, last, paused })),
+				links: self.derive(
+					[
+						self.liveQuery(store.of.of, { session }, { first: ALL }),
+						self.liveQuery(store.of.into, { session }, { first: ALL }),
+					],
+					// Paused either way.
+					([{ rows }, { rows: back }]) =>
+						rows.map(({ to, project, last, paused }) => ({
+							other: to,
+							project,
+							last,
+							paused: paused || back.some((row) => row.from === to && row.paused),
+						})),
 				),
 				owner: self.get(OwnerAccess, { callerKey: caller }).owner,
 				end: ({ other }, ctx) =>
