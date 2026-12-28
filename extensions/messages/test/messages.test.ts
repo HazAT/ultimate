@@ -1,6 +1,7 @@
 import type { ConversationId, TaskId } from '@earendil-works/pi-durable'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import {
+  apis,
   eventHost,
   temp,
   removeTemp,
@@ -2260,6 +2261,7 @@ it('recovers once after input placement, before the recipient settles', async ()
 function pauser(f: Awaited<ReturnType<typeof fixture>>) {
   const resources = new Map<string, unknown>()
   const host = createTestExtensionHost({
+    ...apis(),
     harness: () => f.opened.harness,
     hold: () => f.opened.harness.hold(),
     release: () => f.opened.harness.release(),
@@ -2269,7 +2271,6 @@ function pauser(f: Awaited<ReturnType<typeof fixture>>) {
     },
     onOpen: () => {},
     onClose: () => {},
-    implement: () => {},
     conversations: () => [],
   })
   pauseExtension(host)

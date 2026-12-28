@@ -26,10 +26,13 @@ export type PauseDocState = {
   /** The user pressed Pause during this pause: it never plays by itself. */
   manual?: boolean
   /**
-   * The user's setting: minutes after a rate-limit pause began that Ultimate presses Play by itself; `false` when the
-   * user turned it off; unset is the default, 30 minutes.
+   * Base delay in minutes when no reset is known; `false` when the user turned auto-play off; unset is 30 minutes.
    */
   autoPlay?: number | false
+  /** The persisted Play deadline (ms), with the limits window name when waiting for a reset. */
+  nextPlay?: { at: number; window?: string }
+  /** Consecutive fallback pauses by provider, starting at step zero, cleared on a successful response. */
+  backoff?: Record<string, number>
 }
 
 /** A task still running while paused: it finishes on its own, nothing new starts after it. */
@@ -49,10 +52,12 @@ export type PauseState = {
   since?: number
   /** The rate limit that paused Ultimate, if one did. */
   limit?: RateLimit
-  /** Minutes after a rate-limit pause began that Play is pressed by itself (30 unless the user changed it); unset is off. */
+  /** Base delay in minutes when no reset is known (30 by default); unset is off. */
   autoPlay?: number
   /** When this pause plays by itself (ms): a rate-limit pause the user did not also pause, with the setting on. */
   autoPlayAt?: number
+  /** Limits window whose reset determines autoPlayAt, when known. */
+  autoPlayWindow?: string
   /** Foreground tasks still running: while paused, the pause is safe once this is empty. */
   running: RunningTask[]
 }
@@ -69,9 +74,8 @@ export const PauseAction = actionRef<null, PauseState>('pause', 'pause')
 /** Continue. Each run that was mid-turn when paused gets one "Paused for …" note. Returns the state. */
 export const PlayAction = actionRef<null, PauseState>('pause', 'play')
 /**
- * `{ minutes }`: play by itself that many minutes (1 to 1440) after a rate limit paused Ultimate, once per
- * pause; `null` turns it off. On until the user turns it off, 30 minutes by default. A pause the user pressed never
- * plays by itself. Returns the state.
+ * `{ minutes }`: set the base delay (1 to 1440) used when no rate-limit reset is known, or `null` to turn
+ * auto-play off. On with a 30-minute base delay by default. Manual pauses never auto-play. Returns the state.
  */
 export const AutoPlayAction = actionRef<{ minutes: number | null }, PauseState>('pause', 'autoPlay')
 
@@ -88,4 +92,4 @@ export type PauseNote = { since: number; until: number; finished?: boolean; auto
 export type HeldNote = { child: ConversationId; provider: string; model: string; at: number }
 
 /** The `pause.autoplay` entry in @ultimate's transcript: the rate-limit pause from `since` played by itself at `at`. */
-export type AutoPlayed = { since: number; at: number; minutes: number }
+export type AutoPlayed = { since: number; at: number }
