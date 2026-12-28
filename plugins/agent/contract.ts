@@ -385,6 +385,18 @@ export const ProjectReady = obj({
 export type ProjectReady = Static<typeof ProjectReady>;
 
 /**
+ * Whether `session` is the chat of Ultimate above all projects, told to everyone who may read that chat: the page draws it
+ * as such for one it was shared with too, who may not read the global one's thing.
+ */
+export const AboveAll = agentPlugin.remote("above-all", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { above: bool() },
+});
+
+/**
  * For the worker of `session`: a project an owner asked for in the global @ultimate's, the settings of a repository, and what an
  * @ultimate sets in its own project. Whoever
  * knows how serves it (`ultimate.setup`, which finds out who may); without that the tools fail.

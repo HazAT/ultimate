@@ -639,7 +639,7 @@ export function GlobalRow({
 					</div>
 				)}
 				{/* As Project memory: not while the sidebar shows no things. */}
-				{Places === undefined || places.thingsShown === "none" ? null : (
+				{Places === undefined || memory === undefined || places.thingsShown === "none" ? null : (
 					<div className={styles.tree}>
 						<Places model={memoryModel} root={pi} />
 					</div>
