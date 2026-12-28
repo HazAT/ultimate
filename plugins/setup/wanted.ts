@@ -58,14 +58,14 @@ const ASKING: Asking = {
 	unseen: UNSEEN,
 	refused,
 };
-/** Stricter: its commands run on this machine, so nothing else may stand beside the owner's words, no report either. */
+/** Stricter, for a change: its commands run on this machine, so nothing else may stand beside the owner's words, no report either. */
 const SETTING: Asking = {
 	...ASKING,
 	alone: true,
 	tool: REPOSITORY_SETTINGS,
 	refused: (why) =>
 		refused(
-			`a project's Repository settings are read and changed only for an owner's own message or answer here, with no other message or report beside it: ${why}. Nothing was changed. Tell the owner, who can ask for it in a message of their own or open the Repository's Settings`,
+			`a project's Repository settings are changed only for an owner's own message or answer here, with no other message or report beside it: ${why}. Nothing was changed. Tell the owner, who can ask for it in a message of their own or open the Repository's Settings`,
 		),
 };
 
@@ -103,9 +103,15 @@ export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone
 					}, ctx),
 				repository: ({ conversation, task, wanted }, ctx) =>
 					runtime.value.host.root(async (root) => {
-						if (!(await isGlobal(session, root)))
+						const global = await globalOf(session, root);
+						if (global === undefined)
 							return ofOwnProject({ session, conversation }, task, wanted, runtime.value.host, next, root);
-						const owner = await ownerAsking({ session, conversation }, task, SETTING, root);
+						// Reading needs no owner's word: crew's guard lets it run only where no stranger had a hand. It reads with the rights of
+						// the owner who made Ultimate.
+						const { project: _named, ...changes } = wanted;
+						const owner = isChange(changes)
+							? await ownerAsking({ session, conversation }, task, SETTING, root)
+							: global.maker;
 						return next(() =>
 							as(owner, runtime.value.host, root, (as) => repositoryFor(owner, wanted, as, root)),
 						);
@@ -133,11 +139,14 @@ export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone
 	);
 }
 
-const isGlobal = async (session: SessionId, root: Root) =>
-	(await (await root.get(GlobalNow, {})).read({}, root))?.session === session;
+/** The global @ultimate, if `session` is it. */
+async function globalOf(session: SessionId, root: Root) {
+	const now = await (await root.get(GlobalNow, {})).read({}, root);
+	return now?.session === session ? now : undefined;
+}
 
 async function onlyUltimate(session: SessionId, root: Root): Promise<void> {
-	if (!(await isGlobal(session, root)))
+	if ((await globalOf(session, root)) === undefined)
 		throw refused("only Ultimate, the session above all projects, sets up projects");
 }
 

@@ -139,7 +139,7 @@ What it was told by somebody who has lost their role since still stands in its c
 ## A project's Repository settings, through Ultimate
 
 "Set the checks of shop to `npm test`, 20 minutes, and push to origin", said in Ultimate's chat, does what the [Repository's Settings](../branches/README.md#set-up-a-repository) do: checks, setup commands,
-push, target, isolation, `preview` and `after`, with `ultimate__agent__global__repository_settings`. The answer has the old and the new values, and what the change means for what lands and works now. Without a change it reads them, with what the folder says beside them.
+push, target, isolation, `preview` and `after`, with `ultimate__agent__global__repository_settings`. The answer has the old and the new values, and what the change means for what lands and works now. Without a change it reads them, with what the folder says beside them, in any run, one an agent's report woke too, with the rights of the owner who made Ultimate; a change needs an owner's own message or answered card with nothing else beside it.
 
 - **A list that somebody changed in the same moment** is not overwritten: the call is refused and made again.
 - **What isn't named stays.** A list, of checks or of setup commands, is replaced whole; `add` and `remove` change single commands of it, not both ways in one call. All of a call is set or nothing.

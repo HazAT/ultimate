@@ -18,7 +18,13 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
 import { ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, type PagePerson, person } from "@earendil-works/pi-roam/v1/testing";
 import { GlobalNow } from "../../agent/contract.server.ts";
-import { ProjectSetup, SET_UP_PROJECT, StandingKind } from "../../agent/contract.ts";
+import {
+	ProjectSetup,
+	REPOSITORY_SETTINGS,
+	type RepositoryNow,
+	SET_UP_PROJECT,
+	StandingKind,
+} from "../../agent/contract.ts";
 import { Fired } from "../../automations/contract.ts";
 import { RepositoryKind } from "../../branches/contract.ts";
 import { answered, appears, code, resultsOf, World } from "../../crew/test/world.ts";
@@ -116,6 +122,23 @@ it("does nothing for anybody's word but an owner's own", async () => {
 	assert.match(both, /more than one owner/);
 	assert.deepEqual(await projects(), before);
 	assert.equal(existsSync(at("no")), false);
+});
+
+it("reads a project's Repository settings in any run, and changes them only for an owner's own message", async () => {
+	await ran([setUp("settings")], () => w.say(global, "Set up a project in settings"));
+	const settings = (wanted: object) =>
+		code(
+			`return JSON.stringify(await tools.${REPOSITORY_SETTINGS}(${JSON.stringify({ project: "settings", ...wanted })}))`,
+		);
+	const report = input({ kind: "plugin", plugin: "ultimate.branches" as never, name: "Branches" });
+	/** What the script returned. */
+	const output = async (call: string) =>
+		(JSON.parse(await ran([call], report)) as { text: string }[]).map(({ text }) => text).join("");
+	const read = JSON.parse((await output(settings({}))).split("Output:\n")[1]!) as RepositoryNow;
+	assert.deepEqual([read.name, read.now.checks], ["settings", []]);
+	assert.match(await output(settings({ target: "other" })), /changed only for an owner's own message/);
+	const again = JSON.parse((await output(settings({}))).split("Output:\n")[1]!) as RepositoryNow;
+	assert.equal(again.now.target, read.now.target);
 });
 
 it("answers Ultimate's own session alone, and only a call of its tool", async () => {

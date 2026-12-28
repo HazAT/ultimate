@@ -250,7 +250,7 @@ the owner says in a message of their own what is to be done. On a Pi whose peopl
 **The list, which needs a message of the owner who made it:** removing a place or a thing for good; moving or hiding one; roles, making and changing groups, invites and what is Private or shared; installing a
 plugin source or making a new plugin, removing one or switching one off (updating a source that is there, or trying it again, stays free); generating images, which can cost money; deleting an automation; MCP servers, mcp.json files and each MCP tool that isn't plainly a lookup; a model provider's configuration; the Pi's public address; a port made public.
 
-A tool can ask for more itself: `repository_settings` ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) works here only for an owner's own words with no other message or report beside them.
+A tool can ask for more itself: `repository_settings` ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) changes settings here only for an owner's own words with no other message or report beside them; it reads them in any run.
 
 The server doesn't see whether the message asked for exactly this, and `bash` on This device gets around all of it. There only the prompt holds.
 
