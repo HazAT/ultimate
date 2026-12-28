@@ -40,8 +40,9 @@ export function Farewell(props: { project: string; onDismiss: () => Promise<unkn
   return (
     <section
       aria-label="Ultimate is moving to Pi Roam"
-      class="rounded-md border border-border/80 bg-card/60 px-3 py-2.5 text-[0.8125rem] leading-relaxed text-foreground/80"
+      class="flex max-h-[45dvh] flex-col rounded-md border border-border/80 bg-card/60 px-3 py-2.5 text-[0.8125rem] leading-relaxed text-foreground/80"
     >
+      <div class="min-h-0 overflow-y-auto">
       <h2 class="font-medium text-foreground">Ultimate is moving to Pi Roam</h2>
       <p>
         Thank you for using this app. Its successor is a set of plugins for Pi Roam. This app keeps
@@ -56,7 +57,8 @@ export function Farewell(props: { project: string; onDismiss: () => Promise<unkn
       <p class="mt-1 text-xs text-muted-foreground">
         It takes over useful decisions and memories, not whole chats or code. Nothing here changes.
       </p>
-      <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+      </div>
+      <div class="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <a
           class="text-xs underline underline-offset-2 hover:text-foreground"
           href={PI_ROAM_URL}
