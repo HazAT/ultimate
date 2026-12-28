@@ -113,7 +113,15 @@ function RowEnd({ row }: { readonly row: RailRow }) {
 export const startSession = (place: WorkspaceId) => navigate(homePath(["~new", place], CodingApp));
 
 /** The + on @ultimate's row that starts a session in `project`, where this person may make one; not at the least detail. */
-export function NewSession({ project, model }: { readonly project: WorkspaceId; readonly model: RailModel }) {
+export function NewSession({
+	project,
+	model,
+	className = tree.newSession,
+}: {
+	readonly project: WorkspaceId;
+	readonly model: RailModel;
+	readonly className?: string;
+}) {
 	const { t } = useMessages(messages);
 	const facts = model.source.useFacts(project);
 	// At the least detail @ultimate's menu has it instead.
@@ -122,7 +130,7 @@ export function NewSession({ project, model }: { readonly project: WorkspaceId; 
 	return (
 		<IconButton
 			aria-label={t("newSession")}
-			className={`${styles.add} ${tree.newSession}`}
+			className={`${styles.add} ${className}`}
 			data-coding-new=""
 			density="compact"
 			hierarchy="tertiary"

@@ -12,7 +12,7 @@
 	content: "";
 	position: absolute;
 	z-index: 1;
-	inset-block: 1.5rem calc(var(--one-line) / 2);
+	inset-block: 0 calc(var(--one-line) / 2);
 	inset-inline-start: var(--u-cell);
 	inline-size: 1px;
 	background: var(--tree-line);
@@ -569,24 +569,11 @@
 	}
 }
 
-/* Of a row of one line, in its middle, before its age and ⋯ in the column of every row's end. */
-.lead:has(> * > [data-quiet]) .newSession {
-	inset-block-start: 50%;
-	inset-inline-end: calc(var(--rail-row-end) + 1.5rem);
-}
-
-.lead:has(> [data-coding-new]) [data-quiet] > p:first-of-type {
-	padding-inline-end: 2rem;
-}
-
-@media (hover: none), (width < 48rem) {
-	.lead:has(> * > [data-quiet]) .newSession {
-		inset-inline-end: 4.75rem;
-	}
-
-	.lead:has(> [data-coding-new]) [data-quiet] > p:first-of-type {
-		padding-inline-end: 3rem;
-	}
+/* Below a project's name, before @ultimate's age, over the row's link. */
+.inLead {
+	position: relative;
+	z-index: 2;
+	margin-block: -0.375rem;
 }
 
 /* The one above all projects has its lock there: the + goes before it. */
