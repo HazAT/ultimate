@@ -179,78 +179,62 @@ export function Stuck({ count }: { readonly count: number }) {
 	return count === 0 ? null : <span className={tree.failed}>{t("stuckCount", count)}</span>;
 }
 
-type StandingProps = {
-	readonly row: WorkspaceRow;
-	readonly model: RailModel;
-	readonly stuck: number;
-	/** The one above all projects: its name is the wordmark, with its + and access mark beside it, and its state below. */
-	readonly above?: boolean;
-};
-
-/** @ultimate: the wordmark with its state beside it, as a coordinator's label; below it its age, and what it asks. */
-export function Standing({ row, model, stuck, above = false }: StandingProps) {
+/** The Ultimate above all projects: its name is the wordmark, with its + and access mark beside it; below them its state, age and what it asks. */
+export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly model: RailModel }) {
 	const asking = useContext(AskingNow);
 	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
 	const machine = useMachineOf(row.workspace);
 	const wanted = useWanted(row, state);
 	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
 	const { shown } = useStill(wanted);
-	const asks = stuck === 0 ? (shown ?? wanted) : undefined;
+	const asks = shown ?? wanted;
 	const title = [row.name, useRowTitle(row, state)].filter(Boolean).join("\n");
-	const marked = (useContext(UnreadOf).get(row.workspace)?.reasons.length ?? 0) > 0;
-	// With nothing to say below, its age stands at the end of its one line, as a coordinator's.
-	const quiet = !above && asks === undefined && stuck === 0 && !machine && (!marked || state === "waits");
-	// Quiet, its age ends its one line where every row's end stands, and ⋯ takes its place; else how much waits stands
-	// after its age, below the + at the end of its first line.
 	const own = useMemo<RailModel>(
-		() => ({ ...model, look: (each) => ({ ...model.look(each), line: quiet ? AgeEnd : undefined }) }),
-		[model, quiet],
+		() => ({ ...model, look: (each) => ({ ...model.look(each), line: undefined }) }),
+		[model],
 	);
 	return (
 		<div className={styles.standing}>
-			<div
-				className={
-					above ? styles.entry : `${styles.entry} ${styles.coordinator}${quiet ? ` ${styles.oneLine}` : ""}`
-				}
-				data-quiet={quiet ? "" : undefined}
-				data-ultimate-row="standing"
-				data-ultimate-state={state}
-				title={title}
-			>
-				<AgeNow value={<Since row={row} state={state} />}>
-					<RailRowView model={own} row={row} />
-				</AgeNow>
-				{above ? null : (
-					<p className={`${styles.below} ${styles.inPlace}`}>
-						<span className={styles.said}>
-							<span aria-hidden className={styles.wordmark}>
-								Ultimate
-							</span>
-							<Word row={row} state={state} />
-						</span>
-					</p>
-				)}
-				{quiet ? null : (
-					<p className={styles.below}>
-						{above ? <Word row={row} state={state} /> : null}
-						{asks === undefined ? null : (
-							// That it waits for this person has no word: what it asks stands there.
-							<span className={styles.asks}>{asks}</span>
-						)}
-						<Stuck count={stuck} />
-						{machine && <OnMachine machine={machine} />}
-						<Since row={row} state={state} />
-						<UnreadEnd row={row} />
-					</p>
-				)}
-				{stuck === 0 || shown === undefined ? null : (
-					<p className={styles.why} data-asks="">
-						{shown}
-					</p>
-				)}
+			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state} title={title}>
+				<RailRowView model={own} row={row} />
+				<p className={styles.below}>
+					<Word row={row} state={state} />
+					{asks === undefined ? null : (
+						// That it waits for this person has no word: what it asks stands there.
+						<span className={styles.asks}>{asks}</span>
+					)}
+					{machine && <OnMachine machine={machine} />}
+					<Since row={row} state={state} />
+					<UnreadEnd row={row} />
+				</p>
 				<Reasons row={row} />
 			</div>
 		</div>
+	);
+}
+
+/**
+ * @ultimate on the second line of its project's row, as talking to the project is talking to it: the wordmark, its state
+ * and what it asks; at the end the + that starts a session, if given, and its age.
+ */
+export function Lead({ row, children }: { readonly row: WorkspaceRow; readonly children?: ReactNode }) {
+	const state = stateOf(row, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
+	const wanted = useWanted(row, state);
+	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
+	const { shown } = useStill(wanted);
+	const asks = shown ?? wanted;
+	return (
+		<p className={`${styles.below} ${styles.lead}`} data-ultimate-lead={state}>
+			<span className={styles.said}>
+				<span aria-hidden className={styles.wordmark}>
+					Ultimate
+				</span>
+				<Word row={row} state={state} />
+				{asks === undefined ? null : <span className={styles.asks}>{asks}</span>}
+			</span>
+			{children}
+			<Since row={row} state={state} />
+		</p>
 	);
 }
 
