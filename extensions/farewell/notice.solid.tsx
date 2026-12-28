@@ -1,10 +1,11 @@
 import { Check, Copy } from '@lucide/solid'
-import { Show } from 'solid-js'
+import { createSignal, Show } from 'solid-js'
 import { Button } from '@/components/ui/button.solid.tsx'
 import {
   api,
   cn,
   column,
+  errorMessage,
   ROOT,
   useAction,
   useConversationId,
@@ -37,6 +38,16 @@ function CopyLine(props: { text: string }) {
 }
 
 export function Farewell(props: { project: string; onDismiss: () => Promise<unknown> }) {
+  const [error, setError] = createSignal<string>()
+  const dismiss = async () => {
+    const save = props.onDismiss
+    setError(undefined)
+    try {
+      await save()
+    } catch (cause) {
+      setError(errorMessage(cause))
+    }
+  }
   return (
     <section
       aria-label="Ultimate is moving to Pi Roam"
@@ -68,10 +79,17 @@ export function Farewell(props: { project: string; onDismiss: () => Promise<unkn
         >
           About Ultimate for Pi Roam ↗
         </a>
-        <Button onClick={() => props.onDismiss()} size="xs" variant="outline">
+        <Button onClick={dismiss} size="xs" variant="outline">
           Keep using this app
         </Button>
       </div>
+      <Show when={error()}>
+        {(message) => (
+          <p class="mt-1 shrink-0 text-xs text-destructive" role="alert">
+            Could not save that, so this card stays: {message()}
+          </p>
+        )}
+      </Show>
     </section>
   )
 }

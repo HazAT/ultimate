@@ -1,8 +1,10 @@
 import { join, resolve } from 'node:path'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { fauxServer, post, removeTemp, temp } from '../../../test/helpers.ts'
 
-it('stays dismissed in every project of the machine, across restarts', async () => {
+afterEach(() => vi.unstubAllEnvs())
+
+it('stays dismissed in every project of the machine, across restarts, and never shows on a preview', async () => {
   const home = await temp('ultimate-farewell-')
   let server: Awaited<ReturnType<typeof fauxServer>> | undefined
   const open = async (state: string) => {
@@ -20,6 +22,10 @@ it('stays dismissed in every project of the machine, across restarts', async () 
     return response.data.result
   }
   try {
+    vi.stubEnv('ULTIMATE_INSTANCE_OWNER', '1')
+    await open('preview')
+    expect(await action('show')).toBe(false)
+    vi.stubEnv('ULTIMATE_INSTANCE_OWNER', undefined)
     await open('one')
     expect(await action('show')).toBe(true)
     await action('dismiss')
