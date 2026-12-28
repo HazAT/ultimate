@@ -2,19 +2,22 @@
 // session's row (`RailRowView`: link, menu, rename, drag, selection) with our mark at its start, and we add the line below
 // it (rail.module.css makes both one row). Its Pinned and Places sections draw the rest, Places without what is drawn here.
 import { Button, Heading, IconButton, Stack } from "@earendil-works/elanor-react";
-import type { SessionId, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { Context, SessionId, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
 	AddThing,
+	CheckIcon,
 	MoreHorizIcon,
 	useMessages,
 	useMessageText,
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
+import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetUpMade } from "../setup/contract.web.ts";
+import { useReadChat } from "../unread/contract.web.ts";
 import { useLeastDetailFirst } from "./detail.ts";
 import { even } from "./even.tsx";
 import { startSession } from "./groups.tsx";
@@ -37,12 +40,14 @@ import { messages } from "./messages.ts";
 import { useOrder } from "./on-top.ts";
 import { LastUltimate, type Ours, useGlobal, useOurs, type WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
+import { MARK_READ } from "./rows.tsx";
 import {
 	type Asking,
 	type ForYou,
 	forYouIn,
 	goalWaits,
 	NOTHING_FOR_YOU,
+	type Unreads,
 	useInbox,
 	useTesting,
 	useUnreads,
@@ -75,7 +80,9 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const testing = useTesting();
 	const minute = useMinute();
 	const known = useMemo(() => knownOf(ours, global), [ours, global]);
-	const marked = useMemo(() => marking(model), [model]);
+	const readChat = useReadChat();
+	const readable = useMemo(() => reading(model, unreads, readChat), [model, unreads, readChat]);
+	const marked = useMemo(() => marking(readable), [readable]);
 	const own = useMemo(() => owned(marked), [marked]);
 	const drawn = useMemo(
 		() => new Set([...ours.map(({ row }) => row.workspace), ...(global === undefined ? [] : [global.row.workspace])]),
@@ -333,6 +340,33 @@ function withUnread(Line: Line): NonNullable<Line> {
 	);
 	lines.set(Line, Both);
 	return Both;
+}
+
+/** `model` whose sessions with something new for this person, a blue dot, have "Mark as read" first in their menu. */
+function reading(model: RailModel, unreads: Unreads, read: ReturnType<typeof useReadChat>): RailModel {
+	const { menus } = model;
+	return {
+		...model,
+		menus: {
+			...menus,
+			menu: (row, levels) => {
+				const menu = menus.menu(row, levels);
+				if (menu.kind !== "ready" || row.kind !== "workspace" || row.presence.kind !== "present") return menu;
+				const { presence } = row;
+				const news = (unreads.get(row.workspace)?.news ?? 0) > 0 || markOf(presence) === "unread";
+				if (!isSession(row) || !news) return menu;
+				const item = {
+					id: MARK_READ,
+					title: messages.message("markReadItem"),
+					icon: CheckIcon,
+					danger: false,
+					kind: "run",
+					run: (ctx: Context) => read(row.workspace, presence.summary?.answeredAt, ctx),
+				} as const;
+				return { ...menu, items: [item, ...menu.items] };
+			},
+		},
+	};
 }
 
 /** `model` whose sessions start with our mark. With things on, their start is a fold: Pi Roam's mark stays at the end. */

@@ -103,6 +103,9 @@ export function endedAt({ branch, row }: Pick<Item, "branch" | "row">) {
 	return row?.presence.kind === "present" ? row.presence.touchedAt : branch.changedAt;
 }
 
+/** "Mark as read" in a row's menu: `rail.tsx` puts it first, and so it stays before @ultimate's own items. */
+export const MARK_READ = shellPlugin.id("mark-read");
+
 /** `model` for @ultimate's row, whose menu also opens its memory, and at the sidebar's least detail starts a session where its + is gone. */
 export function useStandingModel(
 	model: RailModel,
@@ -159,7 +162,11 @@ export function useStandingModel(
 				...menus,
 				menu: (row, levels) => {
 					const menu = menus.menu(row, levels);
-					return menu.kind === "ready" ? { ...menu, items: [...items, ...menu.items] } : menu;
+					if (menu.kind !== "ready") return menu;
+					const [first, ...rest] = menu.items;
+					return first?.id === MARK_READ
+						? { ...menu, items: [first, ...items, ...rest] }
+						: { ...menu, items: [...items, ...menu.items] };
 				},
 			},
 		};
