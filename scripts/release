@@ -102,7 +102,7 @@ const before = (parent ? JSON.parse(tried("show", `${parent}:release.json`) || "
 const now = new Date();
 const [year, month] = [now.getUTCFullYear(), now.getUTCMonth() + 1];
 const [lastYear, lastMonth, last] = before.version.split(".").map(Number);
-if (year < lastYear || (year === lastYear && month < lastMonth)) throw new Error(`the clock says ${year}.${month}, before the release ${before.version}`);
+if (!chosen && (year < lastYear || (year === lastYear && month < lastMonth))) throw new Error(`the clock says ${year}.${month}, before the release ${before.version}`);
 const counted = year === lastYear && month === lastMonth ? `${year}.${month}.${last + 1}` : `${year}.${month}.0`;
 const higher = (a, b) => {
 	const [x, y] = [a, b].map((each) => each.split(".").map(Number));
