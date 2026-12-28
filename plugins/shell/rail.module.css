@@ -97,6 +97,11 @@
 	border-block-end: 1px solid var(--u-line);
 }
 
+/* Half a cell parts the one above all projects from them, as it parts the Archive below. */
+.global {
+	margin-block-end: calc(0.5 * var(--u-cell));
+}
+
 .project {
 	display: flex;
 	flex-direction: column;
