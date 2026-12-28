@@ -39,6 +39,8 @@ const ArchiveJob = branchesPlugin.job("archive", {
 });
 /** How often the branches whose sessions are to be archived are looked at again, in ms. */
 const ARCHIVE_LOOK_MS = 60 * 60_000;
+/** The pause before a branch whose machine was out of reach is cleaned up again, in ms. */
+const AWAY_FOR = 2 * 60_000;
 
 export function serveCleanup(
 	{ self, repositories, branches, changes, submissions, chats, notes, hues, landings, outputs }: Store,
@@ -72,14 +74,12 @@ export function serveCleanup(
 							const row = await current(tx);
 							if (row !== undefined) keep(tx, row, reason, work);
 						}, at),
-					away: (again: boolean, at: Context) =>
+					away: (at: Context) =>
 						self.tx(async (tx) => {
 							const row = await tx.get(branches, { branch });
-							if (row?.cleanup === "waiting" && !again) keep(tx, row, AWAY_KEPT, "");
+							if (row?.cleanup === "waiting") keep(tx, row, AWAY_KEPT, "");
 							// Once its removal was begun it stays so: what was put aside there was looked at.
-							if (row?.cleanup === "removing" && !again) tx.update(branches, { branch }, { kept: AWAY_KEPT });
-							if (row?.cleanup === "kept" && row.kept === AWAY_KEPT && again)
-								tx.update(branches, { branch }, { cleanup: "waiting" });
+							if (row?.cleanup === "removing") tx.update(branches, { branch }, { kept: AWAY_KEPT });
 						}, at),
 					done: (at: Context) =>
 						self.tx(async (tx) => {
@@ -109,7 +109,8 @@ export function serveCleanup(
 		finish: async (outcome, tx) => {
 			const { branch } = outcome.args;
 			const row = await tx.get(branches, { branch });
-			if (row === undefined || !isCleaning(row)) return;
+			// One whose machine is away is tried again later, by `AWAY_FOR`.
+			if (row === undefined || !isCleaning(row) || (outcome.kind === "done" && row.kept === AWAY_KEPT)) return;
 			if (outcome.kind === "failed") keep(tx, row, `it could not be cleaned up: ${unfinished(outcome.error)}`, "");
 			// Asked for again after the run last looked.
 			else tx.start(cleans, { branch }, { key: branch });
@@ -210,6 +211,22 @@ export function serveCleanup(
 			}
 		}, ctx),
 	);
+	// What waits for its machine is tried again by a new run: one asleep until the machine is back would count each crash
+	// meanwhile, and five in a row end it (`restart_limit`).
+	self.onLive(async (ctx) => {
+		for (;;) {
+			await sleep(AWAY_FOR, ctx);
+			await self.tx(async (tx) => {
+				const found: BranchRow[] = [];
+				for (const state of ["kept", "removing"] as const)
+					for await (const row of tx.rows(branches, cleaning(state))) if (row.kept === AWAY_KEPT) found.push(row);
+				for (const { branch, cleanup } of found) {
+					if (cleanup === "kept") tx.update(branches, { branch }, { cleanup: "waiting" });
+					tx.start(cleans, { branch }, { key: branch });
+				}
+			}, ctx);
+		}
+	});
 	// The archive's job starts only once it is due: a persisted run asleep for days would count each crash meanwhile,
 	// and five in a row end it (`restart_limit`).
 	self.onLive(async (ctx) => {

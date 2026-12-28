@@ -11,7 +11,6 @@ import {
 	type PiRoamPrincipal,
 	reportError,
 	type SessionId,
-	sleep,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -58,15 +57,12 @@ export type CleanupRows = {
 	removing(tip: string, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	kept(reason: string, work: string, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	done(ctx: Ctx<PiRoamPrincipal>): Promise<void>;
-	/** Its machine is out of reach (`again`: to be tried again now). */
-	away?(again: boolean, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
+	/** Its machine is out of reach: the store tries it again later, with a new run. */
+	away?(ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 };
 
 /** What a cleanup does outside the store. Each may run again after it was done. */
 export const ACTS = { preview, idle, archive, back, holds, aside, clear };
-
-/** The pause before a machine that was out of reach is tried again, in ms. */
-const AWAY_FOR = 2 * 60_000;
 
 /** Cleans up a branch, from wherever an earlier run got to. */
 export async function cleanUp(rows: CleanupRows, acts: typeof ACTS, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
@@ -99,12 +95,7 @@ export async function cleanUp(rows: CleanupRows, acts: typeof ACTS, ctx: Ctx<PiR
 			return await rows.done(ctx);
 		} catch (error) {
 			if (ctx.abortSignal?.aborted) throw error;
-			if (error instanceof Away) {
-				await rows.away?.(false, ctx);
-				await sleep(AWAY_FOR, ctx);
-				await rows.away?.(true, ctx);
-				continue;
-			}
+			if (error instanceof Away) return await rows.away?.(ctx);
 			if (row.removing) await acts.back(row, ctx);
 			return await rows.kept(`it could not be cleaned up: ${wordsOf(error)}`, "", ctx);
 		}
