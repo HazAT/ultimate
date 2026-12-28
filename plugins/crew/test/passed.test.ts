@@ -16,9 +16,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { drawnInput, type InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
-import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { GlobalKind, type PassedData, PassedEntry, StandingKind } from "../../agent/contract.ts";
 import { Ask, type AskId } from "../../ask/contract.ts";
 import { answered, code, resultsOf, World } from "./world.ts";
@@ -315,6 +315,17 @@ it("passes nothing where the run answers words said in more than one chat, in ei
 		const wait = `tools.bash({ command: ${JSON.stringify(`while [ ! -e ${free} ]; do sleep 0.05; done`)} })`;
 		return { free, wait: code(`return await ${wait}`) };
 	};
+	// pass_on answers once the words are kept and a job brings them: the waiting run is freed only once they are there,
+	// placed or still queued for it, else it may end before they join it.
+	const arrived = (session: SessionId, said: string) =>
+		w.asServer(async (ctx) => {
+			const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_MAIN }), "read")!;
+			const there = (view: ConversationView | null) =>
+				[...(view?.entries ?? []), ...((view?.docs["pi.inbox"]?.items as unknown[] | undefined) ?? [])].some(
+					(each) => JSON.stringify(each).includes(PassedEntry.kind) && JSON.stringify(each).includes(said),
+				);
+			await until(feed.view, (view) => there(view as ConversationView | null), within(`"${said}" passed`, ctx));
+		});
 	// An owner's own message in a project, then words they said in Ultimate's chat, passed on into the run it woke.
 	const local = waitFor("free-local");
 	const end = `Done ${++runs}.`;
@@ -325,6 +336,7 @@ it("passes nothing where the run answers words said in more than one chat, in ei
 		(await asked(w.owner, global, "Tell the shop: trim the hedge", pass(shop, "", true)))[0]!,
 		/"again":false/,
 	);
+	await arrived(shop, "Tell the shop: trim the hedge");
 	writeFileSync(local.free, "");
 	assert.match((await came(shop, end))[0]!, /^refused: .*more than one chat/);
 	// An owner's card answer in Ultimate's chat, with a question for owners, and words passed on from a project.
@@ -333,6 +345,7 @@ it("passes nothing where the run answers words said in more than one chat, in ei
 		w.say(global, "Ask me about the hedge", w.owner),
 	);
 	assert.match((await asked(w.owner, shop, "Ask Garden to rake", pass(global)))[0]!, /"again":false/);
+	await arrived(global, "Ask Garden to rake");
 	await answerCard(global, card.ask, w.owner);
 	writeFileSync(above.free, "");
 	assert.match((await came(global, card.end))[0]!, /^refused: .*more than one chat/);
