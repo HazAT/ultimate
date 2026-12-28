@@ -68,3 +68,12 @@ export const SetEditorUrlAction = actionRef<{ url: string }, string | null>(
   'coding-tools',
   'set-editor-url',
 )
+/**
+ * `{ path }`, the absolute path of a .png, .jpg, .jpeg, .gif or .webp file → that image as a `data:` URL, for
+ * Markdown that shows it; null when it is missing, outside the project folders and their worktrees, over 10 MB or not
+ * image bytes.
+ */
+export const ProjectImageAction = actionRef<{ path: string }, string | null>(
+  'coding-tools',
+  'project-image',
+)

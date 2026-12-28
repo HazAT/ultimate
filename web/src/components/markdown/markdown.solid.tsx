@@ -19,12 +19,18 @@ import {
   codeBlockRenderers,
   errorMessage,
   ExtensionName,
+  imageRenderers,
   inlineCodeRenderers,
   linkRenderers,
   useCopy,
   useExtensions,
 } from '../../sdk/hooks.ts'
-import type { CodeBlockRenderer, InlineCodeRenderer, LinkRenderer } from '../../sdk/hooks.ts'
+import type {
+  CodeBlockRenderer,
+  ImageRenderer,
+  InlineCodeRenderer,
+  LinkRenderer,
+} from '../../sdk/hooks.ts'
 import { highlight, plainLines } from './highlight.ts'
 import type { Line } from './highlight.ts'
 import {
@@ -155,6 +161,25 @@ function InlineCode(props: { code: string; inLink: boolean; attributes: Record<s
     <Contributed<Parameters<InlineCodeRenderer>[0]>
       core={() => <code {...props.attributes}>{props.code}</code>}
       props={{ code: props.code, inLink: props.inLink }}
+      renderers={renderers()}
+    />
+  )
+}
+
+function Picture(props: {
+  image: { src: string; name: string }
+  at: string
+  attributes: Record<string, unknown>
+}) {
+  const renderers = createMemo(() => imageRenderers(useExtensions()()) as Rendered[])
+  return (
+    <Contributed<Parameters<ImageRenderer>[0]>
+      core={() => (
+        <ZoomImage image={props.image} label={`Zoom ${props.image.name} (${props.at})`}>
+          <img alt="" {...props.attributes} />
+        </ZoomImage>
+      )}
+      props={{ src: props.image.src, name: props.image.name, at: props.at }}
       renderers={renderers()}
     />
   )
@@ -392,9 +417,7 @@ function ElementNode(props: { node: Element; context: Context }): JSX.Element {
             fallback={<img alt="" {...attributes()} />}
           >
             {(image) => (
-              <ZoomImage image={image()} label={`Zoom ${image().name} (${props.context.place})`}>
-                <img alt="" {...attributes()} />
-              </ZoomImage>
+              <Picture at={props.context.place} attributes={attributes()} image={image()} />
             )}
           </Show>
         </span>

@@ -15,6 +15,12 @@ their paths resolve: Pi runs a round's calls in parallel, and its edit and write
 `read` sent beside an `edit` of the same file used to see an empty file ("Offset 785 is beyond end of file (1 lines
 total)"). Pi's own queue orders only `edit` and `write`; `bash` and other processes take no turn.
 
+An image in Markdown by the absolute path of a file (`![cart](/Users/me/my-app/out/cart.png)`, or a link to one) shows
+that file inline and zooms on click: the browser would fetch the path from the page's origin and get a 404. The action
+`project-image {path}` (`refs.ts`) returns it as a `data:` URL when, with symlinks resolved, it lies inside a project
+folder or its worktrees, is at most 10 MB and its bytes are PNG, JPEG, GIF or WebP; otherwise null, and the image or
+link stays as written.
+
 A `read` of an `http://` or `https://` path fails at once with a hint to fetch it with `web_fetch` or `curl`: Pi would
 resolve it under the working directory and fail with `ENOENT: <cwd>/https:/…`.
 

@@ -140,6 +140,18 @@ export type InlineCodeRenderer = Component<{
 }>
 
 /**
+ * An image in Markdown (messages, reports), outside links: its `src` as written, `name` (the alt text, else "image"),
+ * `at`, its place for distinct labels, and `core`, the rendering so far, starting with the default image that zooms on
+ * click. Return `core` for images you leave alone.
+ */
+export type ImageRenderer = Component<{
+  src: string
+  name: string
+  at: string
+  core: JSX.Element
+}>
+
+/**
  * A fenced code block in Markdown by its language: `code`, `language`, `incomplete` while the
  * fence still streams, and `core`, the rendering so far, starting with the highlighted block with its copy button.
  */
@@ -598,6 +610,8 @@ export interface WebExtension {
   link?: LinkRenderer
   /** Renders inline code spans in Markdown; renderers compose in discovery order, each wrapping the one before it. */
   inlineCode?: InlineCodeRenderer
+  /** Renders images in Markdown; renderers compose in discovery order, each wrapping the one before it. */
+  image?: ImageRenderer
   /** Fenced code block renderers by language; they compose in discovery order, each wrapping the one before it. */
   codeBlocks?: Readonly<Record<string, CodeBlockRenderer>>
   /** Contributions to the hover action row on stored messages, in discovery order; `text` is what Copy message copies. */
