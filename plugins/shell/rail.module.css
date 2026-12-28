@@ -960,16 +960,14 @@
 }
 
 /* With an @ultimate the row is its too: its wordmark and state below the name, the row two cells high, on a phone two and a
- * half, and whole cells with more lines below. The sign stands in the middle of the two. */
+ * half. A line more below them (who is stuck, where it works) takes no more than its type: the row stays as close around
+ * its lines as with two. The sign stands in the middle of the first two. */
 .projectRow[data-ultimate-lead] {
 	--head-pad: calc((2 * var(--u-cell) - var(--title) - var(--fact)) / 2);
 
 	display: flex;
 	flex-direction: column;
-	justify-content: center;
 	box-sizing: border-box;
-	/* The name's line is a little taller than its type: that alone takes no more room. */
-	block-size: calc-size(auto, round(up, size - 0.375rem, var(--u-cell) / 2));
 	padding-block: var(--head-pad);
 }
 
@@ -1004,6 +1002,11 @@
 	.rail .projectRow[data-ultimate-lead] > :first-child {
 		padding-inline-end: 2.625rem;
 	}
+}
+
+/* How many are stuck, and where its work runs, take a line of type, and the row's own room below. */
+.rail .projectRow[data-ultimate-lead] > .under {
+	padding-block-end: 0;
 }
 
 /* Its age stays; what it asks gives way. */
