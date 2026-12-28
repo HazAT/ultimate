@@ -47,8 +47,10 @@ can't read stays as written. The colours come from [`ultimate.shell`](../shell/R
 - **A sign of another plugin in the message box** goes into the element `data-ultimate-box-signs` with `createPortal`, as reader mode's does: an `IconButton`, `density="default"`,
   `hierarchy="tertiary"`. A session's own box has one, a helper's and a thread's too. On a phone there is room for two beside the microphone.
 - **Links to things** (`things-beside.tsx`): a listener on Pi Roam's session frame (`data-coding-session`), mounted with the share button, takes a plain press on a link to `/at/w/…/t/<thing>` or `/w/…/t/<thing>` before the
-  page's own and opens the thing with the area's `useSessionSide().open`. The first tab beside the chat moves the chat into a split, which loses its scroll: it is put back to where the link stood. Away from a chat the cards' Markdown
+  page's own and opens the thing with the area's `useSessionSide().open`. Away from a chat the cards' Markdown
   (`../shared/page-markdown.tsx`, `AwayChat`) opens the chat at `~thing/<thing>`, the coding app's address of a view beside it.
+- **A chat keeps its place** (`chat-stays.tsx`) as the first tab opens beside it or the last one closes, by any way: Pi Roam's pane layout then moves the chat's pane into another element, which loses its scroll. Each transcript
+  in the session's frame is put back before that frame is painted, at its end if it stood there, else with the same message at the same height: what it read at its last scroll event, found again by a `ResizeObserver` once its pane's parent changed.
 - **For whoever changes the CSS:** the order of the plugins' style sheets isn't yours to choose. A rule that has to win over another plugin's needs the stronger selector.
 
 ## Limits
