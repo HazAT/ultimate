@@ -26,6 +26,8 @@ import { ownWorker } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { type Asking, askerOf, owed } from "./asker.ts";
 import { globalAt, globalRefusal } from "./global.ts";
+import { WRITE_LINKED } from "./linked.ts";
+import { isLinked } from "./links.ts";
 import { Reach, type Right, type Target } from "./own.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -104,6 +106,9 @@ export function serveReach(host: FacetHost<PiRoamPrincipal>): void {
 						const why = await refusalOf(mine, task, others, root);
 						const [one] = targets;
 						if (why === "" || one === undefined || !("session" in one) || one.right !== "send") return why;
+						// Its answers go the way that counts them and names the project.
+						if (await isLinked(session, one.session, root))
+							return `crew: an owner linked this project with that @ultimate's: write to it with ${WRITE_LINKED}, not here.`;
 						return (await mayAnswer(mine, task, one.session, root)) ? "" : why;
 					}),
 				known: ({ conversation, task, sessions }, ctx) =>

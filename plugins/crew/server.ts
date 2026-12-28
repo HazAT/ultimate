@@ -28,6 +28,7 @@ import { serveAsked } from "./asked.ts";
 import { CrossStore, serveCrossings } from "./at-server.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
 import { serveFamilies } from "./families-server.ts";
+import { serveLinks } from "./links.ts";
 import { Tests } from "./own.ts";
 import { forgetPasses, servePass } from "./pass.ts";
 import { crewPlugin } from "./plugin.ts";
@@ -51,16 +52,22 @@ export default defineFacet((host, self) => {
 	serveSide(host);
 	serveCrossings(host);
 	servePass(host);
+	const links = serveLinks(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(TestRuns, {})).cancel({ session }, ctx);
 		await (await ctx.get(HandoffStore, {})).forget({ session }, ctx);
 		await (await ctx.get(CrossStore, {})).forget({ session }, ctx);
 		await forgetPasses(session, ctx);
+		await links.forget(session, ctx);
 	});
 	const watch = serveWatch(host);
 	self.contribute(NowParts, {
 		name: crewPlugin.name,
-		lines: async (session, ctx) => [...(await helpersOf(session, ctx)), ...(await watch.lines(session))],
+		lines: async (session, ctx) => [
+			...(await helpersOf(session, ctx)),
+			...(await links.lines(session, ctx)),
+			...(await watch.lines(session)),
+		],
 		everywhere: async (ctx) => [...(await testsNow(ctx)), ...(await watch.everywhere())],
 		above: watch.above,
 	});

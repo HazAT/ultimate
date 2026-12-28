@@ -1,8 +1,18 @@
 {
-	"version": "2027.1.0",
-	"asOf": "62cf5353c4e65f9b72f7f1e61ac1a345cdd4f1ff",
-	"date": "2026-12-28T19:58:40.228Z",
+	"version": "2027.1.1",
+	"asOf": "9c39e132d8a317defa775837801700b4be221d8e",
+	"date": "2026-12-28T20:28:22.917Z",
 	"releases": [
+		{
+			"version": "2027.1.1",
+			"asOf": "9c39e132d8a317defa775837801700b4be221d8e",
+			"date": "2026-12-28T20:28:22.917Z",
+			"landings": 2,
+			"titles": [
+				"--version passes a clock behind",
+				"Two projects' Ultimates can link"
+			]
+		},
 		{
 			"version": "2027.1.0",
 			"asOf": "62cf5353c4e65f9b72f7f1e61ac1a345cdd4f1ff",
