@@ -25,7 +25,7 @@ signs you in; there you choose a model, such as the Claude, ChatGPT or Google AI
 
 Agents run commands on your machine as you, without a sandbox: read [Before you install](#before-you-install) first.
 
-![A project's conversation. One change has landed, two more were just started. The sidebar lists the agents at work, and one of them has a question.](pictures/chat.png)
+![A project's conversation, dark: three parts were started, one has landed, one agent is at work and one has a question. The sidebar shows the same.](pictures/chat.png)
 
 > The Ultimate app that came before, a coding agent with a web page of its own, lives on the branch [`main`](https://github.com/HazAT/ultimate/tree/main)
 > and installs with `npx ultimate@1`. Installing this changes nothing in it.
@@ -40,13 +40,9 @@ Claude or GPT, and gives you the page in your browser. Ultimate adds the lasting
 
 An agent asks when a decision is yours, and says what it would pick:
 
-![A card with two questions, the agent's own pick already chosen, a field for a note, and the buttons Dismiss and Send.](pictures/question.png)
+![A question card, light: "Land it?" under a picture of the agent's result, the agent's own pick already chosen, a field for a note, and the buttons Dismiss and Send.](pictures/question.png)
 
-On a phone the same sidebar tells you who needs you:
-
-<img src="pictures/phone.png" width="300" alt="The sidebar on a phone: a project with three agents, one marked with a number because it asks something.">
-
-The pictures show a made-up project with scripted answers, on a Pi Roam as the installer leaves it.
+The pictures show a made-up project with scripted answers, on a Pi Roam as the installer leaves it; the model they name, Scripted, is a stand-in too.
 
 **This is early.** Everything is version 0.x and changes often. Its maker works with it on Linux. The installer was tried there, and in fresh Debian containers on Linux:
 the curl line from zero, as an update over an older release and taken off again with `undo --all`, and `npx ultimate` from zero. Nobody has tried it on a Mac, on an ARM machine or on a
