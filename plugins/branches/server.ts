@@ -24,7 +24,8 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { MainModels } from "../agent/contract.server.ts";
+import { MainModels, ultimateAt } from "../agent/contract.server.ts";
+import { isClosed } from "../shared/closed.ts";
 import { repositoryAt } from "../shared/git.ts";
 import { nameOf } from "./asking.ts";
 import { answered, conclude, isProject, seenBranch, start, submit, tell, wait } from "./branches.ts";
@@ -153,6 +154,16 @@ export default defineFacet((host, self) => {
 					runtime.value.host.root((root) => conclude(repository, caller, args, edit, root), ctx),
 				wait: (args, ctx) => runtime.value.host.root((root) => wait(repository, caller, args, root), ctx),
 				tell: (args, ctx) => runtime.value.host.root((root) => tell(repository, caller, args, root), ctx),
+				quotes: (_args, ctx) =>
+					runtime.value.host.root(async (root) => {
+						if (caller.kind !== "agent") throw refused("only a session's own agents ask this of it");
+						const { session } = caller;
+						const ultimate = await ultimateAt(session, runtime.value, root);
+						return (
+							ultimate !== undefined &&
+							!(await isClosed({ session, project: ultimate }, runtime.value.host, root))
+						);
+					}, ctx),
 				preview: ({ conversation }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						if (caller.kind !== "agent") throw refused("a branch's own agents start its preview");

@@ -47,6 +47,7 @@ import { Fired } from "../automations/contract.ts";
 import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
 import { mainOf } from "../shared/agents.ts";
 import { type Asking, answeredBy, askersOf, type Place } from "../shared/asked.ts";
+import { isClosed } from "../shared/closed.ts";
 import { send } from "../shared/deliver.ts";
 import { AskStore, askIdOf, askRow, serveAsking } from "./asking.ts";
 import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
@@ -291,12 +292,17 @@ export default defineFacet((host, self) => {
 					}),
 				remember: ({ ops }, ctx) =>
 					byChat(ctx, ({ project, id }, root) => store.remember({ project, id, ops }, root)),
-				wish: ({ text, call }, ctx) =>
+				wish: ({ text, quoted, call }, ctx) =>
 					byChat(ctx, async (chat, root) => {
 						const { session, project, id } = chat;
 						const ultimate = await ultimateAt(session, runtime.value, root);
 						if (ultimate === undefined || !(await isLive(ultimate, root)))
 							throw refused("this project's @ultimate isn't there now. Tell the people here what is missing");
+						// A person's words go only where everybody who reads them may read where they were said.
+						if (quoted && (await isClosed({ session, project: ultimate }, runtime.value.host, root)))
+							throw refused(
+								"this chat is Private, or somebody who reads @ultimate's chat may not open this one, so a person's words stay here. Send what is wanted in your own words, without theirs, with `quoted` false, and tell the person in a line why",
+							);
 						const name = (await knownAt(project, id, root)).is?.name ?? id;
 						const data: WishData = { session, id, name, text };
 						await send(
