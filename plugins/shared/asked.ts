@@ -102,6 +102,8 @@ type FiredWords = { readonly person: PersonId | null; readonly also?: readonly P
 export type Kinds = {
 	/** A person's answer to a question of `ultimate.ask`. */
 	readonly answer: string;
+	/** The tool of `ultimate.ask`: a run it ended was answered by its card. Left out, only a written answer settles. */
+	readonly ask?: string;
 	/** Inputs that ask for nothing, as that a question closed without an answer, or a note. */
 	readonly quiet: readonly string[];
 	/** Entries that are no input, as a thread's start. */
@@ -170,30 +172,40 @@ async function answersTo(request: RequestId, root: Root) {
 
 /**
  * The entries the run of tool call `task` answers, newest first, back to what the last answer settled; those before
- * `first` were left by runs that failed or were stopped.
+ * `first` were left by runs that failed or were stopped. A question of `ultimate.ask` that ended a run answered what that
+ * run read: it settles at its call, so what came in while it was under way still counts.
  */
 export async function answeredBy(
 	at: Place,
 	task: number,
 	asking: Asking,
-	kinds: Pick<Kinds, "skipped">,
+	kinds: Pick<Kinds, "skipped" | "ask">,
 	root: Root,
 ): Promise<{ readonly entries: EntryRecord[]; readonly first: EntryRecord["id"] }> {
 	const { feed, first } = await callIn(at, task, asking, root);
 	if (first === undefined) throw asking.refused("this run answers nobody's message");
 	const found: EntryRecord[] = [];
+	/** The calls of `ultimate.ask` whose question was asked, met by their result before their call. */
+	const asked = new Set<string>();
 	// No input joins the run while its call is under way. A thread's start is no input; the answer it starts from settles
 	// what came before, unless that was cut off.
 	await back(
 		feed,
 		(entry) => {
 			if (!kinds.skipped.includes(entry.kind)) found.push(entry);
-			return entry.id < first && settles(entry);
+			if (entry.id >= first) return false;
+			for (const said of entry.model ?? [])
+				if (said.role === "toolResult" && said.toolName === kinds.ask && !said.isError) asked.add(said.toolCallId);
+			return settles(entry) || entry.model?.some((said) => askedIn(said, asked)) === true;
 		},
 		root,
 	);
 	return { entries: found, first };
 }
+
+/** Whether `said` is the agent's message that made one of the calls `asked`. */
+const askedIn = (said: NonNullable<EntryRecord["model"]>[number], asked: ReadonlySet<string>) =>
+	said.role === "assistant" && said.content.some((part) => part.type === "toolCall" && asked.has(part.id));
 
 /**
  * The one person who typed every message that the run of tool call `task` answers, and every one before it that a failed

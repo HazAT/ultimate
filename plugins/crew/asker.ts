@@ -5,7 +5,7 @@ import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { PassedEntry } from "../agent/contract.ts";
-import { AnswerEntry, ClosedEntry } from "../ask/contract.ts";
+import { AnswerEntry, ASK, ClosedEntry } from "../ask/contract.ts";
 import { NoteEntry } from "../branches/contract.server.ts";
 import * as shared from "../shared/asked.ts";
 import { ThreadNote, ThreadStart } from "../threads/contract.ts";
@@ -21,6 +21,7 @@ const PAGE = 100;
 
 const KINDS: shared.Kinds = {
 	answer: AnswerEntry.kind,
+	ask: ASK,
 	// That a question closed without an answer, a branch's or a thread's note, and what another agent answered somebody ask
 	// for nothing.
 	quiet: [ClosedEntry.kind, NoteEntry.kind, ThreadNote.kind, HeardEntry.kind],
