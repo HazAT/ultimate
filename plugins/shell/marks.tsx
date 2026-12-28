@@ -3,7 +3,7 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { createContext, type ReactNode, useContext } from "react";
-import { hueClass, type Machines, type ProjectLook, ProjectSign } from "../branches/contract.web.ts";
+import { hueClass, type Machines, type ProjectLook, ProjectSign, useProject } from "../branches/contract.web.ts";
 import { Branch, Merge } from "../shared/icons.tsx";
 import { UltimateMark } from "../shared/mark.tsx";
 import type { Sign } from "../specialists/contract.ts";
@@ -273,10 +273,11 @@ export function SideTile({ state }: { readonly state: State }) {
 }
 
 /** @ultimate's mark, with what it does in its corner. */
-export function Tile({ state }: { readonly state: State }) {
+export function Tile({ state, project }: { readonly state: State; readonly project?: WorkspaceId | undefined }) {
+	const known = useProject(project);
 	return (
 		<span className={`${styles.tile} ${styles.markTile}`}>
-			<UltimateMark />
+			{project === undefined ? <UltimateMark /> : known && <ProjectSign look={known.look} name={known.name} />}
 			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
 		</span>
 	);

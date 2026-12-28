@@ -10,10 +10,9 @@ import {
 	Label,
 	SideSign,
 	Sign,
-	UltimateSign,
+	UltimateName,
 	useBranchOf,
-	useIsUltimate,
-	Wordmark,
+	useUltimateOf,
 } from "../branches/contract.web.ts";
 import { signOf, useBeside, useTask } from "../crew/contract.web.ts";
 import { unmarked } from "../shared/first-words.ts";
@@ -59,20 +58,20 @@ const INFO = ["info"] as const;
 /** The session's own agent. `role`: what it is here, in place of what it is in its project. */
 function Main({ session, role }: { readonly session: SessionId; readonly role?: string }) {
 	const { t } = useMessages(messages);
-	const isUltimate = useIsUltimate(session);
+	const ultimate = useUltimateOf(session);
 	const branch = useBranchOf(session, session);
 	const specialist = useSpecialistOf(session);
 	const hold = useWorkspace(session, INFO);
 	const title = hold.kind === "ready" ? unmarked(hold.held.data.info.name) : "";
-	if (isUltimate === true)
+	if (ultimate !== false && ultimate !== "loading")
 		return (
-			<Line kind="ultimate" name="Ultimate" role={role} sign={<UltimateSign />}>
+			<Line kind="ultimate" name="Ultimate" role={role} stacked={ultimate !== null}>
 				<span className={styles.name}>
-					<Wordmark />
+					<UltimateName project={ultimate} stacked />
 				</span>
 			</Line>
 		);
-	if (isUltimate === "loading" || branch === "loading" || specialist === "loading" || hold.kind === "loading")
+	if (ultimate === "loading" || branch === "loading" || specialist === "loading" || hold.kind === "loading")
 		return <Unknown />;
 	if (branch !== undefined)
 		return (
@@ -140,15 +139,18 @@ type LineProps = {
 	readonly sign?: ReactNode;
 	readonly name: string;
 	readonly role: string | undefined;
-	/** In place of the name: a branch's label, Ultimate's wordmark. */
+	/** In place of the name: a branch's label, Ultimate's sign and name. */
 	readonly children?: ReactNode;
+	/** Two lines high: a project's @ultimate, its project's name above the wordmark. */
+	readonly stacked?: boolean;
 };
 
-function Line({ kind, sign, name, role, children }: LineProps) {
+function Line({ kind, sign, name, role, children, stacked }: LineProps) {
 	return (
 		<div
 			className={kind === "specialist" ? `${styles.line} ${hueClass}` : styles.line}
 			data-hue={kind === "specialist" ? HUE : undefined}
+			data-stacked={stacked || undefined}
 			data-ultimate-speaker={kind}
 		>
 			{sign}

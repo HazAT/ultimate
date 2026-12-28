@@ -8,7 +8,8 @@ export { type Elsewhere, isAway, type Machines, OnMachine, useElsewhere } from "
 export { type ProjectLook, ProjectSign, useProjectLooks } from "./project-sign.tsx";
 export { LandingApproval, StoppedRequest } from "./request.ts";
 export { SessionsNow } from "./sidebar.ts";
-export { SideSign, Starter, UltimateSign, useIsUltimate, Wordmark } from "./starter.tsx";
+export { Starter, useIsUltimate, useUltimateOf } from "./starter.tsx";
 export { useStopReason } from "./stop-reason.ts";
+export { SideSign, UltimateName, UltimateSign, ultimateSignOf, useProject, Wordmark } from "./ultimate-name.tsx";
 export { useBranchOf } from "./use-branch.ts";
 export { useWaitsFor, WaitsRow } from "./waits-row.tsx";

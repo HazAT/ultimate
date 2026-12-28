@@ -27,7 +27,7 @@ import type {
 	ToolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
-import { UltimateSign, useBranchOf } from "../branches/contract.web.ts";
+import { ultimateSignOf, useBranchOf, useUltimateOf } from "../branches/contract.web.ts";
 import { AboveComposer } from "../shared/above-composer.tsx";
 import { EventCard, eventLink } from "../shared/event-card.tsx";
 import { useFill } from "../shared/fill-box.ts";
@@ -219,6 +219,8 @@ function Draft({ call }: { readonly call: ItemCall }) {
 	const hold = useHeld(Handoffs, { session }, SENT);
 	const sent = hold.kind === "ready" ? hold.held.data.sent.find((each) => each.draft === draft) : undefined;
 	const ultimate = useUltimate(session);
+	const of = useUltimateOf(ultimate ?? session);
+	const UltimateIcon = ultimateSignOf(ultimate === undefined ? "loading" : of || null);
 	const [changed, setChanged] = usePageSlot(Changed, `${session}/${draft}`);
 	if (sent !== undefined)
 		return (
@@ -226,7 +228,7 @@ function Draft({ call }: { readonly call: ItemCall }) {
 				<EventCard
 					action={ultimate ? <Way session={ultimate} words={t("handOffOpenUltimate")} /> : null}
 					data={{ "data-ultimate-draft": "sent" }}
-					Icon={UltimateSign}
+					Icon={UltimateIcon}
 					lead={{ text: sent.text, line: firstWords(sent.text), full: <Words text={sent.text} /> }}
 					state={t("handedOffBy", sent.name)}
 					tone="link"
@@ -244,7 +246,7 @@ function Draft({ call }: { readonly call: ItemCall }) {
 		<EventCard
 			always
 			data={{ "data-ultimate-draft": "open" }}
-			Icon={UltimateSign}
+			Icon={UltimateIcon}
 			state={t("handOffDraft")}
 			tone="link"
 		>
