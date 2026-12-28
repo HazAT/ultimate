@@ -62,7 +62,7 @@ it('refuses a home with chapters before it touches the database, naming the brid
   await writeFile(join(home, 'chapters.json'), '{}')
   await writeFile(join(home, 'project.json'), 'untouched')
   await expect(open()).rejects.toThrow(
-    `ULTIMATE_HOME='${home}' ULTIMATE_CLONE=~/.ultimate/clone-v2026.12.2 npx ultimate --ref v2026.12.2 '${root}'`,
+    `ULTIMATE_HOME='${home}' ULTIMATE_CLONE=~/.ultimate/clone-v2026.12.2 npx ultimate@1 --ref v2026.12.2 '${root}'`,
   )
   expect(await readFile(join(home, 'state.sqlite'))).toEqual(before)
   expect(await readFile(join(home, 'project.json'), 'utf8')).toBe('untouched')

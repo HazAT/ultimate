@@ -65,10 +65,12 @@ It refuses a dirty tree, a branch other than main, or a main behind origin; runs
   publishes the entry and deploys, which also picks up README changes such as the setup prompt. Agree on the entry
   before the tag (it can sit as a draft); the message only says "publish".
 - **npm CLI**, only when `cli/` changed since the last publish (`git log <last-tag>..<tag> -- cli/`; compare
-  `npm view ultimate version` with `cli/package.json`): bump `cli/package.json`'s version in a normal commit first,
+  `npm view ultimate dist-tags.app` with `cli/package.json`): bump `cli/package.json`'s version in a normal commit first,
   then ask the user to publish with the `shell` tool, `report: 'status'` (npm login is his):
-  `cd ~/Projects/ultimate/cli && npm login && npm publish`. npm takes a few minutes before `latest` moves; poll
-  `https://registry.npmjs.org/ultimate` for `dist-tags.latest`. A fresh `npx ultimate` on this machine stops at
+  `cd ~/Projects/ultimate/cli && npm login && npm publish --tag app`. `--tag app` is for this 1.x CLI only:
+  `latest` belongs to the 2.x package, Ultimate for Pi Roam. npm takes a few minutes; poll
+  `https://registry.npmjs.org/ultimate` until `dist-tags.app` is the new version, and check that `dist-tags.latest`
+  is still 2.x. A fresh `npx ultimate@1` on this machine stops at
   "already running", because the live host blocks a second start; test a real first start on another machine
   (the user picked the MacBook Pro).
 

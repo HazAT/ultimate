@@ -104,6 +104,6 @@ export function refusePreV2Home(
   const ownHome =
     home === projectHome(projectRoot, userHome) ? '' : `ULTIMATE_HOME=${quoted(home)} `
   throw new Error(
-    `${stopped}\n${why} stop Ultimate and run ${BRIDGE} once from a clone of its own:\n\n${ownHome}ULTIMATE_CLONE=~/.ultimate/clone-${BRIDGE} npx ultimate --ref ${BRIDGE} ${quoted(projectRoot)}\n\nOnce your history is there, stop it and start Ultimate as usual. Leave the existing clone as it is.\n${guide}`,
+    `${stopped}\n${why} stop Ultimate and run ${BRIDGE} once from a clone of its own:\n\n${ownHome}ULTIMATE_CLONE=~/.ultimate/clone-${BRIDGE} npx ultimate@1 --ref ${BRIDGE} ${quoted(projectRoot)}\n\nOnce your history is there, stop it and start Ultimate as usual. Leave the existing clone as it is.\n${guide}`,
   )
 }
