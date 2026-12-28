@@ -170,6 +170,17 @@ it('retries pnpm install for an agent only once a person approves', async () => 
   expect(await expectApproval('Retry pnpm install', path)).toEqual([{ path, source: 'agent' }])
 })
 
+it('explains an unrelated origin/main behind a quiet chip and offers no way to take it', async () => {
+  const refused = 'origin/main shares no commit with this checkout. To follow the app, run: git …'
+  const container = await mountChip({ behind: 0, commits: [], refused, unrelated: true })
+  expect(container.querySelector('[data-update]')?.className).not.toContain('text-warning')
+  expect(container.querySelector('[data-update-unrelated]')?.textContent).toBe(refused)
+  expect(container.textContent.split(refused)).toHaveLength(2)
+  expect(container.textContent).not.toContain('up to date')
+  for (const offer of ['now', 'merge', 'upgrade'])
+    expect(container.querySelector(`[data-update-${offer}]`)).toBeNull()
+})
+
 it('asks @ultimate to merge for an agent only once a person approves', async () => {
   await mountChip({ refused: 'diverged', merge: true, ahead: 1, devCheckout: true })
   const path = '/api/extensions/update/actions/merge'

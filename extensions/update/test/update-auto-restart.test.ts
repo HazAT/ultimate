@@ -80,6 +80,7 @@ async function fixture() {
       if (op === 'rev-parse' && arg === 'HEAD') return clone.head
       if (op === 'symbolic-ref') return arg === '--short' ? 'origin/main' : 'main'
       if (op === 'rev-list') return '0\t0'
+      if (op === 'merge-base') return clone.head
       if (op === 'status' || op === 'tag' || op === 'fetch') return ''
       throw new Error(`Unexpected git command: ${[op, arg, path].join(' ')}`)
     })()

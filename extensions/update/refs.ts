@@ -59,6 +59,8 @@ export type UpdateState = {
   compare?: string
   /** Why Update refuses: uncommitted changes, another branch, diverged, the lander landing. */
   refused?: string
+  /** `true` when the branch Update follows shares no commit with the clone: never an update; `refused` says what to do. */
+  unrelated?: true
   /**
    * The only refusal is a diverged branch, and the clone is the project this Ultimate serves: `merge` asks @ultimate to
    * merge origin into it through a branch the lander lands.
@@ -101,6 +103,7 @@ export type RemoteMachineUpdate = {
   behind?: number
   migrations?: string[]
   refused?: string
+  unrelated?: true
   merge?: true
   restart?: boolean
   install?: boolean
