@@ -310,21 +310,13 @@
 		}
 	}
 }
-/* Ultimate's U on its tile. */
+/* Ultimate's mark, its own colours once something newer is offered. */
 .u {
 	display: inline-flex;
 	flex: none;
-	align-items: center;
-	justify-content: center;
 	inline-size: 14px;
 	block-size: 14px;
 	border-radius: 2px;
-	background: color-mix(in oklab, currentColor 16%, transparent);
-	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-ui);
-	&[data-on] {
-		background: color-mix(in oklab, var(--u-brand, var(--semantic-color-text-link)) 18%, transparent);
-		color: var(--u-brand, var(--semantic-color-text-link));
-	}
 }
 /* What somebody does now: a small square in the colour of work. */
 .square {

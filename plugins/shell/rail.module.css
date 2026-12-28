@@ -778,6 +778,11 @@
 	--tile: var(--hue-text);
 }
 
+/* @ultimate's is Ultimate's mark, which brings its own colours (`shared/mark.tsx`). */
+.markTile {
+	background: none;
+}
+
 /* A side chat's: @ultimate's in grey. Its row in the sidebar has one line, so there the tile is as high as that line and
  * stands in its middle. */
 .sideTile {
@@ -844,12 +849,6 @@
 .lander [data-coding-row-name] {
 	color: var(--semantic-color-text-primary);
 	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
-}
-
-/* The one above all projects: a full tile. */
-.global .tile:not(.sideTile) {
-	background: var(--u-brand);
-	color: var(--u-background);
 }
 
 .oneLine {

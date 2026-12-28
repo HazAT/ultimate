@@ -3,23 +3,24 @@ import { idOf, type SessionId } from "@earendil-works/pi-roam/v1";
 import { useMessages, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
+import { UltimateMark } from "../shared/mark.tsx";
 import { messages } from "./messages.ts";
 import styles from "./starter.module.css";
 
 /** Keeps a line's place while it loads: a card that grows moves the whole transcript under the reader. */
 export const Blank = () => <span>{"\u00a0"}</span>;
 
-/** @ultimate's tile, as high as a line of text. */
+/** @ultimate's mark, as high as a line of text. */
 export const UltimateSign = () => (
 	<span aria-hidden className={styles.tile}>
-		U
+		<UltimateMark />
 	</span>
 );
 
 /** The same in grey: Ultimate in a chat beside @ultimate's own, a side chat. */
 export const SideSign = () => (
 	<span aria-hidden className={`${styles.tile} ${styles.side}`}>
-		U
+		<UltimateMark quiet />
 	</span>
 );
 

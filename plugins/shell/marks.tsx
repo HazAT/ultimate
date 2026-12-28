@@ -5,6 +5,7 @@ import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { createContext, type ReactNode, useContext } from "react";
 import { hueClass, type Machines, type ProjectLook, ProjectSign } from "../branches/contract.web.ts";
 import { Branch, Merge } from "../shared/icons.tsx";
+import { UltimateMark } from "../shared/mark.tsx";
 import type { Sign } from "../specialists/contract.ts";
 import { HUE, SignOf } from "../specialists/contract.web.ts";
 import { messages } from "./messages.ts";
@@ -258,11 +259,11 @@ export function LanderTile({ row }: { readonly row: RailRow }) {
 	);
 }
 
-/** A side chat's mark: @ultimate's tile in grey, as it is Ultimate in a chat beside the project's own. */
+/** A side chat's mark: @ultimate's in grey, as it is Ultimate in a chat beside the project's own. */
 export function SideTile({ state }: { readonly state: State }) {
 	return (
-		<span className={`${styles.tile} ${styles.sideTile}`} data-ultimate-side="">
-			<span aria-hidden>U</span>
+		<span className={`${styles.tile} ${styles.markTile} ${styles.sideTile}`} data-ultimate-side="">
+			<UltimateMark quiet />
 			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
 		</span>
 	);
@@ -271,8 +272,8 @@ export function SideTile({ state }: { readonly state: State }) {
 /** @ultimate's mark, with what it does in its corner. */
 export function Tile({ state }: { readonly state: State }) {
 	return (
-		<span className={styles.tile}>
-			<span aria-hidden>U</span>
+		<span className={`${styles.tile} ${styles.markTile}`}>
+			<UltimateMark />
 			<Dot className={`${styles.dot} ${styles.presence}`} state={atWork(state)} />
 		</span>
 	);

@@ -23,13 +23,9 @@
 	inline-size: 1.125rem;
 	block-size: 1.125rem;
 	border-radius: var(--semantic-dimension-radius-small);
-	background: color-mix(in oklab, var(--semantic-color-text-link) 14%, transparent);
-	color: var(--semantic-color-text-link);
-	font: 600 var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-ui);
 }
 
 .side {
-	background: color-mix(in oklab, var(--semantic-color-text-secondary) 14%, transparent);
 	color: var(--semantic-color-text-secondary);
 }
 
