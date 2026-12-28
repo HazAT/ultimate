@@ -33,7 +33,9 @@ export function forgetSettled(cards: Record<string, CardState>, messages: readon
   const open = new Set(
     messages.flatMap((message) => (answerable(message, true) ? [cardKey(message.id)] : [])),
   )
-  const kept = Object.entries(cards).filter(([card]) => open.has(card))
+  const kept = Object.entries(cards).filter(
+    ([card]) => open.has(card) || Number(card.slice('message:'.length)) < 0,
+  )
   const keepStoreIdentityWhenNothingSettled = kept.length === Object.keys(cards).length
   return keepStoreIdentityWhenNothingSettled ? cards : Object.fromEntries(kept)
 }
