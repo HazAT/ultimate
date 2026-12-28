@@ -37,3 +37,17 @@
 .asker > .name {
 	flex: 1 1 7rem;
 }
+
+/* A project's @ultimate has its project's sign as large as the other rows' (`branches/ultimate-name.tsx`). */
+.who [data-ultimate-sign]:has(> [data-ultimate-project-sign]) {
+	inline-size: 1.3125rem;
+	block-size: 1.3125rem;
+}
+
+.who [data-ultimate-sign] > [data-ultimate-project-sign] {
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+}
+
+.who [data-ultimate-sign] > [data-ultimate-project-sign] > :first-child {
+	margin: 0.1875rem;
+}

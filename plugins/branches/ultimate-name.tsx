@@ -37,7 +37,7 @@ export function useProject(
 export function UltimateSign({ project }: Whose) {
 	const known = useProject(project);
 	return (
-		<span aria-hidden className={styles.tile}>
+		<span aria-hidden className={styles.tile} data-ultimate-sign="">
 			{!project ? <UltimateMark /> : known && <ProjectSign look={known.look} name={known.name} />}
 		</span>
 	);
@@ -97,7 +97,7 @@ export function UltimateName({ project, stacked = false }: Whose & { readonly st
 			{stacked ? (
 				<ProjectSign look={look} name={name} />
 			) : (
-				<span aria-hidden className={styles.tile}>
+				<span aria-hidden className={styles.tile} data-ultimate-sign="">
 					<ProjectSign look={look} name={name} />
 				</span>
 			)}
