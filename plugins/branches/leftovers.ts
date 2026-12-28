@@ -9,12 +9,20 @@ import { leftOfSession } from "../shared/memory-group.ts";
 /** How long the processes get between SIGTERM and SIGKILL, in ms. */
 const GRACE = 5_000;
 
-type Seen = { readonly parent: number; readonly group: number; readonly session: number; readonly start: string };
+type Seen = {
+	readonly parent: number;
+	readonly group: number;
+	readonly session: number;
+	/** Its controlling terminal; 0 for none. */
+	readonly terminal: number;
+	readonly start: string;
+};
 
 /**
- * Ends every process whose working folder is inside `worktree` (empty: none), also once it was set aside or deleted,
- * those session `session` left running, and all they started, however deep: SIGTERM, then SIGKILL after `GRACE`. Never
- * this server or what it runs under. Answers how many there were.
+ * Ends every process whose working folder is inside `worktree` (empty: none), also once it was set aside or deleted, but
+ * for a terminal's shell, and all it started, however deep; and those session `session` left running, with all in their
+ * process groups and sessions: SIGTERM, then SIGKILL after `GRACE`. Never this server or what it runs under. Answers how
+ * many there were.
  */
 export async function endLeftovers(worktree: string, session: string | null): Promise<number> {
 	let ended = 0;
@@ -33,24 +41,34 @@ export async function endLeftovers(worktree: string, session: string | null): Pr
 
 async function leftoversOf(worktree: string, session: string | null): Promise<Map<number, Seen>> {
 	const all = processes();
-	const tree = new Set<number>(session === null ? [] : await leftOfSession(session));
+	// What the session left running is its own: by its process group and session too, as one whose parent has ended stays in them.
+	const tree = grown(all, new Set(session === null ? [] : await leftOfSession(session)), true);
+	// A folder is shared: only what runs in it, and what that started. A terminal's shell that was taken there stays, with
+	// its jobs elsewhere; what it runs inside is found by its own folder.
 	const roots = worktree === "" ? [] : [worktree, `${worktree}.removed`];
-	for (const pid of all.keys()) {
+	const inside = new Set<number>();
+	for (const [pid, { session, terminal }] of all) {
+		if (pid === session && terminal !== 0) continue;
 		const cwd = cwdOf(pid).replace(/ \(deleted\)$/, "");
-		if (roots.some((root) => cwd === root || cwd.startsWith(`${root}/`))) tree.add(pid);
+		if (roots.some((root) => cwd === root || cwd.startsWith(`${root}/`))) inside.add(pid);
 	}
-	// By its session or group too: one whose parent has ended stays in them.
-	for (let size = -1; size < tree.size; ) {
-		size = tree.size;
-		for (const [pid, { parent, group, session }] of all)
-			if (tree.has(parent) || tree.has(group) || tree.has(session)) tree.add(pid);
-	}
+	for (const pid of grown(all, inside, false)) tree.add(pid);
 	// A Pi started by hand in a worktree: what it runs under, and its own session and group.
 	const server = all.get(process.pid);
 	for (let pid = process.pid; pid > 0; pid = all.get(pid)?.parent ?? 0) tree.delete(pid);
 	for (const [pid, { group, session }] of all)
 		if (pid === 1 || group === server?.group || session === server?.session) tree.delete(pid);
 	return new Map([...tree].flatMap((pid) => (all.has(pid) ? [[pid, all.get(pid)!] as const] : [])));
+}
+
+/** `tree` with all its processes started, however deep, and with `sessions` also all in their process groups and sessions. */
+function grown(all: ReadonlyMap<number, Seen>, tree: Set<number>, sessions: boolean): Set<number> {
+	for (let size = -1; size < tree.size; ) {
+		size = tree.size;
+		for (const [pid, { parent, group, session }] of all)
+			if (tree.has(parent) || (sessions && (tree.has(group) || tree.has(session)))) tree.add(pid);
+	}
+	return tree;
 }
 
 /** Sends `name` to each of `found` that is still that process. */
@@ -94,7 +112,13 @@ function statOf(pid: number): Seen | undefined {
 		// After the name in parentheses, which may hold spaces; a zombie has ended already.
 		const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
 		if (fields[0] === "Z") return undefined;
-		return { parent: Number(fields[1]), group: Number(fields[2]), session: Number(fields[3]), start: fields[19]! };
+		return {
+			parent: Number(fields[1]),
+			group: Number(fields[2]),
+			session: Number(fields[3]),
+			terminal: Number(fields[4]),
+			start: fields[19]!,
+		};
 	} catch {
 		return undefined;
 	}
