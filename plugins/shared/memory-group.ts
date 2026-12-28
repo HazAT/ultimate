@@ -56,7 +56,7 @@ export async function limitSession(session: string, signal: AbortSignal | undefi
 	const known = new Set([process.pid]);
 	if (moves) {
 		startedBy(known, before);
-		const about = `Ultimate: session ${session}`;
+		const about = aboutSession(session);
 		if (!(await move({ name, about, limit: LIMIT + WORKER, divided: true, pids: [process.pid] }))) return;
 	}
 	const path = `${FILES}${groupOf(process.pid).replace(new RegExp(`/${OWN}$`), "")}`;
@@ -69,6 +69,50 @@ export async function limitSession(session: string, signal: AbortSignal | undefi
 	await divide(path);
 	if (moves) await moveAll(path, () => startedBy(known, before));
 }
+
+const aboutSession = (session: string) => `Ultimate: session ${session}`;
+
+/**
+ * What runs in the commands of session `session`'s groups (one for each worker it had) that none of its workers started,
+ * however deep: what its agents' commands left running, detached or not. Empty where there are no such groups.
+ */
+export async function leftOfSession(session: string): Promise<number[]> {
+	let shown: string;
+	// biome-ignore lint/plugin/empty-fallback: without systemd's user manager there are no groups, so nothing is in one.
+	try {
+		const args = ["--user", "show", `${PREFIX}*.scope`, "-p", "Description", "-p", "ControlGroup"];
+		shown = (await promisify(execFile)("systemctl", args, { env: busEnv(), timeout: ANSWER })).stdout;
+	} catch {
+		return [];
+	}
+	const found: number[] = [];
+	for (const unit of shown.split("\n\n")) {
+		const field = (name: string) => new RegExp(`^${name}=(.*)$`, "m").exec(unit)?.[1] ?? "";
+		const group = field("ControlGroup");
+		if (field("Description") !== aboutSession(session) || group === "") continue;
+		const pidsOf = (half: string) => {
+			// biome-ignore lint/plugin/empty-fallback: a group that was never divided, or ended meanwhile, has no such half.
+			try {
+				const listed = readFileSync(join(FILES, group, half, "cgroup.procs"), "utf8");
+				return listed
+					.split("\n")
+					.filter((pid) => pid !== "")
+					.map(Number);
+			} catch {
+				return [];
+			}
+		};
+		const workers = new Set(pidsOf(OWN));
+		for (const pid of pidsOf(COMMANDS)) {
+			let up = statOf(pid)?.parent ?? 0;
+			for (let depth = 0; up > 1 && !workers.has(up) && depth < 100; depth++) up = statOf(up)?.parent ?? 0;
+			if (!workers.has(up)) found.push(pid);
+		}
+	}
+	return found;
+}
+
+const busEnv = () => ({ XDG_RUNTIME_DIR: `/run/user/${process.getuid?.()}`, ...process.env });
 
 /** Leaves the worker alone in one half of the group at `path`, and gives the other the limit. */
 async function divide(path: string): Promise<void> {
@@ -263,7 +307,7 @@ async function move({
 		await promisify(execFile)(
 			"busctl",
 			["--user", "call", ...manager, "StartTransientUnit", "ssa(sv)a(sa(sv))", ...args],
-			{ env: { XDG_RUNTIME_DIR: `/run/user/${process.getuid?.()}`, ...process.env }, timeout: ANSWER },
+			{ env: busEnv(), timeout: ANSWER },
 		);
 	} catch {
 		return false;

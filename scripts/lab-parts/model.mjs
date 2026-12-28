@@ -101,9 +101,9 @@ export const SCRIPTS = [
 	...BUSY,
 	...PRINTS,
 	{
-		name: "START ok|note|break|ask|work|fail <title>",
-		about: "to @ultimate: starts a branch that lands, leaves two notes and lands, breaks the check, asks, keeps working, or whose run fails until it is told to go on",
-		match: /START (ok|note|break|ask|work|fail) (.+)/,
+		name: "START ok|note|serve|drop|preview|break|ask|work|fail <title>",
+		about: "to @ultimate: starts a branch that lands, leaves two notes and lands, leaves servers running and lands, leaves them and concludes with a commit unlanded, starts its preview and lands, breaks the check, asks, keeps working, or whose run fails until it is told to go on",
+		match: /START (ok|note|serve|drop|preview|break|ask|work|fail) (.+)/,
 		steps: ([, how, title]) => [
 			{
 				think: `The owner wants "${title}". That is a change of its own, so I hand it to a branch.`,
@@ -117,11 +117,12 @@ export const SCRIPTS = [
 		],
 	},
 	{
-		name: "TASK ok|note|break|ask|work|fail <title>",
+		name: "TASK ok|note|serve|drop|preview|break|ask|work|fail <title>",
 		about: "what START gives the branch",
-		match: /TASK (ok|note|break|ask|work|fail) (.+)/,
+		match: /TASK (ok|note|serve|drop|preview|break|ask|work|fail) (.+)/,
 		steps: ([, how, title]) => {
 			if (how === "fail") return [{ fail: 400 }];
+			if (how === "serve" || how === "drop" || how === "preview") return serve(how, title);
 			if (how === "work") return [{ think: "This one takes a while.", calls: [bash("sleep 600")] }, { say: "Done waiting." }];
 			if (how === "ask") return ask();
 			const change =
@@ -366,6 +367,33 @@ const passUp = (before, project) => {
 	const [, to] = /the session above all projects, which passes on what this Pi's owners say, is session (\S+)\./.exec(before.map(({ content }) => textOf(content)).join("\n")) ?? [];
 	return `return await tools.ultimate__crew__tools__pass_on(${JSON.stringify({ to, note: project === undefined ? "" : `For ${project}.` })})`;
 };
+
+/** A branch that leaves servers running as agents start them by hand: detached, one deaf to SIGTERM, one that left the worktree. */
+const serve = (how, title) => [
+	{
+		think: "I start the app in the background to look at it.",
+		calls: [
+			...(how === "preview" ? [{ name: "ultimate__branches__repository__preview", args: {} }] : []),
+			bash(
+				"setsid bash -c 'trap \"\" TERM; exec -a lab-server-deaf sleep 900' </dev/null >/dev/null 2>&1 & " +
+					"nohup bash -c 'cd /; exec -a lab-server-away sleep 900' </dev/null >/dev/null 2>&1 & " +
+					"(exec -a lab-server-plain sleep 900 </dev/null >/dev/null 2>&1 &); sleep 1; pgrep -af lab-server-",
+			),
+		],
+	},
+	{
+		think: "I commit the change.",
+		calls: [bash(`echo ${quote(title)} > served.md && git add -A && git commit -qm ${quote(title)} && git log --oneline | head -1`)],
+	},
+	{
+		calls: [
+			how !== "drop"
+				? { name: "ultimate__branches__repository__submit", args: { divergence: "None" } }
+				: { name: "ultimate__branches__repository__conclude", args: { note: "Not needed after all." } },
+		],
+	},
+	{ say: how === "drop" ? "Concluded." : "Submitted." },
+];
 
 const tell = (text) => ({ name: "ultimate__branches__repository__tell", args: { text } });
 const NOTE =
