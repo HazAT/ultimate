@@ -2,6 +2,8 @@
 // alone go, once to each place, never from a Private chat or to readers who may not read where they were said; there they
 // count for what that person may do, for a day, and never for what needs their own typed words.
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -15,8 +17,10 @@ import {
 import { drawnInput, type InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
+import { callAnswer, type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
+import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { GlobalKind, type PassedData, PassedEntry, StandingKind } from "../../agent/contract.ts";
+import { Ask, type AskId } from "../../ask/contract.ts";
 import { answered, code, resultsOf, World } from "./world.ts";
 
 const w = new World();
@@ -194,4 +198,76 @@ it("counts no words passed on that are older than a day, nor those of somebody w
 	}
 	// Nor may such a person have their words passed there.
 	assert.match((await asked(pat, shop, "Go", pass(gardens)))[0]!, /^refused: .*may not write in that chat/);
+});
+
+const QUESTION = "Go on?";
+/** The newest card's question once there are `count`. */
+async function card(session: SessionId, count: number): Promise<AskId> {
+	const found = (entries: readonly EntryRecord[]) =>
+		entries
+			.flatMap(({ model }) => model ?? [])
+			.flatMap((m) => (m.role === "toolResult" && m.toolName === "ask" ? [m.details as { ask: AskId }] : []));
+	return found(await w.entries(session, "the card", (now) => found(now).length >= count)).at(-1)!.ask;
+}
+const answerCard = (session: SessionId, ask: AskId, who: PagePerson) =>
+	w.server.host.root(
+		async (ctx) => {
+			const reply = { answers: [{ question: QUESTION, answer: "Water them" }] };
+			const draft = { picks: [{ chosen: [], text: "Water them" }], note: "", current: 0 };
+			return (await ctx.get(Ask, { session, ask })).send({ reply, draft, now: true }, ctx);
+		},
+		context,
+		{ principal: who },
+	);
+const cards = async (session: SessionId) =>
+	(await w.entries(session, "it", () => true))
+		.flatMap(({ model }) => model ?? [])
+		.filter((m) => m.role === "toolResult" && m.toolName === "ask").length;
+/** A report from another session's agent wakes `shop`, whose run ends with a card to the owner; then `steps` run. */
+async function afterCard(steps: string[]): Promise<{ end: string; ask: AskId }> {
+	const end = `Done ${++runs}.`;
+	const before = Array.from({ length: await answersIn(shop) }, () => "(answered)");
+	const known = await cards(shop);
+	const ask = callAnswer("ask", { text: "Shall I?", questions: [{ text: QUESTION, kind: "text" }] });
+	await w.setModel(shop, await w.model([...before, ask, ...steps, end]));
+	await input(shop, { kind: "agent", session: gardens, name: "@ultimate" });
+	return { end, ask: await card(shop, known + 1) };
+}
+
+it("a card that ended the run answered the report before it: its answer alone is passed on", async () => {
+	const { end, ask } = await afterCard([code(`return ${pass(gardens)}`)]);
+	await answerCard(shop, ask, w.owner);
+	const [passed] = await came(shop, end);
+	assert.match(passed!, /"again":false/);
+	const there = await w.entries(gardens, "the answer passed on", (all) =>
+		all.some(
+			(entry) => entry.kind === PassedEntry.kind && (drawnInput(entry)!.data as PassedData).said === "Water them",
+		),
+	);
+	assert.equal(
+		(drawnInput(there.findLast(({ kind }) => kind === PassedEntry.kind)!)!.data as PassedData).person,
+		w.owner.person,
+	);
+});
+
+it("passes nothing where another agent or a second person wrote after the card, in the run its answer joins", async () => {
+	const rita = await person(w.server, { name: "Rita", in: [w.project], role: "participant" }, context);
+	const others: [string, (go: string) => Promise<void>][] = [
+		["agent", () => input(shop, { kind: "agent", session: gardens, name: "@ultimate" })],
+		["person", (words) => w.say(shop, words, rita)],
+	];
+	for (const [who, write] of others) {
+		const free = join(w.folder, `free-${who}`);
+		// The run that the other's words wake waits until the answer was sent, so that it joins that run.
+		const wait = `tools.bash({ command: ${JSON.stringify(`while [ ! -e ${free} ]; do sleep 0.05; done`)} })`;
+		const { end, ask } = await afterCard([code(`return await ${wait}`), code(`return ${pass(gardens)}`)]);
+		await write("Also look at the roses");
+		await answerCard(shop, ask, w.owner);
+		writeFileSync(free, "");
+		const [refused] = await came(shop, end);
+		assert.match(
+			refused!,
+			who === "agent" ? /^refused: .*not only a person's messages/ : /^refused: .*more than one person/,
+		);
+	}
 });
