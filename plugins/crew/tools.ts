@@ -55,7 +55,8 @@ export function passOn(session: SessionId) {
 		description:
 			"Passes the words of the person whose own message or card answer this run answers on to another project's @ultimate, " +
 			"or to Ultimate above all projects, so that nobody asks them again there. The server copies their words, with the " +
-			"card's questions; there they count as that person's own message, with that person's rights there, for specialists, " +
+			"card's questions, but from Ultimate's own chat only their words: put what a short answer needs to be understood in " +
+			"`note`. There they count as that person's own message, with that person's rights there, for specialists, " +
 			"other projects' sessions and goals, for a day. Never for settings, money, publishing or deleting for good. Refused " +
 			"in a run that answers anything else too, for words from a Private chat, and where somebody who reads that chat may " +
 			"not read this one. Passed to the same place again, it answers the first pass. Answers `{ to, project, again }`.",

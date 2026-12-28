@@ -232,31 +232,50 @@ const cards = async (session: SessionId) =>
 	(await w.entries(session, "it", () => true))
 		.flatMap(({ model }) => model ?? [])
 		.filter((m) => m.role === "toolResult" && m.toolName === "ask").length;
-/** A report from another session's agent wakes `shop`, whose run ends with a card to the owner; then `steps` run. */
-async function afterCard(steps: string[]): Promise<{ end: string; ask: AskId }> {
+/** `wake` (a report from another session's agent) wakes `session`, whose run ends with a card to the owner; then `steps` run. */
+async function afterCard(
+	steps: string[],
+	session = shop,
+	wake = () => input(session, { kind: "agent", session: gardens, name: "@ultimate" }),
+): Promise<{ end: string; ask: AskId }> {
 	const end = `Done ${++runs}.`;
-	const before = Array.from({ length: await answersIn(shop) }, () => "(answered)");
-	const known = await cards(shop);
+	const before = Array.from({ length: await answersIn(session) }, () => "(answered)");
+	const known = await cards(session);
 	const ask = callAnswer("ask", { text: "Shall I?", questions: [{ text: QUESTION, kind: "text" }] });
-	await w.setModel(shop, await w.model([...before, ask, ...steps, end]));
-	await input(shop, { kind: "agent", session: gardens, name: "@ultimate" });
-	return { end, ask: await card(shop, known + 1) };
+	await w.setModel(session, await w.model([...before, ask, ...steps, end], placeOf(session)));
+	await wake();
+	return { end, ask: await card(session, known + 1) };
+}
+/** The card answer passed on to `gardens` from `from`. */
+async function answerFrom(from: SessionId): Promise<PassedData> {
+	const answers = (entries: readonly EntryRecord[]) =>
+		entries
+			.filter(({ kind }) => kind === PassedEntry.kind)
+			.map((entry) => drawnInput(entry)!.data as PassedData)
+			.filter((data) => data.from === from && data.said === "Water them");
+	return answers(await w.entries(gardens, "the answer passed on", (all) => answers(all).length > 0)).at(-1)!;
 }
 
-it("a card that ended the run answered the report before it: its answer alone is passed on", async () => {
+it("a card that ended the run answered the report before it: its answer alone is passed on, with its question", async () => {
 	const { end, ask } = await afterCard([code(`return ${pass(gardens)}`)]);
 	await answerCard(shop, ask, w.owner);
 	const [passed] = await came(shop, end);
 	assert.match(passed!, /"again":false/);
-	const there = await w.entries(gardens, "the answer passed on", (all) =>
-		all.some(
-			(entry) => entry.kind === PassedEntry.kind && (drawnInput(entry)!.data as PassedData).said === "Water them",
-		),
+	const data = await answerFrom(shop);
+	assert.equal(data.person, w.owner.person);
+	assert.equal(data.question, QUESTION);
+});
+
+it("passes an owner's card answer from Ultimate's chat without the card's question, which only owners may read", async () => {
+	const { end, ask } = await afterCard([code(`return ${pass(gardens)}`)], global, () =>
+		w.say(global, "Ask me about Garden", w.owner),
 	);
-	assert.equal(
-		(drawnInput(there.findLast(({ kind }) => kind === PassedEntry.kind)!)!.data as PassedData).person,
-		w.owner.person,
-	);
+	await answerCard(global, ask, w.owner);
+	const [passed] = await came(global, end);
+	assert.match(passed!, /"again":false/);
+	const data = await answerFrom(global);
+	assert.equal(data.person, w.owner.person);
+	assert.equal(data.question, "");
 });
 
 it("passes nothing where another agent or a second person wrote after the card, in the run its answer joins", async () => {
