@@ -146,6 +146,15 @@ it("passes nothing for a run that answers an agent, nor from a Private chat or t
 	await setRole(rita, garden, "none");
 });
 
+it("passes an owner's own words from Ultimate's chat, which is Private for owners, to readers who can't read it", async () => {
+	const rita = await person(w.server, { name: "Rita", in: [garden], role: "viewer" }, context);
+	const [passed] = await asked(w.owner, global, "Tell Garden: short answers", pass(gardens));
+	assert.match(passed!, /"again":false/);
+	const data = (await passedTo(gardens, 2)).find(({ from }) => from === global)!;
+	assert.equal(data.said, "Tell Garden: short answers");
+	await setRole(rita, garden, "none");
+});
+
 it("goes on through Ultimate with its origin, and opens there nothing that needs an owner's own words", async () => {
 	const work = await w.session(["Seen."], garden);
 	const kept = await w.makeProject("Kept");
@@ -163,7 +172,7 @@ it("goes on through Ultimate with its origin, and opens there nothing that needs
 	assert.match(removed!, /^refused: .*needs the owner's yes/);
 	assert.match(onward!, /"again":false/);
 	assert.match(home!, /^refused: .*said it in that project/);
-	const passed = (await passedTo(gardens, 2)).at(-1)!;
+	const passed = (await passedTo(gardens, 3)).at(-1)!;
 	assert.equal(passed.said, "Ask Garden to mow");
 	assert.equal(passed.from, shop);
 	await w.entries(gardens, seen, answered(seen));
