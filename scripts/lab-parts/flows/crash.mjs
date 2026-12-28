@@ -24,8 +24,9 @@ export default {
 		await scene.run("prompt still there?");
 		await scene.run("wait Understood.");
 		await scene.run("prompt SLOW again");
-		// Our line of the run, or Pi Roam's own where it has no place for ours.
-		await scene.run("wait [data-ultimate-run=working], [data-transcript-thought]");
+		// Its first thought, not only the line of a run at work: a stop before the model's first word leaves no answer to
+		// mark as Stopped.
+		await scene.run("wait I take my time");
 		await scene.run("click [data-composer-stop]");
 		await scene.run("wait [data-row-key^=stop]:last-child");
 		const said = (await cuts(scene.page("Owner"))).join(" | ");

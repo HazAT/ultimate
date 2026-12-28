@@ -37,7 +37,7 @@ const ArchiveJob = branchesPlugin.job("archive", {
 	result: obj({}),
 	persist: RERUN,
 });
-/** How often a branch whose session is to be archived is looked at again, in ms: it may have been looked at anew. */
+/** How often the branches whose sessions are to be archived are looked at again, in ms. */
 const ARCHIVE_LOOK_MS = 60 * 60_000;
 
 export function serveCleanup(
@@ -98,7 +98,6 @@ export function serveCleanup(
 							} as const;
 							tx.update(branches, { branch }, gone);
 							if (archiveAt === 0) await dropRetired(tx, row.repository);
-							else tx.start(archives, { branch }, { key: branch });
 						}, at),
 				};
 				await cleanUp(rows, ACTS, ctx);
@@ -118,27 +117,22 @@ export function serveCleanup(
 	});
 	const archives: JobHandle<{ branch: BranchId }, unknown, undefined> = self.job(ArchiveJob, {
 		run: async ({ branch }, ctx) => {
-			for (;;) {
-				const row = await self.tx((tx) => tx.get(branches, { branch }), ctx);
-				if (row === undefined || row.cleanup !== "done" || row.archiveAt === 0) return {};
-				const left = row.archiveAt - epochNow();
-				if (left > 0) {
-					await sleep(Math.min(left, ARCHIVE_LOOK_MS), ctx);
-					continue;
-				}
-				// One archived meanwhile, by a person, stays as they left it, also once they restore it.
-				await ACTS.idle(row, ctx);
-				await ACTS.archive(row, ctx);
-				await self.tx(async (tx) => {
-					const now = await tx.get(branches, { branch });
-					if (now?.cleanup !== "done" || now.archiveAt !== row.archiveAt) return;
-					tx.update(branches, { branch }, { archiveAt: 0 });
-					await dropRetired(tx, now.repository);
-				}, ctx);
-			}
+			const row = await self.tx((tx) => tx.get(branches, { branch }), ctx);
+			if (row === undefined || row.cleanup !== "done" || row.archiveAt === 0 || row.archiveAt > epochNow())
+				return {};
+			// One archived meanwhile, by a person, stays as they left it, also once they restore it.
+			await ACTS.idle(row, ctx);
+			await ACTS.archive(row, ctx);
+			await self.tx(async (tx) => {
+				const now = await tx.get(branches, { branch });
+				if (now?.cleanup !== "done" || now.archiveAt !== row.archiveAt) return;
+				tx.update(branches, { branch }, { archiveAt: 0 });
+				await dropRetired(tx, now.repository);
+			}, ctx);
+			return {};
 		},
 		finish: (outcome) => {
-			// Tried again at the next start.
+			// Tried again within the hour.
 			if (outcome.kind === "failed") reportError(`branches: archiving branch ${outcome.args.branch}`, outcome.error);
 		},
 	});
@@ -214,10 +208,22 @@ export function serveCleanup(
 				if (row.cleanup === "kept") clean(tx, row);
 				else tx.start(cleans, { branch: row.branch }, { key: row.branch });
 			}
-			for await (const { branch, archiveAt } of tx.rows(branches, cleaning("done")))
-				if (archiveAt !== 0) tx.start(archives, { branch }, { key: branch });
 		}, ctx),
 	);
+	// The archive's job starts only once it is due: a persisted run asleep for days would count each crash meanwhile,
+	// and five in a row end it (`restart_limit`).
+	self.onLive(async (ctx) => {
+		for (;;) {
+			const next = await self.tx(async (tx) => {
+				let next = epochNow() + ARCHIVE_LOOK_MS;
+				for await (const { branch, archiveAt } of tx.rows(branches, cleaning("done")))
+					if (archiveAt !== 0 && archiveAt <= epochNow()) tx.start(archives, { branch }, { key: branch });
+					else if (archiveAt !== 0) next = Math.min(next, archiveAt);
+				return next;
+			}, ctx);
+			await sleep(next - epochNow(), ctx);
+		}
+	});
 
 	return { clean, dropWords, dropRetired };
 }
