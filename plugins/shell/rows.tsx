@@ -214,19 +214,10 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 }
 
 /**
- * @ultimate on the second line of its project's row, as talking to the project is talking to it: in the one one is in the
- * wordmark, then its state and what it asks; at the end the + that starts a session, if given, and its age.
+ * @ultimate on the second line of its project's row, as talking to the project is talking to it: the wordmark, its state
+ * and what it asks; at the end the + that starts a session, if given, and its age.
  */
-export function Lead({
-	row,
-	wordmark,
-	children,
-}: {
-	readonly row: WorkspaceRow;
-	/** In the project one is in, folded or not: whose chat it is, coming in below its name as one goes there. */
-	readonly wordmark: boolean;
-	readonly children?: ReactNode;
-}) {
+export function Lead({ row, children }: { readonly row: WorkspaceRow; readonly children?: ReactNode }) {
 	const state = stateOf(row, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
 	const wanted = useWanted(row, state);
 	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
@@ -235,11 +226,9 @@ export function Lead({
 	return (
 		<p className={`${styles.below} ${styles.lead}`} data-ultimate-lead={state}>
 			<span className={styles.said}>
-				{wordmark ? (
-					<span aria-hidden className={styles.wordmark}>
-						Ultimate
-					</span>
-				) : null}
+				<span aria-hidden className={styles.wordmark}>
+					Ultimate
+				</span>
 				<Word row={row} state={state} />
 				{asks === undefined ? null : <span className={styles.asks}>{asks}</span>}
 			</span>

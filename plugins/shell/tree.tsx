@@ -339,7 +339,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 							<RailRowView model={headModel} row={row} />
 						</HeadNow>
 						{lead === undefined || quiet ? null : (
-							<Lead row={lead} wordmark={open || here}>
+							<Lead row={lead}>
 								{open ? <NewSession className={tree.inLead} model={model} project={row.workspace} /> : null}
 							</Lead>
 						)}
