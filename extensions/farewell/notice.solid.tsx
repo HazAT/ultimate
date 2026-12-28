@@ -47,7 +47,9 @@ export function Farewell(props: { project: string; onDismiss: () => Promise<unkn
         Thank you for using this app. Its successor is a set of plugins for Pi Roam. This app keeps
         working, so stay as long as you like.
       </p>
-      <p class="mt-2">To bring this project along, run this in a terminal on this machine:</p>
+      <p class="mt-2">
+        To bring this project along, install it from a terminal on the computer this app runs on:
+      </p>
       <CopyLine text="npx ultimate@latest" />
       <p class="mt-2">Then open the project in Pi Roam and tell its @ultimate:</p>
       <CopyLine text={`Adopt the old project ${props.project}.`} />
