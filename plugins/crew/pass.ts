@@ -162,7 +162,8 @@ export function servePass(host: FacetHost<PiRoamPrincipal>): void {
 						const { session: from, entry } = asker.origin ?? { session, entry: asker.message };
 						if (from === to || (await ultimateAt(from, runtime.value, root)) === to)
 							throw refused("they said it in that project: there it counts as it is");
-						// Ultimate's chat is Private for the owners alone, and an owner's own words there are said to be passed on.
+						// Ultimate's chat is Private for the owners alone, and an owner's own words there are said to be passed on:
+						// those alone, never the card's question, which its agent wrote for owners.
 						const owners = from === global?.session && (await isOwner(person, root));
 						if (!owners && (await isPrivate(from, root))) throw refused("they said it in a Private chat");
 						if (!owners && !(await everyReader(from, to, root)))
@@ -179,7 +180,7 @@ export function servePass(host: FacetHost<PiRoamPrincipal>): void {
 							person,
 							name,
 							said,
-							question,
+							question: owners ? "" : question,
 							project: await projectOf(from, root),
 							toProject: await projectOf(to, root),
 							note,
