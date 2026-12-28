@@ -69,7 +69,9 @@ export function compactEntry(entry: EntryRecord) {
         stopReason?: string
         errorMessage?: string
         isError?: boolean
-        usage?: { cost?: { total?: number } }
+        provider?: string
+        model?: string
+        usage?: { cost?: { total?: number }; cacheRead?: number; cacheWrite?: number }
       }
     | undefined
   const content = message?.content
@@ -92,6 +94,8 @@ export function compactEntry(entry: EntryRecord) {
   const stop = message?.stopReason
   const error = message?.errorMessage ?? (message?.isError ? true : undefined)
   const cost = message?.usage?.cost?.total
+  const { cacheRead, cacheWrite } = message?.usage ?? {}
+  const assistant = message?.role === 'assistant'
   return {
     id: entry.id,
     kind: entry.kind,
@@ -102,6 +106,11 @@ export function compactEntry(entry: EntryRecord) {
     ...(message?.toolName && { tool: message.toolName }),
     ...(text && { text }),
     ...(tools.length > 0 && { tools }),
+    ...(assistant &&
+      message.provider &&
+      message.model && { model: `${message.provider}/${message.model}` }),
+    ...(assistant && typeof cacheRead === 'number' && { cacheRead }),
+    ...(assistant && typeof cacheWrite === 'number' && { cacheWrite }),
     ...(typeof cost === 'number' && cost > 0 && { cost: Number(cost.toFixed(4)) }),
     ...(stop && stop !== 'stop' && stop !== 'toolUse' && { stopReason: stop }),
     ...(error !== undefined && { error }),

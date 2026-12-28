@@ -74,3 +74,25 @@ it('reads string and block content alike, keeping message text whole and tool ou
   expect(result.text!.length).toBeLessThan(1100)
   expect(result).not.toHaveProperty('data')
 })
+
+it('gives an assistant entry its model and cache tokens', () => {
+  const result = compactEntry(
+    entry({
+      kind: 'pi.assistant',
+      model: [
+        {
+          role: 'assistant',
+          provider: 'claude-code',
+          model: 'claude-opus-5-5',
+          content: [],
+          usage: { cacheRead: 900, cacheWrite: 40, cost: { total: 0.5 } },
+        },
+      ],
+    }),
+  )
+  expect(result).toMatchObject({
+    model: 'claude-code/claude-opus-5-5',
+    cacheRead: 900,
+    cacheWrite: 40,
+  })
+})
