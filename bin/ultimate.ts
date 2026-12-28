@@ -7,9 +7,8 @@ import { parseArgs } from 'node:util'
 import { projectHome } from '../lib/project-paths.ts'
 import { acquireLock, readOwner, retireStorageOwner } from '../lib/lock.ts'
 import { deadline, pace } from '../lib/timers.shared.ts'
-import { watch, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { watch, existsSync, readFileSync } from 'node:fs'
 import { closeOnWatchError } from '../lib/watch.ts'
-import { homedir } from 'node:os'
 import { watchRoots } from '../server/watch-roots.ts'
 import { join, resolve as resolvePath } from 'node:path'
 import { createServer, connect } from 'node:net'
@@ -21,6 +20,7 @@ import { loopbackAuthority, proxied } from '../server/request-security.ts'
 import { isCoreReport } from '../server/supervisor-protocol.ts'
 import type { CoreReport } from '../server/supervisor-protocol.ts'
 import { dashboard } from './dashboard.ts'
+import { createWindowOpener, openWindow } from './open.ts'
 
 const ultimateRoot = resolvePath(fileURLToPath(new URL('..', import.meta.url)))
 const usage = `Usage: ultimate [dir] [--port N] [--no-open]
@@ -54,55 +54,6 @@ if (values.help) {
 }
 if (positionals.length > 1) usageError('Expected at most one project directory')
 const opening = !values['no-open'] && process.env.ULTIMATE_NO_OPEN !== '1'
-const available = (name: string) =>
-  process.env.PATH?.split(':').some((path) => existsSync(join(path, name)))
-function installedChromeApp(app: string) {
-  const apps = join(homedir(), 'Applications/Chrome Apps.localized')
-  const value = (text: string, key: string) =>
-    text.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`))?.[1]
-  try {
-    const plist = readdirSync(apps)
-      .filter((bundle) => bundle.endsWith('.app'))
-      .map((bundle) => readFileSync(join(apps, bundle, 'Contents/Info.plist'), 'utf8'))
-      .find((text) => value(text, 'CrAppModeShortcutURL')?.startsWith(`${app}/`))
-    return plist && value(plist, 'CrAppModeShortcutID')
-  } catch {
-    return undefined
-  }
-}
-function openWindow(port: number) {
-  const app = `http://ultimate.localhost:${port}`
-  const tab = `http://127.0.0.1:${port}`
-  let command = process.platform === 'darwin' ? 'open' : 'xdg-open'
-  let args = [tab]
-  if (process.platform === 'darwin') {
-    if (existsSync('/Applications/Google Chrome.app')) {
-      const id = installedChromeApp(app)
-      args = ['-na', 'Google Chrome', '--args', id ? `--app-id=${id}` : `--app=${app}`]
-    }
-  } else if (available('omarchy-launch-webapp')) {
-    command = 'omarchy-launch-webapp'
-    args = [app]
-  } else {
-    const browser = [
-      'google-chrome-stable',
-      'google-chrome',
-      'chromium',
-      'chromium-browser',
-      'brave',
-      'brave-browser',
-      'microsoft-edge',
-      'vivaldi',
-    ].find(available)
-    if (browser) {
-      command = browser
-      args = [`--app=${app}`]
-    }
-  }
-  const opener = spawn(command, args, { detached: true, stdio: 'ignore' })
-  opener.on('error', (error) => console.error(`Cannot open ${tab}: ${error.message}`))
-  opener.unref()
-}
 const projectRoot = await realpath(positionals[0] ?? process.cwd()).catch((error) => {
   console.error(
     `Cannot open project ${positionals[0] ?? process.cwd()}: ${error.code ?? error.message}`,
@@ -284,9 +235,16 @@ type Core = {
   readyAt?: number
   stderr: string
   messages: ChildMessage[]
-  reports: Map<'web' | 'access', Exclude<CoreReport, { type: 'teardown' }>>
+  reports: Map<'web' | 'access', Exclude<CoreReport, { type: 'teardown' | 'pages' }>>
   teardown?: string
+  pages: number
 }
+const windowOpener = createWindowOpener({
+  hasPages: () => (active?.pages ?? 0) > 0,
+  open: () => openWindow(publicPort),
+  onSkip: () =>
+    display.log('info', 'supervisor', 'Client already connected; not opening a new window'),
+})
 const stalledAt = (core: Core) =>
   core.teardown ? `stalled ${core.teardown}` : 'no teardown step reported'
 function wait(
@@ -363,7 +321,15 @@ function boot(previousBuild?: BuildInfo): Core {
     },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   })
-  const core: Core = { child, generation, port: 0, stderr: '', messages: [], reports: new Map() }
+  const core: Core = {
+    child,
+    generation,
+    port: 0,
+    stderr: '',
+    messages: [],
+    reports: new Map(),
+    pages: 0,
+  }
   display.lifecycle('preparing', { generation, pid: child.pid })
   children.add(core)
   child.stdout?.on('data', (chunk) => display.log('info', `core ${core.generation}`, String(chunk)))
@@ -378,7 +344,10 @@ function boot(previousBuild?: BuildInfo): Core {
   child.on('message', (message: ChildMessage) => {
     if (isCoreReport(message)) {
       if (message.type === 'teardown') core.teardown = message.step
-      else if (message.type === 'log') {
+      else if (message.type === 'pages') {
+        core.pages = message.count
+        if (core === active) windowOpener.pagesChanged(core.pages)
+      } else if (message.type === 'log') {
         display.log(message.level, `${message.source} · core ${core.generation}`, message.text)
       } else {
         core.reports.set(message.type, message)
@@ -451,7 +420,7 @@ async function start(core: Core) {
   if (!announced) {
     announced = true
     display.log('info', 'supervisor', `Ultimate: ${publicUrl}`)
-    if (opening) openWindow(publicPort)
+    if (opening) windowOpener.schedule()
   }
 }
 async function swap(old: Core, requestId: string, previousBuild?: BuildInfo) {
@@ -585,6 +554,7 @@ const stopRoots = watchRoots([projectConfig], watchConfig, reportWatchFailure)
 async function shutdown() {
   if (stopping) return
   stopping = true
+  windowOpener.cancel()
   display.lifecycle('stopping')
   stopRoots()
   configWatcher?.close()

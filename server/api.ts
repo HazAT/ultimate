@@ -275,7 +275,7 @@ export async function createApi(
   system: Awaited<ReturnType<typeof createSystem>>,
   extensions: Extensions,
   access: Access,
-  pageConnected: () => void,
+  pagesChanged: (count: number) => void,
 ) {
   const { harness, root } = opened
   const streams = new Set<() => Promise<void>>()
@@ -437,7 +437,7 @@ export async function createApi(
       ended: false,
     }
     connections.set(id, connection)
-    pageConnected()
+    pagesChanged(connections.size)
     const { send } = sse
     const { login } = device
     send('stream', { id, ...(login ? { login } : {}) })
@@ -453,6 +453,7 @@ export async function createApi(
       if (connection.ended) return
       connection.ended = true
       connections.delete(id)
+      pagesChanged(connections.size)
       events.listeners.delete(send)
       streams.delete(stop)
       sse.end()

@@ -287,9 +287,10 @@ export async function prepareServer(options: Partial<ServerOptions> = {}) {
     for (const entry of unrecorded ?? []) record(entry)
     unrecorded = undefined
     await system.changed()
-    api = await createApi(host, harness, events, system, extensions, access, () =>
-      web.pageConnected(),
-    )
+    api = await createApi(host, harness, events, system, extensions, access, (count) => {
+      if (count > 0) web.pageConnected()
+      reportCore({ type: 'pages', count })
+    })
     harness.harness.resume()
     return { ...harness, api, system }
   }
