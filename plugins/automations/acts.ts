@@ -289,9 +289,15 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 				const store = await seen(automation, party, root);
 				const found = await store.runs({ automation, ...(before === undefined ? {} : { before }) }, root);
 				if (party.kind === "person") return found;
+				const one = (await store.one({ automation }, root))?.automation;
 				// One whose script was taken away says no more for whom its news was.
-				const toAgent = (await store.one({ automation }, root))?.automation.look?.to === "agent";
-				return { ...found, runs: found.runs.map((run) => (toAgent && !run.inbox ? run : unwordedRun(run))) };
+				const toAgent = one?.look?.to === "agent";
+				// A plugin's own look that only says how it went tells nobody: its line is for whoever may see the automation.
+				const said = (run: Run) => one !== undefined && isOwnLook(one) && run.news.length + run.more === 0;
+				return {
+					...found,
+					runs: found.runs.map((run) => ((toAgent && !run.inbox) || said(run) ? run : unwordedRun(run))),
+				};
 			}),
 		script: ({ automation, ...asked }: { automation: AutomationId } & AskedFor, ctx: Ctx<PiRoamPrincipal>) =>
 			asServer(ctx, async (root) => (await seen(automation, partyFor(asked), root)).script({ automation }, root)),
