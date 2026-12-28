@@ -19,10 +19,10 @@ type Seen = {
 };
 
 /**
- * Ends every process whose working folder is inside `worktree` (empty: none), also once it was set aside or deleted, but
- * for a terminal's shell, and all it started, however deep; and those session `session` left running, with all in their
- * process groups and sessions: SIGTERM, then SIGKILL after `GRACE`. Never this server or what it runs under. Answers how
- * many there were.
+ * Ends every process without a terminal whose working folder is inside `worktree` (empty: none), also once it was set
+ * aside or deleted, and all it started, however deep; and those session `session` left running, with all in their process
+ * groups and sessions: SIGTERM, then SIGKILL after `GRACE`. Never a process on a terminal, which may be a person's, nor
+ * this server or what it runs under. Answers how many there were.
  */
 export async function endLeftovers(worktree: string, session: string | null): Promise<number> {
 	let ended = 0;
@@ -43,12 +43,12 @@ async function leftoversOf(worktree: string, session: string | null): Promise<Ma
 	const all = processes();
 	// What the session left running is its own: by its process group and session too, as one whose parent has ended stays in them.
 	const tree = grown(all, new Set(session === null ? [] : await leftOfSession(session)), true);
-	// A folder is shared: only what runs in it, and what that started. A terminal's shell that was taken there stays, with
-	// its jobs elsewhere; what it runs inside is found by its own folder.
+	// A folder is shared: only what runs in it detached, and what that started. What has a terminal may be a person's
+	// shell taken there, or its jobs: it stays, with all it started.
 	const roots = worktree === "" ? [] : [worktree, `${worktree}.removed`];
 	const inside = new Set<number>();
-	for (const [pid, { session, terminal }] of all) {
-		if (pid === session && terminal !== 0) continue;
+	for (const [pid, { terminal }] of all) {
+		if (terminal !== 0) continue;
 		const cwd = cwdOf(pid).replace(/ \(deleted\)$/, "");
 		if (roots.some((root) => cwd === root || cwd.startsWith(`${root}/`))) inside.add(pid);
 	}
@@ -61,12 +61,17 @@ async function leftoversOf(worktree: string, session: string | null): Promise<Ma
 	return new Map([...tree].flatMap((pid) => (all.has(pid) ? [[pid, all.get(pid)!] as const] : [])));
 }
 
-/** `tree` with all its processes started, however deep, and with `sessions` also all in their process groups and sessions. */
-function grown(all: ReadonlyMap<number, Seen>, tree: Set<number>, sessions: boolean): Set<number> {
+/**
+ * `tree` with all its processes started, however deep, and with `sessions` also all in their process groups and sessions;
+ * without any on a terminal, nor what those started.
+ */
+function grown(all: ReadonlyMap<number, Seen>, start: Set<number>, sessions: boolean): Set<number> {
+	const tree = new Set([...start].filter((pid) => all.get(pid)?.terminal === 0));
 	for (let size = -1; size < tree.size; ) {
 		size = tree.size;
-		for (const [pid, { parent, group, session }] of all)
-			if (tree.has(parent) || (sessions && (tree.has(group) || tree.has(session)))) tree.add(pid);
+		for (const [pid, { parent, group, session, terminal }] of all)
+			if (terminal === 0 && (tree.has(parent) || (sessions && (tree.has(group) || tree.has(session)))))
+				tree.add(pid);
 	}
 	return tree;
 }
