@@ -193,6 +193,8 @@ export const HeadNow = createContext<{
 	readonly here: boolean;
 	readonly forYou: ForYou;
 	readonly working: number;
+	/** @ultimate's age, where nothing stands below the name. */
+	readonly age?: ReactNode;
 }>({ look: { hue: 0, icon: null }, here: false, forYou: NOTHING_FOR_YOU, working: 0 });
 
 export function HeadSign({ row }: { readonly row: RailRow }) {
@@ -203,7 +205,7 @@ export function HeadSign({ row }: { readonly row: RailRow }) {
 /** Its end, drawn. What there is for this person stands last, so that it keeps its place whoever works. */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
-	const { forYou, working } = useContext(HeadNow);
+	const { forYou, working, age } = useContext(HeadNow);
 	return (
 		<span className={styles.headEnd}>
 			{working === 0 ? null : (
@@ -217,6 +219,7 @@ export function HeadEnd() {
 					{working > 99 ? "99+" : working}
 				</span>
 			)}
+			{age}
 			<Folded of={forYou} />
 		</span>
 	);
