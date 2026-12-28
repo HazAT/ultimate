@@ -41,7 +41,9 @@ export const unread = (automation: Automation): Automation =>
 /** `automation` for an agent, whose news goes to a person: what others wrote is theirs to hand over. */
 function unworded(automation: Automation): Automation {
 	const { last, lastNews, ...look } = automation.look!;
-	const quiet = (one: Last | null) => one && { ...one, line: "" };
+	// A plugin's own look's run that found no news told nobody: its line is for whoever may see the automation, as in `runs`.
+	const said = (one: Last) => isOwnLook(automation) && (one.outcome === "update" || one.outcome === "nothing");
+	const quiet = (one: Last | null) => one && (said(one) ? one : { ...one, line: "" });
 	return { ...automation, look: { ...look, last: quiet(last), lastNews: quiet(lastNews) } };
 }
 
