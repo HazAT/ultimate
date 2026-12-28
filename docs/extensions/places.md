@@ -29,7 +29,7 @@ optional extension plugs into it through a point or an event, never the other wa
 
 ## Secrets
 
-The `parallel` web tools read their key from `secrets`. Secrets are user-global, not project state.
+The `parallel` web tools read their key from `secrets`, and `deepseek-web` reads `DEEPSEEK_API_KEY` from it when set (its DeepSeek provider login stands in otherwise). Secrets are user-global, not project state.
 
 A server facet may export `secrets: { name: string; description: string; url?: string; provider?: string }[]`, or a function of its host returning (a promise of) that list, called at each install; with `reloadOnSettings` it follows the facet's settings (mcp declares its `${NAME}` placeholders this way). Names must match `^[A-Z][A-Z0-9_]*$`, descriptions must be non-empty, and optional URLs must use http(s). `provider` names a model provider whose configured auth stands in for the secret: the setup check stops reporting it missing once that provider has auth (for `openai`, only while it points at OpenAI's own endpoint). Installed declarations appear in `ExtensionInfo.server.secrets` and the Secrets panel; values never appear in extension info. Other server facets read values with `readSecret(userHome, name)` from `lib/secrets.ts`; only the secrets extension writes them.
 

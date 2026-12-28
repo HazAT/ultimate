@@ -37,6 +37,7 @@ export const inExtensionTests = (path: string) => path.split('/')[1] === extensi
 export const defaultOff: readonly string[] = [
   'cloud',
   'parallel',
+  'deepseek-web',
   'tailscale',
   'classify',
   'sounds',
