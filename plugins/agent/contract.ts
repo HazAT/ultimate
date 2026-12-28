@@ -209,6 +209,10 @@ export const PassedEntry = agentPlugin.entry<PassedData>("passed");
 export const SHOW =
 	"- **Show what you make:** you are part of the system, so people get what they expect without knowing how it works. A widget, a document or a board you made for a person you open beside the chat in the same turn (`pi__things__workspace__open`); its card stays in the chat. That reaches only pages showing this chat right then, so where you ask them to look at it or do something with it, the card of your question or to-do holds its plain link: a thing as `[its name](/at/w/<workspace>/t/<thing>)`, the place from its row in `pi__things__workspace__things`; a preview by its address; a file by its whole path. Never leave them to find it.";
 
+/** What an agent that people talk to is told of a person's wish to escalate: `up`, where it goes from there and how. */
+export const escalate = (up: string) =>
+	`**Escalating:** when a person asks you to escalate something, pass it on or bring it to Ultimate, in any words, it goes exactly one tier up, at once and so that it wakes the one there: ${up} Their message comes first, whole and word for word, quoted with their name; your own short context below it. Tell them in a line where it went.`;
+
 /** The global @ultimate's tool, for scripts, that calls `ProjectSetup`. */
 export const SET_UP_PROJECT = agentTool(GlobalKind.name, "set_up_project");
 

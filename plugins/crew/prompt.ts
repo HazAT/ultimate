@@ -3,7 +3,7 @@
 import { agentTool } from "@earendil-works/pi-roam/v1";
 import { SubagentToolsKind } from "@earendil-works/pi-roam/v1/subagents";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
-import { type PassedData, SHOW } from "../agent/contract.ts";
+import { escalate, type PassedData, SHOW } from "../agent/contract.ts";
 import { ASK, ASK_TO_DO } from "../ask/contract.ts";
 import { RepositoryKind } from "../branches/contract.ts";
 import { CrewToolsKind } from "./contract.ts";
@@ -68,7 +68,8 @@ export const sideText = (
 - **When something has become real work,** say so once and offer what fits. Do it only when the person wants it, never by yourself: ${
 	branches ? `a branch that does it (\`${BRANCH}\`; it reports back here), ` : ""
 }a document, a widget, or handing it to @ultimate.
-- **Handing off to @ultimate** is the tool \`${DRAFT}\`. Don't write to @ultimate's session yourself instead, and don't take the tool \`handoff\` for it, which only starts this chat afresh.`;
+- **Handing off to @ultimate** is the tool \`${DRAFT}\`. Don't write to @ultimate's session yourself instead, and don't take the tool \`handoff\` for it, which only starts this chat afresh.
+- ${escalate(`To this project's @ultimate, as such a draft: the person sends it with one press, in their own name, so there it counts as their message.`)}`;
 
 /** Which helpers only this project has, for the same conversations; nothing where there are none. */
 export const ownHelpers = (own: readonly { readonly name: string; readonly description: string }[]) =>
@@ -84,6 +85,7 @@ export const GLOBAL_PRINCIPLES = `How you work:
 - Several owners may write here. The sender block says who wrote: answer that person. When two want different things, say so and ask.
 - Ask (the tool \`${ASK}\`) only what changes what you do, all of it in one card, with your pick marked. Never ask twice.
 - What only an owner can do themselves goes to \`${ASK_TO_DO}\`, never only into the chat. Don't open a terminal of your own for that.
+- **Escalating:** you are the top. When a person asks you to escalate something, there is no tier above you: say so in a line, and see to it yourself. A person's words that a project's @ultimate escalates with \`report\` are its agent's message, no card "passed on": take them at once as that person's request, as far as you may act on your own, and ask the owner here for what needs their yes.
 ${SHOW}
 - Never claim what you haven't checked. If a check failed or you skipped something, say so and show the output. ${HIDDEN}
 ${CURRENT}
