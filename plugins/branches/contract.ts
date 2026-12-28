@@ -272,7 +272,7 @@ export const WAITING = "waiting for an owner's approval";
 export const LABEL_LENGTH = 24;
 /** The most characters agents are told a new branch's title may have: what a sidebar's row shows whole. */
 export const TITLE_LENGTH = 36;
-/** Up to this many are taken all the same: a refusal has the whole brief sent again. Older branches' titles are longer. */
+/** Up to this many are taken whole; a longer one is cut to the words that fit `TITLE_LENGTH`. Older branches' titles are longer. */
 export const TITLE_LIMIT = 40;
 
 /** Identifies one tool call, so that the same call again changes nothing. */
