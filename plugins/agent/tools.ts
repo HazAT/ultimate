@@ -24,6 +24,7 @@ import {
 	CoordinatorNow,
 	type GlobalKind,
 	ModelFields,
+	OWN_REPOSITORY_SETTINGS,
 	ProjectReady,
 	ProjectSetup,
 	ProjectWanted,
@@ -159,7 +160,6 @@ function onServer<T>(
 export function setUpProject() {
 	return defineTool({
 		name: SET_UP_PROJECT,
-		direct: true,
 		scope: "main",
 		description:
 			"Sets up a project as an owner's New project on Home does: the project, its repository and its @ultimate. Only when " +
@@ -249,7 +249,6 @@ const SETTINGS_TOLD =
 export function repositorySettings() {
 	return defineTool({
 		name: REPOSITORY_SETTINGS,
-		direct: true,
 		scope: "main",
 		description:
 			"Reads the Repository settings of a project, and changes those you give; the others stay. Only when an owner tells you " +
@@ -270,8 +269,7 @@ export function repositorySettings() {
 /** The same for a project's own @ultimate, by itself. */
 export function ownRepositorySettings() {
 	return defineTool({
-		name: REPOSITORY_SETTINGS,
-		direct: true,
+		name: OWN_REPOSITORY_SETTINGS,
 		scope: "main",
 		description:
 			"Reads how this project lands, and changes what you give; the rest stays. It is the page's Repository Settings, yours to " +

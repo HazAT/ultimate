@@ -184,8 +184,8 @@ export const NoteEntry = agentPlugin.entry<Note>("note");
 export type BackData = { readonly compacted: boolean };
 export const BackEntry = agentPlugin.entry<BackData>("back");
 
-/** The global @ultimate's tool that calls `ProjectSetup`. */
-export const SET_UP_PROJECT = "set_up_project";
+/** The global @ultimate's tool, for scripts, that calls `ProjectSetup`. */
+export const SET_UP_PROJECT = agentTool(GlobalKind.name, "set_up_project");
 
 export const ProjectWanted = {
 	folder: str({ min: 1, max: 4_096 }),
@@ -194,8 +194,9 @@ export const ProjectWanted = {
 	name: str({ min: 1, max: 200 }),
 };
 
-/** The tool that reads and changes Repository settings: @ultimate's for its own project, the global one's for any. */
-export const REPOSITORY_SETTINGS = "repository_settings";
+/** The tools, for scripts, that read and change Repository settings: the global one's for any project, @ultimate's for its own. */
+export const REPOSITORY_SETTINGS = agentTool(GlobalKind.name, "repository_settings");
+export const OWN_REPOSITORY_SETTINGS = agentTool(StandingKind.name, "repository_settings");
 
 const Command = str({ min: 1, max: 4_000 });
 const Check = obj({ command: Command, minutes: opt(int()) });

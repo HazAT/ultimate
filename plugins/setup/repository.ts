@@ -14,7 +14,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import type { RepositoryNow, RepositoryShown, RepositoryWanted } from "../agent/contract.ts";
+import { type RepositoryNow, type RepositoryShown, type RepositoryWanted, SET_UP_PROJECT } from "../agent/contract.ts";
 import { RepositoryConfiguring } from "../branches/contract.server.ts";
 import {
 	CHECK_MINUTES,
@@ -56,7 +56,7 @@ export async function repositoryFor(
 	const thing = await repositoryIn(place.project, as);
 	if (thing === undefined)
 		throw refused(
-			`${place.name} has no repository of its own, so there are no settings. set_up_project with its folder gives it one`,
+			`${place.name} has no repository of its own, so there are no settings. ${SET_UP_PROJECT} with its folder gives it one`,
 		);
 	const held = await as.get(RepositoryKind.contract, { workspace: place.project, thing });
 	if (withTicks(held, "edit") === undefined)

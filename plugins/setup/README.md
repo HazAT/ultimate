@@ -69,7 +69,7 @@ first message.
 
 ## A project an owner tells Ultimate to set up
 
-An owner names a folder, a repository's address or both in Ultimate's chat, and it calls `set_up_project`. That message is enough; nobody has to confirm. The answer says what was done and what is missing.
+An owner names a folder, a repository's address or both in Ultimate's chat, and it calls `ultimate__agent__global__set_up_project`. That message is enough; nobody has to confirm. The answer says what was done and what is missing.
 
 | The folder | What becomes of it |
 | --- | --- |
@@ -89,7 +89,7 @@ An owner names a folder, a repository's address or both in Ultimate's chat, and 
 
 ## A project's Repository settings, by its @ultimate
 
-A project's @ultimate reads and sets how its project lands with `repository_settings`: checks, setup commands, push, target, isolation, how its app starts for previews (`preview`) and what runs after a landing (`after`), as the [Repository's Settings](../branches/README.md#set-up-a-repository) do. Nobody
+A project's @ultimate reads and sets how its project lands with `ultimate__agent__standing__repository_settings`: checks, setup commands, push, target, isolation, how its app starts for previews (`preview`) and what runs after a landing (`after`), as the [Repository's Settings](../branches/README.md#set-up-a-repository) do. Nobody
 has to ask for it. The page shows the new values at once, with who changed them. It can add or remove a single command, so that the rest of a list stays untouched.
 
 **The server holds:**
@@ -139,7 +139,7 @@ What it was told by somebody who has lost their role since still stands in its c
 ## A project's Repository settings, through Ultimate
 
 "Set the checks of shop to `npm test`, 20 minutes, and push to origin", said in Ultimate's chat, does what the [Repository's Settings](../branches/README.md#set-up-a-repository) do: checks, setup commands,
-push, target, isolation, `preview` and `after`, with `repository_settings`. The answer has the old and the new values, and what the change means for what lands and works now. Without a change it reads them, with what the folder says beside them.
+push, target, isolation, `preview` and `after`, with `ultimate__agent__global__repository_settings`. The answer has the old and the new values, and what the change means for what lands and works now. Without a change it reads them, with what the folder says beside them.
 
 - **A list that somebody changed in the same moment** is not overwritten: the call is refused and made again.
 - **What isn't named stays.** A list, of checks or of setup commands, is replaced whole; `add` and `remove` change single commands of it, not both ways in one call. All of a call is set or nothing.

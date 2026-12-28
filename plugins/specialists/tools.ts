@@ -57,7 +57,7 @@ export function askSpecialist(
 		callers: ["model"],
 		description:
 			`Asks another specialist of this project (${others.map(({ id, name }) => `\`${id}\`: ${name}`).join(", ")}) for something that is its work, not yours, ` +
-			"in its chat about `subject`: a chat there already, or a new one. Only while you answer a person's own message here. It knows nothing of this chat, so say what you need, " +
+			"in its chat about `subject`: a chat there already, or a new one. Only while you answer a person's own message here, or a question of @ultimate's. It knows nothing of this chat, so say what you need, " +
 			"what for, and in what form; files go by their path. Everyone who can open its chat reads it: no secrets, nothing private. It is sent in your name, never as a person's word. " +
 			"Its answer comes here by itself and wakes you, maybe much later: don't wait for it, and don't ask again for the same.",
 		parameters: obj({

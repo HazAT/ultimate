@@ -6,7 +6,7 @@ coordinator who draws.
 
 ## Who does what
 
-- **Ultimate, above all projects,** draws nothing and touches no project's files. After `set_up_project`, and when an owner asks, it sends that project's @ultimate one message: the owner's words,
+- **Ultimate, above all projects,** draws nothing and touches no project's files. After `ultimate__agent__global__set_up_project`, and when an owner asks, it sends that project's @ultimate one message: the owner's words,
   then "It has no icon yet: `ultimate.branches:project-icon`". For several projects, one message to each.
 - **A project's @ultimate** starts one small branch for it, "The project has an icon", whose brief says what the project is, in whose words the wish came, and to follow the section "Drawing it" of
   `ultimate.branches:project-icon`. It lands by the project's own rules, like any change.

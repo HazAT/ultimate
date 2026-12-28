@@ -24,6 +24,7 @@ import { GlobalNow, ultimateIn } from "../agent/contract.server.ts";
 import {
 	CONFIGURE,
 	COORDINATOR,
+	OWN_REPOSITORY_SETTINGS,
 	type ProjectReady,
 	ProjectSetup,
 	REPOSITORY_SETTINGS,
@@ -196,7 +197,8 @@ async function ofOwnProject(
 	const place = { project, name: await nameOf(project, root) };
 	return next(async () => {
 		// Only once it is its turn: a role may be given while it waits.
-		if (isChange(wanted) && (await othersHere(root))) await ownerAsking(mine, task, own(REPOSITORY_SETTINGS), root);
+		if (isChange(wanted) && (await othersHere(root)))
+			await ownerAsking(mine, task, own(OWN_REPOSITORY_SETTINGS), root);
 		return repositoryBy(session, place, wanted, root);
 	});
 }
