@@ -21,7 +21,7 @@ export function previewPage({ lang, title, body, script = "", font }: PreviewPag
 	const style = `@font-face { font-family: "Inter Variable"; font-weight: 100 900; src: url("data:font/woff2;base64,${font.toString("base64")}") format("woff2"); }${STYLE}`;
 	const icon = `data:image/svg+xml,${encodeURIComponent(MARK)}`;
 	return {
-		body: `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escaped(title)}</title><link rel="icon" href="${icon}"><style>${style}</style><main><div class="mark"><svg viewBox="0 0 32 32" aria-hidden="true">${LETTER}</svg>Ultimate</div><h1>${escaped(title)}</h1>${body}</main>${script && `<script>${script}</script>`}</html>`,
+		body: `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escaped(title)}</title><link rel="icon" href="${icon}"><style>${style}</style><main><div class="mark">${MARK.replace("<svg ", '<svg aria-hidden="true" ')}Ultimate</div><h1>${escaped(title)}</h1>${body}</main>${script && `<script>${script}</script>`}</html>`,
 		headers: {
 			"cache-control": "no-store",
 			"referrer-policy": "no-referrer",
@@ -33,9 +33,8 @@ export function previewPage({ lang, title, body, script = "", font }: PreviewPag
 const hashOf = (text: string) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
 const escaped = (text: string) => text.replace(/[&<>"]/g, (sign) => `&#${sign.charCodeAt(0)};`);
 
-const LETTER = `<path d="M9 8v10a7 7 0 0 0 14 0V8" fill="none" stroke="#b79cf0" stroke-width="3.2" stroke-linecap="round"/>`;
-/** `ultimate.shell`'s mark.svg, for the browser's tab. In the page the U stands on a tile as in the sidebar. */
-const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#17171c"/>${LETTER}</svg>`;
+/** `ultimate.shell`'s mark.svg, for the browser's tab and above the title. */
+const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#422a86"/><g fill="none" stroke-width="5" stroke-linecap="round"><path d="M10 8v9a6 6 0 0 0 12 0V8" stroke="#6848ba" transform="translate(1.4 1.4)"/><path d="M10 8v9a6 6 0 0 0 12 0V8" stroke="#c8aeff"/></g></svg>`;
 
 /** The colours are `ultimate.shell`'s look.css. */
 const STYLE = `
@@ -82,11 +81,7 @@ main {
 .mark svg {
 	inline-size: 2rem;
 	block-size: 2rem;
-	border-radius: 0.4375rem;
-	background: color-mix(in oklab, var(--brand) 12%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--brand) 25%, transparent);
 }
-.mark path { stroke: var(--brand); }
 h1 {
 	margin: 1.25rem 0 0;
 	font-size: 1.25rem;

@@ -16,6 +16,7 @@ import {
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { GlobalKind } from "../agent/contract.ts";
 import { useHandOver } from "../ask/contract.web.ts";
+import { UltimateMark } from "../shared/mark.tsx";
 import styles from "./bar.module.css";
 import {
 	type Code,
@@ -250,11 +251,11 @@ export function PiSign({ on }: { readonly on: boolean }) {
 	);
 }
 
-/** Ultimate's U on its tile, grey until something newer is offered. */
+/** Ultimate's mark, grey until something newer is offered. */
 export function USign({ on }: { readonly on: boolean }) {
 	return (
 		<span aria-hidden="true" className={styles.u} data-on={on || undefined}>
-			U
+			<UltimateMark quiet={!on} />
 		</span>
 	);
 }
