@@ -26,15 +26,25 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Verify tag is reachable from default branch
+      - name: Verify tag is reachable from durable
         env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           TAG: ${{ github.ref_name }}
         run: |
-          git fetch --no-tags origin "refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          BRANCH=durable
           TAG_COMMIT=$(git rev-parse "refs/tags/$TAG^{commit}")
-          if ! git merge-base --is-ancestor "$TAG_COMMIT" "origin/$DEFAULT_BRANCH"; then
-            echo "::error::Tag '$TAG' ($TAG_COMMIT) is not reachable from origin/$DEFAULT_BRANCH."
+          if [[ "$TAG" == "v2026.12.3" ]]; then
+            DURABLE=$(git ls-remote origin refs/heads/durable)
+            if [[ -z "$DURABLE" ]]; then
+              git merge-base --is-ancestor "refs/tags/v2026.12.2^{commit}" "$TAG_COMMIT" || {
+                echo "::error::Tag '$TAG' ($TAG_COMMIT) does not build on v2026.12.2; tag the app's own history."
+                exit 1
+              }
+              BRANCH=main
+            fi
+          fi
+          git fetch --no-tags origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" "refs/remotes/origin/$BRANCH"; then
+            echo "::error::Tag '$TAG' ($TAG_COMMIT) is not reachable from origin/$BRANCH."
             exit 1
           fi
 
