@@ -40,7 +40,15 @@ in. There, choose a model provider; the rest sets itself up. **It gives this cod
   takes off only the patches. `undo --all` also takes off Pi Roam with pi.dev's installer (`--uninstall --yes`), and the folder `~/.local/share/ultimate-roam`, but only where this command installed Pi Roam:
   it notes that in `~/.local/share/ultimate-roam/pi-roam-installed` before it begins. The Pis' data stays, as pi.dev's uninstall keeps it. If you remove the
   plugins on Pi Roam's Plugins page instead, its session keeps those rights and nothing limits it any more.
-- **What stays after that:** projects, sessions, models, and what Ultimate remembered. Claude Code's plugin too, if it was on, as sessions may use its models.
+- **What stays after that:** projects, sessions, models, and what Ultimate remembered, as they are the Pi's data. Everything else is as before the install:
+  - **Plugins the install took off** because Ultimate brings them itself, such as Claude Code's from another address, come back from where they were. The install notes them in
+    `~/.local/share/ultimate-roam/before.json` (`before-<name>.json` for another Pi) before it takes them off.
+  - **Claude Code's plugin stays only where this Pi has a model provider of it** in its own or a project's settings: sessions and the default model may use its models, and would lose them.
+    It then runs from `~/.local/share/ultimate-roam`, which stays for it, and `undo` says how to remove both.
+  - **The folder `~/.local/share/ultimate-roam`** goes once no other Pi runs Ultimate from it. Where this command installed Pi Roam it stays for `undo --all`, which takes both off.
+    What somebody else put there stays, and `undo` names it.
+  - **An install that is refused,** as on a Pi that has Ultimate's plugins from elsewhere, takes off what it fetched.
+  - **Left as they are:** the copies of the data `ultimate update` made (below), and a `port` the install had to put into the Pi's `pi.json`.
 
 What it sets up, and what it leaves alone, is in `plugins/setup/README.md`.
 
