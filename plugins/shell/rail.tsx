@@ -15,6 +15,7 @@ import {
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetUpMade } from "../setup/contract.web.ts";
+import { useLeastDetailFirst } from "./detail.ts";
 import { even } from "./even.tsx";
 import { startSession } from "./groups.tsx";
 import { useHomeLink } from "./home-link.ts";
@@ -57,6 +58,7 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const nav = useRef<HTMLElement>(null);
+	useLeastDetailFirst(model);
 	const { ours, activity, loading } = useOurs(model);
 	const { ids: order, here, foldOf, turn } = useOrder(activity, nav);
 	const global = useGlobal(model);
