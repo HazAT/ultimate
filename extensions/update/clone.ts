@@ -8,6 +8,7 @@ import { readJson, writeJson } from '../../lib/json-file.ts'
 import { meansNone } from '../../lib/errors.shared.ts'
 import { corePath, packagePath } from '../../lib/layers.ts'
 import { acquireLock } from '../../lib/lock.ts'
+import { unrelatedRefusal } from './durable.ts'
 import type { Channel, Layers, UpdateState } from './refs.ts'
 
 export { compareVersion, parseVersion, pickLatestReleaseTag }
@@ -132,13 +133,22 @@ export async function fetchedAt(git: Git, root: string) {
   )
 }
 
-export async function fetchIfDue(git: Git, root: string, now: number, force = false) {
+export async function fetchIfDue(
+  git: Git,
+  root: string,
+  now: number,
+  force = false,
+  afterFetch: () => Promise<void> = async () => {},
+): Promise<string | undefined> {
   const cloneFetchMtimeMs = await fetchedAt(git, root)
   const cloneFetchStillFresh =
     !force && cloneFetchMtimeMs !== undefined && now - cloneFetchMtimeMs < FETCH_EVERY
   if (cloneFetchStillFresh) return undefined
   return fetchOrigin(git).then(
-    () => undefined,
+    async () => {
+      await afterFetch()
+      return undefined
+    },
     (error: unknown) => (error instanceof Error ? error.message : String(error)),
   )
 }
@@ -184,12 +194,23 @@ export async function cloneState(
 ): Promise<CloneState> {
   const channel = options.channel ?? 'stable'
   const devCheckout = options.devCheckout === true
-  const [head, at, version, origin] = await Promise.all([
+  const [head, at, version, origin, unrelated] = await Promise.all([
     git('rev-parse', 'HEAD'),
     fetchedAt(git, root),
     readVersion(root),
     defaultRemote(git),
+    unrelatedRefusal(git),
   ])
+  const installed = {
+    head,
+    branch: origin.branch,
+    ...(version ? { version } : {}),
+    channel,
+    ...(devCheckout ? { devCheckout: true as const } : {}),
+    ...(at !== undefined ? { fetchedAt: at } : {}),
+  }
+  if (unrelated)
+    return { ...installed, behind: 0, commits: [], refused: unrelated, unrelated: true }
   const resolved = await resolveChannelTarget(git, origin.remote, channel, devCheckout)
   const state =
     resolved.kind === 'ref'
@@ -201,11 +222,7 @@ export async function cloneState(
     resolved.kind === 'ref' ? state.refused : state.diverged ? undefined : state.refused
   const diverged = resolved.kind === 'ref' ? state.diverged : undefined
   const result = {
-    head,
-    branch: state.branch,
-    ...(version ? { version } : {}),
-    channel,
-    ...(devCheckout ? { devCheckout: true as const } : {}),
+    ...installed,
     ...('latestTag' in resolved && resolved.latestTag ? { latestTag: resolved.latestTag } : {}),
     ...(resolved.kind === 'ref' && resolved.targetTag ? { targetTag: resolved.targetTag } : {}),
     ...(resolved.kind === 'waiting-for-release' && !onWrongBranch
@@ -217,7 +234,6 @@ export async function cloneState(
     commits: [] as UpdateState['commits'],
     ...(refused ? { refused } : {}),
     ...(diverged ? { diverged } : {}),
-    ...(at !== undefined ? { fetchedAt: at } : {}),
   }
   if (!behind) return result
   const range = `HEAD..${state.remote}`

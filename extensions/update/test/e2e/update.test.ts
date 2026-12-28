@@ -96,18 +96,13 @@ it('Check now fetches although the last fetch is recent, once among simultaneous
   expect((await cloneState(run, clone, { channel: 'nightly' })).behind).toBe(2)
 })
 
-it('fast-forwards a clone behind origin and reports the lockfile change', async () => {
+it('fast-forwards a clone behind origin', async () => {
   const { clone, push } = await fixture()
   const tip = await push({
     'server/main.ts': 'x\n',
     'pnpm-lock.yaml': 'lockfileVersion: 9\npackages: {}\n',
   })
-  let owed = false
-  const result = await fastForward(gitIn(clone), async () => {
-    owed = true
-  })
-  expect(result).toMatchObject({ behind: 1, lockfile: true, after: tip })
-  expect(owed).toBe(true)
+  expect(await fastForward(gitIn(clone))).toMatchObject({ behind: 1, after: tip })
   expect(await git(clone, 'rev-parse', 'HEAD')).toBe(tip)
 })
 
@@ -134,7 +129,7 @@ it('refuses a dirty, switched or diverged clone and leaves it alone', async () =
   await git(clone, 'checkout', '-q', '--', 'README.md')
 
   // A landing that starts after the fetch is caught right before the merge.
-  await expect(fastForward(run, undefined, async () => 'The lander is landing')).rejects.toThrow(
+  await expect(fastForward(run, async () => 'The lander is landing')).rejects.toThrow(
     'The lander is landing',
   )
   expect(await git(clone, 'rev-parse', 'HEAD')).toBe(head)
@@ -249,7 +244,7 @@ it('tracks merged CalVer release tags on stable, peels annotated tags, guards ni
   })
 
   // Fast-forward to v2026.12.1 stays attached on main (never detached HEAD).
-  const moved = await fastForward(run, undefined, undefined, async (r, originDefault) => {
+  const moved = await fastForward(run, undefined, async (r, originDefault) => {
     const resolved = await resolveChannelTarget(r, originDefault, 'stable')
     expect(resolved.kind).toBe('ref')
     return resolved.kind === 'ref' ? { ref: resolved.ref, label: resolved.label } : undefined

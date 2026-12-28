@@ -60,6 +60,7 @@ async function updateFixture(options: {
     if (argv[0] === 'symbolic-ref' && argv[1] === '--short')
       return { stdout: 'origin/main\n', stderr: '' }
     if (argv[0] === 'symbolic-ref' && argv[1] === '--quiet') return { stdout: 'main\n', stderr: '' }
+    if (argv[0] === 'merge-base') return { stdout: `${clone.head}\n`, stderr: '' }
     if (argv[0] === 'rev-list') return { stdout: `${clone.ahead}\t${clone.behind}\n`, stderr: '' }
     if (argv[0] === 'status') return { stdout: clone.dirty ? ' M README.md\n' : '', stderr: '' }
     if (argv[0] === 'fetch') return { stdout: '', stderr: '' }

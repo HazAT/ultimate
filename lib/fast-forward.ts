@@ -87,21 +87,21 @@ export class Refusal extends Error {}
 export type FastForward = Standing & {
   before: string
   after: string
-  lockfile: boolean
 }
 
 export async function fastForward(
   git: Git,
-  recordInstallBeforeLockfileChanges?: () => Promise<void>,
   admitAfterFetchBeforeMerge?: (state: Standing) => Promise<string | undefined>,
   resolveTarget?: (
     git: Git,
     originDefault: string,
   ) => Promise<{ ref: string; label?: string } | undefined>,
+  afterFetch?: () => Promise<void>,
 ): Promise<FastForward> {
   const dirtyBeforeFetch = await git('status', '--porcelain', '--untracked-files=no')
   if (dirtyBeforeFetch) throw new Refusal('The checkout has uncommitted changes')
   await fetchOrigin(git)
+  await afterFetch?.()
   const { remote: originDefault, branch } = await defaultRemote(git)
   const current = await git('symbolic-ref', '--quiet', '--short', 'HEAD').catch(
     ignoring(isExitCode(1)),
@@ -114,10 +114,6 @@ export async function fastForward(
   const refused = state.behind ? await admitAfterFetchBeforeMerge?.(state) : undefined
   if (refused) throw new Refusal(refused)
   const before = await git('rev-parse', 'HEAD')
-  const lockfile =
-    !!state.behind &&
-    !!(await git('diff', '--name-only', 'HEAD', state.remote, '--', 'pnpm-lock.yaml'))
-  if (lockfile) await recordInstallBeforeLockfileChanges?.()
   if (state.behind) await git('merge', '--ff-only', '--quiet', state.remote)
-  return { ...state, before, after: await git('rev-parse', 'HEAD'), lockfile }
+  return { ...state, before, after: await git('rev-parse', 'HEAD') }
 }
