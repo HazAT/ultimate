@@ -1,4 +1,5 @@
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
+import { PluginInfo, type PluginName } from "@earendil-works/pi-roam/v1";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import { StopCircleIcon, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
@@ -13,12 +14,24 @@ const SERVICE = ["setup", "voices"] as const;
 const MODE = ["on"] as const;
 const NOTHING = [] as const;
 const NO_PARAMS = {};
+const VOICE_PLUGIN = { name: "badlogic.voice" as PluginName };
+const INFO = ["info"] as const;
+
+/**
+ * The key, only where voice mode is installed: holding its contracts where no plugin serves them would leave the
+ * server and each worker waiting for them, and logging it as a fault, on every Pi without voice mode.
+ */
+export function ReadAloud(props: Pick<LayerProps, "answer"> & { readonly place: AnswerPlace }) {
+	const voice = useHeld(PluginInfo, VOICE_PLUGIN, INFO);
+	if (voice.kind !== "ready" || voice.held.data.info === null) return null;
+	return <Key {...props} />;
+}
 
 /**
  * The key under an answer, where voice mode can read it: its speech server ready, the person may send to the chat's
  * agent (voice mode's room is theirs only then), and their voice mode is off here (it reads answers itself then).
  */
-export function ReadAloud({ answer, place }: Pick<LayerProps, "answer"> & { readonly place: AnswerPlace }) {
+function Key({ answer, place }: Pick<LayerProps, "answer"> & { readonly place: AnswerPlace }) {
 	const { t } = useMessages(messages);
 	const where = useMemo(
 		() => ({ session: place.session, conversation: place.conversation }),
