@@ -218,11 +218,15 @@ async function card(session: SessionId, count: number): Promise<AskId> {
 			.flatMap((m) => (m.role === "toolResult" && m.toolName === "ask" ? [m.details as { ask: AskId }] : []));
 	return found(await w.entries(session, "the card", (now) => found(now).length >= count)).at(-1)!.ask;
 }
-const answerCard = (session: SessionId, ask: AskId, who: PagePerson) =>
+/** A card's one question: typed, or a choice of the agent's options. */
+const TYPED = { text: QUESTION, kind: "text" };
+const CHOICE = { text: QUESTION, kind: "choice", options: [{ label: "Water them" }, { label: "Leave them" }] };
+const answerCard = (session: SessionId, ask: AskId, who: PagePerson, chosen = false) =>
 	w.server.host.root(
 		async (ctx) => {
 			const reply = { answers: [{ question: QUESTION, answer: "Water them" }] };
-			const draft = { picks: [{ chosen: [], text: "Water them" }], note: "", current: 0 };
+			const pick = chosen ? { chosen: [0] } : { chosen: [], text: "Water them" };
+			const draft = { picks: [pick], note: "", current: 0 };
 			return (await ctx.get(Ask, { session, ask })).send({ reply, draft, now: true }, ctx);
 		},
 		context,
@@ -237,11 +241,12 @@ async function afterCard(
 	steps: string[],
 	session = shop,
 	wake = () => input(session, { kind: "agent", session: gardens, name: "@ultimate" }),
+	question: typeof TYPED | typeof CHOICE = TYPED,
 ): Promise<{ end: string; ask: AskId }> {
 	const end = `Done ${++runs}.`;
 	const before = Array.from({ length: await answersIn(session) }, () => "(answered)");
 	const known = await cards(session);
-	const ask = callAnswer("ask", { text: "Shall I?", questions: [{ text: QUESTION, kind: "text" }] });
+	const ask = callAnswer("ask", { text: "Shall I?", questions: [question] });
 	await w.setModel(session, await w.model([...before, ask, ...steps, end], placeOf(session)));
 	await wake();
 	return { end, ask: await card(session, known + 1) };
@@ -266,16 +271,20 @@ it("a card that ended the run answered the report before it: its answer alone is
 	assert.equal(data.question, QUESTION);
 });
 
-it("passes an owner's card answer from Ultimate's chat without the card's question, which only owners may read", async () => {
-	const { end, ask } = await afterCard([code(`return ${pass(gardens)}`)], global, () =>
-		w.say(global, "Ask me about Garden", w.owner),
-	);
-	await answerCard(global, ask, w.owner);
-	const [passed] = await came(global, end);
-	assert.match(passed!, /"again":false/);
-	const data = await answerFrom(global);
-	assert.equal(data.person, w.owner.person);
-	assert.equal(data.question, "");
+it("passes no owner's card answer from Ultimate's chat, typed or chosen: its options are the agent's words for owners", async () => {
+	for (const [question, chosen] of [
+		[TYPED, false],
+		[CHOICE, true],
+	] as const) {
+		const { end, ask } = await afterCard(
+			[code(`return ${pass(gardens)}`)],
+			global,
+			() => w.say(global, "Ask me about Garden", w.owner),
+			question,
+		);
+		await answerCard(global, ask, w.owner, chosen);
+		assert.match((await came(global, end))[0]!, /^refused: .*card answer in Ultimate's own chat.*in a message/);
+	}
 });
 
 it("passes nothing where another agent or a second person wrote after the card, in the run its answer joins", async () => {
