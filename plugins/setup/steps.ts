@@ -167,6 +167,16 @@ export async function undo(host: Host, root: Root): Promise<void> {
 	}
 }
 
+/**
+ * Whether a model provider of Claude Code's lives in the Pi's settings or a project's: then sessions or the default model
+ * may use its models, and the installer's `undo` keeps its plugin.
+ */
+export async function usesClaude(root: Root): Promise<boolean> {
+	for (const place of [PI_WORKSPACE, ...(await projectsIn(root))])
+		if ((await thingIn(place, ClaudeModels.name as ThingsKind, root)) !== undefined) return true;
+	return false;
+}
+
 /** Sets up again after `undo`. */
 export async function redo(root: Root): Promise<void> {
 	const store = await root.get(SetupStore, {});

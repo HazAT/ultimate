@@ -2,7 +2,7 @@
 // looks first at what is there, so it can be cut off and run again at any time. Plain JavaScript for any Node there is: it runs
 // with Pi Roam's own where that has one, else with the one on the PATH. No packages.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,7 +13,7 @@ const OURS = dirname(fileURLToPath(import.meta.url));
 const PLUGINS = join(OURS, "plugins");
 /** Where this command put Claude Code's plugin and reader mode while they were not among ours. */
 const FORMER = join(dirname(OURS), "pi-roam-plugins");
-/** What `undo` leaves on the Pi. */
+/** What `undo` leaves on the Pi where sessions may use Claude Code's models. */
 const CLAUDE_ALONE = join(PLUGINS, "claude-code");
 const CLAUDE = "ultimate.claude-code";
 /** Noted by the command `ultimate` where it installed Pi Roam itself: `undo --all` takes that off too. */
@@ -36,6 +36,15 @@ const onPi = target.map((each) => ` ${each}`).join("");
 const named = target[1] === undefined ? "" : `-${target[1]}`;
 /** Whether Pi Roam is to start with this computer, as the command `ultimate` asked: "yes" or "no", noted per Pi. */
 const AT_BOOT = join(dirname(OURS), `at-boot${named}`);
+/**
+ * What the Pi had before Ultimate came, noted at its install: the sources taken off for ours, which `undo` brings back. That it is
+ * there says that this Pi runs Ultimate from this folder.
+ */
+const BEFORE = join(dirname(OURS), `before${named}.json`);
+/** What the command `ultimate` puts in its folder, of every Pi; anything else there is somebody's own. */
+const KEPT = /^(ultimate|ultimate\.new|pi-roam-plugins\.old|restart\.log|before(-.+)?\.json|at-boot(-[^.]+)?(\.linger)?)$/;
+/** What says that a Pi runs Ultimate from this folder: ours from this release on, `at-boot` of an install before it. */
+const USED = /^(before(-.+)?\.json|at-boot(-[^.]+)?)$/;
 const tilde = (path) => (path.startsWith(`${homedir()}/`) ? `~${path.slice(homedir().length)}` : path);
 
 function parsed(args) {
@@ -126,6 +135,9 @@ function makeRoom(there) {
 	if (stuck)
 		throw new Failure(`this Pi has some of Ultimate's plugins from another place, together with others: ${stuck.label}. Nothing was changed. Take it off, then run this again:
   pi-roam plugin remove '${stuck.label}'${onPi}`);
+	// Before anything is taken off, so that an install cut off still knows. What lies in this command's folder was its own.
+	const taken = doubled.filter(({ source }) => !source.startsWith(`dir:${dirname(OURS)}/`)).map(({ label }) => label);
+	note([...new Set([...noted(), ...taken])]);
 	for (const { label, source } of doubled) {
 		say(`Ultimate brings the plugins of ${label} itself now, so that is taken off. Their settings and data stay.`);
 		try {
@@ -136,6 +148,30 @@ function makeRoom(there) {
 		}
 	}
 	return doubled;
+}
+
+/** The sources noted in `BEFORE`. */
+const noted = () => (existsSync(BEFORE) ? JSON.parse(readFileSync(BEFORE, "utf8")).sources : []);
+const note = (sources) => writeFileSync(BEFORE, `${JSON.stringify({ sources }, null, "\t")}\n`);
+
+/**
+ * Takes off this command's folder where no Pi runs Ultimate from it any more: all of it but what somebody else put there. Not
+ * where this command installed Pi Roam: `undo --all` takes that off, and the folder with it.
+ */
+function leave() {
+	const folder = dirname(OURS);
+	if (existsSync(INSTALLED)) return;
+	const there = readdirSync(folder);
+	if (there.some((name) => USED.test(name))) return;
+	for (const name of there.filter((name) => KEPT.test(name))) rmSync(join(folder, name), { recursive: true, force: true });
+	const rest = readdirSync(folder);
+	if (rest.length === 0) rmSync(folder, { recursive: true });
+	else say(`${tilde(folder)} keeps only what wasn't Ultimate's: ${rest.join(", ")}.`);
+}
+
+/** Takes back the fetch of a first install that left nothing on the Pi. */
+function unfetchFirst() {
+	if (process.env.ULTIMATE_FRESH === "1" && !existsSync(BEFORE)) leave();
 }
 
 /** The build of this install the running Pi was started from; undefined when it doesn't run, or from elsewhere. */
@@ -323,6 +359,7 @@ async function install() {
 		ready = await prepare();
 	} catch (error) {
 		unfetch();
+		unfetchFirst();
 		throw error;
 	}
 	const { isUpdate, former, moved } = ready;
@@ -335,7 +372,11 @@ async function install() {
 		try {
 			roam("plugin", "install", PLUGINS, "--yes");
 		} catch (error) {
-			if (!sources().some(isFrom(PLUGINS))) for (const { label } of former) roam("plugin", "install", label, "--yes");
+			if (!sources().some(isFrom(PLUGINS))) {
+				for (const { label } of former) roam("plugin", "install", label, "--yes");
+				rmSync(BEFORE, { force: true });
+				unfetchFirst();
+			}
 			throw error;
 		}
 		retire();
@@ -596,7 +637,22 @@ function keepClaude() {
 	} catch (error) {
 		throw new Failure(`Claude Code's plugin was to stay, as sessions may use its models, but it is off too. To add it: pi-roam plugin install ${CLAUDE_ALONE}${onPi}\n${error.message}`);
 	}
-	say(`Claude Code's plugin stays, as sessions may use its models. To remove it: pi-roam plugin remove ${CLAUDE_ALONE}${onPi}`);
+	say(`Claude Code's plugin stays, as this Pi has a model provider of it in its settings, and sessions may use its models. It runs from ${tilde(dirname(OURS))}. To remove both:
+  pi-roam plugin remove ${CLAUDE_ALONE}${onPi} && rm -rf ${dirname(OURS)}`);
+}
+
+/** Brings back the sources the install took off for ours; the commands that failed. */
+function restore() {
+	const failed = [];
+	for (const label of noted()) {
+		try {
+			roam("plugin", "install", label, "--yes");
+			say(`${label} is back, as before Ultimate.`);
+		} catch {
+			failed.push(`pi-roam plugin install '${label}'${onPi}`);
+		}
+	}
+	return failed;
 }
 
 async function undo() {
@@ -607,6 +663,7 @@ async function undo() {
 	const { status } = spawnSync(process.env.PI_ROAM, ["status", ...target], { stdio: "ignore" });
 	if (status !== 0) throw new Failure("Pi Roam doesn't run. Start it with `pi-roam`, then run this again: Ultimate's rights can only be taken back while it does.");
 	if (!sources().some(isFrom(PLUGINS))) {
+		unfetchFirst();
 		// What is left of a full undo cut off: Pi Roam itself.
 		if (flag === "--all") return say("Ultimate isn't on this Pi.");
 		throw new Failure("this command didn't install Ultimate on this Pi. Nothing was changed. `undo --patches` takes off the patches of Pi Roam, if there are any.");
@@ -622,15 +679,28 @@ async function undo() {
 	say("Ultimate is no Admin of this Pi any more, and its session is archived.");
 	unboot();
 	unlinkCommand();
-	const keepsClaude = plugins().some(({ name, switch: now }) => name === CLAUDE && now.on);
+	const usesClaude = answer.value.claude === true && plugins().some(({ name, switch: now }) => name === CLAUDE && now.on);
 	roam("plugin", "remove", PLUGINS);
 	say("Its plugins are off this Pi. Projects, sessions, models and what Ultimate remembered stay.");
+	let failed = [];
+	let keepsClaude = false;
 	try {
 		// Pi Roam goes too, from `ultimate`, where this command installed it.
-		if (keepsClaude && !(flag === "--all" && existsSync(INSTALLED))) keepClaude();
+		if (!(flag === "--all" && existsSync(INSTALLED))) {
+			failed = restore();
+			keepsClaude = usesClaude && !plugins().some(({ name }) => name === CLAUDE);
+			if (keepsClaude) keepClaude();
+		}
 	} finally {
 		await takeBack();
 	}
+	// Claude Code's plugin runs from this folder now, so it stays.
+	if (keepsClaude) note([]);
+	else {
+		rmSync(BEFORE, { force: true });
+		leave();
+	}
+	if (failed.length > 0) throw new Failure(`what this Pi had before Ultimate didn't come back. To bring it back:\n  ${failed.join("\n  ")}`);
 }
 
 try {

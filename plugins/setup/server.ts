@@ -21,7 +21,7 @@ import { SetupNow } from "./contract.ts";
 import { serveFound } from "./machine.ts";
 import { setupPlugin } from "./plugin.ts";
 import { folderOf } from "./project.ts";
-import { type Alone, inTurn, projectsIn, redo, setUp, undo } from "./steps.ts";
+import { type Alone, inTurn, projectsIn, redo, setUp, undo, usesClaude } from "./steps.ts";
 import { SetupStore, STEPS, serveStore } from "./store.ts";
 import { checksLine } from "./told.ts";
 import { serveProjectSetup } from "./wanted.ts";
@@ -95,7 +95,9 @@ function serveSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone): void {
 				const { undo: isUndo } = args as Static<typeof Args>;
 				const { host } = runtime.value;
 				await alone(() => host.root((root) => (isUndo ? undo(host, root) : redo(root)), ctx));
-				return { undone: isUndo };
+				// Whether Claude Code's plugin is to stay without ours: sessions may use its models.
+				const claude = isUndo && (await host.root(usesClaude, ctx));
+				return { undone: isUndo, claude };
 			},
 		});
 		self.contribute(NowParts, {
