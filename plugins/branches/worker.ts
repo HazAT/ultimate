@@ -33,7 +33,6 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ProjectSetup, RepositoryNow } from "../agent/contract.ts";
 import { AnswerEntry } from "../ask/contract.ts";
-import { unmarked } from "../shared/first-words.ts";
 import { leave } from "../shared/leave.ts";
 import {
 	BranchState,
@@ -51,6 +50,7 @@ import {
 	WaitArgs,
 	Waits,
 } from "./contract.ts";
+import { titleFor } from "./labels.ts";
 import { asideText, isAside, NoteEntry, newsKindOf, newsOf } from "./news.ts";
 import { Chat, ChatArgs, LISTED, Listed, Notes, refused, repositoryOf, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -139,7 +139,8 @@ async function mine(ctx: Ctx<PiRoamPrincipal>) {
 
 const TITLE =
 	`At most ${TITLE_LENGTH} characters, so that the sidebar shows it whole: what will be different, in plain words, ` +
-	"'Branch titles fit the sidebar'. The detail belongs in `prompt`, and at the end in the branch's `divergence`. Once it lands it is " +
+	`'Branch titles fit the sidebar'. One longer than ${TITLE_LIMIT} is cut to its whole words that fit ${TITLE_LENGTH}, and the answer's \`title\` says which was taken; it stays the branch's for good. ` +
+	"The detail belongs in `prompt`, and at the end in the branch's `divergence`. Once it lands it is " +
 	"the subject of its commit on the target, for good and maybe public: no names of people, private words, paths, ids or secrets.";
 
 function start() {
@@ -147,26 +148,24 @@ function start() {
 		name: "start",
 		description:
 			"Starts a branch: a new session does `prompt`, in its own worktree unless the project switched that off, and " +
-			"submits it for landing. One way; answers at once. You get a message when it landed, stopped or was concluded. Answers `{ branch, gitBranch }`.",
-		// The title without a limit: a schema's refusal would send the whole brief back, `execute`'s is two sentences.
+			"submits it for landing. One way; answers at once. You get a message when it landed, stopped or was concluded. Answers `{ branch, gitBranch, title }`: " +
+			`\`title\` is the one taken, cut where yours was longer than ${TITLE_LIMIT} characters.`,
+		// The title without a limit: a long one is cut, not refused, as a refusal would send the whole brief back.
 		parameters: obj({ ...StartArgs, title: described(str({ min: 1 }), TITLE) }),
-		structuredOutputSchema: obj({ branch: str(), gitBranch: str() }),
+		structuredOutputSchema: obj({ branch: str(), gitBranch: str(), title: str() }),
 		scope: "main",
 		// What a script's settled call keeps for its card (`start-card.tsx`): the arguments are cut there.
-		subject: ({ title }, outcome) => started(title, outcome?.structuredOutput),
+		subject: ({ title }, outcome) => started(titleFor(title), outcome?.structuredOutput),
 		execute: async (args, api, context) => {
-			const { length } = unmarked(args.title);
-			if (length > TITLE_LIMIT)
-				throw refused(
-					`nothing was started: the title has ${length} characters, and at most ${TITLE_LENGTH} fit the sidebar. Call again with a shorter one and the rest as it was; the detail belongs in \`prompt\`.`,
-				);
+			const title = titleFor(args.title);
 			const askedBy = await lastAsker(api, context);
 			const conversation = conversationKey(api.conversationId);
 			const { branch, gitBranch } = await chord(
-				async (ctx) => (await mine(ctx)).start({ ...args, askedBy, conversation, call: String(api.taskId) }, ctx),
+				async (ctx) =>
+					(await mine(ctx)).start({ ...args, title, askedBy, conversation, call: String(api.taskId) }, ctx),
 				context,
 			);
-			return { ...answered({ branch, gitBranch }), details: { branch, title: args.title } };
+			return { ...answered({ branch, gitBranch, title }), details: { branch, title } };
 		},
 	});
 }

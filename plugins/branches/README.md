@@ -50,7 +50,7 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 
 - **`topic`** is the label people know a branch by: at most 24 characters, a longer one cut to the whole words that fit, unlike that of every other open branch. One that is taken or left out is
   replaced by the first words of the title, with a number if those are taken too. Each branch also gets one of eight colours.
-- **`title`** has at most 36 characters, so that the sidebar shows it whole. Agents are told so; one of more than 40 is refused and nothing starts. The detail belongs in the
+- **`title`** has at most 36 characters, so that the sidebar shows it whole. Agents are told so; one of more than 40 is cut to its whole words that fit 36, and the tool's answer names the title taken. It stays the branch's: to have another, conclude it and start anew. The detail belongs in the
   `prompt` and in the divergence. Branches from before keep their longer titles. Markdown's signs are taken out: titles show, and are committed, as they are typed.
 - **The title and the divergence** become the message of the merge commit, for good and perhaps in public. Agents are told so; nothing checks it.
 - **Its model** is the one set for coordinators under "Model families" (`ultimate.crew`). Without one it is that of the session that starts it, or the project's default where that isn't offered.
