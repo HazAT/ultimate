@@ -203,9 +203,9 @@ function submit() {
 		name: "submit",
 		description:
 			"For a branch's own session: queues its committed work for landing. `divergence` says how the result differs " +
-			'from the task ("None" if it doesn\'t). With the title it is the message of the merge commit on the target, for good ' +
-			"and maybe public: no names of people, private words, paths of a machine, ids or secrets. Answers `{ submission, commit, target, approval }` at once; " +
-			"`approval`: an owner is asked first, before any check runs. Submitted again meanwhile, the new commit is asked about instead.",
+			'from the task ("None" if it doesn\'t). With the title it is the message of the merge commit on the target. Answers `{ submission, commit, target, approval }` at once; ' +
+			"`approval`: an owner is asked first, before any check runs, which can take long. Submitted again meanwhile, the new commit is asked about instead. " +
+			"Once it landed, the worktree is removed and this session archived.",
 		parameters: obj(SubmitArgs),
 		structuredOutputSchema: Submitted,
 		scope: "main",
@@ -263,8 +263,8 @@ function tell() {
 		name: "tell",
 		description:
 			"For a branch's own session: leaves whoever started it a note, in the chat it was started from. It wakes nobody: it is " +
-			"read with the next request there, so nobody answers it. For news and for what is still to do after the landing. What " +
-			"they must decide or do before you go on goes in a message instead, which wakes them. Everyone who reads that chat " +
+			"read with the next request there, so nobody answers it, and a question never goes in one. For news and for what is still to do after the landing. What " +
+			"they must decide or do before you go on, or what a person has to hear soon, goes as a message to their session instead, which wakes it. Everyone who reads that chat " +
 			"reads the note. Answers `{ left: true }`.",
 		parameters: obj(TellArgs),
 		structuredOutputSchema: obj({ left: bool() }),
@@ -305,7 +305,7 @@ function preview() {
 		description:
 			"For a branch's own session, where the project sets how its app starts: starts it from your worktree, anew if it runs, and answers `{ url, local, endsAt, note }` once it answers. " +
 			"`url` opens it for the owner alone, on any of their devices; `null` where this Pi can't forward, and `note` says why. `local` works only on this machine. " +
-			"Put `url` on the card that asks for a yes. It ends when the branch lands or is concluded, after 24 hours, or for newer ones beyond two in the project.",
+			"It ends when the branch lands or is concluded, after 24 hours, or for newer ones beyond two in the project.",
 		parameters: obj({}),
 		structuredOutputSchema: Preview,
 		scope: "main",
