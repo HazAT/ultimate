@@ -20,10 +20,10 @@ export const FILES = {
 	".agents/skills/release/SKILL.md": skill("release", "Release a new version of the tool.", "For builders."),
 	".pi/specialists/designer.md": `---
 name: Designer
-description: 3D-printed parts
+description: 3D-printed parts that print well without supports, measured before they are done
 sign: pen
 skills: measure-parts
-tools: read, bash, write, edit, pi__canvas__board
+tools: read, bash, write, edit, pi__canvas__board, pi__html_widgets__widget, pi__markdown_documents__document, pi__ports__forwards, pi__model_tools__tools, pi__terminals__tools, pi__things__workspace, pi__agent_to_agent__messages, ultimate__automations__schedule
 writes: designs
 ---
 You design parts that print well without supports. Read \`designs/hardware.md\` first: it says what printer, screws and magnets are here.

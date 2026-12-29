@@ -102,7 +102,7 @@ function Specialists({ workspace, models }: Pick<Props, "workspace"> & { readonl
 	const thing = row && idOf(SpecialistsKind, row);
 	const hold = useThing(SpecialistsKind, workspace, thing, SPECIALISTS);
 	const offered = useSessionModels(workspace, "new");
-	const set = hold.kind === "ready" ? hold.held.can.models : undefined;
+	const set = hold.kind === "ready" ? hold.held.can.choose : undefined;
 	const { overlap, error } = useAction(set);
 	if (thing === undefined || hold.kind !== "ready") return null;
 	const href = links.href({ kind: "thing", workspace, thing });

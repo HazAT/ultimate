@@ -224,8 +224,8 @@ export const SpecialistsKind = SpecialistsKindV3.evolve(
 			.addState("models", map(ModelChoice))
 			/** `null`: its file's family again. */
 			.addMethod("setModel", obj({ id: SpecialistId, model: union([ModelChoice, nul()]) }), nul())
-			.addTick("models", { label: messages.message("tickModels"), gives: ["read", "setModel"] }),
-	{ for: { models: "people" }, atLeast: { models: editor } },
+			.addTick("choose", { label: messages.message("tickModels"), gives: ["read", "setModel"] }),
+	{ for: { choose: "people" }, atLeast: { choose: editor } },
 );
 export type SpecialistsId = IdOf<typeof SpecialistsKind>;
 export const SpecialistsId = str<SpecialistsId>();
