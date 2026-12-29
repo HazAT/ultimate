@@ -106,6 +106,11 @@ Tests stay only for landing (`branches`: landing, its lock, history, the owner's
 `migration`, `adopt`, `request-forms`, loader's `files`), and who can see or do what at its worst (`crew`'s `global` and `strangers`,
 `setup`'s `wanted`, `automations`' `answers`). Try everything else by hand; a test you write while building is deleted before you
 submit, unless it protects one of these three.
+A change to who may see, pass, steer or end what (crew's pass and reach, `shared/asked.ts`, `shared/closed.ts`, the owner's yes,
+process cleanup, the prompts' privacy and escalation rules) has a `reviewer` helper check its diff before submit, briefed with every
+input it must hold for: a typed message, a card's answer (typed, choice, multi, Pi Roam's question tool), passed-on words, agents'
+reports, Private and every reader's chats, mixed origins; for process cleanup also terminals, nested shells, `setsid` and `nohup`.
+What it finds is the branch's work.
 A flaky test is fixed at its cause or deleted, never skipped or given a longer timeout. A check that fails where your change doesn't
 explain it is a fault of the harness: tell @ultimate, and never trim your change to get past it.
 
