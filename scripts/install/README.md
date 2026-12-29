@@ -24,6 +24,8 @@ in. There, choose a model provider; the rest sets itself up. **It gives this cod
 - **Its last lines:** the link, which signs you in once within 10 minutes and only on this machine; `pi-roam login --link` for a new one; `pi-roam login --radius` to open it on a phone or another computer
   (a Radius account; it shows a QR code); and what starts Pi Roam after a restart. pi.dev's installer's own lines on PATH, starting Pi Roam and Radius are left out, as this command does or says that.
 - **`ultimate status`:** how both stand, changing nothing: Pi Roam's version and build, with our patches or not, whether it runs, whether this command installed it; Ultimate's release and how many of its plugins run; what fails.
+- **`ultimate repair`:** has the running Pi's setup give Ultimate above all projects its Admin role back now, where it lost it, and says whether it had it. Nothing after `undo`. It asks the setup over the Pi's socket, so it works on any Pi that runs
+  `ultimate.setup`, wherever its plugins come from: `node ultimate.mjs repair` with `PI_ROAM` naming the command `pi-roam`.
 
 - **Update:** run the same command again, or `ultimate update` (below). Running it twice, or again after it was cut off, doubles nothing.
   Where the new version brings or changes packages, it restarts Pi Roam and says so.

@@ -18,7 +18,7 @@ import { HomeApp as PiHome } from "@earendil-works/pi-roam/v1/home";
 import { builtInKindOf, type ProviderRows, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { type SessionDefaults, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
-import { GlobalSession, Ultimates } from "../agent/contract.server.ts";
+import { GlobalSession, type Held, Ultimates } from "../agent/contract.server.ts";
 import { GlobalKind, type StandingId } from "../agent/contract.ts";
 import { ClaudeModels } from "../claude-code/contract.ts";
 import { FamiliesKind } from "../crew/contract.ts";
@@ -98,6 +98,13 @@ export async function setUp(host: Host, root: Root): Promise<void> {
 			root.abortSignal?.throwIfAborted();
 			failed.push(error);
 		}
+	// At each look, one made by hand too, with a model or none: without its Admin it is the global one in name alone.
+	try {
+		await keepAdmin(owner, root);
+	} catch (error) {
+		root.abortSignal?.throwIfAborted();
+		failed.push(error);
+	}
 	// No session before there is a model: none could answer, and Pi Roam restores a backup only while there is no session.
 	const offered = await root.get(SessionModels, { workspace: pi, agents: "new" });
 	if (!offered.complete.value || offered.providers.value.length === 0) return throwAny(failed);
@@ -144,6 +151,18 @@ function throwAny(failed: readonly unknown[]): void {
 /** The step of `project`'s own skills. */
 const SKILLS = "skills ";
 const skillsStep = (project: WorkspaceId) => `${SKILLS}${project}`;
+
+/** Gives Ultimate above all projects its Admin of all of this Pi again where it lost it, as the Pi's own owner. */
+function keepAdmin(owner: PersonId, root: Root): Promise<Held[]> {
+	return root.get(GlobalSession, {}).then((global) => global.admin({ person: owner }, root));
+}
+
+/** What `ultimate repair` asks for: `keepAdmin` now. Nothing after an undo, which took that power on purpose. */
+export async function repair(root: Root): Promise<{ undone: boolean; held: Held[] }> {
+	const store = await root.get(SetupStore, {});
+	if ((await store.all({}, root)).some(({ step }) => step === STEPS.undone)) return { undone: true, held: [] };
+	return { undone: false, held: await keepAdmin(await (await root.get(Things, {})).owner({}, root), root) };
+}
 
 /** Takes from this Pi what outlives our plugins: Ultimate's power over it, and the start app that would be gone. */
 export async function undo(host: Host, root: Root): Promise<void> {

@@ -70,6 +70,7 @@ More on all of this, and on updates, is in [scripts/install/README.md](scripts/i
 - **It has Pi Roam run from a changed copy.** A few things Ultimate does need [patches to Pi Roam](upstream/README.md). If yours came from pi.dev, the command makes a copy of it (about 300 MB),
   puts our finished files in, checks that the copy starts, and only then restarts Pi Roam from it. Your own Pi Roam stays beside it as it was. **The copy is used by every Pi you start with `pi-roam`,**
   from its next restart on, not only by the one you put Ultimate on. To leave the patches out, put `-s -- --without-patches` after `sh`.
+- **If Ultimate above all projects lost its Admin role** (on the Share page of the whole Pi), the setup gives it back by itself; `ultimate repair` does it now and says what it found.
 - **To go back:** `ultimate undo` takes off Ultimate, the patches and the service that starts Pi Roam; `undo --patches` only the patches; `undo --all` Pi Roam too, where the command installed it.
   Your chats stay, and so does the Claude Code plugin if chats use its models; the command says how to remove it.
 
