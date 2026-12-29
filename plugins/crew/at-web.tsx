@@ -897,7 +897,9 @@ function useAgentIcon(to: SessionId, which: Which): ComponentType {
 	const specialist = useSpecialistOf(to);
 	if (which === "coordinator") return CoordinatorTile;
 	if (which === "specialist")
-		return specialistSignOf(typeof specialist === "object" ? specialist.is?.sign : undefined);
+		return specialist === "loading"
+			? ultimateSignOf(specialist)
+			: specialistSignOf(specialist === undefined ? undefined : specialist.is?.sign);
 	if (which === "global") return ultimateSignOf(null);
 	return ultimateSignOf(of === "loading" ? of : of || null);
 }
