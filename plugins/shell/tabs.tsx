@@ -263,7 +263,11 @@ function ChatTabView({ tab, active, onChat, onClose, mark, onDrag }: ChatTabProp
 				) : (
 					<span className={styles.title}>{title}</span>
 				)}
-				<Count of={forYou.waits} />
+				<Count
+					hue={kind === "ultimate" ? null : label?.hue}
+					of={forYou.waits}
+					who={kind === "ultimate" ? "ultimate" : label === undefined ? "other" : "branch"}
+				/>
 			</Tabs.Tab>
 			{onClose === undefined ? null : (
 				<IconButton aria-label={t("closeTab", title)} className={styles.close} onClick={onClose}>

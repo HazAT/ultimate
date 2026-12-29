@@ -471,8 +471,8 @@
 	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) auto;
 }
 
-/* The end of a project's name's line: how many agents work, then what there is for whoever looks. The last one ends where the
- * ages below do. A press there is the name's link's. */
+/* The end of a project's name's line: a square for each who works, then the blue dot of something new to read. The last one
+ * ends where the ages below do. A press there is the name's link's. */
 .headEnd {
 	display: flex;
 	align-items: center;
@@ -485,15 +485,71 @@
 	margin-inline: 0.25rem;
 }
 
-.working {
+/* @ultimate's first in its purple and the lander's in green, both always there and faint at rest; 2 px further on the
+ * coordinators' in their labels' colours, the specialists' in theirs, then anybody else's in grey. Who waits for whoever looks has a number in its
+ * place, as large as it, in the colour of what waits. */
+.squares {
 	--u-brand: light-dark(oklch(0.48 0.18 300), oklch(0.75 0.13 300));
 
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.25rem;
-	color: var(--u-brand);
-	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
-	font-variant-numeric: tabular-nums;
+	/* Ten in a row; more take a second one. */
+	max-inline-size: calc(10 * 0.4375rem + 9 * 0.1875rem + 0.125rem);
+	gap: 0.1875rem;
+}
+
+.square {
+	--dot: var(--semantic-color-text-secondary);
+
+	flex: none;
+	inline-size: 0.4375rem;
+	block-size: 0.4375rem;
+	border-radius: 0.125rem;
+	background: var(--dot);
+}
+
+.square:not([data-working]) {
+	background: color-mix(in oklab, var(--dot) 30%, var(--row, var(--u-sidebar)));
+}
+
+/* Who asks it, grown to hold the number, in its own colour; amber is the Inbox's alone. */
+.count[data-who] {
+	--dot: var(--semantic-color-text-secondary);
+
+	background: var(--dot);
+	color: light-dark(oklch(0.99 0 0), oklch(0.2 0.01 300));
+}
+
+.square[data-who="ultimate"],
+.count[data-who="ultimate"] {
+	--dot: var(--u-brand);
+}
+
+.square[data-who="lander"] {
+	--dot: var(--semantic-color-text-positive);
+}
+
+:is(.square, .count)[data-hue] {
+	--dot: var(--hue-text);
+}
+
+.squares > :is([data-who="ultimate"], [data-who="lander"]) + :not([data-who="ultimate"], [data-who="lander"]) {
+	margin-inline-start: 0.125rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.square[data-working] {
+		animation: pulse 1.2s ease-in-out infinite;
+	}
+}
+
+/* Without the pulse a ring says "working". */
+@media (prefers-reduced-motion: reduce) {
+	.square[data-working] {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px var(--dot);
+	}
 }
 
 /* With a pointer ⋯ takes the place of the last one alone. */
@@ -788,6 +844,13 @@
 
 .branchTile {
 	--tile: var(--hue-text);
+}
+
+/* While it works, its corner is in its label's colour too, and a specialist's chat in the specialist's: the same as
+ * their squares at the project's name. */
+.branchTile > .presence:is([data-state="working"], [data-state="testing"], [data-state="starting"]),
+.node[data-hue]:is([data-state="working"], [data-state="testing"], [data-state="starting"]) {
+	--dot: var(--hue-text);
 }
 
 /* @ultimate's is Ultimate's mark, which brings its own colours (`shared/mark.tsx`). */

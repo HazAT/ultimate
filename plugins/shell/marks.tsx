@@ -89,7 +89,13 @@ export function Mark({ row }: { readonly row: RailRow }) {
 	// A specialist's chat hangs on the line from its tile.
 	const parent = row.path.at(-2);
 	const isSide = parent !== undefined && known.beside.has(parent) && !known.chats.has(row.workspace);
-	return isSide ? <SideTile state={state} /> : <Node state={state} />;
+	if (isSide) return <SideTile state={state} />;
+	// A specialist's chat works in its specialist's colour.
+	return known.chats.has(row.workspace) ? (
+		<Dot className={`${styles.dot} ${styles.node} ${hueClass}`} hue={HUE} state={state} />
+	) : (
+		<Node state={state} />
+	);
 }
 
 const SILENT: ReadonlySet<State> = new Set(["idle", "landed", "concluded"]);
@@ -98,30 +104,52 @@ const SILENT: ReadonlySet<State> = new Set(["idle", "landed", "concluded"]);
 export function Dot({
 	state,
 	className = styles.dot,
+	hue,
 	children,
 }: {
 	readonly state: State;
 	readonly className?: string | undefined;
+	/** Whose colour it works in. */
+	readonly hue?: string | undefined;
 	readonly children?: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	return SILENT.has(state) ? (
-		<span aria-hidden className={className} data-state={state}>
+		<span aria-hidden className={className} data-hue={hue} data-state={state}>
 			{children}
 		</span>
 	) : (
-		<span aria-label={t(state)} className={className} data-state={state} role="img">
+		<span aria-label={t(state)} className={className} data-hue={hue} data-state={state} role="img">
 			{children}
 		</span>
 	);
 }
 
-/** How much waits for this person; nothing where nothing does. */
-export function Count({ of }: { readonly of: number }) {
+/**
+ * How much waits for this person; nothing where nothing does. With `who`, in the colour of whoever asks (`hue`, a
+ * coordinator's or a specialist's): the square of an agent at work grown to hold the number. Without, as in the Inbox.
+ */
+export function Count({
+	of,
+	who,
+	hue = null,
+}: {
+	readonly of: number;
+	readonly who?: AtWork["who"] | undefined;
+	readonly hue?: AtWork["hue"] | undefined;
+}) {
 	const { t } = useMessages(messages);
 	const words = t("waitForYou", of);
 	return of === 0 ? null : (
-		<span aria-label={words} className={styles.count} data-ultimate-count={of} role="img" title={words}>
+		<span
+			aria-label={words}
+			className={`${styles.count} ${hue === null ? "" : hueClass}`}
+			data-hue={hue ?? undefined}
+			data-ultimate-count={of}
+			data-who={who}
+			role="img"
+			title={words}
+		>
 			{shortOf(of)}
 		</span>
 	);
@@ -164,12 +192,18 @@ export function useInWords(): (of: ForYou | undefined, state?: State) => string 
 /** `count` as it fits where a number of two digits does. */
 export const shortOf = (count: number) => (count > 99 ? "99+" : `${count}`);
 
-/** The same at the end of a session's row. */
-export const UnreadEnd = ({ row }: { readonly row: RailRow }) => (
-	<Count of={useContext(UnreadOf).get(row.workspace)?.waits ?? 0} />
-);
+/** The same at the end of a session's row, in the colour of whose it is. */
+export function UnreadEnd({ row }: { readonly row: RailRow }) {
+	const known = useContext(KnownOf);
+	const branch = known.branches.get(row.workspace);
+	const of = useContext(UnreadOf).get(row.workspace)?.waits ?? 0;
+	if (known.ultimate.has(row.workspace)) return <Count of={of} who="ultimate" />;
+	if (branch !== undefined) return <Count hue={branch.hue} of={of} who="branch" />;
+	if (known.chats.has(row.workspace)) return <Count hue={HUE} of={of} who="specialist" />;
+	return <Count of={of} who="other" />;
+}
 
-/** Something new to read at the end of a row that has no line of ours below it: the word that it rests, then the blue dot. */
+/** Something new to read at the end of a row that has no line of ours below it: how its branch ended, then the blue dot. */
 export function NewsEnd({ row }: { readonly row: RailRow }) {
 	const { t } = useMessages(messages);
 	const known = useContext(KnownOf);
@@ -179,50 +213,98 @@ export function NewsEnd({ row }: { readonly row: RailRow }) {
 	const forYou = useContext(UnreadOf).get(row.workspace);
 	const branch = known.branches.get(row.workspace);
 	if (row.kind !== "workspace" || !isUnread(stateOf(row, asking, testing, now, branch), forYou)) return null;
+	const rest = restOf(branch);
 	return (
 		<span className={styles.newsEnd}>
-			{t(restOf(branch))}
+			{rest === "idle" ? null : t(rest)}
 			<NewsDot label={t("unread")} />
 		</span>
 	);
 }
 
 /**
- * The head of the project it is drawn in: its sign, and what it says at its end: what there is for this person, how many
- * agents work, and how many commands run for sessions whose agents may rest (`runsIn`).
+ * Somebody of a project who works or waits for this person: @ultimate and the lander, at rest too, a coordinator in its
+ * label's colour, a specialist in theirs, or anybody else, such as a side chat. Its square grows to the number of what waits.
  */
+export type AtWork = {
+	readonly session: string;
+	readonly who: "ultimate" | "lander" | "branch" | "specialist" | "other";
+	readonly hue: OurBranch["hue"];
+	readonly working: boolean;
+	readonly waits: number;
+};
+
+/** The head of the project it is drawn in: its sign, and at its end who works or waits, and something new to read. */
 export const HeadNow = createContext<{
 	readonly look: ProjectLook;
 	readonly here: boolean;
 	readonly forYou: ForYou;
-	readonly working: { readonly agents: number; readonly runs: number };
-	/** @ultimate's age, where nothing stands below the name. */
+	readonly atWork: readonly AtWork[];
+	/** Since when the project rests, where nothing stands below the name. */
 	readonly age?: ReactNode;
-}>({ look: { hue: 0, icon: null }, here: false, forYou: NOTHING_FOR_YOU, working: { agents: 0, runs: 0 } });
+}>({ look: { hue: 0, icon: null }, here: false, forYou: NOTHING_FOR_YOU, atWork: [] });
 
 export function HeadSign({ row }: { readonly row: RailRow }) {
 	const { look, here } = useContext(HeadNow);
 	return <ProjectSign look={look} name={row.name} quiet={!here} />;
 }
 
-/** Its end, drawn. What there is for this person stands last, so that it keeps its place whoever works. */
+/**
+ * Its end, drawn: a square for each who works, @ultimate's and the lander's first, faint at rest, and a little apart from
+ * the coordinators'. The age only while nobody works.
+ */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
-	const { forYou, working, age } = useContext(HeadNow);
-	const all = working.agents + working.runs;
-	const words = t("atWork", working.agents, working.runs);
+	const { forYou, atWork, age } = useContext(HeadNow);
+	const words = useAtWorkInWords()(atWork);
+	const rests = atWork.every(({ working, waits }) => !working && waits === 0);
 	return (
 		<span className={styles.headEnd}>
-			{all === 0 ? null : (
-				<span aria-label={words} className={styles.working} data-ultimate-working={all} role="img" title={words}>
-					<Dot state="working" />
-					{all > 99 ? "99+" : all}
+			{atWork.length === 0 ? null : (
+				<span
+					aria-label={words || t("idle")}
+					className={styles.squares}
+					data-ultimate-working={atWork.filter(({ working }) => working).length}
+					role="img"
+				>
+					{atWork.map(({ session, who, hue, working, waits }) =>
+						waits > 0 ? (
+							<Count hue={hue} key={session} of={waits} who={who} />
+						) : (
+							<span
+								className={`${styles.square} ${hue === null ? "" : hueClass}`}
+								data-hue={hue ?? undefined}
+								data-who={who}
+								data-working={working ? "" : undefined}
+								key={session}
+							/>
+						),
+					)}
 				</span>
 			)}
-			{age}
-			<Folded of={forYou} />
+			{rests ? age : null}
+			{forYou.news === 0 ? null : <NewsDot label={t("toRead", forYou.news)} />}
 		</span>
 	);
+}
+
+/** Who works and what waits in words, for the hover text of a project's row. */
+export function useAtWorkInWords(): (atWork: readonly AtWork[]) => string {
+	const { t } = useMessages(messages);
+	return (atWork) => {
+		const working = (who: AtWork["who"]) => atWork.filter((each) => each.who === who && each.working).length;
+		const waits = atWork.reduce((sum, each) => sum + each.waits, 0);
+		return [
+			working("ultimate") > 0 ? t("ultimateWorks") : "",
+			working("lander") > 0 ? t("landerWorks") : "",
+			t("coordinatorsWork", working("branch")),
+			t("specialistsWork", working("specialist")),
+			t("othersWork", working("other")),
+			waits > 0 ? t("waitForYou", waits) : "",
+		]
+			.filter(Boolean)
+			.join(", ");
+	};
 }
 
 /** What a tile's corner says of `state`: what the session does. That an answer is new stands beside it. */

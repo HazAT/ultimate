@@ -233,18 +233,15 @@ export function useThere(branches: readonly OurBranch[]): ReadonlySet<SessionId>
 }
 export const isFinished = (state: Branch["state"]) => state === "landed" || state === "closed";
 
-/** How many agents work in `rows`' sessions, helpers and threads too: as the status bar counts them, and no read of its own. */
-export const workingIn = (rows: readonly WorkspaceRow[]) =>
-	rows.reduce((sum, { presence }) => {
-		const busy = presence.kind === "present" ? presence.summary?.busy : undefined;
-		return sum + (typeof busy === "number" ? busy : 0);
-	}, 0);
-
 /**
- * How many of `states` say that something runs for a session whose agents may rest: a test in the background, a
- * branch's setup, or its landing (checks, setup, push and the command after it). Its agents' work `workingIn` counts.
+ * Whether something works for `row`'s session, which is in `state`: its agent, a helper or thread of it (as the status bar
+ * counts them), or a command while its agents may rest: a test in the background, a branch's setup, or its landing.
  */
-export const runsIn = (states: readonly State[]) => states.filter((state) => RUNS.has(state)).length;
+export const isAtWork = (state: State, row?: WorkspaceRow) => {
+	if (state === "working" || RUNS.has(state)) return true;
+	const busy = row?.presence.kind === "present" ? row.presence.summary?.busy : undefined;
+	return typeof busy === "number" && busy > 0;
+};
 const RUNS: ReadonlySet<State> = new Set(["testing", "starting", "landing"]);
 
 /** Since when a test runs in the background, by session: of those this person may open; none without `ultimate.crew`. */
