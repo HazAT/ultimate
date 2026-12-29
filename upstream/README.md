@@ -109,5 +109,7 @@ Paths are Pi Roam's (`apps/roam/`, or `packages/chord/` where named).
 
 ## Seen, not explained
 
-When a session moves to an SSH machine, its worker logs once `pi.environments.machine@environments: Error: chord: this context carries no worker host (not a harness context)`. It comes
-from the prompt plugin's load of the new folder's `AGENTS.md` (`plugins/prompt/loads.ts`, `#open`). The file reaches the prompt anyway.
+A session on an SSH machine has its worker log `pi.environments.machine@environments: Error: chord: this context carries no worker host (not a harness context)`, at its move there and again later,
+whenever its folder is read anew. The prompt plugin's load of the folder's `AGENTS.md` (`plugins/prompt/loads.ts`, `#open`) and the MCP plugin's file servers (`plugins/mcp/file-servers.ts`, `#reconcile`)
+ask the harness for the machine's environment with a context of their own scope, and the ssh plugin's `lookup` (`plugins/ssh/worker.ts`) calls `chord()`, which needs a harness context. No plugin of ours is
+in that path. The file reaches the prompt anyway; whether `.mcp.json` servers start on an SSH machine was not tried. `scripts/lab` leaves this line out of every flow's errors (`scene.mjs`, `serverErrors`).
