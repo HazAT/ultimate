@@ -21,8 +21,8 @@ import {
 	str,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey, inputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
-import { chord, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
+import { conversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againWhen,
 	answered,
@@ -33,7 +33,6 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ProjectSetup, RepositoryNow } from "../agent/contract.ts";
-import { AnswerEntry } from "../ask/contract.ts";
 import { leave } from "../shared/leave.ts";
 import {
 	BranchState,
@@ -160,39 +159,14 @@ function start() {
 		subject: ({ title }, outcome) => started(titleFor(title), outcome?.structuredOutput),
 		execute: async (args, api, context) => {
 			const title = titleFor(args.title);
-			const askedBy = await lastAsker(api, context);
 			const conversation = conversationKey(api.conversationId);
 			const { branch, gitBranch } = await chord(
-				async (ctx) =>
-					(await mine(ctx)).start({ ...args, title, askedBy, conversation, call: String(api.taskId) }, ctx),
+				async (ctx) => (await mine(ctx)).start({ ...args, title, conversation, call: String(api.taskId) }, ctx),
 				context,
 			);
 			return { ...answered({ branch, gitBranch, title }), details: { branch, title } };
 		},
 	});
-}
-
-/** How many entries back a person's message is looked for. */
-const LOOKED = 200;
-
-/**
- * Who asked in the calling conversation last: a person, or the global Ultimate, which passes on an owner's words; empty:
- * nobody, as far back as is looked. Another session's agent asks for nobody.
- */
-async function lastAsker(api: Pick<ToolExecutionApi, "commit" | "conversationId">, context: Context): Promise<string> {
-	const { conversationId } = api;
-	const { items } = await api.commit((tx) => tx.scanEntries({ conversationId }, LOOKED), context);
-	const global = await chord(
-		async (ctx) => (await ctx.get(Told, { session: sessionOfCaller(ctx) })).global({}, ctx),
-		context,
-	);
-	for (const entry of items) {
-		// Who answers a question asked for nothing new.
-		if (entry.kind === AnswerEntry.kind) continue;
-		const author = inputAuthor(entry);
-		if (author?.kind === "person" || (author?.kind === "agent" && author.session === global)) return author.name;
-	}
-	return "";
 }
 
 function started(title: string, answer: JsonValue | undefined): JsonObject {

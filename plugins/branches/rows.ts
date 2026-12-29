@@ -80,6 +80,8 @@ export function branchOf(row: BranchRow): Branch {
 		machine: row.machineName,
 		machineId: row.machine,
 		startedBy,
+		who: row.who ?? null,
+		why: row.why,
 		state,
 		problem,
 		stopped: stoppedOf(row.stop),

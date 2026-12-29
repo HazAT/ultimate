@@ -40,6 +40,7 @@ import styles from "./handoff-card.css.ts";
 import { hueClass, TiledLabel } from "./label.tsx";
 import { messages } from "./messages.ts";
 import type { BranchNews } from "./news.ts";
+import { OriginSections } from "./origin-sections.tsx";
 import { type ScriptTools, StartPrompt } from "./start-prompt.ts";
 import { Blank, Starter, useStanding } from "./starter.tsx";
 import { useBranchOf } from "./use-branch.ts";
@@ -75,6 +76,7 @@ export function HandoffCard({ task, committed, session, conversation }: Props) {
 						<Way label={t("source")} target={{ kind: "workspace", workspace: branch.startedBy }} />
 					)}
 				</SectionHead>
+				{branch === undefined ? null : <OriginSections branch={branch} session={session} />}
 				<StartedWith after={committed?.id} conversation={conversation} session={session}>
 					<Section
 						detail={`· ${t("inFull")}`}

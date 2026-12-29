@@ -309,7 +309,7 @@ const isReport = (author: InputAuthor | undefined, { reports }: Kinds) =>
 	(author?.kind === "plugin" && reports.includes(author.plugin));
 
 /** The one person who answered the question whose settlement is `data`; `undefined`: nobody did, or several. */
-async function replyOf({ request }: JsonObject, root: Root) {
+export async function replyOf({ request }: JsonObject, root: Root) {
 	const [one, another] = (await answersTo(request as RequestId, root)) ?? [];
 	if (one === undefined || another !== undefined) return undefined;
 	return { person: one.person, said: (one.answer as { text?: string } | null)?.text ?? "" };

@@ -633,7 +633,7 @@ it("opens what 0.12.0 stored: a branch that stopped still did, and none waits fo
 	}
 });
 
-it("opens what 0.12.0 stored with waits: a branch cleaned up then is left archived as it was", async () => {
+it("opens what 0.12.0 stored with waits: a branch cleaned up then is left archived as it was, without who and why", async () => {
 	const base = realpathSync(mkdtempSync(join(tmpdir(), "ultimate-migration-")));
 	try {
 		const repository = ids.thing("r", RepositoryKind);
@@ -690,15 +690,17 @@ it("opens what 0.12.0 stored with waits: a branch cleaned up then is left archiv
 						when: (_args, ctx) =>
 							self.tx(async (tx) => {
 								const found: string[] = [];
-								for await (const { archiveAt } of tx.rows(branches, query(Branches)))
-									found.push(String(archiveAt));
+								for await (const { archiveAt, who, why } of tx.rows(branches, query(Branches)))
+									found.push(String(archiveAt), String(who), JSON.stringify(why));
 								return found;
 							}, ctx),
 					};
 				});
 			}),
-			// Its session was archived at once then; 0 has nothing archive it again once a person restored it.
-			async (host) => assert.deepEqual(await (await host.get(read, {}, context)).when({}, context), ["0"]),
+			// Its session was archived at once then; 0 has nothing archive it again once a person restored it. Who and why
+			// were not known then: its card leaves both out.
+			async (host) =>
+				assert.deepEqual(await (await host.get(read, {}, context)).when({}, context), ["0", "undefined", '""']),
 		);
 	} finally {
 		rmSync(base, { recursive: true, force: true });

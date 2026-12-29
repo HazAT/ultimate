@@ -62,7 +62,7 @@ export const SCRIPTS = [
 			const found = PRINTS.find(({ match }) => match.test(words));
 			if (found !== undefined) return found.steps(found.match.exec(words), before);
 			return [
-				{ calls: [code(`return await tools.ultimate__branches__repository__start(${JSON.stringify({ title: words, topic: "Lab", prompt: `TASK ok ${words}` })})`)] },
+				{ calls: [code(`return await tools.ultimate__branches__repository__start(${JSON.stringify({ title: words, topic: "Lab", prompt: `TASK ok ${words}`, why: "The owner asked for it in other words, passed on here." })})`)] },
 				{ say: `These are the owner's words, passed on. I started a branch for **${words}**.` },
 			];
 		},
@@ -109,7 +109,7 @@ export const SCRIPTS = [
 				think: `The owner wants "${title}". That is a change of its own, so I hand it to a branch.`,
 				calls: [
 					code(
-						`return await tools.ultimate__branches__repository__start(${JSON.stringify({ title, topic: "Lab", prompt: `TASK ${how} ${title}` })})`,
+						`return await tools.ultimate__branches__repository__start(${JSON.stringify({ title, topic: "Lab", prompt: `TASK ${how} ${title}`, why: `The owner asked for ${title}.` })})`,
 					),
 				],
 			},

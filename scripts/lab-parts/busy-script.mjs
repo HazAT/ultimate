@@ -56,8 +56,19 @@ const TASKS = {
 	[STUCK]: ["Invoice migration", "Move the invoice records to the new table, in batches, without a maintenance window."],
 	[ASSESSED]: ["One ledger", "Change nothing. Assess whether one ledger can serve Germany, Austria and Switzerland, and conclude with a report."],
 };
+/** Why each was started, as its card says: one long one, as a real one may be. */
+const WHY = {
+	[LANDS]: "Customers with reverse charge were billed the tax twice, so the accountants corrected every such invoice by hand.",
+	[NOTES]: "A restart in the night meant the whole export ran again and the accountants got every invoice twice in the morning.",
+	[ASKS]:
+		"Swiss customers who chose French or Italian get their payment reminders in German. Several of them complained last month that they could not read the letter, " +
+		"and two paid late because of it. Support answers these by hand, which takes an hour a week. Nobody decided yet which language should count when a customer's " +
+		"account and their contact person differ, so the branch is to find out before anything changes, and the answer decides how the letters are sent from then on.",
+	[STUCK]: "The old invoice table is near its size limit, and a maintenance window would stop billing for a day.",
+	[ASSESSED]: "Three ledgers mean three closings a month; one would save the accountants two days, if the law allows it.",
+};
 const start = (title) =>
-	call("ultimate__branches__repository__start", { title, topic: TASKS[title][0], prompt: TASKS[title][1] });
+	call("ultimate__branches__repository__start", { title, topic: TASKS[title][0], prompt: TASKS[title][1], why: WHY[title] });
 const commit = (file, text, message) => bash(`mkdir -p notes && printf '%s\\n' '${text}' > notes/${file}.md && git add -A && git commit -qm '${message}' && git log --oneline | head -3`);
 const submit = (divergence) => ({ name: "ultimate__branches__repository__submit", args: { divergence } });
 const helper = (name, task) => call("pi__subagents__tools__spawn", { name, task });

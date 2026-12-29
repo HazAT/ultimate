@@ -94,7 +94,7 @@ export const PRINTS = [
 		steps: () => [
 			{
 				think: "No tool draws a cut, and none is being built. A wish of a specialist's: I have it built.",
-				calls: [code(`return await tools.ultimate__branches__repository__start(${JSON.stringify({ title: SECTIONS, topic: "Drawing", prompt: "The Designer needs to draw a cut through a part, by a plane and a height. Add a tool for it beside the one that measures." })})`)],
+				calls: [code(`return await tools.ultimate__branches__repository__start(${JSON.stringify({ title: SECTIONS, topic: "Drawing", prompt: "The Designer needs to draw a cut through a part, by a plane and a height. Add a tool for it beside the one that measures.", why: "The Designer can only measure a part today, not show a cut through it." })})`)],
 			},
 			{ say: `The Designer needs to draw a cut through a part. I'm having that built: **${SECTIONS}**.` },
 		],
