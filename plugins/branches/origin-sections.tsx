@@ -89,7 +89,7 @@ function Said({ input, session }: { readonly input: WhoInput; readonly session: 
 		),
 		branch: (
 			<>
-				{t("whoBranch", what)} {from}
+				{t("whoBranchBefore", what)} {from} {t("whoBranchAfter", what)}
 			</>
 		),
 		report: t("whoReport", what),

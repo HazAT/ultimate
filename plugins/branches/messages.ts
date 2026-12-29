@@ -22,24 +22,24 @@ const STOPS: Readonly<Record<string, string>> = {
 	"it ended its turn without concluding": "er hörte auf, ohne abzuschließen",
 };
 
-/** What a branch's news said, before its name, where a run that started another branch answered it. */
-const BRANCH_NEWS_EN: Readonly<Record<string, string>> = {
-	landed: "the landing of",
-	concluded: "the end of",
-	stopped: "the stop of",
-	kept: "the kept work of",
-	note: "a note of",
-	waited: "the wait for",
-	"not-started": "the failed start of",
+/** What a branch's news said, around its name, where a run that started another branch answered it. */
+const BRANCH_NEWS_EN: Readonly<Record<string, readonly [string, string]>> = {
+	landed: ["", "landed"],
+	concluded: ["", "was concluded"],
+	stopped: ["", "stopped"],
+	kept: ["", "was kept"],
+	note: ["a note from", ""],
+	waited: ["", "ended a wait"],
+	"not-started": ["", "could not start"],
 };
-const BRANCH_NEWS_DE: Readonly<Record<string, string>> = {
-	landed: "die Landung von",
-	concluded: "das Ende von",
-	stopped: "der Halt von",
-	kept: "die aufgehobene Arbeit von",
-	note: "eine Notiz von",
-	waited: "das Warten auf",
-	"not-started": "der gescheiterte Start von",
+const BRANCH_NEWS_DE: Readonly<Record<string, readonly [string, string]>> = {
+	landed: ["", "ist gelandet"],
+	concluded: ["", "wurde abgeschlossen"],
+	stopped: ["", "hat angehalten"],
+	kept: ["", "wurde aufgehoben"],
+	note: ["eine Notiz von", ""],
+	waited: ["", "beendete ein Warten"],
+	"not-started": ["", "konnte nicht starten"],
 };
 
 export const messages = branchesPlugin.messages({
@@ -182,7 +182,8 @@ export const messages = branchesPlugin.messages({
 		whoAutomation: (what: string, name: string) =>
 			name === "" ? `the automation “${what}”` : `${name}'s automation “${what}”`,
 		whoAgent: "a message from",
-		whoBranch: (kind: string) => BRANCH_NEWS_EN[kind] ?? "news of",
+		whoBranchBefore: (kind: string) => BRANCH_NEWS_EN[kind]?.[0] ?? "news of",
+		whoBranchAfter: (kind: string) => BRANCH_NEWS_EN[kind]?.[1] ?? "",
 		whoReport: (what: string) => `a report of ${what}`,
 		whoOwn: "nothing new: its starter went on by itself",
 		whoRead: "Read by the server from the chat it was started in, not written by the agent.",
@@ -424,7 +425,8 @@ export const messages = branchesPlugin.messages({
 		whoAutomation: (what: string, name: string) =>
 			name === "" ? `die Automation „${what}“` : `die Automation „${what}“ von ${name}`,
 		whoAgent: "Nachricht von",
-		whoBranch: (kind: string) => BRANCH_NEWS_DE[kind] ?? "Neues von",
+		whoBranchBefore: (kind: string) => BRANCH_NEWS_DE[kind]?.[0] ?? "Neues von",
+		whoBranchAfter: (kind: string) => BRANCH_NEWS_DE[kind]?.[1] ?? "",
 		whoReport: (what: string) => `Bericht von ${what}`,
 		whoOwn: "nichts Neues: sein Starter machte von selbst weiter",
 		whoRead: "Vom Server aus dem Chat gelesen, in dem er gestartet wurde, nicht vom Agenten geschrieben.",
