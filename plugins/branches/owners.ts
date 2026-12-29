@@ -10,7 +10,7 @@ import {
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
-import { OwnerAccess, RolePersons, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { OwnerAccess, People, RolePersons, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { followEach } from "../shared/follow-each.ts";
 import { branchesPlugin } from "./plugin.ts";
 
@@ -26,6 +26,17 @@ export async function othersHere(ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	const persons = (await ctx.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value;
 	for (const person of persons) if (!(await isOwner(person, ctx))) return true;
 	return persons.length === 0;
+}
+
+/** The names of those `othersHere` counts now. */
+export async function othersNamed(ctx: Ctx<PiRoamPrincipal>): Promise<string[]> {
+	const persons = (await ctx.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value;
+	const people = await ctx.get(People, {});
+	const names: string[] = [];
+	for (const person of persons)
+		if (!(await isOwner(person, ctx)))
+			names.push((await people.named({ person }, ctx))?.name ?? "someone without a name");
+	return names;
 }
 
 /** Everyone with the owner flag, live. */

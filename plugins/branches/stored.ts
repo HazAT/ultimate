@@ -67,7 +67,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 17, // previews and the command after a landing
+	version: 18, // a start without `guarded`
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -148,8 +148,6 @@ export const BranchesStore = branchesPlugin.local("store", {
 				startedBy: SessionId,
 				/** Who wrote in that session last before it; empty: not known. */
 				askedBy: str(),
-				/** Whether an owner has to agree to its landings, whoever is there by then. */
-				guarded: bool(),
 				call: str(),
 			}),
 			Branch,

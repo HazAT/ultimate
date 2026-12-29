@@ -187,7 +187,9 @@ export const BranchesV7 = evolveTable(BranchesV6, (t) => t.add("waitsFor", str<B
  * Version 8: when its cleaned-up session is archived, as it stays readable a while after it finished; 0: not by this
  * plugin any more (archived already, or never to be). Those finished before keep 0: their sessions were archived at once.
  */
-export const Branches = evolveTable(BranchesV7, (t) => t.add("archiveAt", int({ default: 0 })));
+export const BranchesV8 = evolveTable(BranchesV7, (t) => t.add("archiveAt", int({ default: 0 })));
+/** Version 9: without `guarded`: whether a landing needs an owner's yes is looked at anew at each submission and landing. */
+export const Branches = evolveTable(BranchesV8, (t) => t.drop("guarded"));
 export type BranchRow = RowOf<ColumnsOf<typeof Branches>>;
 
 /**

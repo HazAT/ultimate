@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/pi-roam/v1";
 import { person } from "@earendil-works/pi-roam/v1/testing";
 import type { LandingInput } from "../request.ts";
 import { before, inputOf, landed, main, open, pause, runs, setOwner, submitted, viewer, w } from "./approving.ts";
@@ -165,5 +165,50 @@ describe("a landing while someone who is no owner has a role", () => {
 			(await w.queue()).map(({ state }) => state),
 			["waiting"],
 		);
+	});
+});
+
+describe("who is no owner is looked at anew", () => {
+	const remove = (by: { person: PersonId }) =>
+		w.things((things) =>
+			things.unsetRole({ workspace: w.project, party: { kind: "person", person: by.person } }, context),
+		);
+
+	it("names them on the card, and the next submission lands without a yes once they are owners", async () => {
+		const ada = await person(w.server, { name: "Ada", in: [w.project], role: "participant" }, context);
+		const { session, worktree } = await submitted();
+		const [view] = await w.asked(w.owner);
+		assert.match(view!.why ?? "", /^(Vic and Ada|Ada and Vic) have roles in this Pi without being owners/);
+		await setOwner(viewer, true);
+		await remove(ada);
+		commit(worktree, "file.txt", "three\n");
+		assert.equal((await w.submit(session, "again")).approval, false);
+		await landed();
+		await w.asked(w.owner, 0);
+		assert.equal(runs(), 1);
+	});
+
+	it("lands without asking once the one there at its start is an owner, or gone", async () => {
+		const started = await w.started("Change it", "Change it");
+		commit(started.worktree, "file.txt", "two\n");
+		await setOwner(viewer, true);
+		assert.equal((await w.submit(started.session, "submit")).approval, false);
+		await landed();
+		await setOwner(viewer, false);
+		const next = await w.started("Next", "Next");
+		commit(next.worktree, "next.txt", "next\n");
+		await remove(viewer);
+		assert.equal((await w.submit(next.session, "submit")).approval, false);
+		await landed("Next");
+	});
+
+	it("still asks for someone who came after its start", async () => {
+		await remove(viewer);
+		const started = await w.started("Change it", "Change it");
+		commit(started.worktree, "file.txt", "two\n");
+		await person(w.server, { name: "Ada", in: [w.project], role: "viewer" }, context);
+		assert.equal((await w.submit(started.session, "submit")).approval, true);
+		const [view] = await w.asked(w.owner);
+		assert.match(view!.why ?? "", /^Ada has a role/);
 	});
 });

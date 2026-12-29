@@ -51,7 +51,6 @@ export function stepMethods(
 				const row: BranchRow = {
 					...args,
 					topic: await labelled(tx, args, args.topic),
-					guarded: args.guarded ? 1 : 0,
 					session: NO_SESSION,
 					state: "starting",
 					problem: "",
@@ -97,11 +96,10 @@ export function stepMethods(
 					if ((await tx.get(repositories, { repository }))?.removed !== 0)
 						throw refused("this repository was removed");
 					if (before !== undefined) await drop(tx, before);
-					const needed = approval || of.guarded === 1;
 					const submission = uuidv7() as string as SubmissionId;
 					const now = epochNow();
 					const queued = { open: 1, landing: 0, landed: 0, step: "", merged: "", submittedAt: now };
-					const gate = needed ? "waiting" : "";
+					const gate = approval ? "waiting" : "";
 					const row: SubmissionRow = {
 						submission,
 						output: "",
@@ -110,17 +108,16 @@ export function stepMethods(
 						...args,
 						...queued,
 						gate,
-						...(needed && { approval: NOT_ASKED }),
+						...(approval && { approval: NOT_ASKED }),
 					};
 					tx.put(submissions, row);
 					const working = { cleanup: "none", kept: "", work: "", discard: "" } as const;
-					const guarded = needed ? 1 : 0;
 					tx.update(
 						branches,
 						{ branch },
-						{ state: "submitted", stop: null, waitsFor: "", guarded, ...working, changedAt: now },
+						{ state: "submitted", stop: null, waitsFor: "", ...working, changedAt: now },
 					);
-					if (needed) ask(tx, submission, of.session);
+					if (approval) ask(tx, submission, of.session);
 					else land(tx, repository);
 					return submittedOf(row);
 				}, ctx),
