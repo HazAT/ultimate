@@ -17,13 +17,17 @@ import {
 	type Static,
 	str,
 	union,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { crewPlugin } from "./plugin.ts";
 
-/** `own`, `other` and `global`: an @ultimate, of the project one writes in, of another one, or above all projects. */
-export const Which = oneOf("own", "other", "global", "coordinator");
+/**
+ * `own`, `other` and `global`: an @ultimate, of the project one writes in, of another one, or above all projects. `specialist`:
+ * a chat of one of the project's specialists.
+ */
+export const Which = oneOf("own", "other", "global", "coordinator", "specialist");
 export type Which = Static<typeof Which>;
 
 export const AgentSubject = obj({
@@ -37,6 +41,11 @@ export type AgentSubject = Static<typeof AgentSubject>;
 export const AgentMention = defineMentionType(crewPlugin.id("agent"), AgentSubject);
 export const CoordinatorMention = defineMentionType(crewPlugin.id("coordinator"), AgentSubject);
 const NAMES: readonly string[] = [AgentMention.name, CoordinatorMention.name];
+
+/** A specialist of the project one writes in, by its file's name: a message that begins with it starts a chat with it. */
+export const SpecialistSubject = obj({ project: WorkspaceId, id: str({ min: 1, max: 40 }), here: opt(lit(true)) });
+export type SpecialistSubject = Static<typeof SpecialistSubject>;
+export const SpecialistMention = defineMentionType(crewPlugin.id("specialist"), SpecialistSubject);
 
 /** Ends such a message where it arrives: the way back to the chat it was written in. */
 const BackSubject = obj({ session: SessionId });
@@ -54,10 +63,10 @@ type Part =
 			readonly text?: string;
 	  };
 
-/** Whom a message begins with, at which of its parts. */
+/** Whom a message begins with, at which of its parts: an agent's session, or a specialist, whose chat starts as it is sent. */
 export type Addressed = {
 	readonly at: number;
-	readonly session: SessionId;
+	readonly to: { readonly session: SessionId } | { readonly project: WorkspaceId; readonly id: string };
 	readonly label: string;
 	readonly which: Which;
 	/** It stays here all the same. */
@@ -75,10 +84,15 @@ export function addressedIn(parts: readonly Part[]): Addressed | undefined {
 		else if (part.kind === "paste") before += part.text ?? "";
 		else if (part.kind === "quote") before += "\n> \n";
 		else {
-			if (part.kind !== "mention" || !NAMES.includes(part.type ?? "") || !isBefore(before)) return undefined;
-			if (checkValue(AgentSubject, part.subject) !== undefined) return undefined;
+			if (part.kind !== "mention" || !isBefore(before)) return undefined;
+			const label = part.label ?? "";
+			if (part.type === SpecialistMention.name && checkValue(SpecialistSubject, part.subject) === undefined) {
+				const { project, id, here } = part.subject as SpecialistSubject;
+				return { at, to: { project, id }, label, which: "specialist", here: here === true };
+			}
+			if (!NAMES.includes(part.type ?? "") || checkValue(AgentSubject, part.subject) !== undefined) return undefined;
 			const { session, is, here } = part.subject as AgentSubject;
-			return { at, session, label: part.label ?? "", which: is, here: here === true };
+			return { at, to: { session }, label, which: is, here: here === true };
 		}
 	}
 	return undefined;
@@ -174,7 +188,7 @@ export type Looked = Static<typeof Looked>;
 
 /** Session `session`'s own process, for the server alone. */
 export const CrossWorker = crewPlugin.remote("cross-worker", {
-	version: 1,
+	version: 2, // which: a specialist
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -213,6 +227,7 @@ const WHO: Readonly<Record<Which, string>> = {
 	other: "another project's @ultimate",
 	global: "Ultimate, the agent above all projects",
 	coordinator: "a coordinator",
+	specialist: "a new chat of this project's specialist",
 };
 
 /** What the agent reads of it, where the message was written. */

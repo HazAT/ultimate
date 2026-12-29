@@ -28,6 +28,7 @@ import {
 	HeardEntry,
 	heardText,
 	SHOWN_MAX,
+	SpecialistMention,
 } from "./at.ts";
 import { crewPlugin } from "./plugin.ts";
 
@@ -103,6 +104,23 @@ export function serveCrossMentions(self: FacetSelf): void {
 			type,
 			"Another agent: the @ultimate of a project or above all projects, or a branch's coordinator. The message is for you; the name only says whom they mean. If you have to know something from that agent, message its session yourself, where you may.",
 		);
+	mentionExpander(self, SpecialistMention, {
+		ids: ({ project, id }) => [
+			["project", project],
+			["specialist", id],
+		],
+		available: () => ({ kind: "readable" }),
+		expand: async () => ({
+			kind: "expanded",
+			attributes: [],
+			content: [
+				{
+					type: "text",
+					text: "A specialist of this project, by its file's name. The message is for you; the name only says whom they mean. If its work is needed, give it to that specialist with your tool for that, where you have one.",
+				},
+			],
+		}),
+	});
 	named(
 		BackMention,
 		"The chat this message was written in: the person wrote it there, to you, and it is theirs as if typed here. Your final answer to it goes back there by itself, so don't send it there. You have not seen that chat; ask here for what is missing.",
