@@ -92,6 +92,7 @@ function Said({ input, session }: { readonly input: WhoInput; readonly session: 
 				{t("whoBranchBefore", what)} {from} {t("whoBranchAfter", what)}
 			</>
 		),
+		brief: t("whoBrief"),
 		report: t("whoReport", what),
 	};
 	return <span className={styles.said}>{words[kind]}</span>;

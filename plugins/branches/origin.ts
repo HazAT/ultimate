@@ -93,6 +93,7 @@ async function inputOf(entry: EntryRecord, root: Ctx<PiRoamPrincipal>): Promise<
 			const data = drawnInput(entry)?.data as unknown;
 			if (author.plugin === branchesPlugin.name) {
 				const news = data as BranchNews;
+				if (news.kind === "task") return { ...none, kind: "brief" };
 				const session = "session" in news ? news.session : "";
 				if (session === "") return { ...none, kind: "report", what: author.name };
 				return { ...none, kind: "branch", session, what: news.kind };

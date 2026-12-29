@@ -163,11 +163,12 @@ export type BranchHue = Static<typeof BranchHue>;
  * `typed`: a person's message, `what` "chat" where what people said to each other came with it; `answer`: their answer to a question; `passed`: their words passed on from another chat
  * (`session`: where they said them); `other`: sent in their name by a page or a widget, not typed; `automation`: `what` is
  * its name, `person` whose it is (empty: nobody's); `agent`: another session's agent wrote (`session`); `branch`: news of
- * the branch whose session is `session`, `what` its kind (`landed`, `note`, …); `report`: a helper's or a plugin's, `what`
+ * the branch whose session is `session`, `what` its kind (`landed`, `note`, …); `brief`: the starting session is a branch, and
+ * this its own task; `report`: a helper's or a plugin's, `what`
  * its name. `name`: the person's name then. A session the reader may not open is empty.
  */
 export const WhoInput = obj({
-	kind: oneOf("typed", "answer", "passed", "other", "automation", "agent", "branch", "report"),
+	kind: oneOf("typed", "answer", "passed", "other", "automation", "agent", "branch", "brief", "report"),
 	person: str(),
 	name: str(),
 	session: str(),
