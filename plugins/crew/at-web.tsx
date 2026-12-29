@@ -157,6 +157,8 @@ type Listed<S> = {
 function useReport<S extends AgentSubject | SpecialistSubject>(
 	{ query, base, report }: SourceProps<S>,
 	all: readonly Listed<S>[] | undefined,
+	/** How far below the others' they stand where names match alike. */
+	below = 0,
 ): void {
 	const known = useKept(all);
 	const [late, setLate] = useState(false);
@@ -171,10 +173,10 @@ function useReport<S extends AgentSubject | SpecialistSubject>(
 			const rank = rankLabel(query, label);
 			// Characters in order alone, as a path has them, are no name.
 			if (query.trim() !== "" && rank < 50) return [];
-			return [{ key, subject, label, hint, icon, score: rank + 2 - at / 100 }];
+			return [{ key, subject, label, hint, icon, score: rank + 2 - at / 100 - below }];
 		});
 		report({ query, items: items.slice(0, 20), done: true });
-	}, [query, base, known, late, report]);
+	}, [query, base, known, late, report, below]);
 }
 
 /** The same array while what it says is the same. */
@@ -336,7 +338,8 @@ function Coordinators(props: SourceProps<AgentSubject>) {
 }
 
 function Specialists(props: SourceProps<SpecialistSubject>) {
-	useReport(props, useSpecialists(placeOf(props)));
+	// After the agents that build: Ultimate first.
+	useReport(props, useSpecialists(placeOf(props)), 1);
 	return null;
 }
 
