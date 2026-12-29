@@ -19,6 +19,7 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 | astra-window | no | [yes](1.12/8-astra-window.patch) | [yes](main/3-astra-window.patch) | GPT-6 Astra, 6.2 Astra and 6.3 Astra have 872,000 tokens of context under a ChatGPT login ("OpenAI Codex"), which is what OpenAI allows. **Chats are summarized much later, and a long one uses up the plan's limits faster** | They have Codex's default, 272,000 |
 | large-attachments | no | [yes](1.12/9-large-attachments.patch) | [yes](main/4-large-attachments.patch) | The message box takes files of up to 500 MB, such as a phone's video of some minutes, and an upload may take an hour | It takes 25 MB, and any upload is cut off after 5 minutes |
 | failed-line | no | [yes](1.12/10-failed-line.patch) | [yes](main/5-failed-line.patch) | A failed call that stands as a line of its own, as a refused question, says why, and a press shows its step with the whole error | It says only "Failed", and a press shows "This run isn't in this conversation." |
+| settings-sections | no | [yes](1.12/11-settings-sections.patch) | [yes](main/6-settings-sections.patch) | A place's settings list Ultimate's own things in a section "Ultimate" above Things (`ultimate.shell`) | They stand among Pi Roam's in Things |
 | lost-message | [yes](1.10/lost-message.patch) | solved there | solved there | A load that brings a new kind of thing reaches the sessions and pages already open | The next change of that kind cuts them off, with a tool call under way |
 | needs-install | [yes](1.10/needs-install.patch) | solved there | solved there | "Needs install" on the Plugins page goes once the packages are there | It stays until a restart, and means nothing |
 
@@ -26,7 +27,7 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 
 - **`1.10/`** fits pi.dev's build 202612211633 (commit `dadd95045c`, which calls itself 1.10.0) and the release 1.11.0, all nine together by their code; the changes to the docs in message-foot and turn-head don't fit there.
   It stays as it is: pi.dev brings a newer Pi Roam, and the finished set for that build goes along with each release. The tag `v1.10.0` is an older source, which only lost-message fits.
-- **`1.12/`** fits the release 1.12.0 (the tag `v1.12.0`, commit `145f6b3a1f`), which pi.dev's installer brings since 2026-12-25 as build 202612251826. All ten fit whole, with docs and tests, in the order of their numbers.
+- **`1.12/`** fits the release 1.12.0 (the tag `v1.12.0`, commit `145f6b3a1f`), which pi.dev's installer brings since 2026-12-25 as build 202612251826. All eleven fit whole, with docs and tests, in the order of their numbers.
   In 1.12.0 a kind of thing added while a page is open reaches it, and an Apply on the Plugins page takes "Needs install" away once the packages are there. So lost-message and needs-install are not needed.
   What lost-message mends is still in Chord there: its diff throws on a field left `undefined`. Only the list of kinds, where it hurt, holds none any more.
 - **`main/`** is for a Pi that runs from a checkout of Pi Roam's `main`, checked against `746c6e14f4`, `62dbe67f45`, `d6296ed4e3` and `0c50accd93`; it moves on every day. The first five of the table are in it since 2026-12-25,
@@ -53,7 +54,7 @@ git am <this folder>/1.12/*.patch      # or only those you want; turn-head doesn
 - **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window, large-attachments and lost-message need that restart. For the
   others `pi-roam apply` is enough. Nothing has to be built or installed.
 - **On 1.11.0** take those in `1.10/`, message-foot and turn-head by their code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/1.10/message-foot.patch`, then commit it.
-- **On `main`** take the five in `main/`: `git am -3 <this folder>/main/*.patch`.
+- **On `main`** take the six in `main/`: `git am -3 <this folder>/main/*.patch`.
 - **To go back:** `git revert` the commit, then the same again.
 - **A restart** ends commands and background tests under way; the agents are told and go on. An answer being written is begun again.
 

@@ -20,6 +20,7 @@ import { START } from "./home-link.ts";
 import { RowsWithAskers, SheetWithAsker } from "./inbox-askers.tsx";
 import mark from "./mark.svg?url";
 import { messages } from "./messages.ts";
+import { ownSection } from "./own-section.ts";
 import { PageTitle } from "./page-title.ts";
 import { shellPlugin } from "./plugin.ts";
 import { OnTop, Zoom } from "./preferences.ts";
@@ -50,6 +51,7 @@ export default defineFacet((host, self) => {
 	wrapPart(host, shellPlugin.id("inbox-rows"), RowList, RowsWithAskers);
 	wrapPart(host, shellPlugin.id("inbox-sheet"), RequestSheet, SheetWithAsker);
 	wrapPart(host, shellPlugin.id("unavailable"), PageView, PageWithUnavailable);
+	ownSection(self);
 	// `chrome: "app"`: no empty title bar while it looks for @ultimate.
 	appView(self, {
 		id: START,
