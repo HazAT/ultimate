@@ -5,9 +5,13 @@
 // said and did comes from the copy `ultimate.branches` kept at its archiving.
 import {
 	type Ctx,
+	callerKeyOf,
 	type FacetHost,
 	forbidden,
 	invalid,
+	isChordError,
+	type PersonId,
+	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
@@ -20,18 +24,17 @@ import {
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { SessionSearch } from "@earendil-works/pi-roam/v1/search";
-import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { RolePersons, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { GlobalNow, ultimateAt } from "../agent/contract.server.ts";
 import { KeptSteps } from "../branches/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf, mainOf } from "../shared/agents.ts";
-import { isClosed, isOwnersAlone } from "../shared/closed.ts";
 import { masked, pageOf, type Step, StepReader } from "../shared/steps.ts";
 import type { Asking } from "./asker.ts";
 import { type ChatHit, Reading } from "./own.ts";
-import { ownersBehind } from "./owners.ts";
+import { isOwner, ownersBehind } from "./owners.ts";
 import { strangerBehind } from "./strangers.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -104,26 +107,67 @@ async function checkRun(
 		);
 }
 
-/**
- * Why what is said in `source` (a session, or where an archived one would come back) may not stand in `reader`'s chat;
- * empty: it may.
- */
-async function sourceRefusal(reader: SessionId, source: WorkspaceId, runtime: Runtime, root: Root): Promise<string> {
-	const info = (await root.get(Workspace, { workspace: source })).info.value;
-	if (info.present && info.private) {
-		if (!(await isOwnersAlone(reader, runtime.host, root)))
-			return "that chat is Private: it is read only where owners of this Pi alone read this chat, and here others do too";
-		if (!(await isOwnersAlone(source, runtime.host, root)))
-			return "that chat is Private and somebody who is no owner of this Pi may open it, so it is theirs and not read";
+/** Whether `person` may read the chats of `session` now; nobody may an archived or removed one. */
+async function reads(person: PersonId, session: SessionId, root: Root): Promise<boolean> {
+	const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
+	try {
+		return access.answer.value?.ticks.includes("read") === true;
+	} finally {
+		access.release();
+	}
+}
+
+/** Everybody with a role on this Pi who may read the chats of `session` now, and whether each is an owner. */
+async function readersOf(session: SessionId, root: Root): Promise<{ person: PersonId; owner: boolean }[]> {
+	const found: { person: PersonId; owner: boolean }[] = [];
+	for (const person of (await root.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value)
+		if (await reads(person, session, root)) found.push({ person, owner: await isOwner(person, root) });
+	return found;
+}
+
+/** Whether `person` has a role at `workspace`, as Pi Roam answers them. */
+const isPresent = (person: PersonId, workspace: WorkspaceId, runtime: Runtime, root: Root) =>
+	runtime.host.root(
+		async (as) => {
+			try {
+				return (await as.get(Workspace, { workspace })).info.value.present;
+			} catch (error) {
+				if (isChordError(error, "forbidden")) return false;
+				throw error;
+			}
+		},
+		root,
+		{ principal: { kind: "person", person, name: "" } },
+	);
+
+/** What a session read stands in: a live one, or where an archived one's kept copy would come back. */
+type Source = { readonly session: SessionId } | { readonly place: WorkspaceId };
+
+/** Why what is said in `source` may not stand in `reader`'s chat; empty: it may. */
+async function sourceRefusal(reader: SessionId, source: Source, runtime: Runtime, root: Root): Promise<string> {
+	const here = await readersOf(reader, root);
+	if ("place" in source) {
+		for (const { person } of here) if (!(await isPresent(person, source.place, runtime, root))) return CLOSED;
 		return "";
 	}
-	if (await isClosed({ session: source as SessionId, project: reader }, runtime.host, root))
-		return "somebody who reads this chat may not open that one, so nothing of it may stand here. Ask an owner to give them a role there, or to read it themselves";
+	const info = (await root.get(Workspace, { workspace: source.session })).info.value;
+	if (!info.present) return "that session can't be read now: it is archived or gone";
+	if (info.private) {
+		if (here.some(({ owner }) => !owner))
+			return "that chat is Private: it is read only where owners of this Pi alone read this chat, and here others do too";
+		if ((await readersOf(source.session, root)).some(({ owner }) => !owner))
+			return "that chat is Private and somebody who is no owner of this Pi may read it, so it is theirs and not read";
+		return "";
+	}
+	for (const { person } of here) if (!(await reads(person, source.session, root))) return CLOSED;
 	return "";
 }
 
+const CLOSED =
+	"somebody who reads this chat may not read that one, so nothing of it may stand here. Ask an owner to give them a role there, or to read it themselves";
+
 /** Refuses where `source`'s words may not stand in `reader`'s chat. */
-async function checkSource(reader: SessionId, source: WorkspaceId, runtime: Runtime, root: Root): Promise<void> {
+async function checkSource(reader: SessionId, source: Source, runtime: Runtime, root: Root): Promise<void> {
 	const why = await sourceRefusal(reader, source, runtime, root);
 	if (why !== "") throw refused(why);
 }
@@ -140,27 +184,26 @@ async function readOf(
 	const [state] = await (await root.get(Things, {})).archivedOf({ workspaces: [of] }, root);
 	if (state === undefined) throw invalid("args", `crew: there is no session ${of}, or it was deleted`);
 	if (state.archived) {
-		const kept = await (await root.get(KeptSteps, {}, READY)).read({ session: of }, root);
-		if (kept === null)
-			throw refused(
-				"that session is archived, and Pi Roam gives nobody an archived session. Only a finished branch's chat is kept at its archiving, and nothing of this one counts now. While a person has it restored, you can read it",
-			);
-		await checkSource(reader, kept.place, runtime, root);
+		const keeper = await root.get(KeptSteps, {}, READY);
+		const kept = await keeper.read({ session: of }, root);
+		if (kept === null) throw refused(UNKEPT);
+		await checkSource(reader, { place: kept.place }, runtime, root);
 		const { steps, next } = pageOf(kept.steps.map(again), after, PART);
-		await checkSource(reader, kept.place, runtime, root);
-		const conversation = "main" as ConversationKey;
+		// Restored, archived again or deleted meanwhile, or who reads here changed.
+		if ((await keeper.place({ session: of }, root)) !== kept.place) throw refused(UNKEPT);
+		await checkSource(reader, { place: kept.place }, runtime, root);
 		return {
 			session: of,
 			title: "",
 			project: await projectOf(kept.place, root),
-			conversation,
+			conversation: "",
 			conversations: [],
 			archived: true,
 			steps,
 			...(next !== undefined && { next }),
 		};
 	}
-	await checkSource(reader, of, runtime, root);
+	await checkSource(reader, { session: of }, runtime, root);
 	const agent = await agentsOf(of, root);
 	const main = agent?.main.value ?? undefined;
 	if (agent === undefined || main === undefined) throw invalid("args", `crew: session ${of} has no agent to read`);
@@ -175,11 +218,11 @@ async function readOf(
 		throw invalid("args", `crew: session ${of} has no conversation ${conversation}; \`conversations\` names them`);
 	const { steps, next } = await stepsIn(of, conversation, after, root);
 	// Who reads here, and whether that one is Private, can have changed meanwhile.
-	await checkSource(reader, of, runtime, root);
+	await checkSource(reader, { session: of }, runtime, root);
 	const info = (await root.get(Workspace, { workspace: of })).info.value;
 	return {
 		session: of,
-		title: info.name,
+		title: titleOf(info.name),
 		project: await projectOf(of, root),
 		conversation,
 		conversations,
@@ -188,6 +231,18 @@ async function readOf(
 		...(next !== undefined && { next }),
 	};
 }
+
+const UNKEPT =
+	"that session is archived, and Pi Roam gives nobody an archived session. Only a finished branch's chat is kept at its archiving, and nothing of this one counts now. While a person has it restored, you can read it";
+
+/**
+ * A session's name without what looks like a secret. Pi Roam names a session after the start of its first message, cut, so
+ * the end of a secret cut there is masked too: a long word of letters and digits both.
+ */
+const titleOf = (name: string) =>
+	masked(name, name.length).replace(/[A-Za-z0-9_+/=-]{16,}/g, (word) =>
+		/\d/.test(word) && /[A-Za-z]/.test(word) ? "[removed: looked like a secret]" : word,
+	);
 
 /** Masked anew: what was kept may be older than a pattern. */
 const again = (step: Step): Step => ({
@@ -238,15 +293,17 @@ async function searched(
 	runtime: Runtime,
 	root: Root,
 ): Promise<ChatHit[]> {
-	const verdicts = new Map<WorkspaceId, Promise<boolean>>();
-	const may = (source: WorkspaceId) => {
-		if (!verdicts.has(source))
+	const verdicts = new Map<string, Promise<boolean>>();
+	const may = (source: Source) => {
+		const key = "place" in source ? `place ${source.place}` : source.session;
+		if (!verdicts.has(key))
 			verdicts.set(
-				source,
+				key,
 				sourceRefusal(reader, source, runtime, root).then((why) => why === ""),
 			);
-		return verdicts.get(source)!;
+		return verdicts.get(key)!;
 	};
+	const words = query.split(/\s+/).filter((word) => word !== "");
 	// Pi Roam's search answers people alone: asked as the machine's owner, whom nothing is hidden from, and sifted here.
 	const person = await (await root.get(Things, {})).owner({}, root);
 	const live = await runtime.host.root(
@@ -254,48 +311,57 @@ async function searched(
 		root,
 		{ principal: { kind: "person", person, name: "" } },
 	);
-	const hits: { hit: ChatHit; source: WorkspaceId }[] = [];
+	const hits: { hit: ChatHit; source: Source }[] = [];
 	for (const hit of live) {
 		if (hits.length >= limit) break;
-		if (!(await may(hit.session))) continue;
+		if (!(await may({ session: hit.session }))) continue;
+		// Its snippet is cut before anything is masked: the words around it come from the entry itself.
+		const steps = await stepsAt(hit.session, hit.conversation, hit.entry, root);
+		if (steps.length === 0) continue;
 		hits.push({
-			source: hit.session,
+			source: { session: hit.session },
 			hit: {
 				session: hit.session,
-				title: hit.place.title,
+				title: titleOf(hit.place.title),
 				project: hit.place.path.find(({ kind }) => kind === Project.name)?.name ?? "",
 				conversation: hit.conversation,
 				entry: hit.entry,
-				who: hit.role === "user" ? "input" : "agent",
-				snippet: masked(hit.snippet, SNIPPET),
+				who: steps[0]!.who,
+				snippet: near(steps.map(textOf).join("\n"), words),
 				archived: false,
 			},
 		});
 	}
-	const words = query.split(/\s+/).filter((word) => word !== "");
 	if (hits.length < limit && words.length > 0) {
-		const kept = await (await root.get(KeptSteps, {}, READY)).find({ words, limit: 100 }, root);
+		const keeper = await root.get(KeptSteps, {}, READY);
+		const kept = await keeper.find({ words, limit: 100 }, root);
 		const projects = new Map<WorkspaceId, string>();
 		for (const { session, place, step } of kept) {
 			if (hits.length >= limit) break;
-			if (!(await may(place))) continue;
+			if (!(await may({ place }))) continue;
 			if (!projects.has(place)) projects.set(place, await projectOf(place, root));
-			const text = [step.text, step.tool && `${step.tool}: ${step.args ?? ""}`, step.result]
-				.filter(Boolean)
-				.join("\n");
 			hits.push({
-				source: place,
+				source: { place },
 				hit: {
 					session,
 					title: "",
 					project: projects.get(place)!,
-					conversation: "main",
+					conversation: "",
 					entry: step.entry,
 					who: step.who,
-					snippet: masked(near(text, words[0]!), SNIPPET),
+					snippet: near(textOf(again(step)), words),
 					archived: true,
 				},
 			});
+		}
+		// Restored, archived again or deleted meanwhile.
+		const places = new Map<SessionId, WorkspaceId | null>();
+		for (const { hit } of hits)
+			if (hit.archived && !places.has(hit.session))
+				places.set(hit.session, await keeper.place({ session: hit.session }, root));
+		for (let at = hits.length - 1; at >= 0; at--) {
+			const { hit, source } = hits[at]!;
+			if (hit.archived && "place" in source && places.get(hit.session) !== source.place) hits.splice(at, 1);
 		}
 	}
 	// Who reads here can have changed meanwhile.
@@ -305,10 +371,29 @@ async function searched(
 	return left;
 }
 
-/** The part of `text` around the first `word`. */
-function near(text: string, word: string): string {
-	const at = Math.max(0, text.toLowerCase().indexOf(word.toLowerCase()) - SNIPPET / 3);
-	return `${at > 0 ? "…" : ""}${text.slice(at, at + SNIPPET)}`;
+/** The steps of entry `entry` alone: the words of a call's result come without its call. */
+async function stepsAt(session: SessionId, conversation: ConversationKey, entry: number, root: Root): Promise<Step[]> {
+	const held = await root.get(AgentConversation, { session, conversation });
+	try {
+		const minEntry = entry as EntryRecord["id"];
+		const page = await withTicks(held, "read")!.entries({ minEntry, limit: 1, order: "ascending" }, root);
+		const reader = new StepReader();
+		for (const each of page.items as EntryRecord[]) if (each.id === entry) reader.add(each);
+		return reader.steps;
+	} finally {
+		held.release();
+	}
+}
+
+const textOf = (step: Step) =>
+	[step.text, step.tool && `${step.tool}: ${step.args ?? ""}`, step.result].filter(Boolean).join("\n");
+
+/** The part of `text`, masked already, around the first of `words` in it. */
+function near(text: string, words: readonly string[]): string {
+	const lower = text.toLowerCase();
+	const found = words.map((word) => lower.indexOf(word.toLowerCase())).find((at) => at >= 0) ?? 0;
+	const at = Math.max(0, found - SNIPPET / 3);
+	return `${at > 0 ? "…" : ""}${text.slice(at, at + SNIPPET)}${at + SNIPPET < text.length ? "…" : ""}`;
 }
 
 /** The name of the project `workspace` is in; empty for none. */

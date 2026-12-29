@@ -74,6 +74,8 @@ export const KeptSteps = branchesPlugin.local("kept-steps", {
 	members: {
 		/** `null`: nothing is kept of `session` that counts now. */
 		read: method(obj({ session: SessionId }), union([obj({ place: WorkspaceId, steps: arr(Step) }), nul()])),
+		/** The same, without the steps: to look again once they are read. */
+		place: method(obj({ session: SessionId }), union([WorkspaceId, nul()])),
 		/** The steps that hold every one of `words` (any case), at most `limit`, newest archiving first. */
 		find: method(
 			obj({ words: arr(str({ min: 1 }), { min: 1 }), limit: int({ min: 1, max: 100 }) }),

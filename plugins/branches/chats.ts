@@ -108,6 +108,10 @@ export function serveChats(host: FacetHost<PiRoamPrincipal>): void {
 			const place = kept && (await placeOfKept(session, kept.project, kept.archivedAt, ctx));
 			return place === undefined || place === null ? null : { place, steps: kept!.steps };
 		},
+		place: async ({ session }, ctx) => {
+			const kept = await (await ctx.get(BranchesStore, {})).steps({ session }, ctx);
+			return (kept && (await placeOfKept(session, kept.project, kept.archivedAt, ctx))) ?? null;
+		},
 		find: async ({ words, limit }, ctx) => {
 			const lower = words.map((word) => word.toLowerCase());
 			const found = await (await ctx.get(BranchesStore, {})).findSteps({ words: lower, limit }, ctx);

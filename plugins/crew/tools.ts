@@ -12,6 +12,7 @@ import {
 	map,
 	obj,
 	opt,
+	QUERY_MAX,
 	SessionId,
 	str,
 	unknown,
@@ -109,7 +110,9 @@ export function readChat(session: SessionId) {
 			"conversation, conversations, archived, steps: [{ entry, at, who, text, tool?, args?, result?, failed? }], next? }`.",
 		parameters: obj({
 			session: described(SessionId, "The session to read"),
-			conversation: opt(described(ConversationKey, "One of its `conversations`; left out, its main one")),
+			conversation: opt(
+				described(ConversationKey, "One of its `conversations`; left out, its main one, and for an archived one"),
+			),
 			after: opt(
 				described(int({ min: 0 }), "The entry to go on after: `next` of the page before; left out, from the start"),
 			),
@@ -144,9 +147,9 @@ export function searchChats(session: SessionId) {
 			"Finds the chats of this Pi with every word of `query`: Pi Roam's search of what people and agents wrote in live " +
 			"sessions, then the steps kept of finished branches' archived sessions, tool calls too. Only those read_chat may read " +
 			"here, under the same rules. Answers hits `[{ session, title, project, conversation, entry, who, snippet, archived }]`; " +
-			"read one with read_chat({ session, conversation, after: entry - 1 }).",
+			"read one with read_chat({ session, conversation, after: entry - 1 }), leaving `conversation` out where it is empty.",
 		parameters: obj({
-			query: described(str({ min: 1, max: 500 }), "The words, all of which a hit has"),
+			query: described(str({ min: 1, max: QUERY_MAX }), "The words, all of which a hit has"),
 			limit: opt(described(int({ min: 1, max: 50 }), "At most so many hits; left out, 20")),
 		}),
 		structuredOutputSchema: arr(ChatHit),

@@ -11,6 +11,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	QUERY_MAX,
 	Server,
 	SessionId,
 	type Static,
@@ -240,7 +241,8 @@ export const ChatRead = obj({
 	session: SessionId,
 	title: str(),
 	project: str(),
-	conversation: ConversationKey,
+	/** Empty for an archived one's kept copy: its main conversation alone. */
+	conversation: str(),
 	conversations: arr(Conversation),
 	archived: bool(),
 	steps: arr(Step),
@@ -271,7 +273,7 @@ export const Reading = crewPlugin.remote("reading", {
 		read: method(obj({ ...Call, of: SessionId, in: opt(ConversationKey), after: opt(int({ min: 0 })) }), ChatRead),
 		/** The chats with all words of `query`, as far as the run of call `task` may read them. */
 		search: method(
-			obj({ ...Call, query: str({ min: 1, max: 500 }), limit: opt(int({ min: 1, max: 50 })) }),
+			obj({ ...Call, query: str({ min: 1, max: QUERY_MAX }), limit: opt(int({ min: 1, max: 50 })) }),
 			arr(ChatHit),
 		),
 	},

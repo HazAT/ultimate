@@ -220,11 +220,20 @@ export function reads(
 					const text = all.join("\n").toLowerCase();
 					return words.every((word) => text.includes(word));
 				};
-				// Only what fits is held: a session's steps are many.
-				const rows: { session: SessionId; archivedAt: EpochMs; steps: Step[] }[] = [];
+				// Only the newest that fit are held: there are many steps.
+				let rows: { session: SessionId; archivedAt: EpochMs; steps: Step[] }[] = [];
 				for await (const { session, archivedAt, steps } of tx.rows(chats, query(Chats))) {
 					const fit = (steps ?? []).filter(has).slice(-limit).reverse();
-					if (fit.length > 0) rows.push({ session, archivedAt, steps: fit });
+					if (fit.length === 0) continue;
+					rows.push({ session, archivedAt, steps: fit });
+					rows.sort((a, b) => b.archivedAt - a.archivedAt);
+					// Those older than enough to fill `limit` go.
+					let held = 0;
+					const enough = rows.findIndex((row) => {
+						held += row.steps.length;
+						return held >= limit;
+					});
+					if (enough >= 0) rows = rows.slice(0, enough + 1);
 				}
 				const found: { session: SessionId; project: WorkspaceId; archivedAt: EpochMs; step: Step }[] = [];
 				for (const { session, archivedAt, steps } of rows.sort((a, b) => b.archivedAt - a.archivedAt)) {

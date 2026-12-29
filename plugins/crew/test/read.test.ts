@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	idOf,
 	type SessionId,
 	sessionOf,
 	Workspace,
@@ -12,8 +13,9 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type PagePerson, person } from "@earendil-works/pi-roam/v1/testing";
+import { nearest } from "../../shared/things.ts";
 import { answered, code, resultsOf, World } from "./world.ts";
 
 const w = new World();
@@ -87,7 +89,7 @@ it("reads a Private chat that owners alone may open, while owners alone read her
 		await share.setRole({ party: { kind: "person", person: sam.person }, role: "viewer" }, ctx);
 	});
 	const [theirs] = await asked(w.owner, read(closed));
-	assert.match(theirs!, /^refused: .*Private and somebody who is no owner/s);
+	assert.match(theirs!, /^refused: .*Private and somebody who is no owner of this Pi may read it/s);
 });
 
 it("refuses a run a non-owner had a hand in, and what a reader here may not open", async () => {
@@ -97,7 +99,7 @@ it("refuses a run a non-owner had a hand in, and what a reader here may not open
 	assert.match(theirs!, /^refused: .*no chat is read in this run/s);
 
 	const [elsewhere, found] = await asked(w.owner, read(there), search("Look into it"));
-	assert.match(elsewhere!, /^refused: .*somebody who reads this chat may not open that one/s);
+	assert.match(elsewhere!, /^refused: .*somebody who reads this chat may not read that one/s);
 	assert.deepEqual(JSON.parse(found!), []);
 
 	// A Private one, while Pat reads here.
@@ -105,8 +107,18 @@ it("refuses a run a non-owner had a hand in, and what a reader here may not open
 	const [hidden] = await asked(w.owner, read(closed));
 	assert.match(hidden!, /^refused: .*Private: it is read only where owners of this Pi alone read this chat/s);
 
-	// One here that Pat may open too.
+	// One here that Pat may read too, until the session's agent is closed to them alone.
 	const here = await worked(w.project);
 	const [page] = await asked(w.owner, read(here));
 	assert.match(page!, /"tool":"codemode"/);
+	const agent = await w.asServer(async (ctx) => {
+		const row = await nearest(here, AgentKind.name, "", ctx);
+		return idOf(AgentKind, row!)!;
+	});
+	await w.asOwner(async (ctx) => {
+		const share = withTicks(await ctx.get(Workspace, { workspace: here }), "share")!;
+		await share.setRole({ party: { kind: "person", person: pat.person }, role: "none", thing: agent }, ctx);
+	});
+	const [shut] = await asked(w.owner, read(here));
+	assert.match(shut!, /^refused: .*somebody who reads this chat may not read that one/s);
 });
