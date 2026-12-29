@@ -14,7 +14,7 @@ For @ultimate, once somebody asked for a pass, in whatever words, or the automat
    Nothing went wrong: say that.
 3. Run this script as it is, with your lines in `WRONG`. It collects what people wrote here and in the finished branches since the last
    pass, and the branches' failed tool calls with their arguments and errors (with `read_chat`; where that is refused, their words alone), without any of it coming into your context, and starts the coordinator with it. Everybody in the project can read what it sends, as
-   they can the chats it comes from; private branches are left out. If this session is Private it starts nothing: say so, and only compact.
+   they can the chats it comes from. A branch whose session is Private, or that somebody here may not open, is left out with its title; owners alone reading here changes nothing about that. If this session is Private it starts nothing: say so, and only compact.
 
 ```js
 const WRONG = `- …`;
@@ -66,7 +66,18 @@ const here = heard
 	.filter(({ author, text }) => (!author.startsWith("plugin ") || (isTrouble(text) && !isConcluded(text))) && isNew(author, text))
 	.map(({ author, text }) => line(author, text));
 
-const since = (last < 0 ? branches : branches.slice(0, last)).filter((each) => !each.private);
+const since = last < 0 ? branches : branches.slice(0, last);
+// Nothing of a Private session goes on to the coordinator, not even its title: `shared` has read_chat refuse it, `chat` does by itself.
+const PRIVATE = "### A branch that is Private, or that somebody here may not open: left out";
+// `undefined`: it can't be told, as of an archived session; read_chat and `chat` decide for a finished branch's.
+async function isPrivate(session) {
+	if (!session) return false;
+	try {
+		return !(await tools.pi__sessions__session__config({ session })).shared;
+	} catch {
+		return undefined;
+	}
+}
 // read_chat gives a branch's tool calls too, the failed ones first here; where it refuses, `chat` gives its words alone.
 const name = (who) => who.replace(/ \((person|plugin [^)]*)\)$/, "");
 const CONCLUDE = "ultimate__branches__repository__conclude";
@@ -74,7 +85,7 @@ const isMine = (who) => who === "agent" || who === me || who.startsWith(`${me} (
 async function stepsOf(session) {
 	const steps = [];
 	for (let after; ; ) {
-		const part = await tools.ultimate__crew__tools__read_chat({ session, ...(after !== undefined && { after }) });
+		const part = await tools.ultimate__crew__tools__read_chat({ session, shared: true, ...(after !== undefined && { after }) });
 		steps.push(...part.steps);
 		if (part.next === undefined) return steps;
 		after = part.next;
@@ -90,8 +101,14 @@ async function saidOf(branch) {
 	return said.slice(1).filter(({ who }) => !who.startsWith("agent") && who !== me);
 }
 const chats = [];
-for (const { branch, title, state, session, reason } of since) {
-	if (state !== "landed" && state !== "closed") {
+for (const { branch, title, state, session, reason, private: closed } of since) {
+	const finished = state === "landed" || state === "closed";
+	const hidden = closed || (await isPrivate(session));
+	if (hidden === true || (hidden === undefined && !finished)) {
+		chats.push(PRIVATE);
+		continue;
+	}
+	if (!finished) {
 		chats.push(`### ${title} (${state}, session ${session})\n${reason && line("why", reason)}`);
 		continue;
 	}
@@ -114,7 +131,7 @@ for (const { branch, title, state, session, reason } of since) {
 		try {
 			said = await saidOf(branch);
 		} catch (error) {
-			chats.push(`### ${title} (${state}): its chat can't be read`);
+			chats.push(`### A branch whose chat can't be read, perhaps Private: left out`);
 			continue;
 		}
 	}
