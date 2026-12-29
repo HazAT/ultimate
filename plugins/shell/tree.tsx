@@ -56,6 +56,7 @@ import {
 	goalWaits,
 	isFinished,
 	NOTHING_FOR_YOU,
+	runsIn,
 	type State,
 	stateOf,
 	useAsked,
@@ -273,7 +274,13 @@ export const ProjectBlock = memo(function ProjectBlock({
 	const quiet = !open && !here && rests;
 	const head = {
 		forYou: { waits: leads.waits + rest.waits, news: rest.news },
-		working: workingIn(seen),
+		working: {
+			agents: workingIn(seen),
+			runs: runsIn([
+				...[...items.values()].map(({ state }) => state),
+				...[...(standing ? [standing] : []), ...others.values()].map((each) => stateOf(each, asking, testing, now)),
+			]),
+		},
 		age: quiet && lead !== undefined ? <Touched row={lead} /> : null,
 		look,
 		here,

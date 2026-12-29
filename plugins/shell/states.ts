@@ -240,6 +240,13 @@ export const workingIn = (rows: readonly WorkspaceRow[]) =>
 		return sum + (typeof busy === "number" ? busy : 0);
 	}, 0);
 
+/**
+ * How many of `states` say that something runs for a session whose agents may rest: a test in the background, a
+ * branch's setup, or its landing (checks, setup, push and the command after it). Its agents' work `workingIn` counts.
+ */
+export const runsIn = (states: readonly State[]) => states.filter((state) => RUNS.has(state)).length;
+const RUNS: ReadonlySet<State> = new Set(["testing", "starting", "landing"]);
+
 /** Since when a test runs in the background, by session: of those this person may open; none without `ultimate.crew`. */
 export function useTesting(): Testing {
 	const hold = useHeld(TestsNow, {}, SINCE);
