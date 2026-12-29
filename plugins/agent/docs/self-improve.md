@@ -79,12 +79,24 @@ async function isPrivate(session) {
 		return undefined;
 	}
 }
-// The sessions read as shared. An archived one can't be made Private without being restored, which `shared` would then refuse.
-const read = new Set();
-const isShared = async (session) => {
+// The finished branches read, by session. One archived since can't be asked: read again, which a Private one refuses, as
+// nothing is kept of it.
+const read = new Map();
+async function isShared(session) {
 	const hidden = await isPrivate(session);
-	return hidden === false || (hidden === undefined && read.has(session));
-};
+	if (hidden !== undefined || !read.has(session)) return hidden === false;
+	try {
+		await tools.ultimate__crew__tools__read_chat({ session, shared: true });
+		return true;
+	} catch {
+		try {
+			await tools.ultimate__branches__repository__chat({ branch: read.get(session) });
+			return true;
+		} catch {
+			return false;
+		}
+	}
+}
 // A line goes along only where every session it names is known to be shared: news of a branch, a wait, another agent's words.
 // A note from a private branch names none, but says so.
 const SESSION = /session ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
@@ -153,7 +165,7 @@ for (const { branch, title, state, session, reason, private: closed } of since) 
 			continue;
 		}
 	}
-	read.add(session);
+	read.set(session, branch);
 	const calls = [...failed].map(([call, times]) => (times > 1 ? `${call} (${times} times)` : call));
 	const kept = said.filter(({ who, text }) => (!PLUGINS.includes(who) || isTrouble(text)) && isNew(who, text));
 	chats.push({
