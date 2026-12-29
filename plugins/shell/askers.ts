@@ -66,8 +66,8 @@ export function useKnown(): Known | undefined {
 		pi.kind === "loading" ||
 		[standings, repositories, specialists, global].some((each) => each.loading) ||
 		[heldStandings, heldRepositories, heldSpecialists, heldGlobal].some((each) => each.some(isLoading));
-	return useMemo(() => {
-		if (loading) return undefined;
+	// Every ready answer is read, also while another still loads: one only held is a read never used (Pi Roam warns).
+	const known = useMemo(() => {
 		const bySession = new Map<SessionId, Asker>();
 		const add = (session: SessionId | null, workspace: WorkspaceId, who: Who) => {
 			const project = projects.find((each) => each.workspace === workspace);
@@ -90,7 +90,6 @@ export function useKnown(): Known | undefined {
 			bySession.set(above.held.data.session, { who: { kind: "ultimate" } });
 		return { bySession, looks };
 	}, [
-		loading,
 		projects,
 		looks,
 		standings.things,
@@ -101,6 +100,7 @@ export function useKnown(): Known | undefined {
 		heldSpecialists,
 		heldGlobal,
 	]);
+	return loading ? undefined : known;
 }
 
 const askerOf = ({ conversation, workspace }: RequestView): WorkspaceId => conversation?.session ?? workspace;
