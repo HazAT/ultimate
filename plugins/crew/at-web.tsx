@@ -303,8 +303,11 @@ function useSpecialists(place: WorkspaceId): readonly Reachable[] | undefined {
 	// Held at the project: a guest of one chat holds none there.
 	const hold = useThing(SpecialistsKind, project, row && idOf(SpecialistsKind, row), SPECIALISTS);
 	if (isLoading(list) || (row !== undefined && isLoading(hold))) return undefined;
-	if (hold.kind !== "ready" || hold.held.can.use === undefined) return [];
-	return hold.held.data.specialists.flatMap(({ id, is, gone, chats }): Reachable[] =>
+	if (hold.kind !== "ready") return [];
+	// Read either way: who may start none follows the list too, as a role may change.
+	const { specialists } = hold.held.data;
+	if (hold.held.can.use === undefined) return [];
+	return specialists.flatMap(({ id, is, gone, chats }): Reachable[] =>
 		is === null || gone || chats.includes(place as SessionId)
 			? []
 			: [
