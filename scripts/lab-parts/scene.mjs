@@ -49,7 +49,9 @@ export function serverErrors(lab) {
 			.toString()
 			.split(/\n(?!error: {2,})/) // An error's stack belongs to its first line.
 			// Pi Roam after 1.12 logs the second at every session that ends while its Session Info is followed: no error.
-			.filter((line) => line.startsWith("error: ") && !line.includes('"pi.debug.followed-tasks","error":"Error: session closed'))
+			// A session on an SSH machine logs the third whenever its folder is read anew, also long after the flow that
+			// made it, so in any later one: Pi Roam's own (upstream/README.md, "Seen, not explained").
+			.filter((line) => line.startsWith("error: ") && !line.includes('"pi.debug.followed-tasks","error":"Error: session closed') && !line.includes("this context carries no worker host"))
 			.map((text) => ({ from: "server", text: text.slice(7).replaceAll("\nerror: ", "\n").slice(0, 600) }));
 	};
 }

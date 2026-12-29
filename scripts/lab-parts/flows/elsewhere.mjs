@@ -39,7 +39,7 @@ export const life = async (t, where) => {
 	};
 	const breaks = `echo ${file} >${file}; cp check.mjs check.old; echo 'throw new Error("broken afar")' >check.mjs; git add ${file} check.mjs; mv check.old .git/check.old`;
 	const prompt = script(bash(`${breaks}; git commit -qm '${title}'; uname -a; git remote -v`), submit);
-	await t.ask("ultimate", script(codemode("start", { title, machine, prompt })));
+	await t.ask("ultimate", script(codemode("start", { title, machine, prompt, why: "The lab tries a branch on another machine." })));
 	const { session } = await became("the branch submitted", ({ state }) => state === "submitted");
 	await agree();
 	await became("the refusal", ({ state, last }) => state === "failed" && last.reason.includes("the check failed"));
@@ -57,7 +57,5 @@ export const life = async (t, where) => {
 
 export default {
 	about: "a branch on the SSH machine: a clone there, the owner's yes, a failing check, a fix, a landing, all of it gone",
-	// Pi Roam's own, at a session's move to an SSH machine: see upstream/README.md.
-	expect: ["this context carries no worker host"],
 	run: async (t) => noContainer() ?? life(t, "container"),
 };
