@@ -187,15 +187,18 @@ export function NewsEnd({ row }: { readonly row: RailRow }) {
 	);
 }
 
-/** The head of the project it is drawn in: its sign, and what it says at its end: what there is for this person, and how many agents work. */
+/**
+ * The head of the project it is drawn in: its sign, and what it says at its end: what there is for this person, how many
+ * agents work, and how many commands run for sessions whose agents may rest (`runsIn`).
+ */
 export const HeadNow = createContext<{
 	readonly look: ProjectLook;
 	readonly here: boolean;
 	readonly forYou: ForYou;
-	readonly working: number;
+	readonly working: { readonly agents: number; readonly runs: number };
 	/** @ultimate's age, where nothing stands below the name. */
 	readonly age?: ReactNode;
-}>({ look: { hue: 0, icon: null }, here: false, forYou: NOTHING_FOR_YOU, working: 0 });
+}>({ look: { hue: 0, icon: null }, here: false, forYou: NOTHING_FOR_YOU, working: { agents: 0, runs: 0 } });
 
 export function HeadSign({ row }: { readonly row: RailRow }) {
 	const { look, here } = useContext(HeadNow);
@@ -206,17 +209,14 @@ export function HeadSign({ row }: { readonly row: RailRow }) {
 export function HeadEnd() {
 	const { t } = useMessages(messages);
 	const { forYou, working, age } = useContext(HeadNow);
+	const all = working.agents + working.runs;
+	const words = t("atWork", working.agents, working.runs);
 	return (
 		<span className={styles.headEnd}>
-			{working === 0 ? null : (
-				<span
-					aria-label={t("agentsWorking", working)}
-					className={styles.working}
-					data-ultimate-working={working}
-					role="img"
-				>
+			{all === 0 ? null : (
+				<span aria-label={words} className={styles.working} data-ultimate-working={all} role="img" title={words}>
 					<Dot state="working" />
-					{working > 99 ? "99+" : working}
+					{all > 99 ? "99+" : all}
 				</span>
 			)}
 			{age}

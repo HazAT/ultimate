@@ -91,7 +91,13 @@ export const messages = shellPlugin.messages({
 		unread: "new answer",
 		toRead: (count: number) => `${count} unread ${count === 1 ? "message" : "messages"} for you`,
 		waitForYou: (count: number) => `${count} ${count === 1 ? "waits" : "wait"} for you`,
-		agentsWorking: (count: number) => `${count} ${count === 1 ? "agent" : "agents"} working`,
+		atWork: (agents: number, runs: number) =>
+			[
+				agents === 0 ? "" : `${agents} ${agents === 1 ? "agent" : "agents"} working`,
+				runs === 0 ? "" : `${runs} ${runs === 1 ? "command" : "commands"} running`,
+			]
+				.filter(Boolean)
+				.join(", "),
 		markRead: (name: string) => `Mark ${name} as read`,
 		markReadLine: "Mark as read. Shift+Esc: everything",
 		markReadItem: "Mark as read",
@@ -212,7 +218,13 @@ export const messages = shellPlugin.messages({
 		unread: "neue Antwort",
 		toRead: (count: number) => `${count} ungelesene ${count === 1 ? "Nachricht" : "Nachrichten"} für dich`,
 		waitForYou: (count: number) => `${count} ${count === 1 ? "wartet" : "warten"} auf dich`,
-		agentsWorking: (count: number) => `${count} ${count === 1 ? "Agent arbeitet" : "Agenten arbeiten"}`,
+		atWork: (agents: number, runs: number) =>
+			[
+				agents === 0 ? "" : `${agents} ${agents === 1 ? "Agent arbeitet" : "Agenten arbeiten"}`,
+				runs === 0 ? "" : `${runs} ${runs === 1 ? "Befehl läuft" : "Befehle laufen"}`,
+			]
+				.filter(Boolean)
+				.join(", "),
 		markRead: (name: string) => `${name} als gelesen markieren`,
 		markReadLine: "Als gelesen markieren. Umschalt+Esc: alles",
 		markReadItem: "Als gelesen markieren",
