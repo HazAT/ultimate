@@ -62,10 +62,10 @@ for (let at = 0; page && at < 400; at++) {
 	}
 	page = next && { mode: "range", cursor: next, limit: 50 };
 }
-// Each with the sessions it names: a branch's news here is left out unless its session is known to be shared.
+// Another session's agent is named by its title alone, which may be a Private one's: its words stay out.
 const here = heard
-	.filter(({ author, text }) => (!author.startsWith("plugin ") || (isTrouble(text) && !isConcluded(text))) && isNew(author, text))
-	.map(({ author, text }) => ({ line: line(author, text), named: [...text.matchAll(/\(session (\S+?)\)/g)].map(([, id]) => id) }));
+	.filter(({ author, text }) => !author.startsWith("session ") && (!author.startsWith("plugin ") || (isTrouble(text) && !isConcluded(text))) && isNew(author, text))
+	.map(({ author, text }) => line(author, text));
 
 const since = last < 0 ? branches : branches.slice(0, last);
 // Nothing of a Private session goes on to the coordinator, not even its title: `shared` has read_chat refuse it, `chat` does by itself.
@@ -85,6 +85,14 @@ const isShared = async (session) => {
 	const hidden = await isPrivate(session);
 	return hidden === false || (hidden === undefined && read.has(session));
 };
+// A line goes along only where every session it names is known to be shared: news of a branch, a wait, another agent's words.
+// A note from a private branch names none, but says so.
+const SESSION = /session ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
+async function cleared(text) {
+	if (/private branch/i.test(text)) return false;
+	for (const [, session] of text.matchAll(SESSION)) if (!(await isShared(session))) return false;
+	return true;
+}
 // read_chat gives a branch's tool calls too, the failed ones first here; where it refuses, `chat` gives its words alone.
 const name = (who) => who.replace(/ \((person|plugin [^)]*)\)$/, "");
 const CONCLUDE = "ultimate__branches__repository__conclude";
@@ -105,20 +113,21 @@ async function saidOf(branch) {
 		said.push(...part.said);
 		after = part.next;
 	}
-	return said.slice(1).filter(({ who }) => !who.startsWith("agent") && who !== me);
+	// Another session's agent is named by its title alone here, which may be a Private one's.
+	return said.slice(1).filter(({ who }) => isPerson(who) || PLUGINS.includes(who) || who === "the note it was concluded with");
 }
 const chats = [];
 for (const { branch, title, state, session, reason, private: closed } of since) {
 	const finished = state === "landed" || state === "closed";
 	const hidden = closed || (await isPrivate(session));
 	if (hidden === true || (hidden === undefined && !finished)) {
-		chats.push({ session, text: PRIVATE });
+		chats.push({ session, head: PRIVATE, lines: [] });
 		continue;
 	}
 	if (!finished) {
 		// The branch it waits for may be Private.
 		const why = reason.replace(/waits for the branch ".*"/, "waits for another branch");
-		chats.push({ session, text: `### ${title} (${state}, session ${session})\n${why && line("why", why)}` });
+		chats.push({ session, head: `### ${title} (${state}, session ${session})`, lines: why ? [line("why", why)] : [] });
 		continue;
 	}
 	let said;
@@ -140,7 +149,7 @@ for (const { branch, title, state, session, reason, private: closed } of since) 
 		try {
 			said = await saidOf(branch);
 		} catch (error) {
-			chats.push({ session, text: "### A branch whose chat can't be read, perhaps Private: left out" });
+			chats.push({ session, head: "### A branch whose chat can't be read, perhaps Private: left out", lines: [] });
 			continue;
 		}
 	}
@@ -149,25 +158,29 @@ for (const { branch, title, state, session, reason, private: closed } of since) 
 	const kept = said.filter(({ who, text }) => (!PLUGINS.includes(who) || isTrouble(text)) && isNew(who, text));
 	chats.push({
 		session,
-		text: [
-			`### ${title} (${state}, branch ${branch}${words})`,
+		head: `### ${title} (${state}, branch ${branch}${words})`,
+		lines: [
 			...calls.slice(0, 20),
 			...(calls.length > 20 ? [`- and ${calls.length - 20} more failed calls`] : []),
 			...kept.map(({ who, text }) => line(who, text)),
-		].join("\n"),
+		],
 	});
 }
 
 // Made Private while the rest was read: looked at again just before it goes.
 if (!(await tools.pi__sessions__session__config({})).shared) return "This session became Private meanwhile: no pass was started.";
 const branchTexts = [];
-for (const { session, text } of chats) branchTexts.push(text === PRIVATE || (await isShared(session)) ? text : PRIVATE);
-const hereLines = [];
-for (const { line: said, named } of here) {
-	let shared = true;
-	for (const session of named) shared &&= await isShared(session);
-	if (shared) hereLines.push(said);
+for (const { session, head, lines } of chats) {
+	if (head === PRIVATE || !(await isShared(session))) {
+		branchTexts.push(PRIVATE);
+		continue;
+	}
+	const kept = [];
+	for (const each of lines) if (await cleared(each)) kept.push(each);
+	branchTexts.push([head, ...kept].join("\n"));
 }
+const hereLines = [];
+for (const each of here) if (await cleared(each)) hereLines.push(each);
 
 const ROOM = 80000;
 const fit = (parts, room) => parts.filter((part) => (room -= part.length + 1) > 0);
