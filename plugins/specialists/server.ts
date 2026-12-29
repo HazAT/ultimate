@@ -45,11 +45,14 @@ import { type Memory, type MemoryLine, PassedEntry } from "../agent/contract.ts"
 import { AnswerEntry, ASK } from "../ask/contract.ts";
 import { Fired } from "../automations/contract.ts";
 import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
+import { workerOnly } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { type Asking, answeredBy, askersOf, type Place } from "../shared/asked.ts";
+import { isClosed } from "../shared/closed.ts";
 import { send } from "../shared/deliver.ts";
 import { AskStore, askIdOf, askRow, serveAsking } from "./asking.ts";
 import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
+import { ChatOwner } from "./contract.server.ts";
 import { ChatSubject } from "./contract.subject.ts";
 import {
 	Asked,
@@ -143,14 +146,20 @@ export default defineFacet((host, self) => {
 				constant(principal.kind === "person" ? allow({}) : deny("specialists: this is for people")),
 		},
 	);
-	const ownChat = {
-		admit: ({ session }: { readonly session: SessionId }, principal: PiRoamPrincipal) =>
-			constant(
-				principal.kind === "worker" && principal.session === session
-					? allow({})
-					: deny("specialists: only a chat's own agents say what it is about"),
-			),
-	};
+	host.serve(ChatOwner, (_params, self) => {
+		const store = self.get(SpecialistsStore, {});
+		return {
+			of: async ({ session }, ctx) => {
+				const [chat] = (await store.chats.one.page({ session }, 1, ctx)).items;
+				if (chat === undefined) return null;
+				const { project, id } = chat;
+				const known = (await store.known.all.page({}, ALL, ctx)).items;
+				const name = known.find((each) => each.project === project && each.id === id)?.is?.name ?? id;
+				return { project, id, name };
+			},
+		};
+	});
+	const ownChat = { admit: workerOnly("specialists: only a chat's own agents say what it is about") };
 	host.serve(
 		ChatSubject,
 		({ session }, _principal, _admitted, self) => {
@@ -239,6 +248,23 @@ export default defineFacet((host, self) => {
 								.sort((a, b) => (a.is?.name ?? a.id).localeCompare(b.is?.name ?? b.id));
 						},
 					),
+				models: self.derive(
+					[homes, self.liveQuery(store.models.all, {}, { first: ALL })],
+					([{ rows: places }, { rows }]) => {
+						const project = places.find((each) => each.thing === thing)?.project;
+						// A guest of one chat sees no other specialist's.
+						if (caller.kind === "person" && workspace !== project) return {};
+						return Object.fromEntries(
+							rows.flatMap((row) => (row.project === project ? [[row.id, row.model]] : [])),
+						);
+					},
+				),
+				setModel: ({ id, model }, ctx) =>
+					byPerson(ctx, async (_person, project, root) => {
+						await knownAt(project, id, root);
+						await store.setModel({ project, id, model }, root);
+						return null;
+					}),
 				memories: () => {
 					if (caller.kind !== "person") return constant(null);
 					const lines = self.liveQuery(store.lines.all, {}, { first: ALL });
@@ -291,12 +317,17 @@ export default defineFacet((host, self) => {
 					}),
 				remember: ({ ops }, ctx) =>
 					byChat(ctx, ({ project, id }, root) => store.remember({ project, id, ops }, root)),
-				wish: ({ text, call }, ctx) =>
+				wish: ({ text, quoted, call }, ctx) =>
 					byChat(ctx, async (chat, root) => {
 						const { session, project, id } = chat;
 						const ultimate = await ultimateAt(session, runtime.value, root);
 						if (ultimate === undefined || !(await isLive(ultimate, root)))
 							throw refused("this project's @ultimate isn't there now. Tell the people here what is missing");
+						// A person's words go only where everybody who reads them may read where they were said.
+						if (quoted && (await isClosed({ session, project: ultimate }, runtime.value.host, root)))
+							throw refused(
+								"this chat is Private, or somebody who reads @ultimate's chat may not open this one, so a person's words stay here. Send what is wanted in your own words, without theirs, with `quoted` false, and tell the person in a line why",
+							);
 						const name = (await knownAt(project, id, root)).is?.name ?? id;
 						const data: WishData = { session, id, name, text };
 						await send(
@@ -370,6 +401,8 @@ export default defineFacet((host, self) => {
 		workspaceGone: async (workspace, ctx) => {
 			await (await ctx.get(SpecialistsStore, {})).forget({ workspace }, ctx);
 		},
+		// A page from before the models asks only for what version 3 had.
+		accepts: { 3: {} },
 	});
 });
 
@@ -645,7 +678,10 @@ async function madeChat(
 	if (last !== undefined && (await isUnused(last, host, root))) return last.session;
 	const folder = await (await root.get(OwnCommits, { workspace: project })).folder({}, root);
 	if (folder === null) throw refused("this project has no repository now");
-	const model = is.family === null ? null : await modelSet(is.family, project, root);
+	const set = (await store.models.all.page({}, ALL, root)).items.find(
+		(each) => each.project === project && each.id === id,
+	)?.model;
+	const model = set ?? (is.family === null ? null : await modelSet(is.family, project, root));
 	const machine = (await root.get(OneThing, { kind: ThisDevice.name })).thing.value as string as MachineId;
 	const input = {
 		location: { kind: "folder" as const, location: { machine, folder } },

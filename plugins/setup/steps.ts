@@ -23,10 +23,11 @@ import { GlobalKind, type StandingId } from "../agent/contract.ts";
 import { ClaudeModels } from "../claude-code/contract.ts";
 import { FamiliesKind } from "../crew/contract.ts";
 import { settled } from "../shared/errors.ts";
+import { thingIn } from "../shared/things.ts";
 import { type Chosen, HomeApp } from "./contract.ts";
 import { leftBehind } from "./folder.ts";
 import { folderOf, setUpProject } from "./project.ts";
-import { as, defaultsIn, type Host, type Root, type ThingsKind, thingIn } from "./roots.ts";
+import { as, defaultsIn, type Host, type Root } from "./roots.ts";
 import { dropSkills, ownSkills } from "./skills.ts";
 import { setSmall } from "./small.ts";
 import { SetupStore, STEPS } from "./store.ts";
@@ -173,7 +174,7 @@ export async function undo(host: Host, root: Root): Promise<void> {
  */
 export async function usesClaude(root: Root): Promise<boolean> {
 	for (const place of [PI_WORKSPACE, ...(await projectsIn(root))])
-		if ((await thingIn(place, ClaudeModels.name as ThingsKind, root)) !== undefined) return true;
+		if ((await thingIn(place, ClaudeModels.name, root)) !== undefined) return true;
 	return false;
 }
 
@@ -253,7 +254,7 @@ function fromPlan(
 
 /** Ultimate's and the coordinators' rows of Model families, where they are empty. */
 async function setFamilies(pi: WorkspaceId, model: ModelChoice, as: Root): Promise<void> {
-	const row = await thingIn(pi, FamiliesKind.name as ThingsKind, as);
+	const row = await thingIn(pi, FamiliesKind.name, as);
 	const thing = row && idOf(FamiliesKind, row);
 	if (thing === undefined) return;
 	const held = withTicks(await as.get(FamiliesKind.contract, { workspace: pi, thing }), "edit");

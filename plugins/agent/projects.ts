@@ -6,14 +6,13 @@ import {
 	type PiRoamPrincipal,
 	type SessionId,
 	switchedOff,
-	ThingsList,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { nearest } from "../shared/things.ts";
+import { nearest, thingIn } from "../shared/things.ts";
 import { StandingKind } from "./contract.ts";
 import { agentPlugin } from "./plugin.ts";
 
@@ -21,10 +20,7 @@ type Root = Ctx<PiRoamPrincipal>;
 
 /** The session of `project`'s @ultimate; `null`: there is none. */
 export async function ultimateIn(project: WorkspaceId, root: Root): Promise<SessionId | null> {
-	const things = await root.get(ThingsList, { workspace: project, kind: StandingKind.name, from: "here" });
-	const listed = await things.list.watch(root);
-	await listed.stop();
-	const [row] = listed.value.rows;
+	const row = await thingIn(project, StandingKind.name, root);
 	const thing = row === undefined ? undefined : idOf(StandingKind, row);
 	if (thing === undefined) return null;
 	const held = await root.get(StandingKind.contract, { workspace: project, thing });

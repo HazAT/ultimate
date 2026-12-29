@@ -17,7 +17,8 @@ import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { StandingKind } from "../agent/contract.ts";
 import { RepositoryKind } from "../branches/contract.ts";
 import { answer, commitOf, refOf, run } from "../shared/git.ts";
-import { as, defaultsIn, type Host, type Root, thingIn } from "./roots.ts";
+import { thingIn } from "../shared/things.ts";
+import { as, defaultsIn, type Host, type Root } from "./roots.ts";
 
 /** The folder of `project`; empty where it is on another machine. */
 export async function folderOf(project: WorkspaceId, root: Root): Promise<string> {

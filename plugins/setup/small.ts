@@ -17,8 +17,9 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
 import { ClaudeModels } from "../claude-code/contract.ts";
 import { FirstModel } from "../functions/contract.server.ts";
 import { FunctionsKind } from "../functions/contract.ts";
+import { thingIn } from "../shared/things.ts";
 import type { Chosen } from "./contract.ts";
-import { as, defaultsIn, type Host, type Root, thingIn } from "./roots.ts";
+import { as, defaultsIn, type Host, type Root } from "./roots.ts";
 
 /** A family of small models, by how their ids end. */
 const family = (end: string) => new RegExp(`(?:^|[-./])${end}(?:-\\d{4,8})?$`, "i");
@@ -51,14 +52,14 @@ const COMPANIES = {
 };
 
 /** Those of `models` that `kind`'s provider surely passes on to the same company as `chat`; none where that can't be told. */
-export function sameCompany(kind: string, chat: string, models: readonly ModelInfo[]): readonly ModelInfo[] {
+function sameCompany(kind: string, chat: string, models: readonly ModelInfo[]): readonly ModelInfo[] {
 	if (OWN.has(kind)) return models;
 	const company = Object.values(COMPANIES).find((names) => names.test(chat));
 	return company === undefined ? [] : models.filter(({ model }) => company.test(model));
 }
 
 /** The small ones among `models`, the best first: by family, then the cheapest, then the newest. */
-export function smallOnes(models: readonly ModelInfo[], families = FAMILIES): ModelInfo[] {
+function smallOnes(models: readonly ModelInfo[], families = FAMILIES): ModelInfo[] {
 	const price = ({ cost }: ModelInfo) => cost.input + cost.output;
 	return families.flatMap((family) =>
 		models

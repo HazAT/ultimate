@@ -37,13 +37,14 @@ import { othersHere } from "../branches/contract.server.ts";
 import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
 import { type Asking, chosenAt, ownerAsking, ownersBehind } from "../crew/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
+import { thingIn } from "../shared/things.ts";
 import { coordinatorOf, isSameModel, type MayModel } from "./coordinator.ts";
 import { type Prepared, plain, prepare } from "./folder.ts";
 import { foundIn } from "./found.ts";
 import { folderOf, setUpProject } from "./project.ts";
 import { projectSettings } from "./project-settings.ts";
 import { isChange, repositoryBy, repositoryFor, repositoryIn } from "./repository.ts";
-import { as, type Host, type Root, thingIn } from "./roots.ts";
+import { as, type Host, type Root } from "./roots.ts";
 import { type Alone, inTurn, projectsIn } from "./steps.ts";
 import { SetupStore } from "./store.ts";
 

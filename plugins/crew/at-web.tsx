@@ -1,6 +1,6 @@
 // Other agents behind @ in the message box: the list, the line that says where a message goes, its sending, and in the chat
 // what was asked and what came back. Only a message that begins with such a name goes there, only from a session's main chat,
-// and only while that line stands.
+// and only while that line stands. A specialist of the project goes there too: in a new chat of it, which starts as it is sent.
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Composer as Box, Button, Chip } from "@earendil-works/elanor-react";
 import {
@@ -19,6 +19,7 @@ import {
 	sleep,
 	ThingsList,
 	uuidv7,
+	Workspace,
 	type WorkspaceId,
 	withAbortSignal,
 	withTicks,
@@ -70,10 +71,13 @@ import { type Branch, RepositoryKind } from "../branches/contract.ts";
 import { CoordinatorSign, UltimateSign, ultimateSignOf, useUltimateOf } from "../branches/contract.web.ts";
 import { AboveComposer, inMainChat } from "../shared/above-composer.tsx";
 import { EventCard, type Tone } from "../shared/event-card.tsx";
-import { firstWords } from "../shared/first-words.ts";
+import { firstSentence, firstWords } from "../shared/first-words.ts";
 import { Guard, guarded, saying } from "../shared/guard.tsx";
 import { Return } from "../shared/icons.tsx";
 import { wrapPart } from "../shared/replace-parts.tsx";
+import { nearest } from "../shared/things.ts";
+import { type Sign, type SpecialistId, SpecialistsKind } from "../specialists/contract.ts";
+import { SpecialistSign, useSpecialistOf } from "../specialists/contract.web.ts";
 import styles from "./at.module.css";
 import {
 	type Addressed,
@@ -92,6 +96,8 @@ import {
 	HeardEntry,
 	OWN_LABEL,
 	SEND_MS,
+	SpecialistMention,
+	type SpecialistSubject,
 	type Which,
 } from "./at.ts";
 import { messages } from "./messages.ts";
@@ -139,9 +145,25 @@ type Found = {
 /** How long the list waits for ours, so that they stand on top, in ms. */
 const PATIENCE = 1_500;
 
+/** What the list offers: an agent's session, or a specialist. */
+type Listed<S> = {
+	readonly key: string;
+	readonly subject: S;
+	readonly label: string;
+	readonly hint: string;
+	readonly icon: ComponentType;
+};
+
+const inOrder = (at: number) => at / 100;
+
 /** Reports those of `all` that `query` names, in their order; the list waits a while for what isn't known yet. */
-function useReport({ query, base, report, where }: SourceProps<AgentSubject>, all: readonly Found[] | undefined): void {
-	const known = useKept(all?.filter(({ session }) => session !== where.session));
+function useReport<S extends AgentSubject | SpecialistSubject>(
+	{ query, base, report }: SourceProps<S>,
+	all: readonly Listed<S>[] | undefined,
+	/** How far below the best match the one at `at` stands where names match alike. */
+	below = inOrder,
+): void {
+	const known = useKept(all);
 	const [late, setLate] = useState(false);
 	useEffect(() => {
 		const timer = setTimeout(() => setLate(true), PATIENCE);
@@ -150,24 +172,29 @@ function useReport({ query, base, report, where }: SourceProps<AgentSubject>, al
 	useEffect(() => {
 		if (!base) return report({ query, items: [], done: true });
 		if (known === undefined) return late ? report({ query, items: [], done: false }) : undefined;
-		const items = known.flatMap(({ session, label, hint, is, icon }, at): SourceItem<AgentSubject>[] => {
+		const items = known.flatMap(({ key, subject, label, hint, icon }, at): SourceItem<S>[] => {
 			const rank = rankLabel(query, label);
 			// Characters in order alone, as a path has them, are no name.
 			if (query.trim() !== "" && rank < 50) return [];
-			return [{ key: session, subject: { session, is }, label, hint, icon, score: rank + 2 - at / 100 }];
+			return [{ key, subject, label, hint, icon, score: rank + 2 - below(at) }];
 		});
 		report({ query, items: items.slice(0, 20), done: true });
-	}, [query, base, known, late, report]);
+	}, [query, base, known, late, report, below]);
 }
 
 /** The same array while what it says is the same. */
-function useKept(now: readonly Found[] | undefined): readonly Found[] | undefined {
+function useKept<S>(now: readonly Listed<S>[] | undefined): readonly Listed<S>[] | undefined {
 	const kept = useRef(now);
 	const same =
 		now?.length === kept.current?.length &&
-		now?.every((each, at) =>
-			Object.entries(each).every(([key, value]) => kept.current?.[at]?.[key as "is"] === value),
-		);
+		now?.every((each, at) => {
+			const before = kept.current?.[at];
+			return (
+				before !== undefined &&
+				(["key", "label", "hint", "icon"] as const).every((key) => before[key] === each[key]) &&
+				JSON.stringify(before.subject) === JSON.stringify(each.subject)
+			);
+		});
 	if (!same) kept.current = now;
 	return kept.current;
 }
@@ -264,15 +291,64 @@ function useCoordinators(place: WorkspaceId): readonly Found[] | undefined {
 	return loads || writable === undefined ? undefined : found.filter(({ session }) => writable.has(session));
 }
 
-const placeOf = ({ where }: SourceProps<AgentSubject>) => where.session ?? where.workspace;
+/** A specialist this person may start a chat with from some place. */
+type Reachable = Listed<SpecialistSubject>;
+
+/**
+ * The specialists of the project of `place` that this person may start a chat with, but for the one whose chat `place` is;
+ * `undefined` while they load.
+ */
+function useSpecialists(place: WorkspaceId): readonly Reachable[] | undefined {
+	const list = useThings(place, { kind: SpecialistsKind });
+	const row = list.kind === "ready" ? list.rows.findLast(({ hidden }) => !hidden) : undefined;
+	const project = row?.from ?? place;
+	// Held at the project: a guest of one chat holds none there.
+	const hold = useThing(SpecialistsKind, project, row && idOf(SpecialistsKind, row), SPECIALISTS);
+	if (isLoading(list) || (row !== undefined && isLoading(hold))) return undefined;
+	if (hold.kind !== "ready") return [];
+	// Read either way: who may start none follows the list too, as a role may change.
+	const { specialists } = hold.held.data;
+	if (hold.held.can.use === undefined) return [];
+	return specialists.flatMap(({ id, is, gone, chats }): Reachable[] =>
+		is === null || gone || chats.includes(place as SessionId)
+			? []
+			: [
+					{
+						key: `${project}/${id}`,
+						subject: { project, id },
+						label: is.name,
+						hint: is.description,
+						icon: specialistTileOf(is.sign),
+					},
+				],
+	);
+}
+const SPECIALISTS = ["specialists"] as const;
+
+const placeOf = ({ where }: SourceProps<never>) => where.session ?? where.workspace;
+
+/** Those of `found` but the agent of `place` itself, as the list offers them. */
+const listedOf = (found: readonly Found[] | undefined, place: WorkspaceId) =>
+	found?.flatMap(({ session, label, hint, is, icon }): Listed<AgentSubject>[] =>
+		session === place ? [] : [{ key: session, subject: { session, is }, label, hint, icon }],
+	);
 
 function Ultimates(props: SourceProps<AgentSubject>) {
-	useReport(props, useUltimates(placeOf(props)));
+	useReport(props, listedOf(useUltimates(placeOf(props)), placeOf(props)));
 	return null;
 }
 
 function Coordinators(props: SourceProps<AgentSubject>) {
-	useReport(props, useCoordinators(placeOf(props)));
+	useReport(props, listedOf(useCoordinators(placeOf(props)), placeOf(props)));
+	return null;
+}
+
+/** Between the first of the agents' list, this project's @ultimate, and the second. */
+const byProject = (at: number) => 0.001 + at / 100_000;
+
+function Specialists(props: SourceProps<SpecialistSubject>) {
+	// Right after this project's @ultimate, before the others: they are what this chat's project has.
+	useReport(props, useSpecialists(placeOf(props)), byProject);
 	return null;
 }
 
@@ -282,25 +358,31 @@ function Coordinators(props: SourceProps<AgentSubject>) {
  * back into text keeps the text.
  */
 function Typed({ session, text }: { readonly session: SessionId; readonly text: string }) {
-	const agents = [...(useUltimates(session) ?? []), ...(useCoordinators(session) ?? [])];
+	const agents = [
+		...(listedOf(useUltimates(session), session) ?? []).map((each) => ({ ...each, type: AgentMention.name })),
+		...(listedOf(useCoordinators(session), session) ?? []).map((each) => ({
+			...each,
+			type: CoordinatorMention.name,
+		})),
+		...(useSpecialists(session) ?? []).map((each) => ({ ...each, type: SpecialistMention.name })),
+	];
 	const { insert, getValue } = Box.useActions<MentionChip>();
 	const before = useRef(text);
 	const typed = text.slice(1, -1).toLowerCase();
 	const was = before.current;
-	const named = agents.filter((each) => each.session !== session && each.label.toLowerCase() === typed);
+	const named = agents.filter((each) => each.label.toLowerCase() === typed);
 	const longer = agents.some(({ label }) => label.toLowerCase().startsWith(`${typed} `));
 	const [found] = text === `${was} ` && named.length === 1 && !longer ? named : [];
-	const type = found?.is === "coordinator" ? CoordinatorMention.name : AgentMention.name;
 	useEffect(() => {
 		before.current = text;
 	}, [text]);
 	useEffect(() => {
 		if (found === undefined) return;
-		const { session, is, label } = found;
+		const { type, subject, label } = found;
 		// Where only one thing has the name, Pi Roam's own list does this first.
 		const timer = setTimeout(() => {
 			if (getValue().length === 1 && getValue()[0] === text)
-				insert([{ kind: "mention", id: uuidv7(), label, type, subject: { session, is } }, " "], {
+				insert([{ kind: "mention", id: uuidv7(), label, type, subject }, " "], {
 					at: { start: 0, end: text.length },
 				});
 		});
@@ -337,6 +419,20 @@ function signOf(hue: Branch["hue"]): ComponentType {
 	return made;
 }
 const PlainSign = signOf(null);
+const specialistTiles = new Map<Sign | undefined, ComponentType>();
+/** A specialist's sign in the list, one component per sign. */
+function specialistTileOf(sign: Sign | undefined): ComponentType {
+	const made =
+		specialistTiles.get(sign) ??
+		(() => (
+			<span className={styles.sign}>
+				<SpecialistSign sign={sign} />
+			</span>
+		));
+	specialistTiles.set(sign, made);
+	return made;
+}
+const StarSign = specialistTileOf(undefined);
 
 /** The way back at the end of such a message, by that chat's name for who may open it. */
 function BackChip({ subject, WithTooltip }: ChipProps<{ readonly session: SessionId }>) {
@@ -352,6 +448,26 @@ function BackChip({ subject, WithTooltip }: ChipProps<{ readonly session: Sessio
 	);
 }
 
+/** A specialist by its sign and name. */
+function SpecialistChip({ subject, label, WithTooltip }: ChipProps<SpecialistSubject>) {
+	const { t } = useMessages(messages);
+	const list = useThings(subject.project, { kind: SpecialistsKind });
+	const row = list.kind === "ready" ? list.rows.findLast(({ hidden }) => !hidden) : undefined;
+	const hold = useThing(SpecialistsKind, subject.project, row && idOf(SpecialistsKind, row), SPECIALISTS);
+	const one = hold.kind === "ready" ? hold.held.data.specialists.find(({ id }) => id === subject.id) : undefined;
+	return (
+		<WithTooltip
+			render={<Chip.Root density="compact" variant="soft" />}
+			tooltip={one?.is?.description ?? t("crossSpecialist")}
+		>
+			<Chip.Icon>
+				<SpecialistSign sign={one?.is?.sign} />
+			</Chip.Icon>
+			<Chip.Label>{label}</Chip.Label>
+		</WithTooltip>
+	);
+}
+
 /** A chat's name for who may read it: one may see a session and not its chat. */
 function ChatName({ session }: { readonly session: SessionId }) {
 	const { t } = useMessages(messages);
@@ -362,8 +478,14 @@ function ChatName({ session }: { readonly session: SessionId }) {
 }
 const INFO = ["info"] as const;
 
-/** An agent, and the id of the chip that names it: a draft keeps it in any tab and over a reload, a pasted name has another. */
-type Named = { readonly to: SessionId; readonly chip: string };
+/**
+ * An agent or a specialist (`keyOf`), and the id of the chip that names it: a draft keeps it in any tab and over a reload, a
+ * pasted name has another.
+ */
+type Named = { readonly to: string; readonly chip: string };
+
+/** Whom a message is for, as one string. */
+const keyOf = (to: Addressed["to"]) => ("session" in to ? to.session : `${to.project}/${to.id}`);
 
 /**
  * What the line told the box around it. Nothing leaves for another agent than the one it names in that moment, or named as a
@@ -453,12 +575,31 @@ function Stays({ to, onTurn }: Turns) {
 const filesIn = (value: readonly (string | { readonly kind: string; readonly label: string })[]) =>
 	value.flatMap((part) => (typeof part !== "string" && part.kind === "upload" ? [part.label] : []));
 
-/** The agent of `to` as it is seen from `session` now; `undefined`: this person can't write to it from there. */
-function useAgent(session: SessionId, to: SessionId): Found | "loading" | undefined {
+/** Who an agent is, seen from here. */
+type Shown = { readonly which: Which; readonly label: string };
+
+/**
+ * The agent of `to` as it is seen from `session` now, a specialist's chat this person may open too; `undefined`: this person
+ * can't write to it from there.
+ */
+function useAgent(session: SessionId, to: SessionId): Shown | "loading" | undefined {
 	const [ultimates, coordinators] = [useUltimates(session), useCoordinators(session)];
+	const specialist = useSpecialistOf(to);
 	const found = [...(ultimates ?? []), ...(coordinators ?? [])].find((each) => each.session === to);
-	if (found !== undefined) return to === session ? undefined : found;
-	return ultimates === undefined || coordinators === undefined ? "loading" : undefined;
+	if (found !== undefined) return to === session ? undefined : { which: found.is, label: found.label };
+	if (typeof specialist === "object" && to !== session)
+		return { which: "specialist", label: specialist.is?.name ?? specialist.id };
+	return ultimates === undefined || coordinators === undefined || specialist === "loading" ? "loading" : undefined;
+}
+
+/** Whom a message begins with, as it is seen from `session` now. */
+function useAddressed(session: SessionId, to: Addressed["to"]): Shown | "loading" | undefined {
+	const agent = useAgent(session, "session" in to ? to.session : session);
+	const specialists = useSpecialists(session);
+	if ("session" in to) return agent;
+	if (specialists === undefined) return "loading";
+	const found = specialists.find(({ subject }) => subject.project === to.project && subject.id === to.id);
+	return found && { which: "specialist", label: found.label };
 }
 
 /** Named by who that agent is now, seen from here: what the chip says may come from another chat. */
@@ -472,28 +613,29 @@ function Goes(
 ) {
 	const { to, onTurn, session, told, chip, files } = props;
 	const { t } = useMessages(messages);
-	const found = useAgent(session, to.session);
+	const found = useAddressed(session, to.to);
 	const known = typeof found === "object";
 	const uploading = useRef(files);
 	useLayoutEffect(() => {
 		uploading.current = files;
 	});
+	const key = keyOf(to.to);
 	useLayoutEffect(() => {
 		if (!known) return;
 		const { waiting } = told;
-		const named = { to: to.session, chip };
+		const named = { to: key, chip };
 		told.named = named;
 		return () => {
 			told.named = undefined;
 			if (uploading.current.length > 0) waiting.push({ ...named, files: uploading.current });
 		};
-	}, [known, told, to.session, chip]);
+	}, [known, told, key, chip]);
 	return (
 		<div className={styles.line} data-ultimate-cross-line={known ? "there" : "unknown"}>
 			<span className={styles.words}>
 				{known ? (
 					<>
-						{t("crossTo")} <b>{nameOf({ which: found.is, label: found.label }, t)}</b>, {t("crossGoes")}
+						{t("crossTo")} <b>{nameOf(found, t)}</b>, {t("crossGoes")}
 					</>
 				) : (
 					t(found === "loading" ? "crossLooking" : "crossUnknown", to.label)
@@ -519,6 +661,8 @@ function nameOf({ which, label }: { readonly which: Which; readonly label: strin
 			return t("crossToCoordinator", label);
 		case "other":
 			return t("crossToOther", label);
+		case "specialist":
+			return t("crossToSpecialist", label);
 	}
 }
 
@@ -553,10 +697,10 @@ function Sending({ BuiltIn, ...props }: Wrapped) {
 		if (session === undefined || to === undefined || to.here) return props.send(parts, how, context, handOver);
 		const sent = parts.flatMap((part) => (typeof part === "string" ? [] : [part.label]));
 		const waited = told.waiting.findIndex(
-			(each) => each.to === to.session && each.files.every((file) => sent.includes(file)),
+			(each) => each.to === keyOf(to.to) && each.files.every((file) => sent.includes(file)),
 		);
 		const named = waited === -1 ? told.named : told.waiting.splice(waited, 1)[0];
-		if (named?.to !== to.session) {
+		if (named?.to !== keyOf(to.to)) {
 			// In a thread, or where the line failed: there a name only names.
 			if (!told.stands && !told.gone) return props.send(parts, how, context, handOver);
 			throw new Error(t("crossUnseen", to.label));
@@ -565,7 +709,7 @@ function Sending({ BuiltIn, ...props }: Wrapped) {
 		if (how.to !== (props.chat?.on ? "people" : "agent")) throw new Error(t("crossPicked", to.label));
 		const rest = without(parts, to.at);
 		if (rest.length === 0) throw new Error(t("crossNothing"));
-		const key = `${named.chip}:${sumOf(JSON.stringify([to.session, rest]))}`;
+		const key = `${named.chip}:${sumOf(JSON.stringify([keyOf(to.to), rest]))}`;
 		const times = left.get(key) ?? 0;
 		left.set(key, times + 1);
 		const leaving = { session, to, parts: rest, whenBusy: how.whenBusy, id: `${key}:${times}` };
@@ -627,21 +771,29 @@ async function cross(host: Host<PiRoamPrincipal>, leaving: Leaving, t: T, contex
 		.map((part) => (typeof part === "string" ? part : `@${part.label}`))
 		.join("")
 		.trim();
+	const limited = () => withAbortSignal(AbortSignal.timeout(TRY_MS), context);
+	// Once for each message: tried or sent again, it goes to the chat it went to.
+	const whom = to.to;
+	const isNew = !("session" in whom);
+	const target = isNew
+		? (chats.get(id) ?? (await host.root((root) => started(whom, t, root), limited())))
+		: whom.session;
+	if (isNew) chats.set(id, target);
 	const attempt = async (root: Ctx<PiRoamPrincipal>) => {
 		const crossings = await root.get(Crossings, { session });
 		// Before each try: this page may have slept, and the server waits only so long.
-		const expect = () => crossings.expect({ cross: id, to: to.session, text }, root);
-		const there = { session: to.session, conversation: (await expect()).conversation };
+		const expect = () => crossings.expect({ cross: id, to: target, text }, root);
+		const there = { session: target, conversation: (await expect()).conversation };
 		const since = Date.now();
 		const unread = await unreadable(there, parts, root);
 		if (unread !== undefined) throw new Refused(t("crossUnreadable", to.label, unread));
 		const feed = withTicks(await root.get(AgentConversation, there), "send");
 		if (feed === undefined) throw new Refused(t("crossNoWrite"));
 		const back = mentionPart(BackMention, { session }, BACK_LABEL);
+		if (isNew) await titled(target, firstSentence(text, 60), t, root);
 		await feed.submit({ parts: [...parts, " ", back], whenBusy, requestId: id }, root);
 		if (Date.now() - since > TRY_MS) await expect();
 	};
-	const limited = () => withAbortSignal(AbortSignal.timeout(TRY_MS), context);
 	const arrived = () =>
 		host.root(
 			async (root) => (await (await root.get(Crossings, { session })).drop({ cross: id }, root)).arrived,
@@ -666,6 +818,32 @@ async function cross(host: Host<PiRoamPrincipal>, leaving: Leaving, t: T, contex
 		}
 }
 
+/** The chat each message to a specialist went to, by the message's id. */
+const chats = new Map<string, SessionId>();
+
+/**
+ * A chat with specialist `id` of `project` in this person's name, as its row's + starts one: their last one while nobody wrote
+ * in it, else a new one.
+ */
+async function started(
+	{ project, id }: { readonly project: WorkspaceId; readonly id: string },
+	t: T,
+	root: Ctx<PiRoamPrincipal>,
+): Promise<SessionId> {
+	const row = await nearest(project, SpecialistsKind.name, "here", root);
+	const thing = row && idOf(SpecialistsKind, row);
+	const use = thing && withTicks(await root.get(SpecialistsKind.contract, { workspace: project, thing }), "use");
+	if (use === undefined) throw new Error(t("crossNoStart"));
+	return (await use.start({ id: id as SpecialistId, called: t("crossNewChat") }, root)).session;
+}
+
+/** Names a new chat `name` right before the message goes there: from it, it would be named with the way back at its end. */
+async function titled(session: SessionId, name: string, t: T, root: Ctx<PiRoamPrincipal>): Promise<void> {
+	const place = await root.get(Workspace, { workspace: session });
+	if (name !== "" && place.info.value.name === t("crossNewChat"))
+		await withTicks(place, "rename")?.setName({ name }, root);
+}
+
 /** The first file, picture or other thing in `parts` that the agent there can't read, by its label. */
 async function unreadable(
 	at: ParamsOf<typeof Mentions>,
@@ -680,13 +858,11 @@ async function unreadable(
 	return answers === undefined ? mentions[0]!.label : mentions[answers.indexOf("unavailable")]?.label;
 }
 
-type Shown = { readonly which: Which; readonly label: string };
-
 /** `Card` with the agent's name: where it was kept back, for who sees that agent from here, by who it is. */
 function named<D extends AskedData>(Card: ComponentType<EntryRendererProps<D> & { readonly agent: Shown }>) {
 	function Asks(props: EntryRendererProps<D>) {
 		const found = useAgent(props.session, props.entry.data.to);
-		const agent = typeof found === "object" ? { which: found.is, label: found.label } : props.entry.data;
+		const agent = typeof found === "object" ? found : props.entry.data;
 		return <Card {...props} agent={agent} />;
 	}
 	return (props: EntryRendererProps<D>) =>
@@ -697,7 +873,7 @@ const Asked = named<AskedData>(({ entry, session, agent }) => {
 	const { t } = useMessages(messages);
 	const { cross, to, person, name, text } = entry.data;
 	const { which } = agent;
-	const UltimateIcon = useUltimateIcon(to, which);
+	const AgentIcon = useAgentIcon(to, which);
 	const me = useMe();
 	const hold = useHeld(Crossings, { session }, OPEN);
 	const step = hold.kind === "ready" ? hold.held.data.open.find((each) => each.cross === cross)?.step : undefined;
@@ -709,7 +885,7 @@ const Asked = named<AskedData>(({ entry, session, agent }) => {
 		<EventCard
 			action={<Way session={to} words={t("crossOpen")} />}
 			data={{ "data-ultimate-asked": step ?? "over" }}
-			Icon={which === "coordinator" ? CoordinatorTile : UltimateIcon}
+			Icon={AgentIcon}
 			lead={{ text, line: firstWords(text), full: <Said text={text} /> }}
 			state={stands === undefined ? asked : `${asked} · ${stands}`}
 			tone="link"
@@ -719,11 +895,27 @@ const Asked = named<AskedData>(({ entry, session, agent }) => {
 
 const CoordinatorTile = () => <CoordinatorSign hue={null} />;
 
-/** The sign of the Ultimate `to` is: its project's, or the U of the one above all; its room alone while that loads. */
-function useUltimateIcon(to: SessionId, which: Which): ComponentType {
+/**
+ * The sign of the agent `to` is: a coordinator's, a specialist's, the Ultimate's of its project, or the U of the one above all;
+ * its room alone while that loads.
+ */
+function useAgentIcon(to: SessionId, which: Which): ComponentType {
 	const of = useUltimateOf(to);
+	const specialist = useSpecialistOf(to);
+	if (which === "coordinator") return CoordinatorTile;
+	if (which === "specialist")
+		return specialist === "loading"
+			? ultimateSignOf(specialist)
+			: specialistSignOf(specialist === undefined ? undefined : specialist.is?.sign);
 	if (which === "global") return ultimateSignOf(null);
 	return ultimateSignOf(of === "loading" ? of : of || null);
+}
+const specialistSigns = new Map<Sign | undefined, ComponentType>();
+/** A specialist's sign on a card, one component per sign. */
+function specialistSignOf(sign: Sign | undefined): ComponentType {
+	const made = specialistSigns.get(sign) ?? (() => <SpecialistSign sign={sign} />);
+	specialistSigns.set(sign, made);
+	return made;
 }
 
 const ENDS = {
@@ -745,7 +937,7 @@ const Answered = named<AnsweredData>(({ entry, session, agent }) => {
 	const { t } = useMessages(messages);
 	const { cross, end, to, person, said, cut, shared } = entry.data;
 	const { which } = agent;
-	const UltimateIcon = useUltimateIcon(to, which);
+	const AgentIcon = useAgentIcon(to, which);
 	const { words, tone } = ENDS[end];
 	const under = end === "asks" ? t("crossAsksWhere") : end === "held" ? t("crossHeldWhy") : cut ? t("crossCut") : "";
 	const text = said === "" ? under : said;
@@ -754,7 +946,7 @@ const Answered = named<AnsweredData>(({ entry, session, agent }) => {
 			action={end === "gone" ? null : <Way session={to} words={t("crossOpen")} />}
 			always={end === "held" || (end === "answered" && said.length <= OPEN_MAX)}
 			data={{ "data-ultimate-answered": end }}
-			Icon={tone === "link" ? (which === "coordinator" ? CoordinatorTile : UltimateIcon) : undefined}
+			Icon={tone === "link" ? AgentIcon : undefined}
 			lead={text === "" ? undefined : { text, line: firstWords(text), full: <Said text={text} /> }}
 			meta={shared ? t("crossShared") : undefined}
 			state={t(words, calledOf(agent, t))}
@@ -802,12 +994,24 @@ export function crossingParts(host: FacetHost<PiRoamPrincipal>, self: FacetSelf)
 		({ kind: "target", target: { kind: "workspace", workspace: session } }) as const;
 	const describe = ({ is }: AgentSubject) =>
 		messages.message(is === "coordinator" ? "crossCoordinator" : is === "global" ? "crossToGlobal" : "crossUltimate");
+	const specialist = () => messages.message("crossSpecialist");
 	// `mentionType` gives each type a group of its own below all others; these stand with people and with things.
 	collect(self, MentionTypes, [
 		{
 			type: AgentMention,
 			group: "people",
 			page: { title: messages.message("crossAgents"), icon: Tile, source: Ultimates, open, describe },
+		},
+		{
+			type: SpecialistMention,
+			group: "people",
+			page: {
+				title: messages.message("crossSpecialists"),
+				icon: StarSign,
+				chip: SpecialistChip,
+				source: Specialists,
+				describe: specialist,
+			},
 		},
 		{
 			type: CoordinatorMention,

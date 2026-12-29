@@ -12,22 +12,26 @@ import {
 	map,
 	obj,
 	opt,
+	QUERY_MAX,
 	SessionId,
 	str,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, conversationKey, type Location, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, conversationKey, type Location, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { CrewToolsKind } from "./contract.ts";
 import {
 	AgentsOf,
 	Asked,
+	ChatHit,
+	ChatRead,
 	FamiliesSet,
 	ModelOf,
 	Passed,
 	Passing,
 	Place,
+	Reading,
 	SET_FAMILIES,
 	Started,
 	TestArgs,
@@ -79,6 +83,89 @@ export function passOn(session: SessionId) {
 							{ ...args, conversation: conversationKey(api.conversationId), task: Number(api.taskId) },
 							ctx,
 						),
+					context,
+				),
+			),
+	});
+}
+
+/** The call that asks, as the server looks up whose run it is. */
+const callOf = (api: { conversationId: Parameters<typeof conversationKey>[0]; taskId: unknown }) => ({
+	conversation: conversationKey(api.conversationId),
+	task: Number(api.taskId),
+});
+
+/** For a project's @ultimate and Ultimate above all projects alone: any chat of this Pi, with its tool calls. */
+export function readChat(session: SessionId) {
+	return defineTool({
+		name: tool("read_chat"),
+		description:
+			"Reads another session's chat, oldest first: what people and agents said, and each tool call with its arguments and " +
+			"result, each cut at 2,000 characters, what looks like a secret masked. About 30,000 characters a page; `next` names the " +
+			"entry to go on `after`. `conversations` names its main one, its helpers and threads, for `conversation`. A finished " +
+			"branch's archived session comes from the copy kept at its archiving, read only where owners alone read this chat. Refused in a run that somebody who is no owner of " +
+			"this Pi had a hand in, where somebody who reads this chat may not open that one, and for a Private one unless owners " +
+			"alone read this chat and may open it, and always with `shared`. What it answers stands here for everyone who reads this chat: quote it nowhere " +
+			"else. Search first with search_chats and read only the part you need. Answers `{ session, title, project, " +
+			"conversation, conversations, archived, steps: [{ entry, at, who, text, tool?, args?, result?, failed? }], next? }`.",
+		parameters: obj({
+			session: described(SessionId, "The session to read"),
+			conversation: opt(
+				described(ConversationKey, "One of its `conversations`; left out, its main one, and for an archived one"),
+			),
+			after: opt(
+				described(int({ min: 0 }), "The entry to go on after: `next` of the page before; left out, from the start"),
+			),
+			shared: opt(
+				described(
+					bool(),
+					"true where what it answers goes on into a session others may read too, such as a coordinator's task: a Private chat is refused then",
+				),
+			),
+		}),
+		structuredOutputSchema: ChatRead,
+		scope: "main",
+		replay: "safe",
+		execute: async ({ session: of, conversation, after, shared }, api, context) =>
+			answered(
+				await chord(
+					async (ctx) =>
+						(await ctx.get(Reading, { session })).read(
+							{
+								...callOf(api),
+								of,
+								...(conversation && { in: conversation }),
+								...(after !== undefined && { after }),
+								...(shared && { shared }),
+							},
+							ctx,
+						),
+					context,
+				),
+			),
+	});
+}
+
+/** For a project's @ultimate and Ultimate above all projects alone: where something was said or done in any chat. */
+export function searchChats(session: SessionId) {
+	return defineTool({
+		name: tool("search_chats"),
+		description:
+			"Finds the chats of this Pi with every word of `query`: Pi Roam's search of what people and agents wrote in live " +
+			"sessions, then the steps kept of finished branches' archived sessions, tool calls too. Only those read_chat may read " +
+			"here, under the same rules. Answers hits `[{ session, title, project, conversation, entry, who, snippet, archived }]`; " +
+			"read one with read_chat({ session, conversation, after: entry - 1 }), leaving `conversation` out where it is empty.",
+		parameters: obj({
+			query: described(str({ min: 1, max: QUERY_MAX }), "The words, all of which a hit has"),
+			limit: opt(described(int({ min: 1, max: 50 }), "At most so many hits; left out, 20")),
+		}),
+		structuredOutputSchema: arr(ChatHit),
+		scope: "main",
+		replay: "safe",
+		execute: async (args, api, context) =>
+			answered(
+				await chord(
+					async (ctx) => (await ctx.get(Reading, { session })).search({ ...callOf(api), ...args }, ctx),
 					context,
 				),
 			),

@@ -17,6 +17,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
+import { Step } from "../shared/steps.ts";
 import {
 	Branch,
 	BranchHue,
@@ -67,7 +68,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 17, // previews and the command after a landing
+	version: 19, // a kept chat's steps
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -148,8 +149,6 @@ export const BranchesStore = branchesPlugin.local("store", {
 				startedBy: SessionId,
 				/** Who wrote in that session last before it; empty: not known. */
 				askedBy: str(),
-				/** Whether an owner has to agree to its landings, whoever is there by then. */
-				guarded: bool(),
 				call: str(),
 			}),
 			Branch,
@@ -202,9 +201,19 @@ export const BranchesStore = branchesPlugin.local("store", {
 		/** Who the owners are now: a yes of anyone else is void, also once they are one again. */
 		owned: method(obj({ owners: arr(PersonId) })),
 		/** Keeps what was said in branch's session `session` until it was archived at `archivedAt`; nothing once it was deleted. */
-		keepChat: method(obj({ session: SessionId, archivedAt: EpochMs, said: arr(Said) })),
+		keepChat: method(obj({ session: SessionId, archivedAt: EpochMs, said: arr(Said), steps: arr(Step) })),
 		/** What was kept of session `session`. */
 		chat: method(obj({ session: SessionId }), union([obj({ archivedAt: EpochMs, said: arr(Said) }), nul()])),
+		/** The steps kept of session `session`, and where its branch was made; `null`: none kept, as before version 2 of the table. */
+		steps: method(
+			obj({ session: SessionId }),
+			union([obj({ archivedAt: EpochMs, project: WorkspaceId, steps: arr(Step) }), nul()]),
+		),
+		/** The kept steps that hold every word of `words`, lower case, at most `limit`, newest session first. */
+		findSteps: method(
+			obj({ words: arr(str()), limit: int() }),
+			arr(obj({ session: SessionId, project: WorkspaceId, archivedAt: EpochMs, step: Step })),
+		),
 		/** The note the branch of session `session` was concluded with, for its starter `reader` also one it wrote itself. */
 		note: method(obj({ session: SessionId, reader: SessionId }), union([obj({ at: EpochMs, note: str() }), nul()])),
 		/** Session `session` was deleted: its branch closes, and what it had queued, its note and what was kept of its chat go. */

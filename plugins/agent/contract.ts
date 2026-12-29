@@ -109,7 +109,7 @@ const METHODS = {
 
 /** @ultimate in a project: at most one per project (`override`: one per place, the nearest applies). */
 export const StandingKind = agentPlugin.thing("standing", {
-	version: 2,
+	version: 2, // the memory has a tick of its own
 	// The owner flag is no rung: the server's `making` asks for it.
 	make: { atLeast: admin, for: "people" },
 	override: true,
@@ -216,9 +216,15 @@ export const SHOW =
 export const escalate = (up: string, kept = "") =>
 	`**Escalating:** when a person asks you to escalate something, pass it on or bring it to Ultimate, in any words, it goes exactly one tier up, at once and so that it wakes the one there: ${up} Their message comes first, whole and word for word, quoted with their name; your own short context below it. Tell them in a line where it went.${kept && ` ${kept}`}`;
 
-/** `escalate`'s `kept` for a chat whose words go to the project's @ultimate by its agent's message. */
-export const KEPT_IN_PRIVATE =
-	"Where this chat is Private, their words go on in no way, not even quoted: tell them in a line that a Private chat's words stay in it, and that they can write to @ultimate themselves; where it helps, send it a short message of your own of what is wanted, without their words.";
+const WITHOUT_THEIR_WORDS =
+	"their words go on in no way, not even quoted: tell them in a line why their words stay here, and that they can write to @ultimate themselves; where it helps, send it a short message of your own of what is wanted, without their words.";
+
+/** `escalate`'s `kept` for a chat whose words may not go to the project's @ultimate, as the server found for this request. */
+export const KEPT_HERE = `This chat is Private, or somebody who reads @ultimate's chat may not open this one, so ${WITHOUT_THEIR_WORDS}`;
+
+/** `escalate`'s `kept` for a chat whose words go to the project's @ultimate by `tool`, which refuses them where they have to stay. */
+export const keptWhenRefused = (tool: string) =>
+	`Where \`${tool}\` refuses \`quoted\` (this chat is Private, or somebody who reads @ultimate's chat may not open this one), ${WITHOUT_THEIR_WORDS}`;
 
 /** The global @ultimate's tool, for scripts, that calls `ProjectSetup`. */
 export const SET_UP_PROJECT = agentTool(GlobalKind.name, "set_up_project");

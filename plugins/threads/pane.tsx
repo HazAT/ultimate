@@ -2,7 +2,6 @@
 import { Button, IconButton, Notice, Text } from "@earendil-works/elanor-react";
 import { checkValue, type SessionId } from "@earendil-works/pi-roam/v1";
 import { ConversationKey, type ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ArchiveIcon,
@@ -27,7 +26,6 @@ import {
 	usePageSlot,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
-import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	AttachDrop,
@@ -43,10 +41,11 @@ import {
 	WorkingMark,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useOffered } from "../shared/model-names.ts";
 import { type Bringing, BringSheet } from "./bring.tsx";
 import { type Thread, Threads } from "./contract.ts";
-import { AreaMain, InThread, PhoneSheet, useOpenThreads } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { AreaMain, InThread, PhoneSheet, useOpenThreads } from "./own.web.ts";
 import { threadsPlugin } from "./plugin.ts";
 import styles from "./threads.module.css";
 
@@ -209,7 +208,7 @@ function Conversation({
 	const setClosed = (next: boolean) =>
 		archive === undefined ? undefined : void action.run((ctx) => archive.close({ conversation, closed: next }, ctx));
 	const writes = send !== undefined && !closed;
-	const offered = useOffered(session, thread.model) !== undefined;
+	const offered = useInfo(session, thread.model) !== undefined;
 	return (
 		<InThread value={around}>
 			<div className={styles.pane} data-threads-thread={conversation} data-ultimate-session={session}>
@@ -398,13 +397,11 @@ function ThreadModel({ session, thread }: { readonly session: SessionId; readonl
 }
 
 function useModelName(session: SessionId, choice: ModelChoice | null | undefined): string | undefined {
-	return useOffered(session, choice)?.name ?? choice?.model;
+	return useInfo(session, choice)?.name ?? choice?.model;
 }
 
 /** What the session's providers say of the model `choice`; `undefined` while they load or don't offer it. */
-function useOffered(session: SessionId, choice: ModelChoice | null | undefined) {
-	const offered = useSessionModels(session, "own");
-	const rows: readonly ProviderRows[] = offered.kind === "ready" ? offered.rows : [];
-	const provider = rows.find((row) => row.provider === choice?.provider);
-	return provider?.models.find((info) => info.model === choice?.model);
+function useInfo(session: SessionId, choice: ModelChoice | null | undefined) {
+	const { infoOf } = useOffered(session);
+	return choice ? infoOf(choice.provider, choice.model) : undefined;
 }

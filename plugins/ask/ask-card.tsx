@@ -6,6 +6,7 @@ import { useHeld, useLinks, useLocate, useMe, useMessages } from "@earendil-work
 import { MessageMention } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { firstWords } from "../shared/first-words.ts";
+import { Chevron } from "../shared/icons.tsx";
 import { PageMarkdown } from "../shared/page-markdown.tsx";
 import { Unsent } from "../shared/unsent.tsx";
 import { AnswerCard } from "./answer-card.tsx";
@@ -13,7 +14,7 @@ import styles from "./ask.module.css";
 import { choicesOf, numberOf } from "./card-state.ts";
 import { Ask, type AskId, type AskView } from "./contract.ts";
 import { type HeldAsk, useUnsent } from "./draft.ts";
-import { Asking, Chevron, Reply } from "./icons.tsx";
+import { Asking, Reply } from "./icons.tsx";
 import { messages } from "./messages.ts";
 import { Pictures } from "./pictures.tsx";
 import { useLabels, Words } from "./question.tsx";

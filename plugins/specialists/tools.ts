@@ -1,5 +1,5 @@
 // The tools of a specialist's chat, each called directly, and @ultimate's look at what one remembers.
-import { arr, described, int, obj, oneOf, opt, SessionId, str } from "@earendil-works/pi-roam/v1";
+import { arr, bool, described, int, obj, oneOf, opt, SessionId, str } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith } from "@earendil-works/pi-roam/v1/worker/harness";
 import { indexLine, MEMORY_RULES, memoryText } from "../agent/contract.memory.ts";
@@ -33,6 +33,10 @@ export function askUltimate(specialists: SpecialistsId) {
 			"Everyone who can open @ultimate's chat reads it: no secrets, nothing private. It is sent in your name, never as a person's word. The answer comes here by itself, maybe much later.",
 		parameters: obj({
 			text: described(str({ min: 1, max: WISH_MAX }), "What you need, in Markdown, in the person's language"),
+			quoted: described(
+				bool(),
+				"true where `text` holds a person's words: refused where this chat is Private or somebody who reads @ultimate's chat may not open this one",
+			),
 		}),
 		execute: async (args, api, context) => {
 			await chord(async (ctx) => {

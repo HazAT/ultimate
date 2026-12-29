@@ -262,11 +262,4 @@
 	.panel {
 		padding-inline-start: 0.75rem;
 	}
-
-	.second,
-	.end,
-	.panel :is(.quiet, .commits),
-	.steps > .quiet {
-		font-size: var(--semantic-typography-ui-tertiary-font-size);
-	}
 }

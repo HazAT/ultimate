@@ -16,6 +16,7 @@ import {
 	type JsonValue,
 	obj,
 	type PiRoamPrincipal,
+	reportError,
 	type SessionId,
 	str,
 	withTicks,
@@ -82,10 +83,11 @@ export default defineFacet((host, self) => {
 			prompt: [
 				{
 					key: "branch",
-					render: () => {
+					render: async (_input, context) => {
 						const work = withTicks(ref, "work");
 						const mine = work?.mine.value ?? null;
-						return work === undefined || mine === null ? undefined : branchText(mine, work.target.value);
+						if (work === undefined || mine === null) return undefined;
+						return branchText(mine, work.target.value, await quotes(() => work.quotes({}, context), context));
 					},
 				},
 			],
@@ -361,4 +363,15 @@ function chat() {
 				),
 			),
 	});
+}
+
+/** Whether a person's words in this branch's chat may go whole to @ultimate, as the server finds; where it can't say, no. */
+async function quotes(ask: () => Promise<boolean>, context: Context): Promise<boolean> {
+	try {
+		return await ask();
+	} catch (error) {
+		context.abortSignal?.throwIfAborted();
+		reportError("branches: whether a person's words may go to @ultimate; they stay here", error, context);
+		return false;
+	}
 }

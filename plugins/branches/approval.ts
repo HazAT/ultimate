@@ -1,5 +1,5 @@
 // Asking the owners before a branch lands, as a job of its own per submission, so that the lander never waits for a
-// person. A branch needs it once anyone without the owner flag had a role in the Pi (`guarded`). A yes covers one submission: its
+// person. A submission needs it while anyone without the owner flag has a role in the Pi. A yes covers one submission: its
 // commit, onto that target, with those checks, setup commands and that push. What is asked and answered is read from
 // the store and from Pi Roam's requests each time round, so a run after a crash goes on from there.
 import { createHash } from "node:crypto";
@@ -32,7 +32,7 @@ import {
 } from "./asking.ts";
 import type { Check } from "./contract.ts";
 import { changesOf } from "./git.ts";
-import { isOwner } from "./owners.ts";
+import { isOwner, othersNamed } from "./owners.ts";
 import { wordsOf } from "./reports.ts";
 import { LandingApproval, type LandingInput } from "./request.ts";
 
@@ -164,7 +164,7 @@ async function step(
 			// Those an earlier try raised and could not store.
 			await tidy(rows, session, host, ctx);
 			const raised: Approval["requests"] = [];
-			const ask = { type: LandingApproval.name, input: input as never, why: WHY };
+			const ask = { type: LandingApproval.name, input: input as never, why: whyOf(await othersNamed(ctx)) };
 			for (const owner of missing) raised.push({ owner, request: await raise(waiting, owner, ask, host, ctx) });
 			await rows.asked({ ...approval, requests: [...counts, ...raised] }, target, ctx);
 		});
@@ -209,8 +209,15 @@ async function step(
 
 const ARCHIVED = "its session was archived while it waited for an owner's approval";
 
-const WHY =
-	"People who are no owners could steer this branch, so its checks run and it lands only once an owner agrees.";
+/** Why an owner is asked, naming those who are no owners as it is asked. */
+function whyOf(names: readonly string[]): string {
+	const asked =
+		"could steer this branch, so its checks run and it lands only once an owner agrees. Once nobody but owners has a role in this Pi, its next submission lands without asking.";
+	if (names.length === 0) return `People who are no owners ${asked}`;
+	const all = names.map(line);
+	if (all.length === 1) return `${all[0]} has a role in this Pi without being an owner and ${asked}`;
+	return `${all.slice(0, -1).join(", ")} and ${all.at(-1)} have roles in this Pi without being owners and ${asked}`;
+}
 
 async function inputOf(waiting: Waiting, ctx: Ctx<PiRoamPrincipal>): Promise<LandingInput> {
 	const {

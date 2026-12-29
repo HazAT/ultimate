@@ -1,8 +1,19 @@
 {
-	"version": "2027.1.2",
-	"asOf": "2a5dc1beb469ec17527ff1909aea8ef4031f93fe",
-	"date": "2026-12-28T23:41:16.875Z",
+	"version": "2027.1.3",
+	"asOf": "3cb4e7189e1c0a9e479758cca8573001161c0ebd",
+	"date": "2026-12-29T11:39:07.172Z",
 	"releases": [
+		{
+			"version": "2027.1.3",
+			"asOf": "3cb4e7189e1c0a9e479758cca8573001161c0ebd",
+			"date": "2026-12-29T11:39:07.172Z",
+			"landings": 11,
+			"titles": [
+				"Self-improvement pass skips Private",
+				"Agents page: specialist rows fit",
+				"@ a specialist in a project's chats"
+			]
+		},
 		{
 			"version": "2027.1.2",
 			"asOf": "2a5dc1beb469ec17527ff1909aea8ef4031f93fe",

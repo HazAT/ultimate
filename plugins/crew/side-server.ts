@@ -1,11 +1,8 @@
 // The way from a side conversation to @ultimate, on the server: who may hand something over, that each draft goes once, and
 // the persisted job that brings it there.
 import {
-	allow,
 	type Ctx,
 	callerKeyOf,
-	constant,
-	deny,
 	EpochMs,
 	epochNow,
 	eq,
@@ -25,6 +22,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { ultimateAt } from "../agent/contract.server.ts";
+import { peopleWith } from "../shared/admit.ts";
 import { deliver } from "../shared/deliver.ts";
 import { messages } from "./messages.ts";
 import { crewPlugin } from "./plugin.ts";
@@ -70,7 +68,7 @@ export const HandoffStore = crewPlugin.local("handoff-store", {
 /** All rows: a live query wants a number. */
 const ALL = 1_000_000;
 
-const NOT_GIVEN = deny("crew: only people who may read this session see what was handed off from it");
+const READERS = peopleWith("read", "crew: only people who may read this session see what was handed off from it");
 const refused = (why: "handOffNoWrite" | "handOffNoUltimate") =>
 	forbidden("crew: this person can't hand anything off from here", { message: messages.message(why) });
 
@@ -147,11 +145,7 @@ export function serveSide(host: FacetHost<PiRoamPrincipal>): void {
 			};
 		},
 		{
-			admit: ({ session }, principal, self) => {
-				if (principal.kind !== "person") return constant(NOT_GIVEN);
-				const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(principal) });
-				return self.derive([answer], ([given]) => (given?.ticks.includes("read") ? allow({}) : NOT_GIVEN));
-			},
+			admit: READERS,
 		},
 	);
 }

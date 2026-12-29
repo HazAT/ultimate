@@ -53,6 +53,7 @@ the box. Its agent is told the same. It knows the project's rules and memory, no
 In a session's main chat, a message that **begins** with `@` and another agent's name goes to that agent, as your message, and its answer comes back into this chat. Anywhere else in a message the name only says whom you mean, and the agent here answers.
 
 - **Whom:** the @ultimate of another project, this project's own from any other session of it, its open coordinators, and Ultimate above all projects. The list behind `@` has those you may write to, before people and files.
+- **A [specialist](../specialists/README.md) of the project** you write in, by its name and sign, where you may start a chat with it (Editor and up). The message starts a new chat of it in your name, as its row's + does (or takes your last one there while nobody wrote in it), and the answer comes back here as any other's. To go on with it, open that chat from the card. Not from its own chats, and not those of other projects.
 - **The line above the message box** says where the message goes before you send it. "Ask the agent here instead" keeps it here. What you quote first doesn't change whom a message begins with. Nothing leaves for an agent the line didn't name.
 - **Whose words:** your page sends it over your own connection, by Pi Roam's rules for what you may do there. It counts there as if typed there. No agent can bring one about: the server only waits for the answer.
 - **One message, one answer.** Pi Roam records which answer settled which message, and only that one is taken, also when others write there, the agent is at work or the Pi restarts. Where one answer settles several messages, the card says so. Where none can be told for certain it says that.
@@ -215,6 +216,25 @@ run answers:
 
 **What stays open:** a right taken away doesn't stop a call already running. What an agent brings back stands in a chat that others may read. And `bash` on This device runs as the server's user, who can read every project's sessions
 from disk. Whoever may write to an agent with `bash` there can get at them; only taking that machine from the agents prevents it.
+
+## Reading every chat
+
+A project's @ultimate and Ultimate above all projects read any chat of the Pi, to see how work went there: `ultimate__crew__tools__search_chats({ query })` finds where,
+`ultimate__crew__tools__read_chat({ session, conversation?, after? })` reads it, oldest first (`read.ts`).
+
+- **What it gives:** what people and agents said, and each tool call with its arguments and its result, each cut at 2,000 characters, in pages of about 30,000; `next` is the `after` of the next page.
+  `conversations` names the session's main conversation, its helpers and threads. Search finds what people and agents wrote in live sessions (Pi Roam's own search), then the steps kept of finished branches'
+  archived sessions ([branches](../branches/README.md#a-finished-branchs-chat)). Other archived sessions can't be read: Pi Roam gives nobody an archived session.
+- **Checked by the server at each call:**
+  1. Only the main conversation of a project's @ultimate or of Ultimate, never a helper, thread, coordinator or specialist.
+  2. Only in a run nobody but owners of this Pi had a hand in: their messages and card answers, Pi Roam's questions they answered, their words passed on, their automations, the Compaction nudge, and reports
+     and agents' messages that only owners could have spoken through, as for the global Ultimate below.
+  3. What it answers stands in the reading chat, so everybody who may open that chat must be able to open the chat read, also a guest of that one session. A finished branch's archived copy only where owners alone may open the reading chat: nobody can tell any more who else was let into that session or kept out of it.
+  4. A Private chat only where owners alone may open the reading chat, and owners alone may open the Private one: so Ultimate's own chat, and an owner's Private session nobody else was let into.
+  5. What looks like a secret by its form is masked before anything is cut, in words, arguments, results and names; a session's name long enough to be cut from its first message loses its last word.
+  It is looked at again once the chat is read, and a hit of a search for whom it no longer holds is left out. A refusal says why and what would let it.
+- **What stays open:** the agent may retell what it read elsewhere, in its own words; only its prompt says not to. A secret that doesn't look like one passes. A person given a role in the reading chat later reads what stands
+  there already, as with every tool that brings words back. `bash` on This device still reads every store on disk; the prompt says to use these tools instead.
 
 ## A person's words passed on
 

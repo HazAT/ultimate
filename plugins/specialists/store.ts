@@ -28,6 +28,7 @@ import {
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { applied } from "../agent/contract.memory.ts";
 import { Memory, type MemoryKind, MemoryLine, MemorySource } from "../agent/contract.ts";
 import { Definition, SpecialistId, SpecialistsId } from "./contract.ts";
@@ -87,14 +88,20 @@ export const Memories = specialistsPlugin.table("memories", {
 });
 type MemoryRow = RowOf<ColumnsOf<typeof Memories>>;
 
+/** The model a specialist's new chats start on, set on the Agents page: before what its file's family says. */
+export const Models = specialistsPlugin.table("models", {
+	version: 1,
+	columns: { ...ID, model: json(ModelChoice, { version: 1 }) },
+	key: ["project", "id"],
+});
+const Model = obj({ ...ID, model: ModelChoice });
+
 const HOME = { thing: SpecialistsId, project: WorkspaceId, folder: str() };
 const Line = obj({ ...ID, line: MemoryLine });
-export type Line = Static<typeof Line>;
 
 /** The project each thing is for, and the folder of its repository. */
 export const Homes = specialistsPlugin.table("homes", { version: 1, columns: HOME, key: ["thing"] });
 const Home = obj(HOME);
-export type Home = Static<typeof Home>;
 
 /** Whose an uncommitted file in a specialist's folders is: the chat whose tool changed it last, and how it was then. */
 export const Claims = specialistsPlugin.table("claims", {
@@ -115,7 +122,7 @@ const NOBODY = "" as SessionId;
 const Claim = obj({ path: str(), session: SessionId, changed: int() });
 
 export const SpecialistsStore = specialistsPlugin.local("store", {
-	version: 2, // what a chat is about
+	version: 3, // a specialist's own model
 	params: {},
 	members: {
 		// All projects' together: whoever holds a thing finds out only here which project it is of.
@@ -124,6 +131,9 @@ export const SpecialistsStore = specialistsPlugin.local("store", {
 		/** Newest first. */
 		chats: queries(Chat, { all: obj({}), one: obj({ session: SessionId }) }),
 		lines: queries(Line, { all: obj({}) }),
+		models: queries(Model, { all: obj({}) }),
+		/** `null`: its file's family again. */
+		setModel: method(obj({ ...ID, model: union([ModelChoice, nul()]) })),
 		/** Keeps what the files of `project` say now: each one's last good version stays while a newer one has a fault. */
 		landed: method(obj({ project: WorkspaceId, read: arr(unknown()) })),
 		add: method(Chat),
@@ -162,6 +172,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const memories = self.table(Memories);
 		const homes = self.table(Homes);
 		const claims = self.table(Claims);
+		const models = self.table(Models);
 		const memoriesOf = async (tx: Tx, one: Static<typeof One>): Promise<Map<string, Memory>> => {
 			const found = new Map<string, Memory>();
 			for await (const row of tx.rows(memories, bySlug(one))) found.set(row.slug, memoryOf(row));
@@ -194,6 +205,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				{ all: (_args: Record<never, never>) => query(Memories) },
 			),
+			models: self.queries(models, { map: (row) => row }, { all: (_args: Record<never, never>) => query(Models) }),
+			setModel: ({ model, ...one }, ctx) =>
+				self.tx(async (tx) => {
+					if (model === null) tx.delete(models, one);
+					else tx.put(models, { ...one, model });
+					return null;
+				}, ctx),
 			landed: ({ project, read }, ctx) =>
 				self.tx(async (tx) => {
 					const before = new Map<SpecialistId, RowOf<ColumnsOf<typeof Specialists>>>();
@@ -287,6 +305,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.deleteWhere(chats, (row) => eq(row.project, workspace));
 					tx.deleteWhere(memories, (row) => eq(row.project, workspace));
 					tx.deleteWhere(specialists, (row) => eq(row.project, workspace));
+					tx.deleteWhere(models, (row) => eq(row.project, workspace));
 					return null;
 				}, ctx),
 		};

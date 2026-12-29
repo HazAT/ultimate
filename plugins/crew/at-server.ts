@@ -2,12 +2,9 @@
 // brings it back as far as everybody who reads there may know it. The person's own page sends the message.
 import { createHash } from "node:crypto";
 import {
-	allow,
 	and,
 	type Ctx,
 	callerKeyOf,
-	constant,
-	deny,
 	EpochMs,
 	epochNow,
 	epochOf,
@@ -41,9 +38,12 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { RolePersons, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, projectsHere, ultimateAt } from "../agent/contract.server.ts";
 import { RepositoryKind } from "../branches/contract.ts";
+import { peopleWith } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { untilDone } from "../shared/deliver.ts";
 import { nearest } from "../shared/things.ts";
+import { ChatOwner } from "../specialists/contract.server.ts";
+import { SpecialistsKind } from "../specialists/contract.ts";
 import {
 	type AnsweredData,
 	CrossId,
@@ -301,16 +301,12 @@ export function serveCrossings(host: FacetHost<PiRoamPrincipal>): void {
 			};
 		},
 		{
-			admit: ({ session }, principal, self) => {
-				if (principal.kind !== "person") return constant(NOT_GIVEN);
-				const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(principal) });
-				return self.derive([answer], ([given]) => (given?.ticks.includes("read") ? allow({}) : NOT_GIVEN));
-			},
+			admit: READERS,
 		},
 	);
 }
 
-const NOT_GIVEN = deny("crew: only people who may read this session see what was sent from it");
+const READERS = peopleWith("read", "crew: only people who may read this session see what was sent from it");
 
 type End = Pick<AnsweredData, "end" | "said" | "cut" | "shared" | "at">;
 
@@ -439,12 +435,18 @@ async function whoIs(
 	if (project !== undefined) return { which: "other", label: project.name };
 	const row = await nearest(session, RepositoryKind.name, "", root);
 	const thing = row && idOf(RepositoryKind, row);
-	if (thing === undefined) return undefined;
-	const repository = await root.get(RepositoryKind.contract, { workspace: row?.from ?? session, thing });
-	const listed = await withTicks(repository, "read")!.branches.watch(root);
-	await listed.stop();
-	const branch = listed.value.rows.find((each) => each.session === to);
-	return branch && { which: "coordinator", label: branch.topic || branch.title };
+	if (thing !== undefined) {
+		const repository = await root.get(RepositoryKind.contract, { workspace: row?.from ?? session, thing });
+		const listed = await withTicks(repository, "read")!.branches.watch(root);
+		await listed.stop();
+		const branch = listed.value.rows.find((each) => each.session === to);
+		if (branch !== undefined) return { which: "coordinator", label: branch.topic || branch.title };
+	}
+	// Only one of the project written in, whose thing stands there while the plugin is on.
+	const specialists = await nearest(session, SpecialistsKind.name, "", root);
+	if (specialists === undefined) return undefined;
+	const owner = await (await root.get(ChatOwner, {})).of({ session: to }, root);
+	return owner?.project === specialists.from ? { which: "specialist", label: owner.name } : undefined;
 }
 
 type Right = "read" | "send";

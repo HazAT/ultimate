@@ -36,7 +36,9 @@
 		"./automations/contract.server": "./automations/contract.server.ts",
 		"./bar/contract.web": "./bar/contract.web.ts",
 		"./branches/contract": "./branches/contract.ts",
-		"./claude-code/contract": "./claude-code/contract.ts"
+		"./claude-code/contract": "./claude-code/contract.ts",
+		"./specialists/contract.chats": "./specialists/contract.chats.ts",
+		"./specialists/contract.subject": "./specialists/contract.subject.ts"
 	},
 	"engines": {
 		"node": ">=26.15.1"

@@ -2,7 +2,6 @@
 import { homedir } from "node:os";
 import { type Context, defineFacet, invalid, unknown, until } from "@earendil-works/pi-roam/v1";
 import { ConversationKey, conversationId } from "@earendil-works/pi-roam/v1/harness";
-import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
 	AgentDoc,
 	type AgentState,
@@ -14,14 +13,9 @@ import {
 	UsageDoc,
 	type UsageState,
 } from "@earendil-works/pi-roam/v1/worker";
-import {
-	againWhen,
-	HeldThings,
-	type Holding,
-	type InterfaceHeld,
-	SessionHarness,
-} from "@earendil-works/pi-roam/v1/worker/harness";
+import { againWhen, HeldThings, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { tokensOf } from "../shared/context-size.ts";
+import { loginsOf, providersOf } from "../shared/logins.ts";
 import { promptOf } from "../shared/prompt.ts";
 import { isPlan } from "../shared/subscriptions.ts";
 import { Measured, type Now, type Spent } from "./contract.ts";
@@ -193,18 +187,3 @@ function answeredOf({ entries }: ConversationView): Now["answered"] {
 	}
 	return null;
 }
-
-/** The session's model providers that answer now. */
-const providersOf = (holding: Holding | null | undefined) =>
-	[...(holding?.things.values() ?? [])]
-		.flat()
-		.filter((held) => held.implements === ModelProvider.name)
-		.map((held) => held as unknown as InterfaceHeld<typeof ModelProvider>)
-		.filter(({ ref }) => ref.state.value.kind === "live");
-
-const loginsOf = (holding: Holding | null | undefined): readonly Login[] =>
-	providersOf(holding).map(({ ref, thing }) => ({
-		thing,
-		type: ref.info.value.providerType,
-		plan: isPlan(ref.info.value),
-	}));

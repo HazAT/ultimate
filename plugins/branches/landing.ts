@@ -182,7 +182,7 @@ async function agreed(landing: Landing, now: Standing | undefined, ctx: Ctx<PiRo
 }
 
 /**
- * Whether `landing` may run commands and land now: nobody but owners has or had a role in the Pi (see `guarded`), or one
+ * Whether `landing` may run commands and land now: nobody but owners has a role in the Pi, or one
  * who is an owner at this moment agreed to exactly this. "gone" when it isn't in the queue any more.
  */
 async function lookAt(

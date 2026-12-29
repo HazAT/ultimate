@@ -7,11 +7,11 @@ import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcr
 import { useEffect, useState } from "react";
 import { AboveComposer } from "../shared/above-composer.tsx";
 import { lucide } from "../shared/icons.tsx";
+import { type NameOf, useOffered } from "../shared/model-names.ts";
 import styles from "./changes.module.css";
 import { type Change, Measured, type Now, type RunChanges } from "./contract.ts";
 import { dollars, type Locale, modelOf, short } from "./figures.ts";
 import { messages } from "./messages.ts";
-import { type NameOf, useOffered } from "./offered.ts";
 
 const Cpu = lucide(
 	"M9 2v2m6-2v2M9 20v2m6-2v2M2 9h2m-2 6h2m16-6h2m-2 6h2M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2m3 5h6v6H9z",

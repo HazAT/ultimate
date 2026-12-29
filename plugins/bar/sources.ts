@@ -7,7 +7,7 @@ import type { Limit } from "./contract.ts";
 
 export type Told = { readonly plan: string; readonly limits: Limit[] };
 
-export type Source = {
+type Source = {
 	readonly url: string;
 	/** `undefined`: this sign-in has nothing to ask with. */
 	readonly headers: (auth: RequestAuth["auth"]) => Record<string, string> | undefined;
