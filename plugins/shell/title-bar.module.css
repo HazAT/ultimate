@@ -120,3 +120,11 @@
 	display: flex;
 	padding-block: 0.25rem;
 }
+
+/* The back key before Pi Roam's mark to Home (back.tsx), in the mark's square. */
+.back {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+
+	flex: none;
+}

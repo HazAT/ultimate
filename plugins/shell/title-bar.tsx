@@ -1,6 +1,7 @@
 // The window's title bar on a phone: one row with Pi Roam's button for the sidebar, the tabs (tabs.tsx) and the person's
 // initial. What else Pi Roam shows there, the connection and the owner's plugins, is behind the initial, with a sign on it.
 // Everywhere else, and in the shell of an app that keeps this row's ends for itself, the bar is Pi Roam's.
+// Wherever Pi Roam puts its mark to Home at the bar's start, the back key (back.tsx) stands before it.
 import { IconButton } from "@earendil-works/elanor-react";
 import { ControlPlugins, type PluginsStatus } from "@earendil-works/pi-roam/v1/control";
 import {
@@ -34,6 +35,7 @@ import {
 import { RailOpenItem } from "@earendil-works/pi-roam/v1/web/coding";
 import { useHostedView, useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { type ComponentType, type ReactNode, useLayoutEffect, useState } from "react";
+import { BackKey } from "./back.tsx";
 import { useInWords } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
@@ -55,6 +57,14 @@ export function useTabsInBar(): boolean {
 
 export function OurTitleBar(props: TitleBarViewProps) {
 	const { BuiltIn, form, items, title, account, connection } = props;
+	// Where Pi Roam leads Home from the bar's start, the page has no way back of its own: the back key stands before it.
+	const home =
+		props.home == null ? null : (
+			<>
+				<BackKey form={form} />
+				{props.home}
+			</>
+		);
 	const framed = useRegistry(LinkBase) != null;
 	const keepsSignIn = useRegistry(HostKeepsSignIn) === true;
 	const keepsRail = useRegistry(HostPhoneRail) != null;
@@ -64,7 +74,7 @@ export function OurTitleBar(props: TitleBarViewProps) {
 		take(ours);
 		return () => take(false);
 	}, [ours, take]);
-	if (!ours) return <BuiltIn {...props} />;
+	if (!ours) return <BuiltIn {...props} home={home} />;
 	const tabs = items.find(({ id }) => id === TABS_ITEM);
 	const isBurger = ({ id }: (typeof items)[number]) => id === RailOpenItem;
 	const others = tabs === undefined ? [] : items.filter((item) => item !== tabs && !isBurger(item));
@@ -81,6 +91,7 @@ export function OurTitleBar(props: TitleBarViewProps) {
 				</Me>
 			}
 			connection={null}
+			home={home}
 			items={tabs === undefined ? items : items.filter(isBurger)}
 			plugins={<InWords />}
 			title={
