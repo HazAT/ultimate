@@ -136,10 +136,11 @@ A branch has stopped when its session works no more and nothing of it is on the 
 | --- | --- | --- |
 | Its run failed | at once | at once |
 | It ended its turn without submitting | after a minute | 10 minutes later, if nobody took care of it |
-| The same, after an answer to a person who wrote to it | once that talk rested for 10 minutes | nothing |
+| The same, after an answer to a person who wrote in its chat | nothing: it waits for that person, and rests in the sidebar | nothing |
 | A person stopped it | after a minute | nothing |
 | Its landing was refused and it works on that | nothing | nothing |
 
+- **Talking with a person** is no stop: a branch somebody brainstorms with lands nothing yet, and only they can move it. Its last input has to be a person's message, typed in its chat; an agent's, a plugin's, an answer to its question or words passed on from elsewhere don't count. Once its landing was refused it stops as above, also when a person wrote last.
 - **No stop** is waiting for a person's answer, a test run of `ultimate.crew`, a subagent, a branch it started, or another branch it was said to wait for.
 - **In the Inbox**, **Try again** tells the branch to go on. **Leave it** changes nothing, and nobody is asked about this stop again.
 - **Settling it** is up to whoever started the branch: conclude it, tell its session what to do, or record with `wait` what it waits for. After 10 minutes without that the sidebar calls it stuck.

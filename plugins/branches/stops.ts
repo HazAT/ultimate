@@ -1,6 +1,6 @@
 // A branch that stopped: its session works no more and has nothing to land. Notices it and asks the owners about it. Its
-// starter hears once (`store-stops.ts`), later if a person talks with it; an owner is asked in the Inbox, where a yes has it go on
-// and a no leaves it.
+// starter hears once (`store-stops.ts`); an owner is asked in the Inbox, where a yes has it go on and a no leaves it. One whose
+// last answer was to a person who wrote in its chat waits for that person: nobody else hears of it, and it shows as resting.
 import {
 	arr,
 	CompactionEntry,
@@ -61,8 +61,6 @@ const LOOK = 2_000;
 const QUIET = 60_000;
 /** How long whoever started it has for a branch that only ended its turn, before an owner is asked and the sidebar calls it stuck. */
 const PATIENCE = 10 * 60_000;
-/** How long a talk with a person has to rest before whoever started the branch hears that it stopped: not after each answer. */
-const TALK = 10 * 60_000;
 /** How many entries one read answers, on the way back to the newest input. */
 const PAGE = 50;
 /** The most of a failure's own text an owner is shown. */
@@ -89,7 +87,7 @@ export const StopColumnV1 = json(union([StopV1, nul()]), { version: 1 });
 /** Version 2: what its starter hears, and when it spoke last. */
 export const Stop = obj({
 	...STOP,
-	/** Whether its starter hears of it: once a talk with a person rested, told already, or not at all. */
+	/** Whether its starter hears of it: told already, or not at all; "later": never, as it waits for a person who talks with it. */
 	starter: oneOf("later", "told", "no"),
 	/** When it spoke last, where it only ended its turn: the same stop still, once a summary came after it. 0: not known. */
 	answered: EpochMs,
@@ -129,8 +127,6 @@ type WatchRows = {
 	endWaits(archived: ReadonlySet<SessionId>, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	/** It stopped: its starter hears where `stop` says "told". Nothing once the branch moved on. */
 	stopped(branch: BranchId, stop: Stop, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
-	/** Its talk with a person rested: its starter hears now. */
-	tell(branch: BranchId, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	/** It works again, or waits for something that does. */
 	went(branch: BranchId, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	/** Nobody took care of it meanwhile. */
@@ -221,13 +217,11 @@ async function lookAt(
 		if (main === undefined || main.run.kind === "busy") return;
 		// A worker that starts again reports the time of its newest entry alone: none, if that is a question's card.
 		if (main.lastActivityAt <= stop.active) {
-			// Left by an owner, or by whoever knows of it: it stays so.
-			const later = stop.starter === "later";
-			if (stop.kind !== "idle" || (stop.inbox === "no" && !later)) return;
-			const rested = later && now - stop.answered >= TALK;
-			// A branch it started works again, and wakes it; or something else came under way beside the talk.
-			if (row.waits || (rested && (await waits(session, rows.wakes(), host, ctx)))) await rows.went(branch, ctx);
-			else if (rested) await rows.tell(branch, ctx);
+			// Left by an owner, or by whoever knows of it: it stays so. One that talks with a person waits for them.
+			const talks = stop.starter === "later";
+			if (stop.kind !== "idle" || (stop.inbox === "no" && !talks)) return;
+			// A branch it started works again, and wakes it; or its landing was refused, which a talk once covered: looked at anew.
+			if (row.waits || (talks && row.state !== "working")) await rows.went(branch, ctx);
 			else if (stop.inbox === "later" && now - stop.at >= PATIENCE) await rows.ask(branch, ctx);
 			return;
 		}
@@ -257,8 +251,11 @@ async function lookAt(
 	const found = { ...how, ...since, requests: [] };
 	// What stopped before version 4 is old news.
 	if (stop === undefined) return rows.stopped(branch, { ...found, inbox: "no", starter: "no" }, ctx);
-	// Whoever talks with a branch sees that it waits for them, so no owner is asked; its starter can't see it.
-	if (talk?.person) return rows.stopped(branch, { ...found, inbox: "no", starter: "later" }, ctx);
+	// Whoever talks with a branch sees that it waits for them: nobody else is asked or told. Not where the lander refused it:
+	// that is its starter's to settle.
+	if (talk?.person && row.state === "working")
+		return rows.stopped(branch, { ...found, inbox: "no", starter: "later" }, ctx);
+	if (talk?.person) return rows.stopped(branch, { ...found, inbox: "no", starter: "told" }, ctx);
 	await rows.stopped(branch, { ...found, starter: "told" }, ctx);
 }
 
@@ -377,9 +374,9 @@ async function mainOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
 	return listed.value.rows.find(({ conversation }) => conversation === main);
 }
 
-/** What readers of a branch are told of its stop. */
+/** What readers of a branch are told of its stop: none while it waits for a person who talks with it. */
 export const stoppedOf = (stop: Stop | null | undefined): Stopped | null =>
-	stop ? { kind: stop.kind, reason: stop.reason, at: stop.at } : null;
+	stop && stop.starter !== "later" ? { kind: stop.kind, reason: stop.reason, at: stop.at } : null;
 
 /** A stop owners are asked about, as stored now. */
 export type AskedStop = {
