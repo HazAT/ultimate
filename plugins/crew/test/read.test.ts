@@ -187,4 +187,13 @@ it("with `shared` refuses a chat that somebody who may open this project may not
 		await share.setRole({ party: { kind: "person", person: rae.person }, role: "none", thing }, ctx);
 	});
 	assert.equal(await closed(open, ultimate), true);
+	// One with a role on @ultimate's agent alone reads it as well.
+	const sky = await person(w.server, { name: "Sky", in: [], role: "viewer" }, context);
+	const other = await worked(w.project);
+	await w.asOwner(async (ctx) => {
+		const share = withTicks(await ctx.get(Workspace, { workspace: ultimate }), "share")!;
+		const thing = await agentOf(ultimate);
+		await share.setRole({ party: { kind: "person", person: sky.person }, role: "viewer", thing }, ctx);
+	});
+	assert.equal(await closed(other, ultimate), true);
 });

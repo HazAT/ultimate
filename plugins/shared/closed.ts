@@ -27,9 +27,7 @@ export async function isClosed(
 		const info = (await ctx.get(Workspace, { workspace: session })).info.value;
 		if (!info.present || info.private) return true;
 		for (const person of (await ctx.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value) {
-			const principal = { kind: "person", person, name: "" } as const;
-			const opens = await host.root((root) => isPresent(project, root), ctx, { principal });
-			if (opens && !(await reads(person, session, ctx))) return true;
+			if ((await sees(person, project, host, ctx)) && !(await reads(person, session, ctx))) return true;
 		}
 		return false;
 	} catch (error) {
@@ -52,8 +50,7 @@ export async function othersOpen(
 		for (const person of (await ctx.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value) {
 			const callerKey = callerKeyOf({ kind: "person", person });
 			if ((await ctx.get(OwnerAccess, { callerKey })).owner.value) continue;
-			const principal = { kind: "person", person, name: "" } as const;
-			if (await host.root((root) => isPresent(place, root), ctx, { principal })) return true;
+			if (await sees(person, place, host, ctx)) return true;
 		}
 		return false;
 	} catch (error) {
@@ -71,6 +68,18 @@ export async function reads(person: PersonId, session: SessionId, root: Ctx<PiRo
 	} finally {
 		access.release();
 	}
+}
+
+/** Whether `person` may open `place`, or read it where it is a session: a role on its agent alone lets them read it. */
+async function sees(
+	person: PersonId,
+	place: WorkspaceId,
+	host: ServerRuntime["host"],
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	const principal = { kind: "person", person, name: "" } as const;
+	if (await host.root((root) => isPresent(place, root), ctx, { principal })) return true;
+	return reads(person, place as SessionId, ctx);
 }
 
 /** Whether the caller of `root` has a role at `workspace`. */

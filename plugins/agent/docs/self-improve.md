@@ -104,10 +104,10 @@ async function isShared(session) {
 }
 // A line goes along only where every session it names is known to be shared: news of a branch, a wait, another agent's words.
 // A note from a private branch names none, but says so.
-const SESSION = /session ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
+const SESSION = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
 async function cleared(text) {
 	if (/private branch/i.test(text)) return false;
-	for (const [, session] of text.matchAll(SESSION)) if (!(await isShared(session))) return false;
+	for (const [, session] of text.matchAll(SESSION)) if (!(await isShared(session.toLowerCase()))) return false;
 	return true;
 }
 // read_chat gives a branch's tool calls too, the failed ones first here; where it refuses, `chat` gives its words alone.
@@ -184,8 +184,6 @@ for (const { branch, title, state, session, reason, private: closed } of since) 
 	});
 }
 
-// Made Private, or closed to somebody, while the rest was read: looked at again just before it goes.
-if (!(await tools.pi__sessions__session__config({})).shared || !(await readable())) return "This session became Private, or closed to somebody of the project, meanwhile: no pass was started.";
 const branchTexts = [];
 // Titles of the branches left out: a line of @ultimate's that names one goes too.
 const unsaid = [];
@@ -225,6 +223,8 @@ ${shown.join("\n\n") || "None."}
 ${left > 0 ? `\nLeft out for want of room: ${left} older messages or branches.` : ""}
 ${more && last < 0 ? "\nThe list of branches ends before the last pass: older ones are missing here." : ""}
 ${page ? "\nThe conversation was too long to be read to its end: its newest messages are missing here." : ""}`;
+// Made Private, or closed to somebody, while the rest was read: looked at again just before it goes.
+if (!(await tools.pi__sessions__session__config({})).shared || !(await readable())) return "This session became Private, or closed to somebody of the project, meanwhile: no pass was started.";
 return { ...(await tools.ultimate__branches__repository__start({ title: SAME, prompt })), from, messages: told.length, branches: shown.length, left, unread: page !== undefined };
 ```
 
