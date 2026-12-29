@@ -1,6 +1,8 @@
 // What a chat showed beside it, at its top right: each thing once, the newest first, as a small live picture of it with its name
 // under it. A press opens it beside the chat, as its "Shown" row does. Where the chat has no room beside its column of text it is
-// a key that opens the list over the chat; on a phone that key stands above the message box of the session's own chat.
+// a key that opens the list over the chat; on a phone that key stands above the message box of the session's own chat. Each
+// reader puts away what they no longer want there (its key, or its menu on a right click or a long press): it goes into a
+// small group at the strip's end, from which it comes back. Nothing leaves by itself.
 import {
 	bool,
 	type ManagedRow,
@@ -11,11 +13,16 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
+	ArchiveIcon,
+	ContextMenu,
 	DockToRightIcon,
+	ErrorLine,
 	HostedView,
 	locatedThing,
 	navigate,
 	Popover,
+	UnarchiveIcon,
+	useAction,
 	useHeld,
 	useKindIcon,
 	useLinks,
@@ -43,7 +50,7 @@ const Folded = transcriptPlugin.pageSlot<boolean>("shown-folded", {
 	stored: { version: 1, schema: bool() },
 });
 
-const THINGS = ["things"] as const;
+const THINGS = ["things", "away"] as const;
 
 /** The chat's width from which the list stands beside its column of text: 43rem of text, and 12 on either side. */
 const ROOMY_REM = 67;
@@ -104,9 +111,30 @@ type Seen = { readonly thing: ThingId; readonly workspace: WorkspaceId; readonly
 
 type At = "beside" | "key" | "box";
 
+/** Puts a thing away for this reader, or brings it back. */
+type Put = (thing: ThingId, away: boolean) => void;
+
+/** What the strip shows: the things that stand in it, those put away, and how to move one between them. */
+type Strip = {
+	readonly out: readonly Seen[];
+	readonly away: readonly Seen[];
+	readonly put: Put;
+	readonly error: string | undefined;
+};
+
 function Things({ session, conversation, at }: Of & { readonly at: At }) {
 	const hold = useHeld(ShownContract, { session, conversation }, THINGS);
-	const things = hold.kind === "ready" ? hold.held.data.things : [];
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const things = held?.data.things ?? [];
+	const awayIds = held?.data.away;
+	const { overlap, error } = useAction(held);
+	const putAway = held?.can.read?.putAway;
+	const put = useCallback<Put>(
+		(thing, away) => {
+			if (putAway !== undefined) void overlap((ctx) => putAway({ thing, away }, ctx));
+		},
+		[putAway, overlap],
+	);
 	const [seen, setSeen] = useState<ReadonlyMap<string, Seen>>(new Map());
 	const onSeen = useCallback((thing: string, value: Seen | undefined) => {
 		setSeen((before) => {
@@ -129,12 +157,21 @@ function Things({ session, conversation, at }: Of & { readonly at: At }) {
 			return [each];
 		});
 	}, [things, seen]);
+	const strip = useMemo<Strip>(() => {
+		const away = new Set(awayIds);
+		return {
+			out: shown.filter((each) => !away.has(each.thing)),
+			away: shown.filter((each) => away.has(each.thing)),
+			put,
+			error,
+		};
+	}, [shown, awayIds, put, error]);
 	return (
 		<>
 			{things.map((each) => (
 				<Locate key={each.thing} onSeen={onSeen} session={session} shown={each} />
 			))}
-			{shown.length === 0 ? null : at === "beside" ? <Beside shown={shown} /> : <Key at={at} shown={shown} />}
+			{shown.length === 0 ? null : at === "beside" ? <Beside strip={strip} /> : <Key at={at} strip={strip} />}
 		</>
 	);
 }
@@ -178,10 +215,10 @@ function usable(row: ManagedRow | undefined): ManagedRow | undefined {
 }
 
 /** Beside the chat's text: the key that folds it, and the things below it. */
-function Beside({ shown }: { readonly shown: readonly Seen[] }) {
+function Beside({ strip }: { readonly strip: Strip }) {
 	const { t } = useMessages(messages);
 	const [folded, setFolded] = usePageSlot(Folded);
-	const words = t(folded ? "shownUnfold" : "shownFold", shown.length);
+	const words = t(folded ? "shownUnfold" : "shownFold", strip.out.length);
 	return (
 		<section aria-label={t("shownTitle")} className={styles.beside} data-ultimate-shown="">
 			<button
@@ -193,19 +230,19 @@ function Beside({ shown }: { readonly shown: readonly Seen[] }) {
 				title={words}
 				type="button"
 			>
-				<KeyWords count={shown.length} />
+				<KeyWords count={strip.out.length} />
 			</button>
-			{folded ? null : <List shown={shown} />}
+			{folded ? null : <Contents strip={strip} />}
 		</section>
 	);
 }
 
 /** Where there is no room beside the text: a key that opens the list over the chat. */
-function Key({ shown, at }: { readonly shown: readonly Seen[]; readonly at: At }) {
+function Key({ strip, at }: { readonly strip: Strip; readonly at: At }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	const { onOpenChange } = popup;
-	const words = t("shownOpen", shown.length);
+	const words = t("shownOpen", strip.out.length);
 	return (
 		<div className={styles.place} data-at={at} data-subagents-bar={at === "box" ? "" : undefined}>
 			<Popover.Root popup={popup}>
@@ -216,7 +253,7 @@ function Key({ shown, at }: { readonly shown: readonly Seen[]; readonly at: At }
 					data-ultimate-shown=""
 					title={words}
 				>
-					<KeyWords count={shown.length} />
+					<KeyWords count={strip.out.length} />
 				</Popover.Trigger>
 				<Popover.Portal>
 					<Popover.Positioner
@@ -227,7 +264,7 @@ function Key({ shown, at }: { readonly shown: readonly Seen[]; readonly at: At }
 					>
 						<Popover.Popup className={styles.popup} data-ultimate-shown-list="">
 							<Popover.Title className={styles.title}>{t("shownTitle")}</Popover.Title>
-							<List onOpened={() => onOpenChange(false)} shown={shown} />
+							<Contents onOpened={() => onOpenChange(false)} strip={strip} />
 						</Popover.Popup>
 					</Popover.Positioner>
 				</Popover.Portal>
@@ -247,42 +284,159 @@ function KeyWords({ count }: { readonly count: number }) {
 	);
 }
 
-function List({ shown, onOpened }: { readonly shown: readonly Seen[]; readonly onOpened?: () => void }) {
+type Opened = { readonly onOpened?: (() => void) | undefined };
+
+/**
+ * The things that stand in the strip, scrolling, then the key to the group of those put away, always in sight, and a refused
+ * write's words.
+ */
+function Contents({ strip, onOpened }: { readonly strip: Strip } & Opened) {
 	return (
-		<ol className={styles.list}>
-			{shown.map((each) => (
-				<li key={each.thing}>
-					<Tile onOpened={onOpened} seen={each} />
-				</li>
-			))}
-		</ol>
+		<>
+			{strip.out.length === 0 ? null : (
+				<ol className={`${styles.list} ${styles.scroll}`}>
+					{strip.out.map((each) => (
+						<Entry away={false} key={each.thing} onOpened={onOpened} put={strip.put} seen={each} />
+					))}
+				</ol>
+			)}
+			<Away onOpened={onOpened} strip={strip} />
+			{strip.error === undefined ? null : <ErrorLine text={strip.error} />}
+		</>
 	);
 }
 
-/** A thing: its live picture, its name and its kind; a press opens it beside the chat. */
-function Tile({ seen, onOpened }: { readonly seen: Seen; readonly onOpened?: (() => void) | undefined }) {
-	const { t, locale } = useMessages(messages);
+/** What the reader put away, folded to a key at the strip's end; unfolded, each thing as its name, to bring back. */
+function Away({ strip, onOpened }: { readonly strip: Strip } & Opened) {
+	const { t } = useMessages(messages);
+	const [open, setOpen] = useState(false);
+	if (strip.away.length === 0) return null;
+	const words = t(open ? "awayFold" : "awayUnfold", strip.away.length);
+	return (
+		<section aria-label={t("awayTitle")} className={styles.away} data-ultimate-shown-away="">
+			<button
+				aria-expanded={open}
+				aria-label={words}
+				className={styles.key}
+				data-ultimate-key=""
+				onClick={() => setOpen(!open)}
+				title={words}
+				type="button"
+			>
+				<ArchiveIcon />
+				<span>{t("awayKey")}</span>
+				<span className={styles.count}>{strip.away.length}</span>
+			</button>
+			{open ? (
+				<ol className={styles.list}>
+					{strip.away.map((each) => (
+						<Entry away key={each.thing} onOpened={onOpened} put={strip.put} seen={each} />
+					))}
+				</ol>
+			) : null}
+		</section>
+	);
+}
+
+/**
+ * A thing in the strip: a press opens it beside the chat; its key, shown on hover, puts it away or brings it back, as its menu
+ * does on a right click or a long press.
+ */
+function Entry({
+	seen,
+	away,
+	put,
+	onOpened,
+}: { readonly seen: Seen; readonly away: boolean; readonly put: Put } & Opened) {
+	const { t } = useMessages(messages);
 	const names = useNames();
 	const side = useSessionSide();
 	const links = useLinks();
-	const { thing, workspace, row, at } = seen;
+	const opened = usePopup();
+	// Read in the same event as the change: the press a long press ends with must not open the thing as well.
+	const menuOpen = useRef(false);
+	const popup = useMemo(
+		() => ({
+			...opened,
+			onOpenChange: (next: boolean) => {
+				menuOpen.current = next;
+				opened.onOpenChange(next);
+			},
+		}),
+		[opened],
+	);
+	const { thing, workspace, row } = seen;
 	const title = names.thing(row.kind, row.name);
-	const words = t("shownOpenThing", title);
 	const open = () => {
 		onOpened?.();
 		if (side !== undefined) side.open(thing);
 		else navigate(links.href({ kind: "thing", workspace, thing }));
 	};
+	const move = () => put(thing, !away);
+	const moveWords = t(away ? "shownBringBack" : "shownPutAway", title);
+	return (
+		<ContextMenu.Root popup={popup}>
+			<ContextMenu.Trigger
+				render={<li className={styles.entry} data-away={away ? "" : undefined} data-ultimate-shown-entry={thing} />}
+			>
+				<Tile
+					away={away}
+					onOpen={() => {
+						if (!menuOpen.current) open();
+					}}
+					seen={seen}
+					title={title}
+				/>
+				<button
+					aria-label={moveWords}
+					className={styles.move}
+					data-ultimate-key=""
+					data-ultimate-shown-move={away ? "back" : "away"}
+					onClick={move}
+					title={moveWords}
+					type="button"
+				>
+					{away ? <UnarchiveIcon /> : <ArchiveIcon />}
+				</button>
+			</ContextMenu.Trigger>
+			<ContextMenu.Portal>
+				<ContextMenu.Positioner className={styles.over}>
+					<ContextMenu.Popup className={styles.menu} data-ultimate-shown-menu="">
+						<ContextMenu.Item onClick={open}>{t("shownMenuOpen")}</ContextMenu.Item>
+						<ContextMenu.Item onClick={move}>{t(away ? "shownMenuBack" : "shownMenuAway")}</ContextMenu.Item>
+					</ContextMenu.Popup>
+				</ContextMenu.Positioner>
+			</ContextMenu.Portal>
+		</ContextMenu.Root>
+	);
+}
+
+/** A thing's live picture, its name and its kind; put away, its name and kind alone. */
+function Tile({
+	seen,
+	title,
+	away,
+	onOpen,
+}: {
+	readonly seen: Seen;
+	readonly title: string;
+	readonly away: boolean;
+	readonly onOpen: () => void;
+}) {
+	const { t, locale } = useMessages(messages);
+	const names = useNames();
+	const { thing, row, at } = seen;
+	const words = t("shownOpenThing", title);
 	return (
 		<button
 			aria-label={words}
 			className={styles.tile}
 			data-ultimate-shown-thing={thing}
-			onClick={open}
+			onClick={onOpen}
 			title={words}
 			type="button"
 		>
-			<Picture seen={seen} />
+			{away ? null : <Picture seen={seen} />}
 			<span className={styles.name}>{title}</span>
 			<span className={styles.about}>
 				{names.kind(row.kind)} · {clock(at, locale)}
