@@ -20,7 +20,7 @@ import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
-import { Coordinator, endedAt, type Item, Reasons, Touched, useRowTitle, Wanted } from "./rows.tsx";
+import { Coordinator, endedAt, type Item, Reasons, Since, useRowTitle, Wanted } from "./rows.tsx";
 import { forYouIn, stateOf } from "./states.ts";
 import tree from "./tree.module.css";
 
@@ -99,11 +99,14 @@ export function OneLine({ row, model }: { readonly row: WorkspaceRow; readonly m
 
 function RowEnd({ row }: { readonly row: RailRow }) {
 	const machine = useMachineOf(row.workspace);
+	const asking = useContext(AskingNow);
+	const testing = useContext(TestingNow);
+	const now = useContext(MinuteNow);
 	return row.kind === "workspace" ? (
 		<span className={tree.end}>
 			{machine && <OnMachine machine={machine} />}
 			<NewsEnd row={row} />
-			<Touched row={row} />
+			<Since row={row} state={stateOf(row, asking, testing, now)} />
 			<UnreadEnd row={row} />
 		</span>
 	) : null;

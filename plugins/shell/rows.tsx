@@ -31,7 +31,7 @@ import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { OurBranch, Ours, ThingRow, WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
-import { isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
+import { isAtWork, isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
 import { useStill } from "./still.ts";
 import tree from "./tree.module.css";
 
@@ -85,11 +85,13 @@ export function Lander({ row, model, handed, landed }: LanderProps) {
 				<LandingAt value={lands ? new Set([row.workspace]) : NOWHERE}>
 					<RailRowView model={shown} row={named} />
 				</LandingAt>
-				<p className={styles.below}>
-					<Word state={lands ? "landing" : "idle"} />
-					{waiting === 0 ? null : <span>{t("queue", waiting)}</span>}
-					{landed === undefined ? null : <TimeAgo at={endedAt(landed)} className={styles.age} />}
-				</p>
+				{!lands && waiting === 0 && landed === undefined ? null : (
+					<p className={styles.below}>
+						<Word state={lands ? "landing" : "idle"} />
+						{waiting === 0 ? null : <span>{t("queue", waiting)}</span>}
+						{lands || landed === undefined ? null : <TimeAgo at={endedAt(landed)} className={styles.age} />}
+					</p>
+				)}
 			</div>
 		</div>
 	);
@@ -218,7 +220,16 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
  * @ultimate on the second line of its project's row, as talking to the project is talking to it: the wordmark, its state
  * and what it asks; at the end the + that starts a session, if given, and its age.
  */
-export function Lead({ row, children }: { readonly row: WorkspaceRow; readonly children?: ReactNode }) {
+export function Lead({
+	row,
+	works,
+	children,
+}: {
+	readonly row: WorkspaceRow;
+	/** Whether anybody of the project works: then no age, as its squares say so. */
+	readonly works: boolean;
+	readonly children?: ReactNode;
+}) {
 	const state = stateOf(row, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
 	const wanted = useWanted(row, state);
 	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
@@ -234,7 +245,7 @@ export function Lead({ row, children }: { readonly row: WorkspaceRow; readonly c
 				{asks === undefined ? null : <span className={styles.asks}>{asks}</span>}
 			</span>
 			{children}
-			<Since row={row} state={state} />
+			{works ? null : <Since row={row} state={state} />}
 		</p>
 	);
 }
@@ -424,7 +435,10 @@ type WordProps = {
 	readonly branch?: Item["branch"];
 };
 
-/** A state in words; one that rests has a blue dot after them for something new to read. That it waits for this person is the number's to say. */
+/** What no word says: the squares at the project's name and the tiles' corners say it, or the age. */
+const SQUARES_SAY: ReadonlySet<State> = new Set(["waits", "idle", "working"]);
+
+/** A state in words, none where its square or its age says it (working, resting); one that rests has a blue dot after them for something new to read. That it waits for this person is the number's to say. */
 export function Word({ state, row, branch }: WordProps) {
 	const { t } = useMessages(messages);
 	const forYou = useContext(UnreadOf).get(row?.workspace as WorkspaceId);
@@ -436,7 +450,7 @@ export function Word({ state, row, branch }: WordProps) {
 	const kept = branch?.cleanup.state === "kept";
 	return (
 		<>
-			{says === "waits" || (kept && says === restOf(branch)) ? null : (
+			{SQUARES_SAY.has(says) || (kept && says === restOf(branch)) ? null : (
 				<span className={styles.state} data-state={says}>
 					{inLine ? `${t(says)}: ${command}` : t(says)}
 				</span>
@@ -447,14 +461,9 @@ export function Word({ state, row, branch }: WordProps) {
 	);
 }
 
-/** How long the test has run while `row`'s session waits for it, else its age. */
-function Since({ row, state }: { readonly row: WorkspaceRow; readonly state: State }) {
-	const since = useContext(TestingNow)[row.workspace];
-	return state === "testing" && since !== undefined ? (
-		<TimeAgo at={since} className={styles.age} />
-	) : (
-		<Touched row={row} />
-	);
+/** Since when `row`'s session rests; nothing while something works for it. */
+export function Since({ row, state }: { readonly row: WorkspaceRow; readonly state: State }) {
+	return isAtWork(state, row) ? null : <Touched row={row} />;
 }
 
 export const Touched = ({ row }: { readonly row: WorkspaceRow }) =>
