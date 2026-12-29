@@ -25,7 +25,7 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import type { Looked } from "../shared/answer-of.ts";
 import { isClosed } from "../shared/closed.ts";
-import { deliver, untilDone } from "../shared/deliver.ts";
+import { deliver, send, untilDone } from "../shared/deliver.ts";
 import { Answer, type AnswerData, type AnswerEnd, SpecialistId } from "./contract.ts";
 import { AnswerOf } from "./own.ts";
 import { specialistsPlugin } from "./plugin.ts";
@@ -102,18 +102,26 @@ export function serveAsking(host: FacetHost<PiRoamPrincipal>): void {
 						const next = outcome?.next;
 						if (outcome !== null) {
 							const { end, said, cut } = outcome;
-							// Who reads the asking chat may have lost the asked one meanwhile, or it became Private.
-							const closed =
-								said !== "" && (await isClosed({ session: to, project: from }, runtime.value.host, root));
-							const data: AnswerData = closed
-								? { to, id, name, subject, end, said: "", closed }
-								: { to, id, name, subject, end, said, ...(cut && { cut }) };
-							// An asking chat that was archived meanwhile doesn't hear of it.
 							const told = after === 0 ? `answer:${key}` : `answer:${key}:${after}`;
+							// An asking chat that was archived meanwhile doesn't hear of it. Who reads it may have lost the asked
+							// one meanwhile, or that became Private: looked at before each try.
 							await deliver(
-								{ session: from, id: told, text: answerText(data), entry: { kind: Answer.kind, data } },
+								{ session: from, id: told, text: "" },
 								{ plugin: specialistsPlugin.name, name },
 								root,
+								async (one, at) => {
+									const closed =
+										said !== "" && (await isClosed({ session: to, project: from }, runtime.value.host, at));
+									const data: AnswerData = closed
+										? { to, id, name, subject, end, said: "", closed }
+										: { to, id, name, subject, end, said, ...(cut && { cut }) };
+									const entry = { kind: Answer.kind, data };
+									await send(
+										{ ...one, text: answerText(data), entry },
+										{ plugin: specialistsPlugin.name, name },
+										at,
+									);
+								},
 							);
 						}
 						await self.tx(async (tx) => {

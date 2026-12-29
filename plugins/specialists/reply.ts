@@ -21,8 +21,8 @@ type Live = Awaited<ReturnType<Tx["doc"]>>;
  * What became of the first message a person sent to `conversation` after the answer `after`, which asked them something:
  * their answer on its card, or what they wrote in the chat instead. It ends with the first final answer after it, which
  * answers it: `answered`, or `asks` again with a card (`entry`: that answer). A failed or stopped attempt ends it only where no
- * retry follows before the next input or the run's end; `unclear`: its run ended without any of these. As Pi Roam matches
- * answers to inputs, an answer counts for the reply before it, whoever wrote in between. `open`: nobody wrote yet, or that run goes on. `none`: another question to this chat came first, which is followed on
+ * retry follows before the next input or the run's end; `unclear`: its run ended without any of these, or the answer
+ * follows an input of somebody else than people, as Pi Roam matches an answer to the newest input before it. `open`: nobody wrote yet, or that run goes on. `none`: another question to this chat came first, which is followed on
  * its own. Answers once that stands, or after a while.
  */
 export async function replyOf(
@@ -70,10 +70,14 @@ function endOf(
 	const after = entries.slice(reply + 1);
 	/** An attempt that failed: the run's end, unless a retry answers on before the next input. */
 	let failed: Looked | undefined;
+	/** Pi Roam takes an answer for the newest input before it: one by an agent, a plugin or an automation isn't the people's. */
+	let theirs = true;
 	for (const [index, entry] of after.entries()) {
 		const said = entry.model?.[0];
-		if (inputAuthor(entry) !== undefined || said?.role === "user") {
+		const author = inputAuthor(entry);
+		if (author !== undefined) {
 			if (failed !== undefined) return failed;
+			theirs = author.kind === "person";
 			continue;
 		}
 		if (said?.role !== "assistant") continue;
@@ -87,17 +91,19 @@ function endOf(
 			continue;
 		}
 		failed = undefined;
-		const asks = said.content.find((part) => part.type === "toolCall" && part.name === ask);
+		// Only a card that was raised ends the run; a call that failed lets it go on.
+		const later = after.slice(index + 1);
+		const asks = said.content.find(
+			(part) => part.type === "toolCall" && part.name === ask && resultOf(later, part.id)?.isError === false,
+		);
 		if (asks?.type === "toolCall") {
-			// Only a card that was raised ends the run; a call that failed lets it go on.
-			const result = resultOf(after.slice(index + 1), asks.id);
-			if (result === undefined || result.isError) continue;
+			if (!theirs) return { ...ended, end: "unclear", at };
 			return { ...ended, end: "asks", said: firstSentence(String(asks.arguments.text ?? "")), at, entry: entry.id };
 		}
 		// A round of tools: the run goes on.
 		if (said.content.some(({ type }) => type === "toolCall")) continue;
 		const text = said.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
-		if (text.trim() === "") return { ...ended, end: "unclear", at };
+		if (text.trim() === "" || !theirs) return { ...ended, end: "unclear", at };
 		return {
 			...ended,
 			end: "answered",
