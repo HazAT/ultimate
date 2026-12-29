@@ -14,7 +14,7 @@ For @ultimate, once somebody asked for a pass, in whatever words, or the automat
    Nothing went wrong: say that. A branch whose session is Private you call "a Private branch" there, without its title or what it did.
 3. Run this script as it is, with your lines in `WRONG`. It collects what people wrote here and in the finished branches since the last
    pass, and the branches' failed tool calls with their arguments and errors (with `read_chat`; where that is refused, their words alone), without any of it coming into your context, and starts the coordinator with it. Everybody in the project can read what it sends, as
-   they can the chats it comes from. A branch whose session is Private, or that somebody here may not open, is left out with its title; owners alone reading here changes nothing about that. If this session is Private it starts nothing: say so, and only compact.
+   they can the chats it comes from. A branch whose session is Private, or whose chat somebody who reads here or may open the project may not read, is left out with its title; owners alone reading here changes nothing about that. If this session is Private it starts nothing: say so, and only compact.
 
 ```js
 const WRONG = `- …`;
@@ -68,29 +68,23 @@ const here = heard
 	.map(({ author, text }) => line(author, text));
 
 const since = last < 0 ? branches : branches.slice(0, last);
-// Nothing of a Private session goes on to the coordinator, not even its title: `shared` has read_chat refuse it, `chat` does by itself.
+// Nothing of a Private session goes on to the coordinator, not even its title, nor of one that somebody who may open this
+// project may not read: `shared` has read_chat refuse both, `chat` does by itself.
 const PRIVATE = "### A branch that is Private, or that somebody here may not open: left out";
-// `undefined`: it can't be told, as of an archived session; read_chat and `chat` decide for a finished branch's.
-async function isPrivate(session) {
-	if (!session) return false;
-	try {
-		return !(await tools.pi__sessions__session__config({ session })).shared;
-	} catch {
-		return undefined;
-	}
-}
-// The finished branches read, by session. One archived since can't be asked: read again, which a Private one refuses, as
-// nothing is kept of it.
+// The finished branches read, by session. One archived since read_chat may refuse where `chat` still gives its words: nothing is
+// kept of one that was Private or closed to somebody here then.
 const read = new Map();
+// Past its last entry: only whether it may be read.
+const END = 1e9;
 async function isShared(session) {
-	const hidden = await isPrivate(session);
-	if (hidden !== undefined || !read.has(session)) return hidden === false;
+	if (!session) return true;
 	try {
-		await tools.ultimate__crew__tools__read_chat({ session, shared: true });
+		await tools.ultimate__crew__tools__read_chat({ session, shared: true, after: END });
 		return true;
 	} catch {
+		if (!read.has(session)) return false;
 		try {
-			await tools.ultimate__branches__repository__chat({ branch: read.get(session) });
+			await tools.ultimate__branches__repository__chat({ branch: read.get(session), after: END });
 			return true;
 		} catch {
 			return false;
@@ -131,8 +125,8 @@ async function saidOf(branch) {
 const chats = [];
 for (const { branch, title, state, session, reason, private: closed } of since) {
 	const finished = state === "landed" || state === "closed";
-	const hidden = closed || (await isPrivate(session));
-	if (hidden === true || (hidden === undefined && !finished)) {
+	// A finished one's is decided by reading it.
+	if (closed || (!finished && !(await isShared(session)))) {
 		chats.push({ session, head: PRIVATE, lines: [] });
 		continue;
 	}

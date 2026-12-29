@@ -43,7 +43,7 @@ const ARCHIVE_LOOK_MS = 60 * 60_000;
 const AWAY_FOR = 2 * 60_000;
 
 export function serveCleanup(
-	{ self, repositories, branches, changes, submissions, chats, notes, hues, landings, outputs }: Store,
+	{ self, repositories, branches, changes, submissions, chats, notes, hues, landings, outputs, runtime }: Store,
 	{ tellStarter, cloneOf }: Pick<Reports, "tellStarter" | "cloneOf">,
 ) {
 	const cleans: JobHandle<{ branch: BranchId }, unknown, undefined> = self.job(CleanJob, {
@@ -123,7 +123,7 @@ export function serveCleanup(
 				return {};
 			// One archived meanwhile, by a person, stays as they left it, also once they restore it.
 			await ACTS.idle(row, ctx);
-			await ACTS.archive(row, ctx);
+			await ACTS.archive(row, runtime.value.host, ctx);
 			await self.tx(async (tx) => {
 				const now = await tx.get(branches, { branch });
 				if (now?.cleanup !== "done" || now.archiveAt !== row.archiveAt) return;

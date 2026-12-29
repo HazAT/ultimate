@@ -16,8 +16,9 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { Things } from "@earendil-works/pi-roam/v1/server";
+import { type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { agentsOf } from "../shared/agents.ts";
+import { isClosed } from "../shared/closed.ts";
 import { isLive } from "./asking.ts";
 import { ArchivedNow, chatOf } from "./chats.ts";
 import type { BranchId } from "./contract.ts";
@@ -150,7 +151,11 @@ async function idle({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrinc
 	}
 }
 
-async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+async function archive(
+	{ session }: Pick<Finished, "session">,
+	host: ServerRuntime["host"],
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<void> {
 	if (session === null || !(await isLive(session, ctx))) return;
 	const { parent } = (await ctx.get(Workspace, { workspace: session })).info.value;
 	if (parent === null) throw new Error(`session ${session} is in no project`);
@@ -160,7 +165,10 @@ async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPr
 		reportError(`branches: keeping the chat of session ${session}`, error, ctx);
 		return undefined;
 	};
-	const chat = await chatOf(session, ctx).catch(failed);
+	// Who was kept out of it nobody can ask afterwards: one closed to somebody of its project is kept as a Private one.
+	const chat = (await isClosed({ session, project: parent }, host, ctx))
+		? undefined
+		: await chatOf(session, ctx).catch(failed);
 	await setArchived(parent, session, true, ctx);
 	const by = epochNow();
 	if (chat === undefined) return;

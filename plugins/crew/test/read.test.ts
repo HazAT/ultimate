@@ -15,6 +15,7 @@ import {
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type PagePerson, person } from "@earendil-works/pi-roam/v1/testing";
+import { isClosed } from "../../shared/closed.ts";
 import { nearest } from "../../shared/things.ts";
 import { answered, code, resultsOf, World } from "./world.ts";
 
@@ -128,4 +129,56 @@ it("refuses a run a non-owner had a hand in, and what a reader here may not open
 	});
 	const [shut] = await asked(w.owner, read(here));
 	assert.match(shut!, /^refused: .*somebody who reads this chat may not read that one/s);
+});
+
+it("with `shared` refuses a chat that somebody who may open this project may not read, though they don't read here", async () => {
+	const quinn = await person(w.server, { name: "Quinn", in: [w.project], role: "viewer" }, context);
+	const agentOf = (session: SessionId) =>
+		w.asServer(async (ctx) => idOf(AgentKind, (await nearest(session, AgentKind.name, "", ctx))!)!);
+	const shut = (workspace: SessionId, thing?: Awaited<ReturnType<typeof agentOf>>) =>
+		w.asOwner(async (ctx) => {
+			const share = withTicks(await ctx.get(Workspace, { workspace }), "share")!;
+			const party = { kind: "person", person: quinn.person } as const;
+			await share.setRole({ party, role: "none", ...(thing !== undefined && { thing }) }, ctx);
+		});
+	const closed = (session: SessionId, project: WorkspaceId) =>
+		w.asServer((ctx) => isClosed({ session, project }, w.server.host, ctx));
+	await shut(ultimate);
+	// Closed to Quinn as a whole, and by its agent alone.
+	const whole = await worked(w.project);
+	const alone = await worked(w.project);
+	const open = await worked(w.project);
+	await shut(whole);
+	await shut(alone, await agentOf(alone));
+
+	const [a, aShared, b, bShared, c] = await asked(
+		w.owner,
+		read(whole),
+		read(whole, true),
+		read(alone),
+		read(alone, true),
+		read(open, true),
+	);
+	// Here, where Quinn doesn't read, they may be read; nothing of them goes on to where Quinn does.
+	assert.match(a!, /"tool":"codemode"/);
+	assert.match(b!, /"tool":"codemode"/);
+	for (const refused of [aShared!, bShared!]) {
+		assert.match(refused, /^refused: .*somebody who may open this project may not read that chat/s);
+		assert.doesNotMatch(refused, /codemode|Look into it/);
+	}
+	assert.match(c!, /"tool":"codemode"/);
+
+	// What escalation, landing's words and a branch's kept chat ask.
+	assert.equal(await closed(whole, w.project), true);
+	assert.equal(await closed(alone, w.project), true);
+	assert.equal(await closed(open, w.project), false);
+	assert.equal(await closed(alone, ultimate), false);
+	// Escalation asks for @ultimate's readers: one of them, kept out of the chat's agent alone.
+	const rae = await person(w.server, { name: "Rae", in: [w.project], role: "viewer" }, context);
+	await w.asOwner(async (ctx) => {
+		const share = withTicks(await ctx.get(Workspace, { workspace: open }), "share")!;
+		const thing = await agentOf(open);
+		await share.setRole({ party: { kind: "person", person: rae.person }, role: "none", thing }, ctx);
+	});
+	assert.equal(await closed(open, ultimate), true);
 });

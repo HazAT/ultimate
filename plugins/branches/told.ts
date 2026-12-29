@@ -16,6 +16,7 @@ import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type Doing, GlobalNow, NowParts, projectsHere } from "../agent/contract.server.ts";
 import { type StandingId, StandingKind } from "../agent/contract.ts";
 import { workerOnly } from "../shared/admit.ts";
+import { isClosed } from "../shared/closed.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { asksPeople } from "../shared/questions.ts";
 import { nearest } from "../shared/things.ts";
@@ -52,7 +53,7 @@ export function serveTold(host: FacetHost<PiRoamPrincipal>): void {
 				chat: ({ branch, after = 0, project }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const reader = project === undefined ? session : await ultimateOf(project, session, root);
-						return chatFor(reader, session, branch, after, root);
+						return chatFor(reader, session, branch, after, runtime.value.host, root);
 					}, ctx),
 				global: (_args, ctx) =>
 					runtime.value.host.root(async (root) => (await globalNow(root))?.session ?? "", ctx),
@@ -212,7 +213,14 @@ const PART = 30_000;
  * What was said in the finished branch `named` (its title, a part of that, or an id), for @ultimate in `session`; `asking`:
  * the session that gets it, that one or the global Ultimate's.
  */
-async function chatFor(session: SessionId, asking: SessionId, named: string, after: number, root: Root): Promise<Chat> {
+async function chatFor(
+	session: SessionId,
+	asking: SessionId,
+	named: string,
+	after: number,
+	host: Host,
+	root: Root,
+): Promise<Chat> {
 	const ultimate = await ultimateAt(session, root);
 	const own =
 		ultimate && withTicks(await root.get(StandingKind.contract, { workspace: session, thing: ultimate }), "read");
@@ -224,7 +232,7 @@ async function chatFor(session: SessionId, asking: SessionId, named: string, aft
 		state === "closed"
 			? await (await root.get(BranchesStore, {})).note({ session: of as SessionId, reader: asking }, root)
 			: null;
-	const chat = await saidTo(session, of as SessionId, ultimate, root);
+	const chat = await saidTo(session, of as SessionId, ultimate, host, root);
 	// Last, whatever was said after it.
 	if (concluded !== null) {
 		const entry = (chat.at(-1)?.entry ?? 0) + 1;
@@ -263,9 +271,17 @@ async function ultimateOf(project: WorkspaceId, session: SessionId, root: Root):
 
 /**
  * What was said in branch's session `chat`, for @ultimate `ultimate` in `session`: as kept when it was archived, or now while
- * it is live. Refused while it is Private or in another project, as Pi Roam does with a live one.
+ * it is live. Refused while it is Private, somebody who may open @ultimate's session or its project may not read it (a
+ * session made for these words stands there), or it is in another project, as Pi Roam does with a live one. Nothing is
+ * kept of one closed so at its archiving.
  */
-async function saidTo(session: SessionId, chat: SessionId, ultimate: StandingId, root: Root): Promise<Said[]> {
+async function saidTo(
+	session: SessionId,
+	chat: SessionId,
+	ultimate: StandingId,
+	host: Host,
+	root: Root,
+): Promise<Said[]> {
 	const [state] = await (await root.get(Things, {})).archivedOf({ workspaces: [chat] }, root);
 	if (state === undefined) throw refused("this branch's session was deleted, and its chat with it");
 	const parentOf = async (workspace: SessionId) =>
@@ -286,6 +302,11 @@ async function saidTo(session: SessionId, chat: SessionId, ultimate: StandingId,
 		said = (await chatOf(chat, root))?.said;
 		if (said === undefined) throw refused("this branch's session is Private, so its chat is closed to you");
 		place = await parentOf(chat);
+		for (const reader of [session, place])
+			if (reader !== undefined && (await isClosed({ session: chat, project: reader }, host, root)))
+				throw refused(
+					"somebody who reads here, or who may open this project, may not read this branch's chat, so nothing of it may stand here. Ask an owner to give them a role there, or to read it themselves",
+				);
 	}
 	if (place === undefined || said === undefined || (await ultimateAt(place, root)) !== ultimate)
 		throw refused("this branch's session is in another project now");

@@ -105,7 +105,7 @@ export function readChat(session: SessionId) {
 			"entry to go on `after`. `conversations` names its main one, its helpers and threads, for `conversation`. A finished " +
 			"branch's archived session comes from the copy kept at its archiving, read only where owners alone read this chat. Refused in a run that somebody who is no owner of " +
 			"this Pi had a hand in, where somebody who reads this chat may not open that one, and for a Private one unless owners " +
-			"alone read this chat and may open it, and always with `shared`. What it answers stands here for everyone who reads this chat: quote it nowhere " +
+			"alone read this chat and may open it, and always with `shared`, which also refuses one that somebody who may open this project may not read. What it answers stands here for everyone who reads this chat: quote it nowhere " +
 			"else. Search first with search_chats and read only the part you need. Answers `{ session, title, project, " +
 			"conversation, conversations, archived, steps: [{ entry, at, who, text, tool?, args?, result?, failed? }], next? }`.",
 		parameters: obj({
