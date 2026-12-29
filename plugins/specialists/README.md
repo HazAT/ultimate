@@ -8,6 +8,7 @@ skills, tools and memory, a row in the sidebar, and as many chats as you like.
 ## For people
 
 - **Get one:** tell @ultimate what you would use it for. It becomes a file in the repository and lands like any change. A few seconds later its row stands below what works for @ultimate.
+- **Ask one from any chat of the project:** a message that begins with `@` and its name starts a new chat of it with your words, and its answer comes back into the chat you wrote in ([crew](../crew/README.md#writing-to-another-agent-with-)). Elsewhere in a message the name only names it. It needs what starting a chat needs.
 - **Start a chat** with the + of its row, for each piece of work one. The newest five show, and every one that needs you or has something new; "more" shows the rest. A chat is a session like any other: rename it, archive it, make it Private.
 - **A chat starts with a card:** its sign and name, what it is for, that what it lacks it asks @ultimate for, and what it was given (its system prompt's parts, its tools and skills, the project memory), folded. Its tab has its sign.
 - **"Ask @ultimate to build"**, below its message box, has it say what is missing. It also does that by itself. @ultimate builds what it asks for **without asking you first** and says so in a line in its own chat. A rule of

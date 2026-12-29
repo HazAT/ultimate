@@ -82,7 +82,7 @@ export const PRINTS = [
 				calls: [
 					{
 						name: "ask_ultimate",
-						args: { text: "**A cut through a part.** I was asked for one through the cable slot of the phone stand, and no tool draws one: `tools/` has only `part.mjs`, which measures.\n\nI would name the part's file, a plane and a height, and get a picture back." },
+						args: { text: "**A cut through a part.** I was asked for one through the cable slot of the phone stand, and no tool draws one: `tools/` has only `part.mjs`, which measures.\n\nI would name the part's file, a plane and a height, and get a picture back.", quoted: false },
 					},
 				],
 			},

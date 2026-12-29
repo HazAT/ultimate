@@ -52,6 +52,7 @@ import { isClosed } from "../shared/closed.ts";
 import { send } from "../shared/deliver.ts";
 import { AskStore, askIdOf, askRow, serveAsking } from "./asking.ts";
 import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
+import { ChatOwner } from "./contract.server.ts";
 import { ChatSubject } from "./contract.subject.ts";
 import {
 	Asked,
@@ -145,6 +146,19 @@ export default defineFacet((host, self) => {
 				constant(principal.kind === "person" ? allow({}) : deny("specialists: this is for people")),
 		},
 	);
+	host.serve(ChatOwner, (_params, self) => {
+		const store = self.get(SpecialistsStore, {});
+		return {
+			of: async ({ session }, ctx) => {
+				const [chat] = (await store.chats.one.page({ session }, 1, ctx)).items;
+				if (chat === undefined) return null;
+				const { project, id } = chat;
+				const known = (await store.known.all.page({}, ALL, ctx)).items;
+				const name = known.find((each) => each.project === project && each.id === id)?.is?.name ?? id;
+				return { project, id, name };
+			},
+		};
+	});
 	const ownChat = { admit: workerOnly("specialists: only a chat's own agents say what it is about") };
 	host.serve(
 		ChatSubject,

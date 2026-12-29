@@ -42,6 +42,8 @@ import { peopleWith } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { untilDone } from "../shared/deliver.ts";
 import { nearest } from "../shared/things.ts";
+import { ChatOwner } from "../specialists/contract.server.ts";
+import { SpecialistsKind } from "../specialists/contract.ts";
 import {
 	type AnsweredData,
 	CrossId,
@@ -433,12 +435,18 @@ async function whoIs(
 	if (project !== undefined) return { which: "other", label: project.name };
 	const row = await nearest(session, RepositoryKind.name, "", root);
 	const thing = row && idOf(RepositoryKind, row);
-	if (thing === undefined) return undefined;
-	const repository = await root.get(RepositoryKind.contract, { workspace: row?.from ?? session, thing });
-	const listed = await withTicks(repository, "read")!.branches.watch(root);
-	await listed.stop();
-	const branch = listed.value.rows.find((each) => each.session === to);
-	return branch && { which: "coordinator", label: branch.topic || branch.title };
+	if (thing !== undefined) {
+		const repository = await root.get(RepositoryKind.contract, { workspace: row?.from ?? session, thing });
+		const listed = await withTicks(repository, "read")!.branches.watch(root);
+		await listed.stop();
+		const branch = listed.value.rows.find((each) => each.session === to);
+		if (branch !== undefined) return { which: "coordinator", label: branch.topic || branch.title };
+	}
+	// Only one of the project written in, whose thing stands there while the plugin is on.
+	const specialists = await nearest(session, SpecialistsKind.name, "", root);
+	if (specialists === undefined) return undefined;
+	const owner = await (await root.get(ChatOwner, {})).of({ session: to }, root);
+	return owner?.project === specialists.from ? { which: "specialist", label: owner.name } : undefined;
 }
 
 type Right = "read" | "send";
