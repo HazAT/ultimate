@@ -14,6 +14,7 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelsRefreshedRow, ModelsRow } from "@earendil-works/pi-roam/v1/web/providers";
+import { summary } from "../shared/summary.ts";
 import { ClaudeMark } from "./claude-mark.tsx";
 import { ClaudeModels } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -24,6 +25,7 @@ const READ = ["info", "models", "modelsRefreshedAt", "usage", "about", "cli"] as
 export default defineFacet((_host, self) => {
 	thingPage(self, ClaudeModels, {
 		title: messages.message("kindTitle"),
+		...summary(messages.message("kindLine")),
 		icon: ClaudeMark,
 		views: [],
 		configuration: true,

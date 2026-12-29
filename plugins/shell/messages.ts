@@ -14,6 +14,15 @@ const FAILED_BY: Readonly<Record<string, string>> = {
 export const messages = shellPlugin.messages({
 	en: {
 		app: "Ultimate",
+		// A place's settings: our things' sections, each with a short note (`own-section.ts`).
+		modelsSection: "Models",
+		modelsSectionNote: "what agents run on",
+		memorySection: "Memory",
+		memorySectionNote: "what Ultimate keeps",
+		workSection: "Work",
+		workSectionNote: "branches, automations, goals",
+		toolsSection: "Agent tools",
+		toolsSectionNote: "what agents may call",
 		rail: "Sessions",
 		newSession: "New session",
 		new: "New",
@@ -142,6 +151,14 @@ export const messages = shellPlugin.messages({
 	},
 	de: {
 		app: "Ultimate",
+		modelsSection: "Modelle",
+		modelsSectionNote: "worauf Agenten laufen",
+		memorySection: "Gedächtnis",
+		memorySectionNote: "was Ultimate behält",
+		workSection: "Arbeit",
+		workSectionNote: "Branches, Automationen, Ziele",
+		toolsSection: "Agenten-Werkzeuge",
+		toolsSectionNote: "was Agenten aufrufen dürfen",
 		rail: "Sitzungen",
 		newSession: "Neue Sitzung",
 		new: "Neu",

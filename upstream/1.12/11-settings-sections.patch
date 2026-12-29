@@ -5,7 +5,8 @@ Subject: [PATCH] feat(pi-roam): plugins can give a place's Settings sections
  of their own
 
 `SettingsSections` (`/v1/web`) is a place registry of sections that stand above
-Things on every place's Settings face, each under its title. A thing whose kind a
+Things on every place's Settings face, each under its title, with an icon before
+it and a short note after it where the section gives them. A thing whose kind a
 section holds is listed there instead of Things, in the same rows, groups and
 menus. A plugin can so gather the settings that are its own; no plugin could
 before, as the face's list is built in the things plugin alone.
@@ -13,18 +14,19 @@ before, as the face's list is built in the things plugin alone.
  apps/roam/docs/page.md                        |  4 +-
  apps/roam/docs/target-api.md                  |  8 ++-
  apps/roam/docs/ui-extension-points.md         |  4 +-
- .../workspace-settings.component.test.tsx     | 53 +++++++++++++++++--
- .../plugins/things/workspace-settings.tsx     | 45 ++++++++++++++--
+ .../workspace-settings.component.test.tsx     | 53 +++++++++++++++-
+ .../plugins/things/thing-settings.module.css  | 27 ++++++++
+ .../plugins/things/workspace-settings.tsx     | 63 +++++++++++++++++--
  apps/roam/src/api/v1/web.ts                   |  2 +
  apps/roam/src/things/contract.web.ts          |  1 +
  apps/roam/src/things/page-registries.ts       |  2 +
- apps/roam/src/things/settings-sections.ts     | 35 ++++++++++++
+ apps/roam/src/things/settings-sections.ts     | 39 ++++++++++++
  apps/roam/test/entry-points.test.ts           |  1 +
- 10 files changed, 142 insertions(+), 13 deletions(-)
+ 11 files changed, 191 insertions(+), 13 deletions(-)
  create mode 100644 apps/roam/src/things/settings-sections.ts
 
 diff --git a/apps/roam/docs/page.md b/apps/roam/docs/page.md
-index c9d7fe8..1647efb 100644
+index c9d7fe8..09bc269 100644
 --- a/apps/roam/docs/page.md
 +++ b/apps/roam/docs/page.md
 @@ -1279,7 +1279,9 @@ view of its area, `side`), `ComposerParts` (`/v1/web/transcript`: buttons at `co
@@ -33,13 +35,13 @@ index c9d7fe8..1647efb 100644
  `PiSettings` (`/v1/web`: a row of Pi's Settings face in `this-pi`, its owners' This Pi, the chrome's Plugins 10 and
 -Policy 11 among them, or in `things`, after Pi's things), `MachineSettingsParts` (`/v1/web/environments`: the `end` of
 +Policy 11 among them, or in `things`, after Pi's things), `SettingsSections` (`/v1/web`: a section of every place's
-+Settings face above Things, `{ part, order, title, holds }`, holding the things of the kinds `holds` takes),
++Settings face above Things, `{ part, order, title, Icon?, note?, holds }`, holding the things of the kinds `holds` takes),
 +`MachineSettingsParts` (`/v1/web/environments`: the `end` of
  every machine's Settings part) and `PublicAddressParts` (`/v1/web/things`: where a link would work only on this device,
  under an invite link at `invite`, drawn by the things plugin's invite sheet, and in "Sign in another device" at
  `device`, drawn by the sign-in plugin's panel; by `order`, though no entry is the drawer's own, so that Radius's way,
 diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
-index baf442c..51a5820 100644
+index baf442c..484463c 100644
 --- a/apps/roam/docs/target-api.md
 +++ b/apps/roam/docs/target-api.md
 @@ -155,7 +155,7 @@ options, the stylesheet modules' types; no `customConditions`: types come from P
@@ -57,8 +59,8 @@ index baf442c..51a5820 100644
     (`useManagedThings(place)`, section 14), as the rail reads it, and groups, counts and filters those rows on the
 -   page; if a place's things ever need paging, that is a things-layer item of its own.
 +   page; if a place's things ever need paging, that is a things-layer item of its own. Sections a plugin contributes
-+   (`SettingsSections`, `/v1/web`, a place registry's entry `{ part, order, title, holds }`, by `order`, ties in plugin
-+   order) stand above Things, each under its `title`: a thing whose kind a section `holds` is listed there instead, as
++   (`SettingsSections`, `/v1/web`, a place registry's entry `{ part, order, title, Icon?, note?, holds }`, by `order`, ties in plugin
++   order) stand above Things, each under its `title` (its `Icon` before it, its short `note` muted after it): a thing whose kind a section `holds` is listed there instead, as
 +   Things lists it (grouped, sorted, its row and ⋯), in the first section that holds it; a section with no thing shows
 +   nothing.
  3. **This Pi** (at Pi, for its owners): the settings rows
@@ -160,8 +162,43 @@ index 7bb2ed6..57669f1 100644
 +		{ part: SECTION, order: 10, title: messages.message("bells"), holds: (kind) => kind === BellKind.name },
 +	]);
 +});
+diff --git a/apps/roam/plugins/things/thing-settings.module.css b/apps/roam/plugins/things/thing-settings.module.css
+index 25f6108..43c1e27 100644
+--- a/apps/roam/plugins/things/thing-settings.module.css
++++ b/apps/roam/plugins/things/thing-settings.module.css
+@@ -142,3 +142,30 @@
+ 		min-block-size: var(--semantic-dimension-size-large);
+ 	}
+ }
++
++/* A plugin's section's heading (`SettingsSections`): its icon, its title, its note in the code face, muted. */
++.sectionHead {
++	display: inline-flex;
++	align-items: center;
++	gap: var(--semantic-dimension-space-gap-small);
++}
++
++.sectionIcon {
++	display: inline-flex;
++	flex: none;
++	inline-size: var(--semantic-dimension-size-icon);
++	block-size: var(--semantic-dimension-size-icon);
++	border-radius: var(--semantic-dimension-radius-small);
++}
++
++.sectionIcon > svg {
++	inline-size: 100%;
++	block-size: 100%;
++}
++
++.sectionNote {
++	color: var(--semantic-color-text-secondary);
++	font: var(--semantic-typography-ui-tertiary);
++	font-family: var(--semantic-font-family-code);
++	font-weight: var(--semantic-typography-ui-primary-font-weight);
++}
 diff --git a/apps/roam/plugins/things/workspace-settings.tsx b/apps/roam/plugins/things/workspace-settings.tsx
-index 1449555..399352a 100644
+index 1449555..e3d396a 100644
 --- a/apps/roam/plugins/things/workspace-settings.tsx
 +++ b/apps/roam/plugins/things/workspace-settings.tsx
 @@ -34,6 +34,8 @@ import {
@@ -182,15 +219,7 @@ index 1449555..399352a 100644
  import { AccountRows } from "./account-rows.tsx";
  import type { WorkspaceSettingsPane } from "./contract.web.ts";
  import { ErrorLine } from "./error-line.tsx";
-@@ -115,6 +117,7 @@ function Face({
- 	readonly omitKinds?: PaneProps["omitKinds"];
- }) {
- 	const { t } = useMessages(page);
-+	const text = useMessageText();
- 	const names = useNames();
- 	const held = useWorkspace(workspace, INFO);
- 	const ready = held.kind === "ready" ? held.held : undefined;
-@@ -152,6 +155,11 @@ function Face({
+@@ -152,6 +154,11 @@ function Face({
  		() => (rows === undefined || kinds === undefined ? undefined : inEffect(rows, kinds)),
  		[rows, kinds],
  	);
@@ -202,7 +231,7 @@ index 1449555..399352a 100644
  	const hidden = useMemo(() => rows?.filter((row) => row.from !== null && row.hidden) ?? [], [rows]);
  	if (info?.present !== true || face === undefined) return null;
  	const pi = info.parent === null;
-@@ -159,7 +167,7 @@ function Face({
+@@ -159,7 +166,7 @@ function Face({
  	const parent = located.kind === "ready" ? located.path.at(-2) : undefined;
  	const parentName = parent === undefined ? undefined : names.place(parent.kind, parent.name);
  	const owner = me?.kind === "person" && me.owner;
@@ -211,7 +240,7 @@ index 1449555..399352a 100644
  		shown === undefined ? null : (
  			<KindGroups
  				desktopMenus={host === "pane" || pi}
-@@ -168,7 +176,7 @@ function Face({
+@@ -168,7 +175,7 @@ function Face({
  				idle={shown.idle}
  				locked={locked}
  				place={names.place(info.kind, info.name)}
@@ -220,14 +249,16 @@ index 1449555..399352a 100644
  				workspace={workspace}
  			/>
  		);
-@@ -210,11 +218,17 @@ function Face({
+@@ -210,11 +217,19 @@ function Face({
  					<AccountRows />
  				</>
  			) : null}
 -			{shown === undefined ? null : (
 +			{parted?.sections.map(({ section, rows }) => (
 +				<Fragment key={section.part}>
-+					<RowHeading>{text(section.title)}</RowHeading>
++					<RowHeading>
++						<SectionHead section={section} />
++					</RowHeading>
 +					<RowList data={{ "data-things-section": section.part }}>{groups(rows)}</RowList>
 +				</Fragment>
 +			))}
@@ -240,7 +271,7 @@ index 1449555..399352a 100644
  						{pi && owner ? <PiSettingsRows slot="things" /> : null}
  						{newHere}
  					</RowList>
-@@ -259,6 +273,27 @@ function inEffect(
+@@ -259,6 +274,44 @@ function inEffect(
  	};
  }
  
@@ -260,6 +291,23 @@ index 1449555..399352a 100644
 +	const rest: ManagedRow[] = [];
 +	for (const row of rows) (held.find(({ section }) => section.holds(row.kind))?.rows ?? rest).push(row);
 +	return { sections: held.filter(({ rows }) => rows.length > 0), rest };
++}
++
++/** A section's heading: its icon, its title, its note muted after it. */
++function SectionHead({ section: { Icon, title, note } }: { readonly section: SettingsSection }) {
++	const text = useMessageText();
++	if (Icon === undefined && note === undefined) return text(title);
++	return (
++		<span className={styles.sectionHead}>
++			{Icon === undefined ? null : (
++				<span className={styles.sectionIcon}>
++					<Icon />
++				</span>
++			)}
++			{text(title)}
++			{note === undefined ? null : <span className={styles.sectionNote}>{text(note)}</span>}
++		</span>
++	);
 +}
 +
 +/** No section registered. */
@@ -315,26 +363,30 @@ index 860e36d..c9b8cba 100644
  }
 diff --git a/apps/roam/src/things/settings-sections.ts b/apps/roam/src/things/settings-sections.ts
 new file mode 100644
-index 0000000..a57ea3a
+index 0000000..e25a18a
 --- /dev/null
 +++ b/apps/roam/src/things/settings-sections.ts
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,39 @@
 +// The `SettingsSections` registry (target §20): sections of a place's Settings face that take some kinds' things out
 +// of Things, under a heading of their own. Page-only.
 +
 +import type { ComposeContext, KindName, MessageData, RegistryTable } from "@earendil-works/pi-roam/v1";
++import type { ComponentType } from "react";
 +import { collectedByKey } from "./collect.ts";
 +import { thingsPlugin } from "./plugin.ts";
 +
 +/**
 + * One section, a place registry's entry: its name (`<plugin>.<name>`), its place among the sections (all stand above
-+ * Things; ties in plugin order), its heading, and which kinds' things it holds (`holds`). A thing goes to the first
-+ * section that holds its kind, else to Things; a section with no thing shows nothing.
++ * Things; ties in plugin order), its heading (`title`, with `Icon` before it and a short `note` after it, both
++ * optional), and which kinds' things it holds (`holds`). A thing goes to the first section that holds its kind, else
++ * to Things; a section with no thing shows nothing.
 + */
 +export type SettingsSection = {
 +	readonly part: string;
 +	readonly order: number;
 +	readonly title: MessageData;
++	readonly Icon?: ComponentType;
++	readonly note?: MessageData;
 +	readonly holds: (kind: KindName) => boolean;
 +};
 +

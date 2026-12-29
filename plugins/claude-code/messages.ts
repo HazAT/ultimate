@@ -17,6 +17,7 @@ const named = (word: string) => word.slice(0, 1).toUpperCase() + word.slice(1).r
 export const messages = claudePlugin.messages({
 	en: {
 		kindTitle: "Claude Code",
+		kindLine: "Claude Code's models, sign-in and limits",
 		tickInspect: "See where the claude command is",
 		checking: "Looking for the claude command…",
 		ready: (plan: string) => (plan === "" ? "Logged in" : `Logged in · ${named(plan)} plan`),
@@ -52,6 +53,7 @@ export const messages = claudePlugin.messages({
 	},
 	de: {
 		kindTitle: "Claude Code",
+		kindLine: "Die Modelle, Anmeldung und Limits von Claude Code",
 		tickInspect: "Zeigen, wo der Befehl claude liegt",
 		checking: "Suche den Befehl claude…",
 		ready: (plan: string) => (plan === "" ? "Angemeldet" : `Angemeldet · Plan ${named(plan)}`),

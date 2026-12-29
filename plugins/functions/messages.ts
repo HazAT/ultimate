@@ -3,6 +3,7 @@ import { functionsPlugin } from "./plugin.ts";
 export const messages = functionsPlugin.messages({
 	en: {
 		title: "Functions",
+		line: "Small prompts a cheap model answers: session names, plain lines",
 		tickRead: "See the functions",
 		tickUse: "Use the functions",
 		tickEdit: "Choose their model and switch them",
@@ -40,6 +41,7 @@ export const messages = functionsPlugin.messages({
 	},
 	de: {
 		title: "Funktionen",
+		line: "Kleine Prompts, die ein günstiges Modell beantwortet: Sitzungsnamen, klare Zeilen",
 		tickRead: "Die Funktionen sehen",
 		tickUse: "Die Funktionen benutzen",
 		tickEdit: "Ihr Modell wählen und sie schalten",

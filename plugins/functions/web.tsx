@@ -3,6 +3,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { AutoAwesomeIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentProps } from "react";
 import { guarded, saying } from "../shared/guard.tsx";
+import { summary } from "../shared/summary.ts";
 import { FunctionsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { FunctionsMake, FunctionsSettings } from "./settings.tsx";
@@ -19,6 +20,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	thingPage(self, FunctionsKind, {
 		title: messages.message("title"),
+		...summary(messages.message("line")),
 		icon: AutoAwesomeIcon,
 		views: [],
 		configuration: true,

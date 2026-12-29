@@ -5,6 +5,7 @@ import { composerPart, entryRenderer, toolCard } from "@earendil-works/pi-roam/v
 import type { ComponentProps } from "react";
 import { SkillsWhy } from "../context/contract.web.ts";
 import { guarded, saying } from "../shared/guard.tsx";
+import { summary } from "../shared/summary.ts";
 import {
 	AnswerEntry,
 	AskedEntry,
@@ -31,6 +32,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(SkillsWhy, NoSkills);
 	thingPage(self, SpecialistsKind, {
 		title: messages.message("kindTitle"),
+		...summary(messages.message("kindLine")),
 		icon: () => <SignOf sign="star" />,
 		views: [
 			{

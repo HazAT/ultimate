@@ -24,6 +24,7 @@ import { EventCard, eventLink } from "../shared/event-card.tsx";
 import { unmarked } from "../shared/first-words.ts";
 import { guarded, saying } from "../shared/guard.tsx";
 import { Flag, Out } from "../shared/icons.tsx";
+import { summary } from "../shared/summary.ts";
 import { GoalBar } from "./bar.tsx";
 import { GoalsKind, GoalsView, News, type NewsData, Proposal, START_TOOL } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -48,6 +49,7 @@ const Page = guarded<ComponentProps<typeof GoalsPage>>("the project's goals", Go
 export default defineFacet((_host, self) => {
 	thingPage(self, GoalsKind, {
 		title: messages.message("kindTitle"),
+		...summary(messages.message("kindLine")),
 		icon: TaskAltIcon,
 		views: [
 			{

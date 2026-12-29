@@ -17,6 +17,7 @@ const percent = (locale: string, share: number) =>
 export const messages = automationsPlugin.messages({
 	en: {
 		kindTitle: "Automations",
+		kindLine: "Messages sent later, on a clock or when something changes",
 		view: "Automations",
 		broken: "This part of Ultimate failed. The rest of the page works.",
 		tickRead: "See automations",
@@ -154,6 +155,7 @@ export const messages = automationsPlugin.messages({
 	},
 	de: {
 		kindTitle: "Automationen",
+		kindLine: "Nachrichten, die später gesendet werden: nach Uhrzeit oder wenn sich etwas ändert",
 		view: "Automationen",
 		broken: "Dieser Teil von Ultimate ist ausgefallen. Der Rest der Seite geht.",
 		tickRead: "Automationen sehen",

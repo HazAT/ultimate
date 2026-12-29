@@ -6,6 +6,7 @@ import { LayersIcon, NeurologyIcon, Recommended, thingPage, useMessages } from "
 import { composerPart, type EntryRendererProps, entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { EventCard } from "../shared/event-card.tsx";
 import { guarded, saying } from "../shared/guard.tsx";
+import { summary } from "../shared/summary.ts";
 import { type BackData, BackEntry, GlobalKind, NoteEntry, StandingKind } from "./contract.ts";
 import { GlobalSettings, GlobalView, StandingSettings, StandingView } from "./memory-view.tsx";
 import { messages } from "./messages.ts";
@@ -19,6 +20,7 @@ const NOTHING = [] as const;
 export default defineFacet((_host, self) => {
 	thingPage(self, StandingKind, {
 		title: messages.message("kindTitle"),
+		...summary(messages.message("standingLine")),
 		icon: NeurologyIcon,
 		views: [
 			{
@@ -35,6 +37,7 @@ export default defineFacet((_host, self) => {
 	});
 	thingPage(self, GlobalKind, {
 		title: messages.message("globalTitle"),
+		...summary(messages.message("globalLine")),
 		icon: NeurologyIcon,
 		views: [
 			{

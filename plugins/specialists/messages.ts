@@ -3,6 +3,7 @@ import { specialistsPlugin } from "./plugin.ts";
 export const messages = specialistsPlugin.messages({
 	en: {
 		kindTitle: "Specialists",
+		kindLine: "Specialists people talk to in this project",
 		tickRead: "See the specialists",
 		tickMemory: "Read what they remember",
 		tickUse: "Start chats with them",
@@ -70,6 +71,7 @@ export const messages = specialistsPlugin.messages({
 	},
 	de: {
 		kindTitle: "Spezialisten",
+		kindLine: "Spezialisten, mit denen man in diesem Projekt spricht",
 		tickRead: "Die Spezialisten sehen",
 		tickMemory: "Lesen, was sie sich merken",
 		tickUse: "Chats mit ihnen beginnen",
