@@ -48,13 +48,13 @@ const USED = /^(before(-.+)?\.json|at-boot(-[^.]+)?)$/;
 const tilde = (path) => (path.startsWith(`${homedir()}/`) ? `~${path.slice(homedir().length)}` : path);
 
 function parsed(args) {
-	const command = ["undo", "status"].includes(args[0]) ? args.shift() : "install";
-	const options = { install: ["--without-patches"], undo: ["--patches", "--all"], status: [] }[command];
+	const command = ["undo", "status", "repair"].includes(args[0]) ? args.shift() : "install";
+	const options = { install: ["--without-patches"], undo: ["--patches", "--all"], status: [], repair: [] }[command];
 	const flags = args.filter((arg) => options.includes(arg));
 	const [pi, name, ...rest] = args.filter((arg) => !options.includes(arg));
 	if (flags.length > 1 || (pi !== undefined && (pi !== "--pi" || !name || rest.length > 0))) {
 		console.error(
-			"usage: ultimate [--without-patches] [--yes] [--pi <name>]\n       ultimate status [--pi <name>]\n       ultimate undo [--patches | --all] [--pi <name>]\n       ultimate update | back … (`ultimate update --help`)\nThe Ultimate app of version 1 starts with: npx ultimate@1",
+			"usage: ultimate [--without-patches] [--yes] [--pi <name>]\n       ultimate status [--pi <name>]\n       ultimate repair [--pi <name>]\n       ultimate undo [--patches | --all] [--pi <name>]\n       ultimate update | back … (`ultimate update --help`)\nThe Ultimate app of version 1 starts with: npx ultimate@1",
 		);
 		process.exit(2);
 	}
@@ -95,7 +95,7 @@ const sources = () => asked("plugin", "sources").sources;
 const isFrom = (folder) => ({ source }) => source === `dir:${folder}`;
 
 /** Asks our setup in the running Pi something, over the socket Pi Roam's own command line uses. */
-function setup(args) {
+function setup(args, name = "ultimate-setup") {
 	const { data } = asked("paths");
 	// From inside the folder: a socket's path may be too long as a whole.
 	const from = process.cwd();
@@ -105,7 +105,7 @@ function setup(args) {
 		let text = "";
 		socket.setEncoding("utf8");
 		socket.setTimeout(60_000, () => socket.destroy(new Error("it didn't answer")));
-		socket.on("connect", () => socket.write(`${JSON.stringify({ kind: "command", name: "ultimate-setup", args })}\n`));
+		socket.on("connect", () => socket.write(`${JSON.stringify({ kind: "command", name, args })}\n`));
 		socket.on("data", (part) => {
 			text += part;
 			if (!text.includes("\n")) return;
@@ -703,8 +703,24 @@ async function undo() {
 	if (failed.length > 0) throw new Failure(`what this Pi had before Ultimate didn't come back. To bring it back:\n  ${failed.join("\n  ")}`);
 }
 
+/** Has the running Pi's setup give back now what Ultimate is to hold on it, and says what it found and did. */
+async function repair() {
+	const { status } = spawnSync(process.env.PI_ROAM, ["status", ...target], { stdio: "ignore" });
+	if (status !== 0) throw new Failure(`Pi Roam doesn't run. Start it with \`pi-roam${onPi}\`, then run this again.`);
+	const answer = await setup({}, "ultimate-repair");
+	if (answer.kind === "unknown")
+		throw new Failure(`this Pi's Ultimate can't repair yet, or its plugins are off. \`ultimate update${onPi}\` brings the newest; \`pi-roam plugin on ultimate.agent ultimate.setup${onPi}\` turns them on.`);
+	if (answer.kind !== "answer") throw new Failure(`the setup could not repair it: ${answer.error ?? answer.kind}`);
+	const { undone, held } = answer.value;
+	if (undone) return say(`Ultimate was taken off this Pi with \`ultimate undo\`, so nothing was given back. \`ultimate${onPi}\` sets it up again.`);
+	if (held.length === 0) return say("This Pi has no Ultimate above all projects with a session yet: nothing to repair. It comes once a model provider is chosen.");
+	for (const { given } of held)
+		say(given ? "Ultimate above all projects had lost its Admin role on this Pi. It has it again." : "Ultimate above all projects is Admin of this Pi, as it should be. Nothing was changed.");
+}
+
 try {
 	if (command === "status") say(summary().join("\n"));
+	else if (command === "repair") await repair();
 	else await (command === "undo" ? undo() : install());
 } catch (error) {
 	console.error(`ultimate: ${error.message}`);

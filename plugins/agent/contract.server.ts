@@ -1,6 +1,7 @@
 // For other plugins' server code: which session is a project's @ultimate or the global one, and what @ultimate is.
 import {
 	arr,
+	bool,
 	type Ctx,
 	method,
 	nul,
@@ -52,6 +53,10 @@ export type MainModel = (
 /** Whoever has such a setting (`ultimate.crew`), the first by its plugin's name. */
 export const MainModels = agentPlugin.registry<MainModel, MainModel>("main-models", { version: 1 });
 
+/** A global one's session, and whether its agents had to be given Admin of all of this Pi again. */
+export const Held = obj({ session: SessionId, given: bool() });
+export type Held = Static<typeof Held>;
+
 /** The global @ultimate for `ultimate.setup`, which makes it part of this Pi. Trusted: no caller is checked here. */
 export const GlobalSession = agentPlugin.local("global-session", {
 	version: 1,
@@ -61,5 +66,12 @@ export const GlobalSession = agentPlugin.local("global-session", {
 		keep: method(obj({ standing: StandingId, person: PersonId }), obj({ session: SessionId })),
 		/** Takes the power over this Pi from the session of every global one and archives it. Their memory stays. */
 		retire: method(obj({})),
+		/**
+		 * Gives the session of every global one that isn't retired or archived Admin of all of this Pi again where its agents
+		 * lost it, as owner `person`: what each one had (`given`: it was missing).
+		 */
+		admin: method(obj({ person: PersonId }), arr(Held)),
+		/** The sessions `admin` would give it to now. */
+		lost: method(obj({}), arr(SessionId)),
 	},
 });

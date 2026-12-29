@@ -1,29 +1,40 @@
 // The setup on the server: it runs when the plugin starts and at whatever may leave something to do: a model provider, a
 // project, Ultimate's session archived or deleted. And the two commands of the installer.
 import {
+	arr,
 	bool,
 	type Ctx,
 	contribute,
 	defineFacet,
 	type FacetHost,
 	invalid,
+	NO_THING,
 	obj,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
-	type SessionId,
+	SessionId,
+	ShareList,
+	type ShareRow,
 	type Static,
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { admitOwner, checkValue, ServerCommands, ServerRuntime, ThingKinds } from "@earendil-works/pi-roam/v1/server";
+import {
+	admitOwner,
+	checkValue,
+	ServerCommands,
+	ServerRuntime,
+	ThingKinds,
+	Things,
+} from "@earendil-works/pi-roam/v1/server";
 import { NowParts, Ultimates } from "../agent/contract.server.ts";
 import { SetupNow } from "./contract.ts";
 import { serveFound } from "./machine.ts";
 import { setupPlugin } from "./plugin.ts";
 import { folderOf } from "./project.ts";
-import { type Alone, inTurn, projectsIn, redo, setUp, undo, usesClaude } from "./steps.ts";
+import { type Alone, inTurn, projectsIn, redo, repair, setUp, undo, usesClaude } from "./steps.ts";
 import { SetupStore, STEPS, serveStore } from "./store.ts";
-import { checksLine } from "./told.ts";
+import { adminLine, checksLine } from "./told.ts";
 import { serveProjectSetup } from "./wanted.ts";
 
 /** The most steps kept in view: a project each. */
@@ -36,6 +47,7 @@ export default defineFacet((host) => {
 	serveStore(host);
 	/** One at a time: a setup still running would give Ultimate's session its power again after an undo. */
 	const alone = inTurn();
+	serveAdmins(host);
 	serveSetup(host, alone);
 	serveProjectSetup(host, alone);
 	serveFound(host);
@@ -65,7 +77,69 @@ export default defineFacet((host) => {
 	);
 });
 
+/** The sessions whose agents have their own Admin row in Share's list of Pi. */
+const adminsIn = (rows: readonly ShareRow[]): SessionId[] =>
+	rows
+		.flatMap(({ party, rowHere, set }) =>
+			party.kind === "agent" && rowHere && set === "admin" ? [party.session] : [],
+		)
+		.sort();
+
+/** The sessions whose agents have their own Admin row at Pi, live. */
+const PiAdmins = setupPlugin.local("admins", { version: 1, params: {}, members: { sessions: arr(SessionId) } });
+
+function serveAdmins(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(PiAdmins, (_params, self) => {
+		const runtime = self.registry(ServerRuntime);
+		return {
+			// Share's list takes Pi's own id, which only a call answers.
+			sessions: self.follow<SessionId[]>(async (observer, context) => {
+				const { host } = runtime.value;
+				const pi = await host.root(async (root) => (await root.get(Things, {})).pi({}, root), context);
+				const shared = host.hold(ShareList, { workspace: pi, thing: NO_THING }, context);
+				const watch = await shared.list.watch(context);
+				let last = adminsIn(watch.value.rows);
+				watch.start(async (call) => {
+					if (call.kind !== "value") return;
+					const value = adminsIn(call.value.rows);
+					// A change of anybody else's role there is none of the setup's.
+					if (value.join() === last.join()) return;
+					last = value;
+					observer.advance({ kind: "value", value, ops: [["r", value]], retired: false }, context);
+				});
+				return {
+					value: last,
+					detach: () => {
+						void watch.stop();
+						shared.release();
+					},
+				};
+			}),
+		};
+	});
+}
+
 function serveSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone): void {
+	// Whose agents are Admin of all of this Pi: one that lost it gets it back at once.
+	contribute(host, setupPlugin.id("admins-kept"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.on(self.get(PiAdmins, {}).sessions, (_now, ctx) =>
+			alone(() => runtime.value.host.root((root) => setUp(runtime.value.host, root), ctx)),
+		);
+	});
+	// `ultimate repair`'s, over the same socket; an object of its own, as one object gives one command.
+	contribute(host, setupPlugin.id("repair"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.contribute(ServerCommands, {
+			name: "ultimate-repair",
+			run: async (ctx, args) => {
+				const wrong = checkValue(obj({}), args);
+				if (wrong !== undefined) throw new Error(`ultimate-repair: ${wrong}`);
+				const { host } = runtime.value;
+				return alone(() => host.root(repair, ctx));
+			},
+		});
+	});
 	contribute(host, setupPlugin.id("setup"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const { children } = self.get(Workspace, { workspace: PI_WORKSPACE });
@@ -102,7 +176,8 @@ function serveSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone): void {
 		});
 		self.contribute(NowParts, {
 			name: setupPlugin.name,
-			lines: (session: SessionId, ctx) => checksLine(session, ctx),
+			lines: async (session: SessionId, ctx) => [...(await adminLine(ctx)), ...(await checksLine(session, ctx))],
+			above: adminLine,
 		});
 	});
 }

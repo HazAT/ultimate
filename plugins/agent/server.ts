@@ -11,6 +11,7 @@ import {
 	PI_WORKSPACE,
 	Pi,
 	type PiRoamPrincipal,
+	type SessionId,
 	sessionOf,
 	until,
 	Workspace,
@@ -18,12 +19,21 @@ import {
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { OwnerAccess, Things, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
 import { peopleWith } from "../shared/admit.ts";
-import { GlobalNow, GlobalSession, MainModels, Ultimates } from "./contract.server.ts";
+import { GlobalNow, GlobalSession, type Held, MainModels, Ultimates } from "./contract.server.ts";
 import { AboveAll, GlobalKind, StandingKind } from "./contract.ts";
 import { MEMORY_LIMIT } from "./memory.ts";
 import { messages } from "./messages.ts";
 import { serveNow } from "./now.ts";
-import { GLOBAL_NAME, notOwner, ownerOnly, SESSION_NAME, StandingSession, serveSession } from "./session.ts";
+import {
+	GLOBAL_NAME,
+	isAdmin,
+	keptSession,
+	notOwner,
+	ownerOnly,
+	SESSION_NAME,
+	StandingSession,
+	serveSession,
+} from "./session.ts";
 import { AgentStore, type StandingRow, serveStore } from "./store.ts";
 
 /** The most @ultimates kept in view. */
@@ -70,6 +80,22 @@ export default defineFacet((host) => {
 			for (const standing of await (await ctx.get(AgentStore, {})).globals({}, ctx))
 				await (await ctx.get(StandingSession, { standing })).retire({}, ctx);
 			return null;
+		},
+		admin: async ({ person }, ctx) => {
+			const held: Held[] = [];
+			for (const standing of await (await ctx.get(AgentStore, {})).globals({}, ctx)) {
+				const one = await (await ctx.get(StandingSession, { standing })).admin({ person }, ctx);
+				if (one !== null) held.push(one);
+			}
+			return held;
+		},
+		lost: async (_args, ctx) => {
+			const lost: SessionId[] = [];
+			for (const standing of await (await ctx.get(AgentStore, {})).globals({}, ctx)) {
+				const session = await keptSession(standing, ctx);
+				if (session !== null && !(await isAdmin(session, ctx))) lost.push(session);
+			}
+			return lost;
 		},
 	}));
 	serveUltimate(host, StandingKind);

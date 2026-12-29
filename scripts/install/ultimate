@@ -1,6 +1,6 @@
 #!/bin/sh
 # Turns this machine into Ultimate on Pi Roam, updates it, or takes it off again:
-# ultimate [--without-patches] [--yes] [--pi <name>], ultimate status [--pi <name>], ultimate undo [--patches | --all] [--pi <name>],
+# ultimate [--without-patches] [--yes] [--pi <name>], ultimate status [--pi <name>], ultimate repair [--pi <name>], ultimate undo [--patches | --all] [--pi <name>],
 # ultimate update [--pi-roam <build>] [--ultimate <version>] [--status] [--pi <name>], ultimate back [--data] [--status] [--pi <name>]
 # It needs git, and curl or wget where Pi Roam is missing: then it installs Pi Roam with pi.dev's own installer first. It fetches
 # the plugins into a folder of its own and leaves the rest to `ultimate.mjs` there. No npm. In a function, so that a download cut off
@@ -186,7 +186,7 @@ main() {
 	[ -n "$pi" ] || [ ! -x "$HOME/.local/bin/pi-roam" ] || pi=$HOME/.local/bin/pi-roam
 	if [ -z "$pi" ]; then
 		case ${1:-} in
-		update | back | status) fail "Pi Roam is missing. \`$folder/ultimate/ultimate\` installs it, and Ultimate." ;;
+		update | back | status | repair) fail "Pi Roam is missing. \`$folder/ultimate/ultimate\` installs it, and Ultimate." ;;
 		undo)
 			[ -e "$ours" ] || fail "Pi Roam is missing, so there is nothing to take Ultimate off."
 			unlink_ours
@@ -198,7 +198,7 @@ main() {
 		command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || fail "curl or wget is missing, which installs Pi Roam. Install one, then run this again."
 	fi
 
-	case ${1:-} in undo | update | back | status) ;; *) identity ;; esac
+	case ${1:-} in undo | update | back | status | repair) ;; *) identity ;; esac
 	fresh=1
 	[ ! -e "$folder/ultimate/ultimate.mjs" ] || fresh=0
 
@@ -209,7 +209,7 @@ main() {
 		node=$(node_of "$pi")
 		PI_ROAM=$pi exec "$node" "$folder/ultimate/update.mjs" "$@" </dev/null
 		;;
-	status)
+	status | repair)
 		[ -e "$folder/ultimate/ultimate.mjs" ] || fail "Ultimate isn't installed by this command here ($folder/ultimate)."
 		node=$(node_of "$pi")
 		PI_ROAM=$pi exec "$node" "$folder/ultimate/ultimate.mjs" "$@" </dev/null

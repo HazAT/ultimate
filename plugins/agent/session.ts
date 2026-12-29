@@ -14,12 +14,16 @@ import {
 	invalid,
 	isChordError,
 	method,
+	NO_THING,
+	nul,
 	obj,
 	PersonId,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	SessionId,
+	ShareList,
 	sessionOf,
+	union,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -28,7 +32,7 @@ import {
 import { makeWorkspace, OwnerAccess, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { settled } from "../shared/errors.ts";
-import { type MainModel, MainModels } from "./contract.server.ts";
+import { Held, type MainModel, MainModels } from "./contract.server.ts";
 import { StandingId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { agentPlugin } from "./plugin.ts";
@@ -49,6 +53,8 @@ export const StandingSession = agentPlugin.local("session", {
 		end: method(obj({})),
 		/** As `end`, for a thing that stays, with its memory: the next `keep` makes a new session. */
 		retire: method(obj({})),
+		/** The global one's session gets its Admin of all of this Pi again, as `person`; `null`: it has no session to give it. */
+		admin: method(obj({ person: PersonId }), union([Held, nul()])),
 	},
 });
 
@@ -88,6 +94,15 @@ export function serveSession(host: FacetHost<PiRoamPrincipal>): void {
 					// First: from here on nothing makes it a session, whatever is cut off.
 					await (await ctx.get(AgentStore, {})).retire({ standing, retired: true }, ctx);
 					return retired(standing, runtime.value.host, ctx);
+				}),
+			// In turn with `retire`: one given after it would outlive the undo.
+			admin: ({ person }) =>
+				queued(async (ctx) => {
+					const session = await keptSession(standing, ctx);
+					if (session === null) return null;
+					if (await isAdmin(session, ctx)) return { session, given: false };
+					await makeAdmin(session, person, runtime.value.host, ctx);
+					return { session, given: true };
 				}),
 		};
 	});
@@ -145,6 +160,29 @@ async function ensured(
 		await store.named({ standing }, ctx);
 	}
 	return { session };
+}
+
+/**
+ * The session of global @ultimate `standing` that is to be Admin of all of this Pi: not retired, made and named (a make under
+ * way gives it its role itself), and not archived; else `null`. A project's @ultimate has none.
+ */
+export async function keptSession(standing: StandingId, ctx: Ctx<PiRoamPrincipal>): Promise<SessionId | null> {
+	const store = await ctx.get(AgentStore, {});
+	if ((await store.maker({ standing }, ctx)) === null || (await store.isRetired({ standing }, ctx))) return null;
+	const [row] = (await store.standings.one.page({ standing }, 1, ctx)).items;
+	if (!row?.session || row.making !== "") return null;
+	const [state] = await (await ctx.get(Things, {})).archivedOf({ workspaces: [row.session] }, ctx);
+	return state?.archived === false ? sessionOf(row.session) : null;
+}
+
+/** Whether `session`'s agents have a row of their own at Pi that makes them Admin of all of it. */
+export async function isAdmin(session: SessionId, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	const pi = await (await ctx.get(Things, {})).pi({}, ctx);
+	const watch = await (await ctx.get(ShareList, { workspace: pi, thing: NO_THING })).list.watch(ctx);
+	await watch.stop();
+	return watch.value.rows.some(
+		({ party, rowHere, set }) => party.kind === "agent" && party.session === session && rowHere && set === "admin",
+	);
 }
 
 /** Makes `session`'s agents Admin of all of this Pi, as owner `person`: Pi Roam lets only a person give a role. */
