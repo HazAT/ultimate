@@ -274,8 +274,8 @@ export const ProjectBlock = memo(function ProjectBlock({
 				unreads,
 				seen.flatMap(({ workspace }) => (workspace === ultimate ? [] : [workspace])),
 			);
-	// Who works or waits for this person: @ultimate and the lander always, at rest too, then its coordinators from the
-	// oldest, its specialists, then anybody else.
+	// Who works or waits for this person: @ultimate first and the lander last, both at rest too; between them its
+	// coordinators from the oldest, so none moves when another rests, then anybody else. Its specialists, oldest first too.
 	const atWorkAt = (
 		session: string,
 		who: AtWork["who"],
@@ -292,6 +292,26 @@ export const ProjectBlock = memo(function ProjectBlock({
 					more: goalWaits(project, you),
 					always: true,
 				})),
+		...branches.toReversed().flatMap(({ branch }) => {
+			const item = items.get(branch);
+			if (item === undefined || isFinished(item.branch.state)) return [];
+			const session = item.row?.workspace ?? `branch ${branch}`;
+			return atWorkAt(session, "branch", isAtWork(item.state, item.row), { hue: item.branch.hue });
+		}),
+		// One square per specialist. Chats come newest first; session ids grow with time.
+		...specialists
+			.toSorted((a, b) => (a.chats.at(-1) ?? "").localeCompare(b.chats.at(-1) ?? ""))
+			.flatMap(({ id }) => {
+				const own = (chatsOf.get(id) ?? []).flatMap((session) => others.get(session) ?? []);
+				const working = own.some((each) => isAtWork(stateOf(each, asking, testing, now), each));
+				const more = own.reduce((sum, { workspace }) => sum + (unreads.get(workspace)?.waits ?? 0), 0);
+				return atWorkAt(`specialist ${id}`, "specialist", working, { hue: SPECIALIST_HUE, more });
+			}),
+		...[...others.values()].flatMap((each) =>
+			chats.has(each.workspace)
+				? []
+				: atWorkAt(each.workspace, "other", isAtWork(stateOf(each, asking, testing, now), each)),
+		),
 		...(lander === undefined
 			? []
 			: atWorkAt(
@@ -300,24 +320,6 @@ export const ProjectBlock = memo(function ProjectBlock({
 					handed.some(({ state }) => state === "landing"),
 					{ always: true },
 				)),
-		...branches.toReversed().flatMap(({ branch }) => {
-			const item = items.get(branch);
-			if (item === undefined || isFinished(item.branch.state)) return [];
-			const session = item.row?.workspace ?? `branch ${branch}`;
-			return atWorkAt(session, "branch", isAtWork(item.state, item.row), { hue: item.branch.hue });
-		}),
-		// A specialist's, in its colour, for all its chats.
-		...specialists.flatMap(({ id }) => {
-			const own = (chatsOf.get(id) ?? []).flatMap((session) => others.get(session) ?? []);
-			const working = own.some((each) => isAtWork(stateOf(each, asking, testing, now), each));
-			const more = own.reduce((sum, { workspace }) => sum + (unreads.get(workspace)?.waits ?? 0), 0);
-			return atWorkAt(`specialist ${id}`, "specialist", working, { hue: SPECIALIST_HUE, more });
-		}),
-		...[...others.values()].flatMap((each) =>
-			chats.has(each.workspace)
-				? []
-				: atWorkAt(each.workspace, "other", isAtWork(stateOf(each, asking, testing, now), each)),
-		),
 	];
 	// Folded, an @ultimate at rest with nothing new for this person says nothing below the name: the project's age ends the name's line.
 	// Not in the project one is in, folded too. Whether it rests waits while rows keep their places; going there doesn't.

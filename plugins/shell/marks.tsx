@@ -250,8 +250,8 @@ export function HeadSign({ row }: { readonly row: RailRow }) {
 }
 
 /**
- * Its end, drawn: a square for each who works, evenly apart. @ultimate's and the lander's first, faint at rest, then the
- * coordinators' and anybody else's; the specialists' in a row of their own below. The age only while nobody works.
+ * Its end, drawn: a square for each who works, evenly apart. @ultimate's first and the lander's last, faint at rest, the
+ * coordinators' and anybody else's between them; the specialists' in a row of their own below. The age only while nobody works.
  */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
