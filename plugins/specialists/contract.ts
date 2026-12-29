@@ -255,10 +255,11 @@ export type AskedData = {
 export const Asked = specialistsPlugin.entry<AskedData>("asked");
 
 /**
- * What came of it, in the asking chat. `asks`: it asked people there something (`said` its first sentence); `failed`, `stopped`,
+ * What came of it, in the asking chat. `asks`: it asked people there something with a card (`said` its first sentence), whose
+ * answer is followed; `talked`: somebody wrote there before the card was answered, so nothing more is followed; `failed`, `stopped`,
  * `archived`, `gone`: no answer; `unclear`: it ended, and no answer can be told for certain.
  */
-export type AnswerEnd = "answered" | "asks" | "failed" | "stopped" | "archived" | "gone" | "unclear";
+export type AnswerEnd = "answered" | "asks" | "talked" | "failed" | "stopped" | "archived" | "gone" | "unclear";
 export type AnswerData = {
 	readonly to: SessionId;
 	readonly id: SpecialistId;
@@ -268,5 +269,7 @@ export type AnswerData = {
 	readonly said: string;
 	/** `said` is only its start. */
 	readonly cut?: true;
+	/** What it said stays in its chat, which is Private now or closed to somebody who reads the asking one. */
+	readonly closed?: true;
 };
 export const Answer = specialistsPlugin.entry<AnswerData>("answer");

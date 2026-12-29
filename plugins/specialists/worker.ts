@@ -51,6 +51,7 @@ import { givenOf, isGiven, missingTools, namesOf, onlyGroups, onlySkills } from 
 import { AnswerOf, SAID_MAX } from "./own.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { identity, memoryText, type Other, specialistText, subjectText, ultimateText } from "./prompt.ts";
+import { replyOf, withCard } from "./reply.ts";
 import { askSpecialist, askUltimate, commitFiles, look, recall, remember, setSubject, task } from "./tools.ts";
 
 const OWN = "specialist";
@@ -71,6 +72,9 @@ const HELPERS_OWN = [
 
 type Text = string | undefined | Promise<string | undefined>;
 
+/** How a question's answer is read: the tool by which an agent asks people, and as much of an answer as is told. */
+const READING = { ask: ASK, max: SAID_MAX };
+
 /** How far the time a file was changed may lie behind the clock, in ms. */
 const CLOCK_MS = 20;
 
@@ -83,12 +87,19 @@ export default defineFacet((host) => {
 		AnswerOf,
 		(_params, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
+			const opened = async (context: Context) => {
+				const open = (await until(harness, (now) => now !== undefined, context))!;
+				await open.ready(context);
+				return open;
+			};
 			return {
 				look: async ({ conversation, request, known }, context) => {
-					const open = (await until(harness, (now) => now !== undefined, context))!;
-					await open.ready(context);
-					return answerOf(open, conversation, request, known, { ask: ASK, max: SAID_MAX }, context);
+					const open = await opened(context);
+					const looked = await answerOf(open, conversation, request, known, READING, context);
+					return withCard(open, conversation, request, looked, ASK, context);
 				},
+				after: async ({ conversation, ...card }, context) =>
+					replyOf(await opened(context), conversation, card, READING, context),
 			};
 		},
 		{
