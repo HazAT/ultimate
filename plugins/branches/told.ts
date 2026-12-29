@@ -272,8 +272,8 @@ async function ultimateOf(project: WorkspaceId, session: SessionId, root: Root):
 /**
  * What was said in branch's session `chat`, for @ultimate `ultimate` in `session`: as kept when it was archived, or now while
  * it is live. Refused while it is Private, somebody who may open @ultimate's session or its project may not read it (a
- * session made for these words stands there), or it is in another project, as Pi Roam does with a live one. Nothing is
- * kept of one closed so at its archiving.
+ * session made for these words stands there), or it is in another project, as Pi Roam does with a live one; an archived
+ * one's copy only where owners alone may open both.
  */
 async function saidTo(
 	session: SessionId,
@@ -298,14 +298,13 @@ async function saidTo(
 				"nothing is kept of this chat: its session was archived before chats were kept, was Private or didn't answer then, or was restored and archived again since. While a person has it restored from the archive, you can read it here",
 			);
 		said = kept?.said;
-		// One kept before who may read it was asked, or for another project, only where owners alone read along.
+		// Who was let into the archived session alone, or kept out of it, nobody can ask: owners may open it all the same.
 		if (
 			kept !== null &&
-			kept.checked !== place &&
 			((await othersOpen(session, host, root)) || (place !== undefined && (await othersOpen(place, host, root))))
 		)
 			throw refused(
-				"this chat was kept before it was asked who may read it, or for another project, and somebody here who is no owner of this Pi might not have been let into it. While a person has it restored from the archive, you can read it here",
+				"this branch's session is archived, and what was kept of it is read only where owners of this Pi alone may open this session and its project: nobody can tell any more who else could read it. While a person has it restored from the archive, you can read it here",
 			);
 	} else {
 		said = (await chatOf(chat, root))?.said;

@@ -163,7 +163,7 @@ const projectOfReader = async (reader: SessionId, root: Root) =>
 	(await root.get(Workspace, { workspace: reader })).info.value.parent;
 
 const KEPT_ONWARD =
-	"that session is archived, and what is read here for `shared` goes on into a session that somebody who is no owner of this Pi may open: nobody can tell any more whether they could read it. `ultimate__branches__repository__chat` gives its words where they may go on";
+	"that session is archived, and what is read here for `shared` goes on into a session that somebody who is no owner of this Pi may open: nobody can tell any more whether they could read it.";
 
 const CLOSED_ONWARD =
 	"somebody who may open this project may not read that chat, and what is read here for `shared` goes on into a session they may read: nothing of it goes there";

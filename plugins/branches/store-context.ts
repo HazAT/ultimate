@@ -6,18 +6,7 @@ import type { Bell } from "./asking.ts";
 import { WakesLater } from "./contract.server.ts";
 import type { BranchId, SubmissionId } from "./contract.ts";
 import { newLog } from "./log.ts";
-import {
-	Branches,
-	Changes,
-	Chats,
-	Checked,
-	Hues,
-	Landings,
-	Notes,
-	Outputs,
-	Repositories,
-	Submissions,
-} from "./tables.ts";
+import { Branches, Changes, Chats, Hues, Landings, Notes, Outputs, Repositories, Submissions } from "./tables.ts";
 import { newWaits } from "./waits.ts";
 
 export const RERUN = { resume: "rerun" } as const;
@@ -28,7 +17,6 @@ export function storeOf(self: StoreSelf<PiRoamPrincipal>) {
 	const changes = self.table(Changes);
 	const submissions = self.table(Submissions);
 	const chats = self.table(Chats);
-	const checked = self.table(Checked);
 	const notes = self.table(Notes);
 	const hues = self.table(Hues);
 	const landings = self.table(Landings);
@@ -55,7 +43,6 @@ export function storeOf(self: StoreSelf<PiRoamPrincipal>) {
 		changes,
 		submissions,
 		chats,
-		checked,
 		notes,
 		hues,
 		landings,

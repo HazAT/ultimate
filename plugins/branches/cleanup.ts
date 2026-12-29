@@ -16,9 +16,8 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { agentsOf } from "../shared/agents.ts";
-import { isClosed } from "../shared/closed.ts";
 import { isLive } from "./asking.ts";
 import { ArchivedNow, chatOf } from "./chats.ts";
 import type { BranchId } from "./contract.ts";
@@ -151,11 +150,7 @@ async function idle({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrinc
 	}
 }
 
-async function archive(
-	{ session }: Pick<Finished, "session">,
-	host: ServerRuntime["host"],
-	ctx: Ctx<PiRoamPrincipal>,
-): Promise<void> {
+async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	if (session === null || !(await isLive(session, ctx))) return;
 	const { parent } = (await ctx.get(Workspace, { workspace: session })).info.value;
 	if (parent === null) throw new Error(`session ${session} is in no project`);
@@ -165,11 +160,7 @@ async function archive(
 		reportError(`branches: keeping the chat of session ${session}`, error, ctx);
 		return undefined;
 	};
-	// Who was kept out of it nobody can ask afterwards: one closed to somebody of its project is kept as a Private one,
-	// looked at again once it was read.
-	const closed = () => isClosed({ session, project: parent }, host, ctx);
-	const read = (await closed()) ? undefined : await chatOf(session, ctx).catch(failed);
-	const chat = read !== undefined && !(await closed()) ? read : undefined;
+	const chat = await chatOf(session, ctx).catch(failed);
 	await setArchived(parent, session, true, ctx);
 	const by = epochNow();
 	if (chat === undefined) return;
@@ -177,7 +168,7 @@ async function archive(
 	// Restored and archived again already: it may have become Private in between.
 	if (!row || row.archivedAt > by) return;
 	const store = await ctx.get(BranchesStore, {});
-	await store.keepChat({ session, archivedAt: row.archivedAt, project: parent, ...chat }, ctx).catch(failed);
+	await store.keepChat({ session, archivedAt: row.archivedAt, ...chat }, ctx).catch(failed);
 }
 
 /** Brings back what this cleanup put away of a branch that is kept after all. */

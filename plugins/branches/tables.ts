@@ -221,16 +221,6 @@ export const ChatsV1 = branchesPlugin.table("chats", {
 export const Chats = evolveTable(ChatsV1, (t) => t.add("steps", opt(json(arr(ChatStep), { version: 1 }))));
 
 /**
- * The project everybody of whom could read a kept chat when it was archived (`cleanup.ts`), by its session; a chat kept
- * without one was kept before that was asked. A table of its own, no version of `Chats`, for the same reason as `Notes`.
- */
-export const Checked = branchesPlugin.table("checked", {
-	version: 1,
-	columns: { session: SessionId, archivedAt: EpochMs, project: WorkspaceId },
-	key: ["session"],
-});
-
-/**
  * The note a branch was concluded with last, by its session, with which it goes. A table of its own, no version of another:
  * the code before it still opens the store, so a revert can take it back.
  */

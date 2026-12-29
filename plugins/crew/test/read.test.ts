@@ -143,6 +143,10 @@ it("with `shared` refuses a chat that somebody who may open this project may not
 		});
 	const closed = (session: SessionId, project: WorkspaceId) =>
 		w.asServer((ctx) => isClosed({ session, project }, w.server.host, ctx));
+	// This chat itself, as the self-improvement pass asks before it starts a coordinator in the project.
+	const self = tried("tools.ultimate__crew__tools__read_chat({ shared: true, after: 1000000000 })");
+	const [mine] = await asked(w.owner, self);
+	assert.match(mine!, /"steps":\[\]/);
 	await shut(ultimate);
 	// Closed to Quinn as a whole, and by its agent alone.
 	const whole = await worked(w.project);
@@ -151,13 +155,14 @@ it("with `shared` refuses a chat that somebody who may open this project may not
 	await shut(whole);
 	await shut(alone, await agentOf(alone));
 
-	const [a, aShared, b, bShared, c] = await asked(
+	const [a, aShared, b, bShared, c, closedHere] = await asked(
 		w.owner,
 		read(whole),
 		read(whole, true),
 		read(alone),
 		read(alone, true),
 		read(open, true),
+		self,
 	);
 	// Here, where Quinn doesn't read, they may be read; nothing of them goes on to where Quinn does.
 	assert.match(a!, /"tool":"codemode"/);
@@ -167,6 +172,7 @@ it("with `shared` refuses a chat that somebody who may open this project may not
 		assert.doesNotMatch(refused, /codemode|Look into it/);
 	}
 	assert.match(c!, /"tool":"codemode"/);
+	assert.match(closedHere!, /^refused: .*somebody who may open this project may not read that chat/s);
 
 	// What escalation, landing's words and a branch's kept chat ask.
 	assert.equal(await closed(whole, w.project), true);

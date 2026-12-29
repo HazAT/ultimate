@@ -12,13 +12,12 @@ For @ultimate, once somebody asked for a pass, in whatever words, or the automat
 2. Write down from this conversation what went wrong since the last pass: what people corrected, what failed or was tried twice, where you
    needed a push, what you told somebody wrongly. One line each, with the branch's title or a few words of the quote to find it by.
    Nothing went wrong: say that. A branch whose session is Private you call "a Private branch" there, without its title or what it did.
-3. Run this script as it is, with your lines in `WRONG` and this session's id, which `<where>` names, in `ME`. It collects what people wrote here and in the finished branches since the last
+3. Run this script as it is, with your lines in `WRONG`. It collects what people wrote here and in the finished branches since the last
    pass, and the branches' failed tool calls with their arguments and errors (with `read_chat`; where that is refused, their words alone), without any of it coming into your context, and starts the coordinator with it. Everybody in the project can read what it sends, as
-   they can the chats it comes from. A branch whose session is Private, or whose chat somebody who reads here or may open the project may not read, is left out with its title; owners alone reading here changes nothing about that. A line of yours that names a branch left out is left out too. If this session is Private, or somebody who may open the project may not read it, it starts nothing: say so, and only compact.
+   they can the chats it comes from. A branch whose session is Private, or whose chat somebody who reads here or may open the project may not read, is left out with its title; owners alone reading here changes nothing about that. A line of yours that names a branch left out, by its title or its session, is left out too. If this session is Private, or somebody who may open the project may not read it, it starts nothing: say so, and only compact.
 
 ```js
 const WRONG = `- …`;
-const ME = "…";
 const SAME = "Self-improvement";
 const STARTED = "The self-improvement pass has started.";
 const PLUGINS = ["Branches", "Test", "Automations", "Ultimate"];
@@ -44,13 +43,14 @@ const END = 1e9;
 // The coordinator stands in the project: everybody who may open it has to be able to read this chat too.
 async function readable() {
 	try {
-		const { title } = await tools.ultimate__crew__tools__read_chat({ session: ME, shared: true, after: END });
-		return me.startsWith(title.replace(/…$/, ""));
+		// Without `session` it reads this chat.
+		await tools.ultimate__crew__tools__read_chat({ shared: true, after: END });
+		return true;
 	} catch {
 		return false;
 	}
 }
-if (!(await readable())) return "Somebody who may open this project may not read this chat, or ME isn't this session's id: no pass was started.";
+if (!(await readable())) return "Somebody who may open this project may not read this chat: no pass was started.";
 
 const { branches, more } = await tools.ultimate__branches__repository__list({});
 const last = branches.findIndex(({ title }) => title === SAME);
@@ -199,9 +199,10 @@ for (const [at, { session, head, lines }] of chats.entries()) {
 	for (const each of lines) if (await cleared(each)) kept.push(each);
 	branchTexts.push([head, ...kept].join("\n"));
 }
-const wrong = WRONG.split("\n")
-	.filter((each) => !unsaid.some((title) => each.toLowerCase().includes(title)))
-	.join("\n");
+const wrongLines = [];
+for (const each of WRONG.split("\n"))
+	if (!unsaid.some((title) => each.toLowerCase().includes(title)) && (await cleared(each))) wrongLines.push(each);
+const wrong = wrongLines.join("\n");
 const hereLines = [];
 for (const each of here) if (await cleared(each)) hereLines.push(each);
 

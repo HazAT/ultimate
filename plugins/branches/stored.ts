@@ -68,7 +68,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 20, // the project a kept chat was checked for
+	version: 19, // a kept chat's steps
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -200,18 +200,10 @@ export const BranchesStore = branchesPlugin.local("store", {
 		discard: method(obj({ branch: BranchId, work: str() }), Branch),
 		/** Who the owners are now: a yes of anyone else is void, also once they are one again. */
 		owned: method(obj({ owners: arr(PersonId) })),
-		/**
-		 * Keeps what was said in branch's session `session` until it was archived at `archivedAt`, which everybody who may open
-		 * `project` could read; nothing once it was deleted.
-		 */
-		keepChat: method(
-			obj({ session: SessionId, archivedAt: EpochMs, project: WorkspaceId, said: arr(Said), steps: arr(Step) }),
-		),
-		/** What was kept of session `session`, and the project it was checked for (`null`: kept before that was asked). */
-		chat: method(
-			obj({ session: SessionId }),
-			union([obj({ archivedAt: EpochMs, said: arr(Said), checked: union([WorkspaceId, nul()]) }), nul()]),
-		),
+		/** Keeps what was said in branch's session `session` until it was archived at `archivedAt`; nothing once it was deleted. */
+		keepChat: method(obj({ session: SessionId, archivedAt: EpochMs, said: arr(Said), steps: arr(Step) })),
+		/** What was kept of session `session`. */
+		chat: method(obj({ session: SessionId }), union([obj({ archivedAt: EpochMs, said: arr(Said) }), nul()])),
 		/** The steps kept of session `session`, and where its branch was made; `null`: none kept, as before version 2 of the table. */
 		steps: method(
 			obj({ session: SessionId }),

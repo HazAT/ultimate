@@ -43,20 +43,7 @@ const ARCHIVE_LOOK_MS = 60 * 60_000;
 const AWAY_FOR = 2 * 60_000;
 
 export function serveCleanup(
-	{
-		self,
-		repositories,
-		branches,
-		changes,
-		submissions,
-		chats,
-		checked,
-		notes,
-		hues,
-		landings,
-		outputs,
-		runtime,
-	}: Store,
+	{ self, repositories, branches, changes, submissions, chats, notes, hues, landings, outputs }: Store,
 	{ tellStarter, cloneOf }: Pick<Reports, "tellStarter" | "cloneOf">,
 ) {
 	const cleans: JobHandle<{ branch: BranchId }, unknown, undefined> = self.job(CleanJob, {
@@ -136,7 +123,7 @@ export function serveCleanup(
 				return {};
 			// One archived meanwhile, by a person, stays as they left it, also once they restore it.
 			await ACTS.idle(row, ctx);
-			await ACTS.archive(row, runtime.value.host, ctx);
+			await ACTS.archive(row, ctx);
 			await self.tx(async (tx) => {
 				const now = await tx.get(branches, { branch });
 				if (now?.cleanup !== "done" || now.archiveAt !== row.archiveAt) return;
@@ -193,7 +180,6 @@ export function serveCleanup(
 	/** In `tx`: drops what was kept of the chat of `session`, which is gone. */
 	const dropWords = (tx: Tx, session: SessionId) => {
 		tx.delete(chats, { session });
-		tx.delete(checked, { session });
 		tx.delete(notes, { session });
 	};
 	/** In `tx`: drops a retired repository once all its branches are cleaned up. */
