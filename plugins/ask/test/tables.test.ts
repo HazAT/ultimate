@@ -105,6 +105,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.loader.ran 1": "1db7d38310cacf4e",
 	"ultimate.setup.steps 1": "729b0fa4c3ec0b65",
 	"ultimate.specialists.asks 1": "c83a07c3926136b4",
+	"ultimate.specialists.asks 2": "1ae97a37223d621a",
 	"ultimate.specialists.chats 1": "e4526a4d943ecad6",
 	"ultimate.specialists.chats 2": "0f967e1b5eb7ed04",
 	"ultimate.specialists.claims 1": "432c8e4650cda51f",
