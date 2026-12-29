@@ -36,6 +36,7 @@ import {
 	Homes,
 	Chats as SpecialistChats,
 	Memories as SpecialistMemories,
+	Models as SpecialistModels,
 	Specialists,
 } from "../../specialists/store.ts";
 import { Marks } from "../../unread/store.ts";
@@ -108,6 +109,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.specialists.claims 1": "432c8e4650cda51f",
 	"ultimate.specialists.homes 1": "515e2fc8b3d6819f",
 	"ultimate.specialists.memories 1": "416b392fe94ba3fc",
+	"ultimate.specialists.models 1": "0134d0cda681d2b0",
 	"ultimate.specialists.specialists 1": "44ba5628de0dc831",
 	"ultimate.unread.marks 1": "1c6572b9be091ef4",
 };
@@ -117,7 +119,8 @@ it("keeps every version of every table as it was recorded", () => {
 		...[Globals, Memories, Retired, Standings, Asks, Drafts, TodoTable, Runs, Cards, Rows, Spend],
 		...[Branches, Changes, Chats, Hues, Landings, Notes, Outputs, Previews, Repositories, Submissions],
 		...[Crossings, Links, Moved, Handoffs, Passes, Boards, Goals, Loaded, Ran, Steps],
-		...[SpecialistAsks, Claims, Homes, SpecialistMemories, Specialists, SpecialistChats, Marks],
+		...[SpecialistAsks, Claims, Homes, SpecialistMemories, SpecialistModels, Specialists],
+		...[SpecialistChats, Marks],
 	];
 	const versions: TableDefinition[] = [];
 	for (const table of newest) {

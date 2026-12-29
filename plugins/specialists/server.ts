@@ -387,6 +387,8 @@ export default defineFacet((host, self) => {
 		workspaceGone: async (workspace, ctx) => {
 			await (await ctx.get(SpecialistsStore, {})).forget({ workspace }, ctx);
 		},
+		// A page from before the models asks only for what version 3 had.
+		accepts: { 3: {} },
 	});
 });
 

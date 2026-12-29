@@ -165,12 +165,13 @@ export function useFamilyModels(workspace: WorkspaceId) {
 	const thing = row && idOf(FamiliesKind, row);
 	const hold = useThing(FamiliesKind, workspace, thing, READ);
 	const offered = useSessionModels(workspace, "new");
-	const startsOn = (family: RowName | null | undefined): string | undefined => {
+	/** `none`: what it starts on when nothing is set for it. */
+	const startsOn = (family: RowName | null | undefined, none = t("starters")): string | undefined => {
 		if (family === undefined || listed.kind !== "ready") return undefined;
-		if (family === null || inEffect === undefined) return t("starters");
+		if (family === null || inEffect === undefined) return none;
 		if (hold.kind !== "ready") return undefined;
 		const choice = hold.held.data.families[family];
-		return choice === null ? t("starters") : chosen(choice);
+		return choice === null ? none : chosen(choice);
 	};
 	/** A model picked, in words. */
 	const chosen = (choice: ModelChoice): string => {
@@ -192,5 +193,5 @@ export function useFamilyModels(workspace: WorkspaceId) {
 	};
 	// From here, not where it lives: a project's guest can't open that.
 	const href = thing && links.href({ kind: "thing", workspace, thing }, { kind: "settings" });
-	return { words, chosen, href, own: inEffect?.fixed === false };
+	return { words, startsOn, chosen, href, own: inEffect?.fixed === false };
 }

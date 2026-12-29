@@ -154,8 +154,7 @@ function Specialist({
 	const { t } = useMessages(messages);
 	const [open, setOpen] = useState(false);
 	const tools = [...(is?.files ?? []), ...(is?.tools ?? [])];
-	const startsOn =
-		model !== null ? models.chosen(model) : is?.family ? models.words(is.family) : t("specialistDefault");
+	const startsOn = model !== null ? models.chosen(model) : models.startsOn(is?.family ?? null, t("specialistDefault"));
 	return (
 		<li data-crew-specialist={id}>
 			<Collapsible.Root onOpenChange={setOpen} open={open}>
