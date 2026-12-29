@@ -15,8 +15,8 @@ import { guarded, saying } from "../shared/guard.tsx";
 import { ThreadsAnswerFoot } from "./answer-foot.tsx";
 import { BroughtMessage, LeftNote, noteCard, PlainBrought } from "./bring.tsx";
 import { Brought, NOTE_TOOL, ThreadNote, ThreadStart } from "./contract.ts";
-import { ThreadsPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { ThreadsPane } from "./own.web.ts";
 import {
 	ShowThreads,
 	ThreadsCommands,

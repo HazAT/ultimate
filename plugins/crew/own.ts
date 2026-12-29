@@ -11,6 +11,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	QUERY_MAX,
 	Server,
 	SessionId,
 	type Static,
@@ -21,6 +22,7 @@ import {
 import { ConversationKey, Location, ModelChoice, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { AutomationId } from "../automations/contract.ts";
+import { Step } from "../shared/steps.ts";
 import { Families, FamiliesKind, ROW_NAMES } from "./families.ts";
 import { crewPlugin } from "./plugin.ts";
 import { RunId } from "./running.ts";
@@ -228,5 +230,51 @@ export const Passing = crewPlugin.remote("passing", {
 	methods: {
 		/** The words of whoever the run of call `task` answers, read by the server, to `to`'s @ultimate with the agent's `note`. */
 		pass: method(obj({ ...Call, to: SessionId, note: str({ max: 4_000 }), steer: opt(bool()) }), Passed),
+	},
+});
+
+/** A conversation of a session: its main one, a helper's or a thread. */
+const Conversation = obj({ conversation: ConversationKey, name: str() });
+
+/** A part of a chat as Ultimate reads it; `next`: there is more after that entry. */
+export const ChatRead = obj({
+	session: SessionId,
+	title: str(),
+	project: str(),
+	/** Empty for an archived one's kept copy: its main conversation alone. */
+	conversation: str(),
+	conversations: arr(Conversation),
+	archived: bool(),
+	steps: arr(Step),
+	next: opt(int()),
+});
+
+/** Where a search found its words. `archived`: in the copy kept of a finished branch, read with `read_chat` all the same. */
+export const ChatHit = obj({
+	session: SessionId,
+	title: str(),
+	project: str(),
+	conversation: str(),
+	entry: int(),
+	who: str(),
+	snippet: str(),
+	archived: bool(),
+});
+export type ChatHit = Static<typeof ChatHit>;
+
+/** For session `session`'s own worker, a project's @ultimate or Ultimate above all projects: other chats to read (`read.ts`). */
+export const Reading = crewPlugin.remote("reading", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/** Session `of`'s conversation `in` (its main one when left out) after entry `after`, for the run of call `task`. */
+		read: method(obj({ ...Call, of: SessionId, in: opt(ConversationKey), after: opt(int({ min: 0 })) }), ChatRead),
+		/** The chats with all words of `query`, as far as the run of call `task` may read them. */
+		search: method(
+			obj({ ...Call, query: str({ min: 1, max: QUERY_MAX }), limit: opt(int({ min: 1, max: 50 })) }),
+			arr(ChatHit),
+		),
 	},
 });

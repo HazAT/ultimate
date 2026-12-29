@@ -44,8 +44,8 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useOffered } from "../shared/model-names.ts";
 import { type Bringing, BringSheet } from "./bring.tsx";
 import { type Thread, Threads } from "./contract.ts";
-import { AreaMain, InThread, PhoneSheet, useOpenThreads } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { AreaMain, InThread, PhoneSheet, useOpenThreads } from "./own.web.ts";
 import { threadsPlugin } from "./plugin.ts";
 import styles from "./threads.module.css";
 

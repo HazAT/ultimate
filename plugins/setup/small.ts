@@ -52,14 +52,14 @@ const COMPANIES = {
 };
 
 /** Those of `models` that `kind`'s provider surely passes on to the same company as `chat`; none where that can't be told. */
-export function sameCompany(kind: string, chat: string, models: readonly ModelInfo[]): readonly ModelInfo[] {
+function sameCompany(kind: string, chat: string, models: readonly ModelInfo[]): readonly ModelInfo[] {
 	if (OWN.has(kind)) return models;
 	const company = Object.values(COMPANIES).find((names) => names.test(chat));
 	return company === undefined ? [] : models.filter(({ model }) => company.test(model));
 }
 
 /** The small ones among `models`, the best first: by family, then the cheapest, then the newest. */
-export function smallOnes(models: readonly ModelInfo[], families = FAMILIES): ModelInfo[] {
+function smallOnes(models: readonly ModelInfo[], families = FAMILIES): ModelInfo[] {
 	const price = ({ cost }: ModelInfo) => cost.input + cost.output;
 	return families.flatMap((family) =>
 		models

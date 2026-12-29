@@ -126,7 +126,7 @@ export type Waits = Static<typeof Waits>;
 
 /** One per project. The ticks open it; what a caller may do is decided by their role at @ultimate's session, per call. */
 export const GoalsKind = goalsPlugin.thing("goals", {
-	version: 3,
+	version: 3, // `waits`, for a sidebar
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {

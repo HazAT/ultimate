@@ -321,45 +321,53 @@ export async function openScene(browser, lab, { people = ["Owner"], place = "hom
 	const pages = new Map();
 	const label = (person) => [person, size, theme, ...(lang === "en-US" ? [] : [lang])].join("-").toLowerCase().replace(/[^\w-]+/g, "-");
 	const path = place === "new" ? `/at/w/${await newSession(lab)}` : await addressOf(lab, place);
-	for (const person of people) {
-		const context = await browser.newContext({
-			storageState: signInOf(person),
-			viewport,
-			colorScheme: theme,
-			locale: lang,
-			hasTouch: phone,
-			isMobile: phone,
-			deviceScaleFactor: phone ? 3 : 1,
-			...(video && { recordVideo: { dir: folder, size: viewport } }),
-		});
-		const line = lines ? await lineOf(context) : undefined;
-		const page = await context.newPage();
-		page.setDefaultTimeout(STEP_MS);
-		const report = (from, text) => errors.push({ from, person, text: text.slice(0, 600) });
-		// Errors, and the warnings Pi Roam's `reportWarning` writes (`<time> warning: …`), on which its own page tests fail too.
-		const counts = (message) => message.type() === "error" || (message.type() === "warning" && /^\S+ warning: /.test(message.text()));
-		page.on("console", (message) => counts(message) && report("console", `${message.text()} (${message.location().url})`));
-		page.on("pageerror", (error) => report("page", String(error.stack ?? error)));
-		// What the page itself gave up, by leaving or closing, is no failure.
-		page.on("requestfailed", (request) => request.failure()?.errorText !== "net::ERR_ABORTED" && report("network", `${request.failure()?.errorText} ${request.url()}`));
-		page.on("response", (response) => response.status() >= 400 && report("network", `${response.status()} ${response.url()}`));
-		const shoot = async (name) => {
-			const still = await quiet(page);
-			if (await blank(page)) report("page", "the page is blank");
-			// Pi Roam's document never scrolls, only its parts do.
-			const past = await page.evaluate(({ scrollWidth, scrollHeight, clientWidth, clientHeight } = document.documentElement) => (scrollWidth > clientWidth || scrollHeight > clientHeight ? `${scrollWidth}x${scrollHeight} in ${clientWidth}x${clientHeight}` : undefined));
-			if (past !== undefined) report("page", `the document is larger than the window: ${past}`);
-			const stem = join(folder, `${name === undefined ? "" : `${name}-`}${label(person)}`);
-			let file = `${stem}.png`;
-			for (let at = 2; existsSync(file); at++) file = `${stem}-${at}.png`;
-			await page.screenshot({ path: file });
-			pictures.push({ file, person, size, theme, name, ...(!still && { stillChanging: true }) });
-		};
-		const note = (found) => measures.push({ person, size, theme, lang, ...found });
-		pages.set(person, { lab, page, line, shoot, note, context });
-		await page.goto(ORIGIN + path);
-		// Steps start on a page that has loaded, so a fault strikes when asked, not in the middle of the start.
-		await quiet(page);
+	/** Every context opened, so that a failed start closes those before it. */
+	const contexts = [];
+	try {
+		for (const person of people) {
+			const context = await browser.newContext({
+				storageState: signInOf(person),
+				viewport,
+				colorScheme: theme,
+				locale: lang,
+				hasTouch: phone,
+				isMobile: phone,
+				deviceScaleFactor: phone ? 3 : 1,
+				...(video && { recordVideo: { dir: folder, size: viewport } }),
+			});
+			contexts.push(context);
+			const line = lines ? await lineOf(context) : undefined;
+			const page = await context.newPage();
+			page.setDefaultTimeout(STEP_MS);
+			const report = (from, text) => errors.push({ from, person, text: text.slice(0, 600) });
+			// Errors, and the warnings Pi Roam's `reportWarning` writes (`<time> warning: …`), on which its own page tests fail too.
+			const counts = (message) => message.type() === "error" || (message.type() === "warning" && /^\S+ warning: /.test(message.text()));
+			page.on("console", (message) => counts(message) && report("console", `${message.text()} (${message.location().url})`));
+			page.on("pageerror", (error) => report("page", String(error.stack ?? error)));
+			// What the page itself gave up, by leaving or closing, is no failure.
+			page.on("requestfailed", (request) => request.failure()?.errorText !== "net::ERR_ABORTED" && report("network", `${request.failure()?.errorText} ${request.url()}`));
+			page.on("response", (response) => response.status() >= 400 && report("network", `${response.status()} ${response.url()}`));
+			const shoot = async (name) => {
+				const still = await quiet(page);
+				if (await blank(page)) report("page", "the page is blank");
+				// Pi Roam's document never scrolls, only its parts do.
+				const past = await page.evaluate(({ scrollWidth, scrollHeight, clientWidth, clientHeight } = document.documentElement) => (scrollWidth > clientWidth || scrollHeight > clientHeight ? `${scrollWidth}x${scrollHeight} in ${clientWidth}x${clientHeight}` : undefined));
+				if (past !== undefined) report("page", `the document is larger than the window: ${past}`);
+				const stem = join(folder, `${name === undefined ? "" : `${name}-`}${label(person)}`);
+				let file = `${stem}.png`;
+				for (let at = 2; existsSync(file); at++) file = `${stem}-${at}.png`;
+				await page.screenshot({ path: file });
+				pictures.push({ file, person, size, theme, name, ...(!still && { stillChanging: true }) });
+			};
+			const note = (found) => measures.push({ person, size, theme, lang, ...found });
+			pages.set(person, { lab, page, line, shoot, note, context });
+			await page.goto(ORIGIN + path);
+			// Steps start on a page that has loaded, so a fault strikes when asked, not in the middle of the start.
+			await quiet(page);
+		}
+	} catch (error) {
+		for (const context of contexts) await context.close();
+		throw error;
 	}
 	const run = async (text) => {
 		const named = new RegExp(`^(${PEOPLE.join("|")}):\\s*`, "i").exec(text);

@@ -2,7 +2,7 @@
 // server as its child, and opens the lab's address in the tailnet once asked (`gate.mjs`). A server that was killed stays
 // down until `POST /lab/start`, so a test chooses how long. It ends when the lab's time is up.
 import { execFile, fork } from "node:child_process";
-import { createWriteStream, readFileSync, writeFileSync } from "node:fs";
+import { createWriteStream, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -22,7 +22,11 @@ let starting;
 /** Whether the next end of the server was asked for: any other is an error, which `look` and `check` count. */
 let killing = false;
 
-const write = () => writeFileSync(join(dir, "running.json"), JSON.stringify({ pid: server?.pid ?? null, port, model: model.address().port }));
+/** Whole or not at all: `labs.mjs` reads it while the lab starts. */
+const write = () => {
+	writeFileSync(join(dir, "running.json.new"), JSON.stringify({ pid: server?.pid ?? null, port, model: model.address().port }));
+	renameSync(join(dir, "running.json.new"), join(dir, "running.json"));
+};
 
 function start() {
 	if (starting !== undefined) return starting;

@@ -13,8 +13,8 @@ import { useSessionSide, WorkingMark } from "@earendil-works/pi-roam/v1/web/tran
 import { type ReactElement, useContext } from "react";
 import { type LayerProps, timeOf } from "../shared/answer-foot.tsx";
 import { Threads } from "./contract.ts";
-import { AreaMain, InThread, useOpenThreads } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { AreaMain, InThread, useOpenThreads } from "./own.web.ts";
 import styles from "./threads.module.css";
 
 export function ThreadsAnswerFoot(props: LayerProps) {

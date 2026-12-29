@@ -17,7 +17,7 @@ const unitOf = (id) => `${PREFIX}${id}.service`;
 /** No lab lives longer, whatever `lab.json` says. */
 export const LONGEST_HOURS = 48;
 export const endOf = ({ startedAt, hours }) => new Date(Date.parse(startedAt) + hours * 3_600_000).toISOString();
-export const dirOf = (id) => join("/tmp", PREFIX + id);
+const dirOf = (id) => join("/tmp", PREFIX + id);
 /** `undefined` without the file: a lab that is being removed can lose it at any moment. */
 const read = (file) => {
 	try {

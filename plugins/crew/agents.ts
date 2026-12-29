@@ -62,7 +62,7 @@ export type OwnAgents = Static<typeof OwnAgents>;
 
 /** One per project, made by the plugin alone, so it has no `make`. It stores nothing. */
 export const AgentsKind = crewPlugin.thing("agents", {
-	version: 4,
+	version: 4, // a helper's tools, and an own agent's model family
 	override: true,
 	state: { family: arr(Agent), own: OwnAgents },
 	/** What the agent `name` is told, with what the project adds to it. */

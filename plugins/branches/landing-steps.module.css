@@ -63,9 +63,3 @@
 	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
 	padding: 0.625rem 0.75rem;
 }
-
-@media (width < 48rem) {
-	.steps {
-		font-size: var(--semantic-typography-ui-tertiary-font-size);
-	}
-}

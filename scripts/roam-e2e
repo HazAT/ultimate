@@ -68,9 +68,10 @@ async function main() {
 	if (args.prompt === undefined) throw new Error("--prompt is required (see --help)");
 	const browser = await chromium.launch({ executablePath: CHROMIUM, headless: true });
 	let recording;
+	let host;
 	let detailBefore;
 	try {
-		const host = await withDeadline(connect(await ownerToken(browser)), "the link to the Pi", deadline);
+		host = await withDeadline(connect(await ownerToken(browser)), "the link to the Pi", deadline);
 		const result = await host.root(async (ctx) => {
 			let session = args.session;
 			if (session === undefined) {
@@ -127,7 +128,6 @@ async function main() {
 			screenshots[level] = screenshot.replace(/(\.png)?$/, `-detail${level}.png`);
 			await shoot(screenshots[level]);
 		}
-		if (detailBefore !== undefined) await host.root((ctx) => setDetail(ctx, detailBefore), context);
 		const { answer, toolCalls, errors } = summarize(result.entries);
 		console.log(
 			JSON.stringify(
@@ -148,6 +148,8 @@ async function main() {
 		);
 		return result.run?.kind === "idle" ? 0 : 1;
 	} finally {
+		// Also after a failed run: the owner's pages keep the level they had.
+		if (detailBefore !== undefined) await host.root((ctx) => setDetail(ctx, detailBefore), context);
 		await browser.close();
 	}
 }
