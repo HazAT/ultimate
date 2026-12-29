@@ -200,6 +200,16 @@ describe("who is no owner is looked at anew", () => {
 		await landed("Next");
 	});
 
+	it("keeps an owner's no given before the last one who is no owner left", async () => {
+		const { session } = await submitted();
+		const [view] = await w.asked(w.owner);
+		await w.reply(w.owner, view!.request, "Not this one");
+		await remove(viewer);
+		await w.branch("the refusal", ({ state }) => state === "failed");
+		await w.inputs(session, /Not this one/);
+		assert.deepEqual([runs(), main()], [0, before]);
+	});
+
 	it("still asks for someone who came after its start", async () => {
 		await remove(viewer);
 		const started = await w.started("Change it", "Change it");
