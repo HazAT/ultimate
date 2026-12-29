@@ -118,7 +118,11 @@ it("keeps a question of version 1, which follows no reply of people yet", async 
 			});
 		});
 		await on(path, now, async (host) => {
-			assert.deepEqual(await (await host.get(NewStore, {}, context)).one({}, context), { ...ASK, after: 0, card: "" });
+			assert.deepEqual(await (await host.get(NewStore, {}, context)).one({}, context), {
+				...ASK,
+				after: 0,
+				card: "",
+			});
 		});
 	} finally {
 		rmSync(base, { recursive: true, force: true });
