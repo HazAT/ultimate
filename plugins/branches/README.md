@@ -89,6 +89,8 @@ Pi Roam doesn't say which person caused an agent's run. So a submission lands by
 submitted and when it lands. Otherwise it waits for an owner, before the lander runs a setup command or check for it, as the checks run its code with the
 rights of the server's user. This is looked at anew each time: once everyone who isn't an owner is made one or loses their role, the next submission
 lands without asking, while a question already open stays until it is answered; somebody who comes later and is no owner is asked about again.
+So taking somebody's role away doesn't take back what they did: work they steered in a branch while they had one lands without an owner's yes once
+nobody but owners has a role any more. Look over a branch they had a hand in before its next submission.
 
 - Every owner gets the question in their Inbox, with the commit, the changed files, the divergence, the commands that will run and the push. The first
   answer counts. An Admin who is no owner isn't asked, and no agent can answer.

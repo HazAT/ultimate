@@ -1,6 +1,6 @@
 // Other chats, read by a project's @ultimate on a real server: with tool calls, and without what looks like a secret, in a
 // run of owners alone; refused where somebody who reads its chat may not open the one read, and for a Private one where a
-// person who is no owner reads its chat or may open that one.
+// person who is no owner reads its chat or may open that one, and always for what goes on into a session others may read.
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import {
@@ -24,7 +24,8 @@ let other: WorkspaceId;
 let runs = 0;
 const tried = (call: string) =>
 	`await (async () => { try { return JSON.stringify(await ${call}) ?? "done"; } catch (error) { return "refused: " + error.message; } })()`;
-const read = (session: SessionId) => tried(`tools.ultimate__crew__tools__read_chat({ session: "${session}" })`);
+const read = (session: SessionId, shared = false) =>
+	tried(`tools.ultimate__crew__tools__read_chat({ session: "${session}"${shared ? ", shared: true" : ""} })`);
 const search = (query: string) => tried(`tools.ultimate__crew__tools__search_chats({ query: "${query}" })`);
 const SECRET = `ghp_${"a1".repeat(18)}`;
 
@@ -79,8 +80,14 @@ it("reads another project's chat with its tool calls, without the secret, in an 
 
 it("reads a Private chat that owners alone may open, while owners alone read here", async () => {
 	const closed = await worked(other, false);
-	const [page] = await asked(w.owner, read(closed));
+	const [page, onward] = await asked(w.owner, read(closed), read(closed, true));
 	assert.match(page!, /"tool":"codemode"/);
+	// What goes on into a session others may read, as the self-improvement pass's coordinator, gets nothing of it.
+	assert.match(onward!, /^refused: .*that chat is Private, and what is read here for `shared` goes on/s);
+	assert.doesNotMatch(onward!, /codemode|Look into it/);
+	const open = await worked(other);
+	const [shared] = await asked(w.owner, read(open, true));
+	assert.match(shared!, /"tool":"codemode"/);
 
 	// Somebody who is no owner may open it.
 	const sam = await person(w.server, { name: "Sam", in: [], role: "viewer" }, context);
