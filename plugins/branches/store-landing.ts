@@ -135,7 +135,7 @@ export function serveLanding(
 							const back =
 								of?.state === "landing" ? ({ state: "submitted", changedAt: epochNow() } as const) : {};
 							if (of === undefined) return;
-							tx.update(branches, { branch }, { guarded: 1, ...back });
+							tx.update(branches, { branch }, back);
 							ask(tx, submission, of.session);
 						}, at),
 					settle: (submission, landed, at) =>

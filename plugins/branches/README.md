@@ -85,13 +85,14 @@ five crashes in a row the submission fails. **A reload of this plugin** leaves a
 
 ## Approvals: an owner's yes
 
-Pi Roam doesn't say which person caused an agent's run. So a branch lands by itself only if nobody but owners had a role anywhere in the Pi when it
-started, submitted and landed. Otherwise it waits for an owner, before the lander runs a setup command or check for it, as the checks run its code with the
-rights of the server's user. A branch that needed a yes once needs one for good.
+Pi Roam doesn't say which person caused an agent's run. So a submission lands by itself only if nobody but owners has a role anywhere in the Pi when it is
+submitted and when it lands. Otherwise it waits for an owner, before the lander runs a setup command or check for it, as the checks run its code with the
+rights of the server's user. This is looked at anew each time: once everyone who isn't an owner is made one or loses their role, the next submission, and one
+waiting for a yes, lands without asking; somebody who comes later and is no owner is asked about again.
 
 - Every owner gets the question in their Inbox, with the commit, the changed files, the divergence, the commands that will run and the push. The first
   answer counts. An Admin who is no owner isn't asked, and no agent can answer.
-- It also names who wrote last in the session that started the branch. That is a hint, no proof of who asked.
+- It names those who have a role and are no owners. It also names who wrote last in the session that started the branch. That is a hint, no proof of who asked.
 - A yes covers this commit, target, checks, setup, push and `after`. If one of them changes, or the branch submits again, the question is asked anew.
 - A no goes back to the branch in the owner's words. No answer within a week counts as a no.
 - Other submissions don't wait for it.

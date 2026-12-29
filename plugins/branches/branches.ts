@@ -115,7 +115,6 @@ export async function start(
 			model: (await modelSet("coordinator", project, ctx)) ?? (await modelFor(session, project, ctx)),
 			startedBy: session,
 			askedBy,
-			guarded: await othersHere(ctx),
 			call,
 		},
 		ctx,
