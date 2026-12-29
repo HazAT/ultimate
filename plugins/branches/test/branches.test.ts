@@ -17,6 +17,8 @@ const CHECK = [
 	'echo run >> "$BASE/runs"',
 	'while [ -e "$BASE/hold" ]; do sleep 0.05; done',
 	'! grep -q bad file.txt || { echo "file.txt is bad"; exit 1; }',
+	// Its last pipeline: `yes` ends by SIGPIPE once `head` has read a line, which passes; a `false` before a pipe fails.
+	"if grep -q piped file.txt; then false | tail -1; else yes | head -1; fi",
 ].join("; ");
 const runs = () => (existsSync(join(w.base, "runs")) ? read(w.base, "runs").trim().split("\n").length : 0);
 
@@ -91,6 +93,14 @@ describe("submit", () => {
 		await w.submit(session);
 		await notLanded(session, /the check failed/);
 		await w.inputs(session, /file\.txt is bad/);
+	});
+
+	it("leaves main alone when a command before a pipe fails", async () => {
+		const { session, worktree } = await w.started();
+		commit(worktree, "file.txt", "piped\n");
+		await w.submit(session);
+		await notLanded(session, /the check failed/);
+		await w.inputs(session, /A command before a pipe failed \(exit 1\)/);
 	});
 
 	it("leaves main alone on a conflict, and tells the branch", async () => {
