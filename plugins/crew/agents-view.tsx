@@ -2,9 +2,11 @@
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Collapsible } from "@earendil-works/elanor-react";
 import { idOf } from "@earendil-works/pi-roam/v1";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
 	ErrorLine,
 	GroupIcon,
+	RowList,
 	type ThingViewProps,
 	useAction,
 	useLinks,
@@ -13,13 +15,14 @@ import {
 	useThing,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
+import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { TitledPage } from "@earendil-works/pi-roam/v1/web/things";
-import { type ComponentType, type ReactNode, useEffect, useState } from "react";
+import { type ComponentProps, type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { RepositoryKind } from "../branches/contract.ts";
 import { Wordmark } from "../branches/contract.web.ts";
 import { Alert, Branch } from "../shared/icons.tsx";
 import { UltimateMark } from "../shared/mark.tsx";
-import { SpecialistsKind } from "../specialists/contract.ts";
+import { type Specialist as SpecialistRow, SpecialistsKind } from "../specialists/contract.ts";
 import { Shown, SpecialistSign } from "../specialists/contract.web.ts";
 import type { Agent, AgentsKind, OwnAgents, ShippedName } from "./agents.ts";
 import styles from "./agents-view.module.css";
@@ -75,7 +78,7 @@ export function AgentsPage({ held, workspace }: Props) {
 				<h2 className={styles.kind}>{t("talk")}</h2>
 				{link === null ? null : <p className={styles.quiet}>{link}</p>}
 				{list(family.filter(({ tools }) => tools === null))}
-				<Specialists workspace={workspace} />
+				<Specialists models={models} workspace={workspace} />
 				<h2 className={styles.kind}>{t("helpers")}</h2>
 				<p className={styles.quiet}>
 					{t("helpersLine")} {link}
@@ -88,40 +91,121 @@ export function AgentsPage({ held, workspace }: Props) {
 	);
 }
 
-const SPECIALISTS = ["specialists"] as const;
+const SPECIALISTS = ["specialists", "models"] as const;
 
-/** The project's specialists, people talk to them too: each the way to its page. */
-function Specialists({ workspace }: Pick<Props, "workspace">) {
-	const { t } = useMessages(messages);
+/** The project's specialists, people talk to them too: each opens to its model, its tools and the way to its page. */
+function Specialists({ workspace, models }: Pick<Props, "workspace"> & { readonly models: FamilyModels }) {
 	const links = useLinks();
 	const [, show] = usePageSlot(Shown, workspace);
 	const list = useThings(workspace, { kind: SpecialistsKind });
 	const row = list.kind === "ready" ? list.rows.at(-1) : undefined;
 	const thing = row && idOf(SpecialistsKind, row);
 	const hold = useThing(SpecialistsKind, workspace, thing, SPECIALISTS);
+	const offered = useSessionModels(workspace, "new");
+	const set = hold.kind === "ready" ? hold.held.can.models : undefined;
+	const { overlap, error } = useAction(set);
 	if (thing === undefined || hold.kind !== "ready") return null;
+	const href = links.href({ kind: "thing", workspace, thing });
 	return (
-		<ul className={styles.list}>
-			{hold.held.data.specialists.map(({ id, is, fault, gone }) => (
-				<li data-crew-specialist={id} key={id}>
-					<a
-						className={styles.trigger}
-						href={links.href({ kind: "thing", workspace, thing })}
-						onClick={() => show(id)}
-					>
-						<span aria-hidden="true" className={styles.sign}>
-							<SpecialistSign sign={is?.sign} />
-						</span>
-						<span className={styles.words}>
-							<span className={styles.name}>{is?.name ?? `${id}.md`}</span>
-							<span className={styles.quiet}>{is?.description}</span>
-							{fault === null && !gone ? null : <span className={styles.lacks}>{t("notUsed")}</span>}
-						</span>
-						<span className={styles.does}>{[...(is?.files ?? []), ...(is?.tools ?? [])].join(", ")}</span>
-					</a>
-				</li>
-			))}
-		</ul>
+		<>
+			<ul className={styles.list}>
+				{hold.held.data.specialists.map((each) => (
+					<Specialist
+						href={href}
+						key={each.id}
+						model={Object.hasOwn(hold.held.data.models, each.id) ? hold.held.data.models[each.id]! : null}
+						models={models}
+						of={each}
+						offered={offered.kind === "ready" ? offered.rows : undefined}
+						onOpen={() => show(each.id)}
+						onSet={set && ((model) => void overlap((ctx) => set.setModel({ id: each.id, model }, ctx)))}
+					/>
+				))}
+			</ul>
+			<ErrorLine text={error} />
+		</>
+	);
+}
+
+type FamilyModels = ReturnType<typeof useFamilyModels>;
+
+/** A specialist: what it starts on and its tools; open, its model to change for who may, and the way to its page. */
+function Specialist({
+	of: { id, is, fault, gone },
+	model,
+	models,
+	offered,
+	onSet,
+	href,
+	onOpen,
+}: {
+	readonly of: SpecialistRow;
+	/** Set for this project; `null`: its file's family says. */
+	readonly model: ModelChoice | null;
+	readonly models: FamilyModels;
+	readonly offered: ComponentProps<typeof ModelPicker>["models"];
+	/** None: read only. */
+	readonly onSet: ((model: ModelChoice | null) => void) | undefined;
+	readonly href: string;
+	readonly onOpen: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const [open, setOpen] = useState(false);
+	const tools = [...(is?.files ?? []), ...(is?.tools ?? [])];
+	const startsOn =
+		model !== null ? models.chosen(model) : is?.family ? models.words(is.family) : t("specialistDefault");
+	return (
+		<li data-crew-specialist={id}>
+			<Collapsible.Root onOpenChange={setOpen} open={open}>
+				<Collapsible.Trigger className={styles.trigger}>
+					<span aria-hidden="true" className={styles.sign}>
+						<SpecialistSign sign={is?.sign} />
+					</span>
+					<span className={styles.words}>
+						<span className={styles.name}>{is?.name ?? `${id}.md`}</span>
+						<span className={styles.quiet}>{is?.description}</span>
+						{fault === null && !gone ? null : <span className={styles.lacks}>{t("notUsed")}</span>}
+					</span>
+					<span className={styles.does}>
+						{startsOn === undefined ? null : <span>{startsOn}</span>}
+						<span>{tools.join(", ")}</span>
+					</span>
+				</Collapsible.Trigger>
+				<Collapsible.Panel>
+					{!open ? null : (
+						<div className={styles.told} data-crew-told={id}>
+							<h3 className={styles.name}>{t("specialistModel")}</h3>
+							<p>{t("specialistModelNote")}</p>
+							<RowList>
+								<ModelPicker
+									models={offered}
+									value={model}
+									variant="rows"
+									{...(onSet && {
+										onChange: (choice: ModelChoice) => onSet(choice),
+										onNone: () => onSet(null),
+									})}
+								/>
+							</RowList>
+							<h3 className={styles.name}>{t("tools")}</h3>
+							<dl className={styles.tools}>
+								{tools.map((tool) => (
+									<div key={tool}>
+										<dt>{tool}</dt>
+										<dd>{allowed(tool, t)}</dd>
+									</div>
+								))}
+							</dl>
+							<p>
+								<a href={href} onClick={onOpen}>
+									{t("specialistOpen")}
+								</a>
+							</p>
+						</div>
+					)}
+				</Collapsible.Panel>
+			</Collapsible.Root>
+		</li>
 	);
 }
 
@@ -235,11 +319,12 @@ function Line({
 }
 
 const ALLOWS = { read: "toolRead", write: "toolWrite", edit: "toolEdit", bash: "toolBash" } as const;
+const allowed = (tool: string, t: (key: (typeof ALLOWS)[keyof typeof ALLOWS]) => string) =>
+	Object.hasOwn(ALLOWS, tool) ? t(ALLOWS[tool as keyof typeof ALLOWS]) : "";
 
 /** What each of its tools allows, and where that ends. */
 function Tools({ tools, refused }: Pick<Agent, "tools" | "refused">) {
 	const { t } = useMessages(messages);
-	const allows = (tool: string) => (Object.hasOwn(ALLOWS, tool) ? t(ALLOWS[tool as keyof typeof ALLOWS]) : "");
 	return (
 		<>
 			<h3 className={styles.name}>{t("tools")}</h3>
@@ -248,7 +333,7 @@ function Tools({ tools, refused }: Pick<Agent, "tools" | "refused">) {
 				{(tools ?? refused).map((tool) => (
 					<div key={tool}>
 						<dt>{tool}</dt>
-						<dd>{refused.includes(tool) ? t("toolRefused") : allows(tool)}</dd>
+						<dd>{refused.includes(tool) ? t("toolRefused") : allowed(tool, t)}</dd>
 					</div>
 				))}
 			</dl>

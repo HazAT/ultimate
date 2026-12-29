@@ -22,6 +22,7 @@ import {
 	unknown,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { FAMILY_NAMES } from "../agent/contract.families.ts";
 import { Memory, MemoryLine } from "../agent/contract.ts";
 import { messages } from "./messages.ts";
@@ -211,8 +212,20 @@ const SpecialistsKindV2 = SpecialistsKindV1.evolve(
 );
 
 /** Version 3: a wish says whether it quotes a person, whose words are refused where they have to stay. */
-export const SpecialistsKind = SpecialistsKindV2.evolve((e) =>
+const SpecialistsKindV3 = SpecialistsKindV2.evolve((e) =>
 	e.args("wish", obj({ text: str({ min: 1, max: WISH_MAX }), quoted: bool(), call: str({ min: 1, max: 200 }) })),
+);
+
+/** Version 4: the model each one's new chats start on, set by people of the project in place of its file's family. */
+export const SpecialistsKind = SpecialistsKindV3.evolve(
+	(e) =>
+		e
+			/** Those set, by its id: for whoever sees all of the project's, else none. */
+			.addState("models", map(ModelChoice))
+			/** `null`: its file's family again. */
+			.addMethod("setModel", obj({ id: SpecialistId, model: union([ModelChoice, nul()]) }), nul())
+			.addTick("models", { label: messages.message("tickModels"), gives: ["read", "setModel"] }),
+	{ for: { models: "people" }, atLeast: { models: editor } },
 );
 export type SpecialistsId = IdOf<typeof SpecialistsKind>;
 export const SpecialistsId = str<SpecialistsId>();

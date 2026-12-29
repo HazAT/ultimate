@@ -170,7 +170,10 @@ export function useFamilyModels(workspace: WorkspaceId) {
 		if (family === null || inEffect === undefined) return t("starters");
 		if (hold.kind !== "ready") return undefined;
 		const choice = hold.held.data.families[family];
-		if (choice === null) return t("starters");
+		return choice === null ? t("starters") : chosen(choice);
+	};
+	/** A model picked, in words. */
+	const chosen = (choice: ModelChoice): string => {
 		if (offered.kind !== "ready") return choice.model;
 		const known = offered.rows
 			.find(({ provider }) => provider === choice.provider)
@@ -189,5 +192,5 @@ export function useFamilyModels(workspace: WorkspaceId) {
 	};
 	// From here, not where it lives: a project's guest can't open that.
 	const href = thing && links.href({ kind: "thing", workspace, thing }, { kind: "settings" });
-	return { words, href, own: inEffect?.fixed === false };
+	return { words, chosen, href, own: inEffect?.fixed === false };
 }

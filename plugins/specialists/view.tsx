@@ -24,7 +24,7 @@ import styles from "./view.module.css";
 /** Which one the page of a project shows, by its id; empty: the first. For the page's life. */
 export const Shown = plugin("ultimate.specialists").pageSlot<string>("shown", { initial: "" });
 
-export const READ = ["specialists"] as const;
+export const READ = ["specialists", "models"] as const;
 type Props = ThingViewProps<typeof SpecialistsKind, typeof READ>;
 
 /** Its name; of one whose file never was right, the file's. */
@@ -104,7 +104,7 @@ function One({
 						<Row name={t("skills")} of={is.skills} none={t("noSkills")} />
 						<Row name={t("tools")} none="" of={[...is.files, ...is.tools]} />
 						<Row name={t("writes")} none={t("noWrites")} of={is.writes} />
-						<Row name={t("family")} none={t("familyDefault")} of={is.family === null ? [] : [is.family]} />
+						<Row name={t("family")} none={t("familyDefault")} of={modelOf(held.data.models, id, is.family)} />
 					</dl>
 					<p className={styles.quiet}>{t("always")}</p>
 					<p className={styles.quiet}>{t(is.writes.length === 0 ? "noWritesNote" : "writesNote")}</p>
@@ -119,6 +119,12 @@ function One({
 		</>
 	);
 }
+
+/** Set for the project on the Agents page, else its file's family. */
+const modelOf = (set: Props["held"]["data"]["models"], id: Specialist["id"], family: string | null) => {
+	const model = Object.hasOwn(set, id) ? set[id] : undefined;
+	return model !== undefined ? [`${model.model} · ${model.thinking}`] : family === null ? [] : [family];
+};
 
 function Row({ name, of, none }: { readonly name: string; readonly of: readonly string[]; readonly none: string }) {
 	return (
