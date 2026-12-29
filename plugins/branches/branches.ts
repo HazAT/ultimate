@@ -63,7 +63,6 @@ type StartInput = {
 	prompt: string;
 	why: string;
 	call: string;
-	askedBy?: string;
 	conversation?: ConversationKey;
 	machine?: string;
 };
@@ -72,7 +71,7 @@ type StartInput = {
 export async function start(
 	repository: RepositoryId,
 	caller: Caller,
-	{ title: given, topic = "", prompt, why, call, askedBy = "", conversation, machine: asked }: StartInput,
+	{ title: given, topic = "", prompt, why, call, conversation, machine: asked }: StartInput,
 	modelSet: MainModel,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Branch> {
@@ -117,7 +116,8 @@ export async function start(
 			machineName: elsewhere?.name ?? "",
 			model: (await modelSet("coordinator", project, ctx)) ?? (await modelFor(session, project, ctx)),
 			startedBy: session,
-			askedBy: who === null ? askedBy : askersIn(who),
+			// Nobody, where who is not known: no guess names a person.
+			askedBy: who === null ? "" : askersIn(who),
 			who,
 			why,
 			call,

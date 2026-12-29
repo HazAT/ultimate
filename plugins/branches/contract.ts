@@ -378,7 +378,7 @@ export type ListsBefore = Static<typeof ListsBefore>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 15, // whether a person's words may go to @ultimate
+	version: 16, // who and why
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.
@@ -408,10 +408,7 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		 * Starts a branch for the calling session. Answers it as `starting`; what becomes of it is told in `conversation`,
 		 * the session's main one when left out.
 		 */
-		start: method(
-			obj({ ...StartArgs, call: Call, askedBy: opt(str({ max: 200 })), conversation: opt(ConversationKey) }),
-			Branch,
-		),
+		start: method(obj({ ...StartArgs, call: Call, conversation: opt(ConversationKey) }), Branch),
 		/**
 		 * Queues the calling branch's committed work for landing. While an earlier commit still waits for an owner, the
 		 * new one takes its place. `at` is the calling tool call: where an owner's request shows its card.
