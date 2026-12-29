@@ -49,6 +49,10 @@ export const messages = crewPlugin.messages({
 		familiesHidden:
 			"Disabled here: Ultimate keeps the model it has, and coordinators and helpers here and below start on the model of whoever starts them.",
 		starters: "Same model as whoever starts it",
+		specialistModelNote:
+			"What its new chats start on, in this project. Without one, its file's model family says, or else the model new sessions here start with.",
+		specialistDefault: "Same model as new sessions here",
+		specialistOpen: "Its page: chats, memory and prompt",
 		modelGone: (model: string) => `${model} · not available`,
 		modelSet: (model: string) => `Set to ${model}`,
 		mainModelGone: (model: string) =>
@@ -56,6 +60,7 @@ export const messages = crewPlugin.messages({
 		needsRepository: "Needs a repository, and this project has none yet.",
 		allTools: "All tools",
 		allToolsBut: (names: string) => `All tools but ${names}`,
+		toolsAndMore: (names: string, more: string) => `${names} and ${more} more`,
 		tools: "Tools",
 		toolRead: "Reads files and pictures.",
 		toolWrite: "Creates a file, or replaces a whole one.",
@@ -260,6 +265,10 @@ export const messages = crewPlugin.messages({
 		familiesHidden:
 			"Hier abgeschaltet: Ultimate behält sein Modell, und Coordinators und Helfer hier und darunter starten auf dem Modell dessen, der sie startet.",
 		starters: "Das Modell dessen, der ihn startet",
+		specialistModelNote:
+			"Womit seine neuen Chats in diesem Projekt starten. Ohne eines sagt es die Modellfamilie in seiner Datei, sonst das Modell neuer Sitzungen hier.",
+		specialistDefault: "Dasselbe Modell wie neue Sitzungen hier",
+		specialistOpen: "Seine Seite: Chats, Erinnerungen und Prompt",
 		modelGone: (model: string) => `${model} · nicht verfügbar`,
 		modelSet: (model: string) => `Eingestellt: ${model}`,
 		mainModelGone: (model: string) =>
@@ -267,6 +276,7 @@ export const messages = crewPlugin.messages({
 		needsRepository: "Braucht ein Repository, und dieses Projekt hat noch keines.",
 		allTools: "Alle Werkzeuge",
 		allToolsBut: (names: string) => `Alle Werkzeuge außer ${names}`,
+		toolsAndMore: (names: string, more: string) => `${names} und ${more} weitere`,
 		tools: "Werkzeuge",
 		toolRead: "Liest Dateien und Bilder.",
 		toolWrite: "Legt eine Datei an oder ersetzt eine ganze.",

@@ -106,10 +106,14 @@ a.trigger {
 
 .does {
 	display: flex;
-	flex: none;
+	flex: 0 1 auto;
 	flex-direction: column;
 	gap: 0.125rem;
 	align-items: end;
+	/* A long list of tools wraps in its own column, never over the name. */
+	max-inline-size: 40%;
+	text-align: end;
+	overflow-wrap: anywhere;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 }
@@ -145,13 +149,15 @@ a.trigger {
 
 .tools > div {
 	display: flex;
-	gap: 0.75rem;
+	flex-wrap: wrap;
+	column-gap: 0.75rem;
 	align-items: baseline;
 }
 
+/* A long name takes its line whole, never a column of a few letters. */
 .tools dt {
 	flex: none;
-	inline-size: 3rem;
+	min-inline-size: 3rem;
 	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 }
@@ -180,7 +186,9 @@ a.trigger {
 
 	:is(button, a) .does {
 		align-items: start;
+		max-inline-size: none;
 		padding-inline-start: 2.25rem;
+		text-align: start;
 	}
 
 	.told {

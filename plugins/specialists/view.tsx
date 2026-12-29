@@ -11,6 +11,7 @@ import {
 	usePageSlot,
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
+import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { TitledPage } from "@earendil-works/pi-roam/v1/web/things";
 import { useEffect, useState } from "react";
 import { MemoryIndex } from "../agent/contract.web.ts";
@@ -24,7 +25,7 @@ import styles from "./view.module.css";
 /** Which one the page of a project shows, by its id; empty: the first. For the page's life. */
 export const Shown = plugin("ultimate.specialists").pageSlot<string>("shown", { initial: "" });
 
-export const READ = ["specialists"] as const;
+export const READ = ["specialists", "models"] as const;
 type Props = ThingViewProps<typeof SpecialistsKind, typeof READ>;
 
 /** Its name; of one whose file never was right, the file's. */
@@ -77,6 +78,7 @@ function One({
 }: Pick<Props, "held" | "workspace"> & { readonly of: Specialist }) {
 	const { t, locale } = useMessages(messages);
 	const { edit, memory } = held.can;
+	const offered = useSessionModels(workspace, "new");
 	const { start, action } = useStart(workspace);
 	return (
 		<>
@@ -104,7 +106,11 @@ function One({
 						<Row name={t("skills")} of={is.skills} none={t("noSkills")} />
 						<Row name={t("tools")} none="" of={[...is.files, ...is.tools]} />
 						<Row name={t("writes")} none={t("noWrites")} of={is.writes} />
-						<Row name={t("family")} none={t("familyDefault")} of={is.family === null ? [] : [is.family]} />
+						<Row
+							name={t("family")}
+							none={t("familyDefault")}
+							of={modelOf(held.data.models, id, is.family, offered)}
+						/>
 					</dl>
 					<p className={styles.quiet}>{t("always")}</p>
 					<p className={styles.quiet}>{t(is.writes.length === 0 ? "noWritesNote" : "writesNote")}</p>
@@ -119,6 +125,24 @@ function One({
 		</>
 	);
 }
+
+/** Set for the project on the Agents page, by the name the model picker shows, else its file's family. */
+const modelOf = (
+	set: Props["held"]["data"]["models"],
+	id: Specialist["id"],
+	family: string | null,
+	offered: ReturnType<typeof useSessionModels>,
+) => {
+	const model = Object.hasOwn(set, id) ? set[id] : undefined;
+	if (model === undefined) return family === null ? [] : [family];
+	const known =
+		offered.kind === "ready"
+			? offered.rows
+					.find(({ provider }) => provider === model.provider)
+					?.models.find((each) => each.model === model.model)
+			: undefined;
+	return [known === undefined ? model.model : known.reasoning ? `${known.name} · ${model.thinking}` : known.name];
+};
 
 function Row({ name, of, none }: { readonly name: string; readonly of: readonly string[]; readonly none: string }) {
 	return (

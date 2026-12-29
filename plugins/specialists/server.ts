@@ -248,6 +248,23 @@ export default defineFacet((host, self) => {
 								.sort((a, b) => (a.is?.name ?? a.id).localeCompare(b.is?.name ?? b.id));
 						},
 					),
+				models: self.derive(
+					[homes, self.liveQuery(store.models.all, {}, { first: ALL })],
+					([{ rows: places }, { rows }]) => {
+						const project = places.find((each) => each.thing === thing)?.project;
+						// A guest of one chat sees no other specialist's.
+						if (caller.kind === "person" && workspace !== project) return {};
+						return Object.fromEntries(
+							rows.flatMap((row) => (row.project === project ? [[row.id, row.model]] : [])),
+						);
+					},
+				),
+				setModel: ({ id, model }, ctx) =>
+					byPerson(ctx, async (_person, project, root) => {
+						await knownAt(project, id, root);
+						await store.setModel({ project, id, model }, root);
+						return null;
+					}),
 				memories: () => {
 					if (caller.kind !== "person") return constant(null);
 					const lines = self.liveQuery(store.lines.all, {}, { first: ALL });
@@ -384,6 +401,8 @@ export default defineFacet((host, self) => {
 		workspaceGone: async (workspace, ctx) => {
 			await (await ctx.get(SpecialistsStore, {})).forget({ workspace }, ctx);
 		},
+		// A page from before the models asks only for what version 3 had.
+		accepts: { 3: {} },
 	});
 });
 
@@ -659,7 +678,10 @@ async function madeChat(
 	if (last !== undefined && (await isUnused(last, host, root))) return last.session;
 	const folder = await (await root.get(OwnCommits, { workspace: project })).folder({}, root);
 	if (folder === null) throw refused("this project has no repository now");
-	const model = is.family === null ? null : await modelSet(is.family, project, root);
+	const set = (await store.models.all.page({}, ALL, root)).items.find(
+		(each) => each.project === project && each.id === id,
+	)?.model;
+	const model = set ?? (is.family === null ? null : await modelSet(is.family, project, root));
 	const machine = (await root.get(OneThing, { kind: ThisDevice.name })).thing.value as string as MachineId;
 	const input = {
 		location: { kind: "folder" as const, location: { machine, folder } },
