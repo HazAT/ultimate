@@ -1,6 +1,7 @@
 // What only this plugin's server and worker share.
 import {
 	EpochMs,
+	int,
 	lit,
 	method,
 	nul,
@@ -30,9 +31,25 @@ export const SubjectOf = specialistsPlugin.remote("subject-of", {
 /** As much of an answer as the asking chat is told. */
 export const SAID_MAX = 20_000;
 
+const Ended = {
+	kind: lit("ended"),
+	end: oneOf("answered", "asks", "failed", "stopped", "unclear"),
+	said: str(),
+	cut: opt(lit(true)),
+	shared: opt(lit(true)),
+	at: EpochMs,
+	/** Of `asks`: the answer that asked, after which the people's reply is followed. */
+	entry: opt(int()),
+};
+const Looked = union([
+	obj({ kind: lit("none") }),
+	obj({ kind: lit("open"), step: oneOf("queued", "placed") }),
+	obj(Ended),
+]);
+
 /** What became of a question to chat `session`, on its own process, for the server alone (`../shared/answer-of.ts`). */
 export const AnswerOf = specialistsPlugin.remote("answer-of", {
-	version: 1,
+	version: 2, // what follows a question to people
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -40,18 +57,12 @@ export const AnswerOf = specialistsPlugin.remote("answer-of", {
 		/** Answers once the input `request` stands otherwise than `known`, or after a while. */
 		look: method(
 			obj({ conversation: ConversationKey, request: str(), known: union([oneOf("queued", "placed"), nul()]) }),
-			union([
-				obj({ kind: lit("none") }),
-				obj({ kind: lit("open"), step: oneOf("queued", "placed") }),
-				obj({
-					kind: lit("ended"),
-					end: oneOf("answered", "asks", "failed", "stopped", "unclear"),
-					said: str(),
-					cut: opt(lit(true)),
-					shared: opt(lit(true)),
-					at: EpochMs,
-				}),
-			]),
+			Looked,
 		),
+		/**
+		 * What became of the people's reply to the answer `after`, which asked them something (`./reply.ts`); `none`: a newer
+		 * question to this chat came first and takes over. Answers once it ended, or after a while.
+		 */
+		after: method(obj({ conversation: ConversationKey, after: int() }), Looked),
 	},
 });

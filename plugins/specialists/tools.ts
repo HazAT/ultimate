@@ -63,7 +63,7 @@ export function askSpecialist(
 			`Asks another specialist of this project (${others.map(({ id, name }) => `\`${id}\`: ${name}`).join(", ")}) for something that is its work, not yours, ` +
 			"in its chat about `subject`: a chat there already, or a new one. Only while you answer a person's own message here, or a question of @ultimate's. It knows nothing of this chat, so say what you need, " +
 			"what for, and in what form; files go by their path. Everyone who can open its chat reads it: no secrets, nothing private. It is sent in your name, never as a person's word. " +
-			"Its answer comes here by itself and wakes you, maybe much later: don't wait for it, and don't ask again for the same.",
+			"Its answer comes here by itself and wakes you, maybe much later, also after it asked people there something first, which you hear of meanwhile: don't wait for it, and don't ask again for the same.",
 		parameters: obj({
 			specialist: described(SpecialistId, "Its file's name without .md"),
 			subject: described(
@@ -241,7 +241,7 @@ export function task(specialists: SpecialistsId) {
 			"Gives one of this project's specialists a piece of work, in its chat about `subject`: the same subject again goes to the same chat, so you go on talking to it there; another starts a new one. " +
 			"Only while you answer a person's own message, or their words passed on from another chat; the chat is theirs, under the specialist's row, and they can read and write there. It knows nothing of this conversation: say what is wanted, what for and in what form, " +
 			"and quote the person's own words with their name; files go by their path. Everyone who can open its chat reads it. " +
-			"Its answer comes here by itself and wakes you, also when it asks people something, fails or is stopped: don't wait for it.",
+			"Its answer comes here by itself and wakes you, also after it asked people there something first, which you hear of meanwhile; so does a failure or a stop: don't wait for it.",
 		parameters: obj({
 			specialist: described(SpecialistId, "Its file's name without .md"),
 			subject: described(

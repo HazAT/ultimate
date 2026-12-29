@@ -1,6 +1,6 @@
 // Who may have a specialist ask another one, on a real server: only a run that answers a person's own message, never more than
 // each person behind it may, and never into a Private chat. @ultimate gives one work the same way, and its question counts for
-// the person behind it once.
+// the person behind it once. What it asks people on the way is news: the order stays open until the final answer to their reply.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -21,9 +21,10 @@ import { AgentConversation, ROOT_MAIN } from "@earendil-works/pi-roam/v1/session
 import { callAnswer, type PagePerson, person, within } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { StandingKind } from "../../agent/contract.ts";
+import { Ask, type AskId } from "../../ask/contract.ts";
 import { commit, World } from "../../branches/test/world.ts";
 import { SpecialistChats } from "../contract.chats.ts";
-import { Answer, Asked, type AskedData, SpecialistsKind } from "../contract.ts";
+import { Answer, type AnswerData, Asked, type AskedData, SpecialistsKind } from "../contract.ts";
 import { TASK } from "../names.ts";
 
 const w = new World();
@@ -188,4 +189,69 @@ it("has @ultimate give work for a person's message, whose chat may ask one more,
 	assert.ok(all.some(({ kind }) => kind === Answer.kind));
 	assert.ok(said("only while you answer a person's own message")(all.slice(-4)));
 	assert.deepEqual(await composerChats("later"), []);
+});
+
+const QUESTION = "This rough?";
+const card = callAnswer("ask", { text: "Here is a rough.", questions: [{ text: QUESTION, kind: "text" }] });
+/** What came back to `session`, oldest first. */
+const cameBack = async (session: SessionId, count = 0) =>
+	(
+		await entriesOf(
+			session,
+			`${count} answers back`,
+			(all) => all.filter(({ kind }) => kind === Answer.kind).length >= count,
+		)
+	)
+		.filter(({ kind }) => kind === Answer.kind)
+		.map((entry) => (entry.data as { drawn: AnswerData }).drawn);
+/** Has the owner answer the newest card of `session` once there are `count`. */
+async function answerCard(session: SessionId, count: number): Promise<void> {
+	const found = (entries: readonly EntryRecord[]) =>
+		entries
+			.flatMap(({ model }) => model ?? [])
+			.flatMap((m) => (m.role === "toolResult" && m.toolName === "ask" ? [m.details as { ask: AskId }] : []));
+	const { ask } = found(await entriesOf(session, "the card", (now) => found(now).length >= count)).at(-1)!;
+	await w.server.host.root(
+		async (ctx) => {
+			const reply = { answers: [{ question: QUESTION, answer: "Go on" }] };
+			const draft = { picks: [{ chosen: [], text: "Go on" }], note: "", current: 0 };
+			return (await ctx.get(Ask, { session, ask })).send({ reply, draft, now: true }, ctx);
+		},
+		context,
+		{ principal: w.owner },
+	);
+}
+
+it("keeps @ultimate's work open while the chat asks people, over two rounds, and brings the final answer alone", async () => {
+	const film = (await chat(w.owner, "composer", "film")).session;
+	await next(film, [card, card, "The film is in films/one.mp4.", "Unrelated."]);
+	const known = (await cameBack(ultimate)).length;
+	await next(ultimate, [task("composer", "film"), "Given.", "Waits 1.", "Waits 2.", "Got it."]);
+	await w.say(ultimate, "Have the Composer make a film");
+	for (const round of [1, 2]) {
+		const [asks] = (await cameBack(ultimate, known + round)).slice(known + round - 1);
+		assert.equal(asks?.end, "asks");
+		await entriesOf(ultimate, "the news read", said(`Waits ${round}.`));
+		await answerCard(film, round);
+	}
+	const [done] = (await cameBack(ultimate, known + 3)).slice(known + 2);
+	assert.deepEqual([done?.end, done?.said], ["answered", "The film is in films/one.mp4."]);
+	await entriesOf(ultimate, "its answer read", said("Got it."));
+	await w.say(film, "Something else entirely");
+	await entriesOf(film, "the unrelated answer", said("Unrelated."));
+	// The question's job looks every two seconds.
+	await new Promise((resolve) => setTimeout(resolve, 3_000));
+	assert.equal((await cameBack(ultimate)).length, known + 3);
+});
+
+it("brings another specialist's answer back once people there replied", async () => {
+	const tune = (await chat(w.owner, "composer", "theme")).session;
+	await next(tune, [card, "The theme is in tunes/theme.mid."]);
+	const known = (await cameBack(designer)).length;
+	await next(designer, [ask("composer", "theme"), "Asked.", "Waits.", "Got the theme."]);
+	await w.say(designer, "Ask the Composer for a theme");
+	assert.equal((await cameBack(designer, known + 1))[known]?.end, "asks");
+	await answerCard(tune, 1);
+	const [done] = (await cameBack(designer, known + 2)).slice(known + 1);
+	assert.deepEqual([done?.end, done?.said], ["answered", "The theme is in tunes/theme.mid."]);
 });
