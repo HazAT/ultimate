@@ -34,15 +34,32 @@ export const messages = crewPlugin.messages({
 		familiesLink: "Their models",
 		tickFamilies: "See the models",
 		tickSetFamilies: "Set the models",
-		familiesNote:
-			"What Ultimate, coordinators and each kind of helper run on, in every project of this Pi that has no models of its own.",
-		ultimateNote:
-			"A change moves every Ultimate it counts for, from its next answer on. A model picked in a chat stays until the next change here. Without one, each keeps the model it has. Another model costs a long chat more once: its prompt cache starts anew.",
-		coordinatorNote:
-			"Counts from the next coordinator on. Without one, a coordinator takes the model of whoever starts it.",
-		helpersNote: "Counts from the next helper on. Without one, a helper takes the model of whoever starts it.",
+		familiesPiTitle: "The whole Pi's models",
+		familiesPiLine: "for every project without its own",
+		familiesOwnTitle: "This project's own models",
+		familiesOwnLine: "replace the whole Pi's",
+		changedOf: (changed: number, all: number) => `${changed} of ${all} changed`,
+		familiesIntro: "Pick a model for each kind of agent. A change counts from its next start.",
+		howItApplies: "How this applies",
+		familiesWhen: "A change counts from Ultimate's next answer, and from the next coordinator or helper started.",
+		familiesNone:
+			"Without a model, Ultimate keeps the one it has; a coordinator or helper takes the model of whoever starts it.",
+		familiesChat:
+			"A model picked in a chat stays until the next change here. Another model costs a long chat more once: its prompt cache starts anew.",
+		talkCount: "2",
+		familiesCount: (count: number) => `${count} families`,
+		coordinatorLine: "one per branch",
+		colWho: "who",
+		colModel: "model",
+		colThinking: "thinking",
+		colSet: "set",
+		setNone: "not set",
+		setPi: "whole Pi",
+		setSame: "as whole Pi",
+		setChanged: "changed here",
+		setOwn: "this project",
 		familiesOwnNote:
-			"This project's own models. They replace all six of the whole Pi's, not single ones, until you delete them. One left empty here is empty, whatever the whole Pi has.",
+			"They replace all six of the whole Pi's, not single ones, until you delete them. One left empty here is empty, whatever the whole Pi has.",
 		familiesOwn: "are set for this project, not for the whole Pi.",
 		familiesSee:
 			"A helper's model reads what the helper reads. Pick one from another company, and that company gets your code too: for the reviewer, every change it reviews.",
@@ -250,15 +267,33 @@ export const messages = crewPlugin.messages({
 		familiesLink: "Ihre Modelle",
 		tickFamilies: "Die Modelle sehen",
 		tickSetFamilies: "Die Modelle einstellen",
-		familiesNote:
-			"Worauf Ultimate, Coordinators und jede Art von Helfer laufen, in allen Projekten dieses Pi, die keine eigenen Modelle haben.",
-		ultimateNote:
-			"Eine Änderung stellt jedes Ultimate um, für das sie gilt, ab seiner nächsten Antwort. Ein in einem Chat gewähltes Modell bleibt bis zur nächsten Änderung hier. Ohne eines behält jedes sein Modell. Ein anderes Modell kostet einen langen Chat einmal mehr: Sein Prompt-Cache beginnt neu.",
-		coordinatorNote:
-			"Gilt ab dem nächsten Coordinator. Ohne eines nimmt ein Coordinator das Modell dessen, der ihn startet.",
-		helpersNote: "Gilt ab dem nächsten Helfer. Ohne eines nimmt ein Helfer das Modell dessen, der ihn startet.",
+		familiesPiTitle: "Die Modelle des ganzen Pi",
+		familiesPiLine: "für jedes Projekt ohne eigene",
+		familiesOwnTitle: "Die eigenen Modelle dieses Projekts",
+		familiesOwnLine: "ersetzen die des ganzen Pi",
+		changedOf: (changed: number, all: number) => `${changed} von ${all} geändert`,
+		familiesIntro: "Wähle ein Modell für jede Art von Agent. Eine Änderung gilt ab seinem nächsten Start.",
+		howItApplies: "Wie das gilt",
+		familiesWhen:
+			"Eine Änderung gilt ab der nächsten Antwort von Ultimate und ab dem nächsten gestarteten Coordinator oder Helfer.",
+		familiesNone:
+			"Ohne Modell behält Ultimate seines; ein Coordinator oder Helfer nimmt das Modell dessen, der ihn startet.",
+		familiesChat:
+			"Ein in einem Chat gewähltes Modell bleibt bis zur nächsten Änderung hier. Ein anderes Modell kostet einen langen Chat einmal mehr: Sein Prompt-Cache beginnt neu.",
+		talkCount: "2",
+		familiesCount: (count: number) => `${count} Familien`,
+		coordinatorLine: "einer je Branch",
+		colWho: "wer",
+		colModel: "Modell",
+		colThinking: "Denken",
+		colSet: "gesetzt",
+		setNone: "nicht gesetzt",
+		setPi: "ganzes Pi",
+		setSame: "wie ganzes Pi",
+		setChanged: "hier geändert",
+		setOwn: "dieses Projekt",
 		familiesOwnNote:
-			"Die eigenen Modelle dieses Projekts. Sie ersetzen alle sechs des ganzen Pi, nicht einzelne, bis du sie löschst. Was hier leer ist, bleibt leer, auch wenn das ganze Pi dafür ein Modell hat.",
+			"Sie ersetzen alle sechs des ganzen Pi, nicht einzelne, bis du sie löschst. Was hier leer ist, bleibt leer, auch wenn das ganze Pi dafür ein Modell hat.",
 		familiesOwn: "sind für dieses Projekt eingestellt, nicht für das ganze Pi.",
 		familiesSee:
 			"Das Modell eines Helfers liest, was der Helfer liest. Nimmst du eines von einer anderen Firma, bekommt auch sie deinen Code: beim Reviewer jede Änderung, die er prüft.",

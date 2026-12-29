@@ -24,6 +24,7 @@ import { TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { unmarked } from "../shared/first-words.ts";
 import { Broken, Guard } from "../shared/guard.tsx";
+import { Intro, Page, Strip } from "../shared/settings-look.tsx";
 import type { GlobalKind, Memory, MemoryLine, MemorySource, StandingKind } from "./contract.ts";
 import styles from "./memory-view.module.css";
 import { messages } from "./messages.ts";
@@ -53,6 +54,7 @@ export function GlobalView({ held }: ThingViewProps<typeof GlobalKind, typeof SE
 
 function Shown({ held, isGlobal = false }: Pick<Props, "held"> & { readonly isGlobal?: boolean }) {
 	const { t } = useMessages(messages);
+	const index = useWatch(held.can.memory?.index);
 	return (
 		<TitledPage
 			Icon={NeurologyIcon}
@@ -62,7 +64,7 @@ function Shown({ held, isGlobal = false }: Pick<Props, "held"> & { readonly isGl
 			<div className={styles.view} data-ultimate-standing="">
 				<StandingState held={held} isGlobal={isGlobal} />
 			</div>
-			<Memories can={held.can} isGlobal={isGlobal} />
+			<Memories can={held.can} index={index} isGlobal={isGlobal} />
 		</TitledPage>
 	);
 }
@@ -80,19 +82,39 @@ type Can = Props["held"]["can"];
 
 function Settings({ can, isGlobal = false }: { readonly can: Can; readonly isGlobal?: boolean }) {
 	const { t } = useMessages(messages);
+	const index = useWatch(can.memory?.index);
 	return (
 		<Guard fallback={<Broken words={messages.message("broken")} />} what="the memory's settings">
-			<div className={`${styles.view} ${styles.who}`} data-ultimate-memory="who">
-				<p className={styles.quiet}>{t(isGlobal ? "globalMemoryLine" : "memoryLine")}</p>
-			</div>
-			<Memories can={can} isGlobal={isGlobal} />
+			<Page>
+				<Strip
+					count={index ? t("memories", index.length) : undefined}
+					line={t(isGlobal ? "globalStripLine" : "memoryStripLine")}
+					own={!isGlobal}
+					title={t(isGlobal ? "globalStrip" : "memoryStrip")}
+				/>
+				<Intro
+					label={t("howItApplies")}
+					line={t(isGlobal ? "globalIntro" : "memoryIntro")}
+					notes={
+						isGlobal ? [t("globalTaste"), t("globalRole"), t("forgetNote")] : [t("memoryRole"), t("forgetNote")]
+					}
+				/>
+				<Memories can={can} index={index} isGlobal={isGlobal} />
+			</Page>
 		</Guard>
 	);
 }
 
-function Memories({ can: { memory, edit }, isGlobal }: { readonly can: Can; readonly isGlobal: boolean }) {
+function Memories({
+	can: { memory, edit },
+	index,
+	isGlobal,
+}: {
+	readonly can: Can;
+	readonly index: readonly MemoryLine[] | null | undefined;
+	readonly isGlobal: boolean;
+}) {
 	const { t } = useMessages(messages);
-	const index = useWatch(memory?.index);
 	return memory === undefined || index === null ? (
 		<RowNote data={{ "data-ultimate-memory": "refused" }}>{t(isGlobal ? "globalRole" : "memoryRole")}</RowNote>
 	) : index === undefined ? null : index.length === 0 ? (
@@ -127,7 +149,7 @@ export function MemoryIndex({ index, ...can }: Reading & { readonly index: reado
 		.filter(({ slug, line }) => slug.includes(words) || line.toLowerCase().includes(words))
 		.toSorted((a, b) => b.updated - a.updated);
 	return (
-		<div className={styles.view} data-ultimate-memory="index">
+		<div className={`${styles.view} ${styles.index}`} data-ultimate-memory="index">
 			<SearchField
 				autoFocus={false}
 				clearLabel={t("clear")}
