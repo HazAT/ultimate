@@ -31,6 +31,20 @@ export function masked(text: string, max: number): string {
 	return clean.length <= max ? clean : `${clean.slice(0, max)} [… ${clean.length - max} more characters left out]`;
 }
 
+/** How long a name Pi Roam cuts from a session's first message may be: its last word may be a cut secret's start. */
+const CUT_NAME = 90;
+
+/**
+ * A name without what looks like a secret: also a long word of letters and digits both, and the last word of a name long
+ * enough to be cut from a message, where the start of a secret no pattern knows may stand.
+ */
+export const titleOf = (name: string) => {
+	const clean = masked(name, name.length).replace(/[A-Za-z0-9_+/=-]{16,}/g, (word) =>
+		/\d/.test(word) && /[A-Za-z]/.test(word) ? "[removed: looked like a secret]" : word,
+	);
+	return name.length < CUT_NAME ? clean : `${clean.replace(/\s*\S+$/, "")}…`;
+};
+
 type Part = { readonly type: string; readonly text?: string };
 
 const wordsOf = (parts: readonly Part[]) =>
@@ -55,7 +69,8 @@ const whoOf = (author: InputAuthor): string => {
 		case "person":
 			return `${author.name} (person)`;
 		case "agent":
-			return `${author.name} (agent of session ${author.session})`;
+			// Pi Roam names it after its session, whose name may be cut from a message.
+			return `${titleOf(author.name)} (agent of session ${author.session})`;
 		case "subagent":
 			return `helper ${author.name} (${author.outcome})`;
 		case "conversation":

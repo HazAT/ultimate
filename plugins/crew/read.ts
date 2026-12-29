@@ -30,7 +30,7 @@ import { GlobalNow, ultimateAt } from "../agent/contract.server.ts";
 import { KeptSteps } from "../branches/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf, mainOf } from "../shared/agents.ts";
-import { masked, pageOf, type Step, StepReader } from "../shared/steps.ts";
+import { masked, pageOf, type Step, StepReader, titleOf } from "../shared/steps.ts";
 import type { Asking } from "./asker.ts";
 import { type ChatHit, Reading } from "./own.ts";
 import { isOwner, ownersBehind } from "./owners.ts";
@@ -221,20 +221,6 @@ async function readOf(
 
 const UNKEPT =
 	"that session is archived, and Pi Roam gives nobody an archived session. Only a finished branch's chat is kept at its archiving, and nothing of this one counts now. While a person has it restored, you can read it";
-
-/** How long a name Pi Roam cuts from a session's first message may be: its last word may be a cut secret's start. */
-const CUT_NAME = 90;
-
-/**
- * A name without what looks like a secret: also a long word of letters and digits both, and the last word of a name long
- * enough to be cut from a message, where the start of a secret no pattern knows may stand.
- */
-const titleOf = (name: string) => {
-	const clean = masked(name, name.length).replace(/[A-Za-z0-9_+/=-]{16,}/g, (word) =>
-		/\d/.test(word) && /[A-Za-z]/.test(word) ? "[removed: looked like a secret]" : word,
-	);
-	return name.length < CUT_NAME ? clean : `${clean.replace(/\s*\S+$/, "")}…`;
-};
 
 /** Masked anew: what was kept may be older than a pattern. */
 const again = (step: Step): Step => ({
