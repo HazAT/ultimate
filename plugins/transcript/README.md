@@ -9,6 +9,8 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **Above who is speaking**, as a divider across the chat, what changed at that run: another model or thinking level, or the provider's cache missed. It is [`ultimate.context`](../context/README.md)'s.
 - **A run is one line.** While the agent works it begins with what the agent does right now ("Reading", "Scripting"), counts what it did so far and shows the step it is on with its newest thoughts. Done, one quiet line stays ("Worked · 3 reads · 1 command · 9 steps · 1m 3s"). A press unfolds the
   steps in the chat.
+- **The pictures an agent saw** in a run (a file it read, a screenshot, a board, a video's frames: whatever a tool answered with a picture) stand small under its folded line, done or still at work, the newest as soon as it was read: six, three where
+  the chat is narrow, and a key with the number of the rest. A press opens one large, and steps through all of the run's. Opened, the run shows them in their steps instead. They are read only once the line comes near the screen, as small copies.
 - **Tool calls** are cards: a line with a sign, words, figures and time, which opens to what the tool was given and gave back. A command shows its programs, an edit its diff, a script its code and calls.
   One that failed has a second line with the start of why: a command's last line, a script's error, else the first line of what the tool or the harness said.
 - **A command that runs** counts how long it has run, then how long it may still take: until its `sleep` is over or its `timeout` ends it, else "/ 10m", the tool's limit. In the opened card the step that runs
