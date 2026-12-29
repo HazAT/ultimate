@@ -1,7 +1,9 @@
-// Whether everybody who may open one place may open a session too.
+// Whether everybody who may open one place may read a session's chat too.
 import {
 	type Ctx,
+	callerKeyOf,
 	isChordError,
+	type PersonId,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	reportError,
@@ -9,12 +11,12 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { RolePersons, type ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { OwnerAccess, RolePersons, type ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 
 /**
- * Whether session `session` is closed to somebody, for what is written where others read it: it is Private, also while
- * only owners are here, or one who may open `project` (any place) may not open it. So is one nobody can ask about
- * (archived, deleted).
+ * Whether session `session`'s chat is closed to somebody, for what is written where others read it: it is Private, also
+ * while only owners are here, or one who may open `project` (any place, a session too) may not read it: no role at the
+ * session, or none on its agent alone. So is one nobody can ask about (archived, deleted).
  */
 export async function isClosed(
 	{ session, project }: { readonly session: SessionId; readonly project: WorkspaceId },
@@ -25,16 +27,59 @@ export async function isClosed(
 		const info = (await ctx.get(Workspace, { workspace: session })).info.value;
 		if (!info.present || info.private) return true;
 		for (const person of (await ctx.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value) {
-			const opens = (workspace: WorkspaceId) =>
-				host.root((root) => isPresent(workspace, root), ctx, { principal: { kind: "person", person, name: "" } });
-			if ((await opens(project)) && !(await opens(session))) return true;
+			if ((await sees(person, project, host, ctx)) && !(await reads(person, session, ctx))) return true;
 		}
 		return false;
 	} catch (error) {
 		ctx.abortSignal?.throwIfAborted();
-		if (!isChordError(error, "forbidden")) reportError(`who may open session ${session}`, error, ctx);
+		if (!isChordError(error, "forbidden")) reportError(`who may read session ${session}`, error, ctx);
 		return true;
 	}
+}
+
+/**
+ * Whether somebody who is no owner of this Pi may open `place`, for what nobody can ask any more who may read it, as an
+ * archived session's kept chat; so does one nobody can ask about.
+ */
+export async function othersOpen(
+	place: WorkspaceId,
+	host: ServerRuntime["host"],
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	try {
+		for (const person of (await ctx.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value) {
+			const callerKey = callerKeyOf({ kind: "person", person });
+			if ((await ctx.get(OwnerAccess, { callerKey })).owner.value) continue;
+			if (await sees(person, place, host, ctx)) return true;
+		}
+		return false;
+	} catch (error) {
+		ctx.abortSignal?.throwIfAborted();
+		if (!isChordError(error, "forbidden")) reportError(`who may open ${place}`, error, ctx);
+		return true;
+	}
+}
+
+/** Whether `person` may read the chats of `session` now, as Pi Roam lets them in on its agent; nobody may an archived or removed one. */
+export async function reads(person: PersonId, session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
+	try {
+		return access.answer.value?.ticks.includes("read") === true;
+	} finally {
+		access.release();
+	}
+}
+
+/** Whether `person` may open `place`, or read it where it is a session: a role on its agent alone lets them read it. */
+async function sees(
+	person: PersonId,
+	place: WorkspaceId,
+	host: ServerRuntime["host"],
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	const principal = { kind: "person", person, name: "" } as const;
+	if (await host.root((root) => isPresent(place, root), ctx, { principal })) return true;
+	return reads(person, place as SessionId, ctx);
 }
 
 /** Whether the caller of `root` has a role at `workspace`. */
