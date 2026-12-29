@@ -106,10 +106,14 @@ a.trigger {
 
 .does {
 	display: flex;
-	flex: none;
+	flex: 0 1 auto;
 	flex-direction: column;
 	gap: 0.125rem;
 	align-items: end;
+	/* A long list of tools wraps in its own column, never over the name. */
+	max-inline-size: 40%;
+	text-align: end;
+	overflow-wrap: anywhere;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 }
@@ -180,7 +184,9 @@ a.trigger {
 
 	:is(button, a) .does {
 		align-items: start;
+		max-inline-size: none;
 		padding-inline-start: 2.25rem;
+		text-align: start;
 	}
 
 	.told {
