@@ -37,13 +37,11 @@ export function serveFollowing(host: FacetHost<PiRoamPrincipal>): void {
 			while (!ctx.abortSignal?.aborted) {
 				for (const project of places.value)
 					try {
-						known.set(
-							project,
-							await runtime.value.host.root(
-								(root) => look(project, known.get(project) ?? NOTHING_READ, root),
-								ctx,
-							),
+						const now = await runtime.value.host.root(
+							(root) => look(project, known.get(project) ?? NOTHING_READ, root),
+							ctx,
 						);
+						if (now !== null) known.set(project, now);
 					} catch (error) {
 						if (ctx.abortSignal?.aborted) return;
 						if (known.get(project)?.commit !== "")
@@ -60,11 +58,13 @@ export function serveFollowing(host: FacetHost<PiRoamPrincipal>): void {
 type Known = { readonly commit: string; readonly folder: string };
 const NOTHING_READ: Known = { commit: "", folder: "" };
 
-/** Has the store say what landed in `project` and where it is, unless both are as `known`; how it is now. */
-async function look(project: WorkspaceId, known: Known, root: Root): Promise<Known> {
-	// An archived or removed project's things are given to nobody, the server too: what was read stays until it is restored.
+/**
+ * Has the store say what landed in `project` and where it is, unless both are as `known`; how it is now. `null`: the project
+ * is archived or removed, whose things are given to nobody, the server too; what was read stays until it is restored.
+ */
+async function look(project: WorkspaceId, known: Known, root: Root): Promise<Known | null> {
 	const [line] = await (await root.get(Things, {})).archivedOf({ workspaces: [project] }, root);
-	if (line?.archived !== false) return known;
+	if (line?.archived !== false) return null;
 	const folder = (await (await root.get(OwnCommits, { workspace: project }, READY)).folder({}, root)) ?? "";
 	const files = await root.get(LandedFiles, { workspace: project }, READY);
 	const isSame = known.commit !== "" && known.folder === folder;
