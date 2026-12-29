@@ -131,6 +131,8 @@ export const messages = shellPlugin.messages({
 			}
 		},
 		yourSettings: "Your settings",
+		back: "Back",
+		backEsc: "Back (Esc)",
 		onTop: "Current project on top",
 		onTopHint:
 			"The project you are in moves to the top of the sidebar, the others follow by last activity. Off: they stay in order of their names, and the one you press stays where it is. Works at once.",
@@ -259,6 +261,8 @@ export const messages = shellPlugin.messages({
 			}
 		},
 		yourSettings: "Deine Einstellungen",
+		back: "Zurück",
+		backEsc: "Zurück (Esc)",
 		onTop: "Aktuelles Projekt oben",
 		onTopHint:
 			"Das Projekt, in dem du bist, rückt in der Seitenleiste nach oben, die anderen folgen nach letzter Aktivität. Aus: Sie bleiben nach Namen geordnet, und das, auf das du drückst, bleibt an seinem Platz. Wirkt sofort.",

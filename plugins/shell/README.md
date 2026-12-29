@@ -74,6 +74,7 @@ that failed or waits to be applied, and other plugins' controls are behind your 
 
 - **The Pi's address** (`/`) opens what an owner chose under Preferences, This Pi, Start app. "Ultimate" opens the @ultimate you used last on this device, else the first you may open, else Pi Roam's start screen.
   On a Pi that `ultimate.setup` set up it is Ultimate's Home.
+- **A page of an app without a sidebar** (Media, Plugins, Home, any plugin's) and a thing's settings have a back key ← at the start of the title bar, before the mark to Home. It goes back as the browser's Back; in a tab opened on that page, with nothing to go back to, Home. On a desktop Escape does the same, unless a field, a dialog, a menu or a video full screen has it. Where the Radius shell or a desktop app draws its own Home, the bar stays as Pi Roam draws it.
 - **Theme:** your choice in Pi Roam, else the device's. Fonts are Inter and JetBrains Mono.
 - **The Inbox** shows each request as a card, and what opens from it without a second frame (`inbox.css`). Each says first which project it comes from, by its sign and name, and who asks there: a coordinator by its label, also once it is finished, @ultimate, a specialist
   by its sign, a session or an automation by its name. The Ultimate above all projects stands there without one. A helper and a side conversation ask as their session. Where both don't fit in a line, the label takes one of its own. Pi Roam's own line stays for what a person or a
@@ -121,7 +122,7 @@ its helpers are shown or counted to others. A machine's name comes from Pi Roam'
 
 ## How it works
 
-It replaces Pi Roam's `RailView`, `PaneTabBar`, `SessionStripView`, `CodingScreenTitle`, `TitleBarView` (a phone's in a browser; everywhere else Pi Roam's own is drawn) and `WorkingMark`; the rows are Pi Roam's own, with their menus, renaming, dragging and pinning. Around Pi Roam's `RailFootView`, `RowList` and `RequestSheet` it draws the Inbox's number and who asks. Colours, type and radii are values for Pi Roam's
+It replaces Pi Roam's `RailView`, `PaneTabBar`, `SessionStripView`, `CodingScreenTitle`, `TitleBarView` (a phone's in a browser; everywhere else Pi Roam's own is drawn, with the back key before its mark to Home) and `WorkingMark`; the rows are Pi Roam's own, with their menus, renaming, dragging and pinning. Around Pi Roam's `RailFootView`, `RowList` and `RequestSheet` it draws the Inbox's number and who asks. Colours, type and radii are values for Pi Roam's
 design tokens (`look.css`). If a part fails, Pi Roam's own shows until the page loads again.
 
 ## Limits
