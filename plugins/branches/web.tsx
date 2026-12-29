@@ -8,6 +8,7 @@ import { composerPart, entryRenderer, SessionComposer, toolCard } from "@earendi
 import type { ComponentProps } from "react";
 import { guarded, saying } from "../shared/guard.tsx";
 import { wrapPart } from "../shared/replace-parts.tsx";
+import { summary } from "../shared/summary.ts";
 import { PickerWithKinds } from "./changes-kinds.tsx";
 import { LanderView, RepositoryKind } from "./contract.ts";
 import { LANDER_READ, LanderLog } from "./lander-log.tsx";
@@ -33,6 +34,7 @@ const LanderPage = guarded<ComponentProps<typeof LanderLog>>(
 export default defineFacet((host, self) => {
 	thingPage(self, RepositoryKind, {
 		title: messages.message("kindTitle"),
+		...summary(messages.message("kindLine")),
 		icon: CallSplitIcon,
 		views: [
 			{

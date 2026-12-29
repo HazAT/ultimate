@@ -45,6 +45,7 @@ const BRANCH_NEWS_DE: Readonly<Record<string, readonly [string, string]>> = {
 export const messages = branchesPlugin.messages({
 	en: {
 		kindTitle: "Repository",
+		kindLine: "Where branches land: target branch, setup, checks",
 		tickRead: "See branches",
 		tickWork: "Start, submit and conclude branches",
 		tickEdit: "Configure",
@@ -286,6 +287,7 @@ export const messages = branchesPlugin.messages({
 	},
 	de: {
 		kindTitle: "Repository",
+		kindLine: "Wohin Branches landen: Ziel-Branch, Einrichtung, Prüfungen",
 		tickRead: "Branches sehen",
 		tickWork: "Branches starten, einreichen und abschließen",
 		tickEdit: "Einrichten",

@@ -3,6 +3,7 @@ import { goalsPlugin } from "./plugin.ts";
 export const messages = goalsPlugin.messages({
 	en: {
 		kindTitle: "Goals",
+		kindLine: "What the agents here work towards",
 		goal: "Goal",
 		tickRead: "See goals",
 		tickWrite: "Start and end goals",
@@ -67,6 +68,7 @@ export const messages = goalsPlugin.messages({
 	},
 	de: {
 		kindTitle: "Ziele",
+		kindLine: "Worauf die Agenten hier hinarbeiten",
 		goal: "Ziel",
 		tickRead: "Ziele sehen",
 		tickWrite: "Ziele starten und beenden",

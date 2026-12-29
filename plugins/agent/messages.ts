@@ -3,6 +3,7 @@ import { agentPlugin } from "./plugin.ts";
 export const messages = agentPlugin.messages({
 	en: {
 		kindTitle: "@ultimate",
+		standingLine: "This project's @ultimate and what it remembers",
 		kindGlobal: "Ultimate",
 		tickRead: "See @ultimate",
 		tickMemory: "Read the project memory",
@@ -10,6 +11,7 @@ export const messages = agentPlugin.messages({
 		tickUse: "Talk to @ultimate",
 		tickWrite: "Write the project memory",
 		globalTitle: "Ultimate",
+		globalLine: "What Ultimate remembers across all projects",
 		globalMemory: "Ultimate's memory",
 		tickGlobalMemory: "Read Ultimate's memory",
 		tickWriteGlobal: "Write Ultimate's memory",
@@ -84,6 +86,7 @@ export const messages = agentPlugin.messages({
 	},
 	de: {
 		kindTitle: "@ultimate",
+		standingLine: "Das @ultimate dieses Projekts und was es sich merkt",
 		kindGlobal: "Ultimate",
 		tickRead: "@ultimate sehen",
 		tickMemory: "Projektgedächtnis lesen",
@@ -91,6 +94,7 @@ export const messages = agentPlugin.messages({
 		tickUse: "Mit @ultimate sprechen",
 		tickWrite: "Projektgedächtnis schreiben",
 		globalTitle: "Ultimate",
+		globalLine: "Was Ultimate über alle Projekte hinweg behält",
 		globalMemory: "Gedächtnis von Ultimate",
 		tickGlobalMemory: "Gedächtnis von Ultimate lesen",
 		tickWriteGlobal: "Gedächtnis von Ultimate schreiben",
