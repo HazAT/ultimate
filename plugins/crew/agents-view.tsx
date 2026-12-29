@@ -128,6 +128,8 @@ function Specialists({ workspace, models }: Pick<Props, "workspace"> & { readonl
 }
 
 type FamilyModels = ReturnType<typeof useFamilyModels>;
+/** How many tools a row names; open, it lists all. */
+const SHORT = 4;
 
 /** A specialist: what it starts on and its tools; open, its model to change for who may, and the way to its page. */
 function Specialist({
@@ -168,7 +170,11 @@ function Specialist({
 					</span>
 					<span className={styles.does}>
 						{startsOn === undefined ? null : <span>{startsOn}</span>}
-						<span>{tools.join(", ")}</span>
+						<span>
+							{tools.length <= SHORT
+								? tools.join(", ")
+								: t("toolsAndMore", tools.slice(0, SHORT - 1).join(", "), String(tools.length - SHORT + 1))}
+						</span>
 					</span>
 				</Collapsible.Trigger>
 				<Collapsible.Panel>
