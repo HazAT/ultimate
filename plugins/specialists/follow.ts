@@ -62,6 +62,9 @@ const NOTHING_READ: Known = { commit: "", folder: "" };
 
 /** Has the store say what landed in `project` and where it is, unless both are as `known`; how it is now. */
 async function look(project: WorkspaceId, known: Known, root: Root): Promise<Known> {
+	// An archived or removed project's things are given to nobody, the server too: what was read stays until it is restored.
+	const [line] = await (await root.get(Things, {})).archivedOf({ workspaces: [project] }, root);
+	if (line?.archived !== false) return known;
 	const folder = (await (await root.get(OwnCommits, { workspace: project }, READY)).folder({}, root)) ?? "";
 	const files = await root.get(LandedFiles, { workspace: project }, READY);
 	const isSame = known.commit !== "" && known.folder === folder;

@@ -102,8 +102,11 @@ export function serveMoved(host: FacetHost<PiRoamPrincipal>, sources: Sources): 
 }
 
 async function moveAt(place: WorkspaceId, { set, offered }: Sources, root: Root): Promise<void> {
-	const pi = await (await root.get(Things, {})).pi({}, root);
+	const things = await root.get(Things, {});
+	const pi = await things.pi({}, root);
 	const isGlobal = place === pi || place === PI_WORKSPACE;
+	// An archived or removed project's things are given to nobody, the server too: it is left alone until restored.
+	if (!isGlobal && (await things.archivedOf({ workspaces: [place] }, root))[0]?.archived !== false) return;
 	const session = isGlobal
 		? (await (await root.get(GlobalNow, {})).read({}, root))?.session
 		: await ultimateIn(place, root);
@@ -116,7 +119,7 @@ async function moveAt(place: WorkspaceId, { set, offered }: Sources, root: Root)
 		return;
 	}
 	if (last !== null && isSame(last, model)) return;
-	const [state] = await (await root.get(Things, {})).archivedOf({ workspaces: [session] }, root);
+	const [state] = await things.archivedOf({ workspaces: [session] }, root);
 	// It keeps its model meanwhile: moved once it can be.
 	if (state?.archived !== false || !(await offered(session, model, root))) return;
 	const agents = await agentsOf(session, root);
