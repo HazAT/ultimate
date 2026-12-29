@@ -32,7 +32,7 @@ export function OurScreenTitle({ shows, BuiltIn }: CodingScreenTitleProps) {
 	return (
 		<TitleBarTitle
 			icon={
-				<span className={styles.mark}>
+				<span className={styles.mark} data-lander={isLander ? "" : undefined}>
 					<Icon />
 				</span>
 			}

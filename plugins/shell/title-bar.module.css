@@ -111,6 +111,11 @@
 	white-space: nowrap;
 }
 
+/* The lander's sign in its green, as on its tile in the sidebar. */
+.mark[data-lander] {
+	color: var(--semantic-color-text-positive);
+}
+
 .mark svg {
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);

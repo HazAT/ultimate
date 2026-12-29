@@ -337,7 +337,7 @@ const Node = ({ state }: { readonly state: State }) => <Dot className={`${styles
 export function LanderTile({ row }: { readonly row: RailRow }) {
 	const lands = useContext(LandingAt).has(row.workspace);
 	return (
-		<span className={`${styles.tile} ${styles.landerTile}`}>
+		<span className={`${styles.tile} ${styles.landerTile}`} data-lands={lands ? "" : undefined}>
 			<Merge />
 			<Dot className={`${styles.dot} ${styles.presence}`} state={lands ? "landing" : "idle"} />
 		</span>
