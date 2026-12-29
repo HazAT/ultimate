@@ -201,6 +201,22 @@ export const SCRIPTS = [
 		],
 	},
 	{
+		name: "PICTURES <count> [working]",
+		about: "draws that many pictures, reads them in steps of up to four and answers; with `working` it then runs `sleep 900` first: a run's pictures under its line",
+		match: /\bPICTURES (\d+)( working)?/,
+		steps: ([, count, working]) => {
+			const reads = Array.from({ length: Number(count) }, (_, at) => ({ name: "read", args: { path: `${PICTURES}/${at + 1}.png` } }));
+			return [
+				{ think: "I draw the pictures first.", calls: [bash(drawPictures(Number(count)))] },
+				...Map.groupBy(reads, (_, at) => Math.floor(at / 4))
+					.values()
+					.map((calls, at) => ({ think: `I look at pictures ${at * 4 + 1} to ${at * 4 + calls.length}.`, calls })),
+				...(working ? [{ think: "Now I wait.", calls: [bash("sleep 900")] }] : []),
+				{ say: `I looked at ${count} ${count === "1" ? "picture" : "pictures"}.` },
+			];
+		},
+	},
+	{
 		name: "HELPERS",
 		about: "starts four subagents at once: one is done soon, one fails, two work for two minutes; the lines and cards that say so",
 		match: /\bHELPERS\b/,
@@ -574,3 +590,36 @@ export const modelsJson = (port, codexAuth) => ({
 		},
 	},
 });
+
+/** In the session's folder: `read` takes no `$HOME`. */
+const PICTURES = ".lab-pictures";
+/** A command that draws `count` PNGs into `PICTURES` with Node alone: screens of a colour each with a bar on top, every third one a phone's. */
+const drawPictures = (count) =>
+	`mkdir -p ${PICTURES} && cd ${PICTURES} && node -e '${`
+const { deflateSync, crc32 } = require("node:zlib");
+const { writeFileSync } = require("node:fs");
+const chunk = (type, data) => {
+	const head = Buffer.alloc(8);
+	head.writeUInt32BE(data.length);
+	head.write(type, 4);
+	const crc = Buffer.alloc(4);
+	crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])));
+	return Buffer.concat([head, data, crc]);
+};
+for (let at = 1; at <= ${count}; at++) {
+	const [width, height] = at % 3 === 2 ? [360, 640] : [640, 400];
+	const hue = (at * 47) % 360;
+	const colour = (light) => [0, 8, 4].map((n) => {
+		const k = (n + hue / 30) % 12;
+		return Math.round(255 * (light - 0.25 * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+	});
+	const [bar, body] = [colour(0.3), colour(0.6)];
+	const rows = Buffer.alloc((width * 3 + 1) * height);
+	for (let y = 0; y < height; y++)
+		for (let x = 0; x < width; x++) rows.set(y < 32 ? bar : body, y * (width * 3 + 1) + 1 + x * 3);
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width);
+	header.writeUInt32BE(height, 4);
+	header.set([8, 2, 0, 0, 0], 8);
+	writeFileSync(at + ".png", Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]));
+}`.replaceAll("\n", " ")}' && ls`;
