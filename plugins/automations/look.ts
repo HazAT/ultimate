@@ -7,7 +7,7 @@ import { endLeftover, runCommand } from "../shared/command.ts";
 import type { News } from "./contract.ts";
 
 /** How long a script may take, in ms. */
-export const LIMIT = 2 * 60_000;
+const LIMIT = 2 * 60_000;
 const MEMORY = 2 ** 30;
 /** The most it may print, and keep as what it has seen, in bytes and characters. */
 const PRINTED = 1_000_000;
@@ -85,7 +85,7 @@ async function printed(path: string): Promise<Buffer> {
 }
 
 /** What a script printed, as far as it has the right form; any other is a failure, so that nothing is taken for seen. */
-export function answerIn(said: string): Looked {
+function answerIn(said: string): Looked {
 	let answer: unknown;
 	try {
 		answer = JSON.parse(said);

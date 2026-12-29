@@ -12,7 +12,7 @@ const FIELDS = ["name", "description", "kind", "max"];
 const MAX = { usual: 200, most: 2_000 };
 
 /** What a function asks of its model. */
-export type Asked =
+type Asked =
 	| { readonly kind: "text"; readonly prompt: string; readonly max: number }
 	| { readonly kind: "classify"; readonly question: ClassifierQuestion };
 export type FunctionFile = OwnFunction & { readonly asked?: Asked };

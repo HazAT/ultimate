@@ -7,7 +7,7 @@ import { CACHE, CHROMIUM, connect, keepSignIn, ORIGIN, ownerToken, STATE, tokenI
 import { there } from "../session.mjs";
 import { labNamed } from "./labs.mjs";
 
-export const GUESTS = ["Editor", "Participant", "Viewer"];
+const GUESTS = ["Editor", "Participant", "Viewer"];
 export const PEOPLE = ["Owner", ...GUESTS];
 
 /** The person `name` names, in any case. */

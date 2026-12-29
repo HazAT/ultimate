@@ -28,8 +28,8 @@ export const READ = ["specialists"] as const;
 type Props = ThingViewProps<typeof SpecialistsKind, typeof READ>;
 
 /** Its name; of one whose file never was right, the file's. */
-export const nameOf = ({ id, is }: Pick<Specialist, "id" | "is">) => is?.name ?? id;
-export const fileOf = (id: string) => `.pi/specialists/${id}.md`;
+const nameOf = ({ id, is }: Pick<Specialist, "id" | "is">) => is?.name ?? id;
+const fileOf = (id: string) => `.pi/specialists/${id}.md`;
 
 export function SpecialistsPage({ held, workspace }: Props) {
 	const { t } = useMessages(messages);

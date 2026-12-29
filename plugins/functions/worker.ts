@@ -89,7 +89,7 @@ const FIRST = 100;
 const SHORT = 36;
 
 /** What is asked of a call's command or script; nothing where today's words say it. */
-export function toExplain({ name, arguments: args, parent }: ToolHookCall): string | undefined {
+function toExplain({ name, arguments: args, parent }: ToolHookCall): string | undefined {
 	if (parent !== undefined) return undefined;
 	if (name === "bash" && typeof args.command === "string") {
 		const { steps, rest } = readCommand(args.command);

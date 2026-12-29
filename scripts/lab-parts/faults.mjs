@@ -29,7 +29,7 @@ export async function keeper(lab, what) {
 	return JSON.parse(said);
 }
 
-export const FAULTS = {
+const FAULTS = {
 	"kill-server": async (lab) => {
 		const { killed } = await keeper(lab, "kill");
 		if (killed === null) throw new Error("the server isn't running");

@@ -110,7 +110,7 @@ export const RepositoriesV2 = evolveTable(RepositoriesV1, (t) =>
 		.json(
 			"checks",
 			json(arr(Check), {
-				version: 2,
+				version: 2, // a limit per check
 				migrate: (old) => (old as string[]).map((command) => ({ command, minutes: CHECK_MINUTES })),
 			}),
 		)
@@ -133,7 +133,7 @@ export const BranchesV2 = evolveTable(BranchesV1, (t) =>
 		.json(
 			"last",
 			json(union([Outcome, nul()]), {
-				version: 2,
+				version: 2, // the push
 				migrate: (old) =>
 					old === null ? null : { ...(old as Outcome), push: { state: "none", reason: "" } as const },
 			}),
@@ -234,7 +234,7 @@ export const Notes = branchesPlugin.table("notes", {
 });
 
 /** Settled ones stay, so that a repeated call answers what it did. Their ids sort in the order they were made. */
-export const SubmissionsV1 = branchesPlugin.table("submissions", {
+const SubmissionsV1 = branchesPlugin.table("submissions", {
 	version: 1,
 	columns: {
 		submission: SubmissionId,

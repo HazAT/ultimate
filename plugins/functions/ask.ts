@@ -31,7 +31,7 @@ import { RULES } from "./shipped.ts";
 /** How long a call may take, in ms; it isn't tried again. */
 const SLOW = 20_000;
 /** How much of an input is sent, in characters. */
-export const SENT = 4_000;
+const SENT = 4_000;
 /** How much a model without thinking may write, in tokens. */
 const TOKENS = 1_000;
 
@@ -47,7 +47,7 @@ type Around = {
 };
 
 /** What is sent of `input`: more than that is never looked at, as blanking a very long text takes long. */
-export function sent(input: string): string {
+function sent(input: string): string {
 	const safe = mask(input.slice(0, SENT * 4));
 	return input.length <= SENT && safe.length <= SENT ? safe : `${safe.slice(0, SENT)}\n[more was cut off]`;
 }

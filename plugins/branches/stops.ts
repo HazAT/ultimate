@@ -96,7 +96,7 @@ export const Stop = obj({
 });
 export type Stop = Static<typeof Stop>;
 export const StopColumn = json(union([Stop, nul()]), {
-	version: 2,
+	version: 2, // `starter` and `answered`
 	// Told then, or kept quiet by the rule of then: old news either way.
 	migrate: (old) =>
 		old === null ? null : { ...(old as Static<typeof StopV1>), starter: "no" as const, answered: NEVER },

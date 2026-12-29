@@ -31,7 +31,7 @@ const MARKS_MAX = 1000;
 const PIXELS_MAX = 40_000_000;
 
 /** The files in the zip `bytes` by name. */
-export function filesIn(bytes: Uint8Array<ArrayBuffer>): ReadonlyMap<string, Uint8Array<ArrayBuffer>> {
+function filesIn(bytes: Uint8Array<ArrayBuffer>): ReadonlyMap<string, Uint8Array<ArrayBuffer>> {
 	// Reading past its end throws.
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const is = (at: number, signature: number) => {

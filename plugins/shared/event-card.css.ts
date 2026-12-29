@@ -388,14 +388,8 @@ export default sheet(
 	}
 }
 
-/* A finger's size, and no text under 12 px. */
+/* A finger's size. */
 @media (width < 48rem) {
-	.head,
-	.output,
-	:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > * > time {
-		font-size: var(--semantic-typography-ui-tertiary-font-size);
-	}
-
 	.link > span {
 		display: none;
 	}

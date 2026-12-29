@@ -39,7 +39,7 @@ export const CoordinatorMention = defineMentionType(crewPlugin.id("coordinator")
 const NAMES: readonly string[] = [AgentMention.name, CoordinatorMention.name];
 
 /** Ends such a message where it arrives: the way back to the chat it was written in. */
-export const BackSubject = obj({ session: SessionId });
+const BackSubject = obj({ session: SessionId });
 export const BackMention = defineMentionType(crewPlugin.id("written-in"), BackSubject);
 /** Said in place of the chat's name, which not everybody there may know. */
 export const BACK_LABEL = "another-chat";

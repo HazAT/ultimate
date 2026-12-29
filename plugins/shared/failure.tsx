@@ -14,7 +14,7 @@ export function Failure({ raw, note = "" }: { readonly raw: readonly string[]; r
 	const words = (
 		<span className={styles.words}>
 			{start}
-			{note === "" ? null : <span className={styles.note}> · {note}</span>}
+			{note === "" ? null : ` · ${note}`}
 		</span>
 	);
 	if (raw.length === 1 && raw[0] === start) return <div className={styles.line}>{words}</div>;
