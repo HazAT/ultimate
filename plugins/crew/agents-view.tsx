@@ -180,7 +180,6 @@ function Specialist({
 				<Collapsible.Panel>
 					{!open ? null : (
 						<div className={styles.told} data-crew-told={id}>
-							<h3 className={styles.name}>{t("specialistModel")}</h3>
 							<p>{t("specialistModelNote")}</p>
 							<RowList>
 								<ModelPicker

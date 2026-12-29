@@ -149,13 +149,15 @@ a.trigger {
 
 .tools > div {
 	display: flex;
-	gap: 0.75rem;
+	flex-wrap: wrap;
+	column-gap: 0.75rem;
 	align-items: baseline;
 }
 
+/* A long name takes its line whole, never a column of a few letters. */
 .tools dt {
 	flex: none;
-	inline-size: 3rem;
+	min-inline-size: 3rem;
 	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 }

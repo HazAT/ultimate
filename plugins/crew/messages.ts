@@ -49,7 +49,6 @@ export const messages = crewPlugin.messages({
 		familiesHidden:
 			"Disabled here: Ultimate keeps the model it has, and coordinators and helpers here and below start on the model of whoever starts them.",
 		starters: "Same model as whoever starts it",
-		specialistModel: "Model",
 		specialistModelNote:
 			"What its new chats start on, in this project. Without one, its file's model family says, or else the model new sessions here start with.",
 		specialistDefault: "Same model as new sessions here",
@@ -261,7 +260,6 @@ export const messages = crewPlugin.messages({
 		familiesHidden:
 			"Hier abgeschaltet: Ultimate behält sein Modell, und Coordinators und Helfer hier und darunter starten auf dem Modell dessen, der sie startet.",
 		starters: "Das Modell dessen, der ihn startet",
-		specialistModel: "Modell",
 		specialistModelNote:
 			"Womit seine neuen Chats in diesem Projekt starten. Ohne eines sagt es die Modellfamilie in seiner Datei, sonst das Modell neuer Sitzungen hier.",
 		specialistDefault: "Dasselbe Modell wie neue Sitzungen hier",
