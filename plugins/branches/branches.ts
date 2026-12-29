@@ -32,7 +32,7 @@ import { isIn } from "./git.ts";
 import { whoOf } from "./origin.ts";
 import { refused, repositoryOf } from "./own.ts";
 import { othersHere } from "./owners.ts";
-import { withoutPaths } from "./plain.ts";
+import { whoUnlinked, withoutPaths } from "./plain.ts";
 import { isPrivate, readersOf } from "./readers.ts";
 import { asSeen } from "./sight.ts";
 import { BranchesStore } from "./stored.ts";
@@ -81,7 +81,7 @@ export async function start(
 	const session = sessionOfCaller(caller);
 	const store = await ctx.get(BranchesStore, {});
 	const known = await store.started({ startedBy: session, call }, ctx);
-	if (known !== null) return withoutPaths(known);
+	if (known !== null) return { ...withoutPaths(known), who: whoUnlinked(known) };
 	const project = await projectOf(repository, session, ctx);
 	const settings = await store.repository({ repository }, ctx);
 	if (settings === null) throw refused("this repository was removed");
@@ -124,7 +124,7 @@ export async function start(
 		},
 		ctx,
 	);
-	return withoutPaths(started);
+	return { ...withoutPaths(started), who: whoUnlinked(started) };
 }
 
 /**
@@ -139,7 +139,14 @@ async function originOf(
 ): Promise<WhoInput[] | null> {
 	if (!/^\d+$/.test(call)) return null;
 	try {
-		return await whoOf(session, conversation, Number(call), ctx);
+		const who = await whoOf(session, conversation, Number(call), ctx);
+		// A branch's news names it as its words were read back, with a title its agent chose: only one this session started counts.
+		const store = await ctx.get(BranchesStore, {});
+		const started = async (other: string) =>
+			(await store.workedOn({ session: other as SessionId }, ctx))?.branch.startedBy === session;
+		for (const [at, input] of who.entries())
+			if (input.kind === "branch" && !(await started(input.session))) who[at] = { ...input, session: "" };
+		return who;
 	} catch (error) {
 		if (ctx.abortSignal?.aborted) throw error;
 		reportError(`branches: what call ${call} of session ${session} answered`, error, ctx);
@@ -349,7 +356,7 @@ export async function answered(
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Branch> {
 	const seen = await seenBranch(repository, caller, branch.branch, edit, ctx);
-	const answer = seen ?? { ...withoutPaths(branch), startedBy: "" as SessionId };
+	const answer = seen ?? { ...withoutPaths(branch), startedBy: "" as SessionId, who: whoUnlinked(branch) };
 	// An agent writes the answer down where others read it.
 	const row =
 		caller.kind === "agent"

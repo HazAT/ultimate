@@ -23,6 +23,10 @@ export function withoutPaths(branch: Branch): Branch {
 	};
 }
 
+/** `branch` without the sessions its `who` names: for an answer that names no other session. */
+export const whoUnlinked = ({ who }: Branch): Branch["who"] =>
+	who === null ? null : who.map((input) => ({ ...input, session: "" }));
+
 /** How a landing ended, without what its reasons say of commands, paths and git. */
 const plainEnd = <T extends Pick<Logged, "reason" | "push">>(end: T): T => ({
 	...end,

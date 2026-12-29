@@ -73,7 +73,7 @@ function Said({ input, session }: { readonly input: WhoInput; readonly session: 
 	const { kind, name, what } = input;
 	const from = <Starter session={session} startedBy={input.session as SessionId} />;
 	const words: Record<WhoInput["kind"], ReactNode> = {
-		typed: t("whoTyped", name),
+		typed: what === "chat" ? `${t("whoTyped", name)}, ${t("whoChat")}` : t("whoTyped", name),
 		answer: t("whoAnswer", name),
 		passed: (
 			<>

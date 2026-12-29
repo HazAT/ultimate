@@ -52,7 +52,7 @@ import { integrationIn, withLander } from "./landing.ts";
 import { refused } from "./own.ts";
 import { serveOwnCommits } from "./own-commits.ts";
 import { OwnersNow, serveOwners } from "./owners.ts";
-import { withoutPaths } from "./plain.ts";
+import { whoUnlinked, withoutPaths } from "./plain.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { servePreview } from "./preview.ts";
 import { PreviewsObject, servePreviews } from "./previews.ts";
@@ -137,6 +137,7 @@ export default defineFacet((host, self) => {
 						return {
 							...withoutPaths(own),
 							startedBy: "" as SessionId,
+							who: whoUnlinked(own),
 							waitsFor: own.waitsFor && ("" as BranchId),
 							// Its agent works there.
 							worktree: own.worktree,

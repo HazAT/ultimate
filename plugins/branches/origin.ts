@@ -2,6 +2,7 @@
 // Roam recorded it (`../shared/asked.ts`). Nothing here comes from the agent but the call to look up, so a person is named
 // only for words that are theirs: typed, an answer of theirs, or passed on by the server.
 import {
+	agentTool,
 	CompactionEntry,
 	type Ctx,
 	type EpochMs,
@@ -10,7 +11,13 @@ import {
 	type PiRoamPrincipal,
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, drawnInput, INPUT_ENTRY, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import {
+	type ConversationKey,
+	drawnInput,
+	INPUT_ENTRY,
+	inputAuthor,
+	inputChat,
+} from "@earendil-works/pi-roam/v1/harness";
 import { People } from "@earendil-works/pi-roam/v1/server";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { type PassedData, PassedEntry } from "../agent/contract.ts";
@@ -18,7 +25,7 @@ import { AnswerEntry, ASK, ClosedEntry } from "../ask/contract.ts";
 import { answeredBy, replyOf } from "../shared/asked.ts";
 import { REPLY } from "../shared/settled.ts";
 import { ThreadNote, ThreadStart } from "../threads/contract.ts";
-import type { WhoInput } from "./contract.ts";
+import { RepositoryKind, type WhoInput } from "./contract.ts";
 import type { BranchNews } from "./news.ts";
 import { refused } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -28,6 +35,8 @@ const AUTOMATIONS = "ultimate.automations";
 type Fired = { readonly automation?: string; readonly name?: string; readonly person?: PersonId | null };
 
 const ASKING = {
+	// Only this tool's call: no other run of the session can be named for it.
+	tool: agentTool(RepositoryKind.name, "start"),
 	unseen: "the call to start was not found in its conversation",
 	refused: (why: string) => refused(why),
 };
@@ -58,6 +67,8 @@ async function inputOf(entry: EntryRecord, root: Ctx<PiRoamPrincipal>): Promise<
 	const at = (entry.model[0]?.timestamp ?? 0) as EpochMs;
 	const none = { person: "", name: "", session: "", what: "", at };
 	if (entry.kind === REPLY) {
+		// A question closed without an answer asks for nothing.
+		if ((entry.data as { status?: string } | undefined)?.status !== "resolved") return undefined;
 		const reply = await replyOf(entry.data as JsonObject, root);
 		// Nobody, or several: no one person's answer.
 		if (reply === undefined) return { ...none, kind: "answer" };
@@ -72,7 +83,9 @@ async function inputOf(entry: EntryRecord, root: Ctx<PiRoamPrincipal>): Promise<
 	switch (author?.kind) {
 		case "person": {
 			const kind = entry.kind === INPUT_ENTRY ? "typed" : entry.kind === AnswerEntry.kind ? "answer" : "other";
-			return { ...none, kind, person: author.person, name: author.name };
+			// What people said to each other came along: whose it was, nothing says, so it is named apart.
+			const chat = kind === "typed" && inputChat(entry) !== undefined ? "chat" : "";
+			return { ...none, kind, person: author.person, name: author.name, what: chat };
 		}
 		case "agent":
 			return { ...none, kind: "agent", session: author.session };
