@@ -3,7 +3,6 @@ import { Text } from "@earendil-works/elanor-react";
 import { defineFacet, NO_TIME, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
-	RowHeading,
 	RowList,
 	TextRow,
 	type ThingSettingsProps,
@@ -14,6 +13,7 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelsRefreshedRow, ModelsRow } from "@earendil-works/pi-roam/v1/web/providers";
+import { Group, Intro, Page } from "../shared/settings-look.tsx";
 import { summary } from "../shared/summary.ts";
 import { ClaudeMark } from "./claude-mark.tsx";
 import { ClaudeModels } from "./contract.ts";
@@ -52,22 +52,30 @@ function Settings({ held, readOnly }: ThingSettingsProps<typeof ClaudeModels, ty
 	const limited = info.status === "signedIn" && (cli.plan !== "" || usage.at !== NO_TIME);
 	const path = useWatch(held.can.inspect?.command) ?? "";
 	return (
-		<>
-			{limited ? <UsageRows credits={about.credits} usage={usage} /> : null}
-			<RowHeading>{t("details")}</RowHeading>
-			<RowList>
-				<ModelsRow models={models.rows} providerName={info.providerName} />
-				<ModelsRefreshedRow
-					refreshedAt={modelsRefreshedAt}
-					refresh={refresh && { run: () => void action.run((ctx) => refresh({}, ctx)), pending: action.pending }}
-				/>
-				{about.checkedAt === NO_TIME ? null : (
-					<ValueRow label={t("checked")} value={t("checkedAt", about.checkedAt)} />
-				)}
-				{about.version === "" ? null : <ValueRow label={t("command")} value={about.version} />}
-				{path === "" ? null : <TextRow data={{ "data-claude-path": "" }} empty="" text={path} whole />}
-			</RowList>
+		<Page>
+			<Intro
+				label={t("howItApplies")}
+				line={t("intro")}
+				notes={[t(about.credits ? "counts" : "countsAndStops"), t("loginNote")]}
+			/>
+			{limited ? <UsageRows usage={usage} /> : null}
+			<Group title={t("details")}>
+				<RowList>
+					<ModelsRow models={models.rows} providerName={info.providerName} />
+					<ModelsRefreshedRow
+						refreshedAt={modelsRefreshedAt}
+						refresh={
+							refresh && { run: () => void action.run((ctx) => refresh({}, ctx)), pending: action.pending }
+						}
+					/>
+					{about.checkedAt === NO_TIME ? null : (
+						<ValueRow label={t("checked")} value={t("checkedAt", about.checkedAt)} />
+					)}
+					{about.version === "" ? null : <ValueRow label={t("command")} value={about.version} />}
+					{path === "" ? null : <TextRow data={{ "data-claude-path": "" }} empty="" text={path} whole />}
+				</RowList>
+			</Group>
 			<ErrorLine text={action.error} />
-		</>
+		</Page>
 	);
 }
