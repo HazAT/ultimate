@@ -250,14 +250,18 @@ export function HeadSign({ row }: { readonly row: RailRow }) {
 }
 
 /**
- * Its end, drawn: a square for each who works, @ultimate's and the lander's first, faint at rest, and a little apart from
- * the coordinators'. The age only while nobody works.
+ * Its end, drawn: a square for each who works, evenly apart. @ultimate's and the lander's first, faint at rest, then the
+ * coordinators' and anybody else's; the specialists' in a row of their own below. The age only while nobody works.
  */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
 	const { forYou, atWork, age } = useContext(HeadNow);
 	const words = useAtWorkInWords()(atWork);
 	const rests = atWork.every(({ working, waits }) => !working && waits === 0);
+	const rows = [
+		atWork.filter(({ who }) => who !== "specialist"),
+		atWork.filter(({ who }) => who === "specialist"),
+	].filter((row) => row.length > 0);
 	return (
 		<span className={styles.headEnd}>
 			{atWork.length === 0 ? null : (
@@ -267,19 +271,23 @@ export function HeadEnd() {
 					data-ultimate-working={atWork.filter(({ working }) => working).length}
 					role="img"
 				>
-					{atWork.map(({ session, who, hue, working, waits }) =>
-						waits > 0 ? (
-							<Count hue={hue} key={session} of={waits} who={who} />
-						) : (
-							<span
-								className={`${styles.square} ${hue === null ? "" : hueClass}`}
-								data-hue={hue ?? undefined}
-								data-who={who}
-								data-working={working ? "" : undefined}
-								key={session}
-							/>
-						),
-					)}
+					{rows.map((row) => (
+						<span className={styles.squareRow} key={row[0]?.who === "specialist" ? "specialists" : "first"}>
+							{row.map(({ session, who, hue, working, waits }) =>
+								waits > 0 ? (
+									<Count hue={hue} key={session} of={waits} who={who} />
+								) : (
+									<span
+										className={`${styles.square} ${hue === null ? "" : hueClass}`}
+										data-hue={hue ?? undefined}
+										data-who={who}
+										data-working={working ? "" : undefined}
+										key={session}
+									/>
+								),
+							)}
+						</span>
+					))}
 				</span>
 			)}
 			{rests ? age : null}

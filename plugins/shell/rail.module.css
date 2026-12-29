@@ -485,26 +485,38 @@
 	margin-inline: 0.25rem;
 }
 
-/* @ultimate's first in its purple and the lander's in green, both always there and faint at rest; 2 px further on the
- * coordinators' in their labels' colours, the specialists' in theirs, then anybody else's in grey. Who waits for whoever looks has a number in its
- * place, as large as it, in the colour of what waits. */
+/* All the same distance apart. @ultimate's first in its purple and the lander's in green, both always there and faint at rest,
+ * then the coordinators' in their labels' colours and anybody else's in grey, all in one row: with many the name gives way. The specialists'
+ * stand in a row of their own below, in their colour, only while one works or waits. Who waits for whoever looks has a number
+ * in its place, two squares wide, so that the squares after it and those below stay in the same columns; the rows start at the
+ * same edge. */
 .squares {
 	--u-brand: light-dark(oklch(0.48 0.18 300), oklch(0.75 0.13 300));
+	--square: 0.4375rem;
+	--square-gap: 0.1875rem;
 
 	display: flex;
-	flex-wrap: wrap;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--square-gap);
+}
+
+.squareRow {
+	display: flex;
 	align-items: center;
-	/* Ten in a row; more take a second one. */
-	max-inline-size: calc(10 * 0.4375rem + 9 * 0.1875rem + 0.125rem);
-	gap: 0.1875rem;
+	gap: var(--square-gap);
+}
+
+.squares .count {
+	min-inline-size: calc(2 * var(--square) + var(--square-gap));
 }
 
 .square {
 	--dot: var(--semantic-color-text-secondary);
 
 	flex: none;
-	inline-size: 0.4375rem;
-	block-size: 0.4375rem;
+	inline-size: var(--square);
+	block-size: var(--square);
 	border-radius: 0.125rem;
 	background: var(--dot);
 }
@@ -532,10 +544,6 @@
 
 :is(.square, .count)[data-hue] {
 	--dot: var(--hue-text);
-}
-
-.squares > :is([data-who="ultimate"], [data-who="lander"]) + :not([data-who="ultimate"], [data-who="lander"]) {
-	margin-inline-start: 0.125rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
