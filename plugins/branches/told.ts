@@ -1,11 +1,8 @@
 // What an agent is told of branches: its `list`, @ultimate's note on how things stand, and the chat of a finished branch. All
 // of it stands in a transcript others read, so a private branch's words are left out (`readers.ts`).
 import {
-	allow,
 	type Ctx,
-	constant,
 	contribute,
-	deny,
 	type FacetHost,
 	idOf,
 	type PiRoamPrincipal,
@@ -18,6 +15,7 @@ import {
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type Doing, GlobalNow, NowParts, projectsHere } from "../agent/contract.server.ts";
 import { type StandingId, StandingKind } from "../agent/contract.ts";
+import { workerOnly } from "../shared/admit.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { asksPeople } from "../shared/questions.ts";
 import { nearest } from "../shared/things.ts";
@@ -61,12 +59,7 @@ export function serveTold(host: FacetHost<PiRoamPrincipal>): void {
 			};
 		},
 		{
-			admit: ({ session }, principal) =>
-				constant(
-					principal.kind === "worker" && principal.session === session
-						? allow({})
-						: deny("branches: only a session's own worker asks what its agent is told"),
-				),
+			admit: workerOnly("branches: only a session's own worker asks what its agent is told"),
 		},
 	);
 	host.serve(Coordinators, ({ session }) => ({
@@ -291,7 +284,7 @@ async function saidTo(session: SessionId, chat: SessionId, ultimate: StandingId,
 		said = kept?.said;
 	} else {
 		said = await chatOf(chat, root);
-		if (said === undefined) throw refused("this branch's session is Private, so its chat is closed to you");
+		if ((await said) === undefined) throw refused("this branch's session is Private, so its chat is closed to you");
 		place = await parentOf(chat);
 	}
 	if (place === undefined || said === undefined || (await ultimateAt(place, root)) !== ultimate)

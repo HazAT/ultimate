@@ -1,28 +1,11 @@
 // What people see of a chat's test runs while they run, on the server: everybody who may read the chat, nobody else.
-import {
-	type AdmitSelf,
-	allow,
-	callerKeyOf,
-	constant,
-	deny,
-	type FacetHost,
-	forbidden,
-	type PiRoamPrincipal,
-	type SessionId,
-	sleep,
-} from "@earendil-works/pi-roam/v1";
+import { callerKeyOf, type FacetHost, forbidden, type PiRoamPrincipal, sleep } from "@earendil-works/pi-roam/v1";
 import { SessionAccess } from "@earendil-works/pi-roam/v1/server";
+import { peopleWith } from "../shared/admit.ts";
 import { RunningTests, TestOutput } from "./running.ts";
 import { startOf, TestRuns } from "./runs.ts";
 
-const REFUSED = deny("crew: only people who may read this chat see its tests");
-
-/** Lets in the people who may read `session`'s chat, for as long as they may. */
-function readers({ session }: { readonly session: SessionId }, principal: PiRoamPrincipal, self: AdmitSelf) {
-	if (principal.kind !== "person") return constant(REFUSED);
-	const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(principal) });
-	return self.derive([answer], ([given]) => (given?.ticks.includes("read") ? allow({}) : REFUSED));
-}
+const readers = peopleWith("read", "crew: only people who may read this chat see its tests");
 
 /** How often what a test prints is looked at, in ms. */
 const LOOK = 500;

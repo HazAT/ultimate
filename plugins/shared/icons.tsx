@@ -20,7 +20,7 @@ export const MailIcon = icon(
 );
 
 // For our sections in the transcript: Lucide, https://lucide.dev, ISC licence.
-export const lucide = (path: string) =>
+export const lucide = (path: string, width = 2) =>
 	function Icon() {
 		return (
 			<svg
@@ -31,7 +31,7 @@ export const lucide = (path: string) =>
 				stroke="currentColor"
 				strokeLinecap="round"
 				strokeLinejoin="round"
-				strokeWidth={2}
+				strokeWidth={width}
 				viewBox="0 0 24 24"
 				width={14}
 			>

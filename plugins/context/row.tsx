@@ -6,6 +6,7 @@ import { useHeld, useMessages, useRegistry } from "@earendil-works/pi-roam/v1/we
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Guard } from "../shared/guard.tsx";
+import { type NameOf, useOffered } from "../shared/model-names.ts";
 import styles from "./context.module.css";
 import { Measured, type Now } from "./contract.ts";
 import { ContextHint, type Hint } from "./contract.web.ts";
@@ -13,7 +14,6 @@ import { Details, UsageLines } from "./details.tsx";
 import { Figure } from "./figure.tsx";
 import { cacheShare, costOf, percent, price, short, sum, whole } from "./figures.ts";
 import { messages } from "./messages.ts";
-import { type NameOf, useOffered } from "./offered.ts";
 
 const NOW = ["now"] as const;
 

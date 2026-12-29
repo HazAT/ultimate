@@ -8,10 +8,11 @@ import { type CardCall, toolCard } from "@earendil-works/pi-roam/v1/web/transcri
 import { answerLayer } from "../shared/answer-foot.tsx";
 import { unmarked } from "../shared/first-words.ts";
 import { guarded } from "../shared/guard.tsx";
+import { switchOf } from "../shared/switch.tsx";
 import { AskFirst, MARK, UnreadToolsKind } from "./contract.ts";
 import "./line.css";
 import { NewLine } from "./line.tsx";
-import { AskFirstRow, MarkAll } from "./mark-all.tsx";
+import { MarkAll } from "./mark-all.tsx";
 import { messages } from "./messages.ts";
 import { MarkAllRead } from "./read.ts";
 import { Watched } from "./seen.tsx";
@@ -26,7 +27,7 @@ export default defineFacet((host, self) => {
 		title: messages.message("askFirst"),
 		description: messages.message("askFirstLine"),
 		group: messages.message("kindTitle"),
-		component: guarded("the question's switch", AskFirstRow),
+		component: guarded("the question's switch", switchOf(AskFirst)),
 	});
 	answerLayer(host, "unread", Watched);
 	switchesPage(self, UnreadToolsKind, {

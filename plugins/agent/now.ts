@@ -1,10 +1,7 @@
 // What is true now, put together for @ultimate on the server: each plugin's part, what it asked people itself, and which
 // of Ultimate's plugins don't run.
 import {
-	allow,
 	type Ctx,
-	constant,
-	deny,
 	type FacetHost,
 	forbidden,
 	invalid,
@@ -16,6 +13,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { workerOnly } from "../shared/admit.ts";
 import { send } from "../shared/deliver.ts";
 import { asksPeople } from "../shared/questions.ts";
 import { NowParts } from "./contract.server.ts";
@@ -94,12 +92,7 @@ export function serveNow(host: FacetHost<PiRoamPrincipal>): void {
 			};
 		},
 		{
-			admit: ({ session }, principal) =>
-				constant(
-					principal.kind === "worker" && principal.session === session
-						? allow({})
-						: deny("agent: only a session's own worker asks how things stand"),
-				),
+			admit: workerOnly("agent: only a session's own worker asks how things stand"),
 		},
 	);
 }

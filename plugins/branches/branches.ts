@@ -10,7 +10,6 @@ import {
 	type SessionId,
 	type ThingId,
 	type ThingListRow,
-	ThingsList,
 	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -26,6 +25,7 @@ import type { MainModel } from "../agent/contract.server.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { refOf, run, tipOf } from "../shared/git.ts";
+import { thingsAt } from "../shared/things.ts";
 import type { Branch, BranchId, RepositoryId, Submitted, Waits } from "./contract.ts";
 import { Away, CLONES, Clone, Refused } from "./elsewhere.ts";
 import { isIn } from "./git.ts";
@@ -133,12 +133,9 @@ async function machineOf(
 	project: WorkspaceId,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly thing: ThingId; readonly name: string } | undefined> {
-	const things = await ctx.get(ThingsList, { workspace: project, kind: Machine.name, from: "" });
-	const listed = await things.list.watch(ctx);
-	await listed.stop();
 	const all = await ctx.get(Things, {});
 	const found: ThingListRow[] = [];
-	for (const row of listed.value.rows)
+	for (const row of await thingsAt(project, Machine.name, "", ctx))
 		if ((row.thing === asked || row.name === asked) && !row.hidden)
 			if (machineAvailable(caller, await machineAnswer(all, session, row.thing, caller, ctx))) found.push(row);
 	const [one, another] = found;

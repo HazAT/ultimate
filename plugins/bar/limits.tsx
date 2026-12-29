@@ -3,8 +3,8 @@
 import { idOf, type KindName, PI_WORKSPACE, type Static, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useComponent, useHeld, useMessages, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
-import { useEffect, useState } from "react";
 import { ClaudeModels } from "../claude-code/contract.ts";
+import { useNow } from "../shared/now.ts";
 import styles from "./bar.module.css";
 import { type Check, type Limit, Plans } from "./contract.ts";
 import type { BarItemProps } from "./contract.web.ts";
@@ -208,14 +208,4 @@ export function ago(ms: number, locale: string | undefined): string {
 				? [Math.floor(minutes / 60), "hour" as const]
 				: [Math.floor(minutes / 1440), "day" as const];
 	return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-count, unit);
-}
-
-/** The time, again each minute. */
-export function useNow(): number {
-	const [now, setNow] = useState(Date.now);
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), MINUTE);
-		return () => clearInterval(timer);
-	}, []);
-	return now;
 }

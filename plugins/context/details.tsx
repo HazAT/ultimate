@@ -15,6 +15,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { about } from "../shared/figures.ts";
 import { Guard } from "../shared/guard.tsx";
+import type { NameOf } from "../shared/model-names.ts";
 import { type Part, type Prompt, type Skill, shownSections, tokensOf } from "../shared/prompt.ts";
 import { PROJECT_SKILL, useNoSkills } from "../shared/skills-here.ts";
 import styles from "./context.module.css";
@@ -22,7 +23,6 @@ import type { Measured, Now, Spent } from "./contract.ts";
 import { SkillsWhy } from "./contract.web.ts";
 import { cacheShare, costOf, percent, price, short, sum, whole } from "./figures.ts";
 import { messages } from "./messages.ts";
-import type { NameOf } from "./offered.ts";
 
 type Shown = { readonly now: Pick<Now, "models" | "tools">; readonly nameOf: NameOf };
 type DetailsProps = Shown & {

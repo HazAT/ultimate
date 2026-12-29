@@ -5,7 +5,6 @@ import {
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type SessionId,
-	ThingsList,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -13,6 +12,7 @@ import {
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { StandingKind } from "../agent/contract.ts";
 import { RepositoryKind } from "../branches/contract.ts";
+import { thingIn } from "../shared/things.ts";
 import { wordsOf } from "./problems.ts";
 
 type RoamCtx = Ctx<PiRoamPrincipal>;
@@ -52,7 +52,7 @@ export async function sourcesOf(known: readonly Source[], ctx: RoamCtx): Promise
 	};
 	for (const { workspace, kind } of children.value.rows) {
 		if (kind !== Project.name) continue;
-		const thing = await thingIn(workspace, RepositoryKind, ctx);
+		const thing = await idIn(workspace, RepositoryKind, ctx);
 		if (thing === undefined) continue;
 		const before = known.find(({ project }) => project === workspace);
 		const settings = await asked("ultimate.branches", async () => {
@@ -69,20 +69,17 @@ export async function sourcesOf(known: readonly Source[], ctx: RoamCtx): Promise
 
 /** The session of `project`'s @ultimate, if there is one. */
 async function ultimateOf(project: WorkspaceId, ctx: RoamCtx): Promise<SessionId | ""> {
-	const thing = await thingIn(project, StandingKind, ctx);
+	const thing = await idIn(project, StandingKind, ctx);
 	if (thing === undefined) return "";
 	const held = await ctx.get(StandingKind.contract, { workspace: project, thing }, READY);
 	return withTicks(held, "read")?.session.value ?? "";
 }
 
-async function thingIn<K extends typeof StandingKind | typeof RepositoryKind>(
+async function idIn<K extends typeof StandingKind | typeof RepositoryKind>(
 	workspace: WorkspaceId,
 	Kind: K,
 	ctx: RoamCtx,
 ) {
-	const things = await ctx.get(ThingsList, { workspace, kind: Kind.name, from: "here" });
-	const listed = await things.list.watch(ctx);
-	await listed.stop();
-	const [row] = listed.value.rows;
+	const row = await thingIn(workspace, Kind.name, ctx);
 	return row === undefined ? undefined : idOf(Kind, row);
 }

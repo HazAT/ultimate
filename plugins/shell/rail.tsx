@@ -17,6 +17,7 @@ import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-r
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetUpMade } from "../setup/contract.web.ts";
+import { useNow } from "../shared/now.ts";
 import { useReadChat } from "../unread/contract.web.ts";
 import { useLeastDetailFirst } from "./detail.ts";
 import { even } from "./even.tsx";
@@ -78,7 +79,7 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	useTotal({ waits: inRows.waits + alone.waits, news: inRows.news + alone.news });
 	useInboxMark(all);
 	const testing = useTesting();
-	const minute = useMinute();
+	const minute = useNow();
 	const known = useMemo(() => knownOf(ours, global), [ours, global]);
 	const readChat = useReadChat();
 	const readable = useMemo(() => reading(model, unreads, readChat), [model, unreads, readChat]);
@@ -232,16 +233,6 @@ function useInboxMark({ waits, news }: ForYou): void {
 			root.style.removeProperty("--ultimate-inbox");
 		};
 	}, [waits, news]);
-}
-
-/** The time, a minute at a time. */
-function useMinute(): number {
-	const [now, setNow] = useState(Date.now);
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), 60_000);
-		return () => clearInterval(timer);
-	}, []);
-	return now;
 }
 
 type RememberProps = { readonly model: RailModel; readonly row: WorkspaceRow; readonly session: SessionId };

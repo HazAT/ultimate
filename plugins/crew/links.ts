@@ -3,14 +3,11 @@
 // passes without a message, or one side is no longer what it was. A cap per link keeps a loop from running on, and a
 // direction is refused while somebody who reads where it goes may not read where it comes from.
 import {
-	allow,
 	arr,
 	bool,
 	type Ctx,
 	callerKeyOf,
-	constant,
 	contribute,
-	deny,
 	EpochMs,
 	epochNow,
 	eq,
@@ -33,10 +30,10 @@ import {
 	str,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { OwnerAccess, People, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
+import { OwnerAccess, People, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, type ProjectHere, projectsHere } from "../agent/contract.server.ts";
 import { ToDos } from "../ask/contract.server.ts";
-import { ownWorker } from "../shared/admit.ts";
+import { ownWorker, peopleWith } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { send } from "../shared/deliver.ts";
 import { unlessEnded } from "../shared/errors.ts";
@@ -127,7 +124,7 @@ const ASKING = (tool: string): Asking => ({
 		),
 });
 
-const NOT_GIVEN = deny("crew: only people who may read this session see its links");
+const READERS = peopleWith("read", "crew: only people who may read this session see its links");
 
 const READY = { readyTimeout: 2_000 };
 
@@ -361,11 +358,7 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 			};
 		},
 		{
-			admit: ({ session }, principal, self) => {
-				if (principal.kind !== "person") return constant(NOT_GIVEN);
-				const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(principal) });
-				return self.derive([answer], ([given]) => (given?.ticks.includes("read") ? allow({}) : NOT_GIVEN));
-			},
+			admit: READERS,
 		},
 	);
 

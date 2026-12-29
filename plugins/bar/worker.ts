@@ -8,7 +8,6 @@ import {
 	reportError,
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
-import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
 	type Cursor,
 	defineExtension,
@@ -21,13 +20,11 @@ import {
 import {
 	HarnessPlugins,
 	HeldThings,
-	type Holding,
-	type InterfaceHeld,
 	type OpenHarness,
 	SessionHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { tokensIn } from "../shared/figures.ts";
-import { isPlan } from "../shared/subscriptions.ts";
+import { type Login, loginsOf } from "../shared/logins.ts";
 import { type Ledger, sum, usedOf } from "./ledger.ts";
 import { Answered, type ByProvider, Meter, type Said } from "./own.ts";
 import { barPlugin } from "./plugin.ts";
@@ -96,8 +93,6 @@ export default defineFacet((host) => {
 		});
 	});
 });
-
-type Login = { readonly thing: string; readonly type: string; readonly plan: boolean };
 
 function follow(
 	{ durable }: OpenHarness,
@@ -214,16 +209,3 @@ function providerOf(named: string, logins: readonly Login[]): Pick<ByProvider[nu
 	const plan = found.length === 0 ? "" : found.every((login) => login.plan) ? "yes" : "no";
 	return { provider: found[0]?.type ?? named, plan };
 }
-
-/** The logins of the session's model providers that answer now. */
-const loginsOf = (holding: Holding | null | undefined): readonly Login[] =>
-	[...(holding?.things.values() ?? [])]
-		.flat()
-		.filter((held) => held.implements === ModelProvider.name)
-		.map((held) => held as unknown as InterfaceHeld<typeof ModelProvider>)
-		.filter(({ ref }) => ref.state.value.kind === "live")
-		.map(({ ref, thing }) => ({
-			thing,
-			type: ref.info.value.providerType,
-			plan: isPlan(ref.info.value),
-		}));

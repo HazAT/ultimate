@@ -17,6 +17,7 @@ import { type ReactNode, useContext, useEffect, useState } from "react";
 import { GlobalKind } from "../agent/contract.ts";
 import { useHandOver } from "../ask/contract.web.ts";
 import { UltimateMark } from "../shared/mark.tsx";
+import { useNow } from "../shared/now.ts";
 import styles from "./bar.module.css";
 import {
 	type Code,
@@ -30,7 +31,7 @@ import {
 	Versions,
 } from "./contract.ts";
 import { CloseDetail, Item } from "./item.tsx";
-import { ago, useNow } from "./limits.tsx";
+import { ago } from "./limits.tsx";
 import { messages } from "./messages.ts";
 
 const RUNS = ["runs"] as const;

@@ -12,7 +12,6 @@ import {
 	type Reference,
 	type SessionId,
 	type ThingId,
-	ThingsList,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -24,6 +23,7 @@ import { StandingKind } from "../agent/contract.ts";
 import { Automations } from "../automations/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
+import { thingIn } from "../shared/things.ts";
 import { type Asking, askerOf, owed } from "./asker.ts";
 import { globalAt, globalRefusal } from "./global.ts";
 import { WRITE_LINKED } from "./linked.ts";
@@ -206,10 +206,7 @@ async function placeOf(
 	// An archived or removed place would refuse to say.
 	if (!(await isLive(session, root))) return { ultimate, project };
 	for (let at: WorkspaceId | null = session; at !== null; ) {
-		const things = await root.get(ThingsList, { workspace: at, kind: StandingKind.name, from: "here" });
-		const listed = await things.list.watch(root);
-		await listed.stop();
-		ultimate ??= listed.value.rows[0]?.thing;
+		ultimate ??= (await thingIn(at, StandingKind.name, root))?.thing;
 		const place: Reference<typeof Workspace> = await root.get(Workspace, { workspace: at });
 		const info = await until(place.info, () => true, root);
 		if (project === "" && info.kind === Project.name) project = info.name;

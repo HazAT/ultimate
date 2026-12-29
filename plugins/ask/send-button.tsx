@@ -1,9 +1,9 @@
 // Send, which becomes Undo for a moment, and sends at once when it is held.
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { Return } from "../shared/icons.tsx";
 import styles from "./ask.module.css";
 import { UNDO_MS } from "./contract.ts";
-import { Undo } from "./icons.tsx";
 import { messages } from "./messages.ts";
 
 const HOLD_MS = 1_000;
@@ -122,7 +122,7 @@ export function SendButton(props: {
 			{/* Both words keep their room, so that nothing moves under the finger. */}
 			<span className={styles.faces}>
 				<span aria-hidden={answering} data-hidden={answering ? "" : undefined}>
-					{phase === "sending" ? null : <Undo />}
+					{phase === "sending" ? null : <Return />}
 					{status}
 				</span>
 				<span aria-hidden={!answering} data-hidden={answering ? undefined : ""}>

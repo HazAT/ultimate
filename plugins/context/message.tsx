@@ -4,6 +4,7 @@ import { Popover, useAction, useHeld, useMessages, useNarrowViewport } from "@ea
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type AnswerPlace, type CallPlace, callPlaceOf, type LayerProps } from "../shared/answer-foot.tsx";
 import { duration } from "../shared/duration.ts";
+import { type NameOf, useOffered } from "../shared/model-names.ts";
 import styles from "./context.module.css";
 import { Measured, type Message, type Now } from "./contract.ts";
 import { Cost, Counts, Fact, UsageLines } from "./details.tsx";
@@ -23,7 +24,6 @@ import {
 } from "./figures.ts";
 import type { MessageFootProps } from "./message-foot-part.ts";
 import { messages } from "./messages.ts";
-import { type NameOf, useOffered } from "./offered.ts";
 
 /** After the time in the row under an answer. */
 export function AnswerFigures({ BuiltIn, ...props }: LayerProps) {
