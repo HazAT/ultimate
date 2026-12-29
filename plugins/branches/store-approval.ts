@@ -70,11 +70,6 @@ export function serveApproval(
 								}, at),
 							asked: (approval, target, at) =>
 								whileWaiting((tx) => tx.update(submissions, { submission }, { approval, target }), at),
-							cleared: (at) =>
-								whileWaiting((tx, row) => {
-									tx.update(submissions, { submission }, { gate: "", approval: undefined });
-									land(tx, row.repository);
-								}, at),
 							approved: (by, digest, at) =>
 								whileWaiting(async (tx, row) => {
 									const asked = await askedOf(tx, row);

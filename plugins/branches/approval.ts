@@ -14,9 +14,7 @@ import {
 	type SessionId,
 	type Static,
 	str,
-	until,
 } from "@earendil-works/pi-roam/v1";
-import { RequestOutcomeOf } from "@earendil-works/pi-roam/v1/server";
 import {
 	type Asking,
 	askOwners,
@@ -25,7 +23,6 @@ import {
 	isLive,
 	line,
 	nameOf,
-	type Outcome,
 	type Outcomes,
 	plain,
 	raise,
@@ -35,7 +32,7 @@ import {
 } from "./asking.ts";
 import type { Check } from "./contract.ts";
 import { changesOf } from "./git.ts";
-import { isOwner, othersHere, othersNamed } from "./owners.ts";
+import { isOwner, othersNamed } from "./owners.ts";
 import { wordsOf } from "./reports.ts";
 import { LandingApproval, type LandingInput } from "./request.ts";
 
@@ -104,8 +101,6 @@ type ApprovalRows = {
 	open(ctx: Ctx<PiRoamPrincipal>): Promise<readonly RequestId[]>;
 	/** Stores what was asked, and that it is about `target`. */
 	asked(approval: Approval, target: string, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
-	/** Hands it to the lander without a yes: nobody without the owner flag has a role any more. */
-	cleared(ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	/** Hands it to the lander: `by` said yes to what `digest` names. */
 	approved(by: PersonId, digest: string, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	/** Voids the yes of `by`, wherever the submission is by now. */
@@ -145,18 +140,6 @@ async function step(
 	const { approval, target, session } = waiting;
 	const digest = digestOf(waiting);
 	const counts = approval.requests.filter(({ owner }) => approval.digest === digest && owners.includes(owner));
-	if (!(await othersHere(ctx))) {
-		// Nobody to guard against any more. The questions go first, so that no answer comes after the look below; a no
-		// given before still counts.
-		await underLock(session, ctx, () => takeBack(LandingApproval.name, [], session, host, ctx));
-		for (const { owner, request } of counts) {
-			const { outcome } = await ctx.get(RequestOutcomeOf, { request });
-			const now = await until(outcome, () => true, ctx);
-			if (now.kind === "declined" && (await refused(owner, now, rows, ctx))) return true;
-		}
-		await rows.cleared(ctx);
-		return true;
-	}
 	if (counts.length < approval.requests.length || approval.digest !== digest) {
 		// Asked about something else, or a person who is no owner now: neither the question nor an answer counts.
 		await rows.asked({ digest, requests: counts, by: NOBODY }, target, ctx);
@@ -188,8 +171,17 @@ async function step(
 		return true;
 	}
 	const settled = settledOf(counts, outcomes);
-	for (const { owner, outcome } of settled)
-		if (outcome.kind === "declined" && (await refused(owner, outcome, rows, ctx))) return true;
+	for (const { owner, outcome } of settled) {
+		if (outcome.kind !== "declined" || !(await isOwner(owner, ctx))) continue;
+		const words = outcome.why?.trim() ?? "";
+		const lines = words.includes("\n");
+		await rows.failed(
+			`${outcome.name ?? "Somebody"}, an owner, refused it${words !== "" && !lines ? `: “${words}”` : ""}`,
+			lines ? words : "",
+			ctx,
+		);
+		return true;
+	}
 	for (const { owner, outcome } of settled) {
 		if (outcome.kind !== "resolved" || !outcome.answers.some(({ person }) => person === owner)) continue;
 		if (!(await isOwner(owner, ctx))) continue;
@@ -215,30 +207,12 @@ async function step(
 	return false;
 }
 
-/** Fails the submission with an owner's no; answers whether `owner` still is one. */
-async function refused(
-	owner: PersonId,
-	outcome: Extract<Outcome, { kind: "declined" }>,
-	rows: ApprovalRows,
-	ctx: Ctx<PiRoamPrincipal>,
-): Promise<boolean> {
-	if (!(await isOwner(owner, ctx))) return false;
-	const words = outcome.why?.trim() ?? "";
-	const lines = words.includes("\n");
-	await rows.failed(
-		`${outcome.name ?? "Somebody"}, an owner, refused it${words !== "" && !lines ? `: “${words}”` : ""}`,
-		lines ? words : "",
-		ctx,
-	);
-	return true;
-}
-
 const ARCHIVED = "its session was archived while it waited for an owner's approval";
 
-/** Why an owner is asked, naming those who are no owners. */
+/** Why an owner is asked, naming those who are no owners as it is asked. */
 function whyOf(names: readonly string[]): string {
 	const asked =
-		"could steer this branch, so its checks run and it lands only once an owner agrees. Once nobody but owners has a role in this Pi, it lands without asking.";
+		"could steer this branch, so its checks run and it lands only once an owner agrees. Once nobody but owners has a role in this Pi, its next submission lands without asking.";
 	if (names.length === 0) return `People who are no owners ${asked}`;
 	const all = names.map(line);
 	if (all.length === 1) return `${all[0]} has a role in this Pi without being an owner and ${asked}`;

@@ -174,13 +174,15 @@ describe("who is no owner is looked at anew", () => {
 			things.unsetRole({ workspace: w.project, party: { kind: "person", person: by.person } }, context),
 		);
 
-	it("names them on the card, and lands without a yes once they are owners", async () => {
+	it("names them on the card, and the next submission lands without a yes once they are owners", async () => {
 		const ada = await person(w.server, { name: "Ada", in: [w.project], role: "participant" }, context);
-		await submitted();
+		const { session, worktree } = await submitted();
 		const [view] = await w.asked(w.owner);
-		assert.match(view!.why ?? "", /^Vic, Ada and |^Ada and Vic |^Vic and Ada /);
+		assert.match(view!.why ?? "", /^(Vic and Ada|Ada and Vic) have roles in this Pi without being owners/);
 		await setOwner(viewer, true);
 		await remove(ada);
+		commit(worktree, "file.txt", "three\n");
+		assert.equal((await w.submit(session, "again")).approval, false);
 		await landed();
 		await w.asked(w.owner, 0);
 		assert.equal(runs(), 1);
@@ -198,16 +200,6 @@ describe("who is no owner is looked at anew", () => {
 		await remove(viewer);
 		assert.equal((await w.submit(next.session, "submit")).approval, false);
 		await landed("Next");
-	});
-
-	it("keeps an owner's no given before the last one who is no owner left", async () => {
-		const { session } = await submitted();
-		const [view] = await w.asked(w.owner);
-		await w.reply(w.owner, view!.request, "Not this one");
-		await remove(viewer);
-		await w.branch("the refusal", ({ state }) => state === "failed");
-		await w.inputs(session, /Not this one/);
-		assert.deepEqual([runs(), main()], [0, before]);
 	});
 
 	it("still asks for someone who came after its start", async () => {
