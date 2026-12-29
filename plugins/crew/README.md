@@ -228,9 +228,9 @@ A project's @ultimate and Ultimate above all projects read any chat of the Pi, t
   1. Only the main conversation of a project's @ultimate or of Ultimate, never a helper, thread, coordinator or specialist.
   2. Only in a run nobody but owners of this Pi had a hand in: their messages and card answers, Pi Roam's questions they answered, their words passed on, their automations, the Compaction nudge, and reports
      and agents' messages that only owners could have spoken through, as for the global Ultimate below.
-  3. What it answers stands in the reading chat, so everybody who may open that chat must be able to open the chat read, also a guest of that one session. A finished branch's copy goes by the project it would come back to.
+  3. What it answers stands in the reading chat, so everybody who may open that chat must be able to open the chat read, also a guest of that one session. A finished branch's archived copy only where owners alone may open the reading chat: nobody can tell any more who else was let into that session or kept out of it.
   4. A Private chat only where owners alone may open the reading chat, and owners alone may open the Private one: so Ultimate's own chat, and an owner's Private session nobody else was let into.
-  5. What looks like a secret by its form is masked before anything is cut, in words, arguments and results.
+  5. What looks like a secret by its form is masked before anything is cut, in words, arguments, results and names; a session's name long enough to be cut from its first message loses its last word.
   It is looked at again once the chat is read, and a hit of a search for whom it no longer holds is left out. A refusal says why and what would let it.
 - **What stays open:** the agent may retell what it read elsewhere, in its own words; only its prompt says not to. A secret that doesn't look like one passes. A person given a role in the reading chat later reads what stands
   there already, as with every tool that brings words back. `bash` on This device still reads every store on disk; the prompt says to use these tools instead.

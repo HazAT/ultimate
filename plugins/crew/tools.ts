@@ -103,7 +103,7 @@ export function readChat(session: SessionId) {
 			"Reads another session's chat, oldest first: what people and agents said, and each tool call with its arguments and " +
 			"result, each cut at 2,000 characters, what looks like a secret masked. About 30,000 characters a page; `next` names the " +
 			"entry to go on `after`. `conversations` names its main one, its helpers and threads, for `conversation`. A finished " +
-			"branch's archived session comes from the copy kept at its archiving. Refused in a run that somebody who is no owner of " +
+			"branch's archived session comes from the copy kept at its archiving, read only where owners alone read this chat. Refused in a run that somebody who is no owner of " +
 			"this Pi had a hand in, where somebody who reads this chat may not open that one, and for a Private one unless owners " +
 			"alone read this chat and may open it. What it answers stands here for everyone who reads this chat: quote it nowhere " +
 			"else. Search first with search_chats and read only the part you need. Answers `{ session, title, project, " +

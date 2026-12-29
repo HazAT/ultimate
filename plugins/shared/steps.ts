@@ -99,7 +99,7 @@ export class StepReader {
 		if (kind === ChatEntry.kind) {
 			const { author, said, sentAt } = entry.data as ChatData;
 			this.#at = sentAt;
-			this.#say(id, `${author.name}, to the people there`, said);
+			this.#say(id, masked(`${author.name}, to the people there`, CUT), said);
 			return;
 		}
 		if (kind === "pi.things.reply") {
@@ -112,7 +112,7 @@ export class StepReader {
 			if (message.role === "user") {
 				const content =
 					typeof message.content === "string" ? message.content : wordsOf(saidParts(message.content, entry));
-				this.#say(id, author === undefined ? "input" : whoOf(author), content);
+				this.#say(id, author === undefined ? "input" : masked(whoOf(author), CUT), content);
 			} else if (message.role === "assistant") {
 				this.#say(id, "agent", wordsOf(message.content));
 				for (const part of message.content)
