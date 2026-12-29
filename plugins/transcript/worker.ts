@@ -1,6 +1,23 @@
 // `Shown` on a session's worker: what each conversation showed beside it, read once from its start and then as entries come,
-// for everybody who reads it.
-import { agentTool, type Context, defineFacet, unknown, Workspace } from "@earendil-works/pi-roam/v1";
+// for everybody who reads it, and what each of them put away, kept in the session's store.
+import {
+	agentTool,
+	bool,
+	type Context,
+	constant,
+	defineFacet,
+	eq,
+	forbidden,
+	method,
+	obj,
+	PersonId,
+	type PiRoamPrincipal,
+	queries,
+	query,
+	str,
+	unknown,
+	Workspace,
+} from "@earendil-works/pi-roam/v1";
 import { ConversationKey, conversationId } from "@earendil-works/pi-roam/v1/harness";
 import {
 	admitBySessionAccess,
@@ -22,7 +39,43 @@ const Followed = transcriptServer.local("shown-followed", {
 	members: { things: unknown() },
 });
 
+/** What each person put away in this session, by the thing's id: nothing leaves the strip by itself. */
+const PutAway = transcriptServer.table("put-away", {
+	version: 1,
+	columns: { person: PersonId, thing: str() },
+	key: ["person", "thing"],
+});
+
+/** Worker code of this plugin only: it checks no caller. */
+const AwayStore = transcriptServer.local("away-store", {
+	version: 1,
+	params: {},
+	members: {
+		away: queries(obj({ thing: str() }), { of: obj({ person: PersonId }) }),
+		set: method(obj({ person: PersonId, thing: str(), away: bool() })),
+	},
+});
+
+/** All rows: a live query wants a number. */
+const ALL = 1_000_000;
+
 export default defineFacet((host) => {
+	host.serve(AwayStore, (_params, self) => {
+		const table = self.table(PutAway);
+		return {
+			away: self.queries(
+				table,
+				{ map: ({ thing }) => ({ thing }), reads: ["thing"] },
+				{ of: ({ person }: { person: PersonId }) => query(PutAway).where((row) => eq(row.person, person)) },
+			),
+			set: ({ person, thing, away }, ctx) =>
+				self.tx(async (tx) => {
+					if (away) tx.put(table, { person, thing });
+					else tx.delete(table, { person, thing });
+					return null;
+				}, ctx),
+		};
+	});
 	host.serve(Followed, ({ conversation }, self) => {
 		const id = conversationId(conversation);
 		const harness = self.registry(SessionHarness);
@@ -51,13 +104,33 @@ export default defineFacet((host) => {
 	});
 	host.serve(
 		Shown,
-		({ conversation }, _principal, _admitted, self) => {
+		({ conversation }, principal, _admitted, self) => {
 			const followed = self.get(Followed, { conversation });
-			return { things: () => self.derive([followed.things], ([value]) => value as ShownThing[]) };
+			const person = personOf(principal);
+			const store = self.get(AwayStore, {});
+			const away =
+				person === undefined
+					? constant<string[]>([])
+					: self.derive([self.liveQuery(store.away.of, { person }, { first: ALL })], ([{ rows }]) =>
+							rows.map(({ thing }) => thing),
+						);
+			return {
+				things: () => self.derive([followed.things], ([value]) => value as ShownThing[]),
+				away: () => away,
+				putAway: async ({ thing, away: put }, ctx) => {
+					if (person === undefined) throw forbidden("transcript: only a person puts away what they see");
+					await store.set({ person, thing, away: put }, ctx);
+					return null;
+				},
+			};
 		},
 		{ admit: admitBySessionAccess(Shown) },
 	);
 });
+
+function personOf(principal: PiRoamPrincipal): PersonId | undefined {
+	return principal.kind === "person" ? principal.person : undefined;
+}
 
 type Entries = {
 	entries(

@@ -29,6 +29,8 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
   live picture of the thing's own view with its name, its kind and when it was shown last. Of several things with one name only the newest stands, as an agent often makes a new one in place of the one before. A press opens it
   beside the chat, as its "Shown" row does. The key above them folds them, for this person on this device in every chat. Where the chat is narrower it is the key alone, which opens the list over the chat; on a phone that
   key stands above the message box of the session's own chat, in other chats at their top. A coordinator's key to its changes stands beside it. A chat that showed nothing has neither, and takes no room.
+  Each reader puts away what they no longer want there, with the key on a thing's corner (always there on a touch screen) or its menu (a right click, a long press): it leaves the strip for "Put away N" at its end, which
+  unfolds to their names, each to open or bring back. It is the reader's alone, in this session, on every device; the thing, its "Shown" row and the chat stay as they are. Nothing leaves the strip by itself.
 - **The share button** stands in the message box, beside the microphone, with who else is here, how many have access and the lock of a Private session. A long name is cut before anything else
   moves. Who may only read has no message box, and finds it above the foot of the chat.
 - **The arrow to the chat's end** shows once you scrolled up, at the right end of the helpers' line, or where that line isn't, at the text's right edge.
@@ -56,7 +58,7 @@ can't read stays as written. The colours come from [`ultimate.shell`](../shell/R
   page's own and opens the thing with the area's `useSessionSide().open`. Away from a chat the cards' Markdown
   (`../shared/page-markdown.tsx`, `AwayChat`) opens the chat at `~thing/<thing>`, the coding app's address of a view beside it.
 - **What the chat showed** (`shown.tsx`, `worker.ts`): the session's worker reads the conversation's entries once from its start and then each new one (`Shown`): the `open` calls that ended well, alone or in a script, whose
-  results are kept. The page finds each thing as the reader sees it, as Pi Roam's item card does, and leaves out one they may not see. Each picture is the thing's own view (`HostedView`), drawn only while it is near the
+  results are kept. What a person put away is a row of theirs in the session's own store (`put-away`, by person and thing), which `Shown` hands each reader as `away`; it goes with the session. The page finds each thing as the reader sees it, as Pi Roam's item card does, and leaves out one they may not see. Each picture is the thing's own view (`HostedView`), drawn only while it is near the
   screen, made small with `zoom` (a transform would have the browser paint a widget's frame only as far as it reaches unscaled) and `inert`: nothing in it takes a press or the focus. It is live: a new version of a widget
   shows there too. On a phone a widget keeps its kind's sign: Chromium paints a frame made small there only in part, with zoom as with a transform. `ChatCorner` (`contract.web.ts`) is the top right of every chat, which `ultimate.subagents` places around Pi Roam's `Transcript`, with the key to a coordinator's changes in it.
 - **A chat keeps its place** (`chat-stays.tsx`) as the first tab opens beside it or the last one closes, by any way: Pi Roam's pane layout then moves the chat's pane into another element, which loses its scroll. Each transcript

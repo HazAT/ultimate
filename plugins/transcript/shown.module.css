@@ -61,7 +61,8 @@
 }
 
 .key:focus-visible,
-.tile:focus-visible {
+.tile:focus-visible,
+.move:focus-visible {
 	outline: 2px solid var(--semantic-color-focus-ring);
 	outline-offset: 2px;
 }
@@ -87,12 +88,30 @@
 	flex-direction: column;
 	align-items: flex-end;
 	gap: 0.5rem;
+	max-block-size: calc(100dvh - 14rem);
 }
 
-.beside .list {
-	max-block-size: calc(100dvh - 16rem);
+/* The things scroll; the key to what was put away stays below them, its names five at most. */
+.away > .list {
+	max-block-size: 15rem;
 	overflow-y: auto;
 	scrollbar-width: none;
+}
+
+.list.scroll {
+	flex: 0 1 auto;
+	min-block-size: 0;
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+
+/* What the reader put away: its key at the strip's end, and below it their names. */
+.away {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 0.5rem;
 }
 
 .list {
@@ -122,6 +141,62 @@
 
 .tile:hover {
 	background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+.entry {
+	position: relative;
+}
+
+/* The key that puts a thing away or brings it back: on the picture's corner, or at a name's end, while the pointer is on it.
+ * Tripled: a key's own rule (`data-ultimate-key`) places it relative. */
+.move.move.move {
+	position: absolute;
+	inset-block-start: 0.5rem;
+	inset-inline-end: 0.5rem;
+	display: none;
+	box-sizing: border-box;
+	place-items: center;
+	inline-size: var(--u-cell, 1.5rem);
+	block-size: var(--u-cell, 1.5rem);
+	padding: 0;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+.entry[data-away] .move.move.move {
+	inset-block-start: 50%;
+	translate: 0 -50%;
+}
+
+.entry:is(:hover, :has(:focus-visible)) .move.move.move,
+.entry[data-popup-open] .move.move.move {
+	display: grid;
+}
+
+/* No pointer to hover with: the key stands there always. */
+@media (hover: none) {
+	.move.move.move {
+		display: grid;
+	}
+}
+
+.move:hover {
+	background: var(--semantic-color-background-fill-secondary-hover);
+	color: var(--semantic-color-text-primary);
+}
+
+.move svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+/* Put away: its name and kind alone, room left at its end for the key. */
+.entry[data-away] .tile {
+	padding-inline-end: calc(var(--u-cell, 1.5rem) + 0.5rem);
+	color: var(--semantic-color-text-secondary);
 }
 
 .picture {
@@ -194,10 +269,14 @@
 	gap: 0.5rem;
 	max-block-size: min(var(--available-height), 32rem);
 	padding: 0.625rem 0.5rem 0.5rem;
-	overflow-y: auto;
 	border: 1px solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--semantic-color-background-surface);
+}
+
+.menu.menu {
+	border-color: var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 .title {
