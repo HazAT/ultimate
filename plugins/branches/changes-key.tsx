@@ -20,7 +20,7 @@ const PANE = `side:${part}` as PaneId;
 
 type Props = {
 	readonly session: SessionId;
-	/** `chat`: at the top right over it, on a desktop; `box`: above the message box, on a phone. */
+	/** `chat`: at the top right over it (`ultimate.transcript`'s `ChatCorner` places it), on a desktop; `box`: above the message box, on a phone. */
 	readonly at: "chat" | "box";
 };
 

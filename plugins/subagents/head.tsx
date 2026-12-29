@@ -18,6 +18,7 @@ import { guarded } from "../shared/guard.tsx";
 import { Return } from "../shared/icons.tsx";
 import { Section } from "../shared/section-card.tsx";
 import { styled } from "../shared/styled.ts";
+import { ChatCorner } from "../transcript/contract.web.ts";
 import { useModelNames } from "./list.tsx";
 import { LiveCards } from "./live-cards.tsx";
 import { messages } from "./messages.ts";
@@ -34,13 +35,17 @@ export function HeadedTranscript({
 	...props
 }: TranscriptProps & { readonly BuiltIn: ComponentType<TranscriptProps> }) {
 	const { session, conversation, revealPlacement } = props;
+	const side = revealPlacement === "side";
 	return (
 		<>
-			{revealPlacement === "side" && conversation !== undefined ? (
-				<GuardedHead conversation={conversation} key={conversation} session={session} />
-			) : (
-				<ChangesKey at="chat" session={session} />
+			{conversation === undefined ? null : (
+				<ChatCorner conversation={conversation} session={session}>
+					{side ? null : <ChangesKey at="chat" session={session} />}
+				</ChatCorner>
 			)}
+			{side && conversation !== undefined ? (
+				<GuardedHead conversation={conversation} key={conversation} session={session} />
+			) : null}
 			{conversation === undefined ? null : <LiveCards conversation={conversation} session={session} />}
 			<BuiltIn {...props} />
 		</>
