@@ -46,19 +46,21 @@ export type Item = {
 type LanderProps = {
 	readonly row: ThingRow;
 	readonly model: RailModel;
-	/** What it has, and what it landed last. */
+	/** What it has. */
 	readonly handed: readonly Item[];
-	readonly landed: Item | undefined;
 };
 
-/** The lander: whether it lands, how many wait, when it last landed something. It opens its log. */
-export function Lander({ row, model, handed, landed }: LanderProps) {
+/**
+ * The lander, the project's landing line: one line, its name and at its end what it does now (landing, how many wait);
+ * nothing at rest, as "Landed" below says when it last landed something. It opens its log.
+ */
+export function Lander({ row, model, handed }: LanderProps) {
 	const { t } = useMessages(messages);
 	const shown = useMemo<RailModel>(() => {
 		const { menus } = model;
 		return {
 			...model,
-			look: (each) => ({ ...model.look(each), lead: "icon", icon: LANDER_MARK, mark: undefined, line: undefined }),
+			look: (each) => ({ ...model.look(each), lead: "icon", icon: LANDER_MARK, mark: undefined, line: LanderEnd }),
 			menus: {
 				...menus,
 				// Moving, hiding or deleting the repository is no act on the lander: its settings have those.
@@ -79,24 +81,38 @@ export function Lander({ row, model, handed, landed }: LanderProps) {
 	const named = useMemo(() => ({ ...row, name }), [row, name]);
 	const lands = handed.some(({ state }) => state === "landing");
 	const waiting = handed.filter(({ state }) => state === "submitted").length;
+	const now = useMemo(() => ({ lands, waiting }), [lands, waiting]);
 	return (
 		<div className={`${styles.standing} ${styles.lander}`}>
-			<div className={styles.entry} data-ultimate-row="lander" data-ultimate-state={lands ? "landing" : "idle"}>
+			<div
+				className={`${styles.entry} ${styles.oneLine}`}
+				data-ultimate-row="lander"
+				data-ultimate-state={lands ? "landing" : "idle"}
+			>
 				<LandingAt value={lands ? new Set([row.workspace]) : NOWHERE}>
-					<RailRowView model={shown} row={named} />
+					<LanderNow value={now}>
+						<RailRowView model={shown} row={named} />
+					</LanderNow>
 				</LandingAt>
-				{!lands && waiting === 0 && landed === undefined ? null : (
-					<p className={styles.below}>
-						<Word state={lands ? "landing" : "idle"} />
-						{waiting === 0 ? null : <span>{t("queue", waiting)}</span>}
-						{lands || landed === undefined ? null : <TimeAgo at={endedAt(landed)} className={styles.age} />}
-					</p>
-				)}
 			</div>
 		</div>
 	);
 }
 const LANDER_MARK = { kind: "row", component: LanderTile } as const;
+
+/** What the lander does now, at the end of its row. */
+const LanderNow = createContext({ lands: false, waiting: 0 });
+function LanderEnd() {
+	const { t } = useMessages(messages);
+	const { lands, waiting } = useContext(LanderNow);
+	if (!lands && waiting === 0) return null;
+	return (
+		<span className={tree.end}>
+			{lands ? <Word state="landing" /> : null}
+			{waiting === 0 ? null : <span className={styles.age}>{t("queue", waiting)}</span>}
+		</span>
+	);
+}
 const NOWHERE: ReadonlySet<WorkspaceId> = new Set();
 
 /** When `item` landed or was concluded. A kept one is looked at again at each start of the server, which is no news. */
@@ -182,7 +198,10 @@ export function Stuck({ count }: { readonly count: number }) {
 	return count === 0 ? null : <span className={tree.failed}>{t("stuckCount", count)}</span>;
 }
 
-/** The Ultimate above all projects: its name is the wordmark, with its + and access mark beside it; below them its state, age and what it asks. */
+/**
+ * The Ultimate above all projects: its name is the wordmark, with its + and access mark beside it, and its age at the end
+ * of that line; below them, while there is something to say, its state and what it asks.
+ */
 export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly model: RailModel }) {
 	const asking = useContext(AskingNow);
 	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
@@ -192,28 +211,46 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 	const { shown } = useStill(wanted);
 	const asks = shown ?? wanted;
 	const title = [row.name, useRowTitle(row, state)].filter(Boolean).join("\n");
+	const worded = useHasWord(state, row);
+	const below = worded || asks !== undefined || machine !== undefined;
 	const own = useMemo<RailModel>(
-		() => ({ ...model, look: (each) => ({ ...model.look(each), line: undefined }) }),
+		() => ({ ...model, look: (each) => ({ ...model.look(each), line: StandingEnd }) }),
 		[model],
 	);
 	return (
 		<div className={styles.standing}>
-			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state} title={title}>
+			<div
+				className={`${styles.entry} ${below ? "" : styles.oneLine}`}
+				data-ultimate-row="standing"
+				data-ultimate-state={state}
+				title={title}
+			>
 				<RailRowView model={own} row={row} />
-				<p className={styles.below}>
-					<Word row={row} state={state} />
-					{asks === undefined ? null : (
-						// That it waits for this person has no word: what it asks stands there.
-						<span className={styles.asks}>{asks}</span>
-					)}
-					{machine && <OnMachine machine={machine} />}
-					<Since row={row} state={state} />
-					<UnreadEnd row={row} />
-				</p>
+				{below ? (
+					<p className={styles.below}>
+						<Word row={row} state={state} />
+						{asks === undefined ? null : (
+							// That it waits for this person has no word: what it asks stands there.
+							<span className={styles.asks}>{asks}</span>
+						)}
+						{machine && <OnMachine machine={machine} />}
+					</p>
+				) : null}
 				<Reasons row={row} />
 			</div>
 		</div>
 	);
+}
+
+/** The end of the global Ultimate's name: its age, and how much waits. */
+function StandingEnd({ row }: { readonly row: RailRow }) {
+	const state = stateOf(row as WorkspaceRow, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
+	return row.kind === "workspace" ? (
+		<span className={tree.end}>
+			<Since row={row} state={state} />
+			<UnreadEnd row={row} />
+		</span>
+	) : null;
 }
 
 /**
@@ -459,6 +496,12 @@ export function Word({ state, row, branch }: WordProps) {
 			{isNew ? <NewsDot label={t("unread")} /> : null}
 		</>
 	);
+}
+
+/** Whether `Word` says anything of `row`'s session, which has no branch. */
+function useHasWord(state: State, row: WorkspaceRow) {
+	const isNew = isUnread(state, useContext(UnreadOf).get(row.workspace));
+	return isNew || !SQUARES_SAY.has(state);
 }
 
 /** Since when `row`'s session rests; nothing while something works for it. */

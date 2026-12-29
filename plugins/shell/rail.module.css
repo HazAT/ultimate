@@ -838,8 +838,17 @@
 	font: 600 var(--semantic-typography-ui-secondary-font-size) / 1 var(--semantic-font-family-ui);
 }
 
+/* The lander is code, no agent: its tile is framed too, its sign a darker green at rest and its own while it lands. */
 .landerTile {
 	--tile: var(--semantic-color-text-positive);
+
+	box-sizing: border-box;
+	border: 1px solid color-mix(in oklab, var(--tile) 45%, var(--row, var(--u-sidebar)));
+	color: color-mix(in oklab, var(--tile) 60%, var(--row, var(--u-sidebar)));
+}
+
+.landerTile[data-lands] {
+	color: light-dark(color-mix(in oklab, var(--tile) 85%, black), var(--tile));
 }
 
 .branchTile {
@@ -932,14 +941,19 @@
 
 .global .standing [data-coding-row-name] {
 	color: var(--u-brand);
-	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
+	font: 600 var(--semantic-typography-prose-primary-font-size) / var(--title) var(--semantic-font-family-ui);
 	letter-spacing: 0.2em;
 	text-transform: uppercase;
 }
 
+/* The lander's name in the wordmark's letters, but not in capitals, and in its green. */
 .lander [data-coding-row-name] {
-	color: var(--semantic-color-text-primary);
+	color: light-dark(
+		color-mix(in oklab, var(--semantic-color-text-positive) 85%, black),
+		var(--semantic-color-text-positive)
+	);
 	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
+	letter-spacing: 0.2em;
 }
 
 .oneLine {
@@ -1038,6 +1052,32 @@
 
 @media (width < 48rem) {
 	.coordinator:has(> .inPlace:last-child) {
+		block-size: var(--one-line);
+	}
+}
+
+/* So are the lander and the Ultimate above all projects with nothing below their name, their tiles in the middle. */
+.standing > .oneLine {
+	box-sizing: border-box;
+	block-size: calc(1.5 * var(--u-cell));
+}
+
+.standing > .oneLine > :first-child,
+.standing > .oneLine > :first-child > :has(.tile) {
+	align-items: center;
+}
+
+.standing > .oneLine .tile {
+	inset-block-start: 0;
+}
+
+/* The Ultimate above all projects stands over them all: two cells, its name a size larger than a project's wordmark. */
+.global .standing > .oneLine {
+	block-size: calc(2 * var(--u-cell));
+}
+
+@media (width < 48rem) {
+	.standing > .oneLine {
 		block-size: var(--one-line);
 	}
 }

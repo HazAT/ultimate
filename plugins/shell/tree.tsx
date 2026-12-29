@@ -439,12 +439,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 								)}
 								{lander === undefined ? null : (
 									<div>
-										<Lander
-											handed={handed}
-											landed={itemsOf(ended("landed"))[0]}
-											model={rowModel}
-											row={lander}
-										/>
+										<Lander handed={handed} model={rowModel} row={lander} />
 										{landing.length === 0 ? null : (
 											<ul aria-label={t("handed")} className={tree.line}>
 												{branchRows(landing)}
