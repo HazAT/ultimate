@@ -177,7 +177,7 @@ function shownTo(
 	const shown = {
 		...branch,
 		startedBy: mayOpen(startedBy) ? startedBy : ("" as SessionId),
-		who: who && who.map((input) => (mayOpen(input.session) ? input : { ...input, session: "" })),
+		who: who === null ? null : who.map((input) => (mayOpen(input.session) ? input : { ...input, session: "" })),
 		waitsFor: waitsFor === null || seen.has(waitsFor) ? waitsFor : ("" as BranchId),
 	};
 	return edit ? shown : withoutPaths(shown);
