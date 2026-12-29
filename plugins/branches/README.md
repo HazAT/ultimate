@@ -67,6 +67,7 @@ One submission at a time per repository:
 1. The lander puts its own worktree on the target's tip and merges exactly the commit that was submitted. The setup commands run before that, and only when this worktree is made anew: what a branch adds to the
    project's packages, a check has to install itself.
 2. It runs the checks on the result. A check is stopped at its limit or after 5 minutes without output. Each has a memory limit ([crew](../crew/README.md#memory)). One that changes a tracked file fails.
+   A command that ends in a pipeline fails too where a part before its last one failed (`npm test | tail`), not where that part was only cut off by a reader that stopped early (`| head`). So do setup, `after`, previews and crew's background tests: they all run through `shared/command.ts`. Until this changed, such a check passed.
 3. If the target moved meanwhile, it starts over, ten times at most.
 4. It moves the target forward to that merge. Where the target is checked out, git moves the files too, and refuses if a local change or an untracked file is in
    the way.
