@@ -38,7 +38,7 @@ const Ended = {
 	cut: opt(lit(true)),
 	shared: opt(lit(true)),
 	at: EpochMs,
-	/** Of `asks`: the answer that asked, and the card it raised, whose answer is followed next. */
+	/** Of `asks`: the answer that asked, and the cards it raised (their ids between spaces), whose answer is followed next. */
 	entry: opt(int()),
 	card: opt(str()),
 };

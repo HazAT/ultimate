@@ -50,7 +50,8 @@ const Row = {
 };
 export const TableV1 = specialistsPlugin.table("asks", { version: 1, columns: Row, key: ["key"] });
 /**
- * Version 2: `after`, the newest answer in the asked chat that showed people a card before it answered, and `card`, that card;
+ * Version 2: `after`, the newest answer in the asked chat that showed people a card before it answered, and `card`, that card
+ * (or the ids of several, between spaces);
  * the question stays open, and what follows the card's answer is followed. 0 and empty: none yet.
  */
 export const Table = evolveTable(TableV1, (t) => t.add("after", int({ default: 0 })).add("card", str({ default: "" })));

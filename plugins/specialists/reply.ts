@@ -43,7 +43,7 @@ export async function withCard(
 }
 
 /**
- * What became of the answer to card `card`, which the answer `after` showed: `open` while nobody answered it, `talked` once
+ * What became of the answer to card `card` (or one of several, between spaces), which the answer `after` showed: `open` while nobody answered it, `talked` once
  * somebody wrote in the chat first, `none` once another question to this chat came first; else what `answerOf` tells of that
  * answer as an input, with its own card where it asks again. Answers once that stands, or after a while.
  */
@@ -60,19 +60,26 @@ export async function replyOf(
 ): Promise<Replied> {
 	const found = await harness.durable.conversation(conversationId(conversation), context);
 	if (found === undefined) return { kind: "none" };
-	// With mentions the answer goes in by the plugin's own request; without, in the person's name.
-	const withMentions = `ultimate.ask:answer:${card}`;
+	const cards = card.split(" ");
 	for (const late = Date.now() + LOOK_MS; ; ) {
 		const first = await found.commit(async (tx) => {
-			const mentioned = await tx.submissionByRequest(found.id, withMentions);
+			// With mentions the answer goes in by the plugin's own request; without, in the person's name.
+			const mentioned = new Map<unknown, string>();
+			for (const one of cards) {
+				const request = `ultimate.ask:answer:${one}`;
+				const record = await tx.submissionByRequest(found.id, request);
+				if (record?.entry !== undefined) mentioned.set(record.entry, request);
+			}
 			for (const entry of await entriesAfter(tx, found.id, after as unknown as EntryId)) {
 				if (entry.kind === Asked.kind) return "none" as const;
 				const author = inputAuthor(entry);
 				if (author?.kind !== "person") continue;
-				if (mentioned?.entry === entry.id) return withMentions;
+				const request = mentioned.get(entry.id);
+				if (request !== undefined) return request;
 				const given =
 					entry.kind === AnswerEntry.kind ? (drawnInput(entry)?.data as CardAnswer | undefined) : undefined;
-				if (given?.ask === card) return `inputs:person:${author.person}:answer:${card}`;
+				if (given !== undefined && cards.includes(given.ask))
+					return `inputs:person:${author.person}:answer:${given.ask}`;
 				return "talked" as const;
 			}
 			return undefined;
@@ -101,7 +108,7 @@ async function entriesAfter(tx: Tx, conversation: Conversation["id"], after: Ent
 	return entries.filter(({ id }) => id !== after);
 }
 
-/** The card that answer `answer` raised with tool `ask`: the id its call's result names; none where no call raised one. */
+/** The cards that answer `answer` raised with tool `ask`, by the ids their calls' results name, between spaces; none where no call raised one. */
 async function cardOf(
 	found: Conversation,
 	answer: EntryId,
@@ -116,11 +123,13 @@ async function cardOf(
 	const calls = new Set(
 		said.content.flatMap((part) => (part.type === "toolCall" && part.name === ask ? [part.id] : [])),
 	);
+	// Of two cards at once one replaces the other, and which one can't be told here: either one's answer counts.
+	const cards: string[] = [];
 	for (const entry of entries)
 		for (const message of entry.model ?? [])
 			if (message.role === "toolResult" && calls.has(message.toolCallId) && !message.isError) {
 				const { ask: card } = (message.details ?? {}) as { readonly ask?: unknown };
-				if (typeof card === "string") return card;
+				if (typeof card === "string") cards.push(card);
 			}
-	return undefined;
+	return cards.length === 0 ? undefined : cards.join(" ");
 }
