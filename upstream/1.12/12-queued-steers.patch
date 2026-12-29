@@ -1,0 +1,288 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Tue, 29 Dec 2026 21:10:49 +0100
+Subject: [PATCH] feat(pi-roam): steers sent in a row join into one; Up takes
+ the newest queued message back
+
+Several corrections typed while an agent works each stood as a queued card of their own, and each reached the model as a
+message of its own. Now a steer sent while the last queued input is the sender's own steer joins it: the queued one is
+withdrawn and sent again with the new words after it, a blank line between. A run of steers is one card, one message for
+the agent and one bubble once placed. Anything queued after it (another person's message, a report, a follow-up) starts a
+new one, and so does a steer the run took meanwhile. If the joined send is refused, both come back into the draft.
+
+Up in an empty message box takes the sender's newest queued message back into it, as its Edit does. With words written,
+Up does what it did before.
+
+It lives in the transcript plugin's session composer and its field's keys, which no plugin can reach.
+---
+ apps/roam/docs/sessions.md                    |  6 ++-
+ apps/roam/plugins/transcript/composer.tsx     | 13 ++++++
+ apps/roam/plugins/transcript/contract.web.ts  |  5 +++
+ apps/roam/plugins/transcript/own-queued.ts    | 39 ++++++++++++++++
+ .../plugins/transcript/session-composer.tsx   | 42 ++++++++++++++++--
+ .../test/composer.component.test.tsx          | 44 +++++++++++++++++++
+ 6 files changed, 144 insertions(+), 5 deletions(-)
+ create mode 100644 apps/roam/plugins/transcript/own-queued.ts
+
+diff --git a/apps/roam/docs/sessions.md b/apps/roam/docs/sessions.md
+index 4aeff1c523..5f9214950d 100644
+--- a/apps/roam/docs/sessions.md
++++ b/apps/roam/docs/sessions.md
+@@ -500,7 +500,11 @@ left to keep them by.
+   bubble at the footer line's start (Elanor's `Message.Actions` in `Message.Footer`), as an answer's Copy and Quote, at
+   every width. Both call `withdraw`; Edit then puts the message's words and mentions back into the composer's draft
+   (`DraftStore.takenBack`: before what is written there, the focus in the field), Cancel drops it. One the run
+-  already took (`gone`) stays as it is, and the composer says so above the field.
++  already took (`gone`) stays as it is, and the composer says so above the field. In the session's composer
++  (`own-queued.ts`), a steer sent while the last queued input is the reader's own steer joins it: that one is withdrawn
++  and sent again with the new words after it, a blank line between, so a run of steers is one card and one message for
++  the agent; anything queued after it starts a new one. A refused joined send puts both back into the draft. Up in an
++  empty field takes the reader's newest queued message back into the draft, as Edit does (`ComposerProps.takeBack`).
+ - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over its
+   conversation's choice (`ConversationChoice`) in its footer (the ghost look; plain text without Configure on A), and
+   `check` over the mentions plugin's `Mentions` (held beside the feed: the same worker, never a start of its own).
+diff --git a/apps/roam/plugins/transcript/composer.tsx b/apps/roam/plugins/transcript/composer.tsx
+index 907e25ff2f..e7dbf74b83 100644
+--- a/apps/roam/plugins/transcript/composer.tsx
++++ b/apps/roam/plugins/transcript/composer.tsx
+@@ -267,6 +267,9 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
+ 				sendAs("steer", otherTo(chat.on));
+ 			} else if (native.key === "Enter" && !native.shiftKey && (native.metaKey || native.ctrlKey))
+ 				event.preventDefault();
++			else if (isPlainUp(native) && blank(actions.current?.getValue()) && latest.current.props.takeBack?.() === true)
++				// Up in an empty field takes the reader's newest queued message back into it.
++				event.preventDefault();
+ 		},
+ 		[isSend, isQueue, isSendOther, isChatMode, touch, sendAs],
+ 	);
+@@ -691,6 +694,16 @@ function EventNotice({ text, onClose }: { readonly text: string; readonly onClos
+ 	);
+ }
+ 
++/** Whether `event` is Up alone. */
++function isPlainUp(event: globalThis.KeyboardEvent): boolean {
++	return event.key === "ArrowUp" && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey;
++}
++
++/** Whether the field's `value` holds nothing but spaces: no words, no chip. */
++function blank(value: Message | undefined): boolean {
++	return value?.every((segment) => typeof segment === "string" && segment.trim() === "") === true;
++}
++
+ /** Whom a send goes to as chat mode says: the people while it is on, else (none given too) the agent. */
+ function modeTo(chat: ComposerChat | undefined): SendTo {
+ 	return chat?.on === true ? "people" : "agent";
+diff --git a/apps/roam/plugins/transcript/contract.web.ts b/apps/roam/plugins/transcript/contract.web.ts
+index 8466950ba3..7e985f539d 100644
+--- a/apps/roam/plugins/transcript/contract.web.ts
++++ b/apps/roam/plugins/transcript/contract.web.ts
+@@ -239,6 +239,11 @@ export type ComposerProps = {
+ 	 * stops then (not while something is written). Read when pressed, as `send`.
+ 	 */
+ 	readonly stop?: ((context: Context) => Promise<unknown>) | undefined;
++	/**
++	 * Given where the person's own queued messages can be taken back (a session's composer): Up in an empty field calls
++	 * it, and does nothing else when it answers true (it took one back into the draft). Read when pressed, as `send`.
++	 */
++	readonly takeBack?: (() => boolean) | undefined;
+ 	/**
+ 	 * Whether the session's agent may read each mention now (`Mentions.check`): given where a session's worker is held
+ 	 * already (the session's composer), so asking never starts one. The composer asks 300 ms after its set of mentions
+diff --git a/apps/roam/plugins/transcript/own-queued.ts b/apps/roam/plugins/transcript/own-queued.ts
+new file mode 100644
+index 0000000000..1c720d7fc9
+--- /dev/null
++++ b/apps/roam/plugins/transcript/own-queued.ts
+@@ -0,0 +1,39 @@
++// The reader's own queued messages as the session's composer uses them. A steer the reader sends while the last queued
++// input is a steer of theirs joins it: the queued one is withdrawn and goes again with the new words after it, one
++// input (one card, one message for the agent). Anything queued after it (another person's message, a report, a write)
++// starts a new one, and so does a steer the run took meanwhile (its withdrawal is `gone`). Up in an empty field takes
++// the reader's newest queued message back into the draft, as its Edit does (`OwnQueued`). A drawn input has no words to
++// join or edit, and one that carries the people's chat keeps it: it is never joined nor taken back by Up.
++
++import type { PersonId } from "@earendil-works/pi-roam/v1";
++import { drawnInput, inputChat } from "@earendil-works/pi-roam/v1/harness";
++import { type Message, saidValue } from "./chips.tsx";
++import { saidOf, textOf } from "./content.ts";
++import { type QueuedInput, showsQueuedInput } from "./live-store.ts";
++
++/** A queued input of the reader's own, with its words as a draft's value. */
++export type OwnInput = { readonly item: number; readonly words: Message };
++
++/** The steer a steer of `person`'s sent now joins: the last queued input, when it is their own steer. */
++export function joinedSteer(inputs: readonly QueuedInput[], person: PersonId): OwnInput | undefined {
++	const last = inputs.at(-1);
++	return last?.mode === "steer" ? own(last, person) : undefined;
++}
++
++/** `person`'s newest queued message (steer or follow-up) that Up takes back. */
++export function newestOwn(inputs: readonly QueuedInput[], person: PersonId): OwnInput | undefined {
++	for (let at = inputs.length - 1; at >= 0; at--) {
++		const found = own(inputs[at]!, person);
++		if (found !== undefined) return found;
++	}
++	return undefined;
++}
++
++/** `input` as `person`'s own words; none for another's, a drawn input or one carrying chat. */
++function own(input: QueuedInput, person: PersonId): OwnInput | undefined {
++	if (!showsQueuedInput(input) || drawnInput(input.entry) !== undefined || inputChat(input.entry) !== undefined)
++		return undefined;
++	const { author, content, mentions } = saidOf(input.entry, input.content);
++	if (author?.kind !== "person" || author.person !== person) return undefined;
++	return { item: input.id, words: saidValue(textOf(content), mentions ?? []) };
++}
+diff --git a/apps/roam/plugins/transcript/session-composer.tsx b/apps/roam/plugins/transcript/session-composer.tsx
+index 47355585be..e6dcc7e489 100644
+--- a/apps/roam/plugins/transcript/session-composer.tsx
++++ b/apps/roam/plugins/transcript/session-composer.tsx
+@@ -6,7 +6,8 @@
+ //
+ // A pick and a send go out at once, unordered against each other: the session's settings reach the worker eventually,
+ // so a send right after a pick may still go to the previous model. A send goes after the messages handed into its
+-// conversation still on their way (`handed-sends.tsx`: a new session's first message).
++// conversation still on their way (`handed-sends.tsx`: a new session's first message). A steer right after the reader's
++// own queued steer joins it, and Up in an empty field takes their newest queued message back (`own-queued.ts`).
+ //
+ // `/compact [instructions]` sent by a reader with Configure compacts the conversation's context instead of reaching the
+ // agent (pi's built-in command); Compact context… in the command menu does the same. Both run through the composer's
+@@ -61,6 +62,7 @@ import {
+ 	useSyncExternalStore,
+ } from "react";
+ import { ChatPending, DecideChatMode, useChatMode, useOtherSender } from "./chat-mode.tsx";
++import { toParts } from "./chips.tsx";
+ import { compactAsked } from "./compact-command.ts";
+ import { ComposerFooterImpl } from "./composer-footer.tsx";
+ import {
+@@ -74,12 +76,13 @@ import {
+ } from "./contract.web.ts";
+ import { useConversationHold } from "./conversation-hold.ts";
+ import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
+-import { conversationDraft } from "./draft.ts";
++import { conversationDraft, useDraftStore } from "./draft.ts";
+ import { ConversationFigures } from "./figures.tsx";
+ import { handedOut } from "./handed-sends.tsx";
+ import { type Compacting, useCompactContext, useStopRun } from "./menu-commands.tsx";
+ import { messages } from "./messages.ts";
+ import { type ModelSetter, useModelChoice } from "./model-choice.ts";
++import { joinedSteer, newestOwn } from "./own-queued.ts";
+ import { useTakenBack } from "./taken-back.ts";
+ import { useTouch } from "./touch.ts";
+ import { useSliceSubscribe } from "./transcript-context.ts";
+@@ -227,6 +230,7 @@ function Wired(
+ 	// The reader's own queued messages a Stop withdrew come back into this draft.
+ 	const draft = conversationDraft(session, conversation);
+ 	useTakenBack(session, conversation, sender, person, draft);
++	const store = useDraftStore(person, draft);
+ 	// Chat mode, the reader's own: in the main conversation only (a subagent's has a name), where people talk.
+ 	const mode = useChatMode(session, person);
+ 	const main = known !== undefined && known.name === null;
+@@ -252,10 +256,39 @@ function Wired(
+ 			// After the messages handed into this conversation before it (a new session's first one, on its way).
+ 			await handedOut(host, session, conversation, ctx);
+ 			// The send's request id (the worker drops a repeat of it), no stored id.
+-			return sender.submit({ parts: [...parts], whenBusy, to, requestId: uuidv7() }, ctx);
++			const submit = (sent: readonly SendPart[]) =>
++				sender.submit({ parts: [...sent], whenBusy, to, requestId: uuidv7() }, ctx);
++			// A steer to the agent right after the reader's own queued steer joins it: taken back, then sent again with
++			// these words after it. Refused, the steer taken back comes back into the draft too, so nothing is lost.
++			const joined =
++				whenBusy === "steer" && to !== "people" && person !== undefined
++					? joinedSteer(model.live.get("queued"), person)
++					: undefined;
++			if (joined === undefined || (await sender.withdraw({ item: joined.item }, ctx)) !== "withdrawn")
++				return submit(parts);
++			try {
++				return await submit([...toParts(joined.words), "\n\n", ...parts]);
++			} catch (error) {
++				store?.takenBack(joined.words);
++				throw error;
++			}
+ 		},
+-		[sender, restore, conversation, compact, host, session, pending, t],
++		[sender, restore, conversation, compact, host, session, pending, t, model, person, store],
+ 	);
++	// Up in an empty field: the reader's newest queued message back into the draft, as its Edit takes it back.
++	const { run: takingBack } = useAction();
++	const takeBack = useCallback(() => {
++		const own = person === undefined ? undefined : newestOwn(model.live.get("queued"), person);
++		if (own === undefined || store === undefined) return false;
++		void takingBack((ctx) => sender.withdraw({ item: own.item }, ctx)).then((result) => {
++			// Busy: the take-back pressed before is still out, and its outcome is what counts.
++			if (result.kind === "busy") return;
++			if (result.kind === "failed") store.failed(result.error);
++			else if (result.value === "gone") store.failed(t("queuedGone"));
++			else store.takenBack(own.words);
++		});
++		return true;
++	}, [model, person, sender, store, takingBack, t]);
+ 	const mentions = useHeld(Mentions, { session, conversation }, NO_READ);
+ 	// Send's `check`: the reference's own method, one function while Send stays.
+ 	const checker = mentions.kind === "ready" ? mentions.held.can.send?.check : undefined;
+@@ -303,6 +336,7 @@ function Wired(
+ 					send={send}
+ 					check={check}
+ 					stop={busy ? stop : undefined}
++					takeBack={takeBack}
+ 					footer={footer}
+ 					notice={notice}
+ 					placeholder={pending ? t("loading") : chat?.on === true ? t("placeholderChat") : placeholder}
+diff --git a/apps/roam/plugins/transcript/test/composer.component.test.tsx b/apps/roam/plugins/transcript/test/composer.component.test.tsx
+index 0e9e585a01..6b6c41972e 100644
+--- a/apps/roam/plugins/transcript/test/composer.component.test.tsx
++++ b/apps/roam/plugins/transcript/test/composer.component.test.tsx
+@@ -510,6 +510,50 @@ describe("the composer", () => {
+ 		await waitFor(() => assert.ok(field().includes("edit me"), "Edit puts it back in the composer"));
+ 	});
+ 
++	it("a steer right after the reader's own queued steer joins it; one after another's queued message doesn't", async () => {
++		const w = await opened("");
++		await present("[data-composer] [data-message]");
++		const probe = await w.probe();
++		await probe.busy({ on: true }, context);
++		const said = () => (w.calls("submit") as { parts: unknown[] }[]).map(({ parts }) => parts.join(""));
++		const pending = () => document.querySelectorAll("[data-transcript-user][data-pending]").length;
++		await w.type("one");
++		await w.send();
++		await waitFor(() => assert.equal(pending(), 1, "one queued"));
++		await w.type("two");
++		await w.send();
++		await waitFor(() => assert.deepEqual(said(), ["one", "one\n\ntwo"], "sent again with the new words after it"));
++		assert.equal(w.calls("withdraw").length, 1, "the queued one taken back");
++		await waitFor(() => assert.equal(pending(), 1, "one card"));
++		await probe.queue({ from: { kind: "person", person: ids.person("leo"), name: "Leo" }, text: "Leo's" }, context);
++		await waitFor(() => assert.equal(pending(), 2, "Leo's queued after it"));
++		await w.type("three");
++		await w.send();
++		await waitFor(() => assert.deepEqual(said().at(-1), "three", "a new one after Leo's"));
++		assert.equal(w.calls("withdraw").length, 1, "nothing more taken back");
++	});
++
++	it("Up in an empty field takes the reader's newest queued message back; with words written it takes none", async () => {
++		const w = await opened("");
++		await present("[data-composer] [data-message]");
++		const probe = await w.probe();
++		await probe.busy({ on: true }, context);
++		await probe.queue({ from: w.reader, text: "older" }, context);
++		const newest = await probe.queue({ from: w.reader, text: "newest" }, context);
++		await probe.queue({ from: { kind: "person", person: ids.person("leo"), name: "Leo" }, text: "Leo's" }, context);
++		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-user][data-pending]").length, 3));
++		await w.type("words");
++		await w.page.user.keyboard("{ArrowUp}");
++		await new Promise((frame) => requestAnimationFrame(frame));
++		assert.equal(w.calls("withdraw").length, 0, "words written: Up takes nothing");
++		await w.page.user.keyboard("{Control>}a{/Control}{Backspace}");
++		await waitFor(() => assert.equal(field(), "", "the field emptied"));
++		await w.page.user.keyboard("{ArrowUp}");
++		await waitFor(() => assert.deepEqual(w.calls("withdraw"), [{ item: newest }], "the reader's newest"));
++		await waitFor(() => assert.ok(field().includes("newest"), "its words in the field"));
++		assert.ok(!field().includes("older"), "one at a time");
++	});
++
+ 	it("coming, takes the focus on an untouched page", async () => {
+ 		await opened("");
+ 		const message = await present("[data-composer] [data-message]");
+-- 
+2.56.1
+
