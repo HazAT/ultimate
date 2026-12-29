@@ -17,8 +17,9 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
 import { ClaudeModels } from "../claude-code/contract.ts";
 import { FirstModel } from "../functions/contract.server.ts";
 import { FunctionsKind } from "../functions/contract.ts";
+import { thingIn } from "../shared/things.ts";
 import type { Chosen } from "./contract.ts";
-import { as, defaultsIn, type Host, type Root, thingIn } from "./roots.ts";
+import { as, defaultsIn, type Host, type Root } from "./roots.ts";
 
 /** A family of small models, by how their ids end. */
 const family = (end: string) => new RegExp(`(?:^|[-./])${end}(?:-\\d{4,8})?$`, "i");

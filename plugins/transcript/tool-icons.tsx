@@ -1,6 +1,6 @@
 // The signs of the tools. Some move while their tool works. Lucide, https://lucide.dev, ISC licence.
 import type { ComponentType, ReactNode } from "react";
-import { lucide } from "../shared/icons.tsx";
+import { lucide, Merge as MergeIcon } from "../shared/icons.tsx";
 import styles from "./tool-icons.module.css";
 
 /** A tool's sign, and the one it has while it works. */
@@ -53,7 +53,7 @@ export const Brain = still(
 export const Send = still(
 	"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zM21.854 2.147l-10.94 10.939",
 );
-export const Merge = still("M15 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0M6 21V9a9 9 0 0 0 9 9");
+export const Merge: ToolSign = { Icon: MergeIcon };
 export const Plug = still(
 	"M12 22v-5M15 8V2M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1zM9 8V2",
 );

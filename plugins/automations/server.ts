@@ -1,12 +1,9 @@
 // The server side: the list's kind over the store, the way from a session to its list, and the contract for plugins.
 import { isDeepStrictEqual } from "node:util";
 import {
-	allow,
 	type Ctx,
-	callerKeyOf,
 	constant,
 	defineFacet,
-	deny,
 	forbidden,
 	invalid,
 	keyedEntries,
@@ -21,7 +18,6 @@ import {
 	People,
 	RequestOutcomeOf,
 	ServerRuntime,
-	SessionAccess,
 	serveRequestTypes,
 	thingServer,
 	WorkspaceKindOf,
@@ -30,6 +26,7 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { GlobalNow, isStanding, NowParts } from "../agent/contract.server.ts";
 import { AnswerEntry, ASK } from "../ask/contract.ts";
+import { peopleWith, workerOnly } from "../shared/admit.ts";
 import { type Asking, askersOf } from "../shared/asked.ts";
 import { actsOf, unread } from "./acts.ts";
 import { NUDGE_NAME, NUDGE_TEXT } from "./by-self.ts";
@@ -51,16 +48,14 @@ type Roles = ReadonlyMap<WorkspaceId, RolePlaceRow>;
 /** The most automations the global @ultimate is told of, those due next first. */
 const EVERYWHERE = 200;
 
-const ALLOWED = allow({});
 /** How a call's askers are looked up. */
 const ASKING: Asking = {
 	unseen: "this call was not found in its conversation, so nobody can say whose wish it is; try it again",
 	refused: (why) => forbidden(`automations: ${why}`),
 };
 const KINDS = { answer: AnswerEntry.kind, ask: ASK, fired: Fired.kind };
-const REFUSED = deny("automations: only a session's own agents ask for its list");
+const OWN = workerOnly("automations: only a session's own agents ask for its list");
 
-const NOT_HERE = deny("automations: the hint is for the people who may write to this session");
 const NO_WRITER = forbidden("automations: only somebody who may write to this session presses there");
 
 /** How full @ultimate's context gets before people are asked, in percent, until they set it themselves. */
@@ -128,8 +123,7 @@ export default defineFacet((host, self) => {
 			};
 		},
 		{
-			admit: ({ session }, principal) =>
-				constant(principal.kind === "worker" && principal.session === session ? ALLOWED : REFUSED),
+			admit: OWN,
 		},
 	);
 	host.serve(
@@ -174,8 +168,7 @@ export default defineFacet((host, self) => {
 			};
 		},
 		{
-			admit: ({ session }, principal) =>
-				constant(principal.kind === "worker" && principal.session === session ? ALLOWED : REFUSED),
+			admit: OWN,
 		},
 	);
 	host.serve(
@@ -208,11 +201,7 @@ export default defineFacet((host, self) => {
 			};
 		},
 		{
-			admit: ({ session }, principal, self) => {
-				if (principal.kind !== "person") return constant(NOT_HERE);
-				const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(principal) });
-				return self.derive([answer], ([given]) => (given?.ticks.includes("send") ? ALLOWED : NOT_HERE));
-			},
+			admit: peopleWith("send", "automations: the hint is for the people who may write to this session"),
 		},
 	);
 	thingServer(host, ScheduleKind, {

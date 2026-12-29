@@ -28,7 +28,7 @@ import {
 import { Fired } from "../../automations/contract.ts";
 import { RepositoryKind } from "../../branches/contract.ts";
 import { answered, appears, code, resultsOf, World } from "../../crew/test/world.ts";
-import { thingIn } from "../roots.ts";
+import { thingIn } from "../../shared/things.ts";
 import { projectsIn } from "../steps.ts";
 import { SetupStore } from "../store.ts";
 

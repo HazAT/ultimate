@@ -2,11 +2,9 @@
 // its project's goals.
 import {
 	agentTool,
-	allow,
 	type Ctx,
 	constant,
 	defineFacet,
-	deny,
 	forbidden,
 	idOf,
 	invalid,
@@ -30,6 +28,7 @@ import {
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { StandingKind } from "../agent/contract.ts";
 import { type Asking, askerOf } from "../crew/contract.server.ts";
+import { workerOnly } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { nearest } from "../shared/things.ts";
 import {
@@ -102,12 +101,7 @@ export default defineFacet((host, self) => {
 			};
 		},
 		{
-			admit: ({ session }, principal) =>
-				constant(
-					principal.kind === "worker" && principal.session === session
-						? allow({})
-						: deny("goals: only a session's own worker asks for its goals"),
-				),
+			admit: workerOnly("goals: only a session's own worker asks for its goals"),
 		},
 	);
 	thingServer(host, GoalsKind, {

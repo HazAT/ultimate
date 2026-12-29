@@ -2,7 +2,7 @@
 import { Meter } from "@earendil-works/elanor-react";
 import { NO_TIME } from "@earendil-works/pi-roam/v1";
 import { RowHeading, RowList, RowNote, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { useNow } from "../shared/now.ts";
 import type { UsageReading, UsageWindow } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { standing } from "./usage.ts";
@@ -72,14 +72,4 @@ function ago(ms: number, locale: string | undefined): string {
 	const format = new Intl.RelativeTimeFormat(locale);
 	if (ms < HOUR) return format.format(-Math.floor(ms / MINUTE), "minute");
 	return ms < DAY ? format.format(-Math.floor(ms / HOUR), "hour") : format.format(-Math.floor(ms / DAY), "day");
-}
-
-/** The time, again each minute. */
-function useNow(): number {
-	const [now, setNow] = useState(Date.now);
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), MINUTE);
-		return () => clearInterval(timer);
-	}, []);
-	return now;
 }

@@ -45,6 +45,7 @@ import { type Memory, type MemoryLine, PassedEntry } from "../agent/contract.ts"
 import { AnswerEntry, ASK } from "../ask/contract.ts";
 import { Fired } from "../automations/contract.ts";
 import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
+import { workerOnly } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { type Asking, answeredBy, askersOf, type Place } from "../shared/asked.ts";
 import { isClosed } from "../shared/closed.ts";
@@ -144,14 +145,7 @@ export default defineFacet((host, self) => {
 				constant(principal.kind === "person" ? allow({}) : deny("specialists: this is for people")),
 		},
 	);
-	const ownChat = {
-		admit: ({ session }: { readonly session: SessionId }, principal: PiRoamPrincipal) =>
-			constant(
-				principal.kind === "worker" && principal.session === session
-					? allow({})
-					: deny("specialists: only a chat's own agents say what it is about"),
-			),
-	};
+	const ownChat = { admit: workerOnly("specialists: only a chat's own agents say what it is about") };
 	host.serve(
 		ChatSubject,
 		({ session }, _principal, _admitted, self) => {

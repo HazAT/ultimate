@@ -4,17 +4,14 @@ import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	CheckRow,
 	ConfirmSheet,
-	ErrorLine,
 	RowList,
-	SwitchRow,
-	useAction,
 	useCommand,
 	useHeldEach,
 	useKeyMatch,
 	useMessages,
 	useRolePlaces,
 } from "@earendil-works/pi-roam/v1/web";
-import { type PreferenceControlProps, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
+import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AskFirst, UnreadSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -147,26 +144,4 @@ function Reading({ onDone }: { readonly onDone: () => void }) {
 		return () => clearTimeout(timer);
 	}, [isDone, onDone]);
 	return news?.map((each) => <SeenNews key={each.request} news={each} />);
-}
-
-export function AskFirstRow({ label, description }: PreferenceControlProps) {
-	const [asks, set] = usePreference(AskFirst);
-	const action = useAction();
-	return (
-		<>
-			<SwitchRow
-				checked={asks}
-				data={{ "data-ultimate-ask-first": String(asks) }}
-				description={description}
-				disabled={action.pending}
-				label={label}
-				onChange={(next) => void action.run((ctx) => set(next, ctx))}
-			/>
-			{action.error === undefined ? null : (
-				<li>
-					<ErrorLine text={action.error} />
-				</li>
-			)}
-		</>
-	);
 }

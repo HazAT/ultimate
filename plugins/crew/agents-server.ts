@@ -1,10 +1,8 @@
 // A project's agents on the server: the family with what each is told, from the same constants the agents get, and the
 // thing that puts them in the sidebar.
 import {
-	allow,
 	type Ctx,
 	constant,
-	deny,
 	type FacetHost,
 	idOf,
 	type PiRoamPrincipal,
@@ -15,6 +13,7 @@ import { makeThing, ServerRuntime, Things, thingServer } from "@earendil-works/p
 import { ULTIMATE, ULTIMATE_PURPOSE } from "../agent/contract.server.ts";
 import { StandingKind } from "../agent/contract.ts";
 import { COORDINATOR, COORDINATOR_PURPOSE } from "../branches/contract.server.ts";
+import { workerOnly } from "../shared/admit.ts";
 import { nearest } from "../shared/things.ts";
 import { type Agent, AgentsKind } from "./agents.ts";
 import { AgentsOf } from "./own.ts";
@@ -88,12 +87,7 @@ export function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 			};
 		},
 		{
-			admit: ({ session }, principal) =>
-				constant(
-					principal.kind === "worker" && principal.session === session
-						? allow({})
-						: deny("crew: only a session's own worker asks for its project's agents"),
-				),
+			admit: workerOnly("crew: only a session's own worker asks for its project's agents"),
 		},
 	);
 }

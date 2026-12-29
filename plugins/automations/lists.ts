@@ -5,12 +5,12 @@ import {
 	invalid,
 	type PiRoamPrincipal,
 	type SessionId,
-	ThingsList,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { thingIn } from "../shared/things.ts";
 import { type ScheduleId, ScheduleKind } from "./contract.ts";
 import { automationsPlugin } from "./plugin.ts";
 
@@ -34,10 +34,7 @@ async function homeOf(session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<W
 }
 
 async function listAt(workspace: WorkspaceId, root: Ctx<PiRoamPrincipal>): Promise<ScheduleId | undefined> {
-	const things = await root.get(ThingsList, { workspace, kind: ScheduleKind.name, from: "here" });
-	const listed = await things.list.watch(root);
-	await listed.stop();
-	const [row] = listed.value.rows;
+	const row = await thingIn(workspace, ScheduleKind.name, root);
 	return row === undefined ? undefined : idOf(ScheduleKind, row);
 }
 

@@ -1,4 +1,4 @@
-// The switches in a person's own settings.
+// The switches in a person's own settings: one row for a preference that is on or off.
 import type { Preference } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, SwitchRow, useAction } from "@earendil-works/pi-roam/v1/web";
 import { type PreferenceControlProps, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";

@@ -2,12 +2,9 @@
 // brings it back as far as everybody who reads there may know it. The person's own page sends the message.
 import { createHash } from "node:crypto";
 import {
-	allow,
 	and,
 	type Ctx,
 	callerKeyOf,
-	constant,
-	deny,
 	EpochMs,
 	epochNow,
 	epochOf,
@@ -41,6 +38,7 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { RolePersons, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, projectsHere, ultimateAt } from "../agent/contract.server.ts";
 import { RepositoryKind } from "../branches/contract.ts";
+import { peopleWith } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { untilDone } from "../shared/deliver.ts";
 import { nearest } from "../shared/things.ts";
@@ -301,16 +299,12 @@ export function serveCrossings(host: FacetHost<PiRoamPrincipal>): void {
 			};
 		},
 		{
-			admit: ({ session }, principal, self) => {
-				if (principal.kind !== "person") return constant(NOT_GIVEN);
-				const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(principal) });
-				return self.derive([answer], ([given]) => (given?.ticks.includes("read") ? allow({}) : NOT_GIVEN));
-			},
+			admit: READERS,
 		},
 	);
 }
 
-const NOT_GIVEN = deny("crew: only people who may read this session see what was sent from it");
+const READERS = peopleWith("read", "crew: only people who may read this session see what was sent from it");
 
 type End = Pick<AnsweredData, "end" | "said" | "cut" | "shared" | "at">;
 

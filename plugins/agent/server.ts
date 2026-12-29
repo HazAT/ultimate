@@ -1,12 +1,10 @@
 // @ultimate on the server: who may make one, what it is for a caller, its session made once it exists.
 
 import {
-	allow,
 	type Ctx,
 	callerKeyOf,
 	constant,
 	defineFacet,
-	deny,
 	type FacetHost,
 	forbidden,
 	invalid,
@@ -18,7 +16,8 @@ import {
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { OwnerAccess, SessionAccess, Things, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
+import { OwnerAccess, Things, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
+import { peopleWith } from "../shared/admit.ts";
 import { GlobalNow, GlobalSession, MainModels, Ultimates } from "./contract.server.ts";
 import { AboveAll, GlobalKind, StandingKind } from "./contract.ts";
 import { MEMORY_LIMIT } from "./memory.ts";
@@ -31,8 +30,6 @@ import { AgentStore, type StandingRow, serveStore } from "./store.ts";
 const MANY = 1_000;
 
 type Kind = typeof StandingKind | typeof GlobalKind;
-
-const NOT_TOLD = deny("agent: only people who may read this chat are told whose it is");
 
 export default defineFacet((host) => {
 	serveStore(host);
@@ -64,13 +61,7 @@ export default defineFacet((host) => {
 			};
 		},
 		{
-			admit: ({ session }, principal, self) => {
-				if (principal.kind !== "person") return constant(NOT_TOLD);
-				const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(principal) });
-				return self.derive([answer], ([access]) =>
-					access?.ticks.includes("read") === true ? allow({}) : NOT_TOLD,
-				);
-			},
+			admit: peopleWith("read", "agent: only people who may read this chat are told whose it is"),
 		},
 	);
 	host.serve(GlobalSession, () => ({

@@ -3,9 +3,9 @@
 import { RefreshIcon, useHeld, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { type Reload, Reloads } from "../loader/contract.ts";
+import { useNow } from "../shared/now.ts";
 import styles from "./bar.module.css";
 import { Item } from "./item.tsx";
-import { useNow } from "./limits.tsx";
 import { messages } from "./messages.ts";
 
 const RELOAD = ["reload"] as const;
