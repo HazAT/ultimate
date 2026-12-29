@@ -102,10 +102,10 @@ function Why({ branch: { why, startedBy }, session }: Props) {
 	if (why === "") return null;
 	return (
 		<Section detail={`· ${firstWords(why)}`} Icon={WhyIcon} label={t("why")}>
-			<div className={styles.brief}>
-				<Markdown text={why} />
-			</div>
 			<div className={styles.lines}>
+				<div className={styles.brief}>
+					<Markdown text={why} />
+				</div>
 				<div className={styles.quiet}>
 					{t("whyBy")} <Starter session={session} startedBy={startedBy} />
 				</div>

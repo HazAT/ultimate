@@ -208,6 +208,10 @@ export default sheet(
 	margin-block-start: 0.25rem;
 }
 
+.lines > .brief {
+	padding: 0 0 0.25rem;
+}
+
 .said {
 	min-inline-size: 0;
 }

@@ -185,8 +185,7 @@ export const messages = branchesPlugin.messages({
 		whoBranch: (kind: string) => BRANCH_NEWS_EN[kind] ?? "news of",
 		whoReport: (what: string) => `a report of ${what}`,
 		whoOwn: "nothing new: its starter went on by itself",
-		whoRead:
-			"What the run that started it answered, read by the server from that chat, oldest first: none of it is the agent's own word.",
+		whoRead: "Read by the server from the chat it was started in, not written by the agent.",
 		whyBy: "In the words of",
 		anotherChat: "another chat",
 		inFull: "in full",
@@ -428,8 +427,7 @@ export const messages = branchesPlugin.messages({
 		whoBranch: (kind: string) => BRANCH_NEWS_DE[kind] ?? "Neues von",
 		whoReport: (what: string) => `Bericht von ${what}`,
 		whoOwn: "nichts Neues: sein Starter machte von selbst weiter",
-		whoRead:
-			"Worauf der Lauf antwortete, der ihn startete, vom Server aus diesem Chat gelesen, das Älteste zuerst: nichts davon ist das eigene Wort des Agenten.",
+		whoRead: "Vom Server aus dem Chat gelesen, in dem er gestartet wurde, nicht vom Agenten geschrieben.",
 		whyBy: "In den Worten von",
 		anotherChat: "einem anderen Chat",
 		inFull: "vollständig",
