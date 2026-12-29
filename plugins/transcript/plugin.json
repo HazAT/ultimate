@@ -3,7 +3,7 @@
 	"name": "ultimate.transcript",
 	"version": "0.1.0",
 	"title": "Ultimate transcript",
-	"description": "How a chat looks: a run as one line that unfolds, a card for each tool call, folded messages between agents, answers and the message box.",
+	"description": "How a chat looks: a run as one line that unfolds, a card for each tool call, folded messages between agents, answers, the message box, and what the chat showed at its top right.",
 	"icon": "view_agenda",
-	"requires": ["pi.coding", "pi.transcript", "ultimate.agent"]
+	"requires": ["pi.coding", "pi.harness", "pi.sessions", "pi.transcript", "ultimate.agent"]
 }
