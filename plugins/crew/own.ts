@@ -269,8 +269,14 @@ export const Reading = crewPlugin.remote("reading", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
-		/** Session `of`'s conversation `in` (its main one when left out) after entry `after`, for the run of call `task`. */
-		read: method(obj({ ...Call, of: SessionId, in: opt(ConversationKey), after: opt(int({ min: 0 })) }), ChatRead),
+		/**
+		 * Session `of`'s conversation `in` (its main one when left out) after entry `after`, for the run of call `task`;
+		 * `shared`: for a session others may read, so never a Private one.
+		 */
+		read: method(
+			obj({ ...Call, of: SessionId, in: opt(ConversationKey), after: opt(int({ min: 0 })), shared: opt(bool()) }),
+			ChatRead,
+		),
 		/** The chats with all words of `query`, as far as the run of call `task` may read them. */
 		search: method(
 			obj({ ...Call, query: str({ min: 1, max: QUERY_MAX }), limit: opt(int({ min: 1, max: 50 })) }),

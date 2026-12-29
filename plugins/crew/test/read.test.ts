@@ -1,6 +1,6 @@
 // Other chats, read by a project's @ultimate on a real server: with tool calls, and without what looks like a secret, in a
 // run of owners alone; refused where somebody who reads its chat may not open the one read, and for a Private one where a
-// person who is no owner reads its chat or may open that one.
+// person who is no owner reads its chat or may open that one, and always for what goes on into a session others may read.
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import {
@@ -15,6 +15,7 @@ import {
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type PagePerson, person } from "@earendil-works/pi-roam/v1/testing";
+import { isClosed } from "../../shared/closed.ts";
 import { nearest } from "../../shared/things.ts";
 import { answered, code, resultsOf, World } from "./world.ts";
 
@@ -24,7 +25,8 @@ let other: WorkspaceId;
 let runs = 0;
 const tried = (call: string) =>
 	`await (async () => { try { return JSON.stringify(await ${call}) ?? "done"; } catch (error) { return "refused: " + error.message; } })()`;
-const read = (session: SessionId) => tried(`tools.ultimate__crew__tools__read_chat({ session: "${session}" })`);
+const read = (session: SessionId, shared = false) =>
+	tried(`tools.ultimate__crew__tools__read_chat({ session: "${session}"${shared ? ", shared: true" : ""} })`);
 const search = (query: string) => tried(`tools.ultimate__crew__tools__search_chats({ query: "${query}" })`);
 const SECRET = `ghp_${"a1".repeat(18)}`;
 
@@ -79,8 +81,14 @@ it("reads another project's chat with its tool calls, without the secret, in an 
 
 it("reads a Private chat that owners alone may open, while owners alone read here", async () => {
 	const closed = await worked(other, false);
-	const [page] = await asked(w.owner, read(closed));
+	const [page, onward] = await asked(w.owner, read(closed), read(closed, true));
 	assert.match(page!, /"tool":"codemode"/);
+	// What goes on into a session others may read, as the self-improvement pass's coordinator, gets nothing of it.
+	assert.match(onward!, /^refused: .*that chat is Private, and what is read here for `shared` goes on/s);
+	assert.doesNotMatch(onward!, /codemode|Look into it/);
+	const open = await worked(other);
+	const [shared] = await asked(w.owner, read(open, true));
+	assert.match(shared!, /"tool":"codemode"/);
 
 	// Somebody who is no owner may open it.
 	const sam = await person(w.server, { name: "Sam", in: [], role: "viewer" }, context);
@@ -121,4 +129,71 @@ it("refuses a run a non-owner had a hand in, and what a reader here may not open
 	});
 	const [shut] = await asked(w.owner, read(here));
 	assert.match(shut!, /^refused: .*somebody who reads this chat may not read that one/s);
+});
+
+it("with `shared` refuses a chat that somebody who may open this project may not read, though they don't read here", async () => {
+	const quinn = await person(w.server, { name: "Quinn", in: [w.project], role: "viewer" }, context);
+	const agentOf = (session: SessionId) =>
+		w.asServer(async (ctx) => idOf(AgentKind, (await nearest(session, AgentKind.name, "", ctx))!)!);
+	const shut = (workspace: SessionId, thing?: Awaited<ReturnType<typeof agentOf>>) =>
+		w.asOwner(async (ctx) => {
+			const share = withTicks(await ctx.get(Workspace, { workspace }), "share")!;
+			const party = { kind: "person", person: quinn.person } as const;
+			await share.setRole({ party, role: "none", ...(thing !== undefined && { thing }) }, ctx);
+		});
+	const closed = (session: SessionId, project: WorkspaceId) =>
+		w.asServer((ctx) => isClosed({ session, project }, w.server.host, ctx));
+	// This chat itself, as the self-improvement pass asks before it starts a coordinator in the project.
+	const self = tried("tools.ultimate__crew__tools__read_chat({ shared: true, after: 1000000000 })");
+	const [mine] = await asked(w.owner, self);
+	assert.match(mine!, /"steps":\[\]/);
+	await shut(ultimate);
+	// Closed to Quinn as a whole, and by its agent alone.
+	const whole = await worked(w.project);
+	const alone = await worked(w.project);
+	const open = await worked(w.project);
+	await shut(whole);
+	await shut(alone, await agentOf(alone));
+
+	const [a, aShared, b, bShared, c, closedHere] = await asked(
+		w.owner,
+		read(whole),
+		read(whole, true),
+		read(alone),
+		read(alone, true),
+		read(open, true),
+		self,
+	);
+	// Here, where Quinn doesn't read, they may be read; nothing of them goes on to where Quinn does.
+	assert.match(a!, /"tool":"codemode"/);
+	assert.match(b!, /"tool":"codemode"/);
+	for (const refused of [aShared!, bShared!]) {
+		assert.match(refused, /^refused: .*somebody who may open this project may not read that chat/s);
+		assert.doesNotMatch(refused, /codemode|Look into it/);
+	}
+	assert.match(c!, /"tool":"codemode"/);
+	assert.match(closedHere!, /^refused: .*somebody who may open this project may not read that chat/s);
+
+	// What escalation, landing's words and a branch's kept chat ask.
+	assert.equal(await closed(whole, w.project), true);
+	assert.equal(await closed(alone, w.project), true);
+	assert.equal(await closed(open, w.project), false);
+	assert.equal(await closed(alone, ultimate), false);
+	// Escalation asks for @ultimate's readers: one of them, kept out of the chat's agent alone.
+	const rae = await person(w.server, { name: "Rae", in: [w.project], role: "viewer" }, context);
+	await w.asOwner(async (ctx) => {
+		const share = withTicks(await ctx.get(Workspace, { workspace: open }), "share")!;
+		const thing = await agentOf(open);
+		await share.setRole({ party: { kind: "person", person: rae.person }, role: "none", thing }, ctx);
+	});
+	assert.equal(await closed(open, ultimate), true);
+	// One with a role on @ultimate's agent alone reads it as well.
+	const sky = await person(w.server, { name: "Sky", in: [], role: "viewer" }, context);
+	const other = await worked(w.project);
+	await w.asOwner(async (ctx) => {
+		const share = withTicks(await ctx.get(Workspace, { workspace: ultimate }), "share")!;
+		const thing = await agentOf(ultimate);
+		await share.setRole({ party: { kind: "person", person: sky.person }, role: "viewer", thing }, ctx);
+	});
+	assert.equal(await closed(other, ultimate), true);
 });
