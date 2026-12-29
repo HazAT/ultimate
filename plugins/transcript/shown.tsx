@@ -291,12 +291,18 @@ function Tile({ seen, onOpened }: { readonly seen: Seen; readonly onOpened?: (()
 	);
 }
 
+/** Pi Roam's widgets: their view is a frame of another origin. */
+const WIDGET = "pi.html-widgets.widget";
+
 /**
  * The thing's own view, small and live, but nothing in it can be pressed or take the focus. It is drawn only while it is near
- * the screen; until then, and for a view that draws nothing, the kind's sign.
+ * the screen; until then, and for a view that draws nothing, the kind's sign. A widget on a phone keeps the sign: Chromium
+ * paints a frame made small on a screen of several pixels per point only in part.
  */
 function Picture({ seen }: { readonly seen: Seen }) {
 	const Icon = useKindIcon()(seen.row.kind);
+	const narrow = useNarrowViewport();
+	const live = !(narrow && seen.row.kind === WIDGET);
 	const box = useRef<HTMLSpanElement>(null);
 	const [near, setNear] = useState(false);
 	useEffect(() => {
@@ -310,7 +316,7 @@ function Picture({ seen }: { readonly seen: Seen }) {
 			<span className={styles.sign}>
 				<Icon />
 			</span>
-			{near ? (
+			{near && live ? (
 				<span className={styles.live} inert>
 					<HostedView
 						onPiece={setPiece}
