@@ -43,7 +43,12 @@ const stop = (why) => {
 const [check, folder = join(root, "dist", "patches"), ...rest] = process.argv.slice(2);
 if (rest.length > 0 || (check ?? "--check") !== "--check") stop("usage: scripts/patches [--check [<folder>]]");
 
-const manifest = await (await fetch(`${CHANNEL}/manifest.json`)).json();
+const fetched = async (url) => {
+	const answer = await fetch(url);
+	if (!answer.ok) stop(`${url} answers ${answer.status}`);
+	return answer;
+};
+const manifest = await (await fetched(`${CHANNEL}/manifest.json`)).json();
 if (manifest.format !== 2) stop(`pi.dev's manifest has format ${manifest.format}, this script knows 2`);
 const { build, sha } = manifest;
 // "1.12.0-build.202612251826". A later version without a folder of its own gets the newest one's patches, as long as they fit.
@@ -71,7 +76,7 @@ const say = (line) => console.log(line);
 
 say(`Fetching pi.dev's build ${build} and its source, ${sha.slice(0, 10)}…`);
 const { file, sha256 } = manifest.pieces["pi-roam"];
-const bytes = Buffer.from(await (await fetch(`${CHANNEL}/files/${file}`)).arrayBuffer());
+const bytes = Buffer.from(await (await fetched(`${CHANNEL}/files/${file}`)).arrayBuffer());
 if (createHash("sha256").update(bytes).digest("hex") !== sha256) stop(`${file} is not the file the manifest names`);
 writeFileSync(join(work, file), bytes);
 const shipped = join(work, "shipped");
@@ -134,7 +139,7 @@ const entry = (path) => [path, { before: original.get(path) ?? null, after: afte
 const made = { build, sha, patches, before: digest(original), after: digest(after), files: Object.fromEntries(changed.map(entry)) };
 writeFileSync(join(part, "set.json"), `${JSON.stringify(made, null, "\t")}\n`);
 // They are files of Pi Roam, two of them bundled with packages of others: the licences go with them.
-const bundled = execFileSync(process.execPath, ["--input-type=module", "-e", BUNDLED], { cwd: source, encoding: "utf8" }).trim().split("\n");
+const bundled = execFileSync(process.execPath, ["--input-type=module", "-e", BUNDLED], { cwd: source, encoding: "utf8" }).split("\n").filter(Boolean);
 const licence = (at) => {
 	const name = readdirSync(at).find((name) => /^licen[cs]e/i.test(name));
 	if (name === undefined) stop(`${at} has no licence to hand on`);

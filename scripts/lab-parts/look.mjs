@@ -55,7 +55,7 @@ export async function look(lab, { place, as, size, theme, lang, first, step, exp
 		}
 		const order = scenes.flatMap(({ people: who, theme: t, size: s }) => who.map((person) => `${person}${t}${s}`));
 		pictures.sort((a, b) => order.indexOf(a.person + a.theme + a.size) - order.indexOf(b.person + b.theme + b.size));
-		const sheet = await contactSheet(browser, pictures, join(folder, "sheet.png"));
+		const sheet = pictures.length > 0 ? await contactSheet(browser, pictures, join(folder, "sheet.png")) : undefined;
 		const failing = failingPlugins(lab);
 		if (failing !== undefined) errors.push({ from: "server", text: `plugins that fail in this Pi: ${failing}` });
 		const found = sorted([...errors, ...fromServer()], expect);

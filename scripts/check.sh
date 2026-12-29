@@ -4,7 +4,8 @@
 # runs the whole core.
 # Pi Roam needs Node 26.15.1, which is not this machine's default.
 set -euo pipefail
-export PATH="$HOME/.local/share/mise/installs/node/26.15.1/bin:$PATH"
+# Where mise has Node 26.15.1, that one goes first.
+if command -v mise >/dev/null && node_dir=$(mise where node@26.15.1 2>/dev/null); then export PATH="$node_dir/bin:$PATH"; fi
 cd "$(dirname "$0")/.."
 . scripts/packages.sh
 packages plugins

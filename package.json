@@ -19,7 +19,12 @@
 		]
 	},
 	"exports": {
+		"./agent/contract": "./plugins/agent/contract.ts",
+		"./automations/contract": "./plugins/automations/contract.ts",
 		"./automations/contract.server": "./plugins/automations/contract.server.ts",
+		"./bar/contract.web": "./plugins/bar/contract.web.ts",
+		"./branches/contract": "./plugins/branches/contract.ts",
+		"./claude-code/contract": "./plugins/claude-code/contract.ts",
 		"./specialists/contract.chats": "./plugins/specialists/contract.chats.ts",
 		"./specialists/contract.subject": "./plugins/specialists/contract.subject.ts"
 	},
