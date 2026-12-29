@@ -169,13 +169,7 @@ async function checkSource(reader: Reader, source: Source, root: Root): Promise<
 }
 
 /** A part of session `of`'s conversation `wanted` after entry `after`, for `reader`. */
-async function readOf(
-	reader: Reader,
-	of: SessionId,
-	wanted: ConversationKey | undefined,
-	after: number,
-	root: Root,
-) {
+async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | undefined, after: number, root: Root) {
 	const [state] = await (await root.get(Things, {})).archivedOf({ workspaces: [of] }, root);
 	if (state === undefined) throw invalid("args", `crew: there is no session ${of}, or it was deleted`);
 	if (state.archived) {

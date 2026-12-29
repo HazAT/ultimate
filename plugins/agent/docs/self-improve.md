@@ -11,7 +11,7 @@ For @ultimate, once somebody asked for a pass, in whatever words, or the automat
 1. Finish the step you are at. Don't look things up for the pass: that is the coordinator's work.
 2. Write down from this conversation what went wrong since the last pass: what people corrected, what failed or was tried twice, where you
    needed a push, what you told somebody wrongly. One line each, with the branch's title or a few words of the quote to find it by.
-   Nothing went wrong: say that.
+   Nothing went wrong: say that. A branch whose session is Private you call "a Private branch" there, without its title or what it did.
 3. Run this script as it is, with your lines in `WRONG`. It collects what people wrote here and in the finished branches since the last
    pass, and the branches' failed tool calls with their arguments and errors (with `read_chat`; where that is refused, their words alone), without any of it coming into your context, and starts the coordinator with it. Everybody in the project can read what it sends, as
    they can the chats it comes from. A branch whose session is Private, or that somebody here may not open, is left out with its title; owners alone reading here changes nothing about that. If this session is Private it starts nothing: say so, and only compact.
@@ -62,9 +62,10 @@ for (let at = 0; page && at < 400; at++) {
 	}
 	page = next && { mode: "range", cursor: next, limit: 50 };
 }
+// Each with the sessions it names: a branch's news here is left out unless its session is known to be shared.
 const here = heard
 	.filter(({ author, text }) => (!author.startsWith("plugin ") || (isTrouble(text) && !isConcluded(text))) && isNew(author, text))
-	.map(({ author, text }) => line(author, text));
+	.map(({ author, text }) => ({ line: line(author, text), named: [...text.matchAll(/\(session (\S+?)\)/g)].map(([, id]) => id) }));
 
 const since = last < 0 ? branches : branches.slice(0, last);
 // Nothing of a Private session goes on to the coordinator, not even its title: `shared` has read_chat refuse it, `chat` does by itself.
@@ -78,6 +79,12 @@ async function isPrivate(session) {
 		return undefined;
 	}
 }
+// The sessions read as shared. An archived one can't be made Private without being restored, which `shared` would then refuse.
+const read = new Set();
+const isShared = async (session) => {
+	const hidden = await isPrivate(session);
+	return hidden === false || (hidden === undefined && read.has(session));
+};
 // read_chat gives a branch's tool calls too, the failed ones first here; where it refuses, `chat` gives its words alone.
 const name = (who) => who.replace(/ \((person|plugin [^)]*)\)$/, "");
 const CONCLUDE = "ultimate__branches__repository__conclude";
@@ -105,11 +112,13 @@ for (const { branch, title, state, session, reason, private: closed } of since) 
 	const finished = state === "landed" || state === "closed";
 	const hidden = closed || (await isPrivate(session));
 	if (hidden === true || (hidden === undefined && !finished)) {
-		chats.push(PRIVATE);
+		chats.push({ session, text: PRIVATE });
 		continue;
 	}
 	if (!finished) {
-		chats.push(`### ${title} (${state}, session ${session})\n${reason && line("why", reason)}`);
+		// The branch it waits for may be Private.
+		const why = reason.replace(/waits for the branch ".*"/, "waits for another branch");
+		chats.push({ session, text: `### ${title} (${state}, session ${session})\n${why && line("why", why)}` });
 		continue;
 	}
 	let said;
@@ -131,28 +140,41 @@ for (const { branch, title, state, session, reason, private: closed } of since) 
 		try {
 			said = await saidOf(branch);
 		} catch (error) {
-			chats.push(`### A branch whose chat can't be read, perhaps Private: left out`);
+			chats.push({ session, text: "### A branch whose chat can't be read, perhaps Private: left out" });
 			continue;
 		}
 	}
+	read.add(session);
 	const calls = [...failed].map(([call, times]) => (times > 1 ? `${call} (${times} times)` : call));
 	const kept = said.filter(({ who, text }) => (!PLUGINS.includes(who) || isTrouble(text)) && isNew(who, text));
-	chats.push(
-		[
+	chats.push({
+		session,
+		text: [
 			`### ${title} (${state}, branch ${branch}${words})`,
 			...calls.slice(0, 20),
 			...(calls.length > 20 ? [`- and ${calls.length - 20} more failed calls`] : []),
 			...kept.map(({ who, text }) => line(who, text)),
 		].join("\n"),
-	);
+	});
+}
+
+// Made Private while the rest was read: looked at again just before it goes.
+if (!(await tools.pi__sessions__session__config({})).shared) return "This session became Private meanwhile: no pass was started.";
+const branchTexts = [];
+for (const { session, text } of chats) branchTexts.push(text === PRIVATE || (await isShared(session)) ? text : PRIVATE);
+const hereLines = [];
+for (const { line: said, named } of here) {
+	let shared = true;
+	for (const session of named) shared &&= await isShared(session);
+	if (shared) hereLines.push(said);
 }
 
 const ROOM = 80000;
 const fit = (parts, room) => parts.filter((part) => (room -= part.length + 1) > 0);
 // What the branches need, up to 30,000, is kept for them.
-const told = fit(here.reverse(), Math.max(ROOM - 30000, ROOM - chats.join("\n").length - 1)).reverse();
-const shown = fit(chats, ROOM - told.join("\n").length);
-const left = here.length - told.length + chats.length - shown.length;
+const told = fit(hereLines.reverse(), Math.max(ROOM - 30000, ROOM - branchTexts.join("\n").length - 1)).reverse();
+const shown = fit(branchTexts, ROOM - told.join("\n").length);
+const left = hereLines.length - told.length + branchTexts.length - shown.length;
 const prompt = `Size: an assessment; build nothing. You are the project's self-improvement pass. Read pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Doing the pass" }) and do what it says.
 
 ## What went wrong, as @ultimate saw it
