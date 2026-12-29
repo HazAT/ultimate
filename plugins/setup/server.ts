@@ -27,7 +27,7 @@ import {
 	ThingKinds,
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
-import { NowParts, Ultimates } from "../agent/contract.server.ts";
+import { NowParts, ownAdmin, Ultimates } from "../agent/contract.server.ts";
 import { SetupNow } from "./contract.ts";
 import { serveFound } from "./machine.ts";
 import { setupPlugin } from "./plugin.ts";
@@ -79,11 +79,7 @@ export default defineFacet((host) => {
 
 /** The sessions whose agents have their own Admin row in Share's list of Pi. */
 const adminsIn = (rows: readonly ShareRow[]): SessionId[] =>
-	rows
-		.flatMap(({ party, rowHere, set }) =>
-			party.kind === "agent" && rowHere && set === "admin" ? [party.session] : [],
-		)
-		.sort();
+	rows.flatMap((row) => (row.party.kind === "agent" && ownAdmin(row) ? [row.party.session] : [])).sort();
 
 /** The sessions whose agents have their own Admin row at Pi, live. */
 const PiAdmins = setupPlugin.local("admins", { version: 1, params: {}, members: { sessions: arr(SessionId) } });
@@ -97,7 +93,10 @@ function serveAdmins(host: FacetHost<PiRoamPrincipal>): void {
 				const { host } = runtime.value;
 				const pi = await host.root(async (root) => (await root.get(Things, {})).pi({}, root), context);
 				const shared = host.hold(ShareList, { workspace: pi, thing: NO_THING }, context);
-				const watch = await shared.list.watch(context);
+				const watch = await shared.list.watch(context).catch((error: unknown) => {
+					shared.release();
+					throw error;
+				});
 				let last = adminsIn(watch.value.rows);
 				watch.start(async (call) => {
 					if (call.kind !== "value") return;

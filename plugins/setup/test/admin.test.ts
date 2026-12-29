@@ -10,7 +10,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { ServerCommands, Things } from "@earendil-works/pi-roam/v1/server";
-import { GlobalNow, NowParts } from "../../agent/contract.server.ts";
+import { GlobalNow, NowParts, ownAdmin } from "../../agent/contract.server.ts";
 import { World } from "../../crew/test/world.ts";
 import { SetupStore, STEPS } from "../store.ts";
 
@@ -39,8 +39,8 @@ const admins = (wanted: (sessions: string[]) => boolean) =>
 		for (;;) {
 			const watch = await list.watch(ctx);
 			await watch.stop();
-			const sessions = watch.value.rows.flatMap(({ party, rowHere, set }) =>
-				party.kind === "agent" && rowHere && set === "admin" ? [party.session as string] : [],
+			const sessions = watch.value.rows.flatMap((row) =>
+				row.party.kind === "agent" && ownAdmin(row) ? [row.party.session as string] : [],
 			);
 			if (wanted(sessions) || Date.now() > deadline) return sessions;
 			await new Promise((resolve) => setTimeout(resolve, 100));

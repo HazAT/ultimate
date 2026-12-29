@@ -98,6 +98,13 @@ export async function setUp(host: Host, root: Root): Promise<void> {
 			root.abortSignal?.throwIfAborted();
 			failed.push(error);
 		}
+	// At each look, one made by hand too, with a model or none: without its Admin it is the global one in name alone.
+	try {
+		await keepAdmin(owner, root);
+	} catch (error) {
+		root.abortSignal?.throwIfAborted();
+		failed.push(error);
+	}
 	// No session before there is a model: none could answer, and Pi Roam restores a backup only while there is no session.
 	const offered = await root.get(SessionModels, { workspace: pi, agents: "new" });
 	if (!offered.complete.value || offered.providers.value.length === 0) return throwAny(failed);
@@ -119,13 +126,6 @@ export async function setUp(host: Host, root: Root): Promise<void> {
 	}
 	try {
 		if (!byHand) await keepGlobal(pi, owner, root);
-	} catch (error) {
-		root.abortSignal?.throwIfAborted();
-		failed.push(error);
-	}
-	// At each look, one made by hand too: without its Admin it is the global one in name alone.
-	try {
-		await keepAdmin(owner, root);
 	} catch (error) {
 		root.abortSignal?.throwIfAborted();
 		failed.push(error);

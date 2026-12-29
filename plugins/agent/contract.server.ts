@@ -9,6 +9,7 @@ import {
 	PersonId,
 	type PiRoamPrincipal,
 	SessionId,
+	type ShareRow,
 	type Static,
 	union,
 	WorkspaceId,
@@ -52,6 +53,10 @@ export type MainModel = (
 
 /** Whoever has such a setting (`ultimate.crew`), the first by its plugin's name. */
 export const MainModels = agentPlugin.registry<MainModel, MainModel>("main-models", { version: 1 });
+
+/** Whether Share's row says its party has a row of its own there that makes it Admin, not only an elevation for a while. */
+export const ownAdmin = ({ rowHere, set, elevation }: ShareRow): boolean =>
+	rowHere && (elevation?.decides ? elevation.under : set) === "admin";
 
 /** A global one's session, and whether its agents had to be given Admin of all of this Pi again. */
 export const Held = obj({ session: SessionId, given: bool() });

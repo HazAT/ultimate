@@ -32,7 +32,7 @@ import {
 import { makeWorkspace, OwnerAccess, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { settled } from "../shared/errors.ts";
-import { Held, type MainModel, MainModels } from "./contract.server.ts";
+import { Held, type MainModel, MainModels, ownAdmin } from "./contract.server.ts";
 import { StandingId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { agentPlugin } from "./plugin.ts";
@@ -180,9 +180,7 @@ export async function isAdmin(session: SessionId, ctx: Ctx<PiRoamPrincipal>): Pr
 	const pi = await (await ctx.get(Things, {})).pi({}, ctx);
 	const watch = await (await ctx.get(ShareList, { workspace: pi, thing: NO_THING })).list.watch(ctx);
 	await watch.stop();
-	return watch.value.rows.some(
-		({ party, rowHere, set }) => party.kind === "agent" && party.session === session && rowHere && set === "admin",
-	);
+	return watch.value.rows.some((row) => row.party.kind === "agent" && row.party.session === session && ownAdmin(row));
 }
 
 /** Makes `session`'s agents Admin of all of this Pi, as owner `person`: Pi Roam lets only a person give a role. */
