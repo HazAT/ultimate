@@ -19,6 +19,7 @@ import {
 	sleep,
 	ThingsList,
 	uuidv7,
+	Workspace,
 	type WorkspaceId,
 	withAbortSignal,
 	withTicks,
@@ -70,7 +71,7 @@ import { type Branch, RepositoryKind } from "../branches/contract.ts";
 import { CoordinatorSign, UltimateSign, ultimateSignOf, useUltimateOf } from "../branches/contract.web.ts";
 import { AboveComposer, inMainChat } from "../shared/above-composer.tsx";
 import { EventCard, type Tone } from "../shared/event-card.tsx";
-import { firstWords } from "../shared/first-words.ts";
+import { firstSentence, firstWords } from "../shared/first-words.ts";
 import { Guard, guarded, saying } from "../shared/guard.tsx";
 import { Return } from "../shared/icons.tsx";
 import { wrapPart } from "../shared/replace-parts.tsx";
@@ -439,6 +440,26 @@ function BackChip({ subject, WithTooltip }: ChipProps<{ readonly session: Sessio
 	);
 }
 
+/** A specialist by its sign and name. */
+function SpecialistChip({ subject, label, WithTooltip }: ChipProps<SpecialistSubject>) {
+	const { t } = useMessages(messages);
+	const list = useThings(subject.project, { kind: SpecialistsKind });
+	const row = list.kind === "ready" ? list.rows.findLast(({ hidden }) => !hidden) : undefined;
+	const hold = useThing(SpecialistsKind, subject.project, row && idOf(SpecialistsKind, row), SPECIALISTS);
+	const one = hold.kind === "ready" ? hold.held.data.specialists.find(({ id }) => id === subject.id) : undefined;
+	return (
+		<WithTooltip
+			render={<Chip.Root density="compact" variant="soft" />}
+			tooltip={one?.is?.description ?? t("crossSpecialist")}
+		>
+			<Chip.Icon>
+				<SpecialistSign sign={one?.is?.sign} />
+			</Chip.Icon>
+			<Chip.Label>{label}</Chip.Label>
+		</WithTooltip>
+	);
+}
+
 /** A chat's name for who may read it: one may see a session and not its chat. */
 function ChatName({ session }: { readonly session: SessionId }) {
 	const { t } = useMessages(messages);
@@ -745,7 +766,10 @@ async function cross(host: Host<PiRoamPrincipal>, leaving: Leaving, t: T, contex
 	const limited = () => withAbortSignal(AbortSignal.timeout(TRY_MS), context);
 	// Once: what may be tried again below goes to the chat it went to.
 	const whom = to.to;
-	const target = "session" in whom ? whom.session : await host.root((root) => started(whom, t, root), limited());
+	const target =
+		"session" in whom
+			? whom.session
+			: await host.root((root) => started(whom, firstSentence(text, 60), t, root), limited());
 	const attempt = async (root: Ctx<PiRoamPrincipal>) => {
 		const crossings = await root.get(Crossings, { session });
 		// Before each try: this page may have slept, and the server waits only so long.
@@ -786,10 +810,11 @@ async function cross(host: Host<PiRoamPrincipal>, leaving: Leaving, t: T, contex
 
 /**
  * A chat with specialist `id` of `project` in this person's name, as its row's + starts one: their last one while nobody wrote
- * in it, else a new one.
+ * in it, else a new one. Named `name` now: from the message it would be named with the way back at its end.
  */
 async function started(
 	{ project, id }: { readonly project: WorkspaceId; readonly id: string },
+	name: string,
 	t: T,
 	root: Ctx<PiRoamPrincipal>,
 ): Promise<SessionId> {
@@ -797,7 +822,11 @@ async function started(
 	const thing = row && idOf(SpecialistsKind, row);
 	const use = thing && withTicks(await root.get(SpecialistsKind.contract, { workspace: project, thing }), "use");
 	if (use === undefined) throw new Error(t("crossNoStart"));
-	return (await use.start({ id: id as SpecialistId, called: t("crossNewChat") }, root)).session;
+	const { session } = await use.start({ id: id as SpecialistId, called: t("crossNewChat") }, root);
+	const place = await root.get(Workspace, { workspace: session });
+	if (name !== "" && place.info.value.name === t("crossNewChat"))
+		await withTicks(place, "rename")?.setName({ name }, root);
+	return session;
 }
 
 /** The first file, picture or other thing in `parts` that the agent there can't read, by its label. */
@@ -962,6 +991,7 @@ export function crossingParts(host: FacetHost<PiRoamPrincipal>, self: FacetSelf)
 			page: {
 				title: messages.message("crossSpecialists"),
 				icon: StarSign,
+				chip: SpecialistChip,
 				source: Specialists,
 				describe: specialist,
 			},
