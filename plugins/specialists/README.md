@@ -127,10 +127,10 @@ needs no line for it. It is told who the others are, by their name and `descript
   the subject. Its first entry is the question, in the asking agent's name, never as a person's word, with the way back to the chat it came from; that chat's name shows only to who may open it.
 - **The answer comes back by itself** into the asking chat, as a card with the way to the other chat, and wakes its agent. So does what came of it otherwise: it failed, was stopped,
   archived or deleted. The asked one works with its own tools, as for a person.
-- **It may ask people there something first,** with a card. The asking chat hears of that as news, and the question stays open: the first message a person sends there after it, the card's answer or words
-  written in the chat instead, is the reply, and the final answer of the run it starts comes back as the answer. If that run asks again, the same goes on, as many rounds as it takes. What people write there after
-  the answer came back goes nowhere else. A newer question to the same chat that arrives before their reply takes over: the older one ends without a word.
-  If the asked chat became Private meanwhile, or somebody who reads the asking chat may no longer open it, the answer's card says so and its words stay there.
+- **It may ask people there something first,** with a card. The asking chat hears of that as news, and the question stays open: once somebody answers that card, the final answer of the run its answer
+  starts comes back as the answer, exactly as Pi Roam settled it. If that run shows another card, the same goes on, as many rounds as it takes. Only the card counts: if somebody writes in that chat before
+  answering it, the asking chat hears that the result stays there, and nothing more comes. A newer question to the same chat that arrives first takes over: the older one ends without a word. If the asked
+  chat became Private meanwhile, or somebody who reads the asking chat may no longer open it, the answer's card says so and its words stay there.
 - **Only for a person's own message.** It may ask while its run answers a person's message, their answer to a question or their automation, never for a message of another agent, nor once that answer woke it: two agents never keep each
   other going, and nobody gets work done that no person asked for. A run may ask several. Work @ultimate gave it counts as the message of the person behind it (below), once: the one it asks can't ask on.
 - **Never more than those behind it may:** each person whose words the run goes by (as `ultimate.automations` counts them) has to be able to write in the chat it goes to. A new chat needs each of them to be an
@@ -143,7 +143,7 @@ The refusal says why, in the asking chat's steps.
 
 When you ask @ultimate for something that is a specialist's work, or that its building needs, it gives it to that specialist with its tool `task`, the same way one specialist asks another: in its chat about a subject, a new one in your name where none will do. The chat stands under the
 specialist's row like any you started; read along and write in it. Its first entry is @ultimate's text, in @ultimate's name: a person's word only where it quotes them with their name. What came of it comes back into @ultimate's chat by itself and
-wakes it, as above: where the specialist asks you something first, its finished work still comes back once you answered. The same subject again goes to the same chat, so @ultimate goes on talking to it there.
+wakes it, as above: where the specialist asks you something first, its finished work still comes back once you answered its card. The same subject again goes to the same chat, so @ultimate goes on talking to it there.
 
 - **Only while it answers your own message,** your answer to its question or your automation: never for a report or another agent's message. The rules above hold for each person behind it: who may write in the chat, the Editor role for a new one, no Private chat, and nobody who reads @ultimate's chat may be left out of the asked one.
 - **The watchdog** treats such a chat as every session of the project: @ultimate hears of it when it hangs.
@@ -234,6 +234,6 @@ Don't name `ultimate.specialists` under `requires`: your plugin works without it
 ## How it works
 
 `follow.ts` looks every few seconds what landed and keeps each file's last good version. A chat is a session whose row in `chats` says which one it is. A question to another specialist is a job on the server (`asking.ts`) that waits, also across a restart, until Pi Roam's record of that input names the answer that settled it, read on the asked
-chat's process (`../shared/answer-of.ts`, which `ultimate.crew` uses for messages people send to other agents). Where that answer asked people something, the job keeps it, and `reply.ts` reads the chat after it: the first
-input by a person, then the first final answer after that, or the run's end without one. `worker.ts` filters that session's tools in Durable's own agent document, so the filter outlives a
+chat's process (`../shared/answer-of.ts`, which `ultimate.crew` uses for messages people send to other agents). Where that answer showed people a card, the job keeps it, and `reply.ts` finds the card's answer in the chat
+and follows Pi Roam's record of it the same way. `worker.ts` filters that session's tools in Durable's own agent document, so the filter outlives a
 restart, asks again at each call, and wraps the prompt's sections by their names: if Pi Roam or `ultimate.crew` renames one, its own text is back and nothing breaks.

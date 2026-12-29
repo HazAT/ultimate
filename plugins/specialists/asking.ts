@@ -23,13 +23,13 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import type { Looked } from "../shared/answer-of.ts";
 import { isClosed } from "../shared/closed.ts";
 import { deliver, send, untilDone } from "../shared/deliver.ts";
 import { Answer, type AnswerData, type AnswerEnd, SpecialistId } from "./contract.ts";
 import { AnswerOf } from "./own.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { answerText } from "./prompt.ts";
+import type { Replied } from "./reply.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -50,11 +50,11 @@ const Row = {
 };
 export const TableV1 = specialistsPlugin.table("asks", { version: 1, columns: Row, key: ["key"] });
 /**
- * Version 2: `after`, the newest answer in the asked chat that asked people something before it answered; the question stays
- * open, and the final answer to their reply is followed. 0: none yet.
+ * Version 2: `after`, the newest answer in the asked chat that showed people a card before it answered, and `card`, that card;
+ * the question stays open, and what follows the card's answer is followed. 0 and empty: none yet.
  */
-export const Table = evolveTable(TableV1, (t) => t.add("after", int({ default: 0 })));
-export const Ask = obj({ ...Row, after: int() });
+export const Table = evolveTable(TableV1, (t) => t.add("after", int({ default: 0 })).add("card", str({ default: "" })));
+export const Ask = obj({ ...Row, after: int(), card: str() });
 export type Ask = Static<typeof Ask>;
 
 const AskJob = specialistsPlugin.job("ask", {
@@ -127,7 +127,7 @@ export function serveAsking(host: FacetHost<PiRoamPrincipal>): void {
 						await self.tx(async (tx) => {
 							const now = await tx.get(table, { key });
 							if (now !== undefined)
-								tx.put(table, next === undefined ? { ...now, step: "over" } : { ...now, after: next });
+								tx.put(table, next === undefined ? { ...now, step: "over" } : { ...now, ...next });
 						}, root);
 					}
 				};
@@ -161,11 +161,10 @@ export function serveAsking(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
-/** What the asked chat's process says; `entry` of `asks`: the answer that asked. */
-type Followed = Looked & { readonly entry?: number };
-
-/** `next`: it asked people something, in this answer, whose reply is followed next. */
-type End = Pick<AnswerData, "end" | "said" | "cut"> & { readonly next?: number };
+/** `next`: it showed people a card, in this answer, whose answer is followed next. */
+type End = Pick<AnswerData, "end" | "said" | "cut"> & {
+	readonly next?: { readonly after: number; readonly card: string };
+};
 
 /**
  * Waits for what becomes of `row`'s question in the asked chat, or of the people's reply after its answer `after`; `null`:
@@ -179,7 +178,7 @@ async function followed(row: Ask, root: Root): Promise<End | null> {
 		if ((await stateOf(row.from, root)) !== "live") return null;
 		const state = await stateOf(row.to, root);
 		if (state !== "live") return ended(state);
-		const looked: Followed | undefined = await lookAt(row, known, root).catch(async (error: unknown) => {
+		const looked: Replied | undefined = await lookAt(row, known, root).catch(async (error: unknown) => {
 			root.abortSignal?.throwIfAborted();
 			// Its process ends with the session.
 			if ((await stateOf(row.to, root)) === "live") throw error;
@@ -198,19 +197,21 @@ async function followed(row: Ask, root: Root): Promise<End | null> {
 			known = looked.step;
 			continue;
 		}
-		const { end, said, cut, entry } = looked;
+		if (looked.kind === "talked") return ended("talked");
+		const { end, said, cut } = looked;
 		return {
 			end,
 			said: end === "failed" || end === "answered" || end === "asks" ? said : "",
 			...(cut && { cut }),
-			...(end === "asks" && entry !== undefined && { next: entry }),
+			...("card" in looked && { next: { after: looked.entry, card: looked.card } }),
 		};
 	}
 }
 
-async function lookAt(row: Ask, known: "queued" | "placed" | null, root: Root): Promise<Followed> {
+async function lookAt(row: Ask, known: "queued" | "placed" | null, root: Root): Promise<Replied> {
 	const worker = await root.get(AnswerOf, { session: row.to });
-	if (row.after !== 0) return worker.after({ conversation: row.there, after: row.after }, root);
+	const { after, card } = row;
+	if (after !== 0) return worker.after({ conversation: row.there, after, card, known }, root);
 	return worker.look({ conversation: row.there, request: requestOf(row), known }, root);
 }
 
@@ -220,9 +221,10 @@ async function stateOf(session: SessionId, root: Root): Promise<"live" | "archiv
 }
 
 /** A new question's row, as it is first kept. */
-export const askRow = (ask: Omit<Ask, "at" | "step" | "after">): Ask => ({
+export const askRow = (ask: Omit<Ask, "at" | "step" | "after" | "card">): Ask => ({
 	...ask,
 	at: epochNow(),
 	step: "open",
 	after: 0,
+	card: "",
 });

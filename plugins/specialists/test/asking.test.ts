@@ -271,3 +271,21 @@ it("keeps the final answer in its chat once that chat became Private while peopl
 	assert.deepEqual([done?.end, done?.said, done?.closed], ["answered", "", true]);
 	assert.ok(!said("films/secret.mp4")(await entriesOf(ultimate, "it", () => true)));
 });
+
+it("ends @ultimate's work with a line once somebody writes in the chat instead of answering the card", async () => {
+	const typed = (await chat(w.owner, "composer", "typed")).session;
+	await next(typed, [card, "Typed it is.", "Unrelated."]);
+	const known = (await cameBack(ultimate)).length;
+	await next(ultimate, [task("composer", "typed"), "Given.", "Waits.", "Stays there."]);
+	await w.say(ultimate, "Have the Composer make the typed film");
+	assert.equal((await cameBack(ultimate, known + 1))[known]?.end, "asks");
+	await entriesOf(ultimate, "the news read", said("Waits."));
+	await w.say(typed, "The short one, please");
+	assert.equal((await cameBack(ultimate, known + 2))[known + 1]?.end, "talked");
+	await entriesOf(typed, "its answer", said("Typed it is."));
+	await w.say(typed, "Something else entirely");
+	await entriesOf(typed, "the unrelated answer", said("Unrelated."));
+	// The question's job looked every two seconds, while it waited.
+	await new Promise((resolve) => setTimeout(resolve, 3_000));
+	assert.equal((await cameBack(ultimate)).length, known + 2);
+});

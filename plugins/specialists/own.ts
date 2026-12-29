@@ -38,13 +38,16 @@ const Ended = {
 	cut: opt(lit(true)),
 	shared: opt(lit(true)),
 	at: EpochMs,
-	/** Of `asks`: the answer that asked, after which the people's reply is followed. */
+	/** Of `asks`: the answer that asked, and the card it raised, whose answer is followed next. */
 	entry: opt(int()),
+	card: opt(str()),
 };
 const Looked = union([
 	obj({ kind: lit("none") }),
 	obj({ kind: lit("open"), step: oneOf("queued", "placed") }),
 	obj(Ended),
+	/** Somebody wrote in the chat before the card was answered. */
+	obj({ kind: lit("talked") }),
 ]);
 
 /** What became of a question to chat `session`, on its own process, for the server alone (`../shared/answer-of.ts`). */
@@ -60,9 +63,17 @@ export const AnswerOf = specialistsPlugin.remote("answer-of", {
 			Looked,
 		),
 		/**
-		 * What became of the people's reply to the answer `after`, which asked them something (`./reply.ts`); `none`: a newer
-		 * question to this chat came first and takes over. Answers once it ended, or after a while.
+		 * What became of the answer to `card`, which the answer `after` raised (`./reply.ts`); `none`: a newer question to this
+		 * chat came first and takes over. Answers once it stands otherwise than `known`, or after a while.
 		 */
-		after: method(obj({ conversation: ConversationKey, after: int() }), Looked),
+		after: method(
+			obj({
+				conversation: ConversationKey,
+				after: int(),
+				card: str(),
+				known: union([oneOf("queued", "placed"), nul()]),
+			}),
+			Looked,
+		),
 	},
 });

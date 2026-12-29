@@ -1,11 +1,12 @@
-// What became of the people's reply in a chat whose agent asked them something before it answered a question to it: read on
-// that chat's own process, from its transcript and its run, the way `../shared/answer-of.ts` reads an input's record.
-import { type Context, epochNow, epochOf, sleep } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, conversationId, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
-import { type EntryRecord, LiveDoc, type Tx } from "@earendil-works/pi-roam/v1/worker";
+// What became of the card a chat's agent showed people before it answered a question to it: read on that chat's own process from
+// Pi Roam's record of the card's answer, as `../shared/answer-of.ts` reads any input's. Only the card counts: what people write in
+// the chat instead ends it, as nobody can say which answer that settled.
+import { type Context, sleep } from "@earendil-works/pi-roam/v1";
+import { type ConversationKey, conversationId, drawnInput, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import type { EntryRecord, Tx } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import type { Looked } from "../shared/answer-of.ts";
-import { firstSentence } from "../shared/first-words.ts";
+import { AnswerEntry, type AnswerData as CardAnswer } from "../ask/contract.ts";
+import { answerOf, type Looked, type Reading } from "../shared/answer-of.ts";
 import { Asked } from "./contract.ts";
 
 /** How long a look waits for news, and between two glances, in ms. */
@@ -15,116 +16,111 @@ const GLANCE_MS = 2_000;
 const PAGE = 200;
 
 type EntryId = EntryRecord["id"];
-type Live = Awaited<ReturnType<Tx["doc"]>>;
+type Conversation = NonNullable<Awaited<ReturnType<OpenHarness["durable"]["conversation"]>>>;
 
-/**
- * What became of the first message a person sent to `conversation` after the answer `after`, which asked them something:
- * their answer on its card, or what they wrote in the chat instead. It ends with the first final answer after it, which
- * answers it: `answered`, or `asks` again with a card (`entry`: that answer). A failed or stopped attempt ends it only where no
- * retry follows before the next input or the run's end; `unclear`: its run ended without any of these, or the answer
- * follows an input of somebody else than people, as Pi Roam matches an answer to the newest input before it. `open`: nobody wrote yet, or that run goes on. `none`: another question to this chat came first, which is followed on
- * its own. Answers once that stands, or after a while.
- */
-export async function replyOf(
+/** What came of a question; of `asks`: the answer that asked (`entry`) and its card (`card`), whose answer is followed next. */
+export type Followed =
+	| Looked
+	| (Extract<Looked, { kind: "ended" }> & { readonly entry: number; readonly card: string });
+/** `talked`: somebody wrote in the chat before the card was answered. */
+export type Replied = Followed | { readonly kind: "talked" };
+
+/** `looked`, with where its card is when it asked people something; as it was where that can't be read. */
+export async function withCard(
 	{ durable }: OpenHarness,
 	conversation: ConversationKey,
-	after: EntryId,
-	{ ask, max }: { readonly ask: string; readonly max: number },
+	request: string,
+	looked: Looked,
+	ask: string,
 	context: Context,
-): Promise<Looked & { readonly entry?: number }> {
+): Promise<Followed> {
+	if (looked.kind !== "ended" || looked.end !== "asks") return looked;
 	const found = await durable.conversation(conversationId(conversation), context);
+	const record = await found?.commit((tx) => tx.submissionByRequest(found.id, request), context);
+	if (found === undefined || record?.type !== "input" || record.status !== "done") return looked;
+	const card = await cardOf(found, record.answer, ask, context);
+	return card === undefined ? looked : { ...looked, entry: record.answer as unknown as number, card };
+}
+
+/**
+ * What became of the answer to card `card`, which the answer `after` showed: `open` while nobody answered it, `talked` once
+ * somebody wrote in the chat first, `none` once another question to this chat came first; else what `answerOf` tells of that
+ * answer as an input, with its own card where it asks again. Answers once that stands, or after a while.
+ */
+export async function replyOf(
+	harness: OpenHarness,
+	conversation: ConversationKey,
+	{
+		after,
+		card,
+		known,
+	}: { readonly after: number; readonly card: string; readonly known: "queued" | "placed" | null },
+	reading: Reading,
+	context: Context,
+): Promise<Replied> {
+	const found = await harness.durable.conversation(conversationId(conversation), context);
 	if (found === undefined) return { kind: "none" };
+	// With mentions the answer goes in by the plugin's own request; without, in the person's name.
+	const withMentions = `ultimate.ask:answer:${card}`;
 	for (const late = Date.now() + LOOK_MS; ; ) {
-		const now = await found.commit(async (tx) => {
-			const entries: EntryRecord[] = [];
-			const query = { conversationId: found.id, minEntryId: after, order: "ascending" } as const;
-			let cursor: Parameters<Tx["scanEntries"]>[2];
-			do {
-				const page = await tx.scanEntries(query, PAGE, cursor);
-				entries.push(...(page.items as EntryRecord[]));
-				cursor = page.next;
-			} while (cursor !== undefined);
-			return endOf(
-				entries.filter(({ id }) => id !== after),
-				await tx.doc(LiveDoc, found.id),
-				ask,
-				max,
-			);
+		const first = await found.commit(async (tx) => {
+			const mentioned = await tx.submissionByRequest(found.id, withMentions);
+			for (const entry of await entriesAfter(tx, found.id, after as unknown as EntryId)) {
+				if (entry.kind === Asked.kind) return "none" as const;
+				const author = inputAuthor(entry);
+				if (author?.kind !== "person") continue;
+				if (mentioned?.entry === entry.id) return withMentions;
+				const given =
+					entry.kind === AnswerEntry.kind ? (drawnInput(entry)?.data as CardAnswer | undefined) : undefined;
+				if (given?.ask === card) return `inputs:person:${author.person}:answer:${card}`;
+				return "talked" as const;
+			}
+			return undefined;
 		}, context);
-		if (now.kind !== "open" || Date.now() > late) return now;
+		if (first === "none") return { kind: "none" };
+		if (first === "talked") return { kind: "talked" };
+		if (first !== undefined) {
+			const looked = await answerOf(harness, conversation, first, known, reading, context);
+			return withCard(harness, conversation, first, looked, reading.ask, context);
+		}
+		if (Date.now() > late) return { kind: "open", step: "queued" };
 		await sleep(GLANCE_MS, context);
 	}
 }
 
-function endOf(
-	entries: readonly EntryRecord[],
-	live: Live,
-	ask: string,
-	max: number,
-): Looked & { readonly entry?: number } {
-	const open = { kind: "open", step: "placed" } as const;
-	const reply = entries.findIndex((entry) => entry.kind === Asked.kind || inputAuthor(entry)?.kind === "person");
-	if (reply < 0) return open;
-	if (entries[reply]!.kind === Asked.kind) return { kind: "none" };
-	const ended = { kind: "ended", said: "", at: epochNow() } as const;
-	const after = entries.slice(reply + 1);
-	/** An attempt that failed: the run's end, unless a retry answers on before the next input. */
-	let failed: Looked | undefined;
-	/** Pi Roam takes an answer for the newest input before it: one by an agent, a plugin or an automation isn't the people's. */
-	let theirs = true;
-	for (const [index, entry] of after.entries()) {
-		const said = entry.model?.[0];
-		const author = inputAuthor(entry);
-		if (author !== undefined) {
-			if (failed !== undefined) return failed;
-			theirs = author.kind === "person";
-			continue;
-		}
-		if (said?.role !== "assistant") continue;
-		const at = epochOf(said.timestamp);
-		if (said.stopReason === "aborted" || said.stopReason === "error") {
-			const why = (said.errorMessage ?? "").slice(0, 500);
-			failed =
-				said.stopReason === "aborted"
-					? { ...ended, end: "stopped", at }
-					: { ...ended, end: "failed", said: why, at };
-			continue;
-		}
-		failed = undefined;
-		// Only a card that was raised ends the run; a call that failed lets it go on.
-		const later = after.slice(index + 1);
-		const asks = said.content.find(
-			(part) => part.type === "toolCall" && part.name === ask && resultOf(later, part.id)?.isError === false,
-		);
-		if (asks?.type === "toolCall") {
-			if (!theirs) return { ...ended, end: "unclear", at };
-			return { ...ended, end: "asks", said: firstSentence(String(asks.arguments.text ?? "")), at, entry: entry.id };
-		}
-		// A round of tools: the run goes on.
-		if (said.content.some(({ type }) => type === "toolCall")) continue;
-		const text = said.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
-		if (text.trim() === "" || !theirs) return { ...ended, end: "unclear", at };
-		return {
-			...ended,
-			end: "answered",
-			said: text.slice(0, max).toWellFormed(),
-			...(text.length > max && { cut: true }),
-			at,
-		};
-	}
-	const { run, runFailure } = live as { run?: unknown; runFailure?: { reason: string; detail?: string } };
-	if (run !== undefined) return open;
-	if (failed !== undefined) return failed;
-	// Its run ended without an answer.
-	if (runFailure?.reason === "aborted") return { ...ended, end: "stopped" };
-	if (runFailure !== undefined) return { ...ended, end: "failed", said: (runFailure.detail ?? "").slice(0, 500) };
-	return { ...ended, end: "unclear" };
+/** The entries after `after`, oldest first. */
+async function entriesAfter(tx: Tx, conversation: Conversation["id"], after: EntryId): Promise<EntryRecord[]> {
+	const entries: EntryRecord[] = [];
+	const query = { conversationId: conversation, minEntryId: after, order: "ascending" } as const;
+	let cursor: Parameters<Tx["scanEntries"]>[2];
+	do {
+		const page = await tx.scanEntries(query, PAGE, cursor);
+		entries.push(...(page.items as EntryRecord[]));
+		cursor = page.next;
+	} while (cursor !== undefined);
+	return entries.filter(({ id }) => id !== after);
 }
 
-/** The result of tool call `call` among `entries`. */
-function resultOf(entries: readonly EntryRecord[], call: string) {
+/** The card that answer `answer` raised with tool `ask`: the id its call's result names; none where no call raised one. */
+async function cardOf(
+	found: Conversation,
+	answer: EntryId,
+	ask: string,
+	context: Context,
+): Promise<string | undefined> {
+	const { said, entries } = await found.commit(
+		async (tx) => ({ said: (await tx.entry(answer))?.model?.[0], entries: await entriesAfter(tx, found.id, answer) }),
+		context,
+	);
+	if (said?.role !== "assistant") return undefined;
+	const calls = new Set(
+		said.content.flatMap((part) => (part.type === "toolCall" && part.name === ask ? [part.id] : [])),
+	);
 	for (const entry of entries)
 		for (const message of entry.model ?? [])
-			if (message.role === "toolResult" && message.toolCallId === call) return message;
+			if (message.role === "toolResult" && calls.has(message.toolCallId) && !message.isError) {
+				const { ask: card } = (message.details ?? {}) as { readonly ask?: unknown };
+				if (typeof card === "string") return card;
+			}
 	return undefined;
 }

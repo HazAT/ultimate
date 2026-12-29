@@ -20,7 +20,6 @@ import {
 	chord,
 	configure,
 	defineExtension,
-	type EntryRecord,
 	type ExecutionEnv,
 	type Extension,
 	hook,
@@ -52,7 +51,7 @@ import { givenOf, isGiven, missingTools, namesOf, onlyGroups, onlySkills } from 
 import { AnswerOf, SAID_MAX } from "./own.ts";
 import { specialistsPlugin } from "./plugin.ts";
 import { identity, memoryText, type Other, specialistText, subjectText, ultimateText } from "./prompt.ts";
-import { replyOf } from "./reply.ts";
+import { replyOf, withCard } from "./reply.ts";
 import { askSpecialist, askUltimate, commitFiles, look, recall, remember, setSubject, task } from "./tools.ts";
 
 const OWN = "specialist";
@@ -71,7 +70,6 @@ const HELPERS_OWN = [
 	"pi__subagents__tools__list",
 ];
 
-type EntryId = EntryRecord["id"];
 type Text = string | undefined | Promise<string | undefined>;
 
 /** How a question's answer is read: the tool by which an agent asks people, and as much of an answer as is told. */
@@ -98,14 +96,10 @@ export default defineFacet((host) => {
 				look: async ({ conversation, request, known }, context) => {
 					const open = await opened(context);
 					const looked = await answerOf(open, conversation, request, known, READING, context);
-					if (looked.kind !== "ended" || looked.end !== "asks") return looked;
-					// The answer that asked, after which the people's reply is followed.
-					const found = await open.durable.conversation(conversationId(conversation), context);
-					const record = await found?.commit((tx) => tx.submissionByRequest(found.id, request), context);
-					return record?.status === "done" ? { ...looked, entry: record.answer } : looked;
+					return withCard(open, conversation, request, looked, ASK, context);
 				},
-				after: async ({ conversation, after }, context) =>
-					replyOf(await opened(context), conversation, after as unknown as EntryId, READING, context),
+				after: async ({ conversation, ...card }, context) =>
+					replyOf(await opened(context), conversation, card, READING, context),
 			};
 		},
 		{
