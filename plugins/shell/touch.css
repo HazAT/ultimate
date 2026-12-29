@@ -97,3 +97,31 @@
 :root [data-icon-button]:active:not([data-disabled]) > svg {
 	translate: 0 1px;
 }
+
+/* On a thing's page that comes from above, "Override here" is what one comes to do: Pi Roam draws it quiet, ours is a key
+ * in Ultimate's colour. */
+:root [class*="button-module_root"][data-things-override=""] {
+	--foot: color-mix(in oklab, var(--semantic-color-background-fill-primary) 60%, black);
+
+	padding-inline: 12px;
+	margin-block-end: var(--u-key);
+	background: var(--semantic-color-background-fill-primary);
+	color: var(--semantic-color-text-on-primary-fill);
+	box-shadow:
+		inset 0 1px 0 var(--u-key-light),
+		0 var(--u-key) 0 var(--foot);
+	transition:
+		translate 90ms ease-out,
+		box-shadow 90ms ease-out;
+
+	&:hover {
+		background: var(--semantic-color-background-fill-primary-hover);
+		color: var(--semantic-color-text-on-primary-fill);
+	}
+
+	&:active {
+		translate: 0 var(--u-key);
+		box-shadow: none;
+		transition-duration: 0ms;
+	}
+}

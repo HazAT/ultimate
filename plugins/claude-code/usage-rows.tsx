@@ -1,8 +1,9 @@
 // How much of the plan is used: a bar per limit the command reported, and how old that is.
 import { Meter } from "@earendil-works/elanor-react";
 import { NO_TIME } from "@earendil-works/pi-roam/v1";
-import { RowHeading, RowList, RowNote, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { RowList, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useNow } from "../shared/now.ts";
+import { Group, Line } from "../shared/settings-look.tsx";
 import type { UsageReading, UsageWindow } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { standing } from "./usage.ts";
@@ -12,30 +13,33 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-export function UsageRows({ usage, credits }: { readonly usage: UsageReading; readonly credits: boolean }) {
+/** How it counts is in the page's notes, behind its "?". */
+export function UsageRows({ usage }: { readonly usage: UsageReading }) {
 	const { t, locale } = useMessages(messages);
 	const now = useNow();
-	const counts = t(credits ? "counts" : "countsAndStops");
 	return (
-		<>
-			<RowHeading>{t("usage")}</RowHeading>
+		<Group
+			hint={
+				usage.at === NO_TIME
+					? undefined
+					: now - usage.at < MINUTE
+						? t("readNow")
+						: t("read", ago(now - usage.at, locale))
+			}
+			title={t("usage")}
+		>
 			{usage.at === NO_TIME ? (
-				<RowNote data={{ "data-claude-usage": "none" }}>
-					{t("noUsage")} {counts}
-				</RowNote>
+				<RowList data={{ "data-claude-usage": "none" }}>
+					<Line>{t("noUsage")}</Line>
+				</RowList>
 			) : (
-				<>
-					<RowList data={{ "data-claude-usage": String(usage.at) }}>
-						{usage.windows.map((window) => (
-							<Limit key={window.name} now={now} window={window} />
-						))}
-					</RowList>
-					<RowNote>
-						{now - usage.at < MINUTE ? t("readNow") : t("read", ago(now - usage.at, locale))} {counts}
-					</RowNote>
-				</>
+				<RowList data={{ "data-claude-usage": String(usage.at) }}>
+					{usage.windows.map((window) => (
+						<Limit key={window.name} now={now} window={window} />
+					))}
+				</RowList>
 			)}
-		</>
+		</Group>
 	);
 }
 
