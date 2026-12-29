@@ -32,6 +32,7 @@ import {
 	SubmissionId,
 	Submitted,
 	Waits,
+	WhoInput,
 } from "./contract.ts";
 import { Said } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -149,6 +150,8 @@ export const BranchesStore = branchesPlugin.local("store", {
 				startedBy: SessionId,
 				/** Who wrote in that session last before it; empty: not known. */
 				askedBy: str(),
+				who: union([arr(WhoInput), nul()]),
+				why: str(),
 				call: str(),
 			}),
 			Branch,

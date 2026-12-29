@@ -149,7 +149,7 @@ ${shown.join("\n\n") || "None."}
 ${left > 0 ? `\nLeft out for want of room: ${left} older messages or branches.` : ""}
 ${more && last < 0 ? "\nThe list of branches ends before the last pass: older ones are missing here." : ""}
 ${page ? "\nThe conversation was too long to be read to its end: its newest messages are missing here." : ""}`;
-return { ...(await tools.ultimate__branches__repository__start({ title: SAME, prompt })), from, messages: told.length, branches: shown.length, left, unread: page !== undefined };
+return { ...(await tools.ultimate__branches__repository__start({ title: SAME, prompt, why: "The regular look back at what went wrong here since the last pass, so that the same thing doesn't go wrong again." })), from, messages: told.length, branches: shown.length, left, unread: page !== undefined };
 ```
 
 4. Once it has started, say exactly `The self-improvement pass has started.`, in English in any language: the next pass begins there. Then

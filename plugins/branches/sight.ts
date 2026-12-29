@@ -52,7 +52,7 @@ const LogOrder = ordered(Logged, { key: ["submission"], order: ["submission"], d
 
 /** A repository's branches, queue and log as caller `caller` gets them; `edit`: they may configure it. */
 export const Seen = branchesPlugin.local("seen", {
-	version: 3, // a colour per branch
+	version: 4, // who and why
 	params: { repository: RepositoryId, caller: CallerKey, edit: oneOf("", "edit") },
 	members: { branches: BranchOrder, queue: QueueOrder, log: LogOrder },
 });
@@ -171,11 +171,13 @@ function shownTo(
 	open: ReadonlySet<SessionId>,
 	seen: ReadonlySet<BranchId>,
 ): Branch {
-	const { startedBy, waitsFor } = branch;
-	const known = open.has(startedBy) || (caller.kind === "agent" && startedBy === caller.session);
+	const { startedBy, waitsFor, who } = branch;
+	const mayOpen = (session: string) =>
+		open.has(session as SessionId) || (caller.kind === "agent" && session === caller.session);
 	const shown = {
 		...branch,
-		startedBy: known ? startedBy : ("" as SessionId),
+		startedBy: mayOpen(startedBy) ? startedBy : ("" as SessionId),
+		who: who && who.map((input) => (mayOpen(input.session) ? input : { ...input, session: "" })),
 		waitsFor: waitsFor === null || seen.has(waitsFor) ? waitsFor : ("" as BranchId),
 	};
 	return edit ? shown : withoutPaths(shown);

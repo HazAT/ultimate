@@ -39,7 +39,7 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 
 | Tool | What it does |
 | --- | --- |
-| `start { title, topic?, prompt, machine? }` | starts a branch. It knows only its `prompt` |
+| `start { title, topic?, prompt, why, machine? }` | starts a branch. It knows only its `prompt`; `why` is for people, on its card |
 | `submit { divergence }` | from the branch: hands its commit to the lander, and says how the result differs from the task |
 | `conclude { branch?, note }` | ends a branch that won't land. A branch that was only to assess something ends itself so, with its report as the note |
 | `wait { branch?, for }` | records that a branch can't go on before another one has landed |
@@ -55,6 +55,9 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 - **The title and the divergence** become the message of the merge commit, for good and perhaps in public. Agents are told so; nothing checks it.
 - **Its model** is the one set for coordinators under "Model families" (`ultimate.crew`). Without one it is that of the session that starts it, or the project's default where that isn't offered.
   While the one set isn't offered, nothing starts.
+- **Its card** at the top of its session says who and why. *Who* is what the run that called `start` answered, read by the server from that chat: a person's message or answer
+  by their name, their words passed on from another chat, an automation, another session's agent, a branch's news, a report; none: its starter went on by itself. Nothing of it is the agent's word.
+  *Why* is the agent's `why`, in its words for people. The landing's card names as "asked by" the people whose own words *who* holds. Branches from before show neither.
 - **A call cut off by a restart** may have started its branch all the same: `list` before starting it again.
 
 ## Landing

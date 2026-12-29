@@ -40,7 +40,7 @@ describe("start", () => {
 	it("makes one worktree and one session working in it, also when the call is repeated", async () => {
 		const { session, worktree } = await w.started();
 		const again = await w.call(w.starter, (work, ctx) =>
-			work.start({ title: "Change it", prompt: "Do it", call: "start-1" }, ctx),
+			work.start({ title: "Change it", prompt: "Do it", why: "To try it.", call: "start-1" }, ctx),
 		);
 		assert.equal(again.session, session);
 		assert.equal(await w.folderOf(session), worktree);

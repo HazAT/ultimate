@@ -22,6 +22,26 @@ const STOPS: Readonly<Record<string, string>> = {
 	"it ended its turn without concluding": "er hörte auf, ohne abzuschließen",
 };
 
+/** What a branch's news said, before its name, where a run that started another branch answered it. */
+const BRANCH_NEWS_EN: Readonly<Record<string, string>> = {
+	landed: "the landing of",
+	concluded: "the end of",
+	stopped: "the stop of",
+	kept: "the kept work of",
+	note: "a note of",
+	waited: "the wait for",
+	"not-started": "the failed start of",
+};
+const BRANCH_NEWS_DE: Readonly<Record<string, string>> = {
+	landed: "die Landung von",
+	concluded: "das Ende von",
+	stopped: "der Halt von",
+	kept: "die aufgehobene Arbeit von",
+	note: "eine Notiz von",
+	waited: "das Warten auf",
+	"not-started": "der gescheiterte Start von",
+};
+
 export const messages = branchesPlugin.messages({
 	en: {
 		kindTitle: "Repository",
@@ -153,6 +173,22 @@ export const messages = branchesPlugin.messages({
 		skillsSetting: "Setting",
 		open: "Open",
 		brief: "Brief",
+		who: "Who",
+		why: "Why",
+		whoTyped: (name: string) => (name === "" ? "a person's message" : `${name}'s message`),
+		whoAnswer: (name: string) => (name === "" ? "an answer to a question" : `${name}'s answer to a question`),
+		whoPassed: (name: string) => `${name}'s words, passed on from`,
+		whoOther: (name: string) => `sent in ${name}'s name, not typed`,
+		whoAutomation: (what: string, name: string) =>
+			name === "" ? `the automation “${what}”` : `${name}'s automation “${what}”`,
+		whoAgent: "a message from",
+		whoBranch: (kind: string) => BRANCH_NEWS_EN[kind] ?? "news of",
+		whoReport: (what: string) => `a report of ${what}`,
+		whoOwn: "nothing new: its starter went on by itself",
+		whoRead:
+			"What the run that started it answered, read by the server from that chat, oldest first: none of it is the agent's own word.",
+		whyBy: "In the words of",
+		anotherChat: "another chat",
 		inFull: "in full",
 		tokens: (count: string) => `${count} tokens`,
 		contextAtStart: "Context at start",
@@ -380,6 +416,22 @@ export const messages = branchesPlugin.messages({
 		skillsSetting: "Einstellung",
 		open: "Öffnen",
 		brief: "Auftrag",
+		who: "Wer",
+		why: "Warum",
+		whoTyped: (name: string) => (name === "" ? "Nachricht einer Person" : `Nachricht von ${name}`),
+		whoAnswer: (name: string) => (name === "" ? "Antwort auf eine Frage" : `Antwort von ${name} auf eine Frage`),
+		whoPassed: (name: string) => `Worte von ${name}, weitergegeben aus`,
+		whoOther: (name: string) => `in ${name}s Namen gesendet, nicht getippt`,
+		whoAutomation: (what: string, name: string) =>
+			name === "" ? `die Automation „${what}“` : `die Automation „${what}“ von ${name}`,
+		whoAgent: "Nachricht von",
+		whoBranch: (kind: string) => BRANCH_NEWS_DE[kind] ?? "Neues von",
+		whoReport: (what: string) => `Bericht von ${what}`,
+		whoOwn: "nichts Neues: sein Starter machte von selbst weiter",
+		whoRead:
+			"Worauf der Lauf antwortete, der ihn startete, vom Server aus diesem Chat gelesen, das Älteste zuerst: nichts davon ist das eigene Wort des Agenten.",
+		whyBy: "In den Worten von",
+		anotherChat: "einem anderen Chat",
 		inFull: "vollständig",
 		tokens: (count: string) => `${count} Tokens`,
 		contextAtStart: "Kontext am Start",

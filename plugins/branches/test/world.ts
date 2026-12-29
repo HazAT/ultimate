@@ -350,7 +350,14 @@ export class World {
 		topic?: string,
 		machine?: string,
 	): Promise<{ session: SessionId; worktree: string }> {
-		const args = { title, prompt: `Do: ${title}`, call, ...(topic && { topic }), ...(machine && { machine }) };
+		const args = {
+			title,
+			prompt: `Do: ${title}`,
+			why: "To try it.",
+			call,
+			...(topic && { topic }),
+			...(machine && { machine }),
+		};
 		await this.call(this.starter, (work, ctx) => work.start(args, ctx));
 		const { session, worktree } = await this.branch(
 			`${title} working`,

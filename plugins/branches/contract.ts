@@ -158,6 +158,24 @@ export type Stopped = Static<typeof Stopped>;
 export const BranchHue = oneOf("sky", "orange", "teal", "pink", "lime", "indigo", "sand", "plum");
 export type BranchHue = Static<typeof BranchHue>;
 
+/**
+ * One input the run that started a branch answered, as the server read it from that conversation, never from the agent.
+ * `typed`: a person's message; `answer`: their answer to a question; `passed`: their words passed on from another chat
+ * (`session`: where they said them); `other`: sent in their name by a page or a widget, not typed; `automation`: `what` is
+ * its name, `person` whose it is (empty: nobody's); `agent`: another session's agent wrote (`session`); `branch`: news of
+ * the branch whose session is `session`, `what` its kind (`landed`, `note`, …); `report`: a helper's or a plugin's, `what`
+ * its name. `name`: the person's name then. A session the reader may not open is empty.
+ */
+export const WhoInput = obj({
+	kind: oneOf("typed", "answer", "passed", "other", "automation", "agent", "branch", "report"),
+	person: str(),
+	name: str(),
+	session: str(),
+	what: str(),
+	at: EpochMs,
+});
+export type WhoInput = Static<typeof WhoInput>;
+
 export const Branch = obj({
 	branch: BranchId,
 	/** Its session, once made. */
@@ -179,6 +197,10 @@ export const Branch = obj({
 	machineId: str(),
 	/** The session whose agent started it; empty for a reader who may not open that one. */
 	startedBy: SessionId,
+	/** What the run that started it answered, oldest first; none: its agent went on by itself. `null`: not known, as before there was this. */
+	who: union([arr(WhoInput), nul()]),
+	/** Why it was started, in its starter's words for people; empty: started before there was this. */
+	why: str(),
 	state: BranchState,
 	/** Why it could not start; empty otherwise. */
 	problem: str(),
@@ -288,6 +310,10 @@ export const StartArgs = {
 		),
 	),
 	prompt: str({ min: 1, max: 100_000 }),
+	why: described(
+		str({ min: 1, max: 2_000 }),
+		"Why this branch, for the people here, who read it on its card: in plain words and in their terms, what problem it fixes and why that matters, in two to four sentences. No ids, paths or tool names.",
+	),
 	machine: opt(
 		described(
 			str({ min: 1, max: 200 }),

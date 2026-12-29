@@ -48,8 +48,10 @@ export function stepMethods(
 				if ((await tx.get(repositories, { repository: args.repository }))?.removed !== 0)
 					throw refused("this repository was removed");
 				const now = epochNow();
+				const { who, ...rest } = args;
 				const row: BranchRow = {
-					...args,
+					...rest,
+					...(who === null ? {} : { who }),
 					topic: await labelled(tx, args, args.topic),
 					session: NO_SESSION,
 					state: "starting",

@@ -26,9 +26,10 @@ import { agentsOf } from "../shared/agents.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { refOf, run, tipOf } from "../shared/git.ts";
 import { thingsAt } from "../shared/things.ts";
-import type { Branch, BranchId, RepositoryId, Submitted, Waits } from "./contract.ts";
+import type { Branch, BranchId, RepositoryId, Submitted, Waits, WhoInput } from "./contract.ts";
 import { Away, CLONES, Clone, Refused } from "./elsewhere.ts";
 import { isIn } from "./git.ts";
+import { whoOf } from "./origin.ts";
 import { refused, repositoryOf } from "./own.ts";
 import { othersHere } from "./owners.ts";
 import { withoutPaths } from "./plain.ts";
@@ -60,6 +61,7 @@ type StartInput = {
 	title: string;
 	topic?: string;
 	prompt: string;
+	why: string;
 	call: string;
 	askedBy?: string;
 	conversation?: ConversationKey;
@@ -70,7 +72,7 @@ type StartInput = {
 export async function start(
 	repository: RepositoryId,
 	caller: Caller,
-	{ title: given, topic = "", prompt, call, askedBy = "", conversation, machine: asked }: StartInput,
+	{ title: given, topic = "", prompt, why, call, askedBy = "", conversation, machine: asked }: StartInput,
 	modelSet: MainModel,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Branch> {
@@ -100,6 +102,7 @@ export async function start(
 		: { gitBranch: "", worktree: "", base: "" };
 	// The main conversation may be another one by the time there is something to tell.
 	const main = conversation === undefined ? undefined : (await agentsOf(session, ctx))?.main.value;
+	const who = conversation === undefined ? null : await originOf(session, conversation, call, ctx);
 	const started = await store.start(
 		{
 			repository,
@@ -114,13 +117,45 @@ export async function start(
 			machineName: elsewhere?.name ?? "",
 			model: (await modelSet("coordinator", project, ctx)) ?? (await modelFor(session, project, ctx)),
 			startedBy: session,
-			askedBy,
+			askedBy: who === null ? askedBy : askersIn(who),
+			who,
+			why,
 			call,
 		},
 		ctx,
 	);
 	return withoutPaths(started);
 }
+
+/**
+ * What the run of tool call `call` answered; `null` where that can't be read, as for a call that is no agent's tool call.
+ * A branch starts all the same: its card leaves out who.
+ */
+async function originOf(
+	session: SessionId,
+	conversation: ConversationKey,
+	call: string,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<WhoInput[] | null> {
+	if (!/^\d+$/.test(call)) return null;
+	try {
+		return await whoOf(session, conversation, Number(call), ctx);
+	} catch (error) {
+		if (ctx.abortSignal?.aborted) throw error;
+		reportError(`branches: what call ${call} of session ${session} answered`, error, ctx);
+		return null;
+	}
+}
+
+/** The people whose own words `who` holds, by their names then, for the landing's card. */
+const askersIn = (who: readonly WhoInput[]) =>
+	[
+		...new Set(
+			who
+				.filter(({ kind, name }) => (kind === "typed" || kind === "answer" || kind === "passed") && name !== "")
+				.map(({ name }) => name),
+		),
+	].join(", ");
 
 /**
  * The machine named `asked` (or with that id) in effect at `project`, where `caller`'s agents may work by Pi Roam's own
