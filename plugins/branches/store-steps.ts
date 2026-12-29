@@ -20,7 +20,7 @@ type Members = Implementation<typeof BranchesStore, Ctx<PiRoamPrincipal>>;
 type Steps = "start" | "taken" | "submit" | "conclude" | "wait" | "tell" | "discard" | "keepChat" | "close";
 
 export function stepMethods(
-	{ self, repositories, branches, submissions, chats, notes, ringing, leadsTo, becameOf }: Store,
+	{ self, repositories, branches, submissions, chats, checked, notes, ringing, leadsTo, becameOf }: Store,
 	{
 		labelled,
 		start,
@@ -187,10 +187,12 @@ export function stepMethods(
 				clean(tx, row);
 				return branchOf((await tx.get(branches, { branch }))!);
 			}, ctx),
-		keepChat: ({ session, ...chat }, ctx) =>
+		keepChat: ({ session, project, ...chat }, ctx) =>
 			self.tx(async (tx) => {
 				const [row] = (await tx.page(branches, ofSession(session), 1)).items;
-				if (row?.gone === 0) tx.put(chats, { session, ...chat });
+				if (row?.gone !== 0) return null;
+				tx.put(chats, { session, ...chat });
+				tx.put(checked, { session, archivedAt: chat.archivedAt, project });
 				return null;
 			}, ctx),
 		close: ({ session }, ctx) =>

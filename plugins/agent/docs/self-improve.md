@@ -12,12 +12,13 @@ For @ultimate, once somebody asked for a pass, in whatever words, or the automat
 2. Write down from this conversation what went wrong since the last pass: what people corrected, what failed or was tried twice, where you
    needed a push, what you told somebody wrongly. One line each, with the branch's title or a few words of the quote to find it by.
    Nothing went wrong: say that. A branch whose session is Private you call "a Private branch" there, without its title or what it did.
-3. Run this script as it is, with your lines in `WRONG`. It collects what people wrote here and in the finished branches since the last
+3. Run this script as it is, with your lines in `WRONG` and this session's id, which `<where>` names, in `ME`. It collects what people wrote here and in the finished branches since the last
    pass, and the branches' failed tool calls with their arguments and errors (with `read_chat`; where that is refused, their words alone), without any of it coming into your context, and starts the coordinator with it. Everybody in the project can read what it sends, as
-   they can the chats it comes from. A branch whose session is Private, or whose chat somebody who reads here or may open the project may not read, is left out with its title; owners alone reading here changes nothing about that. If this session is Private it starts nothing: say so, and only compact.
+   they can the chats it comes from. A branch whose session is Private, or whose chat somebody who reads here or may open the project may not read, is left out with its title; owners alone reading here changes nothing about that. A line of yours that names a branch left out is left out too. If this session is Private, or somebody who may open the project may not read it, it starts nothing: say so, and only compact.
 
 ```js
 const WRONG = `- …`;
+const ME = "…";
 const SAME = "Self-improvement";
 const STARTED = "The self-improvement pass has started.";
 const PLUGINS = ["Branches", "Test", "Automations", "Ultimate"];
@@ -38,6 +39,18 @@ const isConcluded = (text) => /^The branch ".*" \(session \S+\) was concluded wi
 
 const { name: me, shared } = await tools.pi__sessions__session__config({});
 if (!shared) return "This session is Private, and the coordinator's isn't: no pass was started.";
+// Past its last entry: only whether it may be read.
+const END = 1e9;
+// The coordinator stands in the project: everybody who may open it has to be able to read this chat too.
+async function readable() {
+	try {
+		const { title } = await tools.ultimate__crew__tools__read_chat({ session: ME, shared: true, after: END });
+		return me.startsWith(title.replace(/…$/, ""));
+	} catch {
+		return false;
+	}
+}
+if (!(await readable())) return "Somebody who may open this project may not read this chat, or ME isn't this session's id: no pass was started.";
 
 const { branches, more } = await tools.ultimate__branches__repository__list({});
 const last = branches.findIndex(({ title }) => title === SAME);
@@ -74,8 +87,6 @@ const PRIVATE = "### A branch that is Private, or that somebody here may not ope
 // The finished branches read, by session. One archived since read_chat may refuse where `chat` still gives its words: nothing is
 // kept of one that was Private or closed to somebody here then.
 const read = new Map();
-// Past its last entry: only whether it may be read.
-const END = 1e9;
 async function isShared(session) {
 	if (!session) return true;
 	try {
@@ -173,18 +184,24 @@ for (const { branch, title, state, session, reason, private: closed } of since) 
 	});
 }
 
-// Made Private while the rest was read: looked at again just before it goes.
-if (!(await tools.pi__sessions__session__config({})).shared) return "This session became Private meanwhile: no pass was started.";
+// Made Private, or closed to somebody, while the rest was read: looked at again just before it goes.
+if (!(await tools.pi__sessions__session__config({})).shared || !(await readable())) return "This session became Private, or closed to somebody of the project, meanwhile: no pass was started.";
 const branchTexts = [];
-for (const { session, head, lines } of chats) {
+// Titles of the branches left out: a line of @ultimate's that names one goes too.
+const unsaid = [];
+for (const [at, { session, head, lines }] of chats.entries()) {
 	if (head === PRIVATE || !(await isShared(session))) {
 		branchTexts.push(PRIVATE);
+		if (since[at].title) unsaid.push(since[at].title.toLowerCase());
 		continue;
 	}
 	const kept = [];
 	for (const each of lines) if (await cleared(each)) kept.push(each);
 	branchTexts.push([head, ...kept].join("\n"));
 }
+const wrong = WRONG.split("\n")
+	.filter((each) => !unsaid.some((title) => each.toLowerCase().includes(title)))
+	.join("\n");
 const hereLines = [];
 for (const each of here) if (await cleared(each)) hereLines.push(each);
 
@@ -197,7 +214,7 @@ const left = hereLines.length - told.length + branchTexts.length - shown.length;
 const prompt = `Size: an assessment; build nothing. You are the project's self-improvement pass. Read pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Doing the pass" }) and do what it says.
 
 ## What went wrong, as @ultimate saw it
-${WRONG}
+${wrong || "Nothing that may go on here."}
 
 ## What people wrote to @ultimate since the last pass, and what failed
 ${told.join("\n") || "Nothing."}

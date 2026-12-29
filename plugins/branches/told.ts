@@ -16,7 +16,7 @@ import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type Doing, GlobalNow, NowParts, projectsHere } from "../agent/contract.server.ts";
 import { type StandingId, StandingKind } from "../agent/contract.ts";
 import { workerOnly } from "../shared/admit.ts";
-import { isClosed } from "../shared/closed.ts";
+import { isClosed, othersOpen } from "../shared/closed.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { asksPeople } from "../shared/questions.ts";
 import { nearest } from "../shared/things.ts";
@@ -298,6 +298,15 @@ async function saidTo(
 				"nothing is kept of this chat: its session was archived before chats were kept, was Private or didn't answer then, or was restored and archived again since. While a person has it restored from the archive, you can read it here",
 			);
 		said = kept?.said;
+		// One kept before who may read it was asked, or for another project, only where owners alone read along.
+		if (
+			kept !== null &&
+			kept.checked !== place &&
+			((await othersOpen(session, host, root)) || (place !== undefined && (await othersOpen(place, host, root))))
+		)
+			throw refused(
+				"this chat was kept before it was asked who may read it, or for another project, and somebody here who is no owner of this Pi might not have been let into it. While a person has it restored from the archive, you can read it here",
+			);
 	} else {
 		said = (await chatOf(chat, root))?.said;
 		if (said === undefined) throw refused("this branch's session is Private, so its chat is closed to you");

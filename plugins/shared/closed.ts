@@ -11,7 +11,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { RolePersons, type ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
+import { OwnerAccess, RolePersons, type ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 
 /**
  * Whether session `session`'s chat is closed to somebody, for what is written where others read it: it is Private, also
@@ -35,6 +35,30 @@ export async function isClosed(
 	} catch (error) {
 		ctx.abortSignal?.throwIfAborted();
 		if (!isChordError(error, "forbidden")) reportError(`who may read session ${session}`, error, ctx);
+		return true;
+	}
+}
+
+/**
+ * Whether somebody who is no owner of this Pi may open `place`, for what nobody can ask any more who may read it, as an
+ * archived session's kept chat; so does one nobody can ask about.
+ */
+export async function othersOpen(
+	place: WorkspaceId,
+	host: ServerRuntime["host"],
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	try {
+		for (const person of (await ctx.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value) {
+			const callerKey = callerKeyOf({ kind: "person", person });
+			if ((await ctx.get(OwnerAccess, { callerKey })).owner.value) continue;
+			const principal = { kind: "person", person, name: "" } as const;
+			if (await host.root((root) => isPresent(place, root), ctx, { principal })) return true;
+		}
+		return false;
+	} catch (error) {
+		ctx.abortSignal?.throwIfAborted();
+		if (!isChordError(error, "forbidden")) reportError(`who may open ${place}`, error, ctx);
 		return true;
 	}
 }

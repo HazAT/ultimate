@@ -165,10 +165,11 @@ async function archive(
 		reportError(`branches: keeping the chat of session ${session}`, error, ctx);
 		return undefined;
 	};
-	// Who was kept out of it nobody can ask afterwards: one closed to somebody of its project is kept as a Private one.
-	const chat = (await isClosed({ session, project: parent }, host, ctx))
-		? undefined
-		: await chatOf(session, ctx).catch(failed);
+	// Who was kept out of it nobody can ask afterwards: one closed to somebody of its project is kept as a Private one,
+	// looked at again once it was read.
+	const closed = () => isClosed({ session, project: parent }, host, ctx);
+	const read = (await closed()) ? undefined : await chatOf(session, ctx).catch(failed);
+	const chat = read !== undefined && !(await closed()) ? read : undefined;
 	await setArchived(parent, session, true, ctx);
 	const by = epochNow();
 	if (chat === undefined) return;
@@ -176,7 +177,7 @@ async function archive(
 	// Restored and archived again already: it may have become Private in between.
 	if (!row || row.archivedAt > by) return;
 	const store = await ctx.get(BranchesStore, {});
-	await store.keepChat({ session, archivedAt: row.archivedAt, ...chat }, ctx).catch(failed);
+	await store.keepChat({ session, archivedAt: row.archivedAt, project: parent, ...chat }, ctx).catch(failed);
 }
 
 /** Brings back what this cleanup put away of a branch that is kept after all. */

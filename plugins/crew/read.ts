@@ -31,7 +31,7 @@ import { GlobalNow, ultimateAt } from "../agent/contract.server.ts";
 import { KeptSteps } from "../branches/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf, mainOf } from "../shared/agents.ts";
-import { isClosed, reads } from "../shared/closed.ts";
+import { isClosed, othersOpen, reads } from "../shared/closed.ts";
 import { masked, pageOf, type Step, StepReader, titleOf } from "../shared/steps.ts";
 import type { Asking } from "./asker.ts";
 import { type ChatHit, Reading } from "./own.ts";
@@ -127,8 +127,9 @@ async function sourceRefusal({ reader, shared, host }: Reader, source: Source, r
 	const here = await readersOf(reader, root);
 	if ("place" in source) {
 		// Who was let into the archived session alone, or kept out of it, nobody can ask: owners may open it all the same.
-		// Onward it goes only as far as its project's readers, as nothing is kept of a branch closed to one of them then.
 		if (here.some(({ owner }) => !owner)) return KEPT_FOR_OWNERS;
+		const project = shared ? await projectOfReader(reader, root) : null;
+		if (project && (await othersOpen(project, host, root))) return KEPT_ONWARD;
 		return "";
 	}
 	const info = (await root.get(Workspace, { workspace: source.session })).info.value;
@@ -143,7 +144,7 @@ async function sourceRefusal({ reader, shared, host }: Reader, source: Source, r
 	}
 	for (const { person } of here) if (!(await reads(person, source.session, root))) return CLOSED;
 	// A session made for what is read goes on there, and everybody who may open its project reads it.
-	const project = shared ? (await root.get(Workspace, { workspace: reader })).info.value.parent : null;
+	const project = shared ? await projectOfReader(reader, root) : null;
 	if (project && (await isClosed({ session: source.session, project }, host, root))) return CLOSED_ONWARD;
 	return "";
 }
@@ -156,6 +157,13 @@ const PRIVATE_ONWARD =
 
 const CLOSED =
 	"somebody who reads this chat may not read that one, so nothing of it may stand here. Ask an owner to give them a role there, or to read it themselves";
+
+/** Where a session made for what `reader` reads with `shared` stands: its project. */
+const projectOfReader = async (reader: SessionId, root: Root) =>
+	(await root.get(Workspace, { workspace: reader })).info.value.parent;
+
+const KEPT_ONWARD =
+	"that session is archived, and what is read here for `shared` goes on into a session that somebody who is no owner of this Pi may open: nobody can tell any more whether they could read it. `ultimate__branches__repository__chat` gives its words where they may go on";
 
 const CLOSED_ONWARD =
 	"somebody who may open this project may not read that chat, and what is read here for `shared` goes on into a session they may read: nothing of it goes there";

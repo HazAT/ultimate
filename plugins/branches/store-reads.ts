@@ -60,7 +60,7 @@ type Reads =
 	| "note";
 
 export function reads(
-	{ self, repositories, branches, changes, submissions, chats, notes, hues, landings, outputs }: Store,
+	{ self, repositories, branches, changes, submissions, chats, checked, notes, hues, landings, outputs }: Store,
 	{ whereOf }: Pick<Reports, "whereOf">,
 ): Pick<Members, Reads> {
 	return {
@@ -204,7 +204,10 @@ export function reads(
 		chat: ({ session }, ctx) =>
 			self.tx(async (tx) => {
 				const row = await tx.get(chats, { session });
-				return row === undefined ? null : { archivedAt: row.archivedAt, said: row.said };
+				if (row === undefined) return null;
+				const check = await tx.get(checked, { session });
+				const project = check?.archivedAt === row.archivedAt ? check.project : null;
+				return { archivedAt: row.archivedAt, said: row.said, checked: project };
 			}, ctx),
 		steps: ({ session }, ctx) =>
 			self.tx(async (tx) => {
