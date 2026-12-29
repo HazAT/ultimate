@@ -130,6 +130,7 @@ needs no line for it. It is told who the others are, by their name and `descript
 - **It may ask people there something first,** with a card. The asking chat hears of that as news, and the question stays open: the first message a person sends there after it, the card's answer or words
   written in the chat instead, is the reply, and the final answer of the run it starts comes back as the answer. If that run asks again, the same goes on, as many rounds as it takes. What people write there after
   the answer came back goes nowhere else. A newer question to the same chat that arrives before their reply takes over: the older one ends without a word.
+  If the asked chat became Private meanwhile, or somebody who reads the asking chat may no longer open it, the answer's card says so and its words stay there.
 - **Only for a person's own message.** It may ask while its run answers a person's message, their answer to a question or their automation, never for a message of another agent, nor once that answer woke it: two agents never keep each
   other going, and nobody gets work done that no person asked for. A run may ask several. Work @ultimate gave it counts as the message of the person behind it (below), once: the one it asks can't ask on.
 - **Never more than those behind it may:** each person whose words the run goes by (as `ultimate.automations` counts them) has to be able to write in the chat it goes to. A new chat needs each of them to be an

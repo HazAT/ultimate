@@ -287,9 +287,9 @@ const OPEN_MAX = 800;
 /** In the asking chat: what came of it. */
 export function AnswerEntry({ entry }: EntryRendererProps<AnswerData>) {
 	const { t } = useMessages(messages);
-	const { to, name, end, said, cut } = entry.data;
+	const { to, name, end, said, cut, closed } = entry.data;
 	const { words, tone } = ENDS[end];
-	const under = end === "asks" ? t("asksBackWhere") : cut ? t("answerCut") : "";
+	const under = closed ? t("answerClosed") : end === "asks" ? t("asksBackWhere") : cut ? t("answerCut") : "";
 	const text = said === "" ? under : said;
 	return (
 		<EventCard

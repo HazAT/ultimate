@@ -268,5 +268,7 @@ export type AnswerData = {
 	readonly said: string;
 	/** `said` is only its start. */
 	readonly cut?: true;
+	/** What it said stays in its chat, which is Private now or closed to somebody who reads the asking one. */
+	readonly closed?: true;
 };
 export const Answer = specialistsPlugin.entry<AnswerData>("answer");

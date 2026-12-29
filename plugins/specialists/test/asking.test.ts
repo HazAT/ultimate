@@ -255,3 +255,19 @@ it("brings another specialist's answer back once people there replied", async ()
 	const [done] = (await cameBack(designer, known + 2)).slice(known + 1);
 	assert.deepEqual([done?.end, done?.said], ["answered", "The theme is in tunes/theme.mid."]);
 });
+
+it("keeps the final answer in its chat once that chat became Private while people were asked", async () => {
+	const secret = (await chat(w.owner, "composer", "secret")).session;
+	await next(secret, [card, "The secret cut is in films/secret.mp4."]);
+	const known = (await cameBack(ultimate)).length;
+	await next(ultimate, [task("composer", "secret"), "Given.", "Waits.", "Kept."]);
+	await w.say(ultimate, "Have the Composer cut the secret film");
+	assert.equal((await cameBack(ultimate, known + 1))[known]?.end, "asks");
+	await w.as(w.owner, async (ctx) => {
+		await withTicks(await ctx.get(Workspace, { workspace: secret }), "share")!.setPrivate({ private: true }, ctx);
+	});
+	await answerCard(secret, 1);
+	const [done] = (await cameBack(ultimate, known + 2)).slice(known + 1);
+	assert.deepEqual([done?.end, done?.said, done?.closed], ["answered", "", true]);
+	assert.ok(!said("films/secret.mp4")(await entriesOf(ultimate, "it", () => true)));
+});

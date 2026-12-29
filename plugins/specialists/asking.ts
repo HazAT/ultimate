@@ -24,6 +24,7 @@ import {
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import type { Looked } from "../shared/answer-of.ts";
+import { isClosed } from "../shared/closed.ts";
 import { deliver, untilDone } from "../shared/deliver.ts";
 import { Answer, type AnswerData, type AnswerEnd, SpecialistId } from "./contract.ts";
 import { AnswerOf } from "./own.ts";
@@ -101,7 +102,12 @@ export function serveAsking(host: FacetHost<PiRoamPrincipal>): void {
 						const next = outcome?.next;
 						if (outcome !== null) {
 							const { end, said, cut } = outcome;
-							const data: AnswerData = { to, id, name, subject, end, said, ...(cut && { cut }) };
+							// Who reads the asking chat may have lost the asked one meanwhile, or it became Private.
+							const closed =
+								said !== "" && (await isClosed({ session: to, project: from }, runtime.value.host, root));
+							const data: AnswerData = closed
+								? { to, id, name, subject, end, said: "", closed }
+								: { to, id, name, subject, end, said, ...(cut && { cut }) };
 							// An asking chat that was archived meanwhile doesn't hear of it.
 							const told = after === 0 ? `answer:${key}` : `answer:${key}:${after}`;
 							await deliver(
@@ -155,12 +161,14 @@ type End = Pick<AnswerData, "end" | "said" | "cut"> & { readonly next?: number }
 
 /**
  * Waits for what becomes of `row`'s question in the asked chat, or of the people's reply after its answer `after`; `null`:
- * another question to that chat came first, which is followed on its own.
+ * another question to that chat came first, which is followed on its own, or the asking chat is archived or gone.
  */
 async function followed(row: Ask, root: Root): Promise<End | null> {
 	const ended = (end: AnswerEnd, said = ""): End => ({ end, said });
 	let known: "queued" | "placed" | null = null;
 	for (;;) {
+		// Nobody is left to tell.
+		if ((await stateOf(row.from, root)) !== "live") return null;
 		const state = await stateOf(row.to, root);
 		if (state !== "live") return ended(state);
 		const looked: Followed | undefined = await lookAt(row, known, root).catch(async (error: unknown) => {

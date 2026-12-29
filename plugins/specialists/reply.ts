@@ -20,8 +20,9 @@ type Live = Awaited<ReturnType<Tx["doc"]>>;
 /**
  * What became of the first message a person sent to `conversation` after the answer `after`, which asked them something:
  * their answer on its card, or what they wrote in the chat instead. It ends with the first final answer after it, which
- * answers it: `answered`, `asks` again (`entry`: that answer), `stopped` or `failed`; `unclear` where its run ended without
- * one. `open`: nobody wrote yet, or that run goes on. `none`: another question to this chat came first, which is followed on
+ * answers it: `answered`, or `asks` again with a card (`entry`: that answer). A failed or stopped attempt ends it only where no
+ * retry follows before the next input or the run's end; `unclear`: its run ended without any of these. As Pi Roam matches
+ * answers to inputs, an answer counts for the reply before it, whoever wrote in between. `open`: nobody wrote yet, or that run goes on. `none`: another question to this chat came first, which is followed on
  * its own. Answers once that stands, or after a while.
  */
 export async function replyOf(
@@ -66,16 +67,33 @@ function endOf(
 	if (reply < 0) return open;
 	if (entries[reply]!.kind === Asked.kind) return { kind: "none" };
 	const ended = { kind: "ended", said: "", at: epochNow() } as const;
-	for (const entry of entries.slice(reply + 1)) {
+	const after = entries.slice(reply + 1);
+	/** An attempt that failed: the run's end, unless a retry answers on before the next input. */
+	let failed: Looked | undefined;
+	for (const [index, entry] of after.entries()) {
 		const said = entry.model?.[0];
+		if (inputAuthor(entry) !== undefined || said?.role === "user") {
+			if (failed !== undefined) return failed;
+			continue;
+		}
 		if (said?.role !== "assistant") continue;
 		const at = epochOf(said.timestamp);
-		if (said.stopReason === "aborted") return { ...ended, end: "stopped", at };
-		if (said.stopReason === "error")
-			return { ...ended, end: "failed", said: (said.errorMessage ?? "").slice(0, 500), at };
+		if (said.stopReason === "aborted" || said.stopReason === "error") {
+			const why = (said.errorMessage ?? "").slice(0, 500);
+			failed =
+				said.stopReason === "aborted"
+					? { ...ended, end: "stopped", at }
+					: { ...ended, end: "failed", said: why, at };
+			continue;
+		}
+		failed = undefined;
 		const asks = said.content.find((part) => part.type === "toolCall" && part.name === ask);
-		if (asks?.type === "toolCall")
+		if (asks?.type === "toolCall") {
+			// Only a card that was raised ends the run; a call that failed lets it go on.
+			const result = resultOf(after.slice(index + 1), asks.id);
+			if (result === undefined || result.isError) continue;
 			return { ...ended, end: "asks", said: firstSentence(String(asks.arguments.text ?? "")), at, entry: entry.id };
+		}
 		// A round of tools: the run goes on.
 		if (said.content.some(({ type }) => type === "toolCall")) continue;
 		const text = said.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
@@ -90,8 +108,17 @@ function endOf(
 	}
 	const { run, runFailure } = live as { run?: unknown; runFailure?: { reason: string; detail?: string } };
 	if (run !== undefined) return open;
+	if (failed !== undefined) return failed;
 	// Its run ended without an answer.
 	if (runFailure?.reason === "aborted") return { ...ended, end: "stopped" };
 	if (runFailure !== undefined) return { ...ended, end: "failed", said: (runFailure.detail ?? "").slice(0, 500) };
 	return { ...ended, end: "unclear" };
+}
+
+/** The result of tool call `call` among `entries`. */
+function resultOf(entries: readonly EntryRecord[], call: string) {
+	for (const entry of entries)
+		for (const message of entry.model ?? [])
+			if (message.role === "toolResult" && message.toolCallId === call) return message;
+	return undefined;
 }
