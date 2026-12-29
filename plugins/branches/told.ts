@@ -290,7 +290,7 @@ async function saidTo(session: SessionId, chat: SessionId, ultimate: StandingId,
 			);
 		said = kept?.said;
 	} else {
-		said = await chatOf(chat, root);
+		said = (await chatOf(chat, root))?.said;
 		if (said === undefined) throw refused("this branch's session is Private, so its chat is closed to you");
 		place = await parentOf(chat);
 	}

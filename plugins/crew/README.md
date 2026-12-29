@@ -216,6 +216,25 @@ run answers:
 **What stays open:** a right taken away doesn't stop a call already running. What an agent brings back stands in a chat that others may read. And `bash` on This device runs as the server's user, who can read every project's sessions
 from disk. Whoever may write to an agent with `bash` there can get at them; only taking that machine from the agents prevents it.
 
+## Reading every chat
+
+A project's @ultimate and Ultimate above all projects read any chat of the Pi, to see how work went there: `ultimate__crew__tools__search_chats({ query })` finds where,
+`ultimate__crew__tools__read_chat({ session, conversation?, after? })` reads it, oldest first (`read.ts`).
+
+- **What it gives:** what people and agents said, and each tool call with its arguments and its result, each cut at 2,000 characters, in pages of about 30,000; `next` is the `after` of the next page.
+  `conversations` names the session's main conversation, its helpers and threads. Search finds what people and agents wrote in live sessions (Pi Roam's own search), then the steps kept of finished branches'
+  archived sessions ([branches](../branches/README.md#a-finished-branchs-chat)). Other archived sessions can't be read: Pi Roam gives nobody an archived session.
+- **Checked by the server at each call:**
+  1. Only the main conversation of a project's @ultimate or of Ultimate, never a helper, thread, coordinator or specialist.
+  2. Only in a run nobody but owners of this Pi had a hand in: their messages and card answers, Pi Roam's questions they answered, their words passed on, their automations, the Compaction nudge, and reports
+     and agents' messages that only owners could have spoken through, as for the global Ultimate below.
+  3. What it answers stands in the reading chat, so everybody who may open that chat must be able to open the chat read, also a guest of that one session. A finished branch's copy goes by the project it would come back to.
+  4. A Private chat only where owners alone may open the reading chat, and owners alone may open the Private one: so Ultimate's own chat, and an owner's Private session nobody else was let into.
+  5. What looks like a secret by its form is masked before anything is cut, in words, arguments and results.
+  It is looked at again once the chat is read, and a hit of a search for whom it no longer holds is left out. A refusal says why and what would let it.
+- **What stays open:** the agent may retell what it read elsewhere, in its own words; only its prompt says not to. A secret that doesn't look like one passes. A person given a role in the reading chat later reads what stands
+  there already, as with every tool that brings words back. `bash` on This device still reads every store on disk; the prompt says to use these tools instead.
+
 ## A person's words passed on
 
 A project's @ultimate and Ultimate above all projects pass a person's words on to another project's @ultimate, or to Ultimate, with `ultimate__crew__tools__pass_on({ to, note })`, so that nobody asks them twice (`pass.ts`).

@@ -160,15 +160,15 @@ async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPr
 		reportError(`branches: keeping the chat of session ${session}`, error, ctx);
 		return undefined;
 	};
-	const said = await chatOf(session, ctx).catch(failed);
+	const chat = await chatOf(session, ctx).catch(failed);
 	await setArchived(parent, session, true, ctx);
 	const by = epochNow();
-	if (said === undefined) return;
+	if (chat === undefined) return;
 	const row = await (await ctx.get(ArchivedNow, {})).find({ place: parent, session }, ctx).catch(failed);
 	// Restored and archived again already: it may have become Private in between.
 	if (!row || row.archivedAt > by) return;
 	const store = await ctx.get(BranchesStore, {});
-	await store.keepChat({ session, archivedAt: row.archivedAt, said }, ctx).catch(failed);
+	await store.keepChat({ session, archivedAt: row.archivedAt, ...chat }, ctx).catch(failed);
 }
 
 /** Brings back what this cleanup put away of a branch that is kept after all. */

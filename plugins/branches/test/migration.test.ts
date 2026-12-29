@@ -38,6 +38,8 @@ import {
 	BranchesV5,
 	BranchesV6,
 	BranchesV7,
+	Chats,
+	ChatsV1,
 	NO_SESSION,
 	RepositoriesV1,
 	RepositoriesV2,
@@ -728,3 +730,53 @@ async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host
 		await store.close(context);
 	}
 }
+
+it("opens a chat kept before its steps were: its words stay, and it has no steps", async () => {
+	const base = realpathSync(mkdtempSync(join(tmpdir(), "ultimate-migration-")));
+	try {
+		const session = ids.session("s");
+		const said = [{ entry: 1, at: 1 as EpochMs, who: "agent", text: "Done." }];
+		const old = defineFacet((host) => {
+			host.serve(OldStore, (_params, self) => {
+				const chats = self.table(ChatsV1);
+				return {
+					fill: (_args, ctx) =>
+						self.tx(async (tx) => {
+							tx.put(chats, { session, archivedAt: 2 as EpochMs, said });
+							return null;
+						}, ctx),
+				};
+			});
+		});
+		const path = join(base, "store.db");
+		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
+		const read = branchesPlugin.local("store", {
+			version: 1,
+			params: {},
+			members: { kept: method(obj({}), arr(str())) },
+		});
+		await on(
+			path,
+			defineFacet((host) => {
+				host.serve(read, (_params, self) => {
+					const chats = self.table(Chats);
+					return {
+						kept: (_args, ctx) =>
+							self.tx(async (tx) => {
+								const found: string[] = [];
+								for await (const row of tx.rows(chats, query(Chats))) found.push(JSON.stringify(row));
+								return found;
+							}, ctx),
+					};
+				});
+			}),
+			async (host) =>
+				assert.deepEqual(
+					(await (await host.get(read, {}, context)).kept({}, context)).map((row) => JSON.parse(row)),
+					[{ session, archivedAt: 2, said }],
+				),
+		);
+	} finally {
+		rmSync(base, { recursive: true, force: true });
+	}
+});

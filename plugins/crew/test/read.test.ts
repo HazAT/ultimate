@@ -1,0 +1,112 @@
+// Other chats, read by a project's @ultimate on a real server: with tool calls, and without what looks like a secret, in a
+// run of owners alone; refused where somebody who reads its chat may not open the one read, and for a Private one where a
+// person who is no owner reads its chat or may open that one.
+import assert from "node:assert/strict";
+import { after, before, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	type SessionId,
+	sessionOf,
+	Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { type PagePerson, person } from "@earendil-works/pi-roam/v1/testing";
+import { answered, code, resultsOf, World } from "./world.ts";
+
+const w = new World();
+let ultimate: SessionId;
+let other: WorkspaceId;
+let runs = 0;
+const tried = (call: string) =>
+	`await (async () => { try { return JSON.stringify(await ${call}) ?? "done"; } catch (error) { return "refused: " + error.message; } })()`;
+const read = (session: SessionId) => tried(`tools.ultimate__crew__tools__read_chat({ session: "${session}" })`);
+const search = (query: string) => tried(`tools.ultimate__crew__tools__search_chats({ query: "${query}" })`);
+const SECRET = `ghp_${"a1".repeat(18)}`;
+
+/** The next run of @ultimate makes `calls` in one script, once `who` wrote to it; what each came to. */
+async function asked(who: PagePerson, ...calls: string[]): Promise<string[]> {
+	const end = `Done ${++runs}.`;
+	const before = (await w.entries(ultimate, "it", () => true)).filter(({ kind }) => kind === "pi.assistant");
+	const script = [...before.map(() => "(answered)"), code(`return [${calls.join(", ")}].join("\\n---\\n")`), end];
+	await w.setModel(ultimate, await w.model(script));
+	await w.say(ultimate, "Please", who);
+	const entries = await w.entries(ultimate, end, answered(end));
+	const text = (JSON.parse(resultsOf(entries).at(-1)!) as { text: string }[]).map((part) => part.text).join("");
+	return text.slice(text.indexOf("Output:\n") + "Output:\n".length).split("\n---\n");
+}
+
+/** A session in `workspace` that ran a tool call, whose arguments and output hold `SECRET`; `shared: false`: Private. */
+async function worked(workspace: WorkspaceId, shared = true): Promise<SessionId> {
+	const model = await w.model([code(`return "found ${SECRET} and more"`), "Worked."], workspace);
+	const session = await w.asServer(async (ctx) => {
+		const args = { workspace, name: "Work", input: { model, ...(!shared && { shared }) }, by: w.by };
+		return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace);
+	});
+	await w.say(session, "Look into it");
+	await w.entries(session, "its work", answered("Worked."));
+	return session;
+}
+
+before(async () => {
+	await w.open();
+	ultimate = await w.ultimate();
+	other = await w.makeProject("Elsewhere");
+});
+after(() => w.close());
+
+it("reads another project's chat with its tool calls, without the secret, in an owner's run", async () => {
+	const there = await worked(other);
+	const [page, found] = await asked(w.owner, read(there), search("Look into it"));
+	const { steps, project, conversations } = JSON.parse(page!) as {
+		steps: { who: string; text: string; tool?: string; args?: string; result?: string }[];
+		project: string;
+		conversations: unknown[];
+	};
+	assert.equal(project, "Elsewhere");
+	assert.equal(conversations.length, 1);
+	assert.ok(steps.some(({ who, text }) => who.includes("(person)") && text === "Look into it"));
+	const call = steps.find(({ tool }) => tool === "codemode");
+	assert.match(call?.args ?? "", /found \[removed: looked like a secret\] and more/);
+	assert.match(call?.result ?? "", /found \[removed: looked like a secret\] and more/);
+	assert.doesNotMatch(page!, new RegExp(SECRET));
+	assert.ok((JSON.parse(found!) as { session: string }[]).some(({ session }) => session === there));
+});
+
+it("reads a Private chat that owners alone may open, while owners alone read here", async () => {
+	const closed = await worked(other, false);
+	const [page] = await asked(w.owner, read(closed));
+	assert.match(page!, /"tool":"codemode"/);
+
+	// Somebody who is no owner may open it.
+	const sam = await person(w.server, { name: "Sam", in: [], role: "viewer" }, context);
+	await w.asOwner(async (ctx) => {
+		const share = withTicks(await ctx.get(Workspace, { workspace: closed }), "share")!;
+		await share.setRole({ party: { kind: "person", person: sam.person }, role: "viewer" }, ctx);
+	});
+	const [theirs] = await asked(w.owner, read(closed));
+	assert.match(theirs!, /^refused: .*Private and somebody who is no owner/s);
+});
+
+it("refuses a run a non-owner had a hand in, and what a reader here may not open", async () => {
+	const there = await worked(other);
+	const pat = await person(w.server, { name: "Pat", in: [w.project], role: "participant" }, context);
+	const [theirs] = await asked(pat, read(there));
+	assert.match(theirs!, /^refused: .*no chat is read in this run/s);
+
+	const [elsewhere, found] = await asked(w.owner, read(there), search("Look into it"));
+	assert.match(elsewhere!, /^refused: .*somebody who reads this chat may not open that one/s);
+	assert.deepEqual(JSON.parse(found!), []);
+
+	// A Private one, while Pat reads here.
+	const closed = await worked(w.project, false);
+	const [hidden] = await asked(w.owner, read(closed));
+	assert.match(hidden!, /^refused: .*Private: it is read only where owners of this Pi alone read this chat/s);
+
+	// One here that Pat may open too.
+	const here = await worked(w.project);
+	const [page] = await asked(w.owner, read(here));
+	assert.match(page!, /"tool":"codemode"/);
+});

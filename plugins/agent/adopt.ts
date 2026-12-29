@@ -1,7 +1,8 @@
 // What an agent looks into an old Ultimate project with, by `docs/adopt.md`: node adopt.ts <command>. It only reads.
 import { parseArgs } from "node:util";
+import { withoutSecrets } from "../shared/secrets.ts";
 import { documents, type OldProject, oldProject, oldProjects, openStore } from "./old-store.ts";
-import { conversations, isSaid, type Piece, pieces, search, withoutSecrets } from "./old-words.ts";
+import { conversations, isSaid, type Piece, pieces, search } from "./old-words.ts";
 
 const HELP = `Looks into an old Ultimate project, from the app before Pi Roam. It only reads.
 

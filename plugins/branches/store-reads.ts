@@ -2,13 +2,16 @@
 import {
 	and,
 	type Ctx,
+	type EpochMs,
 	eq,
 	type Implementation,
 	type PiRoamPrincipal,
 	query,
 	type SessionId,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { refOf } from "../shared/git.ts";
+import type { Step } from "../shared/steps.ts";
 import type { RepositoryId } from "./contract.ts";
 import { loggedIn, loggedOf, outputsOf } from "./log.ts";
 import {
@@ -30,7 +33,7 @@ import {
 import type { Store } from "./store-context.ts";
 import type { Reports } from "./store-reports.ts";
 import type { BranchesStore } from "./stored.ts";
-import { Branches, NO_SESSION, Repositories } from "./tables.ts";
+import { Branches, Chats, NO_SESSION, Repositories } from "./tables.ts";
 
 type Members = Implementation<typeof BranchesStore, Ctx<PiRoamPrincipal>>;
 type Reads =
@@ -52,6 +55,8 @@ type Reads =
 	| "targetAt"
 	| "branch"
 	| "chat"
+	| "steps"
+	| "findSteps"
 	| "note";
 
 export function reads(
@@ -200,6 +205,37 @@ export function reads(
 			self.tx(async (tx) => {
 				const row = await tx.get(chats, { session });
 				return row === undefined ? null : { archivedAt: row.archivedAt, said: row.said };
+			}, ctx),
+		steps: ({ session }, ctx) =>
+			self.tx(async (tx) => {
+				const row = await tx.get(chats, { session });
+				const [branch] = (await tx.page(branches, ofSession(session), 1)).items;
+				if (row?.steps === undefined || branch === undefined) return null;
+				return { archivedAt: row.archivedAt, project: branch.project, steps: row.steps };
+			}, ctx),
+		findSteps: ({ words, limit }, ctx) =>
+			self.tx(async (tx) => {
+				const has = (step: Step) => {
+					const all = [step.who, step.text, step.tool ?? "", step.args ?? "", step.result ?? ""];
+					const text = all.join("\n").toLowerCase();
+					return words.every((word) => text.includes(word));
+				};
+				// Only what fits is held: a session's steps are many.
+				const rows: { session: SessionId; archivedAt: EpochMs; steps: Step[] }[] = [];
+				for await (const { session, archivedAt, steps } of tx.rows(chats, query(Chats))) {
+					const fit = (steps ?? []).filter(has).slice(-limit).reverse();
+					if (fit.length > 0) rows.push({ session, archivedAt, steps: fit });
+				}
+				const found: { session: SessionId; project: WorkspaceId; archivedAt: EpochMs; step: Step }[] = [];
+				for (const { session, archivedAt, steps } of rows.sort((a, b) => b.archivedAt - a.archivedAt)) {
+					const [branch] = (await tx.page(branches, ofSession(session), 1)).items;
+					if (branch === undefined) continue;
+					for (const step of steps) {
+						if (found.length >= limit) return found;
+						found.push({ session, project: branch.project, archivedAt, step });
+					}
+				}
+				return found;
 			}, ctx),
 		note: ({ session, reader }, ctx) =>
 			self.tx(async (tx) => {

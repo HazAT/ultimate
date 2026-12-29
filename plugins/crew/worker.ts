@@ -74,7 +74,7 @@ import { LIST, targetsOf } from "./reaching.ts";
 import { EDIT } from "./roles.ts";
 import { draftForUltimate } from "./side-tool.ts";
 import { standingOf } from "./standing.ts";
-import { crewTools, passOn, setFamilies } from "./tools.ts";
+import { crewTools, passOn, readChat, searchChats, setFamilies } from "./tools.ts";
 
 const PRINCIPLES_KEY = "principles";
 const OWN_KEY = "project_helpers";
@@ -341,6 +341,8 @@ export default defineFacet((host, self) => {
 					...(passes()
 						? [
 								passOn(session),
+								readChat(session),
+								searchChats(session),
 								link(session),
 								unlink(session),
 								...(ultimate?.value === session ? [writeLinked(session)] : []),

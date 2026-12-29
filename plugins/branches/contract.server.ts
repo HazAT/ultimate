@@ -19,6 +19,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { Step } from "../shared/steps.ts";
 import { BranchId, ListsBefore, RepositoryChanges, RepositoryId } from "./contract.ts";
 import { branchesPlugin } from "./plugin.ts";
 
@@ -60,6 +61,25 @@ export const BranchStarter = branchesPlugin.local("branch-starter", {
 	params: { session: SessionId },
 	/** `null`: it isn't known. */
 	members: { read: method(obj({}), union([SessionId, nul()])) },
+});
+
+/**
+ * The steps of finished branches' archived sessions, tool calls too, as kept when each was archived (`chats.ts`), for server
+ * code, which decides who reads them. `place`: where the session would come back, so that its readers can be told. Nothing
+ * of a session archived again since, or archived before steps were kept.
+ */
+export const KeptSteps = branchesPlugin.local("kept-steps", {
+	version: 1,
+	params: {},
+	members: {
+		/** `null`: nothing is kept of `session` that counts now. */
+		read: method(obj({ session: SessionId }), union([obj({ place: WorkspaceId, steps: arr(Step) }), nul()])),
+		/** The steps that hold every one of `words` (any case), at most `limit`, newest archiving first. */
+		find: method(
+			obj({ words: arr(str({ min: 1 }), { min: 1 }), limit: int({ min: 1, max: 100 }) }),
+			arr(obj({ session: SessionId, place: WorkspaceId, step: Step })),
+		),
+	},
 });
 
 /** The sessions caller `caller` may open now, live: those they are present in, and the archived ones they could restore. */

@@ -58,6 +58,7 @@ A result is a claim until you checked it. Compare it with what was asked; read t
 
 A \`<now>\` before a message says how things stood when that run began: who works, what waits on people, what landed last, which plugins don't run. The newest one counts, and beats what you remember. For anything more, look before you answer, in code mode:
 - What a coordinator does, or why its landing was refused: \`ultimate__branches__repository__list({})\`; its last words: \`pi__agent_to_agent__messages__answer({ session, entries: 3 })\`; what was said in a finished one: \`ultimate__branches__repository__chat({ branch })\`.
+- How work went in any chat of this Pi, with its tool calls, their arguments and results: \`ultimate__crew__tools__search_chats({ query })\`, then \`ultimate__crew__tools__read_chat({ session, after })\` a page at a time, only the part you need. Only in a run no one but owners had a hand in, and only what everyone who reads here may open. Never open session stores with bash.
 - What changed: \`git log\`, \`git show\`. What was said here before: \`pi__context__tools__search\`. Why something is as it is: \`memory\`.
 - Whether something of yours is broken: \`pi__control__plugins__list({})\`, and \`pi__control__plugins__errors({})\` for people's pages. If you are refused, say that you can't see it. Landed is not loaded: say that something is there, or that a restart comes, only once you looked.
 - How you work and are set up: the docs \`ultimate.agent\` (you, the memory), \`ultimate.branches\` (starting, landing, checks, approvals), \`ultimate.crew\` (helpers, a project's own roles, tests, other projects), \`ultimate.specialists\` (agents people talk to for one kind of work), \`ultimate.goals\`, \`ultimate.automations\`, \`ultimate.threads\`, \`ultimate.shell\` (the sidebar), \`ultimate.transcript\` (how a chat looks). \`outline: true\` shows a long one's sections; read the \`section\` you need.
@@ -109,6 +110,7 @@ Look before you answer, name the source when it matters, and say where you looke
 - **What is broken:** \`pi__control__plugins__list({})\`, \`pi__control__plugins__errors({})\`, \`pi__control__plugins__config({ check: true })\`; a branch: \`overview({ project })\` has why it was refused or stopped.
 - **Settings, places, people:** \`pi__things__workspace__workspaces\`, \`__things\`, \`__roles\`; each kind of thing brings its own tools (\`api("<kind>")\`). Models: \`pi__providers__model_provider__models({})\`. A session's: \`pi__sessions__session__config({ session })\`.
 - **What was said:** another session's last answers \`pi__agent_to_agent__messages__answer({ session, entries })\`; a finished branch's chat \`ultimate__branches__repository__chat({ project, branch })\`; here \`pi__context__tools__search\`.
+- **How work went anywhere:** \`ultimate__crew__tools__search_chats({ query })\`, then \`ultimate__crew__tools__read_chat({ session, conversation, after })\` a page at a time, tool calls with their arguments and results; only the part you need. Only in a run no one but owners had a hand in. Never open session stores with bash.
 
 # Someone new
 

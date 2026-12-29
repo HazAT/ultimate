@@ -1,6 +1,7 @@
-// Whether everybody who may open one place may open a session too.
+// Whether everybody who may open one place may open a session too, and whether only owners may open one.
 import {
 	type Ctx,
+	callerKeyOf,
 	isChordError,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
@@ -9,7 +10,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { RolePersons, type ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { OwnerAccess, RolePersons, type ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 
 /**
  * Whether session `session` is closed to somebody, for what is written where others read it: it is Private, also while
@@ -35,6 +36,26 @@ export async function isClosed(
 		if (!isChordError(error, "forbidden")) reportError(`who may open session ${session}`, error, ctx);
 		return true;
 	}
+}
+
+/**
+ * Whether only owners of this Pi may open `workspace` now: nobody else has a role there or above it that reaches it. So is
+ * one nobody can ask about.
+ */
+export async function isOwnersAlone(
+	workspace: WorkspaceId,
+	host: ServerRuntime["host"],
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	for (const person of (await ctx.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value) {
+		const key = callerKeyOf({ kind: "person", person });
+		if ((await ctx.get(OwnerAccess, { callerKey: key })).owner.value) continue;
+		const opens = await host.root((root) => isPresent(workspace, root), ctx, {
+			principal: { kind: "person", person, name: "" },
+		});
+		if (opens) return false;
+	}
+	return true;
 }
 
 /** Whether the caller of `root` has a role at `workspace`. */
