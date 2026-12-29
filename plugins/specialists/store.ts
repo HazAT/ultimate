@@ -89,12 +89,10 @@ type MemoryRow = RowOf<ColumnsOf<typeof Memories>>;
 
 const HOME = { thing: SpecialistsId, project: WorkspaceId, folder: str() };
 const Line = obj({ ...ID, line: MemoryLine });
-export type Line = Static<typeof Line>;
 
 /** The project each thing is for, and the folder of its repository. */
 export const Homes = specialistsPlugin.table("homes", { version: 1, columns: HOME, key: ["thing"] });
 const Home = obj(HOME);
-export type Home = Static<typeof Home>;
 
 /** Whose an uncommitted file in a specialist's folders is: the chat whose tool changed it last, and how it was then. */
 export const Claims = specialistsPlugin.table("claims", {

@@ -17,8 +17,8 @@ import { firstWords } from "../shared/first-words.ts";
 import { guarded, saying } from "../shared/guard.tsx";
 import { Note, Out, Talk } from "../shared/icons.tsx";
 import { type BroughtData, NOTE_MAX, type NoteData, type Thread, type Threads } from "./contract.ts";
-import { BringNote, useOpenThreads } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { BringNote, useOpenThreads } from "./own.web.ts";
 import styles from "./threads.module.css";
 
 export type Bringing = { readonly answer: { readonly time: number; readonly text: string } | undefined };

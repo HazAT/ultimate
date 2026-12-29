@@ -35,11 +35,5 @@ export default sheet(
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
-
-@media (width < 48rem) {
-	.head {
-		font-size: var(--semantic-typography-ui-tertiary-font-size);
-	}
-}
 `,
 );

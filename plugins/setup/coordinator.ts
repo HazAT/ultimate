@@ -45,7 +45,7 @@ export const shownModel = (model: ModelChoice | null, offered: readonly Provider
 };
 
 /** What is offered both to new sessions of `project` and to each of `sessions`. */
-export async function offeredToAll(project: WorkspaceId, sessions: readonly SessionId[], root: Root) {
+async function offeredToAll(project: WorkspaceId, sessions: readonly SessionId[], root: Root) {
 	const [first = [], ...others] = await Promise.all(sessions.map((session) => offeredAt(project, session, root)));
 	return first.filter(({ provider }) => others.every((rows) => rows.some((row) => row.provider === provider)));
 }

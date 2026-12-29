@@ -109,7 +109,7 @@ const METHODS = {
 
 /** @ultimate in a project: at most one per project (`override`: one per place, the nearest applies). */
 export const StandingKind = agentPlugin.thing("standing", {
-	version: 2,
+	version: 2, // the memory has a tick of its own
 	// The owner flag is no rung: the server's `making` asks for it.
 	make: { atLeast: admin, for: "people" },
 	override: true,

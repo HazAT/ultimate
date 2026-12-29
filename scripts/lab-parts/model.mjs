@@ -469,7 +469,7 @@ const EVERY_KIND = {
 };
 
 /** The answer to `messages`: the newest user message that names a script, at the step the answers since then give. */
-export function stepFor(messages) {
+function stepFor(messages) {
 	for (let at = messages.length - 1; at >= 0; at--) {
 		if (messages[at].role !== "user") continue;
 		const said = textOf(messages[at].content);
