@@ -772,12 +772,13 @@ async function cross(host: Host<PiRoamPrincipal>, leaving: Leaving, t: T, contex
 		.join("")
 		.trim();
 	const limited = () => withAbortSignal(AbortSignal.timeout(TRY_MS), context);
-	// Once: what may be tried again below goes to the chat it went to.
+	// Once for each message: tried or sent again, it goes to the chat it went to.
 	const whom = to.to;
-	const target =
-		"session" in whom
-			? whom.session
-			: await host.root((root) => started(whom, firstSentence(text, 60), t, root), limited());
+	const isNew = !("session" in whom);
+	const target = isNew
+		? (chats.get(id) ?? (await host.root((root) => started(whom, t, root), limited())))
+		: whom.session;
+	if (isNew) chats.set(id, target);
 	const attempt = async (root: Ctx<PiRoamPrincipal>) => {
 		const crossings = await root.get(Crossings, { session });
 		// Before each try: this page may have slept, and the server waits only so long.
@@ -789,6 +790,7 @@ async function cross(host: Host<PiRoamPrincipal>, leaving: Leaving, t: T, contex
 		const feed = withTicks(await root.get(AgentConversation, there), "send");
 		if (feed === undefined) throw new Refused(t("crossNoWrite"));
 		const back = mentionPart(BackMention, { session }, BACK_LABEL);
+		if (isNew) await titled(target, firstSentence(text, 60), t, root);
 		await feed.submit({ parts: [...parts, " ", back], whenBusy, requestId: id }, root);
 		if (Date.now() - since > TRY_MS) await expect();
 	};
@@ -816,13 +818,15 @@ async function cross(host: Host<PiRoamPrincipal>, leaving: Leaving, t: T, contex
 		}
 }
 
+/** The chat each message to a specialist went to, by the message's id. */
+const chats = new Map<string, SessionId>();
+
 /**
  * A chat with specialist `id` of `project` in this person's name, as its row's + starts one: their last one while nobody wrote
- * in it, else a new one. Named `name` now: from the message it would be named with the way back at its end.
+ * in it, else a new one.
  */
 async function started(
 	{ project, id }: { readonly project: WorkspaceId; readonly id: string },
-	name: string,
 	t: T,
 	root: Ctx<PiRoamPrincipal>,
 ): Promise<SessionId> {
@@ -830,11 +834,14 @@ async function started(
 	const thing = row && idOf(SpecialistsKind, row);
 	const use = thing && withTicks(await root.get(SpecialistsKind.contract, { workspace: project, thing }), "use");
 	if (use === undefined) throw new Error(t("crossNoStart"));
-	const { session } = await use.start({ id: id as SpecialistId, called: t("crossNewChat") }, root);
+	return (await use.start({ id: id as SpecialistId, called: t("crossNewChat") }, root)).session;
+}
+
+/** Names a new chat `name` right before the message goes there: from it, it would be named with the way back at its end. */
+async function titled(session: SessionId, name: string, t: T, root: Ctx<PiRoamPrincipal>): Promise<void> {
 	const place = await root.get(Workspace, { workspace: session });
 	if (name !== "" && place.info.value.name === t("crossNewChat"))
 		await withTicks(place, "rename")?.setName({ name }, root);
-	return session;
 }
 
 /** The first file, picture or other thing in `parts` that the agent there can't read, by its label. */

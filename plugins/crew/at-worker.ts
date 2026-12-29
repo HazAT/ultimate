@@ -116,7 +116,7 @@ export function serveCrossMentions(self: FacetSelf): void {
 			content: [
 				{
 					type: "text",
-					text: "A specialist of this project, by its file's name. The message is for you; the name only says whom they mean. If its work is needed, give it to that specialist with your tool for that, where you have one.",
+					text: "A specialist, by its file's name, of the project whose id is given: maybe not yours. The message is for you; the name only says whom they mean. If its work is needed and it is your project's, give it to that specialist with your tool for that, where you have one.",
 				},
 			],
 		}),
