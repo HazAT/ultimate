@@ -74,9 +74,14 @@ export const Wordmark = () => (
 
 /**
  * Its sign and name. A project's: the project's name in its colour, then the wordmark; `stacked`, the name above the wordmark
- * beside a sign as high as both. The one above all: the U and the wordmark.
+ * beside a sign as high as both; `inline`, in a line of words, without the wordmark, so that the name has its room. The one
+ * above all: the U and the wordmark, its name.
  */
-export function UltimateName({ project, stacked = false }: Whose & { readonly stacked?: boolean }) {
+export function UltimateName({
+	project,
+	stacked = false,
+	inline = false,
+}: Whose & { readonly stacked?: boolean; readonly inline?: boolean }) {
 	const known = useProject(project);
 	if (!project)
 		return (
@@ -103,7 +108,7 @@ export function UltimateName({ project, stacked = false }: Whose & { readonly st
 			)}
 			<span className={styles.lines}>
 				<span className={styles.project}>{name}</span>
-				<Wordmark />
+				{inline ? null : <Wordmark />}
 			</span>
 		</span>
 	);
