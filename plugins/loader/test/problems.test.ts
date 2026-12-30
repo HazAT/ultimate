@@ -46,3 +46,21 @@ it("tells what each session said, and session code that didn't build while none 
 	// A load before the commit in question.
 	assert.deepEqual(lines(unbuilt, 0), []);
 });
+
+it("tells a store that failed to start once, where Pi Roam lists its plugin as failing", () => {
+	const store = {
+		object: "ultimate.crew.store",
+		plugin: "ultimate.crew",
+		at: 2,
+		error: "no migrate from version 1 to 2",
+	};
+	const keys = (failures: unknown[], where: "server" | "session") => {
+		const seen = { failures, pageErrors: [], lastApply: null, silent: new Map(), objects: [{ ...store, where }] };
+		return problemsOf(seen as never, new Map([["crew", "ultimate.crew"]]), 1 as EpochMs).map(({ key }) => key);
+	};
+	const listed = { host: { kind: "server" }, failed: [{ plugin: "crew", lines: ["ultimate.crew.store failed: …"] }] };
+	assert.deepEqual(keys([listed], "server"), ["ultimate.crew on the server"]);
+	// A Pi Roam that doesn't list it, and a session's process, which it never lists so.
+	assert.deepEqual(keys([], "server"), ["ultimate.crew.store server"]);
+	assert.deepEqual(keys([listed], "session"), ["ultimate.crew on the server", "ultimate.crew.store session"]);
+});

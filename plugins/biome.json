@@ -17,7 +17,7 @@
 	"overrides": [
 		{
 			"includes": ["**", "!**/test/**"],
-			"plugins": ["./lint/empty-fallback.grit", "./lint/silent-catch.grit"]
+			"plugins": ["./lint/empty-fallback.grit", "./lint/silent-catch.grit", "./lint/unmigrated-version.grit"]
 		}
 	]
 }

@@ -1,0 +1,433 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Wed, 30 Dec 2026 13:10:00 +0100
+Subject: [PATCH] fix(pi-roam): a plugin whose server object broke shows as
+ failed
+
+A plugin counted as failed only when its code didn't build or load. An object of the server that failed `broken` afterwards (a document whose version was raised without `migrate`, a factory that throws) was only a line in the server's log: the Plugins page, its chip, `pi-roam plugin list` and the agents' `pi.control` tools all said "loaded", while every call that reached the object waited 60 s and then failed.
+
+- Chord keeps the host's broken objects as a state: an object enters it when it fails `broken` (at activation or live), and leaves it when an object of its identity goes live or a reload changes or removes its plugin. `HostOptions.onBroken` is told the whole list each time it changes. A `transient` failure retries by itself and stays out.
+- Pi Roam's server adds those objects' plugins to its entry of the failures, a line per object with its error, behind a load failure of the same plugin. So the one rule of the plugins' states says `failed` everywhere the server's failures count.
+
+Only the server's host is covered; sessions' workers report as before. A plugin can't do this: no field of Pi Roam's or Chord's API exposes an object's state, only the log line.
+---
+ apps/roam/docs/developing.md            |   4 +-
+ apps/roam/src/plugin-failures.ts        |  44 ++++++++-
+ apps/roam/src/server.ts                 |  15 +--
+ apps/roam/test/plugin-failures.test.ts  |  20 +++-
+ packages/chord/src/host/host.ts         |  38 ++++++++
+ packages/chord/src/host/index.ts        |   1 +
+ packages/chord/src/host/object.ts       |   2 +
+ packages/chord/test/host/broken.test.ts | 118 ++++++++++++++++++++++++
+ 8 files changed, 230 insertions(+), 12 deletions(-)
+ create mode 100644 packages/chord/test/host/broken.test.ts
+
+diff --git a/apps/roam/docs/developing.md b/apps/roam/docs/developing.md
+index dccea2b7c0..7d6d2001dc 100644
+--- a/apps/roam/docs/developing.md
++++ b/apps/roam/docs/developing.md
+@@ -101,7 +101,9 @@ Commit small, by explicit paths (docs/process.md).
+    apply's `web` line. While a file of the page's base changed (`/v1`, `src/web/`: restart needed), an apply publishes
+    no page scripts: its `web` line fails with `base code changed: restart first` and those files, the page plugins stay
+    changed, and the first apply after the restart publishes them (scripts built against the new `/v1` would fail on the
+-   page's old base).
++   page's old base). An object of the server that fails `broken` after the apply (a document raised without `migrate`,
++   a factory that throws) fails its plugin there too, its line on the Plugins page naming the object and why, until a
++   retry of it goes live or an apply changes the plugin again.
+ 3. **Restart for a base change.** The base is what the server's, the workers' and the page's bases read: `src/` (the
+    `/v1*` entry points and the things layer among it) and Chord, never a plugin's file (a built-in's contract is
+    bundled into the plugins that import it) ([base.md](base.md), "Apply and restart"). An apply changes none of it and
+diff --git a/apps/roam/src/plugin-failures.ts b/apps/roam/src/plugin-failures.ts
+index ffe0d861cd..cf35f90c2f 100644
+--- a/apps/roam/src/plugin-failures.ts
++++ b/apps/roam/src/plugin-failures.ts
+@@ -22,12 +22,24 @@
+ // that plugin again; and a restart of the server forgets the load failures until a page loads the scripts again, which
+ // an open page does when it reconnects to the restarted server (Chord applies again a set it doesn't wholly run).
+ //
++// The server's entry has two sources too: its load's and each reload's complete list, and the plugins whose objects are
++// broken now (Chord's `onBroken`: failed with no retry of their own, until one goes live or a reload changes their
++// plugin), each with a line per object. A plugin in both shows its load failure first.
++//
+ // The list is published only when it changed. The last apply's record is history and is never read here.
+ 
+-import type { FailedPlugin, HostFailures, LoadReport, ReloadReport, RunningHost } from "@earendil-works/pi-roam/v1";
++import type { BrokenObject } from "@earendil-works/chord";
++import type {
++	FailedPlugin,
++	HostFailures,
++	LoadReport,
++	PluginPath,
++	ReloadReport,
++	RunningHost,
++} from "@earendil-works/pi-roam/v1";
+ import type { WorkerIncarnation, WorkerPluginsReport } from "@earendil-works/pi-roam/v1/server";
+ import type { SessionId } from "./api/v1/shared/ids.ts";
+-import { failedPlugins } from "./failure-lines.ts";
++import { failedPlugins, failureLines } from "./failure-lines.ts";
+ import { FollowedValue } from "./followed-value.ts";
+ 
+ /** A session's entry: the number of the worker that made it (the highest seen), and what it reported. */
+@@ -58,6 +70,8 @@ export class PluginFailures {
+ 	 * until its first set of web scripts.
+ 	 */
+ 	#web: { builds: readonly FailedPlugin[]; readonly served: Set<string> } | undefined;
++	/** The server's set: its load's or last reload's failures, and the plugins whose objects are broken now. */
++	readonly #server: { loads: FailedPlugin[]; objects: FailedPlugin[] } = { loads: [], objects: [] };
+ 	/** The plugins the owner's pages reported failing to load, by plugin, in the order first reported. */
+ 	readonly #webLoads = new Map<string, FailedPlugin>();
+ 
+@@ -86,7 +100,31 @@ export class PluginFailures {
+ 
+ 	/** The server's complete list of failing plugins (its own array): its entry from now on, if it changed. */
+ 	serverReported(failed: FailedPlugin[]): void {
+-		this.#baseReported("server", failed);
++		this.#server.loads = failed;
++		this.#showServer();
++	}
++
++	/** The server's broken objects now (Chord's `onBroken`): their plugins fail, a line per object. */
++	serverBroken(broken: readonly BrokenObject[]): void {
++		const byPlugin = new Map<string, string[]>();
++		for (const { plugin, object, error } of broken) {
++			const lines = byPlugin.get(plugin) ?? [];
++			const [first = "", ...rest] = failureLines(error);
++			lines.push(`${object} failed: ${first}`, ...rest);
++			byPlugin.set(plugin, lines);
++		}
++		// Chord names a plugin it loaded, as in `failedPlugins`.
++		this.#server.objects = [...byPlugin].map(([plugin, lines]) => ({ plugin: plugin as PluginPath, lines }));
++		this.#showServer();
++	}
++
++	/** The server's entry: its load failures, then the broken objects of the plugins that loaded. */
++	#showServer(): void {
++		const loads = new Set(this.#server.loads.map(({ plugin }) => plugin));
++		this.#baseReported("server", [
++			...this.#server.loads,
++			...this.#server.objects.filter(({ plugin }) => !loads.has(plugin)),
++		]);
+ 	}
+ 
+ 	/**
+diff --git a/apps/roam/src/server.ts b/apps/roam/src/server.ts
+index 5e5d8964bf..61d8e198af 100644
+--- a/apps/roam/src/server.ts
++++ b/apps/roam/src/server.ts
+@@ -474,6 +474,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
+ 		// The plugins excluded on purpose, read at each report from the installed discovery (once the plugins exist): what
+ 		// other plugins contribute to their registries or wait for of their types is expected, never reported.
+ 		let excluded = (): ReadonlySet<PluginName> => NO_NAMES;
++		// Each running host's current failures, and the last apply's record (read below: the next one's number follows it).
++		// The plugins' rows once they exist: a failure is named by its manifest.
++		let nameOf = (_path: PluginPath): PluginName | undefined => undefined;
++		const failures = new PluginFailures((host, { plugin: path, lines }) =>
++			options.onError({ kind: "plugin_failed", host, plugin: nameOf(path), path, lines }),
++		);
++		answering.failing = () => failures.failingNow().map((path) => nameOf(path as PluginPath) ?? path);
+ 		const host = createHost<PiRoamPrincipal>({
+ 			address: Server(),
+ 			principal: SERVER,
+@@ -490,6 +497,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
+ 				options.onError({ kind: "host", error });
+ 				if (error.kind === "storage_failed") options.onStop({ kind: "failed", error: error.error });
+ 			},
++			onBroken: (broken) => failures.serverBroken(broken),
+ 		});
+ 		closers.push((ctx) => host.close(ctx));
+ 		// The composed hook, read at each link (a read composes the current table).
+@@ -530,13 +538,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
+ 		);
+ 		// Closed before the host: it drains the requests the host's close would seal.
+ 		closers.push((ctx) => http.close(ctx));
+-		// Each running host's current failures, and the last apply's record (read now: the next one's number follows it).
+-		// The plugins' rows once they exist: a failure is named by its manifest.
+-		let nameOf = (_path: PluginPath): PluginName | undefined => undefined;
+-		const failures = new PluginFailures((host, { plugin: path, lines }) =>
+-			options.onError({ kind: "plugin_failed", host, plugin: nameOf(path), path, lines }),
+-		);
+-		answering.failing = () => failures.failingNow().map((path) => nameOf(path as PluginPath) ?? path);
+ 		const records = await ApplyRecords.open(dataDir, (error) => options.onError({ kind: "apply_record", error }));
+ 		closers.push(() => records.written());
+ 		// Which plugins load: judged at each discovery before Chord installs it. The switches as the start read them: the
+diff --git a/apps/roam/test/plugin-failures.test.ts b/apps/roam/test/plugin-failures.test.ts
+index d7b9e19801..f1fb4e3e12 100644
+--- a/apps/roam/test/plugin-failures.test.ts
++++ b/apps/roam/test/plugin-failures.test.ts
+@@ -5,7 +5,8 @@
+ // hosts and the sessions are apart (a session named `server` is a session); an unchanged list publishes nothing and
+ // keeps its entry's object. The page's entry adds the load failures its pages report: once each (answered as new for
+ // the log), only of plugins the pages are served, shown behind their plugin's build failure while it stands, kept until
+-// an apply's page step publishes another script of the plugin. And the ground of a worker's skip report: `runsAll` is
++// an apply's page step publishes another script of the plugin. The server's entry adds its broken objects, a line each,
++// until they are mended. And the ground of a worker's skip report: `runsAll` is
+ // false while a build of the set failed.
+ 
+ import assert from "node:assert/strict";
+@@ -65,6 +66,23 @@ describe("each running host's failures", () => {
+ 		]);
+ 	});
+ 
++	it("add the server's broken objects to its entry, a line each, behind a load failure of their plugin", () => {
++		const failures = new PluginFailures();
++		failures.serverStarted(failing("a"));
++		const store = { plugin: "b", object: "b.store", error: new Error("b.now: no migrate from version 1 to 2") };
++		failures.serverBroken([store, { plugin: "b", object: "b.cache", error: "gone" }, { ...store, plugin: "a" }]);
++		assert.deepEqual(failures.followed.value[0]?.failed, [
++			{ plugin: "a", lines: ["a: broken"] },
++			{ plugin: "b", lines: ["b.store failed: b.now: no migrate from version 1 to 2", "b.cache failed: gone"] },
++		]);
++		// A reload's report keeps them; mended, they go.
++		failures.serverReported([]);
++		assert.deepEqual(shown(failures), [["server", ["b", "a"]]]);
++		failures.serverBroken([]);
++		assert.deepEqual(shown(failures), [["server", []]]);
++		assert.deepEqual(failures.failingNow(), []);
++	});
++
+ 	it("are each worker incarnation's latest report: its start, a reload, a skip with nothing failing; gone at its exit", () => {
+ 		const failures = new PluginFailures();
+ 		const [one, two] = [1, 2];
+diff --git a/packages/chord/src/host/host.ts b/packages/chord/src/host/host.ts
+index 5b4c3d2468..472c1d1e00 100644
+--- a/packages/chord/src/host/host.ts
++++ b/packages/chord/src/host/host.ts
+@@ -125,6 +125,11 @@ export type HostOptions<P extends Principal = Principal, R extends JsonValue = J
+ 	readonly principalAttributes?: PrincipalAttributes<P>;
+ 	/** Everything that fails in the background; every app handles it. */
+ 	readonly onError: (error: HostError) => void;
++	/**
++	 * Told the objects that are broken now (`BrokenObject`) each time that list changes: an app shows their plugins as
++	 * failing, as `onError` tells only the moment each one broke.
++	 */
++	readonly onBroken?: (broken: readonly BrokenObject[]) => void;
+ 	/** How long a native's close, and an ending object's running calls, are waited for; 30 s by default. */
+ 	readonly closeTimeout?: number;
+ 	/** How long an activation attempt, and a `get`, may take until the object is live; 60 s by default. */
+@@ -504,6 +509,13 @@ export type HostDeleteOptions = { readonly plugin?: string };
+ /** A plugin left out at `load`, or whose new code failed at a reload (it kept its old code, if it had any), and why. */
+ export type PluginFailure = { readonly plugin: string; readonly error: unknown };
+ 
++/**
++ * An object that failed `broken` (no automatic retry: its activation or a live failure, as `activation_failed` and
++ * `object_failed` report it) and stays so: until an object of its identity goes live, or a reload changes or removes
++ * its plugin. Its plugin, its label, and the error.
++ */
++export type BrokenObject = { readonly plugin: string; readonly object: string; readonly error: unknown };
++
+ /**
+  * What a reload's commit applied, by plugin name: the `details.committed` of the `aborted` error of a reload whose
+  * context aborted after its commit (the commit stands; only the wait for the report ended).
+@@ -674,6 +686,9 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
+ 	/** The presence list of each type someone asked about (`references`), by type name. */
+ 	readonly #references = new Map<string, References>();
+ 	readonly #onError: (error: HostError) => void;
++	readonly #onBroken: ((broken: readonly BrokenObject[]) => void) | undefined;
++	/** The broken objects (`BrokenObject`) by identity, in the order they broke. */
++	readonly #broken = new Map<string, BrokenObject>();
+ 	/** The served types by name: the published plugin set's (a reload's commit replaces it). */
+ 	#types = new Map<string, Served>();
+ 	/** The published plugins by name: their facet (an unchanged one is the same object), registries and contributions. */
+@@ -728,6 +743,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
+ 		this.#principalKey = options.principalKey;
+ 		this.#principalAttributes = options.principalAttributes;
+ 		this.#onError = options.onError;
++		this.#onBroken = options.onBroken;
+ 		this.telemetry = options.telemetry ?? NOOP_TELEMETRY_CONTEXT;
+ 		this.spanHost = hostAttribute(this.address);
+ 		this.metrics = chordMetrics(this.telemetry.metrics);
+@@ -1047,6 +1063,9 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
+ 	#commit(plan: ReloadPlan<P>, context: Context): readonly StartedFate[] {
+ 		const { staged, changed, removed } = plan;
+ 		const published = new Set(plan.facets.keys());
++		// Their new code may mend what broke: a retry that fails again tells it anew.
++		const replaced = new Set([...changed, ...removed]);
++		this.#unbreak((broken) => replaced.has(broken.plugin));
+ 		// A kept plugin's types are its loaded ones, as they are: its objects are untouched.
+ 		const types = staged.types;
+ 		this.batch.commit(() => {
+@@ -1892,6 +1911,25 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
+ 		this.#objects.delete(object.identity);
+ 		this.#objects.set(object.identity, object);
+ 		this.backoff.delete(object.identity);
++		this.#unbreak((_broken, identity) => identity === object.identity);
++	}
++
++	/** `object` failed `broken` with `error`: it is broken (`BrokenObject`) until it goes live or its plugin's code changes. */
++	broke(object: ChordObject, error: unknown): void {
++		this.#broken.delete(object.identity);
++		this.#broken.set(object.identity, { plugin: object.served.plugin, object: object.label, error });
++		this.#onBroken?.([...this.#broken.values()]);
++	}
++
++	/** Drops the broken objects `mended` picks; `onBroken` is told if any went. */
++	#unbreak(mended: (broken: BrokenObject, identity: string) => boolean): void {
++		let changed = false;
++		for (const [identity, broken] of this.#broken)
++			if (mended(broken, identity)) {
++				this.#broken.delete(identity);
++				changed = true;
++			}
++		if (changed) this.#onBroken?.([...this.#broken.values()]);
+ 	}
+ 
+ 	/** Drops an ended object (once, before a next instance of its identity exists). */
+diff --git a/packages/chord/src/host/index.ts b/packages/chord/src/host/index.ts
+index a97d16c77a..668f58e00a 100644
+--- a/packages/chord/src/host/index.ts
++++ b/packages/chord/src/host/index.ts
+@@ -20,6 +20,7 @@ export type { FollowAttach, FollowAttachment, FollowObserver } from "./follow.ts
+ export type { FollowOverAttach } from "./follow-over.ts";
+ export {
+ 	type AcceptOptions,
++	type BrokenObject,
+ 	type CommittedReload,
+ 	createHost,
+ 	type GetOptions,
+diff --git a/packages/chord/src/host/object.ts b/packages/chord/src/host/object.ts
+index cd1656f371..2e0efe3b7f 100644
+--- a/packages/chord/src/host/object.ts
++++ b/packages/chord/src/host/object.ts
+@@ -1087,6 +1087,7 @@ export class ChordObject implements Target {
+ 		});
+ 		this.host.ending(this.identity, this.#reported(closing));
+ 		this.host.report({ kind: "object_failed", object: this.label, failure: cause });
++		if (cause.kind === "broken") this.host.broke(this, kept.error);
+ 		this.#notify();
+ 		this.#idle();
+ 	}
+@@ -1908,6 +1909,7 @@ export class ChordObject implements Target {
+ 		});
+ 		this.host.ending(this.identity, this.#reported(closing));
+ 		this.host.report({ kind: "activation_failed", object: this.label, failure: cause });
++		if (cause.kind === "broken") this.host.broke(this, kept.error);
+ 		// A holder of a version its provider refuses a member waits for a publication, as a fresh hold does (`hold`); one
+ 		// of a version it no longer binds sees the failure, as on main.
+ 		this.#unbindUnfit((holder) => this.#refusedBy(holder));
+diff --git a/packages/chord/test/host/broken.test.ts b/packages/chord/test/host/broken.test.ts
+new file mode 100644
+index 0000000000..f9d752f785
+--- /dev/null
++++ b/packages/chord/test/host/broken.test.ts
+@@ -0,0 +1,118 @@
++// `onBroken` (`HostOptions`): the objects failed `broken` now, as a list told each time it changes. An activation that
++// throws and a live failure are in it; a transient failure is not. An object leaves it when an object of its identity
++// goes live (a retry), and every object of a plugin leaves it when a reload changes or removes that plugin; an object
++// that ends stays in it, as nothing tried again.
++
++import { describe, expect, it } from "vitest";
++import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
++import { int, local, method } from "../../src/contracts/index.ts";
++import { ChordError } from "../../src/data/index.ts";
++import { ChordObject } from "../../src/host/object.ts";
++import { type BrokenObject, createHost, defineFacet, type FacetHost, type Host, type Self } from "../../src/index.ts";
++import { constant } from "../../src/state/index.ts";
++import { failLive, fakeTimers, flushed, instancesOf } from "../support.ts";
++
++/** Every object made, to fail one live (`failLive`). */
++const objects = instancesOf(ChordObject, "attempt");
++
++const Svc = local("app.svc", { version: 1, params: { id: int() }, members: { n: int(), fail: method() } });
++
++/** A host whose plugin `@test/app` has `setup`, and what `onBroken` was told, each list as `plugin object: error`. */
++async function hostWith(setup: (host: FacetHost) => void) {
++	const told: string[][] = [];
++	const host = createHost({
++		onError: () => {},
++		onBroken: (list: readonly BrokenObject[]) =>
++			told.push(list.map(({ plugin, object, error }) => `${plugin} ${object}: ${(error as Error).message}`)),
++	});
++	await host.load([{ name: "@test/app", facet: defineFacet(setup) }], context);
++	return { host, told };
++}
++
++/** Reloads `host`'s plugin `@test/app` with `setup`. */
++const reloadApp = (host: Host, setup: (host: FacetHost) => void) =>
++	host.reload([{ name: "@test/app", facet: defineFacet(setup) }], context);
++
++/** A factory that throws `bug` while `fails` says so, and else serves `n` and a `fail` that does nothing. */
++const factory = (fails: () => boolean) => (_: unknown, _self: Self) => {
++	if (fails()) throw new Error("bug");
++	return { n: constant(1), fail: async (_ctx: Context) => null };
++};
++
++describe("broken objects", () => {
++	fakeTimers();
++
++	it("are told when one breaks, and when a retry of it goes live", async () => {
++		let fails = true;
++		const { host, told } = await hostWith((h) =>
++			h.serve(
++				Svc,
++				factory(() => fails),
++			),
++		);
++		const svc = host.hold(Svc, { id: 1 }, context);
++		await flushed();
++		expect(told).toEqual([["@test/app app.svc(1): app.svc(1): bug"]]);
++		fails = false;
++		svc.retry();
++		await flushed();
++		expect([svc.state.value.kind, told.at(-1)]).toEqual(["live", []]);
++		// An ended one stays broken: nothing tried again.
++		fails = true;
++		svc.release();
++		const again = host.hold(Svc, { id: 2 }, context);
++		await flushed();
++		again.release();
++		await flushed();
++		expect(told.at(-1)).toEqual(["@test/app app.svc(2): app.svc(2): bug"]);
++	});
++
++	it("leave with a reload that changes their plugin, also an ended one", async () => {
++		let fails = true;
++		const { host, told } = await hostWith((h) =>
++			h.serve(
++				Svc,
++				factory(() => fails),
++			),
++		);
++		const svc = host.hold(Svc, { id: 1 }, context);
++		const ended = host.hold(Svc, { id: 2 }, context);
++		await flushed();
++		ended.release();
++		await flushed();
++		expect(told.at(-1)).toHaveLength(2);
++		fails = false;
++		await reloadApp(host, (h) =>
++			h.serve(
++				Svc,
++				factory(() => fails),
++			),
++		);
++		await flushed();
++		expect([svc.state.value.kind, told.at(-1)]).toEqual(["live", []]);
++	});
++
++	it("are those failed live broken, not those failed transient", async () => {
++		const selves: Self[] = [];
++		const { host, told } = await hostWith((h) =>
++			h.serve(Svc, (params, self) => {
++				selves.push(self);
++				self.open(
++					async () => {
++						if (params.id === 1) throw new Error("offline");
++						return null;
++					},
++					() => {},
++				);
++				return { n: constant(1), fail: async () => null };
++			}),
++		);
++		const transient = host.hold(Svc, { id: 1 }, context);
++		const live = host.hold(Svc, { id: 2 }, context);
++		await flushed();
++		expect([transient.state.value.kind, live.state.value.kind, told]).toEqual(["failed", "live", []]);
++		failLive(objects, selves[1]!, new ChordError({ code: "unavailable", message: "its stored version is newer" }));
++		await flushed();
++		expect(told).toEqual([["@test/app app.svc(2): its stored version is newer"]]);
++	});
++});
+-- 
+2.56.1
+
