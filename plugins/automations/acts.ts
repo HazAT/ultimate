@@ -117,11 +117,15 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 			throw error instanceof ScheduleError ? wrong(error.message) : error;
 		}
 		if (schedule.kind === "answer" && !(await mayWatch(host(), party, schedule.session, root)))
-			throw refused(`you may not read the answers of session ${schedule.session}`);
+			throw refused(
+				`you may not read the answers of session ${schedule.session}. Nothing was changed: tell the people here what you wanted to watch`,
+			);
 	};
 	const writer = async (party: Party, session: SessionId, root: Ctx<PiRoamPrincipal>) => {
 		if (!(await mayWrite(host(), party, session, root)))
-			throw refused(`you may not write to session ${session}${otherwise(party)}`);
+			throw refused(
+				`you may not write to session ${session}${otherwise(party)}. Nothing was changed: tell the people here what you wanted it to send`,
+			);
 	};
 	/** Refuses a script of `by` for `session`, which they may not have run. */
 	const looker = async (by: By, session: SessionId, root: Ctx<PiRoamPrincipal>) => {
@@ -149,7 +153,7 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 		const store = await root.get(AutomationsStore, {});
 		const found = await store.one({ automation }, root);
 		if (found === null || found.list !== list || !(await mayRead(party, found.automation, root)))
-			throw refused(`${automation} is no automation you may see here`);
+			throw refused(`${automation} is no automation you may see here: \`list\` names those you may`);
 		return store;
 	};
 	/** `automation` without what it found, for somebody who may stop it and no longer read its session. */

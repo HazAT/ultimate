@@ -70,8 +70,9 @@ import {
 	sideText,
 	TEST,
 	UNKNOWN_PROJECT,
+	UNREACHED,
 } from "./prompt.ts";
-import { LIST, targetsOf } from "./reaching.ts";
+import { LIST, SEND, targetsOf } from "./reaching.ts";
 import { EDIT } from "./roles.ts";
 import { draftForUltimate } from "./side-tool.ts";
 import { standingOf } from "./standing.ts";
@@ -98,6 +99,9 @@ const LOAD_MS = 10_000;
 
 /** How long the server may take to say who asked and what they may do elsewhere, in ms. */
 const REACH_MS = 30_000;
+
+/** How Pi Roam's refusal of a message to a session that takes only replies reads. */
+const REPLIES_ONLY = "takes only replies";
 
 /** The call a hook is asked about, as the server looks it up. */
 const callOf = ({ conversationId, taskId }: HookApi) => ({
@@ -209,6 +213,13 @@ export default defineFacet((host, self) => {
 			}
 		});
 
+		/** The way on for a message Pi Roam refused, whose words name no reason; none unless it went to this project's @ultimate. */
+		const wayOn = (to: unknown) => {
+			const ultimate = ultimateOf(held.value)?.session.value;
+			if (ultimate === undefined || ultimate === null || to !== ultimate || ultimate === session) return undefined;
+			return UNREACHED;
+		};
+
 		/** The principles, for main conversations of a project with @ultimate. */
 		const principles = section(PRINCIPLES_KEY, async ({ conversationId, shown }, context) => {
 			if (isSubagent(conversationId)) return undefined;
@@ -314,7 +325,17 @@ export default defineFacet((host, self) => {
 							return why === "" ? undefined : { block: why };
 						},
 						// Pi Roam names every session of the agent network, whoever asks. A throw here would let them through.
-						afterTool: async ({ name }, result, api, context) => {
+						afterTool: async ({ name, arguments: args }, result, api, context) => {
+							if (name === SEND && result.isError === true) {
+								// Pi Roam's words where @ultimate takes only replies (`agent-to-agent/rules.ts`).
+								const refused = result.diagnostics?.some(({ message }) => message.includes(REPLIES_ONLY));
+								const way = refused ? wayOn(args.session) : undefined;
+								if (way === undefined) return undefined;
+								const diagnostics = result.diagnostics?.map((each) =>
+									each.message.includes(REPLIES_ONLY) ? { ...each, message: `${each.message}. ${way}` } : each,
+								);
+								return { ...result, diagnostics };
+							}
 							if (name !== LIST || result.isError === true) return undefined;
 							try {
 								const { sessions, ...rest } = result.structuredOutput as ListPage;

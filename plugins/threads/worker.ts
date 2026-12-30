@@ -117,7 +117,9 @@ export default defineFacet((host) => {
 			execute: async ({ text: given }, api, context) => {
 				const row = await rowIn(api, api.conversationId, context);
 				if (row === undefined)
-					throw forbidden("threads: only a thread leaves the main chat a note, and this conversation is none");
+					throw forbidden(
+						"threads: only a thread leaves the main chat a note, and this conversation is none: say it in your answer here",
+					);
 				const text = given.trim();
 				if (text === "") throw invalid("args", "threads: the note is empty");
 				const known = settings.value;

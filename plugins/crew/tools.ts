@@ -261,7 +261,10 @@ function test(session: SessionId, where: Where) {
 		execute: async (args, api, context) => {
 			const conversation = conversationKey(api.conversationId);
 			const location = await where(conversation, context);
-			if (location === undefined) throw forbidden("crew: this conversation works in no folder, so nothing can run");
+			if (location === undefined)
+				throw forbidden(
+					"crew: this conversation works in no folder, so nothing can run. Tell the people here: the session's settings give it a machine and a folder",
+				);
 			return answered(
 				await chord(
 					async (ctx) =>

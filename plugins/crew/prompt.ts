@@ -118,6 +118,12 @@ export const REFUSED: readonly string[] = ["write", "edit"];
 export const NO_EDITS =
 	"@ultimate doesn't edit files: hand the change to a branch (`ultimate__branches…` in code mode), or offer a plan if there are no branches here.";
 
+/**
+ * The way on after Pi Roam refused a message to this project's @ultimate, which takes only replies now (it is Private, or its
+ * inbox is set so). Without it, agents went to get the answer elsewhere.
+ */
+export const UNREACHED = `@ultimate takes only replies now, so this didn't go. Ask the people here with \`${ASK}\`, or tell them what it should hear: they can bring it there themselves. Never get it another way`;
+
 /** Why they are refused while the server can't say whose session this is. */
 export const UNKNOWN_PROJECT = "The connection to Pi's server is down, so nothing was changed. Try again in a moment.";
 

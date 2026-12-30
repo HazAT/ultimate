@@ -55,7 +55,9 @@ export function stepMethods(
 				const [known] = (await tx.page(branches, ofCall(args.startedBy, args.call), 1)).items;
 				if (known !== undefined) return branchOf(known);
 				if ((await tx.get(repositories, { repository: args.repository }))?.removed !== 0)
-					throw refused("this repository was removed");
+					throw refused(
+						"this repository was removed: tell the people here; an owner sets one up again in the project's Repository settings",
+					);
 				const now = epochNow();
 				const { who, ...rest } = args;
 				const row: BranchRow = {
@@ -105,7 +107,9 @@ export function stepMethods(
 					if (of === undefined || of.cleanup === "removing" || of.cleanup === "done") return null;
 					const { repository } = of;
 					if ((await tx.get(repositories, { repository }))?.removed !== 0)
-						throw refused("this repository was removed");
+						throw refused(
+							"this repository was removed: tell the people here; an owner sets one up again in the project's Repository settings",
+						);
 					if (before !== undefined) await drop(tx, before);
 					const submission = uuidv7() as string as SubmissionId;
 					const now = epochNow();

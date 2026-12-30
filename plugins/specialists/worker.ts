@@ -293,7 +293,13 @@ export default defineFacet((host) => {
 								};
 							const names = namesOf(now.is);
 							if (!isGiven(names, name) && !(HELPERS_OWN.includes(name) && isSubagent(api.conversationId)))
-								return { block: `${name} is none of the tools ${now.is.name} has: its file names them.` };
+								return {
+									block: `${name} is none of the tools ${now.is.name} has: its file names them. ${
+										isSubagent(api.conversationId)
+											? "Say in your answer what needs it."
+											: `What needs another tool is @ultimate's to have done (\`${ASK_ULTIMATE}\`).`
+									}`,
+								};
 							if (name !== "write" && name !== "edit") {
 								if (changes(now, name)) calls.set(Number(api.taskId), await begun(context));
 								return undefined;
