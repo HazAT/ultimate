@@ -61,7 +61,7 @@
 	flex: none;
 }
 
-/* Two lines beside a sign in their middle, as the sidebar's row: its name, and below it the wordmark. */
+/* Two lines beside a sign in their middle: its name, and below it the wordmark. */
 .name[data-stacked] {
 	gap: 0.5rem;
 	min-block-size: 2.25rem;

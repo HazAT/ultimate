@@ -242,6 +242,8 @@ export const HeadNow = createContext<{
 	readonly atWork: readonly AtWork[];
 	/** Since when the project rests, where nothing stands below the name. */
 	readonly age?: ReactNode;
+	/** The + that starts a session in the open project, where nothing stands below the name. */
+	readonly add?: ReactNode;
 }>({ look: { hue: 0, icon: null }, here: false, forYou: NOTHING_FOR_YOU, atWork: [] });
 
 export function HeadSign({ row }: { readonly row: RailRow }) {
@@ -255,7 +257,7 @@ export function HeadSign({ row }: { readonly row: RailRow }) {
  */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
-	const { forYou, atWork, age } = useContext(HeadNow);
+	const { forYou, atWork, age, add } = useContext(HeadNow);
 	const words = useAtWorkInWords()(atWork);
 	const rests = atWork.every(({ working, waits }) => !working && waits === 0);
 	const rows = [
@@ -264,6 +266,7 @@ export function HeadEnd() {
 	].filter((row) => row.length > 0);
 	return (
 		<span className={styles.headEnd}>
+			{add}
 			{atWork.length === 0 ? null : (
 				<span
 					aria-label={words || t("idle")}

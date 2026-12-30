@@ -120,7 +120,7 @@ function Requester({ request, children }: { readonly request: RequestView; reado
 function AskerLine({ asker }: { readonly asker: Asker | "loading" }) {
 	if (asker === "loading") return <span className={styles.asker} data-ultimate-asker="" />;
 	const { project, who } = asker;
-	// A project's @ultimate is named as the sidebar names it: its project's sign and name, then the wordmark.
+	// A project's @ultimate is named as everywhere but the sidebar: its project's sign and name, then the wordmark.
 	if (who.kind === "ultimate")
 		return (
 			<span className={styles.asker} data-ultimate-asker={who.kind}>

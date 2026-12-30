@@ -1,5 +1,5 @@
-// Ultimate wherever it is named: a project's @ultimate by its project's sign, name and the wordmark, as the sidebar's row
-// of that project; the one above all projects by its U and the wordmark.
+// Ultimate wherever it is named: a project's @ultimate by its project's sign, name and the wordmark; the one above all
+// projects by its U and the wordmark.
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { useWorkspace } from "@earendil-works/pi-roam/v1/web";
@@ -74,7 +74,7 @@ export const Wordmark = () => (
 
 /**
  * Its sign and name. A project's: the project's name in its colour, then the wordmark; `stacked`, the name above the wordmark
- * beside a sign as high as both, as the sidebar's row. The one above all: the U and the wordmark.
+ * beside a sign as high as both. The one above all: the U and the wordmark.
  */
 export function UltimateName({ project, stacked = false }: Whose & { readonly stacked?: boolean }) {
 	const known = useProject(project);
