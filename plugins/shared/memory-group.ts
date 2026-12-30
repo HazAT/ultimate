@@ -50,8 +50,10 @@ const COMMANDS = "commands";
  */
 export async function limitSession(session: string, signal: AbortSignal | undefined): Promise<void> {
 	endsRather(process.ppid, process.pid);
-	const name = nameOf(process.pid);
 	const before = groupOf(process.pid);
+	// No control groups, as on a Mac: there is nothing to move, nor any /proc to look for what to move.
+	if (before === "") return;
+	const name = nameOf(process.pid);
 	const moves = !before.includes(`/${name}`);
 	const known = new Set([process.pid]);
 	if (moves) {
