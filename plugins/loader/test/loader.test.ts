@@ -39,7 +39,7 @@ it("loads a commit that moved main, a copy of the data first, and tells @ultimat
 	assert.deepEqual(w.server.errors, []);
 });
 
-it("tells @ultimate that a plugin refuses what its newer version stored, which Pi Roam calls loaded", async () => {
+it("tells @ultimate that a plugin refuses what its newer version stored", async () => {
 	const key = '\tkey: ["standing", "slug"],\n});';
 	// With the loader itself: its new code must not take a copy of its own while the old one's load still runs.
 	writeFileSync(
@@ -65,8 +65,9 @@ it("tells @ultimate that a plugin refuses what its newer version stored, which P
 	git(folder, "revert", "--no-edit", "HEAD");
 	const back = git(folder, "rev-parse", "HEAD");
 	const { copy } = await loaded((row) => row.commit === back);
-	const [problem] = await told(/does not answer/);
-	assert.match(problem!, /ultimate\.agent is loaded and does not answer/);
+	// A Pi Roam with the patch object-failures lists the plugin as failing on the server; one without it calls it loaded.
+	const [problem] = await told(/does not answer|ultimate\.agent on the server/);
+	assert.match(problem!, /ultimate\.agent (is loaded and does not answer|on the server)/);
 	assert.match(problem!, /newer than the code's 1/);
 	assert.ok(problem!.includes(copy));
 });
