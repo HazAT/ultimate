@@ -6,17 +6,19 @@ import {
 	method,
 	nul,
 	obj,
+	opt,
 	PersonId,
 	type PiRoamPrincipal,
 	SessionId,
 	type ShareRow,
 	type Static,
+	str,
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { FamilyName } from "./contract.families.ts";
-import { StandingId } from "./contract.ts";
+import { OverviewWanted, StandingId } from "./contract.ts";
 import { agentPlugin } from "./plugin.ts";
 
 export { type Doing, type NowPart, NowParts } from "./contract.now.ts";
@@ -32,6 +34,21 @@ export const GlobalNow = agentPlugin.local("global-now", {
 	params: {},
 	/** `null`: there is none, or it has no session. */
 	members: { read: method(obj({}), union([GlobalUltimate, nul()])) },
+});
+
+/**
+ * What the global @ultimate reads of this Pi, as its tools `memory` and `overview` answer it, for `ultimate.crew` to give
+ * the side chats beside it. Trusted: no caller is checked here.
+ */
+export const GlobalReads = agentPlugin.local("global-reads", {
+	version: 1,
+	params: {},
+	members: {
+		/** Its memory's index, or with `read` those memories whole. */
+		memory: method(obj({ read: opt(arr(str(), { min: 1 })) }), str()),
+		/** This Pi as a whole, or the part asked for. */
+		overview: method(OverviewWanted, str()),
+	},
 });
 
 /** The places with an @ultimate that has had its session made, the global one's among them. */

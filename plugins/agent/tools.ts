@@ -24,6 +24,7 @@ import {
 	CoordinatorNow,
 	type GlobalKind,
 	ModelFields,
+	OverviewWanted,
 	OWN_REPOSITORY_SETTINGS,
 	ProjectReady,
 	ProjectSetup,
@@ -39,7 +40,7 @@ import {
 	StandingKind,
 } from "./contract.ts";
 import { indexLine, MEMORY_RULES, memoryText } from "./memory.ts";
-import { OverviewWanted, State } from "./own.ts";
+import { State } from "./own.ts";
 import { TASTE_INTRO, TASTE_RULE } from "./prompt.ts";
 
 export const REMEMBER = "remember";

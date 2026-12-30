@@ -1,16 +1,7 @@
 // What only this plugin's server and worker share.
-import { arr, bool, described, int, method, obj, oneOf, opt, Server, SessionId, str } from "@earendil-works/pi-roam/v1";
-import { GlobalMemory } from "./contract.ts";
+import { arr, int, method, obj, Server, SessionId, str } from "@earendil-works/pi-roam/v1";
+import { GlobalMemory, OverviewWanted } from "./contract.ts";
 import { agentPlugin } from "./plugin.ts";
-
-/** What the global @ultimate asks the overview for; nothing: a line a project. */
-export const OverviewWanted = obj({
-	project: opt(described(str({ min: 1, max: 200 }), "A project's name or id: that project whole")),
-	show: opt(
-		described(oneOf("runs", "waits", "failed"), "Only the sessions that work now, wait for people, or failed"),
-	),
-	all: opt(described(bool(), "Everything at once, every project whole")),
-});
 
 /** What is true now, for @ultimate's session `session` and its own worker. */
 export const State = agentPlugin.remote("state", {

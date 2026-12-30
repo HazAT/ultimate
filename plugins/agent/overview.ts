@@ -18,7 +18,7 @@ import { type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { asksPeople } from "../shared/questions.ts";
 import type { Doing, GlobalUltimate, NowPart } from "./contract.server.ts";
-import type { OverviewWanted } from "./own.ts";
+import type { OverviewWanted } from "./contract.ts";
 import { type ProjectHere, projectsHere } from "./projects.ts";
 
 type Root = Ctx<PiRoamPrincipal>;

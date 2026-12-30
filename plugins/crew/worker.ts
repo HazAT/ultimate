@@ -75,7 +75,16 @@ import { LIST, targetsOf } from "./reaching.ts";
 import { EDIT } from "./roles.ts";
 import { draftForUltimate } from "./side-tool.ts";
 import { standingOf } from "./standing.ts";
-import { crewTools, passOn, readChat, searchChats, setFamilies } from "./tools.ts";
+import {
+	crewTools,
+	passOn,
+	readChat,
+	reportUp,
+	searchChats,
+	setFamilies,
+	ultimateMemory,
+	ultimateOverview,
+} from "./tools.ts";
 
 const PRINCIPLES_KEY = "principles";
 const OWN_KEY = "project_helpers";
@@ -184,8 +193,21 @@ export default defineFacet((host, self) => {
 			return global;
 		};
 
-		/** Whether this session is a side chat beside the global @ultimate now: who reads it may change, so asked each time. */
-		const besideGlobal = (context: Context) => reach(async (at, ctx) => at.besideGlobal({}, ctx), context);
+		/** Whether this session was a side chat beside the global @ultimate when last asked: its tools follow it. */
+		const beside = part.writable(false);
+		/** Whether it is one now: who reads it may change, so asked each time. The server asks again at each of its tools' calls. */
+		const besideGlobal = async (context: Context) => {
+			const now = await reach(async (at, ctx) => at.besideGlobal({}, ctx), context);
+			beside.set(now);
+			return now;
+		};
+		part.onLive(async (ctx) => {
+			try {
+				if ((await standing()) === "none") await besideGlobal(ctx);
+			} catch (error) {
+				if (!ctx.abortSignal?.aborted) reportError("crew: whether this is a side chat beside Ultimate", error, ctx);
+			}
+		});
 
 		/** The principles, for main conversations of a project with @ultimate. */
 		const principles = section(PRINCIPLES_KEY, async ({ conversationId, shown }, context) => {
@@ -228,6 +250,8 @@ export default defineFacet((host, self) => {
 			if (isSubagent(conversationId)) return undefined;
 			const now = await standing();
 			if (now === undefined) return shownText(shown, SIDE_KEY);
+			// Moved into a project: no longer beside Ultimate.
+			if (now !== "none") beside.set(false);
 			if (now !== "member" && now !== "none") return undefined;
 			if (now === "none") {
 				try {
@@ -235,6 +259,7 @@ export default defineFacet((host, self) => {
 				} catch (error) {
 					// Told only where owners alone read it: not known, not told.
 					context.abortSignal?.throwIfAborted();
+					beside.set(false);
 					reportError("crew: whether this is a side chat beside Ultimate; not told", error, context);
 					return undefined;
 				}
@@ -348,10 +373,20 @@ export default defineFacet((host, self) => {
 					...(mine ? [againWhen([mine], isCoordinator)] : []),
 					...(ultimate ? [againWhen([ultimate], passes)] : []),
 					...(global ? [againWhen([global], passes)] : []),
+					againWhen([beside], (now) => now),
 					...side,
 				),
 				tools: [
 					...draft,
+					...(beside.value && !passes()
+						? [
+								readChat(session),
+								searchChats(session),
+								ultimateMemory(session),
+								ultimateOverview(session),
+								reportUp(session),
+							].map((tool) => switched(tool, nearest, () => nearestOf(held.value, CrewToolsKind)?.thing))
+						: []),
 					...(passes()
 						? [
 								passOn(session),

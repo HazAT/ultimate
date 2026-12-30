@@ -6,6 +6,7 @@ import {
 	agentTool,
 	arr,
 	bool,
+	described,
 	EpochMs,
 	editor,
 	type IdOf,
@@ -29,6 +30,15 @@ import {
 import { ConversationKey, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { agentPlugin } from "./plugin.ts";
+
+/** What the global @ultimate asks the overview for; nothing: a line a project. */
+export const OverviewWanted = obj({
+	project: opt(described(str({ min: 1, max: 200 }), "A project's name or id: that project whole")),
+	show: opt(
+		described(oneOf("runs", "waits", "failed"), "Only the sessions that work now, wait for people, or failed"),
+	),
+	all: opt(described(bool(), "Everything at once, every project whole")),
+});
 
 export const MemoryKind = oneOf("decision", "fact", "lesson", "archive");
 export type MemoryKind = Static<typeof MemoryKind>;

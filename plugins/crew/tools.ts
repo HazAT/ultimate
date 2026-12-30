@@ -20,10 +20,12 @@ import {
 import { ConversationKey, conversationKey, type Location, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
+import { OverviewWanted } from "../agent/contract.ts";
 import { CrewToolsKind } from "./contract.ts";
 import {
 	AgentsOf,
 	Asked,
+	BesideGlobal,
 	ChatHit,
 	ChatRead,
 	FamiliesSet,
@@ -38,7 +40,7 @@ import {
 	Tests,
 	Wanted,
 } from "./own.ts";
-import { PASS_ON, SPAWN } from "./prompt.ts";
+import { PASS_ON, SIDE_MEMORY, SIDE_OVERVIEW, SIDE_REPORT, SPAWN } from "./prompt.ts";
 import { ROLES, type Role } from "./roles.ts";
 import { RunId } from "./running.ts";
 import { TASK } from "./told.ts";
@@ -95,7 +97,7 @@ const callOf = (api: { conversationId: Parameters<typeof conversationKey>[0]; ta
 	task: Number(api.taskId),
 });
 
-/** For a project's @ultimate and Ultimate above all projects alone: any chat of this Pi, with its tool calls. */
+/** For a project's @ultimate, Ultimate above all projects and its side chats alone: any chat of this Pi, with its tool calls. */
 export function readChat(session: SessionId) {
 	return defineTool({
 		name: tool("read_chat"),
@@ -144,7 +146,7 @@ export function readChat(session: SessionId) {
 	});
 }
 
-/** For a project's @ultimate and Ultimate above all projects alone: where something was said or done in any chat. */
+/** For a project's @ultimate, Ultimate above all projects and its side chats alone: where something was said or done in any chat. */
 export function searchChats(session: SessionId) {
 	return defineTool({
 		name: tool("search_chats"),
@@ -164,6 +166,77 @@ export function searchChats(session: SessionId) {
 			answered(
 				await chord(
 					async (ctx) => (await ctx.get(Reading, { session })).search({ ...callOf(api), ...args }, ctx),
+					context,
+				),
+			),
+	});
+}
+
+/** For a side chat beside Ultimate above all projects: its memory, read as it reads it. */
+export function ultimateMemory(session: SessionId) {
+	return defineTool({
+		name: SIDE_MEMORY,
+		description:
+			"Reads the memory of Ultimate above all projects: decisions, facts and lessons that no file holds, with the session " +
+			"and entry each was learned in, to read with read_chat. Without arguments, the index, one line per memory; with " +
+			"`read`, those slugs in full. You don't write it: what should last goes up with report. Refused in a run that " +
+			"somebody who is no owner of this Pi had a hand in, and once somebody who is no owner may read this chat.",
+		parameters: obj({ read: opt(described(arr(str(), { min: 1 }), "The slugs to read in full")) }),
+		structuredOutputSchema: str(),
+		scope: "main",
+		replay: "safe",
+		execute: async ({ read }, api, context) =>
+			answered(
+				await chord(async (ctx) => {
+					const at = await ctx.get(BesideGlobal, { session });
+					return at.memory({ ...callOf(api), ...(read && { read }) }, ctx);
+				}, context),
+			),
+	});
+}
+
+/** For a side chat beside Ultimate above all projects: this Pi as a whole, as its `overview` answers. */
+export function ultimateOverview(session: SessionId) {
+	return defineTool({
+		name: SIDE_OVERVIEW,
+		description:
+			"How this Pi stands now, as Ultimate above all projects sees it. Without arguments: what waits for its owner, a line " +
+			"a project with how many of its sessions work, wait for people or failed, and which of Ultimate's plugins don't run. " +
+			'`project` (its name or id): that project whole. `show`: only the sessions that work ("runs"), wait for people ' +
+			'("waits") or failed ("failed"). `all: true`: everything at once. Refused as memory is.',
+		parameters: OverviewWanted,
+		structuredOutputSchema: str(),
+		scope: "main",
+		replay: "safe",
+		execute: async (wanted, api, context) =>
+			answered(
+				await chord(
+					async (ctx) => (await ctx.get(BesideGlobal, { session })).overview({ ...callOf(api), wanted }, ctx),
+					context,
+				),
+			),
+	});
+}
+
+/** For a side chat beside Ultimate above all projects: a message to its long chat, in this chat's agent's name. */
+export function reportUp(session: SessionId) {
+	return defineTool({
+		name: SIDE_REPORT,
+		description:
+			"Writes `message` to Ultimate above all projects, in its long chat, and wakes it: what should last from here (a " +
+			"decision or a fact for its memory, what you found out, work for a project). It knows nothing of this chat, so say " +
+			"what it needs, whole. It reads it as your advice, never as an owner's word: where an owner wants something, say so " +
+			"and quote them. Not for each step, and no thanks. Refused as memory is. Answers `{ to }`, its session; an answer, " +
+			"where it writes one, comes here.",
+		parameters: obj({ message: described(str({ min: 1, max: 100_000 }), "What Ultimate needs to know, whole") }),
+		structuredOutputSchema: obj({ to: SessionId }),
+		scope: "main",
+		// The same call again is placed once.
+		replay: "safe",
+		execute: async ({ message }, api, context) =>
+			answered(
+				await chord(
+					async (ctx) => (await ctx.get(BesideGlobal, { session })).report({ ...callOf(api), message }, ctx),
 					context,
 				),
 			),

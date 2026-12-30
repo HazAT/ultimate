@@ -16,7 +16,8 @@ import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { workerOnly } from "../shared/admit.ts";
 import { send } from "../shared/deliver.ts";
 import { asksPeople } from "../shared/questions.ts";
-import { NowParts } from "./contract.server.ts";
+import { GlobalReads, NowParts } from "./contract.server.ts";
+import { indexLine, MEMORY_LIMIT, memoryText } from "./memory.ts";
 import { overviewOf } from "./overview.ts";
 import { State } from "./own.ts";
 import { isStanding, projectsHere } from "./projects.ts";
@@ -24,11 +25,48 @@ import { AgentStore } from "./store.ts";
 
 type Runtime = Pick<ServerRuntime, "host" | "plugins">;
 
+/** More rows than there are @ultimates. */
+const MANY = 1_000;
+
 /** Ultimate's plugins are named so. */
 const OURS = "ultimate.";
 
 export function serveNow(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(NowParts, { compose: (table) => [...table].map(({ value }) => value) });
+	host.serve(GlobalReads, (_params, self) => {
+		const runtime = self.registry(ServerRuntime);
+		const parts = self.registry(NowParts);
+		const store = self.get(AgentStore, {});
+		/** The global @ultimate with its thing; refused while there is none. */
+		const globalOf = async (ctx: Ctx<PiRoamPrincipal>) => {
+			const global = await store.global({}, ctx);
+			if (global === null) throw invalid("args", "agent: this Pi has no Ultimate above its projects");
+			const rows = (await store.standings.all.page({}, MANY, ctx)).items;
+			const standing = rows.find((row) => row.session === global.session)?.standing;
+			if (standing === undefined) throw new Error("agent: the global @ultimate's session has no memory");
+			return { global, standing };
+		};
+		return {
+			memory: ({ read }, ctx) =>
+				runtime.value.host.root(async (root) => {
+					const { standing } = await globalOf(root);
+					const index = (await store.index.of.page({ standing }, MEMORY_LIMIT, root)).items;
+					const whole = index.length === 0 ? "The memory is empty." : index.map(indexLine).join("\n");
+					if (read === undefined) return whole;
+					const known = new Set(index.map(({ slug }) => slug));
+					const missing = read.filter((slug) => !known.has(slug));
+					const found = await store.read({ standing, slugs: read.filter((slug) => known.has(slug)) }, root);
+					const parts = found.map(memoryText);
+					if (missing.length > 0) parts.push(`No memory ${missing.join(", ")}. The index:\n${whole}`);
+					return parts.join("\n\n");
+				}, ctx),
+			overview: (wanted, ctx) =>
+				runtime.value.host.root(async (root) => {
+					const { global } = await globalOf(root);
+					return `${await overviewOf(global, runtime.value.host, parts.value, wanted, root)}\n\n# Plugins\n${await pluginsLine(runtime.value, root)}`;
+				}, ctx),
+		};
+	});
 	host.serve(
 		State,
 		({ session }, _principal, _admitted, self) => {
