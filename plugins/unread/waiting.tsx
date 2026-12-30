@@ -216,9 +216,13 @@ function isShown(scroller: HTMLElement, target: Target): boolean {
 	return top !== undefined && top >= shown.top + HIDDEN && top < shown.bottom;
 }
 
+/** How long a target stands in sight on a page that is seen before it counts as reached, and how often that is looked at, in ms. */
+const SEEN = 1_000;
+const LOOK = 250;
+
 /**
- * The first target above what the chat shows, followed as it scrolls and rows come and go; one that comes into sight is
- * `reach`ed.
+ * The first target above what the chat shows, followed as it scrolls and rows come and go; one that stood in sight for a
+ * moment is `reach`ed: not one the chat passed on its way, nor one that came while nobody looked.
  */
 function useFirstAbove(
 	session: SessionId,
@@ -235,7 +239,6 @@ function useFirstAbove(
 			frame = 0;
 			const scroller = scrollerOf(session, main);
 			if (scroller === null) return setFirst(undefined);
-			for (const target of targets) if (isShown(scroller, target)) reached.current(target);
 			setFirst(targets.find((target) => !isShown(scroller, target) && isAbove(scroller, target)));
 		};
 		const soon = () => {
@@ -247,7 +250,18 @@ function useFirstAbove(
 		chat.addEventListener("scroll", soon, { capture: true, passive: true });
 		window.addEventListener("resize", soon);
 		look();
+		const since = new Map<Target, number>();
+		const seen = setInterval(() => {
+			const scroller = scrollerOf(session, main);
+			for (const target of targets) {
+				if (scroller === null || document.visibilityState !== "visible" || !isShown(scroller, target))
+					since.delete(target);
+				else if (!since.has(target)) since.set(target, performance.now());
+				else if (performance.now() - since.get(target)! >= SEEN) reached.current(target);
+			}
+		}, LOOK);
 		return () => {
+			clearInterval(seen);
 			cancelAnimationFrame(frame);
 			rows.disconnect();
 			chat.removeEventListener("scroll", soon, { capture: true });
