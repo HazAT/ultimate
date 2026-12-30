@@ -42,11 +42,11 @@ import { installPackages, topsOf } from "./packages.ts";
 import { type Source, sourcesOf } from "./places.ts";
 import { loaderPlugin } from "./plugin.ts";
 import {
-	applyOf,
 	CUT_LINES,
 	failingOf,
 	linesOf,
 	messageId,
+	ownApply,
 	type Problem,
 	problemsOf,
 	problemText,
@@ -327,10 +327,9 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			// The first look: what runs was built from these files when the Pi started or they were installed.
 			if (before === undefined) return write(row);
 			const loads = await self.tx(async (tx) => (await tx.page(loaded, query(Loaded), 100)).items, ctx);
-			// The last apply's sessions and steps, if it was this repository's load.
-			const ours = { ...seen, lastApply: applyOf(seen.lastApply, folder, loads) };
-			const problems = problemsOf(ours, names, before.at).filter(({ cut }) => cut === undefined);
-			const failed = [...failingOf(ours, names, before.at)].map((plugin) => names.get(plugin) ?? plugin);
+			const own = ownApply(seen.lastApply, folder, loads);
+			const problems = problemsOf(seen, names, before.at, own).filter(({ cut }) => cut === undefined);
+			const failed = [...failingOf(seen, names, before.at)].map((plugin) => names.get(plugin) ?? plugin);
 			reload.check(folder, seen.lastApply, { failed, lines: linesOf(problems) });
 
 			let changed: readonly string[] | undefined;
@@ -339,11 +338,11 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				if (!looked.has(folder) && epochNow() - before.at < LEFT)
 					await tellLate({ ...before, ultimate }, files, ctx);
 				looked.add(folder);
-				await tellNews({ ...before, ultimate }, problemsOf(ours, names, before.at), ctx);
+				await tellNews({ ...before, ultimate }, problemsOf(seen, names, before.at, own), ctx);
 				// Checked out late, or an apply that got lost or cut a session off: committed, and still not what runs.
-				const failing = failingOf(ours, names, before.at);
+				const failing = failingOf(seen, names, before.at);
 				// One that only doesn't answer may do so because its repair never reached it.
-				const broken = failingOf({ ...ours, silent: new Map(), objects: [] }, names, before.at);
+				const broken = failingOf({ ...seen, silent: new Map(), objects: [] }, names, before.at);
 				const left = marks().dirty.filter((plugin) => names.has(plugin) && !broken.has(plugin));
 				if (left.length > 0) why.set(folder, caughtUp.has(commit) ? WAITS.apply : WAITS.rest);
 				else why.delete(folder);

@@ -48,22 +48,21 @@ function cutOff(step: string, hosts: readonly AppliedHost[]): ReadonlySet<Applie
 }
 
 /**
- * `lastApply` if it is the load of `folder`: the newest load of the repositories (`loads`, each by its folder and when it
- * began) that began before it settled. Its sessions and steps are no plugin's, so they are that repository's alone to tell:
- * another one's @ultimate would hear of a load it had nothing to do with, under its own older commit.
+ * Whether `lastApply` was the load of `folder`: the newest of all repositories' loads (`loads`, each by its folder and when
+ * it began), begun before it settled. Its sessions and steps are no plugin's, so they are that repository's alone to tell:
+ * another one's @ultimate would hear of a load it had nothing to do with, under its own older commit. One that began a
+ * load since has told them already, or never will: nobody else takes them over.
  */
-export function applyOf(
+export function ownApply(
 	lastApply: ApplyRecord | null,
 	folder: string,
 	loads: readonly { readonly folder: string; readonly at: EpochMs }[],
-): ApplyRecord | null {
-	if (lastApply === null) return null;
-	const before = loads.filter(({ at }) => at <= lastApply.appliedAt);
-	const newest = before.reduce<(typeof loads)[number] | undefined>(
+): boolean {
+	const newest = loads.reduce<(typeof loads)[number] | undefined>(
 		(a, b) => (a === undefined || b.at > a.at ? b : a),
 		undefined,
 	);
-	return newest?.folder === folder ? lastApply : null;
+	return lastApply !== null && newest?.folder === folder && newest.at <= lastApply.appliedAt;
 }
 
 /** Where a plugin fails, by the kind of host. */
@@ -94,13 +93,15 @@ export function failingOf(
 }
 
 /**
- * What fails of `plugins` (Pi Roam's names of them, with ours) since they were loaded at `since`.
+ * What fails of `plugins` (Pi Roam's names of them, with ours) since they were loaded at `since`; the last apply's sessions
+ * and steps, which name no plugin, only where it was this repository's load (`own`, see `ownApply`).
  * Of a page's errors only those an owner's page hit while drawing: the text is the page's, and an agent reads it.
  */
 export function problemsOf(
 	{ failures, pageErrors, lastApply, silent, objects }: Seen,
 	plugins: ReadonlyMap<string, string>,
 	since: EpochMs,
+	own = true,
 ): readonly Problem[] {
 	const found = new Map<string, string>();
 	const cut: Problem[] = [];
@@ -117,7 +118,7 @@ export function problemsOf(
 	};
 	for (const { host, failed } of failures) fails(WHERE[host.kind], failed);
 	fails(WHERE.session, unbuilt(lastApply, since));
-	if (lastApply !== null && lastApply.appliedAt >= since) {
+	if (own && lastApply !== null && lastApply.appliedAt >= since) {
 		for (const { name, hosts } of lastApply.steps) {
 			const lost = cutOff(name, hosts);
 			// Most sessions say the same, but not all.
