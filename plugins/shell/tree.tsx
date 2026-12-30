@@ -699,10 +699,11 @@ export function GlobalRow({
 	return (
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
-				<div className={tree.lead}>
-					<Standing model={standingModel} row={row} />
-					<NewSession model={places} project={pi} />
-				</div>
+				<Standing
+					add={<NewSession className={tree.inHead} model={places} project={pi} />}
+					model={standingModel}
+					row={row}
+				/>
 				{loose.length === 0 ? null : (
 					<div className={`${tree.rows} ${tree.chats} ${tree.loose}`}>
 						{loose.map((each) => (
