@@ -196,15 +196,19 @@ function useChoice(): boolean | undefined {
 
 type Places = ReadonlyMap<Element, { readonly top: number; readonly height: number }>;
 
-/** The sidebar's parts from top to bottom, each project one of its own, and where they are in the window. */
+/** The sidebar's parts from top to bottom, each project and each group's row one of its own, and where they are in the window. */
 const placesOf = (rail: HTMLElement): Places =>
 	new Map(
-		[...rail.children]
-			.flatMap((part) => (part.querySelector(":scope > [data-ultimate-project]") ? [...part.children] : [part]))
-			.map((part) => {
-				const { top, height } = part.getBoundingClientRect();
-				return [part, { top, height }];
-			}),
+		partsOf(rail).map((part) => {
+			const { top, height } = part.getBoundingClientRect();
+			return [part, { top, height }];
+		}),
+	);
+
+/** What stands in `parent`: a part that holds projects or groups, as a group does, is what it holds. */
+const partsOf = (parent: Element): Element[] =>
+	[...parent.children].flatMap((part) =>
+		part.querySelector(":scope > :is([data-ultimate-project], [data-ultimate-group])") ? partsOf(part) : [part],
 	);
 
 /** Scrolls the sidebar up; in a project longer than the window only as far as the row of `shown` stays in sight. */
