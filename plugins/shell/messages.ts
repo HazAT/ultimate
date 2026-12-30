@@ -1,5 +1,14 @@
+import { formatTime } from "@earendil-works/pi-roam/v1";
 import type { PluginsStatus } from "@earendil-works/pi-roam/v1/control";
 import { shellPlugin } from "./plugin.ts";
+
+const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+/** When something started: the time alone on the same day. */
+const when = (at: number) =>
+	formatTime(
+		at,
+		new Date(at).toDateString() === new Date().toDateString() ? CLOCK : { day: "numeric", month: "short", ...CLOCK },
+	);
 
 /** Pi Roam gives the reason of a failed run as a short code: `model_error`. */
 const spoken = (code: string) => code.replaceAll("_", " ");
@@ -84,6 +93,7 @@ export const messages = shellPlugin.messages({
 		failed: "failed",
 		stuck: "stuck",
 		failedBy: spoken,
+		workingFor: (span: string, at: number) => `Working for ${span} · started ${when(at)}`,
 		memory: "Project memory",
 		onGithub: (name: string) => `Open ${name} on GitHub`,
 		worksWith: (name: string) => `works with ${name}`,
@@ -221,6 +231,7 @@ export const messages = shellPlugin.messages({
 		failed: "gescheitert",
 		stuck: "steckt fest",
 		failedBy: (code: string) => FAILED_BY[code] ?? spoken(code),
+		workingFor: (span: string, at: number) => `Arbeitet seit ${span} · begonnen ${when(at)}`,
 		memory: "Projektgedächtnis",
 		onGithub: (name: string) => `${name} auf GitHub öffnen`,
 		worksWith: (name: string) => `arbeitet mit ${name}`,

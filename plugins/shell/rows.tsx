@@ -9,6 +9,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { Step } from "../branches/contract.ts";
 import { isAway, Label, OnMachine, useStopReason } from "../branches/contract.web.ts";
 import { useRunningTests } from "../crew/contract.web.ts";
+import { duration } from "../shared/duration.ts";
 import { Elapsed } from "../shared/elapsed.tsx";
 import { unmarked } from "../shared/first-words.ts";
 import { Check } from "../shared/icons.tsx";
@@ -297,7 +298,12 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const { t } = useMessages(messages);
 	const stopReason = useStopReason();
 	const name = row?.name ?? branch.title;
-	const title = [name, useRowTitle(row, state)].filter(Boolean).join("\n");
+	const now = useContext(MinuteNow);
+	// While it works or tests, the minutes since it started stand where its age stands at rest.
+	const works = row !== undefined && !isFinished(branch.state) && state !== "landing" && isAtWork(state, row);
+	const span = minutes(now - branch.startedAt);
+	const working = works ? t("workingFor", span, branch.startedAt) : undefined;
+	const title = [name, working, useRowTitle(row, state)].filter(Boolean).join("\n");
 	const machine = useContext(MachinesNow).at(branch.machineId);
 	const machineSays = machine && <OnMachine machine={machine} whole={isAway(branch)} />;
 	/** Why it stopped, else why it could not start, else why its session's run failed. */
@@ -326,6 +332,8 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const age =
 		state === "landing" ? null : row === undefined || isFinished(branch.state) ? (
 			<TimeAgo at={endedAt(item)} className={styles.age} />
+		) : works ? (
+			<span className={styles.age}>{span}</span>
 		) : (
 			<Since row={row} state={state} />
 		);
@@ -371,6 +379,9 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 		</div>
 	);
 }
+
+/** Whole minutes, as the age writes them: "27m", "1h 5m". */
+const minutes = (ms: number) => (ms < 60_000 ? "0m" : duration(Math.floor(ms / 60_000) * 60_000));
 
 /** The end of a coordinator's row: its age, and how much waits. */
 const AgeNow = createContext<ReactNode>(null);
