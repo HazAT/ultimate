@@ -56,7 +56,7 @@ export async function chatOf(
 	const entries = conversation === undefined ? [] : await entriesOf(session, conversation, ctx);
 	const others: Steps[] = [];
 	if (helpers !== undefined)
-		for (const { conversation: other, name } of await othersOf(session, conversation, ctx))
+		for (const { conversation: other, name } of await othersOf(session, conversation, helpers, ctx))
 			try {
 				others.push({ conversation: other, name, steps: stepsOf(await entriesOf(session, other, ctx)) });
 			} catch (error) {
@@ -74,17 +74,28 @@ const stepsOf = (entries: readonly EntryRecord[]) => {
 	return steps.steps;
 };
 
-/** The conversations of `session` but `main`: its helpers' and threads', archived or not, oldest first. */
-async function othersOf(session: SessionId, main: ConversationKey | undefined, ctx: Ctx<PiRoamPrincipal>) {
+/**
+ * The conversations of `session` but `main`: its helpers' and threads', archived or not, oldest first; a list that can't be
+ * read goes to `failed`.
+ */
+async function othersOf(
+	session: SessionId,
+	main: ConversationKey | undefined,
+	failed: (error: unknown) => void,
+	ctx: Ctx<PiRoamPrincipal>,
+) {
 	const agent = await agentsOf(session, ctx);
 	if (agent === undefined) return [];
 	// By key: a helper that finished between the two looks is in both, the later one counts. Followed only while watched.
 	const rows = new Map<ConversationKey, string>();
-	for (const list of [agent.conversations, agent.archivedSubagents]) {
-		const watched = await list.watch(ctx);
-		await watched.stop();
-		for (const { conversation, name } of watched.value.rows) rows.set(conversation, name);
-	}
+	for (const list of [agent.conversations, agent.archivedSubagents])
+		try {
+			const watched = await list.watch(ctx);
+			await watched.stop();
+			for (const { conversation, name } of watched.value.rows) rows.set(conversation, name);
+		} catch (error) {
+			failed(error);
+		}
 	if (main !== undefined) rows.delete(main);
 	return [...rows].map(([conversation, name]) => ({ conversation, name })).reverse();
 }
