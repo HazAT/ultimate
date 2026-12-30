@@ -445,6 +445,47 @@
 	}
 }
 
+/* The arrow is a key as those on the shelf beside it and at a chat's top right: as high, in the same colours, and it goes down
+ * when pressed. It is Pi Roam's own button, so its look is set here. */
+[data-transcript-scroller] ~ * > [data-transcript-to-end] > button {
+	box-sizing: border-box;
+	inline-size: var(--u-cell, 1.5rem);
+	min-inline-size: 0;
+	block-size: var(--u-cell, 1.5rem);
+	min-block-size: 0;
+	margin-block-end: var(--u-key, 0px);
+	padding: 0;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	box-shadow: 0 var(--u-key, 0px) 0 var(--u-key-edge, transparent);
+	color: var(--semantic-color-text-secondary);
+	transition:
+		translate 90ms ease-out,
+		box-shadow 90ms ease-out,
+		background-color 150ms;
+
+	/* Elanor draws its ground here. */
+	&::before {
+		display: none;
+	}
+	&:hover {
+		background: var(--semantic-color-background-fill-secondary-hover);
+		color: var(--semantic-color-text-primary);
+	}
+
+	&:active {
+		translate: 0 var(--u-key, 0px);
+		box-shadow: none;
+		transition-duration: 0ms;
+	}
+
+	& svg {
+		inline-size: 0.875rem;
+		block-size: 0.875rem;
+	}
+}
+
 /* The line over the chat's foot, with the helpers or who is here, stands on a ground of its own, so that no words show beside
  * it. The ground is the list's: the arrow stands on it. In reader mode there is no such line. What the list draws of it goes
  * down as a value: a rule that ends below this `:has()` would have the whole chat styled anew with each word. */
@@ -454,7 +495,7 @@
 
 		/* With a message box nothing else stands at that line's end but, rarely, an agent's rights: the arrow does. */
 		&:has(+ * [data-composer]):not(:has(+ * [data-coding-elevated])) {
-			--ultimate-arrow: calc((var(--transcript-dock-overlap, 0px) - var(--semantic-dimension-size-medium)) / 2);
+			--ultimate-arrow: calc((var(--transcript-dock-overlap, 0px) - var(--u-cell, 1.5rem)) / 2);
 		}
 	}
 
@@ -465,7 +506,7 @@
 
 		/* The arrow stands at the end of the shelf there (`ultimate.subagents`), which keeps room for it while it shows. */
 		&:has(~ [data-composer]):not(:has([data-coding-elevated])) [data-ultimate-shelf][data-arrow] {
-			padding-inline-end: calc(var(--semantic-dimension-size-medium) + var(--semantic-dimension-space-gap-small));
+			padding-inline-end: calc(var(--u-cell, 1.5rem) + 0.5rem);
 		}
 	}
 }

@@ -20,6 +20,16 @@
 	display: none;
 }
 
+/* Its room at the end lies over what floats there, which takes the press: only the keys do. */
+:where([data-main-foot] > * > *):has(> .shelf),
+.shelf {
+	pointer-events: none;
+}
+
+.shelf > * {
+	pointer-events: auto;
+}
+
 .shelf > :first-child:not(:only-child) {
 	flex: 1;
 }
@@ -31,7 +41,7 @@
 /* Without a message box, as for who may only read, reader mode's button floats over the shelf's end. It makes room for itself
  * only where Share stands beside the shelf. */
 :has(> [data-ultimate-reader-controls="shell"]) {
-	--reader-room: calc(var(--semantic-dimension-size-medium) + 2 * var(--semantic-dimension-space-gap-small));
+	--reader-room: calc(var(--u-cell, var(--semantic-dimension-size-medium)) + 0.5rem);
 }
 
 :where([data-main-foot] > * > *):has(~ [data-coding-here]) {
@@ -139,23 +149,17 @@
 	color: inherit;
 }
 
-/* The line. */
+/* The line: a key as the others on the shelf, as high, in the same colours. */
 .button {
 	--behind: var(--fill);
-	--fill: color-mix(
-		in oklab,
-		var(--semantic-color-background-fill-secondary) 40%,
-		var(--semantic-color-background-canvas)
-	);
+	--fill: var(--semantic-color-background-surface);
 
-	position: relative;
 	display: flex;
 	box-sizing: border-box;
 	align-items: center;
 	inline-size: fit-content;
 	max-inline-size: 100%;
-	/* What the chat keeps free for it. */
-	block-size: var(--semantic-dimension-size-small);
+	block-size: var(--u-cell, var(--semantic-dimension-size-small));
 	margin: 0;
 	padding: 0 0.5rem 0 0.25rem;
 	border: 1px solid var(--semantic-color-border-secondary);
@@ -167,11 +171,7 @@
 
 .button:hover,
 .button[data-popup-open] {
-	--fill: color-mix(
-		in oklab,
-		var(--semantic-color-background-fill-secondary) 80%,
-		var(--semantic-color-background-canvas)
-	);
+	--fill: var(--semantic-color-background-fill-secondary-hover);
 }
 
 .button .tile {

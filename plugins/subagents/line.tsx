@@ -122,7 +122,7 @@ function Line({ session, rows, open }: LineProps) {
 	return (
 		<div className={styles.line} data-subagents-bar="" ref={line}>
 			<Popover.Root popup={popup}>
-				<Popover.Trigger className={styles.button} data-subagents-summary="">
+				<Popover.Trigger className={styles.button} data-subagents-summary="" data-ultimate-key="">
 					<Summary rows={useSettled(rows)} session={session} />
 					<Chevron />
 				</Popover.Trigger>

@@ -44,7 +44,7 @@ function Bar({ session }: { readonly session: SessionId }) {
 		<AboveComposer>
 			<div className={styles.line} ref={line}>
 				<Popover.Root popup={popup}>
-					<Popover.Trigger className={styles.bar} data-goals-bar={goal.goal}>
+					<Popover.Trigger className={styles.bar} data-goals-bar={goal.goal} data-ultimate-key="">
 						<Progress goal={goal} />
 						<Chevron />
 					</Popover.Trigger>
