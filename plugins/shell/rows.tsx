@@ -203,7 +203,15 @@ export function Stuck({ count }: { readonly count: number }) {
  * The Ultimate above all projects: its name is the wordmark, with its + and access mark beside it, and its age at the end
  * of that line; below them, while there is something to say, its state and what it asks.
  */
-export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly model: RailModel }) {
+export function Standing({
+	row,
+	model,
+	add,
+}: {
+	readonly row: WorkspaceRow;
+	readonly model: RailModel;
+	readonly add: ReactNode;
+}) {
 	const asking = useContext(AskingNow);
 	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
 	const machine = useMachineOf(row.workspace);
@@ -228,7 +236,9 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 				data-ultimate-state={state}
 				title={title}
 			>
-				<RailRowView model={own} row={named} />
+				<StandingAdd value={add}>
+					<RailRowView model={own} row={named} />
+				</StandingAdd>
 				{below ? (
 					<p className={styles.below}>
 						<Word row={row} state={state} />
@@ -245,11 +255,16 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 	);
 }
 
-/** The end of the global Ultimate's name: its age, and how much waits. */
+/** The + beside the global Ultimate's access mark, as a project's beside its own. */
+const StandingAdd = createContext<ReactNode>(null);
+
+/** The end of the global Ultimate's name: its +, its age, and how much waits. */
 function StandingEnd({ row }: { readonly row: RailRow }) {
 	const state = stateOf(row as WorkspaceRow, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
+	const add = useContext(StandingAdd);
 	return row.kind === "workspace" ? (
 		<span className={tree.end}>
+			{add}
 			<Since row={row} state={state} />
 			<UnreadEnd row={row} />
 		</span>
