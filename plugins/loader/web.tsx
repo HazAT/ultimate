@@ -16,7 +16,7 @@ function ProblemCard({ entry }: EntryRendererProps<LoadProblem>) {
 	const { t } = useMessages(messages);
 	const { kind, commit, lines, cut } = entry.data;
 	const alone = cut?.alone === true;
-	const titles = cut?.sessions.flatMap(({ title }) => title || []) ?? [];
+	const titles = cut?.sessions.filter(({ title }) => title !== "") ?? [];
 	const lost = cut === undefined ? "" : t("lost", titles, cut.sessions.length - titles.length);
 	return (
 		<EventCard

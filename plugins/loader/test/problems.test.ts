@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { AppliedHost, ApplyRecord, EpochMs, HostFailures } from "@earendil-works/pi-roam/v1";
-import { problemsOf } from "../problems.ts";
+import { applyOf, problemsOf } from "../problems.ts";
 
 const took = (host: string): AppliedHost => ({ kind: "reloaded", host, failed: [] });
 const failed = (host: string, line: string): AppliedHost => ({ kind: "failed", host, lines: [line] });
@@ -63,4 +63,25 @@ it("tells a store that failed to start once, where Pi Roam lists its plugin as f
 	// A Pi Roam that doesn't list it, and a session's process, which it never lists so.
 	assert.deepEqual(keys([], "server"), ["ultimate.crew.store server"]);
 	assert.deepEqual(keys([listed], "session"), ["ultimate.crew on the server", "ultimate.crew.store session"]);
+});
+
+it("tells a load's sessions only to the repository whose load it was", () => {
+	const lastApply = { appliedAt: 30, steps: [{ name: "workers", hosts: [took("x"), EPIPE] }], stopped: null };
+	const apply = lastApply as unknown as ApplyRecord;
+	// Another repository loaded the day before, this one just now; a person's Apply later counts for the newest load.
+	const loads = [
+		{ folder: "/other", at: 10 as EpochMs },
+		{ folder: "/this", at: 20 as EpochMs },
+		{ folder: "/later", at: 40 as EpochMs },
+	];
+	assert.equal(applyOf(apply, "/this", loads), apply);
+	assert.equal(applyOf(apply, "/other", loads), null);
+	assert.equal(applyOf(apply, "/later", loads), null);
+	assert.equal(applyOf(null, "/this", loads), null);
+	// What once happened: the other repository's @ultimate was told of the cut-off session, under its own old commit.
+	const seen = { failures: [], pageErrors: [], silent: new Map(), objects: [] };
+	const keys = (folder: string) =>
+		problemsOf({ ...seen, lastApply: applyOf(apply, folder, loads) }, new Map(), 10 as EpochMs).map(({ key }) => key);
+	assert.deepEqual(keys("/this"), ["cut a"]);
+	assert.deepEqual(keys("/other"), []);
 });

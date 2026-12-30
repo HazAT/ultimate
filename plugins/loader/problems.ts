@@ -47,6 +47,25 @@ function cutOff(step: string, hosts: readonly AppliedHost[]): ReadonlySet<Applie
 	return new Set(hosts.filter((host) => host.kind === "failed" && CUT.test(host.lines.join("\n"))));
 }
 
+/**
+ * `lastApply` if it is the load of `folder`: the newest load of the repositories (`loads`, each by its folder and when it
+ * began) that began before it settled. Its sessions and steps are no plugin's, so they are that repository's alone to tell:
+ * another one's @ultimate would hear of a load it had nothing to do with, under its own older commit.
+ */
+export function applyOf(
+	lastApply: ApplyRecord | null,
+	folder: string,
+	loads: readonly { readonly folder: string; readonly at: EpochMs }[],
+): ApplyRecord | null {
+	if (lastApply === null) return null;
+	const before = loads.filter(({ at }) => at <= lastApply.appliedAt);
+	const newest = before.reduce<(typeof loads)[number] | undefined>(
+		(a, b) => (a === undefined || b.at > a.at ? b : a),
+		undefined,
+	);
+	return newest?.folder === folder ? lastApply : null;
+}
+
 /** Where a plugin fails, by the kind of host. */
 const WHERE = { server: "on the server", web: "on the page", session: "in sessions" };
 
@@ -183,9 +202,10 @@ export function problemText({ kind, commit, lines, cut }: LoadProblem, copy: str
 }
 
 function cutText(sessions: readonly CutSession[], own: string): string {
-	const names = sessions.map(({ session, title }) => {
+	const names = sessions.map(({ session, title, project }) => {
 		if (session === "") return "- a session that not everyone who reads here may open: say no more of it here";
-		return session === own ? "- this session, yours" : `- "${title}", session ${session}`;
+		if (session === own) return "- this session, yours";
+		return `- "${title}", session ${session}${project === undefined ? "" : `, in another project, "${project}"`}`;
 	});
 	return [
 		"These sessions lost their connection during the load and restart by themselves; a tool call under way there may have been cut off:",

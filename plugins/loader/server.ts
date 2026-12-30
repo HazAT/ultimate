@@ -28,18 +28,21 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { NowParts } from "../agent/contract.now.ts";
+import { mainOf } from "../shared/agents.ts";
 import { isClosed } from "../shared/closed.ts";
-import { deliver } from "../shared/deliver.ts";
+import { deliver, type Report } from "../shared/deliver.ts";
 import { unlessEnded } from "../shared/errors.ts";
 import { git, tipOf } from "../shared/git.ts";
 import { changedIn, hasCommit, lacking, landedIn, locksOf, movedAt, parentOf, uncommitted } from "./checkout.ts";
 import { type CutSession, type LoadProblem, LoadProblemEntry } from "./contract.ts";
 import { copyStores, dropOldCopies } from "./copies.ts";
+import { Notes } from "./notes.ts";
 import { changedAt, failedObjects, loadedAnew, type ObjectFailure, reachesObjects } from "./objects.ts";
 import { installPackages, topsOf } from "./packages.ts";
 import { type Source, sourcesOf } from "./places.ts";
 import { loaderPlugin } from "./plugin.ts";
 import {
+	applyOf,
 	CUT_LINES,
 	failingOf,
 	linesOf,
@@ -116,7 +119,9 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const send = async (root: Ctx<PiRoamPrincipal>) => {
 				const entry = { kind: LoadProblemEntry.kind, data: about };
 				const text = problemText(about, row.copy, session);
-				await deliver({ session, id, text, entry }, { plugin: loaderPlugin.name, name: "Loader" }, root);
+				// Nothing to repair: news for its next run, which wakes nobody (a coordinator that doesn't go on is told of by `branches`).
+				const once = about.cut?.alone ? leaveNote : undefined;
+				await deliver({ session, id, text, entry }, { plugin: loaderPlugin.name, name: "Loader" }, root, once);
 				await self.tx(async (tx) => {
 					const now = await tx.get(loaded, { folder });
 					if (about.kind === "failed" && now?.commit === about.commit)
@@ -128,8 +133,13 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				if (!ctx.abortSignal?.aborted) reportError("loader: telling @ultimate", error, ctx);
 			});
 		};
-		/** `sessions` as everybody who reads session `reader` may know them. */
-		const named = (sessions: readonly string[], reader: SessionId | "", ctx: Ctx<PiRoamPrincipal>) =>
+		/** `sessions` as everybody who reads session `reader`, @ultimate of `project`, may know them. */
+		const named = (
+			sessions: readonly string[],
+			reader: SessionId | "",
+			project: WorkspaceId,
+			ctx: Ctx<PiRoamPrincipal>,
+		) =>
 			runtime.value.host.root(
 				(root) =>
 					Promise.all(
@@ -139,7 +149,14 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 								session === reader ||
 								(reader !== "" && !(await isClosed({ session, project: reader }, runtime.value.host, root)));
 							if (!known) return { session: "", title: "" };
-							return { session, title: (await root.get(Workspace, { workspace: session })).info.value.name };
+							const { name: title, parent } = (await root.get(Workspace, { workspace: session })).info.value;
+							// Every project's @ultimate has the same title.
+							if (parent === null || parent === project) return { session, title };
+							return {
+								session,
+								title,
+								project: (await root.get(Workspace, { workspace: parent })).info.value.name,
+							};
 						}),
 					),
 				ctx,
@@ -148,7 +165,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		const onWay = new Map<string, { readonly commit: string; readonly keys: Set<string> }>();
 		/** Tells what of `problems`, those of the commit in `row`, wasn't told and isn't on its way. */
 		const tellNews = async (row: LoadedRow, problems: readonly Problem[], ctx: Ctx<PiRoamPrincipal>) => {
-			const { folder, commit, told, ultimate } = row;
+			const { folder, commit, told, ultimate, project } = row;
 			const last = onWay.get(folder);
 			const way = last?.commit === commit ? last.keys : new Set<string>();
 			onWay.set(folder, { commit, keys: way });
@@ -158,7 +175,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const lost = news.flatMap(({ cut }) => cut ?? []);
 			const failed = news.filter(({ cut }) => cut === undefined);
 			const alone = failed.length === 0;
-			const cut = { sessions: await named(lost, ultimate, ctx), alone };
+			const cut = { sessions: await named(lost, ultimate, project, ctx), alone };
 			for (const key of keys) way.add(key);
 			const lines = alone ? CUT_LINES : linesOf(failed);
 			void tell(row, { kind: "failed", commit, lines, ...(lost.length > 0 && { cut }) }, keys, ctx);
@@ -309,8 +326,11 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const before = await self.tx((tx) => tx.get(loaded, { folder }), ctx);
 			// The first look: what runs was built from these files when the Pi started or they were installed.
 			if (before === undefined) return write(row);
-			const problems = problemsOf(seen, names, before.at).filter(({ cut }) => cut === undefined);
-			const failed = [...failingOf(seen, names, before.at)].map((plugin) => names.get(plugin) ?? plugin);
+			const loads = await self.tx(async (tx) => (await tx.page(loaded, query(Loaded), 100)).items, ctx);
+			// The last apply's sessions and steps, if it was this repository's load.
+			const ours = { ...seen, lastApply: applyOf(seen.lastApply, folder, loads) };
+			const problems = problemsOf(ours, names, before.at).filter(({ cut }) => cut === undefined);
+			const failed = [...failingOf(ours, names, before.at)].map((plugin) => names.get(plugin) ?? plugin);
 			reload.check(folder, seen.lastApply, { failed, lines: linesOf(problems) });
 
 			let changed: readonly string[] | undefined;
@@ -319,11 +339,11 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				if (!looked.has(folder) && epochNow() - before.at < LEFT)
 					await tellLate({ ...before, ultimate }, files, ctx);
 				looked.add(folder);
-				await tellNews({ ...before, ultimate }, problemsOf(seen, names, before.at), ctx);
+				await tellNews({ ...before, ultimate }, problemsOf(ours, names, before.at), ctx);
 				// Checked out late, or an apply that got lost or cut a session off: committed, and still not what runs.
-				const failing = failingOf(seen, names, before.at);
+				const failing = failingOf(ours, names, before.at);
 				// One that only doesn't answer may do so because its repair never reached it.
-				const broken = failingOf({ ...seen, silent: new Map(), objects: [] }, names, before.at);
+				const broken = failingOf({ ...ours, silent: new Map(), objects: [] }, names, before.at);
 				const left = marks().dirty.filter((plugin) => names.has(plugin) && !broken.has(plugin));
 				if (left.length > 0) why.set(folder, caughtUp.has(commit) ? WAITS.apply : WAITS.rest);
 				else why.delete(folder);
@@ -566,6 +586,13 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		});
 	});
 });
+
+/** Leaves `report` in its session's main conversation without a run. */
+async function leaveNote({ session, id, text, entry }: Report, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+	const conversation = await mainOf(session, ctx);
+	if (conversation === undefined) throw new Error(`loader: session ${session} has no main conversation`);
+	await (await ctx.get(Notes, { session })).leave({ conversation, id, text, data: entry?.data ?? null }, ctx);
+}
 
 /** The newest value of one of Pi Roam's records. */
 async function latest<T>(attach: FollowAttach<T>, ctx: Ctx<PiRoamPrincipal>) {
