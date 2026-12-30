@@ -31,7 +31,8 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
 - `scripts/install/`, `scripts/release`, `scripts/npm-package`: the one command that installs Pi Roam where it is missing and turns it into Ultimate, what makes the branch `roam-release` it installs from,
   and npm's package `ultimate` of each release (`scripts/README.md`). `ultimate.setup` does the rest in the Pi. A release, and a publish on npm, are the maintainer's decision.
 - `scripts/check.sh`: who uses whom among the plugins (`plugins/boundaries.mjs` holds the order: another plugin only through its
-  `contract*.ts`, `shared` knows none), types and lint of all of `plugins/`, then the core tests of the plugins a change touches; the lander runs it.
+  `contract*.ts`, `shared` knows none), stored data raised above version 1 without a way up from an older store (`plugins/versions.mjs`:
+  Chord would refuse that store while the plugin still lists as loaded), types and lint of all of `plugins/`, then the core tests of the plugins a change touches; the lander runs it.
   A change that picks no test takes seconds; one that does may wait for another run: give `bash` a `timeout` of 1800.
 
 ## References (read-only, never edit)
