@@ -2,17 +2,24 @@
 // device by itself. A group is a row as a project's is, its sign the colours of its projects. A project is dragged onto
 // another to make a group of the two, onto a group to join it, onto "Projects" to leave it; a group is dragged up or
 // down among the groups. On a phone, where the page gets no drag, the project's ⋯ has "Group…" instead.
+import { IconButton } from "@earendil-works/elanor-react";
 import { bool, type Context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
+	ActionRow,
 	ChoiceRow,
+	DeleteIcon,
+	EditIcon,
 	ErrorLine,
 	InputRow,
 	KeyboardArrowDownIcon,
 	LayersIcon,
+	Menu,
+	MoreHorizIcon,
 	RowList,
 	RowSheet,
 	useAction,
 	useMessages,
+	useNarrowViewport,
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
@@ -28,7 +35,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { Folded } from "./marks.tsx";
+import { Count, NewsDot } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import { type Group, ProjectGroups } from "./preferences.ts";
@@ -186,7 +193,11 @@ type HeadProps = {
 	readonly sum: { readonly working: boolean; readonly waits: number; readonly news: number };
 };
 
-/** A group's row: the colours of its projects, its name, and folded what its projects have for this person. */
+/**
+ * A group's row, laid out as a project's: its sign the colours of its projects, the caret in its place on a hover; its
+ * name; at its end, folded, what its projects have for this person, then how many it holds, and ⋯ in that number's place
+ * on a hover (on a phone always, after it). A press anywhere but ⋯ folds it.
+ */
 function GroupHead({ group, groups, hues, folded, onFold, sum }: HeadProps) {
 	const { t } = useMessages(messages);
 	const renaming = groups?.renaming === group.id;
@@ -199,28 +210,30 @@ function GroupHead({ group, groups, hues, folded, onFold, sum }: HeadProps) {
 			))}
 		</span>
 	);
+	const name = (name: string | undefined) => {
+		groups.rename(undefined);
+		if (name !== undefined && name !== group.name) groups.edit((now) => renamed(now, group.id, name));
+	};
 	if (renaming)
 		return (
 			<div className={styles.head} data-ultimate-group-head={group.id}>
-				{mosaic}
-				<NameField
-					name={group.name}
-					onDone={(name) => {
-						groups.rename(undefined);
-						if (name !== undefined && name !== group.name) groups.edit((now) => renamed(now, group.id, name));
-					}}
-				/>
+				<span className={styles.lead}>{mosaic}</span>
+				<NameField name={group.name} onDone={name} />
 			</div>
 		);
 	return (
-		<button
-			aria-expanded={!folded}
+		// biome-ignore lint/a11y/noStaticElementInteractions: the fold is its button; a press elsewhere on the row is a shortcut.
+		// biome-ignore lint/a11y/useKeyWithClickEvents: the fold is its button, which the keyboard reaches.
+		<div
 			className={styles.head}
 			data-ultimate-group-head={group.id}
 			draggable
 			onClick={(event) => {
-				// The second press of a double click renames: it folds nothing.
-				if (event.detail < 2) onFold(!folded);
+				// The second press of a double click renames: it folds nothing. Nor does ⋯, nor its menu or sheet, whose presses
+				// come here through React from outside the row.
+				const { target, currentTarget } = event;
+				if (event.detail > 1 || !(target instanceof Element) || !currentTarget.contains(target)) return;
+				if (!target.closest("[data-ultimate-group-more]")) onFold(!folded);
 			}}
 			onDoubleClick={(event) => {
 				if (!(event.target as Element).closest(`.${styles.name}`)) return;
@@ -229,28 +242,119 @@ function GroupHead({ group, groups, hues, folded, onFold, sum }: HeadProps) {
 				groups.rename(group.id);
 			}}
 			title={t("groupHint")}
-			type="button"
 		>
-			{mosaic}
+			<IconButton
+				aria-expanded={!folded}
+				aria-label={t(folded ? "groupShow" : "groupHide", group.name)}
+				className={styles.lead}
+				data-ultimate-group-fold=""
+				density="compact"
+				hierarchy="tertiary"
+				onClick={(event) => {
+					event.stopPropagation();
+					onFold(!folded);
+				}}
+			>
+				{mosaic}
+				<span aria-hidden className={styles.caret}>
+					<KeyboardArrowDownIcon />
+				</span>
+			</IconButton>
 			<span className={styles.name}>{group.name}</span>
 			<span className={styles.end}>
-				{folded ? (
-					<>
-						{sum.working ? (
-							<span
-								aria-label={t("someoneWorks")}
-								className={`${rail.square} ${styles.working}`}
-								data-working=""
-								role="img"
-							/>
-						) : null}
-						<Folded of={{ waits: sum.waits, news: sum.news }} />
-					</>
-				) : null}
-				<span className={styles.number}>{hues.length}</span>
-				<KeyboardArrowDownIcon className={styles.chevron} />
+				<span className={rail.headEnd}>
+					{folded && sum.working ? (
+						<span
+							aria-label={t("someoneWorks")}
+							className={`${rail.square} ${styles.working}`}
+							data-working=""
+							role="img"
+						/>
+					) : null}
+					{folded ? <Count of={sum.waits} /> : null}
+					<span className={styles.number}>{hues.length}</span>
+					{folded && sum.news > 0 ? <NewsDot label={t("toRead", sum.news)} /> : null}
+				</span>
+				<GroupMore group={group} groups={groups} />
 			</span>
-		</button>
+		</div>
+	);
+}
+
+/** A group's ⋯: Rename, and Remove group, which puts its projects back under "Projects". A menu, on a phone a sheet. */
+function GroupMore({ group, groups }: { readonly group: Group; readonly groups: Groups }) {
+	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
+	const [open, setOpen] = useState(false);
+	const remove = () => groups.edit((now) => now.filter(({ id }) => id !== group.id));
+	const trigger = {
+		"aria-label": t("groupActions", group.name),
+		className: styles.more,
+		"data-ultimate-group-more": "",
+		hierarchy: "tertiary",
+	} as const;
+	if (narrow)
+		return (
+			<>
+				<IconButton {...trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+					<MoreHorizIcon />
+				</IconButton>
+				{open ? (
+					<RowSheet
+						data={{ "data-ultimate-group-sheet": group.id }}
+						Icon={LayersIcon}
+						line={t("groupLine")}
+						onClose={() => setOpen(false)}
+						onRename={async (name) => {
+							if (name.trim() !== "") groups.edit((now) => renamed(now, group.id, name.trim()));
+						}}
+						title={group.name}
+					>
+						{({ close, rename }) => (
+							<RowList>
+								<ActionRow Icon={EditIcon} label={t("groupRename")} onChoose={rename} plain />
+								<ActionRow
+									danger
+									Icon={DeleteIcon}
+									label={t("groupRemove")}
+									onChoose={() => {
+										remove();
+										close();
+									}}
+								/>
+							</RowList>
+						)}
+					</RowSheet>
+				) : null}
+			</>
+		);
+	return (
+		<Menu.Root>
+			<Menu.Trigger render={<IconButton {...trigger} density="compact" />}>
+				<MoreHorizIcon />
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4}>
+					<Menu.Popup data-ultimate-group-menu={group.id}>
+						<Menu.Item
+							data-ultimate-group-rename=""
+							icon={<EditIcon />}
+							onClick={() => setTimeout(() => groups.rename(group.id))}
+						>
+							{t("groupRename")}
+						</Menu.Item>
+						<Menu.Item
+							className={styles.danger}
+							data-ultimate-group-remove=""
+							icon={<DeleteIcon />}
+							onClick={remove}
+						>
+							{t("groupRemove")}
+						</Menu.Item>
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
 	);
 }
 
