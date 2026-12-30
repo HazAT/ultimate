@@ -79,8 +79,10 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* As a square at a project's name: its size is given there, by the row of them. */
 .working {
 	--dot: var(--semantic-color-text-secondary);
+	--square: 0.4375rem;
 }
 
 .chevron {
