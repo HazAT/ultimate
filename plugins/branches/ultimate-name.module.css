@@ -16,7 +16,8 @@
 	font-size: 0.5625rem;
 }
 
-.tile > [data-ultimate-project-sign] > :first-child {
+/* Its letters or shape keep a margin; an icon drawn in colours of its own fills the tile as it is. */
+.tile > [data-ultimate-project-sign] > :first-child:not(img) {
 	margin: 0.125rem;
 }
 
@@ -61,7 +62,7 @@
 	flex: none;
 }
 
-/* Two lines beside a sign in their middle, as the sidebar's row: its name, and below it the wordmark. */
+/* Two lines beside a sign in their middle: its name, and below it the wordmark. */
 .name[data-stacked] {
 	gap: 0.5rem;
 	min-block-size: 2.25rem;

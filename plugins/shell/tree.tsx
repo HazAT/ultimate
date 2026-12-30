@@ -1,7 +1,7 @@
 // A project with @ultimate, as a tree: one line drops from @ultimate's tile, the sessions people started hang on it first,
 // then everybody working for it, each with their helpers one step further in. The line ends in what landed and what was
 // concluded; below it stand the project's things. Things of the project's own plugins stand apart, below the tree, at every detail.
-import { type KindName, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type EpochMs, type KindName, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import {
 	type CodingRailSection,
@@ -9,6 +9,7 @@ import {
 	type RailRow,
 	RailRowView,
 } from "@earendil-works/pi-roam/v1/web/coding";
+import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type CSSProperties, memo, useContext, useMemo } from "react";
 import { StandingKind } from "../agent/contract.ts";
 import { type BranchId, RepositoryKind } from "../branches/contract.ts";
@@ -16,11 +17,23 @@ import { type Elsewhere, isAway, OnMachine, useElsewhere } from "../branches/con
 import { GoalsKind } from "../goals/contract.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { SpecialistsKind } from "../specialists/contract.ts";
+import { HUE as SPECIALIST_HUE } from "../specialists/contract.web.ts";
 import { Apps } from "./apps.tsx";
 import { Ended, NewSession, OneLine } from "./groups.tsx";
 import { Helpers } from "./helpers.tsx";
 import { Links } from "./links.tsx";
-import { AskingNow, Count, HeadNow, MachinesNow, MinuteNow, TestingNow, UnreadOf, useInWords } from "./marks.tsx";
+import {
+	AskingNow,
+	type AtWork,
+	Count,
+	HeadNow,
+	MachinesNow,
+	MinuteNow,
+	TestingNow,
+	UnreadOf,
+	useAtWorkInWords,
+	useInWords,
+} from "./marks.tsx";
 import { messages } from "./messages.ts";
 import type { Fold } from "./on-top.ts";
 import { byNeed, foldedOf, helpersOf } from "./order.ts";
@@ -42,10 +55,11 @@ import {
 	type Item,
 	Lander,
 	Lead,
+	leadSays,
 	Reasons,
 	Standing,
 	Stuck,
-	Touched,
+	useReasons,
 	useStandingModel,
 	Word,
 } from "./rows.tsx";
@@ -54,13 +68,14 @@ import {
 	type Asking,
 	forYouIn,
 	goalWaits,
+	isAtWork,
 	isFinished,
+	isUnread,
 	NOTHING_FOR_YOU,
 	type State,
 	stateOf,
 	useAsked,
 	useThere,
-	workingIn,
 } from "./states.ts";
 import { useStill } from "./still.ts";
 import { Gone, type Tab, useTellTabs } from "./tabs-now.ts";
@@ -102,6 +117,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 	const grouping = model.source.useGrouping();
 	const pins = useShownPins();
 	const inWords = useInWords();
+	const atWorkInWords = useAtWorkInWords();
 	const there = useThere(branches);
 	const narrow = useNarrowViewport();
 	const now = useContext(MinuteNow);
@@ -254,27 +270,81 @@ export const ProjectBlock = memo(function ProjectBlock({
 	// Only whether the line is there waits; its number is that of now.
 	const { shown: hasStuck } = useStill(hidden > 0);
 	const seen = [...rows.keys()].flatMap((session) => shownRow(session) ?? []);
-	// What @ultimate asks counts here; that it has news its state below the name says. Folded, the rest counts too.
-	const leads = forYouIn(unreads, lead === undefined ? [] : [lead.workspace]);
+	// Folded, what is new to read in the rest counts here; @ultimate's news always does, as its line below the name has no dot.
 	const rest = open
 		? NOTHING_FOR_YOU
 		: forYouIn(
 				unreads,
 				seen.flatMap(({ workspace }) => (workspace === ultimate ? [] : [workspace])),
-				goalWaits(project, you),
 			);
-	// Folded, an @ultimate at rest with nothing new for this person says nothing below the name: its age ends the name's line.
-	// Not in the project one is in, folded too. Whether it rests waits while rows keep their places; going there doesn't.
-	const { shown: rests } = useStill(
-		lead !== undefined &&
-			stateOf(lead, asking, testing, now) === "idle" &&
-			(unreads.get(lead.workspace)?.news ?? 0) === 0,
+	// Who works or waits for this person: @ultimate first and the lander last, both at rest too; between them its
+	// coordinators from the oldest, so none moves when another rests, then anybody else. Its specialists, oldest first too.
+	const atWorkAt = (
+		session: string,
+		who: AtWork["who"],
+		working: boolean,
+		{ hue = null, more = 0, always = false }: { hue?: AtWork["hue"]; more?: number; always?: boolean } = {},
+	): AtWork[] => {
+		const waits = (unreads.get(session as WorkspaceId)?.waits ?? 0) + more;
+		return working || waits > 0 || always ? [{ session, who, hue, working, waits }] : [];
+	};
+	const atWorkNow: AtWork[] = [
+		...(lead === undefined
+			? []
+			: atWorkAt(lead.workspace, "ultimate", isAtWork(stateOf(lead, asking, testing, now), lead), {
+					more: goalWaits(project, you),
+					always: true,
+				})),
+		...branches.toReversed().flatMap(({ branch }) => {
+			const item = items.get(branch);
+			if (item === undefined || isFinished(item.branch.state)) return [];
+			const session = item.row?.workspace ?? `branch ${branch}`;
+			return atWorkAt(session, "branch", isAtWork(item.state, item.row), { hue: item.branch.hue });
+		}),
+		// One square per specialist. Chats come newest first; session ids grow with time.
+		...specialists
+			.toSorted((a, b) => (a.chats.at(-1) ?? "").localeCompare(b.chats.at(-1) ?? ""))
+			.flatMap(({ id }) => {
+				const own = (chatsOf.get(id) ?? []).flatMap((session) => others.get(session) ?? []);
+				const working = own.some((each) => isAtWork(stateOf(each, asking, testing, now), each));
+				const more = own.reduce((sum, { workspace }) => sum + (unreads.get(workspace)?.waits ?? 0), 0);
+				return atWorkAt(`specialist ${id}`, "specialist", working, { hue: SPECIALIST_HUE, more });
+			}),
+		...[...others.values()].flatMap((each) =>
+			chats.has(each.workspace)
+				? []
+				: atWorkAt(each.workspace, "other", isAtWork(stateOf(each, asking, testing, now), each)),
+		),
+		...(lander === undefined
+			? []
+			: atWorkAt(
+					"lander",
+					"lander",
+					handed.some(({ state }) => state === "landing"),
+					{ always: true },
+				)),
+	];
+	// An @ultimate with no word for its state and nothing to ask this person says nothing below the name: the project's age
+	// ends the name's line, and its blue dot that. Whether it says nothing waits while rows keep their places.
+	const leadState = lead === undefined ? undefined : stateOf(lead, asking, testing, now);
+	const { shown: quiet } = useStill(
+		lead !== undefined && leadState !== undefined && !leadSays(lead, leadState, asking),
 	);
-	const quiet = !open && !here && rests;
+	const leadForYou = lead === undefined ? undefined : unreads.get(lead.workspace);
+	const leadNew = leadState !== undefined && isUnread(leadState, leadForYou);
+	// Why its news is marked takes the place of the line below the name.
+	const marked = useReasons(lead) !== "";
+	// It rests since the last of its sessions did.
+	const restsSince = Math.max(
+		0,
+		...seen.map(({ presence }) => (presence.kind === "present" ? presence.touchedAt : 0)),
+	);
 	const head = {
-		forYou: { waits: leads.waits + rest.waits, news: rest.news },
-		working: workingIn(seen),
-		age: quiet && lead !== undefined ? <Touched row={lead} /> : null,
+		forYou: { waits: 0, news: rest.news + (leadNew ? (leadForYou?.news ?? 0) : 0) },
+		fresh: leadNew,
+		atWork: atWorkNow,
+		age: quiet && restsSince > 0 ? <TimeAgo at={restsSince as EpochMs} className={styles.age} /> : null,
+		add: quiet && open ? <NewSession className={tree.inHead} model={model} project={row.workspace} /> : null,
 		look,
 		here,
 	};
@@ -331,16 +401,20 @@ export const ProjectBlock = memo(function ProjectBlock({
 				>
 					<div
 						className={styles.projectRow}
-						data-ultimate-lead={lead === undefined || quiet ? undefined : ""}
+						data-ultimate-lead={lead === undefined || (quiet && !marked) ? undefined : ""}
 						data-ultimate-tree={open && !bare ? "" : undefined}
 						style={{ "--hue": look.hue } as CSSProperties}
-						title={inWords(head.forYou)}
+						title={
+							[atWorkInWords(atWorkNow), inWords(head.forYou, leadNew ? "unread" : undefined)]
+								.filter(Boolean)
+								.join(", ") || undefined
+						}
 					>
 						<HeadNow value={head}>
 							<RailRowView model={headModel} row={row} />
 						</HeadNow>
 						{lead === undefined || quiet ? null : (
-							<Lead row={lead}>
+							<Lead row={lead} works={atWorkNow.some(({ working }) => working)}>
 								{open ? <NewSession className={tree.inLead} model={model} project={row.workspace} /> : null}
 							</Lead>
 						)}
@@ -378,12 +452,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 								)}
 								{lander === undefined ? null : (
 									<div>
-										<Lander
-											handed={handed}
-											landed={itemsOf(ended("landed"))[0]}
-											model={rowModel}
-											row={lander}
-										/>
+										<Lander handed={handed} model={rowModel} row={lander} />
 										{landing.length === 0 ? null : (
 											<ul aria-label={t("handed")} className={tree.line}>
 												{branchRows(landing)}
@@ -630,10 +699,11 @@ export function GlobalRow({
 	return (
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
-				<div className={tree.lead}>
-					<Standing model={standingModel} row={row} />
-					<NewSession model={places} project={pi} />
-				</div>
+				<Standing
+					add={<NewSession className={tree.inHead} model={places} project={pi} />}
+					model={standingModel}
+					row={row}
+				/>
 				{loose.length === 0 ? null : (
 					<div className={`${tree.rows} ${tree.chats} ${tree.loose}`}>
 						{loose.map((each) => (

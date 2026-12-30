@@ -5,9 +5,6 @@ import {
 	ErrorLine,
 	inEffectOf,
 	type MakeProps,
-	RowHeading,
-	RowList,
-	RowNote,
 	type ThingSettingsProps,
 	useAction,
 	useLinks,
@@ -18,26 +15,27 @@ import {
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
-import { Fragment, useState } from "react";
+import { type ComponentType, useState } from "react";
+import { Branch } from "../shared/icons.tsx";
+import { UltimateMark } from "../shared/mark.tsx";
+import { Intro, Page, Row, type SetAt, Strip, Table } from "../shared/settings-look.tsx";
 import {
 	FAMILY_NAMES,
 	type Families,
 	FamiliesKind,
-	type FamilyName,
 	helpersIn,
 	NO_FAMILIES,
 	ROW_NAMES,
 	type RowName,
 } from "./families.ts";
 import { messages } from "./messages.ts";
+import { ROLE_SIGNS } from "./signs.tsx";
 
 const READ = ["families"] as const;
 
 /** A row as people read it: names, the same in every language. */
 const titleOf = (row: RowName) =>
-	row === "ultimate" ? "Ultimate" : row === "coordinator" ? "Coordinators" : ofFamily(row);
-const ofFamily = (family: FamilyName) =>
-	`${family[0]!.toUpperCase()}${family.slice(1)} · ${helpersIn(family).join(", ")}`;
+	row === "ultimate" ? "Ultimate" : row === "coordinator" ? "Coordinators" : `${row[0]!.toUpperCase()}${row.slice(1)}`;
 
 export function FamiliesSettings({
 	held,
@@ -50,12 +48,18 @@ export function FamiliesSettings({
 	const listed = useThings(workspace, { kind: FamiliesKind });
 	// The whole Pi's is the one its plugin made, and fixed.
 	const row = listed.kind === "ready" ? listed.rows.find((each) => each.thing === thing) : undefined;
+	// What a project's own is compared with: the whole Pi's, which it overrides. A guest who can't read that sees none.
+	const pi = listed.kind === "ready" ? listed.rows.find((each) => each.fixed) : undefined;
+	const own = row && !row.fixed;
+	const above = useThing(FamiliesKind, workspace, own && pi ? idOf(FamiliesKind, pi) : undefined, READ);
 	return (
 		<Rows
+			above={above.kind === "ready" ? above.held.data.families : undefined}
 			error={error}
 			families={held.data.families}
+			from={row !== undefined && row.from !== null}
 			onSet={edit && ((family, model) => void overlap((ctx) => edit.setFamily({ family, model }, ctx)))}
-			own={row && !row.fixed}
+			own={own}
 			workspace={workspace}
 		/>
 	);
@@ -81,14 +85,21 @@ function FromThing({ thing, ...props }: MakeFamilies & { readonly thing: ThingId
 		({ families }) => families,
 		NO_FAMILIES,
 	);
-	return start === undefined ? null : <MakeForm {...props} start={start} />;
+	return start === undefined ? null : <MakeForm {...props} above={start} start={start} />;
 }
 
-function MakeForm({ workspace, blocked, onState, start }: MakeFamilies & { readonly start: Families }) {
+function MakeForm({
+	workspace,
+	blocked,
+	onState,
+	start,
+	above,
+}: MakeFamilies & { readonly start: Families; readonly above?: Families }) {
 	const [families, setFamilies] = useState(start);
 	useMakeState(onState, () => ({ kind: "ready", input: { families } }), [families]);
 	return (
 		<Rows
+			above={above}
 			families={families}
 			onSet={blocked ? undefined : (family, model) => setFamilies((now) => ({ ...now, [family]: model }))}
 			own
@@ -97,16 +108,37 @@ function MakeForm({ workspace, blocked, onState, start }: MakeFamilies & { reado
 	);
 }
 
-/** Ultimate, the coordinators and the four families; `own`: a project's, not the whole Pi's, `undefined` while that isn't known. */
+const SIGNS: Readonly<Record<RowName, ComponentType>> = {
+	ultimate: UltimateMark,
+	coordinator: Branch,
+	review: ROLE_SIGNS.reviewer,
+	fast: ROLE_SIGNS.worker,
+	tiny: ROLE_SIGNS.scout,
+	design: ROLE_SIGNS.designer,
+};
+
+const same = (a: ModelChoice | null, b: ModelChoice | null) =>
+	a === b ||
+	(a !== null && b !== null && a.provider === b.provider && a.model === b.model && a.thinking === b.thinking);
+
+/**
+ * Ultimate, the coordinators and the four families, a table each of those you talk to and of the helpers. `own`: a
+ * project's, not the whole Pi's, `undefined` while that isn't known; `above`: the whole Pi's, which a project's own is
+ * compared with; `from`: shown below where it lives, where Pi Roam's own line says whose it is.
+ */
 function Rows({
 	families,
+	above,
 	own,
+	from = false,
 	workspace,
 	onSet,
 	error,
 }: {
 	readonly families: Families;
+	readonly above?: Families | undefined;
 	readonly own: boolean | undefined;
+	readonly from?: boolean;
 	readonly workspace: WorkspaceId;
 	/** None: read only. */
 	readonly onSet: ((row: RowName, model: Families[RowName]) => void) | undefined;
@@ -115,38 +147,76 @@ function Rows({
 	const { t } = useMessages(messages);
 	const offered = useSessionModels(workspace, "new");
 	const failed = offered.kind === "failed" ? offered.error : offered.kind === "unavailable" ? offered.why : undefined;
+	const changed = ROW_NAMES.filter((name) => above !== undefined && !same(families[name], above[name])).length;
+	const set = (name: RowName): { at: SetAt; text: string } =>
+		families[name] === null
+			? { at: "none", text: t("setNone") }
+			: !own
+				? { at: "pi", text: t("setPi") }
+				: above === undefined
+					? { at: "pi", text: t("setOwn") }
+					: same(families[name], above[name])
+						? { at: "pi", text: t("setSame") }
+						: { at: "changed", text: t("setChanged") };
+	const columns = { who: t("colWho"), value: [t("colModel"), t("colThinking")], set: t("colSet") };
+	const rows = (names: readonly RowName[]) =>
+		names.map((name) => (
+			<Row
+				data={{ "data-crew-family": name }}
+				key={name}
+				line={
+					name === "ultimate"
+						? "@ultimate"
+						: name === "coordinator"
+							? t("coordinatorLine")
+							: helpersIn(name).join(", ")
+				}
+				name={titleOf(name)}
+				set={set(name)}
+				Sign={SIGNS[name]}
+				value={
+					<ModelPicker
+						models={offered.kind === "ready" ? offered.rows : undefined}
+						value={families[name]}
+						variant="ghost"
+						{...(onSet && {
+							onChange: (model: ModelChoice) => onSet(name, model),
+							onNone: () => onSet(name, null),
+						})}
+					/>
+				}
+				whole={name === "ultimate"}
+			/>
+		));
 	return (
-		<>
-			{own === undefined ? null : <RowNote>{t(own ? "familiesOwnNote" : "familiesNote")}</RowNote>}
-			{ROW_NAMES.map((name) => (
-				<Fragment key={name}>
-					{name === FAMILY_NAMES[0] ? (
-						<section>
-							<RowHeading>{t("helpers")}</RowHeading>
-							<RowNote>{t("helpersNote")}</RowNote>
-							<RowNote>{t("familiesSee")}</RowNote>
-						</section>
-					) : null}
-					<section data-crew-family={name}>
-						<RowHeading>{titleOf(name)}</RowHeading>
-						{name === "ultimate" ? <RowNote>{t("ultimateNote")}</RowNote> : null}
-						{name === "coordinator" ? <RowNote>{t("coordinatorNote")}</RowNote> : null}
-						<RowList>
-							<ModelPicker
-								models={offered.kind === "ready" ? offered.rows : undefined}
-								value={families[name]}
-								variant="rows"
-								{...(onSet && {
-									onChange: (model: ModelChoice) => onSet(name, model),
-									onNone: () => onSet(name, null),
-								})}
-							/>
-						</RowList>
-					</section>
-				</Fragment>
-			))}
+		<Page>
+			{own === undefined || (!own && from) ? null : (
+				<Strip
+					count={own && above !== undefined ? t("changedOf", changed, ROW_NAMES.length) : undefined}
+					line={t(own ? "familiesOwnLine" : "familiesPiLine")}
+					own={own}
+					title={t(own ? "familiesOwnTitle" : "familiesPiTitle")}
+				/>
+			)}
+			<Intro
+				label={t("howItApplies")}
+				line={t("familiesIntro")}
+				notes={[
+					...(own ? [t("familiesOwnNote")] : []),
+					t("familiesWhen"),
+					t("familiesNone"),
+					t("familiesChat"),
+					t("familiesSee"),
+				]}
+			/>
+			<Table columns={columns} hint={t("talkCount")} title={t("talk")}>
+				{rows(["ultimate", "coordinator"])}
+			</Table>
+			<Table columns={columns} hint={t("familiesCount", FAMILY_NAMES.length)} title={t("helpers")}>
+				{rows(FAMILY_NAMES)}
+			</Table>
 			<ErrorLine text={error ?? failed} />
-		</>
+		</Page>
 	);
 }
 

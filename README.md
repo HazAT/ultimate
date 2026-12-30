@@ -17,6 +17,8 @@ in. There, choose a model provider; the rest sets itself up. **It gives this cod
   `~/Library/LaunchAgents/dev.ultimate.pi-roam.plist`, which starts it when you log in. It takes over from the next start; the Pi that runs now goes on as it is. Where there is no
   systemd for the user, as in most containers, it says so: then `pi-roam` starts it after a restart. Without a terminal, or with `--yes`, a new install takes the default; one from before this question doesn't get a service
   unasked. `ULTIMATE_AT_BOOT=yes` or `no` answers it beforehand.
+- **Without systemd's user manager, as on a Mac,** agents' commands run without a memory limit, and what a finished branch left running isn't ended. Previews end by themselves;
+  everything else an agent starts in the background it ends before it submits or concludes, as its prompt tells it there.
 - **The command `ultimate`:** a link `~/.local/bin/ultimate`, beside `pi-roam`, to the command in its folder. Where something else has that name, it stays, and the command says so.
 - **The port:** where the default Pi's 8799 is taken by another program, it takes a free port and keeps it as `port` in the Pi's `pi.json`, and says which.
 - **Models found on the machine,** in the order the first page offers them, the first one recommended: Claude Code (the `claude` command and `claude auth status`), Codex (`codex login status`, or
@@ -24,6 +26,8 @@ in. There, choose a model provider; the rest sets itself up. **It gives this cod
 - **Its last lines:** the link, which signs you in once within 10 minutes and only on this machine; `pi-roam login --link` for a new one; `pi-roam login --radius` to open it on a phone or another computer
   (a Radius account; it shows a QR code); and what starts Pi Roam after a restart. pi.dev's installer's own lines on PATH, starting Pi Roam and Radius are left out, as this command does or says that.
 - **`ultimate status`:** how both stand, changing nothing: Pi Roam's version and build, with our patches or not, whether it runs, whether this command installed it; Ultimate's release and how many of its plugins run; what fails.
+- **`ultimate repair`:** has the running Pi's setup give Ultimate above all projects its Admin role back now, where it lost it, and says whether it had it. Nothing after `undo`. It asks the setup over the Pi's socket, so it works on any Pi that runs
+  `ultimate.setup`, wherever its plugins come from: `node ultimate.mjs repair` with `PI_ROAM` naming the command `pi-roam`.
 
 - **Update:** run the same command again, or `ultimate update` (below). Running it twice, or again after it was cut off, doubles nothing.
   Where the new version brings or changes packages, it restarts Pi Roam and says so.

@@ -11,6 +11,7 @@ import { Chevron } from "../shared/icons.tsx";
 import { messages } from "./messages.ts";
 import styles from "./run-line.module.css";
 import { nameOf, type Run, type RunLineProps, type RunStep } from "./run-line-part.ts";
+import { RunPictures } from "./run-pictures.tsx";
 import { CurrentStep, Thoughts, UnfoldedStep } from "./run-steps.tsx";
 import { categoryOf, countsOf, currentStep, hasFailed, plainThought } from "./run-words.ts";
 
@@ -23,7 +24,7 @@ export const OurRunLine = (props: RunLineProps) => (
 /** The steps of the runs a person unfolded, for the page's life: a line leaves the list and comes back as it was. */
 const unfolded = new Set<string>();
 
-function Line({ run: source, root, conversation }: RunLineProps) {
+function Line({ run: source, root, session, conversation }: RunLineProps) {
 	const { t } = useMessages(messages);
 	const run = useSyncExternalStore(source.subscribe, source.get);
 	const { working, steps } = run;
@@ -85,6 +86,7 @@ function Line({ run: source, root, conversation }: RunLineProps) {
 					</button>
 				</div>
 			) : null}
+			{open ? null : <RunPictures conversation={conversation} session={session} steps={steps} />}
 			{live && !open ? (
 				<div className={styles.live} data-tucking={tucking ? "" : undefined}>
 					<div>

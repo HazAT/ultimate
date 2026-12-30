@@ -1,6 +1,7 @@
 /* A run's line and what stands below it. */
 .run {
 	--quiet: color-mix(in oklab, var(--u-muted) 70%, transparent);
+	container: run / inline-size;
 	position: relative;
 	isolation: isolate;
 	min-inline-size: 0;
@@ -285,6 +286,99 @@
 
 	& > p[data-newest] {
 		color: color-mix(in oklab, var(--u-foreground) 90%, transparent);
+	}
+}
+
+/* The pictures it saw, small under its folded line, with the words. Above what presses the line, as each opens itself. */
+.pictures {
+	position: relative;
+	z-index: 2;
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ultimate-gap-near);
+	inline-size: fit-content;
+	max-inline-size: calc(100% - 1.375rem);
+	margin: var(--ultimate-gap-near) 0 0 1.375rem;
+}
+
+.thumb {
+	display: block;
+	flex: 0 1 auto;
+	min-inline-size: 1.5rem;
+	max-inline-size: 6rem;
+	block-size: 3rem;
+	overflow: hidden;
+	margin: 0;
+	padding: 0;
+	border: 1px solid color-mix(in oklab, var(--u-line) 80%, transparent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--u-terminal);
+	cursor: zoom-in;
+	transition: border-color 150ms;
+
+	&[data-state] {
+		inline-size: 4.5rem;
+		cursor: default;
+	}
+
+	&[data-state="loading"] {
+		animation: pulse 1.6s ease-in-out infinite;
+	}
+
+	&:hover:not([data-state]) {
+		border-color: color-mix(in oklab, var(--u-brand) 60%, transparent);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--semantic-color-focus-ring);
+		outline-offset: 2px;
+	}
+
+	& > img {
+		display: block;
+		inline-size: 100%;
+		block-size: 100%;
+		object-fit: cover;
+		object-position: top;
+	}
+}
+
+.more {
+	flex: none;
+	block-size: 3rem;
+	min-inline-size: 3rem;
+	padding: 0 0.5rem;
+	border: 1px solid var(--u-line);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--u-background);
+	color: var(--u-muted);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-code);
+	cursor: zoom-in;
+
+	&:hover {
+		border-color: color-mix(in oklab, var(--u-muted) 60%, transparent);
+		color: var(--u-foreground);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--semantic-color-focus-ring);
+		outline-offset: 2px;
+	}
+}
+
+/* Wide: six, and the key to the rest. Narrow: three. */
+.more[data-shown="3"] {
+	display: none;
+}
+
+@container run (width < 30rem) {
+	.pictures > .thumb:nth-child(n + 4),
+	.more[data-shown="6"] {
+		display: none;
+	}
+
+	.more[data-shown="3"] {
+		display: block;
 	}
 }
 

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChangesKey } from "../branches/contract.web.ts";
 import { useTask } from "../crew/contract.web.ts";
 import { Chevron } from "../shared/icons.tsx";
+import { ShownInBox } from "../transcript/contract.web.ts";
 import { SubagentList } from "./list.tsx";
 import { messages } from "./messages.ts";
 import { Role, Standing, Tile } from "./parts.tsx";
@@ -27,11 +28,12 @@ export const SubagentsDock = ({ session }: { readonly session: SessionId }) => (
 	</>
 );
 
-/** On a phone the key to a coordinator's changes stands at its end. */
+/** On a phone the keys to what the chat showed and to a coordinator's changes stand at its end. */
 function SubagentsLine({ session }: { readonly session: SessionId }) {
 	return (
 		<div className={styles.both}>
 			<Subagents session={session} />
+			<ShownInBox session={session} />
 			<ChangesKey at="box" session={session} />
 		</div>
 	);

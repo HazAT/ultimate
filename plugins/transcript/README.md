@@ -9,6 +9,8 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **Above who is speaking**, as a divider across the chat, what changed at that run: another model or thinking level, or the provider's cache missed. It is [`ultimate.context`](../context/README.md)'s.
 - **A run is one line.** While the agent works it begins with what the agent does right now ("Reading", "Scripting"), counts what it did so far and shows the step it is on with its newest thoughts. Done, one quiet line stays ("Worked · 3 reads · 1 command · 9 steps · 1m 3s"). A press unfolds the
   steps in the chat.
+- **The pictures an agent saw** in a run (a file it read, a screenshot, a board, a video's frames: whatever a tool answered with a picture) stand small under its folded line, done or still at work, the newest as soon as it was read: six, three where
+  the chat is narrow, and a key with the number of the rest. A press opens one large, and steps through all of the run's. Opened, the run shows them in their steps instead. They are read only once the line comes near the screen, as small copies.
 - **Tool calls** are cards: a line with a sign, words, figures and time, which opens to what the tool was given and gave back. A command shows its programs, an edit its diff, a script its code and calls.
   One that failed has a second line with the start of why: a command's last line, a script's error, else the first line of what the tool or the harness said.
 - **A command that runs** counts how long it has run, then how long it may still take: until its `sleep` is over or its `timeout` ends it, else "/ 10m", the tool's limit. In the opened card the step that runs
@@ -23,6 +25,12 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **A band of light** along the foot of the message box says that the agent of this chat works, also while you type. With reduced motion it stands still.
 - **A link to a thing** (a widget, a document, a board) in an answer, a question, a to-do or any other card opens it in a tab beside the chat, as "Showed something" does; pressed again it shows that tab. The chat stays where it was. On a phone the
   thing is a tab of its own beside the chat's. Ctrl, ⌘ or the middle button open its own page in a new browser tab. In the Inbox a link in a question or a to-do opens its chat with the thing beside it.
+- **What the chat showed** stands at its top right, where the chat is wide enough beside its column of text: each thing an agent showed beside it (`open`: a widget, a document, a board), once, the newest first, as a small
+  live picture of the thing's own view with its name, its kind and when it was shown last. Of several things with one name only the newest stands, as an agent often makes a new one in place of the one before. A press opens it
+  beside the chat, as its "Shown" row does. The key above them folds them, for this person on this device in every chat. Where the chat is narrower it is the key alone, which opens the list over the chat; on a phone that
+  key stands above the message box of the session's own chat, in other chats at their top. A coordinator's key to its changes stands beside it. A chat that showed nothing has neither, and takes no room.
+  Each reader puts away what they no longer want there, with the key on a thing's corner (always there on a touch screen) or its menu (a right click, a long press): it leaves the strip for "Put away N" at its end, which
+  unfolds to their names, each to open or bring back. It is the reader's alone, in this session, on every device; the thing, its "Shown" row and the chat stay as they are. Nothing leaves the strip by itself.
 - **The share button** stands in the message box, beside the microphone, with who else is here, how many have access and the lock of a Private session. A long name is cut before anything else
   moves. Who may only read has no message box, and finds it above the foot of the chat.
 - **The arrow to the chat's end** shows once you scrolled up, at the right end of the helpers' line, or where that line isn't, at the text's right edge.
@@ -49,6 +57,10 @@ can't read stays as written. The colours come from [`ultimate.shell`](../shell/R
 - **Links to things** (`things-beside.tsx`): a listener on Pi Roam's session frame (`data-coding-session`), mounted with the share button, takes a plain press on a link to `/at/w/…/t/<thing>` or `/w/…/t/<thing>` before the
   page's own and opens the thing with the area's `useSessionSide().open`. Away from a chat the cards' Markdown
   (`../shared/page-markdown.tsx`, `AwayChat`) opens the chat at `~thing/<thing>`, the coding app's address of a view beside it.
+- **What the chat showed** (`shown.tsx`, `worker.ts`): the session's worker reads the conversation's entries once from its start and then each new one (`Shown`): the `open` calls that ended well, alone or in a script, whose
+  results are kept. What a person put away is a row of theirs in the session's own store (`put-away`, by person and thing), which `Shown` hands each reader as `away`; it goes with the session. The page finds each thing as the reader sees it, as Pi Roam's item card does, and leaves out one they may not see. Each picture is the thing's own view (`HostedView`), drawn only while it is near the
+  screen, made small with `zoom` (a transform would have the browser paint a widget's frame only as far as it reaches unscaled) and `inert`: nothing in it takes a press or the focus. It is live: a new version of a widget
+  shows there too. On a phone a widget keeps its kind's sign: Chromium paints a frame made small there only in part, with zoom as with a transform. `ChatCorner` (`contract.web.ts`) is the top right of every chat, which `ultimate.subagents` places around Pi Roam's `Transcript`, with the key to a coordinator's changes in it.
 - **A chat keeps its place** (`chat-stays.tsx`) as the first tab opens beside it or the last one closes, by any way: Pi Roam's pane layout then moves the chat's pane into another element, which loses its scroll. Each transcript
   in the session's frame is put back before that frame is painted, at its end if it stood there, else with the same message at the same height: what it read at its last scroll event, found again by a `ResizeObserver` once its pane's parent changed.
 - **For whoever changes the CSS:** the order of the plugins' style sheets isn't yours to choose. A rule that has to win over another plugin's needs the stronger selector.
@@ -56,6 +68,8 @@ can't read stays as written. The colours come from [`ultimate.shell`](../shell/R
 ## Limits
 
 - What a script's calls answered, and their long arguments, Pi Roam doesn't keep. The card says so.
+- A picture of a widget is a frame of it as any other: it counts among the frames its agents' `frames` lists, and a board's picture shows the reader as present. A frame that moves loads again, and its first try is
+  refused (a 401 in the console) before it asks for a new address: Pi Roam's way, harmless.
 - Pi Roam's own words are changed in English, and in German the message box's: `german-words.ts`.
 - A Pi Roam update can break it where it goes by names: message keys, `data-*` attributes, class names of its item cards, and the patches' `RunLine` and `TurnHead` (after 1.12 `RunHead`).
 

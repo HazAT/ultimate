@@ -471,8 +471,8 @@
 	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) auto;
 }
 
-/* The end of a project's name's line: how many agents work, then what there is for whoever looks. The last one ends where the
- * ages below do. A press there is the name's link's. */
+/* The end of a project's name's line: a square for each who works, then the blue dot of something new to read. The last one
+ * ends where the ages below do. A press there is the name's link's. */
 .headEnd {
 	display: flex;
 	align-items: center;
@@ -485,18 +485,82 @@
 	margin-inline: 0.25rem;
 }
 
-.working {
+/* All the same distance apart. @ultimate's first in its purple and the lander's in green, both always there and faint at rest,
+ * then the coordinators' in their labels' colours and anybody else's in grey, all in one row: with many the name gives way. The specialists'
+ * stand in a row of their own below, in their colour, only while one works or waits. Who waits for whoever looks has a number
+ * in its place, two squares wide, so that the squares after it and those below stay in the same columns; the rows start at the
+ * same edge. */
+.squares {
 	--u-brand: light-dark(oklch(0.48 0.18 300), oklch(0.75 0.13 300));
+	--square: 0.4375rem;
+	--square-gap: 0.1875rem;
 
 	display: flex;
-	align-items: center;
-	gap: 0.25rem;
-	color: var(--u-brand);
-	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
-	font-variant-numeric: tabular-nums;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--square-gap);
 }
 
-/* With a pointer ⋯ takes the place of the last one alone. */
+.squareRow {
+	display: flex;
+	align-items: center;
+	gap: var(--square-gap);
+}
+
+.squares .count {
+	min-inline-size: calc(2 * var(--square) + var(--square-gap));
+}
+
+.square {
+	--dot: var(--semantic-color-text-secondary);
+
+	flex: none;
+	inline-size: var(--square);
+	block-size: var(--square);
+	border-radius: 0.125rem;
+	background: var(--dot);
+}
+
+.square:not([data-working]) {
+	background: color-mix(in oklab, var(--dot) 30%, var(--row, var(--u-sidebar)));
+}
+
+/* Who asks it, grown to hold the number, in its own colour; amber is the Inbox's alone. */
+.count[data-who] {
+	--dot: var(--semantic-color-text-secondary);
+
+	background: var(--dot);
+	color: light-dark(oklch(0.99 0 0), oklch(0.2 0.01 300));
+}
+
+.square[data-who="ultimate"],
+.count[data-who="ultimate"] {
+	--dot: var(--u-brand);
+}
+
+.square[data-who="lander"] {
+	--dot: var(--semantic-color-text-positive);
+}
+
+:is(.square, .count)[data-hue] {
+	--dot: var(--hue-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.square[data-working] {
+		animation: pulse 1.2s ease-in-out infinite;
+	}
+}
+
+/* Without the pulse a ring says "working". */
+@media (prefers-reduced-motion: reduce) {
+	.square[data-working] {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px var(--dot);
+	}
+}
+
+/* With a pointer ⋯ takes the place of the last one alone; of the blue dot and the age before it, too narrow for it alone. */
 @media (hover: hover) and (width >= 48rem) {
 	.rail .projectRow > :first-child:first-child :has(> .headEnd) {
 		opacity: 1;
@@ -504,7 +568,7 @@
 
 	:is(.projectRow > :first-child):is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open]))
 		.headEnd
-		> :last-child {
+		> :is(:last-child, .age:has(+ .news:last-child)) {
 		opacity: 0;
 	}
 }
@@ -782,12 +846,28 @@
 	font: 600 var(--semantic-typography-ui-secondary-font-size) / 1 var(--semantic-font-family-ui);
 }
 
+/* The lander is code, no agent: its tile is framed too, its sign a darker green at rest and its own while it lands. */
 .landerTile {
 	--tile: var(--semantic-color-text-positive);
+
+	box-sizing: border-box;
+	border: 1px solid color-mix(in oklab, var(--tile) 45%, var(--row, var(--u-sidebar)));
+	color: color-mix(in oklab, var(--tile) 60%, var(--row, var(--u-sidebar)));
+}
+
+.landerTile[data-lands] {
+	color: light-dark(color-mix(in oklab, var(--tile) 85%, black), var(--tile));
 }
 
 .branchTile {
 	--tile: var(--hue-text);
+}
+
+/* While it works, its corner is in its label's colour too, and a specialist's chat in the specialist's: the same as
+ * their squares at the project's name. */
+.branchTile > .presence:is([data-state="working"], [data-state="testing"], [data-state="starting"]),
+.node[data-hue]:is([data-state="working"], [data-state="testing"], [data-state="starting"]) {
+	--dot: var(--hue-text);
 }
 
 /* @ultimate's is Ultimate's mark, which brings its own colours (`shared/mark.tsx`). */
@@ -842,41 +922,22 @@
 	outline: 2px solid var(--row, var(--u-sidebar));
 }
 
-/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: below a project's name, and the name of the one above all projects. */
-.wordmark {
-	flex: none;
-	color: var(--u-brand);
-	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--fact) var(--semantic-font-family-ui);
-	letter-spacing: 0.2em;
-	text-transform: uppercase;
-}
-
-/* As its line comes, once a project has glided to its place, it comes down from under the name and fades in; what stands
- * beside it keeps its place. */
-@media (prefers-reduced-motion: no-preference) {
-	.lead .wordmark {
-		animation: wordmark-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both;
-	}
-}
-
-@keyframes wordmark-in {
-	from {
-		opacity: 0;
-		clip-path: inset(100% 0 0 0);
-		translate: 0 -100%;
-	}
-}
-
+/* The name of the one above all projects: the one word in wide capitals, as in `branches/starter.module.css`. */
 .global .standing [data-coding-row-name] {
 	color: var(--u-brand);
-	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
+	font: 600 var(--semantic-typography-prose-primary-font-size) / var(--title) var(--semantic-font-family-ui);
 	letter-spacing: 0.2em;
 	text-transform: uppercase;
 }
 
+/* The lander's name in the global Ultimate's letters, but not in capitals, and in its green. */
 .lander [data-coding-row-name] {
-	color: var(--semantic-color-text-primary);
+	color: light-dark(
+		color-mix(in oklab, var(--semantic-color-text-positive) 85%, black),
+		var(--semantic-color-text-positive)
+	);
 	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--title) var(--semantic-font-family-ui);
+	letter-spacing: 0.2em;
 }
 
 .oneLine {
@@ -979,7 +1040,33 @@
 	}
 }
 
-/* With an @ultimate the row is its too: its state below the name (after the wordmark), the row two cells high, on a phone two and a
+/* So are the lander and the Ultimate above all projects with nothing below their name, their tiles in the middle. */
+.standing > .oneLine {
+	box-sizing: border-box;
+	block-size: calc(1.5 * var(--u-cell));
+}
+
+.standing > .oneLine > :first-child,
+.standing > .oneLine > :first-child > :has(.tile) {
+	align-items: center;
+}
+
+.standing > .oneLine .tile {
+	inset-block-start: 0;
+}
+
+/* The Ultimate above all projects stands over them all: two cells, its name a size larger than a project's. */
+.global .standing > .oneLine {
+	block-size: calc(2 * var(--u-cell));
+}
+
+@media (width < 48rem) {
+	.standing > .oneLine {
+		block-size: var(--one-line);
+	}
+}
+
+/* With an @ultimate the row is its too: its state below the name, the row two cells high, on a phone two and a
  * half. A line more below them (who is stuck, where it works) takes no more than its type: the row stays as close around
  * its lines as with two. The sign stands in the middle of the first two. */
 .projectRow[data-ultimate-lead] {
@@ -991,9 +1078,9 @@
 	padding-block: var(--head-pad);
 }
 
+/* As high as the name, or as its squares where they need two rows: then the line below makes room. */
 .rail .projectRow[data-ultimate-lead] > :first-child {
-	block-size: var(--title);
-	min-block-size: 0;
+	min-block-size: var(--title);
 	padding-block: 0;
 }
 
@@ -1050,7 +1137,7 @@
 	pointer-events: none;
 }
 
-/* Below a project's name @ultimate's wordmark, state and what it asks share one line of type. */
+/* Below a project's name @ultimate's state and what it asks share one line of type. */
 .lead .said {
 	align-items: center;
 }

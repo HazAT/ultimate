@@ -1,5 +1,14 @@
+import { formatTime } from "@earendil-works/pi-roam/v1";
 import type { PluginsStatus } from "@earendil-works/pi-roam/v1/control";
 import { shellPlugin } from "./plugin.ts";
+
+const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+/** When something started: the time alone on the same day. */
+const when = (at: number) =>
+	formatTime(
+		at,
+		new Date(at).toDateString() === new Date().toDateString() ? CLOCK : { day: "numeric", month: "short", ...CLOCK },
+	);
 
 /** Pi Roam gives the reason of a failed run as a short code: `model_error`. */
 const spoken = (code: string) => code.replaceAll("_", " ");
@@ -14,6 +23,15 @@ const FAILED_BY: Readonly<Record<string, string>> = {
 export const messages = shellPlugin.messages({
 	en: {
 		app: "Ultimate",
+		// A place's settings: our things' sections, each with a short note (`own-section.ts`).
+		modelsSection: "Models",
+		modelsSectionNote: "what agents run on",
+		memorySection: "Memory",
+		memorySectionNote: "what Ultimate keeps",
+		workSection: "Work",
+		workSectionNote: "branches, automations, goals",
+		toolsSection: "Agent tools",
+		toolsSectionNote: "what agents may call",
 		rail: "Sessions",
 		newSession: "New session",
 		new: "New",
@@ -21,7 +39,7 @@ export const messages = shellPlugin.messages({
 		newAny: "New session, project or thing",
 		line: "Working for @ultimate",
 		lander: "Lander",
-		queue: (count: number) => `queue ${count}`,
+		queue: (count: number) => `${count} waiting`,
 		handed: "Submitted to the lander",
 		landerSettings: "Repository settings",
 		stepOf: (at: number, of: number) => `Step ${at} of ${of}`,
@@ -75,6 +93,7 @@ export const messages = shellPlugin.messages({
 		failed: "failed",
 		stuck: "stuck",
 		failedBy: spoken,
+		workingFor: (span: string, at: number) => `Working for ${span} · started ${when(at)}`,
 		memory: "Project memory",
 		onGithub: (name: string) => `Open ${name} on GitHub`,
 		worksWith: (name: string) => `works with ${name}`,
@@ -91,7 +110,14 @@ export const messages = shellPlugin.messages({
 		unread: "new answer",
 		toRead: (count: number) => `${count} unread ${count === 1 ? "message" : "messages"} for you`,
 		waitForYou: (count: number) => `${count} ${count === 1 ? "waits" : "wait"} for you`,
-		agentsWorking: (count: number) => `${count} ${count === 1 ? "agent" : "agents"} working`,
+		ultimateWorks: "Ultimate working",
+		landerWorks: "landing",
+		coordinatorsWork: (count: number) =>
+			count === 0 ? "" : `${count} ${count === 1 ? "coordinator" : "coordinators"} working`,
+		specialistsWork: (count: number) =>
+			count === 0 ? "" : `${count} ${count === 1 ? "specialist" : "specialists"} working`,
+		othersWork: (count: number) =>
+			count === 0 ? "" : `${count} ${count === 1 ? "other session" : "other sessions"} working`,
 		markRead: (name: string) => `Mark ${name} as read`,
 		markReadLine: "Mark as read. Shift+Esc: everything",
 		markReadItem: "Mark as read",
@@ -124,6 +150,8 @@ export const messages = shellPlugin.messages({
 			}
 		},
 		yourSettings: "Your settings",
+		back: "Back",
+		backEsc: "Back (Esc)",
 		onTop: "Current project on top",
 		onTopHint:
 			"The project you are in moves to the top of the sidebar, the others follow by last activity. Off: they stay in order of their names, and the one you press stays where it is. Works at once.",
@@ -133,6 +161,14 @@ export const messages = shellPlugin.messages({
 	},
 	de: {
 		app: "Ultimate",
+		modelsSection: "Modelle",
+		modelsSectionNote: "worauf Agenten laufen",
+		memorySection: "Gedächtnis",
+		memorySectionNote: "was Ultimate behält",
+		workSection: "Arbeit",
+		workSectionNote: "Branches, Automationen, Ziele",
+		toolsSection: "Agenten-Werkzeuge",
+		toolsSectionNote: "was Agenten aufrufen dürfen",
 		rail: "Sitzungen",
 		newSession: "Neue Sitzung",
 		new: "Neu",
@@ -140,7 +176,7 @@ export const messages = shellPlugin.messages({
 		newAny: "Neue Sitzung, neues Projekt oder Ding",
 		line: "Arbeiten für @ultimate",
 		lander: "Lander",
-		queue: (count: number) => `${count} in der Schlange`,
+		queue: (count: number) => `${count} ${count === 1 ? "wartet" : "warten"}`,
 		handed: "Beim Lander eingereicht",
 		landerSettings: "Einstellungen des Repositorys",
 		stepOf: (at: number, of: number) => `Schritt ${at} von ${of}`,
@@ -195,6 +231,7 @@ export const messages = shellPlugin.messages({
 		failed: "gescheitert",
 		stuck: "steckt fest",
 		failedBy: (code: string) => FAILED_BY[code] ?? spoken(code),
+		workingFor: (span: string, at: number) => `Arbeitet seit ${span} · begonnen ${when(at)}`,
 		memory: "Projektgedächtnis",
 		onGithub: (name: string) => `${name} auf GitHub öffnen`,
 		worksWith: (name: string) => `arbeitet mit ${name}`,
@@ -212,7 +249,14 @@ export const messages = shellPlugin.messages({
 		unread: "neue Antwort",
 		toRead: (count: number) => `${count} ungelesene ${count === 1 ? "Nachricht" : "Nachrichten"} für dich`,
 		waitForYou: (count: number) => `${count} ${count === 1 ? "wartet" : "warten"} auf dich`,
-		agentsWorking: (count: number) => `${count} ${count === 1 ? "Agent arbeitet" : "Agenten arbeiten"}`,
+		ultimateWorks: "Ultimate arbeitet",
+		landerWorks: "landet",
+		coordinatorsWork: (count: number) =>
+			count === 0 ? "" : `${count} ${count === 1 ? "Koordinator arbeitet" : "Koordinatoren arbeiten"}`,
+		specialistsWork: (count: number) =>
+			count === 0 ? "" : `${count} ${count === 1 ? "Spezialist arbeitet" : "Spezialisten arbeiten"}`,
+		othersWork: (count: number) =>
+			count === 0 ? "" : `${count} ${count === 1 ? "andere Sitzung arbeitet" : "andere Sitzungen arbeiten"}`,
 		markRead: (name: string) => `${name} als gelesen markieren`,
 		markReadLine: "Als gelesen markieren. Umschalt+Esc: alles",
 		markReadItem: "Als gelesen markieren",
@@ -245,6 +289,8 @@ export const messages = shellPlugin.messages({
 			}
 		},
 		yourSettings: "Deine Einstellungen",
+		back: "Zurück",
+		backEsc: "Zurück (Esc)",
 		onTop: "Aktuelles Projekt oben",
 		onTopHint:
 			"Das Projekt, in dem du bist, rückt in der Seitenleiste nach oben, die anderen folgen nach letzter Aktivität. Aus: Sie bleiben nach Namen geordnet, und das, auf das du drückst, bleibt an seinem Platz. Wirkt sofort.",

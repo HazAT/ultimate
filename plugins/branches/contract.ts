@@ -158,6 +158,25 @@ export type Stopped = Static<typeof Stopped>;
 export const BranchHue = oneOf("sky", "orange", "teal", "pink", "lime", "indigo", "sand", "plum");
 export type BranchHue = Static<typeof BranchHue>;
 
+/**
+ * One input the run that started a branch answered, as the server read it from that conversation, never from the agent.
+ * `typed`: a person's message, `what` "chat" where what people said to each other came with it; `answer`: their answer to a question; `passed`: their words passed on from another chat
+ * (`session`: where they said them); `other`: sent in their name by a page or a widget, not typed; `automation`: `what` is
+ * its name, `person` whose it is (empty: nobody's); `agent`: another session's agent wrote (`session`); `branch`: news of
+ * the branch whose session is `session`, `what` its kind (`landed`, `note`, …); `brief`: the starting session is a branch, and
+ * this its own task; `report`: a helper's or a plugin's, `what`
+ * its name. `name`: the person's name then. A session the reader may not open is empty.
+ */
+export const WhoInput = obj({
+	kind: oneOf("typed", "answer", "passed", "other", "automation", "agent", "branch", "brief", "report"),
+	person: str(),
+	name: str(),
+	session: str(),
+	what: str(),
+	at: EpochMs,
+});
+export type WhoInput = Static<typeof WhoInput>;
+
 export const Branch = obj({
 	branch: BranchId,
 	/** Its session, once made. */
@@ -179,6 +198,10 @@ export const Branch = obj({
 	machineId: str(),
 	/** The session whose agent started it; empty for a reader who may not open that one. */
 	startedBy: SessionId,
+	/** What the run that started it answered, oldest first; none: its agent went on by itself. `null`: not known, as before there was this. */
+	who: union([arr(WhoInput), nul()]),
+	/** Why it was started, in its starter's words for people; empty: started before there was this. */
+	why: str(),
 	state: BranchState,
 	/** Why it could not start; empty otherwise. */
 	problem: str(),
@@ -288,6 +311,10 @@ export const StartArgs = {
 		),
 	),
 	prompt: str({ min: 1, max: 100_000 }),
+	why: described(
+		str({ min: 1, max: 2_000 }),
+		"Why this branch, for the people here, who read it on its card: in plain words and in their terms, what problem it fixes and why that matters, in two to four sentences. No ids, paths or tool names.",
+	),
 	machine: opt(
 		described(
 			str({ min: 1, max: 200 }),
@@ -351,7 +378,7 @@ export type ListsBefore = Static<typeof ListsBefore>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 15, // whether a person's words may go to @ultimate
+	version: 16, // who and why
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.
@@ -381,10 +408,7 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		 * Starts a branch for the calling session. Answers it as `starting`; what becomes of it is told in `conversation`,
 		 * the session's main one when left out.
 		 */
-		start: method(
-			obj({ ...StartArgs, call: Call, askedBy: opt(str({ max: 200 })), conversation: opt(ConversationKey) }),
-			Branch,
-		),
+		start: method(obj({ ...StartArgs, call: Call, conversation: opt(ConversationKey) }), Branch),
 		/**
 		 * Queues the calling branch's committed work for landing. While an earlier commit still waits for an owner, the
 		 * new one takes its place. `at` is the calling tool call: where an owner's request shows its card.

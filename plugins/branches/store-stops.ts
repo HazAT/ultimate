@@ -29,7 +29,7 @@ export function serveStops(
 		return row !== undefined && isAtWork(row) ? row : undefined;
 	};
 	/** In `tx`: the starter of `row`'s branch hears of the stop, once, also when a summary of the conversation came after it. */
-	const tellStopped = (tx: Tx, row: BranchRow, { active, answered }: Stop, reason: string) =>
+	const tellStopped = (tx: Tx, row: BranchRow, { active, answered, reason }: Stop) =>
 		tellStarter(tx, row, {
 			id: `stopped:${row.branch}:${answered || active}`,
 			text: stoppedText({ title: row.title, session: row.session, reason }),
@@ -149,7 +149,7 @@ export function serveStops(
 							// Said to wait since it was looked at.
 							if (row === undefined || (row.waitsFor !== "" && stop.kind !== "failed")) return;
 							tx.update(branches, { branch }, { stop });
-							if (stop.starter === "told") tellStopped(tx, row, stop, stop.reason);
+							if (stop.starter === "told") tellStopped(tx, row, stop);
 							if (stop.inbox === "open") askStop(tx, row);
 						}, at),
 					),
@@ -159,13 +159,6 @@ export function serveStops(
 							if ((await atWork(tx, branch)) !== undefined) tx.update(branches, { branch }, { stop: null });
 						}, at),
 					),
-				tell: (branch, at) =>
-					self.tx(async (tx) => {
-						const row = await atWork(tx, branch);
-						if (row?.stop?.starter !== "later") return;
-						tx.update(branches, { branch }, { stop: { ...row.stop, starter: "told", at: epochNow() } });
-						tellStopped(tx, row, row.stop, `${row.stop.reason}; its last answer was to a person there`);
-					}, at),
 				ask: (branch, at) =>
 					self.tx(async (tx) => {
 						const row = await atWork(tx, branch);

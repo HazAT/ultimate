@@ -9,6 +9,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { Step } from "../branches/contract.ts";
 import { isAway, Label, OnMachine, useStopReason } from "../branches/contract.web.ts";
 import { useRunningTests } from "../crew/contract.web.ts";
+import { duration } from "../shared/duration.ts";
 import { Elapsed } from "../shared/elapsed.tsx";
 import { unmarked } from "../shared/first-words.ts";
 import { Check } from "../shared/icons.tsx";
@@ -31,7 +32,7 @@ import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { OurBranch, Ours, ThingRow, WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
-import { isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
+import { type Asking, isAtWork, isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
 import { useStill } from "./still.ts";
 import tree from "./tree.module.css";
 
@@ -46,19 +47,21 @@ export type Item = {
 type LanderProps = {
 	readonly row: ThingRow;
 	readonly model: RailModel;
-	/** What it has, and what it landed last. */
+	/** What it has. */
 	readonly handed: readonly Item[];
-	readonly landed: Item | undefined;
 };
 
-/** The lander: whether it lands, how many wait, when it last landed something. It opens its log. */
-export function Lander({ row, model, handed, landed }: LanderProps) {
+/**
+ * The lander, the project's landing line: one line, its name and at its end what it does now (landing, how many wait);
+ * nothing at rest, as "Landed" below says when it last landed something. It opens its log.
+ */
+export function Lander({ row, model, handed }: LanderProps) {
 	const { t } = useMessages(messages);
 	const shown = useMemo<RailModel>(() => {
 		const { menus } = model;
 		return {
 			...model,
-			look: (each) => ({ ...model.look(each), lead: "icon", icon: LANDER_MARK, mark: undefined, line: undefined }),
+			look: (each) => ({ ...model.look(each), lead: "icon", icon: LANDER_MARK, mark: undefined, line: LanderEnd }),
 			menus: {
 				...menus,
 				// Moving, hiding or deleting the repository is no act on the lander: its settings have those.
@@ -79,22 +82,38 @@ export function Lander({ row, model, handed, landed }: LanderProps) {
 	const named = useMemo(() => ({ ...row, name }), [row, name]);
 	const lands = handed.some(({ state }) => state === "landing");
 	const waiting = handed.filter(({ state }) => state === "submitted").length;
+	const now = useMemo(() => ({ lands, waiting }), [lands, waiting]);
 	return (
 		<div className={`${styles.standing} ${styles.lander}`}>
-			<div className={styles.entry} data-ultimate-row="lander" data-ultimate-state={lands ? "landing" : "idle"}>
+			<div
+				className={`${styles.entry} ${styles.oneLine}`}
+				data-ultimate-row="lander"
+				data-ultimate-state={lands ? "landing" : "idle"}
+			>
 				<LandingAt value={lands ? new Set([row.workspace]) : NOWHERE}>
-					<RailRowView model={shown} row={named} />
+					<LanderNow value={now}>
+						<RailRowView model={shown} row={named} />
+					</LanderNow>
 				</LandingAt>
-				<p className={styles.below}>
-					<Word state={lands ? "landing" : "idle"} />
-					{waiting === 0 ? null : <span>{t("queue", waiting)}</span>}
-					{landed === undefined ? null : <TimeAgo at={endedAt(landed)} className={styles.age} />}
-				</p>
 			</div>
 		</div>
 	);
 }
 const LANDER_MARK = { kind: "row", component: LanderTile } as const;
+
+/** What the lander does now, at the end of its row. */
+const LanderNow = createContext({ lands: false, waiting: 0 });
+function LanderEnd() {
+	const { t } = useMessages(messages);
+	const { lands, waiting } = useContext(LanderNow);
+	if (!lands && waiting === 0) return null;
+	return (
+		<span className={tree.end}>
+			{lands ? <Word state="landing" /> : null}
+			{waiting === 0 ? null : <span className={styles.age}>{t("queue", waiting)}</span>}
+		</span>
+	);
+}
 const NOWHERE: ReadonlySet<WorkspaceId> = new Set();
 
 /** When `item` landed or was concluded. A kept one is looked at again at each start of the server, which is no news. */
@@ -180,8 +199,19 @@ export function Stuck({ count }: { readonly count: number }) {
 	return count === 0 ? null : <span className={tree.failed}>{t("stuckCount", count)}</span>;
 }
 
-/** The Ultimate above all projects: its name is the wordmark, with its + and access mark beside it; below them its state, age and what it asks. */
-export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly model: RailModel }) {
+/**
+ * The Ultimate above all projects: its name is the wordmark, with its + and access mark beside it, and its age at the end
+ * of that line; below them, while there is something to say, its state and what it asks.
+ */
+export function Standing({
+	row,
+	model,
+	add,
+}: {
+	readonly row: WorkspaceRow;
+	readonly model: RailModel;
+	readonly add: ReactNode;
+}) {
 	const asking = useContext(AskingNow);
 	const state = stateOf(row, asking, useContext(TestingNow), useContext(MinuteNow));
 	const machine = useMachineOf(row.workspace);
@@ -190,35 +220,75 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 	const { shown } = useStill(wanted);
 	const asks = shown ?? wanted;
 	const title = [row.name, useRowTitle(row, state)].filter(Boolean).join("\n");
+	const below = hasWord(state) || asks !== undefined || machine !== undefined;
+	// Why its news is marked stands right below the name, as a second line would.
+	const marked = useReasons(row) !== "";
 	const own = useMemo<RailModel>(
-		() => ({ ...model, look: (each) => ({ ...model.look(each), line: undefined }) }),
+		() => ({ ...model, look: (each) => ({ ...model.look(each), line: StandingEnd }) }),
 		[model],
 	);
+	// Its session's name tells it apart from each project's @ultimate where agents are listed; here the wordmark alone does.
+	const named = useMemo(() => ({ ...row, name: "Ultimate" }), [row]);
 	return (
 		<div className={styles.standing}>
-			<div className={styles.entry} data-ultimate-row="standing" data-ultimate-state={state} title={title}>
-				<RailRowView model={own} row={row} />
-				<p className={styles.below}>
-					<Word row={row} state={state} />
-					{asks === undefined ? null : (
-						// That it waits for this person has no word: what it asks stands there.
-						<span className={styles.asks}>{asks}</span>
-					)}
-					{machine && <OnMachine machine={machine} />}
-					<Since row={row} state={state} />
-					<UnreadEnd row={row} />
-				</p>
+			<div
+				className={`${styles.entry} ${below || marked ? "" : styles.oneLine}`}
+				data-ultimate-row="standing"
+				data-ultimate-state={state}
+				title={title}
+			>
+				<StandingAdd value={add}>
+					<RailRowView model={own} row={named} />
+				</StandingAdd>
+				{below ? (
+					<p className={styles.below}>
+						<Word news={false} row={row} state={state} />
+						{asks === undefined ? null : (
+							// That it waits for this person has no word: what it asks stands there.
+							<span className={styles.asks}>{asks}</span>
+						)}
+						{machine && <OnMachine machine={machine} />}
+					</p>
+				) : null}
 				<Reasons row={row} />
 			</div>
 		</div>
 	);
 }
 
+/** The + beside the global Ultimate's access mark, as a project's beside its own. */
+const StandingAdd = createContext<ReactNode>(null);
+
+/** The end of the global Ultimate's name: its +, its age, the blue dot of something new to read, and how much waits. */
+function StandingEnd({ row }: { readonly row: RailRow }) {
+	const { t } = useMessages(messages);
+	const state = stateOf(row as WorkspaceRow, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
+	const forYou = useContext(UnreadOf).get(row.workspace);
+	const add = useContext(StandingAdd);
+	return row.kind === "workspace" ? (
+		<span className={tree.end}>
+			{add}
+			<Since row={row} state={state} />
+			{isUnread(state, forYou) ? <NewsDot label={forYou?.news ? t("toRead", forYou.news) : t("unread")} /> : null}
+			<UnreadEnd row={row} />
+		</span>
+	) : null;
+}
+
 /**
- * @ultimate on the second line of its project's row, as talking to the project is talking to it: the wordmark, its state
- * and what it asks; at the end the + that starts a session, if given, and its age.
+ * @ultimate on the second line of its project's row, as talking to the project is talking to it: its state and what it
+ * asks; at the end the + that starts a session, if given, and its age. Only while `leadSays`.
  */
-export function Lead({ row, children }: { readonly row: WorkspaceRow; readonly children?: ReactNode }) {
+export function Lead({
+	row,
+	works,
+	children,
+}: {
+	readonly row: WorkspaceRow;
+	/** Whether anybody of the project works: then no age, as its squares say so. */
+	readonly works: boolean;
+	readonly children?: ReactNode;
+}) {
 	const state = stateOf(row, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
 	const wanted = useWanted(row, state);
 	// The rows below stay where they are: a question that comes meanwhile keeps to the line that was there.
@@ -227,14 +297,11 @@ export function Lead({ row, children }: { readonly row: WorkspaceRow; readonly c
 	return (
 		<p className={`${styles.below} ${styles.lead}`} data-ultimate-lead={state}>
 			<span className={styles.said}>
-				<span aria-hidden className={styles.wordmark}>
-					Ultimate
-				</span>
 				<Word row={row} state={state} />
 				{asks === undefined ? null : <span className={styles.asks}>{asks}</span>}
 			</span>
 			{children}
-			<Since row={row} state={state} />
+			{works ? null : <Since row={row} state={state} />}
 		</p>
 	);
 }
@@ -249,7 +316,12 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const { t } = useMessages(messages);
 	const stopReason = useStopReason();
 	const name = row?.name ?? branch.title;
-	const title = [name, useRowTitle(row, state)].filter(Boolean).join("\n");
+	const now = useContext(MinuteNow);
+	// While it works or tests, the minutes since it started stand where its age stands at rest.
+	const works = row !== undefined && !isFinished(branch.state) && state !== "landing" && isAtWork(state, row);
+	const span = minutes(now - branch.startedAt);
+	const working = works ? t("workingFor", span, branch.startedAt) : undefined;
+	const title = [name, working, useRowTitle(row, state)].filter(Boolean).join("\n");
 	const machine = useContext(MachinesNow).at(branch.machineId);
 	const machineSays = machine && <OnMachine machine={machine} whole={isAway(branch)} />;
 	/** Why it stopped, else why it could not start, else why its session's run failed. */
@@ -278,6 +350,8 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const age =
 		state === "landing" ? null : row === undefined || isFinished(branch.state) ? (
 			<TimeAgo at={endedAt(item)} className={styles.age} />
+		) : works ? (
+			<span className={styles.age}>{span}</span>
 		) : (
 			<Since row={row} state={state} />
 		);
@@ -323,6 +397,9 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 		</div>
 	);
 }
+
+/** Whole minutes, as the age writes them: "27m", "1h 5m". */
+const minutes = (ms: number) => (ms < 60_000 ? "0m" : duration(Math.floor(ms / 60_000) * 60_000));
 
 /** The end of a coordinator's row: its age, and how much waits. */
 const AgeNow = createContext<ReactNode>(null);
@@ -377,16 +454,21 @@ export function Wanted({ row, state }: { readonly row: WorkspaceRow; readonly st
 	);
 }
 
+/** The words `Reasons` shows, "" where it shows none. The rows below stay where they are while somebody is about to press one. */
+export function useReasons(row: WorkspaceRow | undefined) {
+	const { reasons = [] } = useContext(UnreadOf).get(row?.workspace as WorkspaceId) ?? {};
+	const { shown } = useStill(reasons.join(" · "));
+	return useContext(AskingNow).you.has(row?.workspace as WorkspaceId) ? "" : shown;
+}
+
 /** Why answers in `row`'s session are unread for this person, in their agent's words; not while it asks them something, which comes first. */
 export function Reasons({ row }: { readonly row: WorkspaceRow | undefined }) {
-	const { reasons = [], ids = [] } = useContext(UnreadOf).get(row?.workspace as WorkspaceId) ?? {};
+	const { ids = [] } = useContext(UnreadOf).get(row?.workspace as WorkspaceId) ?? {};
 	const { t } = useMessages(messages);
 	const { see } = useMarked();
 	const readTo = useReadTo();
-	// The rows below stay where they are while somebody is about to press one.
-	const { shown } = useStill(reasons.join(" · "));
-	const asks = useContext(AskingNow).you.has(row?.workspace as WorkspaceId);
-	if (shown === "" || row === undefined || asks) return null;
+	const shown = useReasons(row);
+	if (shown === "" || row === undefined) return null;
 	const read = () => {
 		see(ids);
 		if (row.presence.kind === "present") readTo(row.workspace, row.presence.summary?.answeredAt);
@@ -422,10 +504,15 @@ type WordProps = {
 	readonly state: State;
 	readonly row?: WorkspaceRow | undefined;
 	readonly branch?: Item["branch"];
+	/** Whether the blue dot stands after the words; not where it stands at the end of the name's line. */
+	readonly news?: boolean;
 };
 
-/** A state in words; one that rests has a blue dot after them for something new to read. That it waits for this person is the number's to say. */
-export function Word({ state, row, branch }: WordProps) {
+/** What no word says: the squares at the project's name and the tiles' corners say it, or the age. */
+const SQUARES_SAY: ReadonlySet<State> = new Set(["waits", "idle", "working"]);
+
+/** A state in words, none where its square or its age says it (working, resting); one that rests has a blue dot after them for something new to read. That it waits for this person is the number's to say. */
+export function Word({ state, row, branch, news = true }: WordProps) {
 	const { t } = useMessages(messages);
 	const forYou = useContext(UnreadOf).get(row?.workspace as WorkspaceId);
 	const isNew = isUnread(state, forYou);
@@ -436,25 +523,27 @@ export function Word({ state, row, branch }: WordProps) {
 	const kept = branch?.cleanup.state === "kept";
 	return (
 		<>
-			{says === "waits" || (kept && says === restOf(branch)) ? null : (
+			{SQUARES_SAY.has(says) || (kept && says === restOf(branch)) ? null : (
 				<span className={styles.state} data-state={says}>
 					{inLine ? `${t(says)}: ${command}` : t(says)}
 				</span>
 			)}
 			{kept ? <span className={styles.state}>{t("kept")}</span> : null}
-			{isNew ? <NewsDot label={t("unread")} /> : null}
+			{isNew && news ? <NewsDot label={t("unread")} /> : null}
 		</>
 	);
 }
 
-/** How long the test has run while `row`'s session waits for it, else its age. */
-function Since({ row, state }: { readonly row: WorkspaceRow; readonly state: State }) {
-	const since = useContext(TestingNow)[row.workspace];
-	return state === "testing" && since !== undefined ? (
-		<TimeAgo at={since} className={styles.age} />
-	) : (
-		<Touched row={row} />
-	);
+/** Whether @ultimate's line below its project's name has anything to say: a word for its state, or what it asks this person. Its blue dot stands on the name's line. */
+export const leadSays = (row: WorkspaceRow, state: State, asking: Asking) =>
+	hasWord(state) || ((state === "waits" || state === "working") && asking.you.has(row.workspace));
+
+/** Whether `Word` has a word for the state of a session that has no branch; its blue dot is no word. */
+const hasWord = (state: State) => !SQUARES_SAY.has(state === "unread" ? restOf(undefined) : state);
+
+/** Since when `row`'s session rests; nothing while something works for it. */
+export function Since({ row, state }: { readonly row: WorkspaceRow; readonly state: State }) {
+	return isAtWork(state, row) ? null : <Touched row={row} />;
 }
 
 export const Touched = ({ row }: { readonly row: WorkspaceRow }) =>

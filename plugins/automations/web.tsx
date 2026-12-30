@@ -7,6 +7,7 @@ import { EventCard } from "../shared/event-card.tsx";
 import { unmarked } from "../shared/first-words.ts";
 import { guarded, saying } from "../shared/guard.tsx";
 import { Flag, Timer } from "../shared/icons.tsx";
+import { summary } from "../shared/summary.ts";
 import { Fired, type FiredData, ScheduleKind, ScheduleView } from "./contract.ts";
 import { AutomationsList } from "./list.tsx";
 import { messages } from "./messages.ts";
@@ -18,6 +19,7 @@ import { Piece } from "./runs-list.tsx";
 export default defineFacet((_host, self) => {
 	thingPage(self, ScheduleKind, {
 		title: messages.message("kindTitle"),
+		...summary(messages.message("kindLine")),
 		icon: HistoryIcon,
 		views: [
 			{

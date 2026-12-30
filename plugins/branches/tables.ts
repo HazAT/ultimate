@@ -35,6 +35,7 @@ import {
 	type SettingName,
 	Step,
 	SubmissionId,
+	WhoInput,
 } from "./contract.ts";
 import { Said } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -190,7 +191,11 @@ export const BranchesV7 = evolveTable(BranchesV6, (t) => t.add("waitsFor", str<B
  */
 export const BranchesV8 = evolveTable(BranchesV7, (t) => t.add("archiveAt", int({ default: 0 })));
 /** Version 9: without `guarded`: whether a landing needs an owner's yes is looked at anew at each submission and landing. */
-export const Branches = evolveTable(BranchesV8, (t) => t.drop("guarded"));
+export const BranchesV9 = evolveTable(BranchesV8, (t) => t.drop("guarded"));
+/** Version 10: who and why, for its card. Those started before know neither: missing, and empty. */
+export const Branches = evolveTable(BranchesV9, (t) =>
+	t.add("who", opt(json(arr(WhoInput), { version: 1 }))).add("why", str({ default: "" })),
+);
 export type BranchRow = RowOf<ColumnsOf<typeof Branches>>;
 
 /**

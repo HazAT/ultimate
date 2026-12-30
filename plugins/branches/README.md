@@ -39,7 +39,7 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 
 | Tool | What it does |
 | --- | --- |
-| `start { title, topic?, prompt, machine? }` | starts a branch. It knows only its `prompt` |
+| `start { title, topic?, prompt, why, machine? }` | starts a branch. It knows only its `prompt`; `why` is for people, on its card |
 | `submit { divergence }` | from the branch: hands its commit to the lander, and says how the result differs from the task |
 | `conclude { branch?, note }` | ends a branch that won't land. A branch that was only to assess something ends itself so, with its report as the note |
 | `wait { branch?, for }` | records that a branch can't go on before another one has landed |
@@ -55,6 +55,9 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 - **The title and the divergence** become the message of the merge commit, for good and perhaps in public. Agents are told so; nothing checks it.
 - **Its model** is the one set for coordinators under "Model families" (`ultimate.crew`). Without one it is that of the session that starts it, or the project's default where that isn't offered.
   While the one set isn't offered, nothing starts.
+- **Its card** at the top of its session says who and why. *Who* is what the run that called `start` answered, read by the server from that chat: a person's message or answer
+  by their name, their words passed on from another chat, an automation, another session's agent, a branch's news, a report; none: its starter went on by itself. Nothing of it is the agent's word.
+  *Why* is the agent's `why`, in its words for people. The landing's card names as "asked by" the people whose own words *who* holds. Branches from before show neither.
 - **A call cut off by a restart** may have started its branch all the same: `list` before starting it again.
 
 ## Landing
@@ -64,6 +67,7 @@ One submission at a time per repository:
 1. The lander puts its own worktree on the target's tip and merges exactly the commit that was submitted. The setup commands run before that, and only when this worktree is made anew: what a branch adds to the
    project's packages, a check has to install itself.
 2. It runs the checks on the result. A check is stopped at its limit or after 5 minutes without output. Each has a memory limit ([crew](../crew/README.md#memory)). One that changes a tracked file fails.
+   A command that ends in a pipeline fails too where a part before its last one failed (`npm test | tail`), not where that part was only cut off by a reader that stopped early (`| head`). So do setup, `after`, previews and crew's background tests: they all run through `shared/command.ts`. Until this changed, such a check passed.
 3. If the target moved meanwhile, it starts over, ten times at most.
 4. It moves the target forward to that merge. Where the target is checked out, git moves the files too, and refuses if a local change or an untracked file is in
    the way.
@@ -132,10 +136,11 @@ A branch has stopped when its session works no more and nothing of it is on the 
 | --- | --- | --- |
 | Its run failed | at once | at once |
 | It ended its turn without submitting | after a minute | 10 minutes later, if nobody took care of it |
-| The same, after an answer to a person who wrote to it | once that talk rested for 10 minutes | nothing |
+| The same, after an answer to a person who wrote in its chat | nothing: it waits for that person, and rests in the sidebar | nothing |
 | A person stopped it | after a minute | nothing |
 | Its landing was refused and it works on that | nothing | nothing |
 
+- **Talking with a person** is no stop: a branch somebody brainstorms with lands nothing yet, and only they can move it. Its last input has to be a person's message, typed in its chat; an agent's, a plugin's, an answer to its question or words passed on from elsewhere don't count. Once its landing was refused it stops as above, also when a person wrote last.
 - **No stop** is waiting for a person's answer, a test run of `ultimate.crew`, a subagent, a branch it started, or another branch it was said to wait for.
 - **In the Inbox**, **Try again** tells the branch to go on. **Leave it** changes nothing, and nobody is asked about this stop again.
 - **Settling it** is up to whoever started the branch: conclude it, tell its session what to do, or record with `wait` what it waits for. After 10 minutes without that the sidebar calls it stuck.
@@ -159,7 +164,7 @@ Once a branch landed or was concluded and its session is idle, its worktree and 
   agent say; its agent would answer without a worktree, and `submit` refuses it.
 - **A timer in the store** holds the 2 days: a restart or a load of this plugin goes on with it. A session archived by a person meanwhile stays as they left it, also once they restore it.
 - Branches finished before this came were archived at once, and stay so.
-- **What it left running ends first,** whether its worktree goes or is kept: what its session's commands left behind, found by the session's memory group (`../shared/memory-group.ts`) wherever it went, also detached (`setsid`, `nohup`, `&`), with all it started and its process groups and sessions: SIGTERM, SIGKILL after 5 s. A process is never ended for its working folder alone, nor one on a terminal or what that started: a person's shell in the worktree stays, with its jobs. A branch at work is never touched. Linux with systemd only, and not for a clone on another machine.
+- **What it left running ends first,** whether its worktree goes or is kept: what its session's commands left behind, found by the session's memory group (`../shared/memory-group.ts`) wherever it went, also detached (`setsid`, `nohup`, `&`), with all it started and its process groups and sessions: SIGTERM, SIGKILL after 5 s. A process is never ended for its working folder alone, nor one on a terminal or what that started: a person's shell in the worktree stays, with its jobs. A branch at work is never touched. Linux with systemd only, and not for a clone on another machine. Elsewhere, as on a Mac, nothing is ended and commands have no memory limit: a coordinator's prompt says so, previews end by themselves, and the rest it ends itself before it submits or concludes.
 
 **It is kept, with the reason, while anything in it isn't on the target:** uncommitted changes, untracked files, commits, or a git repository inside it with
 work of its own. Then either its session commits and submits, or an Editor discards exactly what was shown to them.

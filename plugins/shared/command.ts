@@ -21,6 +21,17 @@ const LOOK = 60_000;
 /** The most characters of output kept, from the end. */
 const TAIL = 4_000;
 
+/**
+ * Put before each command: a command that would succeed, whose last pipeline had a part before its last fail, fails
+ * with that part's exit code (`npm test | tail` with failing tests). Not `pipefail`: there a reader that stops early
+ * (`yes | head -1`) fails the whole by its writer's SIGPIPE (141), and a pipeline in an `&&` list ends the list. Here a
+ * part's 141 counts only as SIGPIPE, as the last part succeeded. An explicit `exit` decides by itself. It holds for a
+ * Mac's bash 3.2 too: no negative index there, and its `[[` changes `BASH_COMMAND`, so the trap copies it first.
+ */
+const PIPED =
+	// biome-ignore lint/suspicious/noTemplateCurlyInString: bash expands them.
+	'trap \'s=("${PIPESTATUS[@]}" "$?"); n=${#s[@]}; b=$BASH_COMMAND; if [[ ${s[n-1]} == 0 && $b != exit && $b != "exit "* ]]; then for c in "${s[@]:0:n-2}"; do [[ $c == 0 || $c == 141 ]] || { echo "A command before a pipe failed (exit $c); where that is meant, end that part with || true." >&2; exit "$c"; }; done; fi\' EXIT';
+
 /** How long a stopped group gets between SIGTERM and SIGKILL. */
 const GRACE = 2_000;
 
@@ -118,7 +129,7 @@ function start(
 	delete env.NODE_ENV;
 	delete env.NODE_OPTIONS;
 	// The command starts only once its group is on record: without the line (the server died) `read` fails.
-	const child = spawn("sh", ["-c", 'read -r _ || exit 1; exec bash -c "$0" </dev/null', command], {
+	const child = spawn("sh", ["-c", 'read -r _ || exit 1; exec bash -c "$1\n$0" </dev/null', command, PIPED], {
 		cwd,
 		env,
 		detached: true,

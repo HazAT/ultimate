@@ -2,11 +2,11 @@
 // and results, cut and without what looks like a secret. Checked at each call: no non-owner of this Pi had a hand in the run
 // (`ownersBehind`, `strangerBehind`); everybody who reads the reading chat may open the one read, as its answer stands there;
 // a Private one only where owners alone read the reading chat and may open it, and never for words that go on into another
-// session (`shared`), as that one's readers are not known when it is read. What a finished branch's archived session
+// session (`shared`), as that one's readers are not known when it is read; with `shared`, also everybody who may open the
+// reading chat's project, where a session made for those words stands, may read the one read. What a finished branch's archived session
 // said and did comes from the copy `ultimate.branches` kept at its archiving.
 import {
 	type Ctx,
-	callerKeyOf,
 	type FacetHost,
 	forbidden,
 	invalid,
@@ -24,13 +24,14 @@ import {
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { SessionSearch } from "@earendil-works/pi-roam/v1/search";
-import { RolePersons, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
+import { RolePersons, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { GlobalNow, ultimateAt } from "../agent/contract.server.ts";
 import { KeptSteps } from "../branches/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf, mainOf } from "../shared/agents.ts";
+import { isClosed, othersOpen, reads } from "../shared/closed.ts";
 import { masked, pageOf, type Step, StepReader, titleOf } from "../shared/steps.ts";
 import type { Asking } from "./asker.ts";
 import { type ChatHit, Reading } from "./own.ts";
@@ -73,7 +74,7 @@ export function serveReading(host: FacetHost<PiRoamPrincipal>): void {
 				read: ({ conversation, task, of, in: wanted, after = 0, shared = false }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						await checkRun({ session, conversation }, task, runtime.value, root);
-						return readOf({ reader: session, shared }, of, wanted, after, root);
+						return readOf({ reader: session, shared, host: runtime.value.host }, of, wanted, after, root);
 					}, ctx),
 				search: ({ conversation, task, query, limit = 20 }, ctx) =>
 					runtime.value.host.root(async (root) => {
@@ -107,16 +108,6 @@ async function checkRun(
 		);
 }
 
-/** Whether `person` may read the chats of `session` now; nobody may an archived or removed one. */
-async function reads(person: PersonId, session: SessionId, root: Root): Promise<boolean> {
-	const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
-	try {
-		return access.answer.value?.ticks.includes("read") === true;
-	} finally {
-		access.release();
-	}
-}
-
 /** Everybody with a role on this Pi who may read the chats of `session` now, and whether each is an owner. */
 async function readersOf(session: SessionId, root: Root): Promise<{ person: PersonId; owner: boolean }[]> {
 	const found: { person: PersonId; owner: boolean }[] = [];
@@ -129,14 +120,16 @@ async function readersOf(session: SessionId, root: Root): Promise<{ person: Pers
 type Source = { readonly session: SessionId } | { readonly place: WorkspaceId };
 
 /** Who reads: `reader`'s chat, and with `shared` also a session others may read, where what is read goes on. */
-type Reader = { readonly reader: SessionId; readonly shared: boolean };
+type Reader = { readonly reader: SessionId; readonly shared: boolean; readonly host: Runtime["host"] };
 
 /** Why what is said in `source` may not stand in `reader`'s chat; empty: it may. */
-async function sourceRefusal({ reader, shared }: Reader, source: Source, root: Root): Promise<string> {
+async function sourceRefusal({ reader, shared, host }: Reader, source: Source, root: Root): Promise<string> {
 	const here = await readersOf(reader, root);
 	if ("place" in source) {
 		// Who was let into the archived session alone, or kept out of it, nobody can ask: owners may open it all the same.
 		if (here.some(({ owner }) => !owner)) return KEPT_FOR_OWNERS;
+		const project = shared ? await projectOfReader(reader, root) : null;
+		if (project && (await othersOpen(project, host, root))) return KEPT_ONWARD;
 		return "";
 	}
 	const info = (await root.get(Workspace, { workspace: source.session })).info.value;
@@ -150,6 +143,9 @@ async function sourceRefusal({ reader, shared }: Reader, source: Source, root: R
 		return "";
 	}
 	for (const { person } of here) if (!(await reads(person, source.session, root))) return CLOSED;
+	// A session made for what is read goes on there, and everybody who may open its project reads it.
+	const project = shared ? await projectOfReader(reader, root) : null;
+	if (project && (await isClosed({ session: source.session, project }, host, root))) return CLOSED_ONWARD;
 	return "";
 }
 
@@ -161,6 +157,16 @@ const PRIVATE_ONWARD =
 
 const CLOSED =
 	"somebody who reads this chat may not read that one, so nothing of it may stand here. Ask an owner to give them a role there, or to read it themselves";
+
+/** Where a session made for what `reader` reads with `shared` stands: its project. */
+const projectOfReader = async (reader: SessionId, root: Root) =>
+	(await root.get(Workspace, { workspace: reader })).info.value.parent;
+
+const KEPT_ONWARD =
+	"that session is archived, and what is read here for `shared` goes on into a session that somebody who is no owner of this Pi may open: nobody can tell any more whether they could read it.";
+
+const CLOSED_ONWARD =
+	"somebody who may open this project may not read that chat, and what is read here for `shared` goes on into a session they may read: nothing of it goes there";
 
 /** Refuses where `source`'s words may not stand in `reader`'s chat. */
 async function checkSource(reader: Reader, source: Source, root: Root): Promise<void> {
@@ -279,7 +285,7 @@ async function searched(
 		if (!verdicts.has(key))
 			verdicts.set(
 				key,
-				sourceRefusal({ reader, shared: false }, source, root).then((why) => why === ""),
+				sourceRefusal({ reader, shared: false, host: runtime.host }, source, root).then((why) => why === ""),
 			);
 		return verdicts.get(key)!;
 	};

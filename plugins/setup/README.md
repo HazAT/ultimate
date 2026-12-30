@@ -22,6 +22,8 @@ Each step fills what is empty, once, and leaves alone what somebody chose. Cut o
 - **The repository** is made only where the project's folder is the top of a git repository on This device, with a branch checked out and a first commit. Branches land on that branch, **without
   checks** and without a push. @ultimate says so once and offers to find some.
 - **Ultimate can't be removed.** Archived, its session comes back; deleted, there is a new one with the same memory. An owner can switch the plugins off.
+- **It stays Admin of the whole Pi.** Each look, and every change of who is Admin there, gives the session of Ultimate above all projects (one made by hand too) that role back where it lost it, as the Pi's own owner; not after `ultimate undo`,
+  and never to a project's @ultimate. Where that fails, it and every @ultimate are told in their `<now>`, with the fix: `ultimate repair` in a terminal, which runs the same now and says what it found and did.
 
 ## The functions' model
 

@@ -111,6 +111,11 @@
 	white-space: nowrap;
 }
 
+/* The lander's sign in its green, as on its tile in the sidebar. */
+.mark[data-lander] {
+	color: var(--semantic-color-text-positive);
+}
+
 .mark svg {
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
@@ -119,4 +124,12 @@
 .other {
 	display: flex;
 	padding-block: 0.25rem;
+}
+
+/* The back key before Pi Roam's mark to Home (back.tsx), in the mark's square. */
+.back {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+
+	flex: none;
 }

@@ -65,7 +65,10 @@ export function SpecialistBlock({ project, thing, of: { id, is, fault, gone }, r
 					onClick={() => show(id)}
 					title={line}
 				>
-					<SpecialistTile sign={is?.sign} state={states.includes("working") ? "working" : "idle"} />
+					<SpecialistTile
+						sign={is?.sign}
+						state={states.some((state) => state === "working" || state === "testing") ? "working" : "idle"}
+					/>
 					<span className={styles.stillName}>{name}</span>
 					<span className={styles.below} data-fault={fault === null ? undefined : ""}>
 						<span className={styles.state}>{line}</span>

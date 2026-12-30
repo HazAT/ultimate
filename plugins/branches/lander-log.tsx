@@ -22,6 +22,13 @@ import { useRecord } from "./use-record.ts";
 export const LANDER_READ = ["target", "branches", "queue", "log"] as const;
 type Props = ThingViewProps<typeof RepositoryKind, typeof LANDER_READ>;
 
+/** The lander's sign in its green, as on its tile in the sidebar. */
+const LanderSign = () => (
+	<span className={styles.sign}>
+		<Merge />
+	</span>
+);
+
 /** How many landings show at first, and with each "more". */
 const SHOWN = 20;
 
@@ -54,7 +61,7 @@ export function LanderLog({ held, workspace, thing }: Props) {
 	const lines = linesOf(log.rows, branches.rows, target);
 	const changed = useLines(workspace, thing, lines);
 	return (
-		<TitledPage Icon={Merge} subtitle={t("landerLine", target)} title={t("landerTitle")}>
+		<TitledPage Icon={LanderSign} subtitle={t("landerLine", target)} title={t("landerTitle")}>
 			{queue.rows.length === 0 ? (
 				<RowNote>{t("landerIdle")}</RowNote>
 			) : (
@@ -127,7 +134,7 @@ function Now({ item, branch, place, target }: NowProps) {
 			}
 			state={t(lands ? "landingNow" : "submittedOne")}
 			label={branch && <TiledLabel {...branch} />}
-			title={<span className={styles.named}>{branch?.title}</span>}
+			title={branch?.title}
 			tone={lands ? "link" : "neutral"}
 		>
 			{lands && steps.length > 0 ? (

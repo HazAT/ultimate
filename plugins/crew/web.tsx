@@ -16,6 +16,7 @@ import { PassedEntry } from "../agent/contract.ts";
 import { duration } from "../shared/duration.ts";
 import { EventCard, EventCode } from "../shared/event-card.tsx";
 import { guarded, saying } from "../shared/guard.tsx";
+import { summary } from "../shared/summary.ts";
 import { AgentsKind, AgentsView } from "./agents.ts";
 import { AgentsPage } from "./agents-view.tsx";
 import { crossingParts } from "./at-web.tsx";
@@ -57,11 +58,13 @@ export default defineFacet((host, self) => {
 	});
 	thingPage(self, AgentsKind, {
 		title: messages.message("agents"),
+		...summary(messages.message("agentsSummary")),
 		icon: GroupIcon,
 		views: [{ id: AgentsView, title: messages.message("agents"), area: "main", component: Agents, read: FAMILY }],
 	});
 	thingPage(self, FamiliesKind, {
 		title: messages.message("familiesTitle"),
+		...summary(messages.message("familiesLine")),
 		icon: GroupIcon,
 		views: [],
 		configuration: true,

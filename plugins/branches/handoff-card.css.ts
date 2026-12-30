@@ -191,6 +191,31 @@ export default sheet(
 	overflow-wrap: anywhere;
 }
 
+/* Who and why, unfolded: lines in the words' place below the label, the server's or the starter's word in the quiet colour. */
+.lines {
+	display: flex;
+	flex-direction: column;
+	padding: 0.25rem 0.75rem 0.5rem 2.125rem;
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+}
+
+.lines > .quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+.lines > * + .quiet {
+	margin-block-start: 0.25rem;
+}
+
+.lines > .brief {
+	padding: 0 0 0.25rem;
+}
+
+.said {
+	min-inline-size: 0;
+}
+
 @media (pointer: coarse) {
 	/* As large as a finger, over the row beside it, without taking room. */
 	.way {
@@ -212,7 +237,8 @@ export default sheet(
 }
 
 @media (width < 48rem) {
-	.text {
+	.text,
+	.lines {
 		padding-inline-start: 0.75rem;
 	}
 

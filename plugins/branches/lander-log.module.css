@@ -1,4 +1,9 @@
 /* The lander's page. Elanor's tokens only. */
+.sign {
+	display: contents;
+	color: var(--semantic-color-text-positive);
+}
+
 .heading {
 	margin: 1.25rem 0 0.5rem;
 	padding-inline: var(--semantic-dimension-space-padding-small);
@@ -12,11 +17,6 @@
 	flex-direction: column;
 	gap: 0.5rem;
 	padding-inline: var(--semantic-dimension-space-padding-small);
-}
-
-/* What somebody named, in a card of the system's words. */
-.named {
-	font: var(--semantic-typography-ui-secondary);
 }
 
 /* How it stands has a line of its own below a long title. */
