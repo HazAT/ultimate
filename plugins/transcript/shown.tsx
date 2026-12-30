@@ -278,7 +278,7 @@ function KeyWords({ count }: { readonly count: number }) {
 	return (
 		<>
 			<DockToRightIcon />
-			<span>{t("shownKey")}</span>
+			<span className={styles.word}>{t("shownKey")}</span>
 			<span className={styles.count}>{count}</span>
 		</>
 	);

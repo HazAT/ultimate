@@ -3,33 +3,49 @@
 .line {
 	min-inline-size: 0;
 	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
-	padding-inline-end: var(--reader-room, 0px);
 }
 
-/* Without a message box, as for who may only read, reader mode's button floats over the line's end. It makes room for itself
- * only where Share stands beside the line. */
-:has(> [data-ultimate-reader-controls="shell"]) {
-	--reader-room: calc(var(--semantic-dimension-size-medium) + 2 * var(--semantic-dimension-space-gap-small));
-}
-
-:where([data-main-foot] > * > *):has(~ [data-coding-here]) {
-	--reader-room: 0px;
-}
-
-/* The line, and on a phone the key to a coordinator's changes at its end. */
-.both {
+/* The shelf over the chat's foot: the helpers' line, then what the chat showed and a coordinator's changes, each beside the
+ * other and never over it. Its end keeps room for what floats there: Pi Roam's arrow to the chat's end while it shows
+ * (`../transcript/transcript.css`), or reader mode's button where there is no message box. Empty, it takes none. */
+.shelf {
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
 	min-inline-size: 0;
+	padding-inline-end: var(--reader-room, 0px);
 }
 
-.both > :first-child:not(:only-child) {
+.shelf:empty {
+	display: none;
+}
+
+/* Its room at the end lies over what floats there, which takes the press: only the keys do. */
+:where([data-main-foot] > * > *):has(> .shelf),
+.shelf {
+	pointer-events: none;
+}
+
+.shelf > * {
+	pointer-events: auto;
+}
+
+.shelf > :first-child:not(:only-child) {
 	flex: 1;
 }
 
-.both > :last-child {
+.shelf > :last-child {
 	margin-inline-start: auto;
+}
+
+/* Without a message box, as for who may only read, reader mode's button floats over the shelf's end. It makes room for itself
+ * only where Share stands beside the shelf. */
+:has(> [data-ultimate-reader-controls="shell"]) {
+	--reader-room: calc(var(--u-cell, var(--semantic-dimension-size-medium)) + 0.5rem);
+}
+
+:where([data-main-foot] > * > *):has(~ [data-coding-here]) {
+	--reader-room: 0px;
 }
 
 .tile {
@@ -133,23 +149,17 @@
 	color: inherit;
 }
 
-/* The line. */
+/* The line: a key as the others on the shelf, as high, in the same colours. */
 .button {
 	--behind: var(--fill);
-	--fill: color-mix(
-		in oklab,
-		var(--semantic-color-background-fill-secondary) 40%,
-		var(--semantic-color-background-canvas)
-	);
+	--fill: var(--semantic-color-background-surface);
 
-	position: relative;
 	display: flex;
 	box-sizing: border-box;
 	align-items: center;
 	inline-size: fit-content;
 	max-inline-size: 100%;
-	/* What the chat keeps free for it. */
-	block-size: var(--semantic-dimension-size-small);
+	block-size: var(--u-cell, var(--semantic-dimension-size-small));
 	margin: 0;
 	padding: 0 0.5rem 0 0.25rem;
 	border: 1px solid var(--semantic-color-border-secondary);
@@ -161,11 +171,7 @@
 
 .button:hover,
 .button[data-popup-open] {
-	--fill: color-mix(
-		in oklab,
-		var(--semantic-color-background-fill-secondary) 80%,
-		var(--semantic-color-background-canvas)
-	);
+	--fill: var(--semantic-color-background-fill-secondary-hover);
 }
 
 .button .tile {

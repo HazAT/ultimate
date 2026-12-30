@@ -98,6 +98,48 @@
 	inset-block-end: 9rem;
 }
 
+/* There it is a key as those beside it: as high, in the same colours, and it goes down when pressed (Ultimate's look; Elanor's
+ * sizes without it). */
+[data-ultimate-reader-controls="shell"] > button {
+	box-sizing: border-box;
+	inline-size: var(--u-cell, var(--semantic-dimension-size-medium));
+	min-inline-size: 0;
+	block-size: var(--u-cell, var(--semantic-dimension-size-medium));
+	min-block-size: 0;
+	/* Where Elanor's would have its middle, level with the keys' faces. */
+	margin-block-end: calc(
+		(var(--semantic-dimension-size-medium) - var(--u-cell, var(--semantic-dimension-size-medium))) /
+		2 +
+		var(--u-key, 0px)
+	);
+	padding: 0;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	box-shadow: 0 var(--u-key, 0px) 0 var(--u-key-edge, transparent);
+	color: var(--semantic-color-text-secondary);
+
+	/* Elanor draws its ground here. */
+	&::before {
+		display: none;
+	}
+
+	&:hover {
+		background: var(--semantic-color-background-fill-secondary-hover);
+		color: var(--semantic-color-text-primary);
+	}
+
+	&:active {
+		translate: 0 var(--u-key, 0px);
+		box-shadow: none;
+	}
+
+	& svg {
+		inline-size: 0.875rem;
+		block-size: 0.875rem;
+	}
+}
+
 :root[data-ultimate-reader="shell"] [data-coding-here] {
 	margin-inline-start: calc(var(--semantic-dimension-size-medium) + var(--semantic-dimension-space-gap-small));
 }
@@ -118,7 +160,10 @@
 	[data-ultimate-reader-controls="shell"] {
 		inset-block-end: calc(anchor(--ultimate-reader-dock top, 9rem) + var(--semantic-dimension-space-gap-x-small));
 		inset-inline-end: calc(
-			anchor(--ultimate-reader-share start, var(--semantic-dimension-space-padding-large)) +
+			anchor(
+				--ultimate-reader-share start,
+				calc(var(--semantic-dimension-space-padding-large) - var(--semantic-dimension-space-gap-small))
+			) +
 			var(--semantic-dimension-space-gap-small)
 		);
 	}
