@@ -243,7 +243,7 @@ code with the server's rights.
 - **Another program that lands on the same repository** has to take the same lock: SQLite's `BEGIN EXCLUSIVE` on `ultimate-landing.lock.db` in the repository's common git
   directory, held while it compares and moves the target. The lander waits two minutes for it, then the landing fails. Plain git commands don't take it; one in that same instant can leave files staged in
   the checkout. Never delete the file.
-- If a branch still `starting` or in the lander's queue should end, `conclude` says that it can't yet.
+- If a branch still `starting`, queued or landing should end, `conclude` refuses and says so: since when, on which owner's yes it lands where one was asked, and that a landing is taken back afterwards with a revert in a new branch.
 
 ## For other plugins
 
