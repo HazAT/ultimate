@@ -218,6 +218,8 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 		() => ({ ...model, look: (each) => ({ ...model.look(each), line: StandingEnd }) }),
 		[model],
 	);
+	// Its session's name tells it apart from each project's @ultimate where agents are listed; here the wordmark alone does.
+	const named = useMemo(() => ({ ...row, name: "Ultimate" }), [row]);
 	return (
 		<div className={styles.standing}>
 			<div
@@ -226,7 +228,7 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 				data-ultimate-state={state}
 				title={title}
 			>
-				<RailRowView model={own} row={row} />
+				<RailRowView model={own} row={named} />
 				{below ? (
 					<p className={styles.below}>
 						<Word row={row} state={state} />

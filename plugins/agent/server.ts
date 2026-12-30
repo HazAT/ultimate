@@ -25,7 +25,7 @@ import { MEMORY_LIMIT } from "./memory.ts";
 import { messages } from "./messages.ts";
 import { serveNow } from "./now.ts";
 import {
-	GLOBAL_NAME,
+	FORMER_GLOBAL_NAME,
 	isAdmin,
 	keptSession,
 	notOwner,
@@ -193,7 +193,7 @@ function serveUltimate(host: FacetHost<PiRoamPrincipal>, Kind: Kind): void {
 		// sidebar as a second "@ultimate" beside the session. A name someone chose stays.
 		made: async ({ thing: standing, by }, ctx) => {
 			const things = await ctx.get(Things, {});
-			if ([SESSION_NAME, GLOBAL_NAME].includes((await things.nameOf({ thing: standing }, ctx)) ?? ""))
+			if ([SESSION_NAME, FORMER_GLOBAL_NAME].includes((await things.nameOf({ thing: standing }, ctx)) ?? ""))
 				await things.rename({ thing: standing, name: thingName }, ctx);
 			// `making` let only a person through.
 			if (by.kind !== "person") return;
