@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetUpMade } from "../setup/contract.web.ts";
 import { useNow } from "../shared/now.ts";
 import { useReadChat } from "../unread/contract.web.ts";
+import { useAppsOrders } from "./apps-order.ts";
 import { useLeastDetailFirst } from "./detail.ts";
 import { even } from "./even.tsx";
 import { startSession } from "./groups.tsx";
@@ -68,6 +69,7 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	useLeastDetailFirst(model);
 	const { ours, activity } = useOurs(model);
 	const { ids: order, here, foldOf, turn } = useOrder(activity, nav);
+	const appsOrders = useAppsOrders();
 	const global = useGlobal(model);
 	const { needs: you, notes, alone, all } = useInbox();
 	const asking = useMemo<Asking>(() => ({ you, all: new Set(you.keys()) }), [you]);
@@ -112,6 +114,7 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 			key={project.row.workspace}
 			model={marked}
 			own={own}
+			orders={appsOrders}
 			Places={Places}
 			project={project}
 			shut={shut}

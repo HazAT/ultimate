@@ -404,6 +404,16 @@
 	justify-self: start;
 }
 
+/* For a screen reader alone. */
+.said {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 /* With nothing below its name, a row and a half, the tile beside the name; on a phone a finger's height. */
 .app[data-one] {
 	display: flex;
