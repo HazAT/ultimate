@@ -36,7 +36,7 @@ the box. Its agent is told the same. It knows the project's rules and memory, no
   it is and how one works with it. The card stands only at the very start of a chat.
 - **Beside the Ultimate above all projects:** a session of the Pi's own, outside the projects, gets the same card, sign and line, and the way to Ultimate; there work for a project goes to that project's @ultimate. Only owners are
   told of that Ultimate, so for others it is a plain session. It is for a one-off question beside Ultimate's long chat, and its agent is told so where owners alone read it. It can't write to Ultimate, read other chats or Ultimate's memory, and has no draft:
-  what should last goes up as the owner's own message that begins with @Ultimate ([below](#writing-to-another-agent-with-)), and the agent gives the words.
+  what should last goes up as the owner's own message that begins with Ultimate, picked behind @ ([below](#writing-to-another-agent-with-)), and the agent gives the words.
 - **Pi Roam has no part for the start of a chat,** so the card is put on the page right after its line, in the pane of the session's main conversation (`entry-card.tsx`). Where that line changes its name, Pi Roam's line stays.
 - **Handing off.** "Hand off to @ultimate" below the message box, or the same in your own words, has the agent write a draft: what is wanted, what was decided, what is open. You change it in its card and send it. What you
   changed stays in your browser until then. It arrives in @ultimate's chat as your message, with the way back to the session, which goes on as before. The agent isn't told whether you sent it.
