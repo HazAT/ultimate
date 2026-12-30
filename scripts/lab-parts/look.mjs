@@ -12,6 +12,8 @@ const listed = (text, known) =>
 		return each;
 	});
 
+const LANDER = ["open lander", "shot lander", "open busy"];
+
 export async function look(lab, { place, as, size, theme, lang, first, step, expect, video, out }) {
 	const people = as.split(",").map(personNamed);
 	const sizes = size.split(",");
@@ -49,8 +51,9 @@ export async function look(lab, { place, as, size, theme, lang, first, step, exp
 			themes.flatMap((themeOf) => sizes.map((sizeOf) => ({ people: who, theme: themeOf, size: sizeOf, video }))),
 		);
 		if (failures.length === 0) {
-			// Steps may change what the next variant sees, so only variants without steps open at once.
-			if (step.length === 0) await Promise.all(scenes.map((each) => scene(each, [], true)));
+			// Steps may change what the next variant sees, so only variants without steps open at once. Without any, `busy`
+			// shows its lander's page too, as the landing there is seen on it.
+			if (step.length === 0) await Promise.all(scenes.map((each) => scene(each, place === "busy" ? LANDER : [], true)));
 			else for (const each of scenes) await scene(each, step, true);
 		}
 		const order = scenes.flatMap(({ people: who, theme: t, size: s }) => who.map((person) => `${person}${t}${s}`));

@@ -38,6 +38,8 @@ export const FILES = {
 		'for (let at = 1; at <= 900; at++) console.log(`2026-11-${String((at % 30) + 1).padStart(2, "0")}T08:14:02Z  invoice INV-2026-${String(at).padStart(6, "0")}  customer 48-${20000 + at}-DE  total ${(at * 1234.56).toLocaleString("de-DE")} EUR`);\n',
 	"src/billing/invoices/recalculate-totals-with-reverse-charge.mjs":
 		"export const total = (lines) => lines.reduce((sum, { amount, quantity }) => sum + amount * quantity, 0);\n",
+	".pi/specialists/tax-adviser.md": "---\nname: Tax adviser\ndescription: VAT, reverse charge and the tax rules of Germany, Austria and Switzerland\nsign: chart\ntools: read, bash\n---\nYou answer questions of tax law about invoices, with the paragraph that says so.\n",
+	".pi/specialists/translator.md": "---\nname: Translator\ndescription: Letters to customers in German, French and Italian\nsign: book\ntools: read, bash\n---\nYou translate letters to customers, and keep their amounts and dates as they are.\n",
 };
 const TOTALS = "src/billing/invoices/recalculate-totals-with-reverse-charge.mjs";
 
@@ -46,8 +48,24 @@ const NOTES = "Export of invoices survives restarts";
 const ASKS = "Reminders in the customer's language";
 const STUCK = "Migrate 1.2 million invoice records";
 const ASSESSED = "Assess one ledger for all countries";
+const WORKS = "Credit notes for every paid invoice";
+const TESTS = "Load test the customer portal";
+const RESTS = "Tidy up the dunning letter templates";
+const LANDING = "Check VAT numbers before invoicing";
 /** How each branch ends, by its title: `busy.mjs` waits for that. At most 36 characters, as for real. */
-export const BRANCHES = { [LANDS]: "landed", [NOTES]: "landed", [ASKS]: "asks", [STUCK]: "stopped", [ASSESSED]: "closed" };
+export const BRANCHES = {
+	[LANDS]: "landed",
+	[NOTES]: "landed",
+	[ASKS]: "asks",
+	[STUCK]: "stopped",
+	[ASSESSED]: "closed",
+	[WORKS]: "works",
+	[TESTS]: "rests",
+	[RESTS]: "rests",
+	[LANDING]: "landing",
+};
+/** How long, in seconds, somebody keeps working and a landing goes on: as long as a lab may run. */
+const LONG = 12 * 3600;
 
 const TASKS = {
 	[LANDS]: ["Reverse charge", "The total of an invoice with reverse charge counts the tax twice. Correct it and prove it with the invoice from the report."],
@@ -55,6 +73,11 @@ const TASKS = {
 	[ASKS]: ["Dunning letters", "Customers in Switzerland get their reminders in German, whatever language they chose. Find out what should count."],
 	[STUCK]: ["Invoice migration", "Move the invoice records to the new table, in batches, without a maintenance window."],
 	[ASSESSED]: ["One ledger", "Change nothing. Assess whether one ledger can serve Germany, Austria and Switzerland, and conclude with a report."],
+	// The longest label there may be.
+	[WORKS]: ["Credit notes and refunds", "Write a credit note for each of the invoices that were paid with the wrong total, and refund the difference."],
+	[TESTS]: ["Portal load test", "Prove that the customer portal answers within a second with 5.000 customers at once."],
+	[RESTS]: ["Letter templates", "Tidy up the templates of the dunning letters once the totals are right."],
+	[LANDING]: ["VAT numbers", "Check each customer's VAT number before an invoice with reverse charge goes out."],
 };
 /** Why each was started, as its card says: one long one, as a real one may be. */
 const WHY = {
@@ -66,6 +89,10 @@ const WHY = {
 		"account and their contact person differ, so the branch is to find out before anything changes, and the answer decides how the letters are sent from then on.",
 	[STUCK]: "The old invoice table is near its size limit, and a maintenance window would stop billing for a day.",
 	[ASSESSED]: "Three ledgers mean three closings a month; one would save the accountants two days, if the law allows it.",
+	[WORKS]: "Three customers paid totals that were too high and wait for their money.",
+	[TESTS]: "The portal slowed down at the end of last month, when every customer downloaded their invoices.",
+	[RESTS]: "The letters quote totals in three places, each formatted differently.",
+	[LANDING]: "A reverse charge is only right where the customer's VAT number is valid.",
 };
 const start = (title) =>
 	call("ultimate__branches__repository__start", { title, topic: TASKS[title][0], prompt: TASKS[title][1], why: WHY[title] });
@@ -85,6 +112,12 @@ const HELPERS = {
 	"look-up-swiss-rounding-rules": "Look up how Switzerland rounds totals to five centimes, with the source.",
 };
 const [REVIEW, COMPARE, LOOKUP] = Object.values(HELPERS);
+
+/** What is said to which specialist, each in a new chat: the first keeps working, the second asks. */
+export const CHATS = [
+	["tax-adviser", "Is a reverse charge right for a customer in Liechtenstein who has a Swiss VAT number?"],
+	["translator", "Translate the dunning letter into French and Italian, for the customers in Geneva and Lugano."],
+];
 
 /** The people's messages in the project's @ultimate, in their order, each with the model it is sent to. */
 export const TURNS = [
@@ -202,6 +235,49 @@ export const BUSY = [
 	{
 		match: new RegExp(TASKS[ASSESSED][1].slice(0, 60)),
 		steps: () => [{ calls: [{ name: "ultimate__branches__repository__conclude", args: { note: REPORT } }] }, { say: "Concluded with my report." }],
+	},
+	{ match: new RegExp(TASKS[WORKS][1].slice(0, 60)), steps: () => [{ think: "One credit note per invoice, all 318 of them.", calls: [bash(`sleep ${LONG}`)] }, { say: "Done." }] },
+	{
+		match: new RegExp(TASKS[TESTS][1].slice(0, 60)),
+		steps: () => [
+			{ calls: [{ name: "ultimate__crew__tools__test", args: { command: `sleep ${LONG}`, timeout: 14400 } }] },
+			{ say: "The load test runs. I look at it once it is back." },
+		],
+	},
+	{
+		match: new RegExp(TASKS[RESTS][1].slice(0, 60)),
+		steps: () => [{ calls: [{ name: "read", args: { path: TOTALS } }] }, { say: `The templates quote the totals, so I go on once **${LANDS}** has landed.` }],
+	},
+	{
+		match: new RegExp(TASKS[LANDING][1].slice(0, 60)),
+		steps: () => [
+			// After the two that land: the lander lands one at a time, and this one's check takes as long as the lab runs.
+			{ calls: [bash("until [ $(git log main --oneline | grep -cE 'Count the tax|Continue an export') = 2 ]; do sleep 1; done")] },
+			{ calls: [bash(`printf '%s\\n' 'setTimeout(() => {}, ${LONG * 1000});' > check.mjs && git commit -qam 'Check VAT numbers' && git log --oneline | head -3`)] },
+			{ calls: [submit("None")] },
+			{ say: "Submitted." },
+		],
+	},
+	{
+		match: /^Is a reverse charge right for a customer in Liechtenstein/m,
+		steps: () => [{ think: "Liechtenstein shares Switzerland's VAT area, so I read the treaty.", calls: [bash(`sleep ${LONG}`)] }, { say: "Done." }],
+	},
+	{
+		match: /^Translate the dunning letter into French and Italian/m,
+		steps: () => [
+			{
+				calls: [
+					{
+						name: "ask",
+						args: {
+							text: "Swiss French and the French of France differ in a few words of a dunning letter.",
+							questions: [{ text: "Should the French letter say « rappel » or « relance »?", kind: "choice", options: [{ label: "Rappel", recommended: true }, { label: "Relance" }] }],
+						},
+					},
+				],
+			},
+			{ say: "Thank you, I use that." },
+		],
 	},
 	{ match: new RegExp(`"(${LANDS}|${NOTES})"[^\\n]* landed on`), steps: ([, title]) => [{ say: `**${title}** is on main.` }] },
 	{ match: new RegExp(`"${STUCK}"[^\\n]* stopped before`), steps: () => [{ say: `**${STUCK}** stands still: the account has reached its spending limit. It goes on once you raise it.` }] },
