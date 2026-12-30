@@ -1066,16 +1066,6 @@
 	}
 }
 
-/* Why its news is marked stands below the name's line, which keeps its height. */
-.global .standing > .oneLine:has(> .reason) {
-	block-size: auto;
-	padding-block-end: var(--pad);
-}
-
-.global .standing > .oneLine:has(> .reason) > :first-child {
-	min-block-size: calc(2 * var(--u-cell) - var(--pad));
-}
-
 /* With an @ultimate the row is its too: its state below the name, the row two cells high, on a phone two and a
  * half. A line more below them (who is stuck, where it works) takes no more than its type: the row stays as close around
  * its lines as with two. The sign stands in the middle of the first two. */

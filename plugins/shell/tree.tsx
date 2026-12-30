@@ -59,6 +59,7 @@ import {
 	Reasons,
 	Standing,
 	Stuck,
+	useReasons,
 	useStandingModel,
 	Word,
 } from "./rows.tsx";
@@ -331,6 +332,8 @@ export const ProjectBlock = memo(function ProjectBlock({
 	);
 	const leadForYou = lead === undefined ? undefined : unreads.get(lead.workspace);
 	const leadNew = leadState !== undefined && isUnread(leadState, leadForYou);
+	// Why its news is marked takes the place of the line below the name.
+	const marked = useReasons(lead) !== "";
 	// It rests since the last of its sessions did.
 	const restsSince = Math.max(
 		0,
@@ -398,7 +401,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 				>
 					<div
 						className={styles.projectRow}
-						data-ultimate-lead={lead === undefined || quiet ? undefined : ""}
+						data-ultimate-lead={lead === undefined || (quiet && !marked) ? undefined : ""}
 						data-ultimate-tree={open && !bare ? "" : undefined}
 						style={{ "--hue": look.hue } as CSSProperties}
 						title={

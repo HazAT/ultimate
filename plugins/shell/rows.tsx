@@ -213,6 +213,8 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 	const asks = shown ?? wanted;
 	const title = [row.name, useRowTitle(row, state)].filter(Boolean).join("\n");
 	const below = hasWord(state) || asks !== undefined || machine !== undefined;
+	// Why its news is marked stands right below the name, as a second line would.
+	const marked = useReasons(row) !== "";
 	const own = useMemo<RailModel>(
 		() => ({ ...model, look: (each) => ({ ...model.look(each), line: StandingEnd }) }),
 		[model],
@@ -222,7 +224,7 @@ export function Standing({ row, model }: { readonly row: WorkspaceRow; readonly 
 	return (
 		<div className={styles.standing}>
 			<div
-				className={`${styles.entry} ${below ? "" : styles.oneLine}`}
+				className={`${styles.entry} ${below || marked ? "" : styles.oneLine}`}
 				data-ultimate-row="standing"
 				data-ultimate-state={state}
 				title={title}
@@ -437,16 +439,21 @@ export function Wanted({ row, state }: { readonly row: WorkspaceRow; readonly st
 	);
 }
 
+/** The words `Reasons` shows, "" where it shows none. The rows below stay where they are while somebody is about to press one. */
+export function useReasons(row: WorkspaceRow | undefined) {
+	const { reasons = [] } = useContext(UnreadOf).get(row?.workspace as WorkspaceId) ?? {};
+	const { shown } = useStill(reasons.join(" · "));
+	return useContext(AskingNow).you.has(row?.workspace as WorkspaceId) ? "" : shown;
+}
+
 /** Why answers in `row`'s session are unread for this person, in their agent's words; not while it asks them something, which comes first. */
 export function Reasons({ row }: { readonly row: WorkspaceRow | undefined }) {
-	const { reasons = [], ids = [] } = useContext(UnreadOf).get(row?.workspace as WorkspaceId) ?? {};
+	const { ids = [] } = useContext(UnreadOf).get(row?.workspace as WorkspaceId) ?? {};
 	const { t } = useMessages(messages);
 	const { see } = useMarked();
 	const readTo = useReadTo();
-	// The rows below stay where they are while somebody is about to press one.
-	const { shown } = useStill(reasons.join(" · "));
-	const asks = useContext(AskingNow).you.has(row?.workspace as WorkspaceId);
-	if (shown === "" || row === undefined || asks) return null;
+	const shown = useReasons(row);
+	if (shown === "" || row === undefined) return null;
 	const read = () => {
 		see(ids);
 		if (row.presence.kind === "present") readTo(row.workspace, row.presence.summary?.answeredAt);
