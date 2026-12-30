@@ -20,6 +20,8 @@ AT_ONCE=$(node -p 'Math.max(1, Math.min(os.availableParallelism() - 1, Math.floo
 echo "Test files at once: $AT_ONCE"
 
 # A run that hangs would hold the lock for good. The whole core takes about 3 minutes, most of it the loader's packages test.
+# A test file ends once its cases and hooks did, passed, failed or timed out (`--test-force-exit`): a wait or a process left
+# from a case that timed out would keep it alive, and as its results print only when it ends, the run would show nothing.
 node ../scripts/time-limit.mjs "${TEST_MINUTES:-12}" node --disable-warning=ExperimentalWarning \
 	--import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts \
-	--test --test-concurrency="$AT_ONCE" --test-timeout=120000 "${PLUGINS:-*}/test/*.test.ts" 9>&-
+	--test --test-force-exit --test-concurrency="$AT_ONCE" --test-timeout=120000 "${PLUGINS:-*}/test/*.test.ts" 9>&-
