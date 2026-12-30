@@ -35,8 +35,8 @@ the box. Its agent is told the same. It knows the project's rules and memory, no
   have @ultimate's U in grey. A chat with a [specialist](../specialists/README.md) starts with such a card too, in its colour, and so does @ultimate's own chat, and that of the Ultimate above all projects, in purple: what
   it is and how one works with it. The card stands only at the very start of a chat.
 - **Beside the Ultimate above all projects:** a session of the Pi's own, outside the projects, gets the same card, sign and line, and the way to Ultimate; there work for a project goes to that project's @ultimate. Only owners are
-  told of that Ultimate, so for others it is a plain session. It is for a one-off question beside Ultimate's long chat, and its agent is told so where owners alone read it. It can't write to Ultimate, read other chats or Ultimate's memory, and has no draft:
-  what should last goes up as the owner's own message that begins with Ultimate, picked behind @ ([below](#writing-to-another-agent-with-)), and the agent gives the words.
+  told of that Ultimate, so for others it is a plain session. It is for a one-off question beside Ultimate's long chat, and while owners alone read it, its agent is told so and reads what Ultimate reads ([below](#a-side-chat-beside-ultimate)).
+  It has no draft: what should last goes up as its agent's report, or as the owner's own message that begins with Ultimate, picked behind @ ([below](#writing-to-another-agent-with-)).
 - **Pi Roam has no part for the start of a chat,** so the card is put on the page right after its line, in the pane of the session's main conversation (`entry-card.tsx`). Where that line changes its name, Pi Roam's line stays.
 - **Handing off.** "Hand off to @ultimate" below the message box, or the same in your own words, has the agent write a draft: what is wanted, what was decided, what is open. You change it in its card and send it. What you
   changed stays in your browser until then. It arrives in @ultimate's chat as your message, with the way back to the session, which goes on as before. The agent isn't told whether you sent it.
@@ -220,14 +220,14 @@ from disk. Whoever may write to an agent with `bash` there can get at them; only
 
 ## Reading every chat
 
-A project's @ultimate and Ultimate above all projects read any chat of the Pi, to see how work went there: `ultimate__crew__tools__search_chats({ query })` finds where,
+A project's @ultimate, Ultimate above all projects and its side chats read any chat of the Pi, to see how work went there: `ultimate__crew__tools__search_chats({ query })` finds where,
 `ultimate__crew__tools__read_chat({ session, conversation?, after? })` reads it, oldest first (`read.ts`).
 
 - **What it gives:** what people and agents said, and each tool call with its arguments and its result, each cut at 2,000 characters, in pages of about 30,000; `next` is the `after` of the next page.
   `conversations` names the session's main conversation, its helpers and threads. Search finds what people and agents wrote in live sessions (Pi Roam's own search), then the steps kept of finished branches'
   archived sessions ([branches](../branches/README.md#a-finished-branchs-chat)). Other archived sessions can't be read: Pi Roam gives nobody an archived session.
 - **Checked by the server at each call:**
-  1. Only the main conversation of a project's @ultimate or of Ultimate, never a helper, thread, coordinator or specialist.
+  1. Only the main conversation of a project's @ultimate, of Ultimate, or of a side chat beside it that owners alone read then; never a helper, thread, coordinator or specialist.
   2. Only in a run nobody but owners of this Pi had a hand in: their messages and card answers, Pi Roam's questions they answered, their words passed on, their automations, the Compaction nudge, and reports
      and agents' messages that only owners could have spoken through, as for the global Ultimate below.
   3. What it answers stands in the reading chat, so everybody who may open that chat must be able to open the chat read, also a guest of that one session. A finished branch's archived copy only where owners alone may open the reading chat: nobody can tell any more who else was let into that session or kept out of it.
@@ -236,6 +236,16 @@ A project's @ultimate and Ultimate above all projects read any chat of the Pi, t
   It is looked at again once the chat is read, and a hit of a search for whom it no longer holds is left out. A refusal says why and what would let it.
 - **What stays open:** the agent may retell what it read elsewhere, in its own words; only its prompt says not to. A secret that doesn't look like one passes. A person given a role in the reading chat later reads what stands
   there already, as with every tool that brings words back. `bash` on This device still reads every store on disk; the prompt says to use these tools instead.
+
+## A side chat beside Ultimate
+
+A session of the Pi's own beside Ultimate above all projects, which owners alone read, is one of its side chats: for a one-off question, an old conversation, why something was decided (`beside.ts`). Its agent gets what Ultimate has for reading:
+`read_chat` and `search_chats` as above, `ultimate__crew__tools__memory({ read? })` for Ultimate's memory and `ultimate__crew__tools__overview(…)` for how the Pi stands, as Ultimate's own `memory` and `overview` answer. What should last goes up with
+`ultimate__crew__tools__report({ message })`, into Ultimate's long chat as the side chat's agent's words, which wake it: advice, never an owner's word, also where it quotes one. Ultimate keeps in its memory what it judges should last, and may answer once.
+
+- **Checked by the server at each call,** as for reading chats: the session is beside Ultimate now (at the top of the Pi, where Ultimate stands, and nobody but owners may read it), the call is in its main conversation, and owners alone had a hand in the run. Reads are looked at again before they go back, and a report right before it is sent. Shared with somebody who is no owner, or moved into a project, it has none of this from the next call on; its tools go at its next request.
+- **Not given, though Ultimate has them:** writing the memory (`remember`: Ultimate alone keeps it, from the reports), `compact` (Ultimate's own chat), and what changes the Pi or speaks for an owner elsewhere: `pass_on`, `link`, model families, setting up projects and their repository settings, Admin of the Pi and reaching any session on an owner's word. Those hang on Ultimate's own guard (its Admin row and the yes of the owner who made it); a second session holding them would be a second way past it. A side chat reports what is wanted, and Ultimate does it.
+- **A side chat of a project's @ultimate** stays as it was: a draft the person sends.
 
 ## A person's words passed on
 

@@ -1,4 +1,4 @@
-// Other chats, read by a project's @ultimate or Ultimate above all projects, on the server: with tool calls, their arguments
+// Other chats, read by a project's @ultimate, Ultimate above all projects or a side chat beside it, on the server: with tool calls, their arguments
 // and results, cut and without what looks like a secret. Checked at each call: no non-owner of this Pi had a hand in the run
 // (`ownersBehind`, `strangerBehind`); everybody who reads the reading chat may open the one read, as its answer stands there;
 // a Private one only where owners alone read the reading chat and may open it, and never for words that go on into another
@@ -34,6 +34,7 @@ import { agentsOf, mainOf } from "../shared/agents.ts";
 import { isClosed, othersOpen, reads } from "../shared/closed.ts";
 import { masked, pageOf, type Step, StepReader, titleOf } from "../shared/steps.ts";
 import type { Asking } from "./asker.ts";
+import { isBesideGlobal } from "./global.ts";
 import { type ChatHit, Reading } from "./own.ts";
 import { isOwner, ownersBehind } from "./owners.ts";
 import { strangerBehind } from "./strangers.ts";
@@ -87,7 +88,10 @@ export function serveReading(host: FacetHost<PiRoamPrincipal>): void {
 	);
 }
 
-/** Refuses unless `mine` is the main conversation of a project's @ultimate or of Ultimate, in a run of owners alone. */
+/**
+ * Refuses unless `mine` is the main conversation of a project's @ultimate, of Ultimate or of a side chat beside Ultimate that
+ * owners alone read now, in a run of owners alone.
+ */
 async function checkRun(
 	mine: { readonly session: SessionId; readonly conversation: ConversationKey },
 	task: number,
@@ -95,16 +99,38 @@ async function checkRun(
 	root: Root,
 ): Promise<void> {
 	const global = await (await root.get(GlobalNow, {}, READY)).read({}, root);
-	if (global?.session !== mine.session && (await ultimateAt(mine.session, runtime, root)) !== mine.session)
-		throw refused("only a project's @ultimate and Ultimate above all projects read other chats");
+	if (
+		global?.session !== mine.session &&
+		(await ultimateAt(mine.session, runtime, root)) !== mine.session &&
+		!(await isBesideGlobal(mine.session, root))
+	)
+		throw refused(
+			"only a project's @ultimate, Ultimate above all projects and a side chat beside it that owners alone read read other chats",
+		);
+	await checkOwnersRun(mine, task, runtime, root);
+}
+
+/** What `checkOwnersRun` says is refused: reading other chats, or another deed. */
+export type Deed = { readonly does: string; readonly none: string; readonly instead: string };
+
+const READS: Deed = { does: "reads other chats", none: NOT_OWNERS, instead: "Read it" };
+
+/** Refuses unless `mine` is its session's main conversation, in a run of owners alone. */
+export async function checkOwnersRun(
+	mine: { readonly session: SessionId; readonly conversation: ConversationKey },
+	task: number,
+	runtime: Runtime,
+	root: Root,
+	{ does, none, instead }: Deed = READS,
+): Promise<void> {
 	if ((await mainOf(mine.session, root)) !== mine.conversation)
-		throw refused("only the main conversation reads other chats: ask in it, not in a helper or a thread");
+		throw refused(`only the main conversation ${does}: ask in it, not in a helper or a thread`);
 	const owners = await ownersBehind(mine, task, ASKING, root);
-	if (typeof owners === "string") throw refused(`${NOT_OWNERS}: ${owners}`);
+	if (typeof owners === "string") throw refused(`${none}: ${owners}`);
 	const from = await strangerBehind(mine, owners, runtime.host, root);
 	if (from !== undefined)
 		throw refused(
-			`${NOT_OWNERS}, by way of ${from === mine.session ? "a helper, a to-do or a question here" : `the agent of session ${from}`}. Read it in a run that answers an owner's own message alone`,
+			`${none}, by way of ${from === mine.session ? "a helper, a to-do or a question here" : `the agent of session ${from}`}. ${instead} in a run that answers an owner's own message alone`,
 		);
 }
 

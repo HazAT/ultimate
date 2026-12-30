@@ -21,6 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey, Location, ModelChoice, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { OverviewWanted } from "../agent/contract.ts";
 import { AutomationId } from "../automations/contract.ts";
 import { Step } from "../shared/steps.ts";
 import { Families, FamiliesKind, ROW_NAMES } from "./families.ts";
@@ -284,5 +285,24 @@ export const Reading = crewPlugin.remote("reading", {
 			obj({ ...Call, query: str({ min: 1, max: QUERY_MAX }), limit: opt(int({ min: 1, max: 50 })) }),
 			arr(ChatHit),
 		),
+	},
+});
+
+/**
+ * For session `session`'s own worker, a side chat beside Ultimate above all projects that owners alone read: what Ultimate
+ * reads of this Pi, and the way to write to it (`beside.ts`). Each call is refused once that no longer holds.
+ */
+export const BesideGlobal = crewPlugin.remote("beside-global", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/** Ultimate's memory: its index, or with `read` those memories whole. */
+		memory: method(obj({ ...Call, read: opt(arr(str(), { min: 1 })) }), str()),
+		/** This Pi as a whole, or the part asked for, as Ultimate's `overview` answers it. */
+		overview: method(obj({ ...Call, wanted: OverviewWanted }), str()),
+		/** `message` to Ultimate's long chat, from this chat's agent, which wakes it; `task` places it once. */
+		report: method(obj({ ...Call, message: str({ min: 1, max: 100_000 }) }), obj({ to: SessionId })),
 	},
 });

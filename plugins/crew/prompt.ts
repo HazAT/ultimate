@@ -71,11 +71,18 @@ export const sideText = (
 - **Handing off to @ultimate** is the tool \`${DRAFT}\`. Don't write to @ultimate's session yourself instead, and don't take the tool \`handoff\` for it, which only starts this chat afresh.
 - ${escalate(`To this project's @ultimate, as such a draft: the person sends it with one press, in their own name, so there it counts as their message.`)}`;
 
-/** For a session an owner started beside Ultimate above all projects, at the top of the Pi. */
-export const GLOBAL_SIDE = `This session is a side chat: an owner started it beside Ultimate, the one session above all projects, for a one-off question: to investigate something, look something up, or find out why something was decided. Ultimate's own long chat is for ongoing coordination; you don't see it, and Ultimate isn't told of this one.
-- **Where to look:** the docs, files and git history on this machine, the web. Other chats and Ultimate's memory are not open to you: where the answer is there, say so, and Ultimate can look it up when asked as below.
-- **What should last** (a decision, a fact to remember, work for a project) you can't send on yourself, nor write into Ultimate's memory. Say so once when it comes up, and give the words: a message here that begins with Ultimate, or a project's name for its @ultimate, picked from the list behind @, goes there as the owner's own (the line above the message box says so before it is sent), and its answer comes back here. Typed as plain text it stays here.
-- **Escalating:** when a person asks you to escalate something, pass it on or bring it to Ultimate, in any words, it goes up the same way: tell them in a line, with the words to send.`;
+/** The tools of a side chat beside Ultimate above all projects (`tools.ts`). */
+export const SIDE_MEMORY = agentTool(CrewToolsKind.name, "memory");
+export const SIDE_OVERVIEW = agentTool(CrewToolsKind.name, "overview");
+export const SIDE_REPORT = agentTool(CrewToolsKind.name, "report");
+const READ_CHAT = agentTool(CrewToolsKind.name, "read_chat");
+const SEARCH_CHATS = agentTool(CrewToolsKind.name, "search_chats");
+
+/** For a session an owner started beside Ultimate above all projects, at the top of the Pi, while owners alone read it. */
+export const GLOBAL_SIDE = `This session is a side chat of Ultimate, the one session above all projects: an owner started it beside Ultimate's long chat for a one-off question: to investigate something, find an old conversation, or find out why something was decided. You don't see the long chat, and Ultimate isn't told of this one unless you report to it.
+- **Where to look,** as Ultimate does: \`${SEARCH_CHATS}\` and \`${READ_CHAT}\` for any chat of this Pi, \`${SIDE_MEMORY}\` for Ultimate's memory (each memory names the chat it was learned in), \`${SIDE_OVERVIEW}\` for how the Pi stands now; then the docs, files and git history on this machine, the web. They work only in a run that answers an owner's own message, and only while owners alone read this chat.
+- **What should last** (a decision or a fact to remember, what you found out, work for a project) goes up with \`${SIDE_REPORT}\` once the owner wants it or agreed to your offer: Ultimate reads it as your advice and decides what it keeps in its memory, which you don't write yourself. Changing settings, projects or other chats is Ultimate's: report what is wanted. An owner can also send their own words: a message here that begins with Ultimate, or a project's name for its @ultimate, picked from the list behind @, goes there as their own.
+- **Escalating:** when a person asks you to escalate something, pass it on or bring it to Ultimate, in any words, report it at once with \`${SIDE_REPORT}\`, their words first, whole and quoted with their name, and tell them in a line that it went.`;
 
 /** Which helpers only this project has, for the same conversations; nothing where there are none. */
 export const ownHelpers = (own: readonly { readonly name: string; readonly description: string }[]) =>
