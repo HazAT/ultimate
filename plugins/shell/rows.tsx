@@ -32,7 +32,7 @@ import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { OurBranch, Ours, ThingRow, WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
-import { type Asking, type ForYou, isAtWork, isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
+import { type Asking, isAtWork, isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
 import { useStill } from "./still.ts";
 import tree from "./tree.module.css";
 
@@ -220,8 +220,9 @@ export function Standing({
 	const { shown } = useStill(wanted);
 	const asks = shown ?? wanted;
 	const title = [row.name, useRowTitle(row, state)].filter(Boolean).join("\n");
-	const worded = useHasWord(state, row);
-	const below = worded || asks !== undefined || machine !== undefined;
+	const below = hasWord(state) || asks !== undefined || machine !== undefined;
+	// Why its news is marked stands right below the name, as a second line would.
+	const marked = useReasons(row) !== "";
 	const own = useMemo<RailModel>(
 		() => ({ ...model, look: (each) => ({ ...model.look(each), line: StandingEnd }) }),
 		[model],
@@ -231,7 +232,7 @@ export function Standing({
 	return (
 		<div className={styles.standing}>
 			<div
-				className={`${styles.entry} ${below ? "" : styles.oneLine}`}
+				className={`${styles.entry} ${below || marked ? "" : styles.oneLine}`}
 				data-ultimate-row="standing"
 				data-ultimate-state={state}
 				title={title}
@@ -241,7 +242,7 @@ export function Standing({
 				</StandingAdd>
 				{below ? (
 					<p className={styles.below}>
-						<Word row={row} state={state} />
+						<Word news={false} row={row} state={state} />
 						{asks === undefined ? null : (
 							// That it waits for this person has no word: what it asks stands there.
 							<span className={styles.asks}>{asks}</span>
@@ -258,14 +259,17 @@ export function Standing({
 /** The + beside the global Ultimate's access mark, as a project's beside its own. */
 const StandingAdd = createContext<ReactNode>(null);
 
-/** The end of the global Ultimate's name: its +, its age, and how much waits. */
+/** The end of the global Ultimate's name: its +, its age, the blue dot of something new to read, and how much waits. */
 function StandingEnd({ row }: { readonly row: RailRow }) {
+	const { t } = useMessages(messages);
 	const state = stateOf(row as WorkspaceRow, useContext(AskingNow), useContext(TestingNow), useContext(MinuteNow));
+	const forYou = useContext(UnreadOf).get(row.workspace);
 	const add = useContext(StandingAdd);
 	return row.kind === "workspace" ? (
 		<span className={tree.end}>
 			{add}
 			<Since row={row} state={state} />
+			{isUnread(state, forYou) ? <NewsDot label={forYou?.news ? t("toRead", forYou.news) : t("unread")} /> : null}
 			<UnreadEnd row={row} />
 		</span>
 	) : null;
@@ -450,16 +454,21 @@ export function Wanted({ row, state }: { readonly row: WorkspaceRow; readonly st
 	);
 }
 
+/** The words `Reasons` shows, "" where it shows none. The rows below stay where they are while somebody is about to press one. */
+export function useReasons(row: WorkspaceRow | undefined) {
+	const { reasons = [] } = useContext(UnreadOf).get(row?.workspace as WorkspaceId) ?? {};
+	const { shown } = useStill(reasons.join(" · "));
+	return useContext(AskingNow).you.has(row?.workspace as WorkspaceId) ? "" : shown;
+}
+
 /** Why answers in `row`'s session are unread for this person, in their agent's words; not while it asks them something, which comes first. */
 export function Reasons({ row }: { readonly row: WorkspaceRow | undefined }) {
-	const { reasons = [], ids = [] } = useContext(UnreadOf).get(row?.workspace as WorkspaceId) ?? {};
+	const { ids = [] } = useContext(UnreadOf).get(row?.workspace as WorkspaceId) ?? {};
 	const { t } = useMessages(messages);
 	const { see } = useMarked();
 	const readTo = useReadTo();
-	// The rows below stay where they are while somebody is about to press one.
-	const { shown } = useStill(reasons.join(" · "));
-	const asks = useContext(AskingNow).you.has(row?.workspace as WorkspaceId);
-	if (shown === "" || row === undefined || asks) return null;
+	const shown = useReasons(row);
+	if (shown === "" || row === undefined) return null;
 	const read = () => {
 		see(ids);
 		if (row.presence.kind === "present") readTo(row.workspace, row.presence.summary?.answeredAt);
@@ -495,13 +504,15 @@ type WordProps = {
 	readonly state: State;
 	readonly row?: WorkspaceRow | undefined;
 	readonly branch?: Item["branch"];
+	/** Whether the blue dot stands after the words; not where it stands at the end of the name's line. */
+	readonly news?: boolean;
 };
 
 /** What no word says: the squares at the project's name and the tiles' corners say it, or the age. */
 const SQUARES_SAY: ReadonlySet<State> = new Set(["waits", "idle", "working"]);
 
 /** A state in words, none where its square or its age says it (working, resting); one that rests has a blue dot after them for something new to read. That it waits for this person is the number's to say. */
-export function Word({ state, row, branch }: WordProps) {
+export function Word({ state, row, branch, news = true }: WordProps) {
 	const { t } = useMessages(messages);
 	const forYou = useContext(UnreadOf).get(row?.workspace as WorkspaceId);
 	const isNew = isUnread(state, forYou);
@@ -518,22 +529,17 @@ export function Word({ state, row, branch }: WordProps) {
 				</span>
 			)}
 			{kept ? <span className={styles.state}>{t("kept")}</span> : null}
-			{isNew ? <NewsDot label={t("unread")} /> : null}
+			{isNew && news ? <NewsDot label={t("unread")} /> : null}
 		</>
 	);
 }
 
-/** Whether @ultimate's line below its project's name has anything to say: a word for its state, or what it asks this person. */
-export const leadSays = (row: WorkspaceRow, state: State, asking: Asking, forYou: ForYou | undefined) =>
-	isUnread(state, forYou) ||
-	!SQUARES_SAY.has(state) ||
-	((state === "waits" || state === "working") && asking.you.has(row.workspace));
+/** Whether @ultimate's line below its project's name has anything to say: a word for its state, or what it asks this person. Its blue dot stands on the name's line. */
+export const leadSays = (row: WorkspaceRow, state: State, asking: Asking) =>
+	hasWord(state) || ((state === "waits" || state === "working") && asking.you.has(row.workspace));
 
-/** Whether `Word` says anything of `row`'s session, which has no branch. */
-function useHasWord(state: State, row: WorkspaceRow) {
-	const isNew = isUnread(state, useContext(UnreadOf).get(row.workspace));
-	return isNew || !SQUARES_SAY.has(state);
-}
+/** Whether `Word` has a word for the state of a session that has no branch; its blue dot is no word. */
+const hasWord = (state: State) => !SQUARES_SAY.has(state === "unread" ? restOf(undefined) : state);
 
 /** Since when `row`'s session rests; nothing while something works for it. */
 export function Since({ row, state }: { readonly row: WorkspaceRow; readonly state: State }) {

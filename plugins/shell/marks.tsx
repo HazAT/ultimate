@@ -239,6 +239,8 @@ export const HeadNow = createContext<{
 	readonly look: ProjectLook;
 	readonly here: boolean;
 	readonly forYou: ForYou;
+	/** Whether @ultimate has a new answer for this person, though none marked for them. */
+	readonly fresh?: boolean;
 	readonly atWork: readonly AtWork[];
 	/** Since when the project rests, where nothing stands below the name. */
 	readonly age?: ReactNode;
@@ -253,11 +255,12 @@ export function HeadSign({ row }: { readonly row: RailRow }) {
 
 /**
  * Its end, drawn: a square for each who works, evenly apart. @ultimate's first and the lander's last, faint at rest, the
- * coordinators' and anybody else's between them; the specialists' in a row of their own below. The age only while nobody works.
+ * coordinators' and anybody else's between them; the specialists' in a row of their own below. The age only while nobody works,
+ * then the blue dot of something new to read: @ultimate's, and folded the rest's.
  */
 export function HeadEnd() {
 	const { t } = useMessages(messages);
-	const { forYou, atWork, age, add } = useContext(HeadNow);
+	const { forYou, fresh = false, atWork, age, add } = useContext(HeadNow);
 	const words = useAtWorkInWords()(atWork);
 	const rests = atWork.every(({ working, waits }) => !working && waits === 0);
 	const rows = [
@@ -294,7 +297,11 @@ export function HeadEnd() {
 				</span>
 			)}
 			{rests ? age : null}
-			{forYou.news === 0 ? null : <NewsDot label={t("toRead", forYou.news)} />}
+			{forYou.news > 0 ? (
+				<NewsDot label={t("toRead", forYou.news)} />
+			) : fresh ? (
+				<NewsDot label={t("unread")} />
+			) : null}
 		</span>
 	);
 }
