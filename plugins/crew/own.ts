@@ -235,15 +235,15 @@ export const Passing = crewPlugin.remote("passing", {
 	},
 });
 
-/** A conversation of a session: its main one, a helper's or a thread. */
-const Conversation = obj({ conversation: ConversationKey, name: str() });
+/** A conversation of a session: its main one, a helper's or a thread; `archived`: a helper that finished. */
+const Conversation = obj({ conversation: ConversationKey, name: str(), archived: opt(bool()) });
 
 /** A part of a chat as Ultimate reads it; `next`: there is more after that entry. */
 export const ChatRead = obj({
 	session: SessionId,
 	title: str(),
 	project: str(),
-	/** Empty for an archived one's kept copy: its main conversation alone. */
+	/** Empty for the main conversation of an archived one's kept copy, whose `conversations` are its helpers and threads alone. */
 	conversation: str(),
 	conversations: arr(Conversation),
 	archived: bool(),
@@ -251,7 +251,10 @@ export const ChatRead = obj({
 	next: opt(int()),
 });
 
-/** Where a search found its words. `archived`: in the copy kept of a finished branch, read with `read_chat` all the same. */
+/**
+ * Where a search found its words. `archived`: in the copy kept of a finished branch, read with `read_chat` all the same;
+ * `conversation` is empty there for its main one.
+ */
 export const ChatHit = obj({
 	session: SessionId,
 	title: str(),
@@ -266,7 +269,7 @@ export type ChatHit = Static<typeof ChatHit>;
 
 /** For session `session`'s own worker, a project's @ultimate or Ultimate above all projects: other chats to read (`read.ts`). */
 export const Reading = crewPlugin.remote("reading", {
-	version: 1,
+	version: 2, // helpers that finished, and those kept of a finished branch
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

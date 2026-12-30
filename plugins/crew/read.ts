@@ -4,7 +4,9 @@
 // a Private one only where owners alone read the reading chat and may open it, and never for words that go on into another
 // session (`shared`), as that one's readers are not known when it is read; with `shared`, also everybody who may open the
 // reading chat's project, where a session made for those words stands, may read the one read. What a finished branch's archived session
-// said and did comes from the copy `ultimate.branches` kept at its archiving.
+// said and did comes from the copy `ultimate.branches` kept at its archiving, its helpers' and threads' too. A session's helpers
+// that finished are archived by Pi Roam, kept apart from its other conversations, and read all the same. Where a project's
+// @ultimate is refused and Ultimate above all projects may read it, the refusal says so.
 import {
 	type Ctx,
 	type FacetHost,
@@ -168,11 +170,26 @@ const KEPT_ONWARD =
 const CLOSED_ONWARD =
 	"somebody who may open this project may not read that chat, and what is read here for `shared` goes on into a session they may read: nothing of it goes there";
 
-/** Refuses where `source`'s words may not stand in `reader`'s chat. */
+/**
+ * Refuses where `source`'s words may not stand in `reader`'s chat, and names Ultimate above all projects where it may read
+ * them; where others than owners read here, only that it may: whether it may tells something of who may open `source`.
+ */
 async function checkSource(reader: Reader, source: Source, root: Root): Promise<void> {
 	const why = await sourceRefusal(reader, source, root);
-	if (why !== "") throw refused(why);
+	if (why === "") return;
+	const global = (await (await root.get(GlobalNow, {}, READY)).read({}, root))?.session;
+	if (global === undefined || global === reader.reader) throw refused(why);
+	const owners = (await readersOf(reader.reader, root)).every(({ owner }) => owner);
+	if (!owners) throw refused(`${why.replace(/\.$/, "")}. ${MAYBE_ABOVE}`);
+	const above = (await sourceRefusal({ ...reader, reader: global, shared: false }, source, root)) === "";
+	throw refused(above ? `${why.replace(/\.$/, "")}. ${ABOVE}` : why);
 }
+
+const ABOVE =
+	"Ultimate above all projects may read it in its own chat: ask it with `report`, or pass a person's words on to it with `pass_on`";
+
+const MAYBE_ABOVE =
+	"Ultimate above all projects reads in its own chat, which owners alone read, and may be able to: ask it with `report`, or pass a person's words on to it with `pass_on`";
 
 /** A part of session `of`'s conversation `wanted` after entry `after`, for `reader`. */
 async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | undefined, after: number, root: Root) {
@@ -183,7 +200,13 @@ async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | u
 		const kept = await keeper.read({ session: of }, root);
 		if (kept === null) throw refused(UNKEPT);
 		await checkSource(reader, { place: kept.place }, root);
-		const { steps, next } = pageOf(kept.steps.map(again), after, PART);
+		const helper = kept.helpers.find(({ conversation }) => conversation === wanted);
+		if (wanted !== undefined && helper === undefined)
+			throw invalid(
+				"args",
+				`crew: the copy kept of session ${of} has no conversation ${wanted}; \`conversations\` names them`,
+			);
+		const { steps, next } = pageOf((helper ?? kept).steps.map(again), after, PART);
 		// Restored, archived again or deleted meanwhile, or who reads here changed.
 		if ((await keeper.place({ session: of }, root)) !== kept.place) throw refused(UNKEPT);
 		await checkSource(reader, { place: kept.place }, root);
@@ -191,8 +214,11 @@ async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | u
 			session: of,
 			title: "",
 			project: titleOf(await projectOf(kept.place, root)),
-			conversation: "",
-			conversations: [],
+			conversation: helper?.conversation ?? "",
+			conversations: kept.helpers.map(({ conversation, name }) => ({
+				conversation: conversation as ConversationKey,
+				name: titleOf(name),
+			})),
 			archived: true,
 			steps,
 			...(next !== undefined && { next }),
@@ -202,12 +228,22 @@ async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | u
 	const agent = await agentsOf(of, root);
 	const main = agent?.main.value ?? undefined;
 	if (agent === undefined || main === undefined) throw invalid("args", `crew: session ${of} has no agent to read`);
-	const listed = await agent.conversations.watch(root);
-	await listed.stop();
-	const conversations = listed.value.rows.map(({ conversation, name }) => ({
-		conversation,
-		name: conversation === main ? "main" : titleOf(name),
-	}));
+	// By key: a helper that finished between the two looks is in both, the later one counts. Followed only while watched.
+	const listed = new Map<ConversationKey, { conversation: ConversationKey; name: string; archived?: boolean }>();
+	for (const [list, archived] of [
+		[agent.conversations, false],
+		[agent.archivedSubagents, true],
+	] as const) {
+		const watched = await list.watch(root);
+		await watched.stop();
+		for (const { conversation, name } of watched.value.rows)
+			listed.set(conversation, {
+				conversation,
+				name: conversation === main ? "main" : titleOf(name),
+				...(archived && { archived }),
+			});
+	}
+	const conversations = [...listed.values()];
 	const conversation = wanted ?? main;
 	if (!conversations.some((each) => each.conversation === conversation))
 		throw invalid("args", `crew: session ${of} has no conversation ${conversation}; \`conversations\` names them`);
@@ -322,7 +358,7 @@ async function searched(
 		const keeper = await root.get(KeptSteps, {}, READY);
 		const kept = await keeper.find({ words, limit: 100 }, root);
 		const projects = new Map<WorkspaceId, string>();
-		for (const { session, place, step } of kept) {
+		for (const { session, place, conversation, step } of kept) {
 			if (hits.length >= limit) break;
 			if (!(await may({ place }))) continue;
 			if (!projects.has(place)) projects.set(place, titleOf(await projectOf(place, root)));
@@ -332,7 +368,7 @@ async function searched(
 					session,
 					title: "",
 					project: projects.get(place)!,
-					conversation: "",
+					conversation,
 					entry: step.entry,
 					who: step.who,
 					snippet: near(textOf(again(step)), words),
