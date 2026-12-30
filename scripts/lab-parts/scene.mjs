@@ -193,6 +193,7 @@ async function measured(page, text) {
 /** The steps: each `<word> <rest>`. `lab help look` prints `about`. */
 export const STEPS = {
 	click: { about: "click <name, text or selector>", run: ({ page }, rest) => target(page, rest).click() },
+	double: { about: "double <name, text or selector>: a double click", run: ({ page }, rest) => target(page, rest).dblclick() },
 	hover: { about: "hover <name, text or selector>", run: ({ page }, rest) => target(page, rest).hover() },
 	scroll: {
 		about: "scroll <pixels>: down what stands in the middle of the page, up with a minus",
@@ -210,6 +211,27 @@ export const STEPS = {
 			await quiet(page);
 		},
 	},
+	grab: {
+		about: "grab <…>: presses the mouse on it and starts to drag; `over` moves it, `drop` lets go",
+		run: async ({ page }, rest) => {
+			await target(page, rest).hover();
+			await page.mouse.down();
+		},
+	},
+	over: {
+		about: "over <…>: moves what is grabbed over its middle, or `over <…> top` near its top edge",
+		run: async ({ page }, rest) => {
+			const [, name, edge] = /^(.*?)(?:\s+(top|bottom))?$/.exec(rest);
+			const box = await target(page, name).boundingBox();
+			if (box === null) throw new Error(`${name} has no box to drag over`);
+			const y = edge === "top" ? box.y + 3 : edge === "bottom" ? box.y + box.height - 3 : box.y + box.height / 2;
+			await page.mouse.move(box.x + box.width / 2, y, { steps: 8 });
+			// The browser's drag takes moves a while after it began: one more, so that the place is told it is over it.
+			await page.waitForTimeout(100);
+			await page.mouse.move(box.x + box.width / 2 + 1, y);
+		},
+	},
+	drop: { about: "drop: lets go of what is grabbed", run: ({ page }) => page.mouse.up().then(() => quiet(page)) },
 	menu: { about: "menu <…>: a right click", run: ({ page }, rest) => target(page, rest).click({ button: "right" }) },
 	type: { about: "type <text>: into what has the focus", run: ({ page }, rest) => page.keyboard.type(rest) },
 	press: { about: "press <key>, e.g. Enter, Escape, Control+k", run: ({ page }, rest) => page.keyboard.press(rest) },

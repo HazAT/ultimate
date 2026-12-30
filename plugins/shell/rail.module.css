@@ -120,6 +120,41 @@
 	flex-direction: column;
 }
 
+/* In a folded group: only the project the page is in shows (project-groups.tsx). */
+.project[hidden] {
+	display: none;
+}
+
+/* While a project or a group is dragged, what a drop there would do: the row it joins framed in Ultimate's colour, or a
+ * line where a group would go. */
+.rail [data-ultimate-drop]:is([data-ultimate-drop="pair"], [data-ultimate-drop="into"], [data-ultimate-drop="out"]) {
+	outline: 1px solid var(--u-brand);
+	outline-offset: -1px;
+	background: color-mix(in oklab, var(--u-brand) 12%, var(--u-sidebar));
+}
+
+.rail :is([data-ultimate-drop="before"], [data-ultimate-drop="after"]) {
+	position: relative;
+}
+
+.rail [data-ultimate-drop="before"]::before,
+.rail [data-ultimate-drop="after"]::after {
+	content: "";
+	position: absolute;
+	z-index: 3;
+	inset-inline: 0;
+	block-size: 2px;
+	background: var(--u-brand);
+}
+
+.rail [data-ultimate-drop="before"]::before {
+	inset-block-start: 0;
+}
+
+.rail [data-ultimate-drop="after"]::after {
+	inset-block-end: -1px;
+}
+
 /* Folded already, it is drawn over what follows until it has gone back into the name's row (on-top.ts). */
 .project:has(> [data-ultimate-closing]) {
 	position: relative;
