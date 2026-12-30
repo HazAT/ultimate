@@ -67,6 +67,8 @@ The sidebar, the tabs, the colours and the type of Ultimate in Pi Roam's own pag
 
 Over a chat of such a project: @ultimate first, with the project's name (a long one is cut; under the pointer it is whole), then its coordinators, then Pi Roam's own (Files, Changes). A side chat that is open has its tab after the coordinators, with @ultimate's U in grey, and a specialist's chat with the specialist's sign. A coordinator gets its tab by itself, in the background. × closes the tab and stops nothing; it stays closed until you open that coordinator again. Once a branch landed or
 was concluded its tab goes; if you were on it, you are at @ultimate, with what you had typed there and not sent.
+The + after the tabs is Pi Roam's, but for the things you put away in the chat's Shown strip (`ultimate.transcript`): they are not in its list,
+nor do they light its dot. On a desktop that list is a property of the element Pi Roam hands the band, no part of its contract: where that changes, the + lists them again.
 
 **On a phone** the tabs stand in the window's title bar, in one row with ☰ and your initial, on every session that has some. The one shown is always whole in sight, its name cut where it must be, and ⋯ closes it. While a coordinator is shown, @ultimate's tab has the project's name and the square alone. A lost connection, a plugin
 that failed or waits to be applied, and other plugins' controls are behind your initial, which then has a sign on it. The project's name stands in the status bar (`ultimate.bar`). A page without tabs keeps its title; the repository's is "Lander", as its row.
