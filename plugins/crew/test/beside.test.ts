@@ -127,3 +127,17 @@ it("refuses all of it once somebody who is no owner may read the side chat, and 
 	await assert.rejects(asked(await w.session()), /only a side chat beside Ultimate/);
 	await assert.rejects(asked(global), /only a side chat beside Ultimate/);
 });
+
+it("sends nothing up once somebody who is no owner may read Ultimate's chat", async () => {
+	const side = await w.session(["Seen."], pi);
+	const vic = await person(w.server, { name: "Vic", in: [], role: "viewer" }, context);
+	await w.asOwner(async (ctx) => {
+		const share = withTicks(await ctx.get(Workspace, { workspace: global }), "share")!;
+		await share.setRole({ party: { kind: "person", person: vic.person }, role: "viewer" }, ctx);
+	});
+	const [report, memory] = await ran(side, pi, crew("report", { message: "Owners only" }), crew("memory"));
+	assert.match(report!, /^refused: .*somebody who is no owner of this Pi may read Ultimate's chat/s);
+	assert.match(memory!, /why-roam/);
+	const said = await w.entries(global, "it", () => true);
+	assert.doesNotMatch(JSON.stringify(said), /Owners only/);
+});

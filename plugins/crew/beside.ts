@@ -20,7 +20,7 @@ import { GlobalNow, GlobalReads } from "../agent/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { send } from "../shared/deliver.ts";
 import { titleOf } from "../shared/steps.ts";
-import { isBesideGlobal } from "./global.ts";
+import { isBesideGlobal, ownersAlone } from "./global.ts";
 import { BesideGlobal } from "./own.ts";
 import { checkOwnersRun, type Deed } from "./read.ts";
 
@@ -36,6 +36,9 @@ const refused = (why: string) => forbidden(`crew: ${why}`);
 
 const NOT_BESIDE =
 	"only a side chat beside Ultimate above all projects, which owners alone read, has this: this session isn't one now, or somebody who is no owner may read it";
+
+const SHARED_GLOBAL =
+	"somebody who is no owner of this Pi may read Ultimate's chat, and what is said here is for owners alone: nothing goes there. Tell the owner, who can write to Ultimate themselves";
 
 const READS: Deed = {
 	does: "reads Ultimate's memory and overview",
@@ -103,6 +106,8 @@ export function serveBeside(host: FacetHost<PiRoamPrincipal>): void {
 							// A call made again after a restart places nothing twice.
 							const id = `ultimate.crew:report:${session}:${call.task}`;
 							await check();
+							// What is said here goes there: to owners alone too.
+							if (!(await ownersAlone(global.session, root))) throw refused(SHARED_GLOBAL);
 							await send(
 								{ session: global.session, id, text: reportText(session, message) },
 								{ kind: "agent", session, name },

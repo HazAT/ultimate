@@ -74,13 +74,23 @@ export function serveReading(host: FacetHost<PiRoamPrincipal>): void {
 			return {
 				read: ({ conversation, task, of, in: wanted, after = 0, shared = false }, ctx) =>
 					runtime.value.host.root(async (root) => {
-						await checkRun({ session, conversation }, task, runtime.value, root);
-						return readOf({ reader: session, shared, host: runtime.value.host }, of, wanted, after, root);
+						const again = await checkRun({ session, conversation }, task, runtime.value, root);
+						const found = await readOf(
+							{ reader: session, shared, host: runtime.value.host },
+							of,
+							wanted,
+							after,
+							root,
+						);
+						await again();
+						return found;
 					}, ctx),
 				search: ({ conversation, task, query, limit = 20 }, ctx) =>
 					runtime.value.host.root(async (root) => {
-						await checkRun({ session, conversation }, task, runtime.value, root);
-						return searched(session, query, limit, runtime.value, root);
+						const again = await checkRun({ session, conversation }, task, runtime.value, root);
+						const found = await searched(session, query, limit, runtime.value, root);
+						await again();
+						return found;
 					}, ctx),
 			};
 		},
@@ -88,26 +98,29 @@ export function serveReading(host: FacetHost<PiRoamPrincipal>): void {
 	);
 }
 
+const NOT_READER =
+	"only a project's @ultimate, Ultimate above all projects and a side chat beside it that owners alone read read other chats";
+
 /**
  * Refuses unless `mine` is the main conversation of a project's @ultimate, of Ultimate or of a side chat beside Ultimate that
- * owners alone read now, in a run of owners alone.
+ * owners alone read now, in a run of owners alone. Answers what to look at again before anything read goes back: a side chat
+ * may be shared or moved meanwhile.
  */
 async function checkRun(
 	mine: { readonly session: SessionId; readonly conversation: ConversationKey },
 	task: number,
 	runtime: Runtime,
 	root: Root,
-): Promise<void> {
+): Promise<() => Promise<void>> {
 	const global = await (await root.get(GlobalNow, {}, READY)).read({}, root);
-	if (
-		global?.session !== mine.session &&
-		(await ultimateAt(mine.session, runtime, root)) !== mine.session &&
-		!(await isBesideGlobal(mine.session, root))
-	)
-		throw refused(
-			"only a project's @ultimate, Ultimate above all projects and a side chat beside it that owners alone read read other chats",
-		);
+	const isUltimate =
+		global?.session === mine.session || (await ultimateAt(mine.session, runtime, root)) === mine.session;
+	const beside = async () => {
+		if (!(await isBesideGlobal(mine.session, root))) throw refused(NOT_READER);
+	};
+	if (!isUltimate) await beside();
 	await checkOwnersRun(mine, task, runtime, root);
+	return isUltimate ? async () => {} : beside;
 }
 
 /** What `checkOwnersRun` says is refused: reading other chats, or another deed. */

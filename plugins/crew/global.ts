@@ -13,7 +13,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { RolePersons, type ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { RolePersons, type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, type GlobalUltimate, isStanding } from "../agent/contract.server.ts";
 import { mainOf } from "../shared/agents.ts";
 import { reads } from "../shared/closed.ts";
@@ -45,14 +45,21 @@ export async function globalAt(
 }
 
 /**
- * Whether `session` is a side chat of the global @ultimate: another session in the same place, at the top of the Pi, that
+ * Whether `session` is a side chat of the global @ultimate: another session right below the Pi, where that one stands, that
  * owners alone may read, as only owners are told of it.
  */
 export async function isBesideGlobal(session: SessionId, root: Root): Promise<boolean> {
 	const global = await (await root.get(GlobalNow, {}, READY)).read({}, root);
 	if (global === null || global.session === session) return false;
+	const pi = await (await root.get(Things, {})).pi({}, root);
 	const [here, there] = await Promise.all([parentOf(session, root), parentOf(global.session, root)]);
-	if (here === undefined || here !== there) return false;
+	// Both right below the Pi: a global one moved into a project has no side chats there.
+	if (here !== pi || there !== pi) return false;
+	return ownersAlone(session, root);
+}
+
+/** Whether nobody but owners of this Pi may read `session` now. */
+export async function ownersAlone(session: SessionId, root: Root): Promise<boolean> {
 	for (const person of (await root.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value)
 		if ((await reads(person, session, root)) && !(await isOwner(person, root))) return false;
 	return true;
