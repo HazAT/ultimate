@@ -310,6 +310,8 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		const look = async (
 			{ folder, project, target, ultimate }: Source,
 			seen: Seen,
+			/** Each repository's last load as it stood when `seen` was taken: whose the last apply is. */
+			loads: readonly LoadedRow[],
 			marks: () => PluginMarks,
 			ctx: Ctx<PiRoamPrincipal>,
 		) => {
@@ -326,7 +328,6 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const before = await self.tx((tx) => tx.get(loaded, { folder }), ctx);
 			// The first look: what runs was built from these files when the Pi started or they were installed.
 			if (before === undefined) return write(row);
-			const loads = await self.tx(async (tx) => (await tx.page(loaded, query(Loaded), 100)).items, ctx);
 			const own = ownApply(seen.lastApply, folder, loads);
 			const problems = problemsOf(seen, names, before.at, own).filter(({ cut }) => cut === undefined);
 			const failed = [...failingOf(seen, names, before.at)].map((plugin) => names.get(plugin) ?? plugin);
@@ -567,8 +568,10 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 							pageErrors: pageErrors.now().errors,
 							lastApply: lastApply.now(),
 						};
+						// Taken once: a look that begins a load must not hand the apply before it to nobody.
+						const loads = await self.tx(async (tx) => (await tx.page(loaded, query(Loaded), 100)).items, ctx);
 						for (const source of all) {
-							await look(source, seen, marks.now, ctx);
+							await look(source, seen, loads, marks.now, ctx);
 							const { folder } = source;
 							if (waits.has(folder)) reload.waiting(folder, why.get(folder) ?? WAITS.next);
 							else if (!loading.has(folder)) reload.calledOff(folder);
