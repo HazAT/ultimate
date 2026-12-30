@@ -126,12 +126,19 @@ its helpers are shown or counted to others. A machine's name comes from Pi Roam'
 It replaces Pi Roam's `RailView`, `PaneTabBar`, `SessionStripView`, `CodingScreenTitle`, `TitleBarView` (a phone's in a browser; everywhere else Pi Roam's own is drawn, with the back key before its mark to Home) and `WorkingMark`; the rows are Pi Roam's own, with their menus, renaming, dragging and pinning. Around Pi Roam's `RailFootView`, `RowList` and `RequestSheet` it draws the Inbox's number and who asks. Colours, type and radii are values for Pi Roam's
 design tokens (`look.css`). If a part fails, Pi Roam's own shows until the page loads again.
 
+## The installed app
+
+Added to a home screen or installed from Chrome, the page is "Ultimate" with the U, in the one look's colours (`app.ts`). Pi Roam's head names its own manifest, icons and title; a head script points them at ours under
+`/x/ultimate.shell/app/` while the page is read, before the browser looks at them. The manifest keeps Pi Roam's id, start and scope, so an app installed before stays the same app. The pictures in `app/` are `mark.svg` drawn
+with `rsvg-convert` (192 and 512 px), and `app/full.svg`, the U smaller on a full tile, for the maskable icon (512) and the touch icon (180, without transparency).
+
 ## Limits
 
 - The other plugins fill the sidebar: without `ultimate.branches` it has no coordinators and no lander, without `ultimate.crew` a testing session shows as `idle`, without `ultimate.unread` only questions are counted.
 - Two people can see a project in different colours, if they don't see the same projects.
 - Tabs, and rows Pi Roam draws (Pinned, projects without @ultimate), don't name a machine. One that is only reached by `ssh` from a command isn't known.
-- The installed app's name and icon, the page while it loads and the signed-out page stay Pi Roam's.
+- The page while it loads and the signed-out page stay Pi Roam's.
+- An app installed while Pi Roam's name was served keeps it until its person accepts the change: Chrome shows "App update available" in the app's window. A home screen icon on iOS never changes: it is added anew.
 - Who asks stands in the Inbox's rows by their props (`inbox-askers.tsx`), which Pi Roam doesn't promise. A request to run a sign-in for an automation names its session, not the automation.
 - Voice mode's look goes by `badlogic.voice`'s attributes: `data-voice` with the phase, `data-voice-button`, `data-voice-mute`, `data-phase` on the orb, `data-state` on the download's ring. If one changes there, that part is its own round, glowing orb again.
 - A Pi Roam update can break what goes by its names: the model of its sidebar, `data-*` attributes, message keys, the address of a helper's tab, the drawing of its mark. Mostly Pi Roam's own shows then.
@@ -139,3 +146,4 @@ design tokens (`look.css`). If a part fails, Pi Roam's own shows until the page 
 ## When it is off
 
 Pi Roam's own sidebar, tabs, colours and type are back, and `/` no longer opens @ultimate.
+An installed app offers Pi Roam's name and icon again, as an update to accept.
