@@ -3,33 +3,39 @@
 .line {
 	min-inline-size: 0;
 	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+}
+
+/* The shelf over the chat's foot: the helpers' line, then what the chat showed and a coordinator's changes, each beside the
+ * other and never over it. Its end keeps room for what floats there: Pi Roam's arrow to the chat's end while it shows
+ * (`../transcript/transcript.css`), or reader mode's button where there is no message box. Empty, it takes none. */
+.shelf {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-inline-size: 0;
 	padding-inline-end: var(--reader-room, 0px);
 }
 
-/* Without a message box, as for who may only read, reader mode's button floats over the line's end. It makes room for itself
- * only where Share stands beside the line. */
+.shelf:empty {
+	display: none;
+}
+
+.shelf > :first-child:not(:only-child) {
+	flex: 1;
+}
+
+.shelf > :last-child {
+	margin-inline-start: auto;
+}
+
+/* Without a message box, as for who may only read, reader mode's button floats over the shelf's end. It makes room for itself
+ * only where Share stands beside the shelf. */
 :has(> [data-ultimate-reader-controls="shell"]) {
 	--reader-room: calc(var(--semantic-dimension-size-medium) + 2 * var(--semantic-dimension-space-gap-small));
 }
 
 :where([data-main-foot] > * > *):has(~ [data-coding-here]) {
 	--reader-room: 0px;
-}
-
-/* The line, and on a phone the key to a coordinator's changes at its end. */
-.both {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-	min-inline-size: 0;
-}
-
-.both > :first-child:not(:only-child) {
-	flex: 1;
-}
-
-.both > :last-child {
-	margin-inline-start: auto;
 }
 
 .tile {

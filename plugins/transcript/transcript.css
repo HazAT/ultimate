@@ -463,8 +463,9 @@
 			display: none;
 		}
 
-		&:has(~ [data-composer]):not(:has([data-coding-elevated])) > :has(> [data-subagents-bar]) {
-			margin-inline-end: calc(var(--semantic-dimension-size-medium) + var(--semantic-dimension-space-gap-small));
+		/* The arrow stands at the end of the shelf there (`ultimate.subagents`), which keeps room for it while it shows. */
+		&:has(~ [data-composer]):not(:has([data-coding-elevated])) [data-ultimate-shelf][data-arrow] {
+			padding-inline-end: calc(var(--semantic-dimension-size-medium) + var(--semantic-dimension-space-gap-small));
 		}
 	}
 }

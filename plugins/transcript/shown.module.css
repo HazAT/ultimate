@@ -77,6 +77,11 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* On a phone's shelf beside another key its sign and count alone, so that the helpers' line keeps its words. */
+.place[data-at="box"]:not(:only-child) .word {
+	display: none;
+}
+
 /* A finger's room above the message box, as far as it takes none of what is above and below. */
 .place[data-at="box"] .key::after {
 	inset: -0.625rem 0;
