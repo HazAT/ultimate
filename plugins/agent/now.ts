@@ -115,7 +115,7 @@ const projectLines = async (root: Ctx<PiRoamPrincipal>) => [
 	),
 ];
 
-/** Which of Ultimate's plugins are off or fail to load, without the paths Pi Roam's records name. */
+/** Which of Ultimate's plugins are off or fail (to load, or an object to start), without Pi Roam's paths. */
 async function pluginsLine({ plugins }: Runtime, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
 	const names = new Map<string, string>();
 	for (const { plugin, manifest } of plugins.rows().all)
@@ -127,10 +127,10 @@ async function pluginsLine({ plugins }: Runtime, ctx: Ctx<PiRoamPrincipal>): Pro
 		for (const { plugin } of failed) {
 			const name = names.get(plugin);
 			const where = { server: "on the server", web: "on the page", session: "in sessions" }[host.kind];
-			if (name !== undefined) wrong.add(`${name} fails to load ${where}`);
+			if (name !== undefined) wrong.add(`${name} fails ${where}`);
 		}
 	return wrong.size === 0
-		? "Your plugins: all on, none fails to load."
+		? "Your plugins: all on, none fails."
 		: `Your plugins that don't run as they should: ${[...wrong].sort().join("; ")}. The others are on.`;
 }
 

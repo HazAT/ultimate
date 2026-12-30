@@ -119,8 +119,10 @@ export function problemsOf(
 			add(`${name} drawing`, `${name} on the page, while drawing: ${message}${where === null ? "" : ` (${where})`}`);
 	}
 	const ours = new Set(plugins.values());
+	// A Pi Roam that names the server's broken objects lists their plugin as failing there already, with their words.
 	for (const { object, plugin, where, error } of objects)
-		if (ours.has(plugin)) add(`${object} ${where}`, objectLine({ object, plugin, where, error }));
+		if (ours.has(plugin) && !found.has(`${plugin} ${WHERE[where]}`))
+			add(`${object} ${where}`, objectLine({ object, plugin, where, error }));
 	for (const [name, said] of silent)
 		if (ours.has(name) && !failing.has(name))
 			add(`${name} silent`, `${name} is loaded and does not answer:\n${said}`);
