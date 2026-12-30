@@ -734,6 +734,11 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* A working coordinator's minutes, in the colour of working. */
+.age[data-working] {
+	color: var(--u-brand);
+}
+
 /* @ultimate's age, where nothing stands below the name: as every row's. */
 .headEnd > .age {
 	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);

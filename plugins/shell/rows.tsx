@@ -325,7 +325,8 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const now = useContext(MinuteNow);
 	// While it works or tests, the minutes since it started stand where its age stands at rest.
 	const works = row !== undefined && !isFinished(branch.state) && state !== "landing" && isAtWork(state, row);
-	const span = minutes(now - branch.startedAt);
+	// In its first minute it has "started" rather than "0m".
+	const span = now - branch.startedAt < 60_000 ? undefined : minutes(now - branch.startedAt);
 	const working = works ? t("workingFor", span, branch.startedAt) : undefined;
 	const title = [name, working, useRowTitle(row, state)].filter(Boolean).join("\n");
 	const machine = useContext(MachinesNow).at(branch.machineId);
@@ -357,7 +358,9 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 		state === "landing" ? null : row === undefined || isFinished(branch.state) ? (
 			<TimeAgo at={endedAt(item)} className={styles.age} />
 		) : works ? (
-			<span className={styles.age}>{span}</span>
+			<span className={styles.age} data-working>
+				{span ?? t("started")}
+			</span>
 		) : (
 			<Since row={row} state={state} />
 		);
@@ -405,7 +408,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 }
 
 /** Whole minutes, as the age writes them: "27m", "1h 5m". */
-const minutes = (ms: number) => (ms < 60_000 ? "0m" : duration(Math.floor(ms / 60_000) * 60_000));
+const minutes = (ms: number) => duration(Math.floor(ms / 60_000) * 60_000);
 
 /** The end of a coordinator's row: its age, and how much waits. */
 const AgeNow = createContext<ReactNode>(null);

@@ -93,7 +93,9 @@ export const messages = shellPlugin.messages({
 		failed: "failed",
 		stuck: "stuck",
 		failedBy: spoken,
-		workingFor: (span: string, at: number) => `Working for ${span} · started ${when(at)}`,
+		started: "started",
+		workingFor: (span: string | undefined, at: number) =>
+			span === undefined ? `Started ${when(at)}` : `Working for ${span} · started ${when(at)}`,
 		memory: "Project memory",
 		onGithub: (name: string) => `Open ${name} on GitHub`,
 		worksWith: (name: string) => `works with ${name}`,
@@ -245,7 +247,9 @@ export const messages = shellPlugin.messages({
 		failed: "gescheitert",
 		stuck: "steckt fest",
 		failedBy: (code: string) => FAILED_BY[code] ?? spoken(code),
-		workingFor: (span: string, at: number) => `Arbeitet seit ${span} · begonnen ${when(at)}`,
+		started: "begonnen",
+		workingFor: (span: string | undefined, at: number) =>
+			span === undefined ? `Begonnen ${when(at)}` : `Arbeitet seit ${span} · begonnen ${when(at)}`,
 		memory: "Projektgedächtnis",
 		onGithub: (name: string) => `${name} auf GitHub öffnen`,
 		worksWith: (name: string) => `arbeitet mit ${name}`,
