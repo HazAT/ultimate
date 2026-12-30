@@ -85,17 +85,46 @@ export async function facts(env: ExecutionEnv, path: string, context: Context): 
 	const streams = probed.streams ?? [];
 	const video = streams.find((each) => each.codec_type === "video");
 	const audio = streams.find((each) => each.codec_type === "audio");
-	const [over, under] = (video?.avg_frame_rate ?? "0/1").split("/").map(Number);
-	const length = Number(probed.format?.duration ?? video?.duration ?? Number.NaN);
+	const [over = 0, under = 0] = (video?.avg_frame_rate ?? "0/0").split("/").map(Number);
+	let length = Number(probed.format?.duration ?? video?.duration ?? Number.NaN);
+	let fps = under ? over / under : 0;
+	if (!Number.isFinite(length) || (video && !fps)) {
+		const read = await packets(env, path, streams.indexOf(video ?? {}), context);
+		if (!Number.isFinite(length)) length = read.end;
+		if (video && !fps && length > 0) fps = read.frames / length;
+	}
 	if (!Number.isFinite(length)) throw new Error("ffprobe found no length: is it a video file?");
 	return {
 		length,
 		width: video?.width ?? 0,
 		height: video?.height ?? 0,
-		fps: under ? (over ?? 0) / under : 0,
+		fps,
 		video: video !== undefined,
 		sound: audio?.codec_name,
 	};
+}
+
+/**
+ * For a file whose header names no length or frame rate, a WebM written as a stream as a browser's recording is: where its last
+ * packet ends in s (NaN where there is none), and how many packets stream `picture` has. Reads the packets' times alone, nothing
+ * decoded, and writes no copy.
+ */
+async function packets(env: ExecutionEnv, path: string, picture: number, context: Context) {
+	const { stdout } = await run(
+		env,
+		["ffprobe", "-v", "error", "-show_entries", "packet=stream_index,pts_time,duration_time", "-of", "csv=p=0", path],
+		context,
+	);
+	let end = Number.NaN;
+	let frames = 0;
+	for (const line of stdout.trim().split("\n")) {
+		if (line === "") continue;
+		const [stream, at = Number.NaN, lasts = 0] = line.split(",").map(Number);
+		if (stream === picture) frames++;
+		const ends = at + (Number.isFinite(lasts) ? lasts : 0);
+		if (Number.isFinite(ends) && !(ends <= end)) end = ends;
+	}
+	return { end, frames };
 }
 
 /** In a folder of its own on `env`, removed afterwards. */
