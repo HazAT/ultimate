@@ -1102,9 +1102,9 @@
 	padding-block: var(--head-pad);
 }
 
+/* As high as the name, or as its squares where they need two rows: then the line below makes room. */
 .rail .projectRow[data-ultimate-lead] > :first-child {
-	block-size: var(--title);
-	min-block-size: 0;
+	min-block-size: var(--title);
 	padding-block: 0;
 }
 
