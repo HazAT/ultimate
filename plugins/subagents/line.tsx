@@ -11,6 +11,7 @@ import { ChangesKey } from "../branches/contract.web.ts";
 import { useTask } from "../crew/contract.web.ts";
 import { Chevron } from "../shared/icons.tsx";
 import { ShownInBox } from "../transcript/contract.web.ts";
+import { WaitingKey } from "../unread/contract.web.ts";
 import { SubagentList } from "./list.tsx";
 import { messages } from "./messages.ts";
 import { Role, Standing, Tile } from "./parts.tsx";
@@ -29,14 +30,16 @@ export const SubagentsDock = ({ session }: { readonly session: SessionId }) => (
 );
 
 /**
- * The shelf over the chat's foot, in this order: the helpers' line, then on a phone the keys to what the chat showed and to a
- * coordinator's changes, as at a chat's top right on a desktop. What floats at its end gets room there (`subagents.module.css`).
+ * The shelf over the chat's foot, in this order: the key to what waits for the reader further up, the helpers' line, then on a
+ * phone the keys to what the chat showed and to a coordinator's changes, as at a chat's top right on a desktop. What floats at
+ * its end gets room there (`subagents.module.css`).
  */
 function SubagentsLine({ session }: { readonly session: SessionId }) {
 	const shelf = useRef<HTMLDivElement>(null);
 	const arrow = useArrowShown(shelf);
 	return (
 		<div className={styles.shelf} data-arrow={arrow ? "" : undefined} data-ultimate-shelf="" ref={shelf}>
+			<WaitingKey session={session} />
 			<Subagents session={session} />
 			<ShownInBox session={session} />
 			<ChangesKey at="box" session={session} />

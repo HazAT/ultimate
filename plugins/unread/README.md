@@ -10,6 +10,10 @@ What is meant for you stands out, and each chat shows where what is new for you 
 - **The hover text** and a screen reader say which of the two it is, and how many.
 - **The "New" line** stands above the first thing that came after the last answer you had seen. Once you left with everything seen, it is gone.
 - **A chat with something marked for you opens at that line,** any other at its end.
+- **The key to what waits for you** stands at the start of the row above the message box, while that is further up than what you see: "Question" with
+  how many wait, in the colour of their number in the sidebar, for a question, a to-do or a landing waiting for your answer; else "Unread" for an answer
+  marked for you; else "New" for the "New" line. A press glides there, loading what the chat hasn't yet, and outlines it for a moment. Several waiting, it
+  goes to the oldest; once that is answered, to the next.
 - **Seen** is a marked answer once its end was on your screen for a moment, on any device.
 - **Mark as read yourself:** the tick beside a reason does it for that chat. "Mark as read" in a row's ⋯ menu, there while the row has something new for you, does it for that chat and notes its agents' notes in your Inbox. **Shift+Esc**, or "Mark everything as read" in the search, does it for everything in every project, for the news of automations and for agents' notes in your Inbox, after a question you can switch
   off; Enter confirms it. Questions stay until they are answered or dismissed.
@@ -41,7 +45,8 @@ The server waits for the first final answer after the call, also across a restar
 ## Limits
 
 The line and the jump to it go by Pi Roam's attributes `data-row-key`, `data-transcript`, `data-transcript-user`, `data-transcript-scroller` and `data-coding-session`. If an update renames them, the line is missing or a chat opens at its end.
+The key goes by those, `data-scroll-anchor`, Pi Roam's address of an entry (`~c/<conversation>/~entry/<n>`) and the tool results of `ultimate.ask`: if they change, the key stays away or brings you only near the card.
 
 ## When it is off
 
-Only questions are counted, there is no "New" line, and every chat opens at its end.
+Only questions are counted, and the key above the message box goes only to them. There is no "New" line, and every chat opens at its end.

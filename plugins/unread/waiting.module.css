@@ -1,0 +1,86 @@
+/* The key to what waits for the reader (`waiting.tsx`): a key as the others on the shelf, as high, in the same colours. Its sign
+ * is in the colour of whom it brings them to, as in the sidebar: the agent that asks, or blue for what is new to read. */
+.key {
+	--waiting-tint: var(--semantic-color-text-secondary);
+
+	display: inline-flex;
+	box-sizing: border-box;
+	flex: none;
+	align-items: center;
+	gap: 0.375rem;
+	block-size: var(--u-cell, 1.5rem);
+	padding: 0 0.375rem 0 0.5rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1 var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.key:hover {
+	background: var(--semantic-color-background-fill-secondary-hover);
+	color: var(--semantic-color-text-primary);
+}
+
+.key:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+.key svg {
+	flex: none;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+/* A finger's room, as far as it takes none of what is above and below. */
+.key::after {
+	inset: -0.625rem 0;
+}
+
+.key[data-who="ultimate"] {
+	--waiting-tint: var(--u-brand, var(--semantic-color-text-brand));
+}
+
+.key[data-hue] {
+	--waiting-tint: var(--hue-text);
+}
+
+.key:is([data-ultimate-waiting="marked"], [data-ultimate-waiting="new"]) {
+	--waiting-tint: var(--ultimate-new);
+}
+
+.key[data-ultimate-waiting="new"] .word {
+	color: var(--waiting-tint);
+}
+
+/* Without a sign of its own it ends as it starts. */
+.key[data-ultimate-waiting="new"] {
+	padding-inline-end: 0.5rem;
+}
+
+/* How many questions wait, as their number in the sidebar. */
+.count {
+	box-sizing: border-box;
+	min-inline-size: 1rem;
+	padding-inline: 0.25rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--waiting-tint);
+	color: light-dark(oklch(0.99 0 0), oklch(0.2 0.01 300));
+	font-weight: 600;
+	line-height: 1rem;
+	text-align: center;
+}
+
+/* An answer marked for the reader: the blue dot of the sidebar. */
+.dot {
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	margin-inline-end: 0.125rem;
+	border-radius: 50%;
+	background: var(--waiting-tint);
+}

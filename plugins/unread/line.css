@@ -2,3 +2,20 @@
 :root {
 	--ultimate-new: var(--u-news, var(--semantic-color-icon-information));
 }
+
+/* What the chat glided to, outlined for a moment in the colour of the key that brought it there (`waiting.tsx`): a thin line, no glow. */
+/* A row of the list by what it draws, as Pi Roam marks a message it brought into sight; a question card of ours, itself. */
+[data-row-key][data-ultimate-jumped] > *,
+[data-ultimate-jumped]:not([data-row-key]) {
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: 1px solid transparent;
+	outline-offset: 3px;
+	animation: ultimate-jumped 1.6s ease-out;
+}
+
+@keyframes ultimate-jumped {
+	from,
+	60% {
+		outline-color: var(--ultimate-jumped);
+	}
+}

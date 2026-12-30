@@ -7,7 +7,7 @@ How a session's helpers (subagents) look: a line above the message box, their li
 - **The line** names the helper at work, its role, how it stands and for how long ("review-unread Reviewer Working 2m 3s"). With several it counts them ("3 working · 1 failed · 8 done"). A press opens the
   list, Escape closes it. Where it is short, as on a phone, it leaves out how many are done, how many failed, the role and the word "Working", in this order, before it
   cuts the name.
-- **The shelf** is that line's row, and holds what else stands there, in this order: the line, then on a phone the keys to what the chat showed and to a coordinator's changes, as at a chat's top right
+- **The shelf** is that line's row, and holds what else stands there, in this order: the key to what waits for you further up ([`ultimate.unread`](../unread/README.md)), the line, then on a phone the keys to what the chat showed and to a coordinator's changes, as at a chat's top right
   on a desktop. Its end keeps room for what floats there: the arrow to the chat's end while it shows, or reader mode's button where there is no message box. Nothing stands over anything, and what has nothing to show takes no room.
 - **The list** has them by failed, working and done, each with what it does now (live, as on the card below, shorter), why it failed, or how its report begins. A press opens its tab. You can archive them, one or all that are done, and restore them, and filter from
   nine on.
