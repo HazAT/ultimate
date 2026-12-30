@@ -211,7 +211,12 @@ export function reads(
 				const row = await tx.get(chats, { session });
 				const [branch] = (await tx.page(branches, ofSession(session), 1)).items;
 				if (row?.steps === undefined || branch === undefined) return null;
-				return { archivedAt: row.archivedAt, project: branch.project, steps: row.steps };
+				return {
+					archivedAt: row.archivedAt,
+					project: branch.project,
+					steps: row.steps,
+					helpers: row.helpers ?? [],
+				};
 			}, ctx),
 		findSteps: ({ words, limit }, ctx) =>
 			self.tx(async (tx) => {
@@ -221,9 +226,14 @@ export function reads(
 					return words.every((word) => text.includes(word));
 				};
 				// Only the newest that fit are held: there are many steps.
-				let rows: { session: SessionId; archivedAt: EpochMs; steps: Step[] }[] = [];
-				for await (const { session, archivedAt, steps } of tx.rows(chats, query(Chats))) {
-					const fit = (steps ?? []).filter(has).slice(-limit).reverse();
+				let rows: { session: SessionId; archivedAt: EpochMs; steps: { conversation: string; step: Step }[] }[] = [];
+				for await (const { session, archivedAt, steps, helpers } of tx.rows(chats, query(Chats))) {
+					const all = [{ conversation: "", steps: steps ?? [] }, ...(helpers ?? [])];
+					const fit = all
+						.flatMap(({ conversation, steps }) => steps.filter(has).map((step) => ({ conversation, step })))
+						.sort((a, b) => a.step.at - b.step.at)
+						.slice(-limit)
+						.reverse();
 					if (fit.length === 0) continue;
 					rows.push({ session, archivedAt, steps: fit });
 					rows.sort((a, b) => b.archivedAt - a.archivedAt);
@@ -235,13 +245,19 @@ export function reads(
 					});
 					if (enough >= 0) rows = rows.slice(0, enough + 1);
 				}
-				const found: { session: SessionId; project: WorkspaceId; archivedAt: EpochMs; step: Step }[] = [];
+				const found: {
+					session: SessionId;
+					project: WorkspaceId;
+					archivedAt: EpochMs;
+					conversation: string;
+					step: Step;
+				}[] = [];
 				for (const { session, archivedAt, steps } of rows.sort((a, b) => b.archivedAt - a.archivedAt)) {
 					const [branch] = (await tx.page(branches, ofSession(session), 1)).items;
 					if (branch === undefined) continue;
-					for (const step of steps) {
+					for (const { conversation, step } of steps) {
 						if (found.length >= limit) return found;
-						found.push({ session, project: branch.project, archivedAt, step });
+						found.push({ session, project: branch.project, archivedAt, conversation, step });
 					}
 				}
 				return found;

@@ -19,7 +19,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Step } from "../shared/steps.ts";
+import { Step, Steps } from "../shared/steps.ts";
 import { BranchId, ListsBefore, RepositoryChanges, RepositoryId } from "./contract.ts";
 import { branchesPlugin } from "./plugin.ts";
 
@@ -65,21 +65,28 @@ export const BranchStarter = branchesPlugin.local("branch-starter", {
 
 /**
  * The steps of finished branches' archived sessions, tool calls too, as kept when each was archived (`chats.ts`), for server
- * code, which decides who reads them. `place`: where the session would come back, so that its readers can be told. Nothing
- * of a session archived again since, or archived before steps were kept.
+ * code, which decides who reads them: its main conversation's, and in `helpers` its helpers' and threads'. `place`: where
+ * the session would come back, so that its readers can be told. Nothing of a session archived again since, or archived
+ * before steps were kept.
  */
 export const KeptSteps = branchesPlugin.local("kept-steps", {
-	version: 1,
+	version: 2, // helpers' steps
 	params: {},
 	members: {
 		/** `null`: nothing is kept of `session` that counts now. */
-		read: method(obj({ session: SessionId }), union([obj({ place: WorkspaceId, steps: arr(Step) }), nul()])),
+		read: method(
+			obj({ session: SessionId }),
+			union([obj({ place: WorkspaceId, steps: arr(Step), helpers: arr(Steps) }), nul()]),
+		),
 		/** The same, without the steps: to look again once they are read. */
 		place: method(obj({ session: SessionId }), union([WorkspaceId, nul()])),
-		/** The steps that hold every one of `words` (any case), at most `limit`, newest archiving first. */
+		/**
+		 * The steps that hold every one of `words` (any case), at most `limit`, newest archiving first; `conversation`: a
+		 * helper's or a thread's key, empty for the main one.
+		 */
 		find: method(
 			obj({ words: arr(str({ min: 1 }), { min: 1 }), limit: int({ min: 1, max: 100 }) }),
-			arr(obj({ session: SessionId, place: WorkspaceId, step: Step })),
+			arr(obj({ session: SessionId, place: WorkspaceId, conversation: str(), step: Step })),
 		),
 	},
 });

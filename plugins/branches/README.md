@@ -188,6 +188,7 @@ was concluded with. No tool calls, output or pictures, and nothing of its thread
 - A session that a person archived by hand can't be read, also after it was restored.
 - Beside the words its steps are kept too, each tool call with its arguments and result, each cut at 2,000 characters and without what looks like a secret: about 4 KB for each call. Only
   `read_chat` and `search_chats` of `ultimate.crew` read them, for a project's @ultimate and Ultimate, where owners alone read its chat. A chat kept before has none.
+- So are the steps of its helpers and threads, those that finished too: `read_chat` names them in `conversations`. A chat kept before has none.
 
 ## On another machine
 

@@ -19,7 +19,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
-import { Step as ChatStep } from "../shared/steps.ts";
+import { Step as ChatStep, Steps as HelperSteps } from "../shared/steps.ts";
 import { ApprovalColumn } from "./approval.ts";
 import {
 	type BranchHue,
@@ -223,7 +223,9 @@ export const ChatsV1 = branchesPlugin.table("chats", {
 	key: ["session"],
 });
 /** Version 2: its steps, the tool calls too; missing where it was kept before. */
-export const Chats = evolveTable(ChatsV1, (t) => t.add("steps", opt(json(arr(ChatStep), { version: 1 }))));
+const ChatsV2 = evolveTable(ChatsV1, (t) => t.add("steps", opt(json(arr(ChatStep), { version: 1 }))));
+/** Version 3: its other conversations' steps, helpers' and threads', archived or not; missing where it was kept before. */
+export const Chats = evolveTable(ChatsV2, (t) => t.add("helpers", opt(json(arr(HelperSteps), { version: 1 }))));
 
 /**
  * The note a branch was concluded with last, by its session, with which it goes. A table of its own, no version of another:

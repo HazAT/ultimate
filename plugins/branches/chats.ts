@@ -1,6 +1,6 @@
 // The words of a branch's chat: what people and agents wrote in its session's main conversation, and what its agent asked
-// people; no tool call, no output, no picture. Beside them its steps, the tool calls too (`shared/steps.ts`), which only
-// Ultimates read (`ultimate.crew`). Pi Roam gives nobody an archived session, on purpose, so the cleanup keeps both as it
+// people; no tool call, no output, no picture. Beside them its steps, the tool calls too (`shared/steps.ts`), and those of its
+// helpers and threads, which only Ultimates read (`ultimate.crew`). Pi Roam gives nobody an archived session, on purpose, so the cleanup keeps both as it
 // archives one (`cleanup.ts`), never a Private one's. Nobody can ask later whether an archived session is
 // Private, and it can only become so once restored: so what was kept counts for that one archiving, known by its time.
 // Who may read it is decided at each read (`told.ts`).
@@ -29,8 +29,8 @@ import { AgentConversation, type ChatData, ChatEntry } from "@earendil-works/pi-
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { type AskedCard, cardText } from "../ask/contract.server.ts";
 import { ASK } from "../ask/contract.ts";
-import { mainOf } from "../shared/agents.ts";
-import { type Step, StepReader } from "../shared/steps.ts";
+import { agentsOf, mainOf } from "../shared/agents.ts";
+import { type Step, StepReader, type Steps } from "../shared/steps.ts";
 import { KeptSteps } from "./contract.server.ts";
 import type { Said } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
@@ -41,20 +41,44 @@ const PAGE = 100;
 /** How long a session may take to give them all, in ms: one that doesn't answer holds up no cleanup. */
 const READ_MS = 60_000;
 
-/** What was said and done in live session `session` so far, oldest first; `undefined` while it is Private. */
+/**
+ * What was said and done in live session `session` so far, oldest first, and the steps of its other conversations, helpers'
+ * and threads', archived or not; `undefined` while it is Private.
+ */
 export async function chatOf(
 	session: SessionId,
 	ctx: Ctx<PiRoamPrincipal>,
-): Promise<{ said: Said[]; steps: Step[] } | undefined> {
+): Promise<{ said: Said[]; steps: Step[]; helpers: Steps[] } | undefined> {
 	const place = await ctx.get(Workspace, { workspace: session });
 	const conversation = await mainOf(session, ctx);
 	const entries = conversation === undefined ? [] : await entriesOf(session, conversation, ctx);
+	const helpers: Steps[] = [];
+	for (const { conversation: other, name } of await othersOf(session, conversation, ctx))
+		helpers.push({ conversation: other, name, steps: stepsOf(await entriesOf(session, other, ctx)) });
 	// Looked at last: it may have changed meanwhile. The server is present everywhere, so not to be is no answer.
 	const info = place.info.value;
 	if (!info.present || info.private) return undefined;
+	return { said: saidIn(entries), steps: stepsOf(entries), helpers };
+}
+
+const stepsOf = (entries: readonly EntryRecord[]) => {
 	const steps = new StepReader();
 	for (const entry of entries) steps.add(entry);
-	return { said: saidIn(entries), steps: steps.steps };
+	return steps.steps;
+};
+
+/** The conversations of `session` but `main`: its helpers' and threads', archived or not, oldest first. */
+async function othersOf(session: SessionId, main: ConversationKey | undefined, ctx: Ctx<PiRoamPrincipal>) {
+	const agent = await agentsOf(session, ctx);
+	if (agent === undefined) return [];
+	const rows: { conversation: ConversationKey; name: string }[] = [];
+	// Lists are followed only while watched.
+	for (const list of [agent.conversations, agent.archivedSubagents]) {
+		const watched = await list.watch(ctx);
+		await watched.stop();
+		rows.push(...watched.value.rows);
+	}
+	return rows.filter(({ conversation }) => conversation !== main).reverse();
 }
 
 /** Every entry of a live session's conversation, oldest first. */
@@ -106,7 +130,7 @@ export function serveChats(host: FacetHost<PiRoamPrincipal>): void {
 		read: async ({ session }, ctx) => {
 			const kept = await (await ctx.get(BranchesStore, {})).steps({ session }, ctx);
 			const place = kept && (await placeOfKept(session, kept.project, kept.archivedAt, ctx));
-			return place === undefined || place === null ? null : { place, steps: kept!.steps };
+			return place === undefined || place === null ? null : { place, steps: kept!.steps, helpers: kept!.helpers };
 		},
 		place: async ({ session }, ctx) => {
 			const kept = await (await ctx.get(BranchesStore, {})).steps({ session }, ctx);
@@ -116,11 +140,11 @@ export function serveChats(host: FacetHost<PiRoamPrincipal>): void {
 			const lower = words.map((word) => word.toLowerCase());
 			const found = await (await ctx.get(BranchesStore, {})).findSteps({ words: lower, limit }, ctx);
 			const places = new Map<SessionId, WorkspaceId | undefined>();
-			const hits: { session: SessionId; place: WorkspaceId; step: Step }[] = [];
-			for (const { session, project, archivedAt, step } of found) {
+			const hits: { session: SessionId; place: WorkspaceId; conversation: string; step: Step }[] = [];
+			for (const { session, project, archivedAt, conversation, step } of found) {
 				if (!places.has(session)) places.set(session, await placeOfKept(session, project, archivedAt, ctx));
 				const place = places.get(session);
-				if (place !== undefined) hits.push({ session, place, step });
+				if (place !== undefined) hits.push({ session, place, conversation, step });
 			}
 			return hits;
 		},

@@ -17,7 +17,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
-import { Step } from "../shared/steps.ts";
+import { Step, Steps } from "../shared/steps.ts";
 import {
 	Branch,
 	BranchHue,
@@ -69,7 +69,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 20, // who and why
+	version: 21, // helpers' steps kept
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -204,18 +204,26 @@ export const BranchesStore = branchesPlugin.local("store", {
 		/** Who the owners are now: a yes of anyone else is void, also once they are one again. */
 		owned: method(obj({ owners: arr(PersonId) })),
 		/** Keeps what was said in branch's session `session` until it was archived at `archivedAt`; nothing once it was deleted. */
-		keepChat: method(obj({ session: SessionId, archivedAt: EpochMs, said: arr(Said), steps: arr(Step) })),
+		keepChat: method(
+			obj({ session: SessionId, archivedAt: EpochMs, said: arr(Said), steps: arr(Step), helpers: arr(Steps) }),
+		),
 		/** What was kept of session `session`. */
 		chat: method(obj({ session: SessionId }), union([obj({ archivedAt: EpochMs, said: arr(Said) }), nul()])),
-		/** The steps kept of session `session`, and where its branch was made; `null`: none kept, as before version 2 of the table. */
+		/**
+		 * The steps kept of session `session`, its other conversations' too, and where its branch was made; `null`: none kept,
+		 * as before version 2 of the table. No `helpers` were kept before version 3.
+		 */
 		steps: method(
 			obj({ session: SessionId }),
-			union([obj({ archivedAt: EpochMs, project: WorkspaceId, steps: arr(Step) }), nul()]),
+			union([obj({ archivedAt: EpochMs, project: WorkspaceId, steps: arr(Step), helpers: arr(Steps) }), nul()]),
 		),
-		/** The kept steps that hold every word of `words`, lower case, at most `limit`, newest session first. */
+		/**
+		 * The kept steps that hold every word of `words`, lower case, at most `limit`, newest session first; `conversation`:
+		 * a helper's or a thread's key, empty for the main one.
+		 */
 		findSteps: method(
 			obj({ words: arr(str()), limit: int() }),
-			arr(obj({ session: SessionId, project: WorkspaceId, archivedAt: EpochMs, step: Step })),
+			arr(obj({ session: SessionId, project: WorkspaceId, archivedAt: EpochMs, conversation: str(), step: Step })),
 		),
 		/** The note the branch of session `session` was concluded with, for its starter `reader` also one it wrote itself. */
 		note: method(obj({ session: SessionId, reader: SessionId }), union([obj({ at: EpochMs, note: str() }), nul()])),
