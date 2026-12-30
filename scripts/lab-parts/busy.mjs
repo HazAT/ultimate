@@ -1,15 +1,16 @@
 // The place `busy`: a project of its own whose @ultimate has a long chat behind it, with large numbers, long names,
-// helpers, news and failures (`busy-script.mjs`). Made when it is first asked for, since that takes about a minute.
+// helpers, news and failures (`busy-script.mjs`). Made when it is first asked for, since that takes under a minute.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { until, withTicks } from "@earendil-works/pi-roam/v1";
-import { status } from "../project.mjs";
+import { idOf, ThingsList, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { RepositoryKind, status } from "../project.mjs";
 import { scratchRepository } from "../scratch.mjs";
 import { mainFeed, modelChoice, there } from "../session.mjs";
-import { BRANCHES, FILES, MODELS, OPUS, PROJECT, TURNS } from "./busy-script.mjs";
+import { BRANCHES, CHATS, FILES, MODELS, OPUS, PROJECT, TURNS } from "./busy-script.mjs";
 import { eventually, labEnv, labNamed, log, remember, WORKTREE } from "./labs.mjs";
 import { as, setGuests } from "./people.mjs";
+import { chatWith } from "./prints.mjs";
 import { turn } from "./turns.mjs";
 import { ask } from "./world.mjs";
 
@@ -34,7 +35,9 @@ async function rest({ project, ultimate }, ends) {
 			const at = (title) => branches.find((branch) => branch.title === title);
 			for (const [title, end] of Object.entries(ends)) {
 				const branch = at(title);
-				if (end === "asks" ? !branch?.session || (await busyIn(ctx, branch.session)) : end === "stopped" ? !branch?.stopped : branch?.state !== end) return true;
+				const works = Boolean(branch?.session) && (await busyIn(ctx, branch.session));
+				const ended = end === "asks" || end === "rests" ? Boolean(branch?.session) && !works : end === "works" ? works : end === "stopped" ? Boolean(branch?.stopped) : branch?.state === end;
+				if (!ended) return true;
 			}
 			return busyIn(ctx, ultimate);
 		});
@@ -77,7 +80,7 @@ async function make(lab) {
 		const made = JSON.parse(
 			execFileSync(
 				process.execPath,
-				["--disable-warning=ExperimentalWarning", join(WORKTREE, "scripts/ultimate-project"), "--name", PROJECT, "--folder", folder, "--check", "node check.mjs", "--model", `scripted/${OPUS}`],
+				["--disable-warning=ExperimentalWarning", join(WORKTREE, "scripts/ultimate-project"), "--name", PROJECT, "--folder", folder, "--check", "node check.mjs", "--minutes", "600", "--model", `scripted/${OPUS}`],
 				{ env: { ...process.env, ...labEnv(lab) }, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
 			),
 		);
@@ -89,7 +92,13 @@ async function make(lab) {
 			await ask(lab, made.ultimate, say);
 			await rest(made, say === TURNS[3].say ? BRANCHES : {});
 		}
-		remember(lab, { places: { ...lab.places, busy: `/at/w/${made.ultimate}` }, sessions: { ...lab.sessions, busy: made.ultimate }, busy: made.project });
+		// The first keeps working, so it is not waited for.
+		for (const [at, [id, text]] of CHATS.entries()) await ask(lab, await chatWith(made.project, id), text, { seconds: at === 0 ? 3 : 120 });
+		const lander = await as("Owner", async (ctx) => {
+			const [row] = (await until((await ctx.get(ThingsList, { workspace: made.project, kind: RepositoryKind.name, from: "" })).list, there, ctx)).rows;
+			return `/at/w/${made.project}/t/${idOf(RepositoryKind, row)}`;
+		});
+		remember(lab, { places: { ...lab.places, busy: `/at/w/${made.ultimate}`, lander }, sessions: { ...lab.sessions, busy: made.ultimate }, busy: made.project });
 	} finally {
 		if (!lab.guestsOff) await setGuests(lab.project, lab.people, true);
 	}

@@ -202,8 +202,9 @@ It is the same Pi that the link of \`lab preview\` opens: a picture of a place i
 Look at "sheet" first: one picture of all of them. At most three \`look\` and \`check\` run at once on a machine; a fourth waits and says so.
 
   place              home, project, chat, ultimate, new (a new session), busy, prints, or a path; default home
-                     busy: a long chat as in real use, with long names, large numbers, helpers, news and failures. Show what
-                     people will see there. The first look at it makes it, which takes about a minute
+                     busy: a long chat as in real use, with long names, large numbers, helpers, news and failures, and every kind
+                     of sidebar row. Show what people will see there. Without steps its lander's page is pictured too.
+                     The first look at it makes it, which takes under a minute
                      prints: a project with specialists, their chats, and a tool one of them had built
   --as Owner,Viewer  who looks: Owner, Editor, Participant, Viewer
   --size desktop,phone   --theme light,dark      all by default. phone is 360x614, as a real one between the browser's bars;

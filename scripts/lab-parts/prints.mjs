@@ -62,7 +62,7 @@ async function make(lab) {
 }
 
 /** A new chat with specialist `id` of `project`, once its file was read. */
-async function chatWith(project, id) {
+export async function chatWith(project, id) {
 	const { SpecialistsKind } = await ourContract("specialists");
 	await eventually("the specialists' files to be read", () => as("Owner", async (ctx) => (await thingOf(ctx, project, SpecialistsKind)) !== undefined));
 	return as("Owner", async (ctx) => {
