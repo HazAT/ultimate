@@ -1,4 +1,27 @@
-# Working on this repository
+# Contributing
+
+This repository is Ultimate as I use it: my daily driver for working with agents, which I change whenever I need to. I share it as my way of working with
+agents, for you to take ideas from, and to use if the way I think about solving problems with agents works for you too. It's in my own interest that it
+works well, as I rely on it every day.
+
+It isn't meant to last forever. If I move on, I'll say so here.
+
+## No issues or pull requests
+
+I don't take issues or pull requests. Ideas, and votes on them, go to [Discussions](https://github.com/HazAT/ultimate/discussions), with no promise that
+I answer there. To reach me, write to me on X: [@DanielGri](https://x.com/DanielGri).
+
+## Releases
+
+I release when there is a real improvement or something worth sharing: sometimes several times a day, sometimes nothing for two weeks. That's why the
+numbers are CalVer, not SemVer: a new one says that something new is there, not whether it breaks anything.
+
+When a change is disruptive, I'll try to ease it in, behind a setting or step by step. But in general: use it, fork it, fix what you need yourself, and
+cherry-pick or pull in from mine what you want.
+
+My promise: I keep it up to date for as long as it's my daily driver.
+
+## Working on your fork
 
 Ultimate is a set of plugins for Pi Roam; the [README](README.md) says what it does.
 
@@ -7,7 +30,8 @@ git clone --single-branch --branch roam https://github.com/HazAT/ultimate.git ul
 cd ultimate-roam
 ```
 
-Changes go to the branch `roam`, pull requests too: [`main`](https://github.com/HazAT/ultimate/tree/main) holds another program, the Ultimate app that came before.
+Ultimate is on the branch `roam`: [`main`](https://github.com/HazAT/ultimate/tree/main) holds another program, the Ultimate app that came before. To pull in or cherry-pick from mine later,
+`git remote add upstream https://github.com/HazAT/ultimate.git` once, then `git fetch upstream roam`.
 
 You need Linux, as the scripts use `flock`, and Node 26.15.1 or newer.
 

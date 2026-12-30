@@ -46,7 +46,7 @@ The pictures show a made-up project with scripted answers, on a Pi Roam as the i
 
 **This is early.** Everything is version 0.x and changes often. Its maker works with it on Linux. The installer was tried there, and in fresh Debian containers on Linux:
 the curl line from zero, as an update over an older release and taken off again with `undo --all`, and `npx ultimate` from zero. Nobody has tried it on a Mac, on an ARM machine or on a
-rented server yet. Please [say so](CONTRIBUTING.md) when something breaks. This branch changes many times a day; the install brings the last release, not the newest commit here.
+rented server yet. If something breaks, tell its maker on X: [CONTRIBUTING.md](CONTRIBUTING.md#no-issues-or-pull-requests) says where. This branch changes many times a day; the install brings the last release, not the newest commit here.
 
 ## Before you install
 
@@ -185,12 +185,15 @@ They work on any Pi Roam, also with the core switched off.
 - **No voice input yet.** Ultimate's own dictation is gone, and reading an answer aloud again needs voice mode too; their place goes to voice mode ([badlogic.voice](https://github.com/badlogic/pi-roam-voice)), which isn't in Ultimate's install yet: it comes with a later release, once it is tried on pi.dev's Pi Roam 1.12. Ultimate already draws it in its own look where it is installed.
 - An update of Pi Roam can break parts of the look. You then mostly see Pi Roam's own.
 
-## Work on it
+## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to check a change and try it on a throwaway Pi Roam, and [scripts/README.md](scripts/README.md) explains the tools for that.
-[AGENTS.md](AGENTS.md) has the rules agents work by here.
+This is my daily driver, shared as my way of working with agents: take from it what works for you. I don't take issues or pull requests. Fork it, fix
+what you need, and cherry-pick or pull in from mine. Ideas and votes go to [Discussions](https://github.com/HazAT/ultimate/discussions), with no promise
+that I answer; to reach me, write to me on X ([CONTRIBUTING.md](CONTRIBUTING.md#no-issues-or-pull-requests) has the handle). Releases come irregularly,
+whenever there is something worth sharing, so their numbers are CalVer. I keep it up to date for as long as I use it every day.
 
-Something is broken or unclear? [Open an issue](https://github.com/HazAT/ultimate/issues) and say that it is about Pi Roam, as the app's issues are there too.
+[CONTRIBUTING.md](CONTRIBUTING.md) says more, and how to check a change and try it on a throwaway Pi Roam; [scripts/README.md](scripts/README.md) explains
+the tools for that. [AGENTS.md](AGENTS.md) has the rules agents work by here.
 
 ## Licence
 
