@@ -17,6 +17,8 @@ in. There, choose a model provider; the rest sets itself up. **It gives this cod
   `~/Library/LaunchAgents/dev.ultimate.pi-roam.plist`, which starts it when you log in. It takes over from the next start; the Pi that runs now goes on as it is. Where there is no
   systemd for the user, as in most containers, it says so: then `pi-roam` starts it after a restart. Without a terminal, or with `--yes`, a new install takes the default; one from before this question doesn't get a service
   unasked. `ULTIMATE_AT_BOOT=yes` or `no` answers it beforehand.
+- **Without systemd's user manager, as on a Mac,** agents' commands run without a memory limit, and what a finished branch left running isn't ended. Previews end by themselves;
+  everything else an agent starts in the background it ends before it submits or concludes, as its prompt tells it there.
 - **The command `ultimate`:** a link `~/.local/bin/ultimate`, beside `pi-roam`, to the command in its folder. Where something else has that name, it stays, and the command says so.
 - **The port:** where the default Pi's 8799 is taken by another program, it takes a free port and keeps it as `port` in the Pi's `pi.json`, and says which.
 - **Models found on the machine,** in the order the first page offers them, the first one recommended: Claude Code (the `claude` command and `claude auth status`), Codex (`codex login status`, or
