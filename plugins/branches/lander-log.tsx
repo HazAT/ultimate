@@ -134,7 +134,7 @@ function Now({ item, branch, place, target }: NowProps) {
 			}
 			state={t(lands ? "landingNow" : "submittedOne")}
 			label={branch && <TiledLabel {...branch} />}
-			title={<span className={styles.named}>{branch?.title}</span>}
+			title={branch?.title}
 			tone={lands ? "link" : "neutral"}
 		>
 			{lands && steps.length > 0 ? (

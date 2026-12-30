@@ -46,7 +46,7 @@ export default sheet(
 
 .head {
 	/* In a chat ("../transcript/transcript.css") it counts as high as its sign: the rest lies over the room around it. */
-	--over: calc((1lh + 2 * var(--event-room) - var(--ultimate-line, 1lh + 2 * var(--event-room))) / -2);
+	--over: calc((1lh + 2 * var(--event-room) - var(--ultimate-line, calc(1lh + 2 * var(--event-room)))) / -2);
 	position: relative;
 	margin-block: var(--over);
 	color: var(--semantic-color-text-secondary);
@@ -108,8 +108,8 @@ export default sheet(
 	transition: rotate var(--semantic-transition-feedback);
 }
 
-/* What it unfolds to stands near. */
-.head:has(.fold[aria-expanded="true"]) {
+/* What it unfolds to stands near, below the whole head, also where it never folds. */
+.head:not(:last-child) {
 	margin-block-end: calc(var(--over) + var(--ultimate-gap-near, 0px));
 }
 
