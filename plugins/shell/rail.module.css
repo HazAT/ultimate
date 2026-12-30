@@ -560,7 +560,7 @@
 	}
 }
 
-/* With a pointer ⋯ takes the place of the last one alone. */
+/* With a pointer ⋯ takes the place of the last one alone; of the blue dot and the age before it, too narrow for it alone. */
 @media (hover: hover) and (width >= 48rem) {
 	.rail .projectRow > :first-child:first-child :has(> .headEnd) {
 		opacity: 1;
@@ -568,7 +568,7 @@
 
 	:is(.projectRow > :first-child):is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open]))
 		.headEnd
-		> :last-child {
+		> :is(:last-child, .age:has(+ .news:last-child)) {
 		opacity: 0;
 	}
 }
@@ -1064,6 +1064,16 @@
 	.standing > .oneLine {
 		block-size: var(--one-line);
 	}
+}
+
+/* Why its news is marked stands below the name's line, which keeps its height. */
+.global .standing > .oneLine:has(> .reason) {
+	block-size: auto;
+	padding-block-end: var(--pad);
+}
+
+.global .standing > .oneLine:has(> .reason) > :first-child {
+	min-block-size: calc(2 * var(--u-cell) - var(--pad));
 }
 
 /* With an @ultimate the row is its too: its state below the name, the row two cells high, on a phone two and a
