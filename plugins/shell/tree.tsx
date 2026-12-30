@@ -69,6 +69,7 @@ import {
 	goalWaits,
 	isAtWork,
 	isFinished,
+	isUnread,
 	NOTHING_FOR_YOU,
 	type State,
 	stateOf,
@@ -268,7 +269,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 	// Only whether the line is there waits; its number is that of now.
 	const { shown: hasStuck } = useStill(hidden > 0);
 	const seen = [...rows.keys()].flatMap((session) => shownRow(session) ?? []);
-	// Folded, what is new to read in the rest counts here; that @ultimate has news its state below the name says.
+	// Folded, what is new to read in the rest counts here; @ultimate's news always does, as its line below the name has no dot.
 	const rest = open
 		? NOTHING_FOR_YOU
 		: forYouIn(
@@ -323,17 +324,21 @@ export const ProjectBlock = memo(function ProjectBlock({
 				)),
 	];
 	// An @ultimate with no word for its state and nothing to ask this person says nothing below the name: the project's age
-	// ends the name's line. Whether it says nothing waits while rows keep their places.
+	// ends the name's line, and its blue dot that. Whether it says nothing waits while rows keep their places.
+	const leadState = lead === undefined ? undefined : stateOf(lead, asking, testing, now);
 	const { shown: quiet } = useStill(
-		lead !== undefined && !leadSays(lead, stateOf(lead, asking, testing, now), asking, unreads.get(lead.workspace)),
+		lead !== undefined && leadState !== undefined && !leadSays(lead, leadState, asking),
 	);
+	const leadForYou = lead === undefined ? undefined : unreads.get(lead.workspace);
+	const leadNew = leadState !== undefined && isUnread(leadState, leadForYou);
 	// It rests since the last of its sessions did.
 	const restsSince = Math.max(
 		0,
 		...seen.map(({ presence }) => (presence.kind === "present" ? presence.touchedAt : 0)),
 	);
 	const head = {
-		forYou: { waits: 0, news: rest.news },
+		forYou: { waits: 0, news: rest.news + (leadNew ? (leadForYou?.news ?? 0) : 0) },
+		fresh: leadNew,
 		atWork: atWorkNow,
 		age: quiet && restsSince > 0 ? <TimeAgo at={restsSince as EpochMs} className={styles.age} /> : null,
 		add: quiet && open ? <NewSession className={tree.inHead} model={model} project={row.workspace} /> : null,
@@ -396,7 +401,11 @@ export const ProjectBlock = memo(function ProjectBlock({
 						data-ultimate-lead={lead === undefined || quiet ? undefined : ""}
 						data-ultimate-tree={open && !bare ? "" : undefined}
 						style={{ "--hue": look.hue } as CSSProperties}
-						title={[atWorkInWords(atWorkNow), inWords(head.forYou)].filter(Boolean).join(", ") || undefined}
+						title={
+							[atWorkInWords(atWorkNow), inWords(head.forYou, leadNew ? "unread" : undefined)]
+								.filter(Boolean)
+								.join(", ") || undefined
+						}
 					>
 						<HeadNow value={head}>
 							<RailRowView model={headModel} row={row} />
