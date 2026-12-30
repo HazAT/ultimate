@@ -125,6 +125,8 @@ Changes pane beside the chat. It isn't there while nothing has changed, in a bra
 - **Every file in the pane starts folded** to its one line; a press on its chevron or on the line's empty room unfolds it, one on its name opens the file as before. Its diff is read only then. What was unfolded stays so, by its
   path, through refreshes, other scopes and layouts, until the pane is closed. New files come in folded; one picked in a list comes unfolded. The number of a file's comments stands in its line. Without this, as where Pi Roam changes a name
   it goes by (`changes-folded.ts`), files start unfolded. There is no key for all of them at once.
+- **Long lines wrap** in both layouts, the numbers and the sign at a line's first row. A key before the layout's turns that off and on again, remembered on that device (`changes-wrap.tsx`). Without
+  it, as where Pi Roam changes a name it goes by, its diffs scroll sideways as before.
 - **Read** when the chat is opened, when a run ends, and every 30 seconds while the agent works and the page is in sight: some git commands on the branch's machine. The pane below reads at the end of a run or with Refresh.
 - **Limits:** the pane opens on what isn't committed, if there is any; Branch in it shows all, and so does a file's press. One commit that merges the target shows all that came with it. After a landing the lander's log has the numbers.
 
