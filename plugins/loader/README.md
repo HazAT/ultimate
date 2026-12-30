@@ -33,6 +33,9 @@ project's @ultimate. On any other Pi it does nothing.
 - packages that could not be installed, and a load that has to wait or that Pi Roam could not do.
 
 **A session that was only cut off** by a load restarts by itself. If another session took the new code in the same load, the card says that there is nothing to repair; else it counts as a failure, since broken code looks the same. The patch lost-message (`upstream/README.md`), or Pi Roam 1.12, removes one cause of that.
+Such a card is news, not work: it is left in @ultimate's chat without waking it, and read with its next message. A coordinator that doesn't go on afterwards is told of by `ultimate.branches`, as any that stops. The card names each session with its project where that is another one.
+
+**Whose load it was:** what Pi Roam records of an apply's sessions and steps names no plugin, so it is told only to the @ultimate of the repository whose load began last, if that was before the apply ended, with the commit loaded then. Other repositories' @ultimates hear nothing of it; a plugin's own failure is still told by the repository it is in.
 
 **What it doesn't see:** code that loads and does the wrong thing, other plugins that load and refuse their data, an object of ours that is only waiting or failing for a while (Chord tries those again by
 itself), a failure of ours that mends itself without a load (it is told until the next load of that plugin or a restart), every object failure while the server runs without its log (`pi-roam server` in a terminal) or the log is

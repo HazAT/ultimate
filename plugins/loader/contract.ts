@@ -12,8 +12,11 @@ export type LoadProblem = {
 	readonly cut?: { readonly sessions: CutSession[]; readonly alone: boolean };
 };
 
-/** A session that lost its connection; both empty: not everybody who reads the message may open it. */
-export type CutSession = { readonly session: string; readonly title: string };
+/**
+ * A session that lost its connection; both empty: not everybody who reads the message may open it. `project`: the name of
+ * the project it is in, where that is another than the reader's.
+ */
+export type CutSession = { readonly session: string; readonly title: string; readonly project?: string };
 
 /** The input that tells @ultimate that what landed doesn't run as it should. */
 export const LoadProblemEntry = loaderPlugin.entry<LoadProblem>("problem");

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { AppliedHost, ApplyRecord, EpochMs, HostFailures } from "@earendil-works/pi-roam/v1";
-import { problemsOf } from "../problems.ts";
+import { ownApply, problemsOf } from "../problems.ts";
 
 const took = (host: string): AppliedHost => ({ kind: "reloaded", host, failed: [] });
 const failed = (host: string, line: string): AppliedHost => ({ kind: "failed", host, lines: [line] });
@@ -63,4 +63,29 @@ it("tells a store that failed to start once, where Pi Roam lists its plugin as f
 	// A Pi Roam that doesn't list it, and a session's process, which it never lists so.
 	assert.deepEqual(keys([], "server"), ["ultimate.crew.store server"]);
 	assert.deepEqual(keys([listed], "session"), ["ultimate.crew on the server", "ultimate.crew.store session"]);
+});
+
+it("tells a load's sessions only to the repository whose load it was", () => {
+	const unreported = [{ plugin: "crew", lines: ["Unexpected"] }];
+	const steps = [{ name: "workers", hosts: [took("x"), EPIPE], unreported }];
+	const apply = { appliedAt: 30, steps, stopped: null } as unknown as ApplyRecord;
+	const at = (other: number, own: number) => [
+		{ folder: "/other", at: other as EpochMs },
+		{ folder: "/this", at: own as EpochMs },
+	];
+	assert.equal(ownApply(apply, "/this", at(10, 20)), true);
+	// What once happened: another repository, loaded the day before, was told of the cut-off session under its own commit.
+	assert.equal(ownApply(apply, "/other", at(10, 20)), false);
+	// This one began a load since, or another one did: the apply is nobody's to tell any more.
+	assert.equal(ownApply(apply, "/this", at(10, 40)), false);
+	assert.equal(ownApply(apply, "/this", at(40, 20)), false);
+	assert.equal(ownApply(apply, "/other", at(40, 20)), false);
+	assert.equal(ownApply(null, "/this", at(10, 20)), false);
+	const seen = { failures: [], pageErrors: [], lastApply: apply, silent: new Map(), objects: [] };
+	const keys = (own: boolean, plugins = new Map<string, string>()) =>
+		problemsOf(seen, plugins, 10 as EpochMs, own).map(({ key }) => key);
+	assert.deepEqual(keys(true), ["cut a"]);
+	assert.deepEqual(keys(false), []);
+	// A plugin's own failure is told by the repository it is in, whoever's load it was.
+	assert.deepEqual(keys(false, new Map([["crew", "ultimate.crew"]])), ["ultimate.crew in sessions"]);
 });
