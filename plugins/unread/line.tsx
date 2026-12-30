@@ -4,22 +4,15 @@
 // chat is scrolled, and nothing of ours has to stand in elements Pi Roam owns.
 import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { AgentConversation, ReadAt, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import {
-	type EntryRecord,
-	useAction,
-	useHeld,
-	useLinks,
-	useMessages,
-	usePageView,
-	useScreenId,
-	useWorkspace,
-} from "@earendil-works/pi-roam/v1/web";
+import { ReadAt, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { useMessages, usePageSlot, usePageView, useScreenId, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { styled } from "../shared/styled.ts";
 import type { Marked } from "./contract.ts";
+import { useFindEntry, useGoToEntry } from "./find.ts";
 import { messages } from "./messages.ts";
 import { ALL_READ, useMarked } from "./read.ts";
+import { NewAfter } from "./slots.ts";
 
 /** The chat on this page, if it shows one. */
 export function NewLine() {
@@ -73,6 +66,12 @@ function Visit({ session, place }: { readonly session: SessionId; readonly place
 		window.addEventListener(ALL_READ, allRead);
 		return () => window.removeEventListener(ALL_READ, allRead);
 	}, []);
+	// For the key to it on the shelf (`waiting.tsx`).
+	const [, setShown] = usePageSlot(NewAfter, session);
+	useEffect(() => {
+		setShown(after ?? null);
+		return () => setShown(null);
+	}, [after, setShown]);
 	return (
 		<>
 			{after === undefined ? null : <Line after={after} />}
@@ -88,7 +87,7 @@ const OWN = ':where([data-row-key]):has([data-transcript-user="own"])';
 const OWN_MOST = 5;
 
 /** The row right below answer `after` and what the reader wrote themselves after it. */
-const rowBelow = (after: number) =>
+export const rowBelow = (after: number) =>
 	Array.from(
 		{ length: OWN_MOST + 1 },
 		(_, own) =>
@@ -149,10 +148,6 @@ function Jump({ session, main, after }: JumpProps) {
 	);
 }
 
-const NOTHING = [] as const;
-/** The most entries one read answers. */
-const PAGE = 100;
-
 type GoingProps = JumpProps & {
 	/** The oldest answer meant for them. */
 	readonly first: Marked;
@@ -162,10 +157,8 @@ type GoingProps = JumpProps & {
 /** Scrolls the chat to the line, or to the first marked answer where that stands above it; until then nothing is there to see. */
 function Going({ session, main, after, first, onDone }: GoingProps) {
 	const { see } = useMarked();
-	const links = useLinks();
-	const hold = useHeld(AgentConversation, { session, conversation: main }, NOTHING);
-	const held = hold.kind === "ready" ? hold.held : undefined;
-	const { overlap } = useAction(held);
+	const find = useFindEntry(session, main);
+	const goTo = useGoToEntry();
 	const [isFar, setFar] = useState(false);
 	// Nobody sees the chat's end on the way, nor counts what stands there as seen.
 	useLayoutEffect(() => {
@@ -218,33 +211,20 @@ function Going({ session, main, after, first, onDone }: GoingProps) {
 			rowsCome.disconnect();
 		};
 	}, [session, main, after, at, isFar]);
-	const read = held?.can.read;
 	useEffect(() => {
-		if (!isFar || read === undefined) return;
+		if (!isFar || find === undefined) return;
 		let wanted = true;
-		void overlap(async (ctx) => {
-			for (let before = {}; ; ) {
-				const page = await read.entries({ ...before, limit: PAGE }, ctx);
-				const entries = page.items as EntryRecord[];
-				const found = entries.find(({ kind, model }) => kind === "pi.assistant" && model?.[0]?.timestamp === at);
-				const oldest = entries[0];
-				if (found !== undefined || !page.more || oldest === undefined) return found?.id;
-				before = { maxEntry: oldest.id - 1 };
-			}
-		}).then((entry) => {
+		void find({ at }).then((entry) => {
 			if (!wanted || entry.kind !== "done") return;
 			done.current();
 			// One that no chat has any more would stay unread for good.
 			if (entry.value === undefined) return void see([id]);
-			links.replace(
-				{ kind: "workspace", workspace: session },
-				{ kind: "piece", piece: ["~c", main, "~entry", String(entry.value)] },
-			);
+			goTo(session, main, entry.value);
 		});
 		return () => {
 			wanted = false;
 		};
-	}, [isFar, read, overlap, at, id, see, links, session, main]);
+	}, [isFar, find, at, id, see, goTo, session, main]);
 	return null;
 }
 

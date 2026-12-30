@@ -5,9 +5,10 @@
 	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
 }
 
-/* The shelf over the chat's foot: the helpers' line, then what the chat showed and a coordinator's changes, each beside the
- * other and never over it. Its end keeps room for what floats there: Pi Roam's arrow to the chat's end while it shows
- * (`../transcript/transcript.css`), or reader mode's button where there is no message box. Empty, it takes none. */
+/* The shelf over the chat's foot: the key to what waits further up, the helpers' line, then what the chat showed and a
+ * coordinator's changes, each beside the other and never over it. Its end keeps room for what floats there: Pi Roam's arrow to
+ * the chat's end while it shows (`../transcript/transcript.css`), or reader mode's button where there is no message box.
+ * Empty, it takes none. */
 .shelf {
 	display: flex;
 	align-items: center;
@@ -30,11 +31,12 @@
 	pointer-events: auto;
 }
 
-.shelf > :first-child:not(:only-child) {
+/* The key to what waits for the reader further up stands at its start (`../unread/waiting.tsx`), before the rest. */
+.shelf > :is(:first-child:not([data-ultimate-waiting]), [data-ultimate-waiting] + *):not(:last-child) {
 	flex: 1;
 }
 
-.shelf > :last-child {
+.shelf > :last-child:not([data-ultimate-waiting]) {
 	margin-inline-start: auto;
 }
 

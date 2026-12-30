@@ -50,7 +50,7 @@ export function AskCard({ session, ask, text, away = false }: Props) {
 			{away ? <ToChat session={session} /> : null}
 		</>
 	);
-	const where = { className: styles.ask, "data-ask-away": away ? "" : undefined };
+	const where = { className: styles.ask, "data-ask": ask, "data-ask-away": away ? "" : undefined };
 	const left = mayAnswer && state.kind === "open" ? null : <Left ask={ask} held={hold.held} view={view} />;
 	if (state.kind === "open" || state.kind === "answered")
 		return (
