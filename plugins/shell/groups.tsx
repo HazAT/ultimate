@@ -119,11 +119,11 @@ export const startSession = (place: WorkspaceId) => navigate(homePath(["~new", p
 export function NewSession({
 	project,
 	model,
-	className = tree.newSession,
+	className,
 }: {
 	readonly project: WorkspaceId;
 	readonly model: RailModel;
-	readonly className?: string;
+	readonly className: string;
 }) {
 	const { t } = useMessages(messages);
 	const facts = model.source.useFacts(project);
