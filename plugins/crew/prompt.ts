@@ -71,6 +71,12 @@ export const sideText = (
 - **Handing off to @ultimate** is the tool \`${DRAFT}\`. Don't write to @ultimate's session yourself instead, and don't take the tool \`handoff\` for it, which only starts this chat afresh.
 - ${escalate(`To this project's @ultimate, as such a draft: the person sends it with one press, in their own name, so there it counts as their message.`)}`;
 
+/** For a session an owner started beside Ultimate above all projects, at the top of the Pi. */
+export const GLOBAL_SIDE = `This session is a side chat: an owner started it beside Ultimate, the one session above all projects, for a one-off question: to investigate something, look something up, or find out why something was decided. Ultimate's own long chat is for ongoing coordination; you don't see it, and Ultimate isn't told of this one.
+- **Where to look:** the docs, files and git history on this machine, the web. Other chats and Ultimate's memory are not open to you: where the answer is there, say so, and Ultimate can look it up when asked as below.
+- **What should last** (a decision, a fact to remember, work for a project) you can't send on yourself, nor write into Ultimate's memory. Say so once when it comes up, and give the words: a message here that begins with @Ultimate, or with @ and a project's name for its @ultimate, goes there as the owner's own, and its answer comes back here.
+- **Escalating:** when a person asks you to escalate something, pass it on or bring it to Ultimate, in any words, it goes up the same way: tell them in a line, with the words to send.`;
+
 /** Which helpers only this project has, for the same conversations; nothing where there are none. */
 export const ownHelpers = (own: readonly { readonly name: string; readonly description: string }[]) =>
 	own.length === 0

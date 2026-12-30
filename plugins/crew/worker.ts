@@ -61,6 +61,7 @@ import { crewPlugin } from "./plugin.ts";
 import {
 	EDITING_PRINCIPLES,
 	GLOBAL_PRINCIPLES,
+	GLOBAL_SIDE,
 	NO_EDITS,
 	ownHelpers,
 	PRINCIPLES,
@@ -183,6 +184,13 @@ export default defineFacet((host, self) => {
 			return global;
 		};
 
+		let beside: boolean | undefined;
+		/** Whether this session is a side chat beside the global @ultimate, as the server says; a throw keeps what was shown. */
+		const besideGlobal = async (context: Context) => {
+			beside ??= await reach(async (at, ctx) => at.besideGlobal({}, ctx), context);
+			return beside;
+		};
+
 		/** The principles, for main conversations of a project with @ultimate. */
 		const principles = section(PRINCIPLES_KEY, async ({ conversationId, shown }, context) => {
 			if (isSubagent(conversationId)) return undefined;
@@ -224,8 +232,9 @@ export default defineFacet((host, self) => {
 			if (isSubagent(conversationId)) return undefined;
 			const now = await standing();
 			if (now === undefined) return shownText(shown, SIDE_KEY);
-			if (now !== "member") return undefined;
+			if (now !== "member" && now !== "none") return undefined;
 			try {
+				if (now === "none") return (await besideGlobal(context)) ? GLOBAL_SIDE : undefined;
 				if (repository() === undefined) {
 					if (!(await listed(RepositoryKind.name))) return sideText(false);
 					// Listed but not held yet: until it is, nobody knows whether this is a branch's session.

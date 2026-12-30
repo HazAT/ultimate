@@ -378,7 +378,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 		);
 	};
 	const line = itemsOf(shown.flying);
-	// Not at the sidebar's least detail, as the global Ultimate's.
+	// Not at the sidebar's least detail; the global Ultimate's are.
 	const sessions = model.thingsShown === "none" ? [] : shown.others.flatMap((session) => others.get(session) ?? []);
 	const landing = itemsOf(shown.handed);
 	const landed = itemsOf(shown.landed);
@@ -701,9 +701,9 @@ export function GlobalRow({
 	const standingModel = useStandingModel(model, pi, memory, "globalMemory", automations);
 	const level = places.source.useLevel(places.root, places.rootPath);
 	const pins = useShownPins();
-	// As a project's sessions: not at the sidebar's least detail.
+	// At every detail, unlike a project's sessions: one-off questions beside its long chat (its memory still waits for more).
 	const loose =
-		level.kind !== "ready" || places.thingsShown === "none"
+		level.kind !== "ready"
 			? []
 			: places
 					.level(level.value)
@@ -716,7 +716,7 @@ export function GlobalRow({
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
 				<Standing
-					add={<NewSession className={tree.inHead} model={places} project={pi} />}
+					add={<NewSession className={tree.inHead} everyDetail model={places} project={pi} />}
 					model={standingModel}
 					row={row}
 				/>

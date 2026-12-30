@@ -115,20 +115,29 @@ function RowEnd({ row }: { readonly row: RailRow }) {
 /** Opens the start screen of a session in `place`. */
 export const startSession = (place: WorkspaceId) => navigate(homePath(["~new", place], CodingApp));
 
-/** The + on @ultimate's row that starts a session in `project`, where this person may make one; not at the least detail. */
+/**
+ * The + on @ultimate's row that starts a session in `project`, where this person may make one; not at the least detail,
+ * but on the global Ultimate's row, whose side chats show there too.
+ */
 export function NewSession({
 	project,
 	model,
 	className,
+	everyDetail = false,
 }: {
 	readonly project: WorkspaceId;
 	readonly model: RailModel;
 	readonly className: string;
+	readonly everyDetail?: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const facts = model.source.useFacts(project);
 	// At the least detail @ultimate's menu has it instead.
-	if (model.thingsShown === "none" || facts.kind !== "ready" || !facts.value.makes.includes(SessionWorkspace.name))
+	if (
+		(model.thingsShown === "none" && !everyDetail) ||
+		facts.kind !== "ready" ||
+		!facts.value.makes.includes(SessionWorkspace.name)
+	)
 		return null;
 	return (
 		<IconButton

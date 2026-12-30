@@ -125,7 +125,10 @@ export function endedAt({ branch, row }: Pick<Item, "branch" | "row">) {
 /** "Mark as read" in a row's menu: `rail.tsx` puts it first, and so it stays before @ultimate's own items. */
 export const MARK_READ = shellPlugin.id("mark-read");
 
-/** `model` for @ultimate's row, whose menu also opens its memory, and at the sidebar's least detail starts a session where its + is gone. */
+/**
+ * `model` for @ultimate's row, whose menu also opens its memory, and at the sidebar's least detail starts a session where its
+ * + is gone; the global one's + stays.
+ */
 export function useStandingModel(
 	model: RailModel,
 	workspace: WorkspaceId,
@@ -140,7 +143,10 @@ export function useStandingModel(
 	const listed = automations && links.href({ kind: "thing", workspace, thing: automations });
 	const facts = model.source.useFacts(workspace);
 	const starts =
-		model.thingsShown === "none" && facts.kind === "ready" && facts.value.makes.includes(SessionWorkspace.name);
+		title === "memory" &&
+		model.thingsShown === "none" &&
+		facts.kind === "ready" &&
+		facts.value.makes.includes(SessionWorkspace.name);
 	return useMemo(() => {
 		const { menus } = model;
 		const memory = {

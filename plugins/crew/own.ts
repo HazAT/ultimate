@@ -198,13 +198,15 @@ const Call = { conversation: ConversationKey, task: int() };
 
 /** Which sessions session `session`'s agents may turn to, for its own worker. */
 export const Reach = crewPlugin.remote("reach", {
-	version: 2,
+	version: 3, // whether a session is a side chat of the global @ultimate
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
 		/** Whether the session is the global @ultimate's: then every call is asked about. */
 		isGlobal: method(obj({}), bool()),
+		/** Whether the session is a side chat beside the global @ultimate, which owners alone read. */
+		besideGlobal: method(obj({}), bool()),
 		/** Why the call may not do all of `targets`; empty when it may. */
 		refusal: method(obj({ ...Call, needs: Needs, targets: arr(Target) }), str()),
 		/**
