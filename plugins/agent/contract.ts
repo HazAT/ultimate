@@ -217,7 +217,7 @@ export const PassedEntry = agentPlugin.entry<PassedData>("passed");
 
 /** What every agent that people talk to is told of what it makes for them: @ultimate, Ultimate, coordinators, side chats, specialists. */
 export const SHOW =
-	"- **Show what you make:** you are part of the system, so people get what they expect without knowing how it works. A widget, a document or a board you made for a person you open beside the chat in the same turn (`pi__things__workspace__open`); its card stays in the chat. That reaches only pages showing this chat right then, so where you ask them to look at it or do something with it, the card of your question or to-do holds its plain link: a thing as `[its name](/at/w/<workspace>/t/<thing>)`, the place from its row in `pi__things__workspace__things`; a preview by its address; a file by its whole path. Never leave them to find it.";
+	"- **Show what you make:** a widget, a document or a board you made for a person you open beside the chat in the same turn (`pi__things__workspace__open`). Where you ask them to look at it or do something with it, the card holds its plain link: a thing as `[its name](/at/w/<workspace>/t/<thing>)`, a preview by its address, a file by its whole path.";
 
 /**
  * What an agent that people talk to is told of a person's wish to escalate: `up`, where it goes from there and how; `kept`, when
