@@ -32,7 +32,7 @@ import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
 import type { OurBranch, Ours, ThingRow, WorkspaceRow } from "./projects.ts";
 import styles from "./rail.module.css";
-import { isAtWork, isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
+import { type Asking, type ForYou, isAtWork, isFinished, isUnread, restOf, type State, stateOf } from "./states.ts";
 import { useStill } from "./still.ts";
 import tree from "./tree.module.css";
 
@@ -255,8 +255,8 @@ function StandingEnd({ row }: { readonly row: RailRow }) {
 }
 
 /**
- * @ultimate on the second line of its project's row, as talking to the project is talking to it: the wordmark, its state
- * and what it asks; at the end the + that starts a session, if given, and its age.
+ * @ultimate on the second line of its project's row, as talking to the project is talking to it: its state and what it
+ * asks; at the end the + that starts a session, if given, and its age. Only while `leadSays`.
  */
 export function Lead({
 	row,
@@ -276,9 +276,6 @@ export function Lead({
 	return (
 		<p className={`${styles.below} ${styles.lead}`} data-ultimate-lead={state}>
 			<span className={styles.said}>
-				<span aria-hidden className={styles.wordmark}>
-					Ultimate
-				</span>
 				<Word row={row} state={state} />
 				{asks === undefined ? null : <span className={styles.asks}>{asks}</span>}
 			</span>
@@ -508,6 +505,12 @@ export function Word({ state, row, branch }: WordProps) {
 		</>
 	);
 }
+
+/** Whether @ultimate's line below its project's name has anything to say: a word for its state, or what it asks this person. */
+export const leadSays = (row: WorkspaceRow, state: State, asking: Asking, forYou: ForYou | undefined) =>
+	isUnread(state, forYou) ||
+	!SQUARES_SAY.has(state) ||
+	((state === "waits" || state === "working") && asking.you.has(row.workspace));
 
 /** Whether `Word` says anything of `row`'s session, which has no branch. */
 function useHasWord(state: State, row: WorkspaceRow) {

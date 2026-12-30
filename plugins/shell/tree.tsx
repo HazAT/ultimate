@@ -55,6 +55,7 @@ import {
 	type Item,
 	Lander,
 	Lead,
+	leadSays,
 	Reasons,
 	Standing,
 	Stuck,
@@ -321,14 +322,11 @@ export const ProjectBlock = memo(function ProjectBlock({
 					{ always: true },
 				)),
 	];
-	// Folded, an @ultimate at rest with nothing new for this person says nothing below the name: the project's age ends the name's line.
-	// Not in the project one is in, folded too. Whether it rests waits while rows keep their places; going there doesn't.
-	const { shown: rests } = useStill(
-		lead !== undefined &&
-			stateOf(lead, asking, testing, now) === "idle" &&
-			(unreads.get(lead.workspace)?.news ?? 0) === 0,
+	// An @ultimate with no word for its state and nothing to ask this person says nothing below the name: the project's age
+	// ends the name's line. Whether it says nothing waits while rows keep their places.
+	const { shown: quiet } = useStill(
+		lead !== undefined && !leadSays(lead, stateOf(lead, asking, testing, now), asking, unreads.get(lead.workspace)),
 	);
-	const quiet = !open && !here && rests;
 	// It rests since the last of its sessions did.
 	const restsSince = Math.max(
 		0,
@@ -338,6 +336,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 		forYou: { waits: 0, news: rest.news },
 		atWork: atWorkNow,
 		age: quiet && restsSince > 0 ? <TimeAgo at={restsSince as EpochMs} className={styles.age} /> : null,
+		add: quiet && open ? <NewSession className={tree.inHead} model={model} project={row.workspace} /> : null,
 		look,
 		here,
 	};

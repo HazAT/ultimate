@@ -576,6 +576,14 @@
 	margin-block: -0.375rem;
 }
 
+/* At the start of the name's line's end, where nothing stands below the name; ⋯ doesn't cover it. */
+.inHead {
+	position: relative;
+	z-index: 2;
+	margin-block: -0.375rem;
+	pointer-events: auto;
+}
+
 /* The one above all projects has its lock there: the + goes before it. */
 [data-ultimate-global] .newSession {
 	inset-inline-end: calc(var(--rail-row-end) + 1rem);

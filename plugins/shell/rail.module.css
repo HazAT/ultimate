@@ -922,31 +922,7 @@
 	outline: 2px solid var(--row, var(--u-sidebar));
 }
 
-/* The wordmark, the one word in wide capitals, as in `branches/starter.module.css`: below a project's name, and the name of the one above all projects. */
-.wordmark {
-	flex: none;
-	color: var(--u-brand);
-	font: 600 var(--semantic-typography-ui-secondary-font-size) / var(--fact) var(--semantic-font-family-ui);
-	letter-spacing: 0.2em;
-	text-transform: uppercase;
-}
-
-/* As its line comes, once a project has glided to its place, it comes down from under the name and fades in; what stands
- * beside it keeps its place. */
-@media (prefers-reduced-motion: no-preference) {
-	.lead .wordmark {
-		animation: wordmark-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both;
-	}
-}
-
-@keyframes wordmark-in {
-	from {
-		opacity: 0;
-		clip-path: inset(100% 0 0 0);
-		translate: 0 -100%;
-	}
-}
-
+/* The name of the one above all projects: the one word in wide capitals, as in `branches/starter.module.css`. */
 .global .standing [data-coding-row-name] {
 	color: var(--u-brand);
 	font: 600 var(--semantic-typography-prose-primary-font-size) / var(--title) var(--semantic-font-family-ui);
@@ -954,7 +930,7 @@
 	text-transform: uppercase;
 }
 
-/* The lander's name in the wordmark's letters, but not in capitals, and in its green. */
+/* The lander's name in the global Ultimate's letters, but not in capitals, and in its green. */
 .lander [data-coding-row-name] {
 	color: light-dark(
 		color-mix(in oklab, var(--semantic-color-text-positive) 85%, black),
@@ -1079,7 +1055,7 @@
 	inset-block-start: 0;
 }
 
-/* The Ultimate above all projects stands over them all: two cells, its name a size larger than a project's wordmark. */
+/* The Ultimate above all projects stands over them all: two cells, its name a size larger than a project's. */
 .global .standing > .oneLine {
 	block-size: calc(2 * var(--u-cell));
 }
@@ -1090,7 +1066,7 @@
 	}
 }
 
-/* With an @ultimate the row is its too: its state below the name (after the wordmark), the row two cells high, on a phone two and a
+/* With an @ultimate the row is its too: its state below the name, the row two cells high, on a phone two and a
  * half. A line more below them (who is stuck, where it works) takes no more than its type: the row stays as close around
  * its lines as with two. The sign stands in the middle of the first two. */
 .projectRow[data-ultimate-lead] {
@@ -1161,7 +1137,7 @@
 	pointer-events: none;
 }
 
-/* Below a project's name @ultimate's wordmark, state and what it asks share one line of type. */
+/* Below a project's name @ultimate's state and what it asks share one line of type. */
 .lead .said {
 	align-items: center;
 }
