@@ -18,7 +18,6 @@ import { switchOf } from "../shared/switch.tsx";
 import { FootWithInbox } from "./foot.tsx";
 import { START } from "./home-link.ts";
 import { RowsWithAskers, SheetWithAsker } from "./inbox-askers.tsx";
-import mark from "./mark.svg?url";
 import { messages } from "./messages.ts";
 import { ownSection } from "./own-section.ts";
 import { PageTitle } from "./page-title.ts";
@@ -34,10 +33,8 @@ import { WorkingDot } from "./working-dot.tsx";
 import { PageZoom } from "./zoom.tsx";
 
 export default defineFacet((host, self) => {
-	// The browser tab. Pi Roam serves its name and icon in the page's head and never writes them again.
-	document.title = "Ultimate";
+	// The browser tab's name; its first name and icon are the head's (`app.ts`).
 	pageHold(self, guarded("the browser tab's name", PageTitle));
-	document.querySelector('link[rel="icon"]')?.setAttribute("href", mark);
 	pageHold(self, guarded("the page's zoom", PageZoom));
 	replaceParts(host, shellPlugin.id("parts"), [
 		replacement(RailView, UltimateRail),
