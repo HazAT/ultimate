@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Wed, 30 Dec 2026 09:36:59 +0100
+Subject: [PATCH] fix(codemode): text() keeps every value it is given
+
+`text("count", n)` kept "count" and dropped `n` without a word: the helper took one parameter, while `console.log` takes any number. Models write both the same way, and the lost values looked like an answer that had nothing more to say.
+
+`text(...values)` now renders each value as before (strings as is, others as JSON) and joins them with spaces into one item, as `console.log` joins its arguments. One call is still one item, so hosts that number text items count the same. Joining fits the documented helper better than an error: it "adds a text item", and nothing about several values asks for a failure.
+
+No plugin can change this: the prelude runs inside the sandbox before any script.
+---
+ packages/codemode/CHANGELOG.md                  | 4 ++++
+ packages/codemode/README.md                     | 2 +-
+ packages/codemode/src/runtime/prelude-source.ts | 9 +++++----
+ packages/codemode/test/sandbox.test.ts          | 9 +++++++++
+ packages/coding-agent/docs/codemode.md          | 2 +-
+ 5 files changed, 20 insertions(+), 6 deletions(-)
+
+diff --git a/packages/codemode/CHANGELOG.md b/packages/codemode/CHANGELOG.md
+index 28257ce653..60affd4714 100644
+--- a/packages/codemode/CHANGELOG.md
++++ b/packages/codemode/CHANGELOG.md
+@@ -2,6 +2,10 @@
+ 
+ ## [Unreleased]
+ 
++### Fixed
++
++- `text()` with several values keeps them all in one item, joined with spaces as `console.log` joins them; it used to keep the first and drop the rest without a word
++
+ ## [1.12.0] - 2026-12-25
+ 
+ ## [1.11.0] - 2026-12-21
+diff --git a/packages/codemode/README.md b/packages/codemode/README.md
+index 3eb46f6760..f1ca58f3df 100644
+--- a/packages/codemode/README.md
++++ b/packages/codemode/README.md
+@@ -48,7 +48,7 @@ await sandbox.close();
+ 
+ - `tools.<name>(args)` returns a promise. Arguments and results make a JSON round trip. A tool that throws rejects with an `Error` carrying the same message. Tool names are also exposed as identifiers: characters that are not valid in identifiers become `_` (`toCodemodeIdentifier`), so `my-tool` is `tools.my_tool` as well as `tools["my-tool"]`.
+ - `ALL_TOOLS` lists `{ name, description }` for every tool, with `name` as the identifier.
+-- `text(value)` appends a text item to `result.output`; values other than strings are JSON-stringified. `console.log/info/warn/error/debug` append text items with `console: true`.
++- `text(...values)` appends one text item to `result.output`; values other than strings are JSON-stringified, and several values are joined with spaces, as `console.log` joins them. `console.log/info/warn/error/debug` append text items with `console: true`.
+ - `image(urlOrItem)` appends an image item. It accepts a base64 `data:` URL, `{ image_url }`, or an image block (`{ type: "image", data, mimeType }`, as MCP tools and `@earendil-works/pi-ai` produce). Remote URLs are rejected.
+ - `exit()` ends the script successfully right away, keeping its output and store writes.
+ - `globals` passed to the sandbox are called as top-level functions, for example a host helper `image(ref)`. They behave like tools but are not recorded in `result.calls`. A name like `models.classify` puts the function on a frozen `models` object. With `spread: true`, `execute` receives all call arguments as an array instead of the first one, and `signature` replaces the declaration generated from the schemas.
+diff --git a/packages/codemode/src/runtime/prelude-source.ts b/packages/codemode/src/runtime/prelude-source.ts
+index 37f7a531b7..0c48057905 100644
+--- a/packages/codemode/src/runtime/prelude-source.ts
++++ b/packages/codemode/src/runtime/prelude-source.ts
+@@ -7,8 +7,8 @@
+  * `exit`, `console`), and globals on top of it. Tool arguments and results cross
+  * as JSON strings and are parsed on this side.
+  *
+- * Output helpers: `text(value)` appends a text item (non-strings are
+- * JSON-stringified), `image(urlOrItem)` appends an image from a base64 `data:` URL, an
++ * Output helpers: `text(...values)` appends one text item (non-strings are
++ * JSON-stringified, several values joined with spaces), `image(urlOrItem)` appends an image from a base64 `data:` URL, an
+  * `{ image_url }` object, or an image block `{ type: "image", data, mimeType }`, and `exit()` ends the script
+  * successfully. `console.*` appends text items marked as console output.
+  *
+@@ -463,10 +463,11 @@ export const PRELUDE_SOURCE: string = `(function (bridge, toolsJson, globalsJson
+ 		return json === undefined ? String(value) : json;
+ 	}
+ 
+-	function text(value) {
++	// Several values make one item, joined with spaces as console.log joins them.
++	function text(...values) {
+ 		let rendered;
+ 		try {
+-			rendered = outputText(value);
++			rendered = values.map(outputText).join(" ");
+ 		} catch (error) {
+ 			throw new TypeErrorCtor(error instanceof ErrorCtor ? error.message : String(error));
+ 		}
+diff --git a/packages/codemode/test/sandbox.test.ts b/packages/codemode/test/sandbox.test.ts
+index bea635759a..ae5414ad4c 100644
+--- a/packages/codemode/test/sandbox.test.ts
++++ b/packages/codemode/test/sandbox.test.ts
+@@ -168,6 +168,15 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
+ 			expect(thrown).toMatchObject({ ok: false, error: { kind: "script", message: "NaN" } });
+ 		});
+ 
++		it("keeps every value of a text() call in one item, joined as console.log joins them", async () => {
++			const sandbox = createSandbox();
++			const result = await sandbox.execute('text("count", 3, { a: 1 }, [2], null, undefined); text("one");');
++			expect(result.output).toEqual([
++				{ type: "text", text: 'count 3 {"a":1} [2] null undefined' },
++				{ type: "text", text: "one" },
++			]);
++		});
++
+ 		it("rejects invalid text() and image() arguments", async () => {
+ 			const sandbox = createSandbox();
+ 			const result = await sandbox.execute(`
+diff --git a/packages/coding-agent/docs/codemode.md b/packages/coding-agent/docs/codemode.md
+index 1dde42919a..0ab4a866a2 100644
+--- a/packages/coding-agent/docs/codemode.md
++++ b/packages/coding-agent/docs/codemode.md
+@@ -22,7 +22,7 @@ The result starts with `Script completed` or `Script failed`, the wall time, and
+ | Global | Purpose |
+ |---|---|
+ | `tools.<name>(args)` | Call a tool. See [Call tools](#call-tools). |
+-| `text(value)` | Add a text item to the output. Strings are added as is, other values as JSON. |
++| `text(...values)` | Add a text item to the output. Strings are added as is, other values as JSON; several values are joined with spaces, as `console.log` joins them. |
+ | `image(value)` | Add an image to the output: a base64 `data:` URL, an `{ image_url }` object, or an image block `{ type: "image", data, mimeType }` such as those returned by MCP tools and `models.generateImages()`. Remote URLs are not supported. PNG, JPEG, GIF, and WebP are accepted. Each image is also saved to a temp file, and the result names the path before the image. |
+ | `console.log(...)` | Add a line to the `<console_output>` block after the other output. Arguments are joined with spaces; `info`, `warn`, `error`, and `debug` do the same. |
+ | `return value` | A top-level `return` adds the value like `text()`. |
+-- 
+2.56.1
+
