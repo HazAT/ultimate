@@ -1,6 +1,6 @@
 // The tabs over a chat: @ultimate's with the project's name, then its coordinators, then what Pi Roam has there (Files, Changes). A tab of ours is a
 // link to that session's own address, so the chat, its rights and its Files are Pi Roam's. We draw the band for that, on a
-// phone the strip; Pi Roam's own tabs, + and ⋯ stand in it.
+// phone the strip; Pi Roam's own tabs, + and ⋯ stand in it. The + leaves out what the reader put away in the chat's Shown strip.
 import { CopyButton, IconButton, Tabs } from "@earendil-works/elanor-react";
 import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
@@ -29,6 +29,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web/layout";
 import {
 	type ComponentType,
+	cloneElement,
+	isValidElement,
 	type MouseEvent,
 	type PointerEvent,
 	type ReactNode,
@@ -41,6 +43,7 @@ import {
 import { Label, TiledLabel, useBranchOf } from "../branches/contract.web.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { useSpecialistOf } from "../specialists/contract.web.ts";
+import { usePutAway } from "../transcript/contract.web.ts";
 import { BranchTile, Count, SideTile, SpecialistTile, Tile } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
@@ -82,7 +85,12 @@ type Chats = {
  * The chats beside the one drawn around `element`: `undefined` where there is no @ultimate, and outside the coding app.
  * `name` is that one's own.
  */
-function useChats(element: RefObject<HTMLElement | null>): { readonly chats?: Chats; readonly name?: string } {
+function useChats(element: RefObject<HTMLElement | null>): {
+	readonly chats?: Chats;
+	readonly name?: string;
+	/** The session drawn around `element`. */
+	readonly here?: SessionId;
+} {
 	const [here, setHere] = useState<SessionId>();
 	useLayoutEffect(() => {
 		// Another app may show a session in a pane of its own: that one leads nowhere else.
@@ -111,7 +119,8 @@ function useChats(element: RefObject<HTMLElement | null>): { readonly chats?: Ch
 	}, [here, isCoordinator]);
 	const shown = path.at(-1)?.name;
 	const name = shown && unmarked(shown);
-	if (now === undefined || place === undefined || here === undefined) return name === undefined ? {} : { name };
+	if (here === undefined) return name === undefined ? {} : { name };
+	if (now === undefined || place === undefined) return name === undefined ? { here } : { name, here };
 
 	const { ultimate } = now;
 	const tabs: ChatTab[] = [
@@ -155,7 +164,7 @@ function useChats(element: RefObject<HTMLElement | null>): { readonly chats?: Ch
 			if (sessions.includes(here)) links.replace({ kind: "workspace", workspace: ultimate }, { kind: "default" });
 		},
 	};
-	return name === undefined ? { chats } : { chats, name };
+	return name === undefined ? { chats, here } : { chats, name, here };
 }
 
 /** What the band and the strip do alike. */
@@ -392,7 +401,7 @@ const intoSight = (mark: Element | null) => mark?.scrollIntoView({ block: "neare
 /** A desktop's band, in place of Pi Roam's on every page: without @ultimate it has Pi Roam's tabs alone. */
 export function OurTabBar({ band, tabs, focused, insertBefore, end, actions }: PaneTabBarProps) {
 	const root = useRef<HTMLDivElement>(null);
-	const { chats: found } = useChats(root);
+	const { chats: found, here } = useChats(root);
 	const active = tabs.find((tab) => tab.active);
 	const chat = tabs.find((tab) => tab.pane === CHAT);
 	const chats = chat === undefined ? undefined : found;
@@ -433,7 +442,7 @@ export function OurTabBar({ band, tabs, focused, insertBefore, end, actions }: P
 				</Tabs.Root>
 				{end === undefined || end === null ? null : (
 					<span className={styles.end} data-pane-group-end="">
-						{end}
+						{here === undefined ? end : <WithoutAway end={end} session={here} />}
 					</span>
 				)}
 				{active === undefined ? null : (
@@ -464,7 +473,7 @@ function OtherTab({ insert, ...tab }: PaneTabProps & { readonly insert: ReactNod
 export function OurStrip({ tabs }: { readonly tabs: SessionTabs }) {
 	const { t } = useMessages(messages);
 	const root = useRef<HTMLDivElement>(null);
-	const { chats, name } = useChats(root);
+	const { chats, name, here } = useChats(root);
 	const inBar = useTabsInBar();
 	// The title bar has no room for a title beside the tabs: without @ultimate the chat's tab has the session's name.
 	const others =
@@ -512,7 +521,7 @@ export function OurStrip({ tabs }: { readonly tabs: SessionTabs }) {
 						{others.map(view)}
 					</ChatTabs>
 				</div>
-				{adds ? <Add tabs={tabs} /> : null}
+				{adds ? here === undefined ? <Add tabs={tabs} /> : <AddWithoutAway session={here} tabs={tabs} /> : null}
 				<AllTabs chats={chats} onClose={tabs.close} onShow={tabs.show} others={others} shown={tabs.shown} />
 			</div>
 		);
@@ -522,6 +531,27 @@ export function OurStrip({ tabs }: { readonly tabs: SessionTabs }) {
 			{inBar && strip !== null ? <TitleBarItem id={TABS_ITEM}>{strip}</TitleBarItem> : strip}
 			{chats === undefined ? null : <Goodbye chats={chats} />}
 		</>
+	);
+}
+
+/** Pi Roam's + of a desktop's band, with the things this reader put away left out of its list and its dot. */
+function WithoutAway({ end, session }: { readonly end: ReactNode; readonly session: SessionId }) {
+	const away = usePutAway(session);
+	// Pi Roam hands the + as an element whose `things` are the choices: no part of its contract, so where that changes the
+	// + shows them all, as before.
+	if (away.size === 0 || !isValidElement<{ things?: SessionTabs["things"] }>(end)) return end;
+	const things = end.props.things;
+	if (things?.kind !== "ready") return end;
+	return cloneElement(end, { things: { kind: "ready", rows: things.rows.filter(({ thing }) => !away.has(thing)) } });
+}
+
+/** The strip's +, with the things this reader put away left out. */
+function AddWithoutAway({ tabs, session }: { readonly tabs: SessionTabs; readonly session: SessionId }) {
+	const away = usePutAway(session);
+	const { things } = tabs;
+	if (away.size === 0 || things.kind !== "ready") return <Add tabs={tabs} />;
+	return (
+		<Add tabs={{ ...tabs, things: { kind: "ready", rows: things.rows.filter(({ thing }) => !away.has(thing)) } }} />
 	);
 }
 
