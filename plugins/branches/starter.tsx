@@ -25,7 +25,7 @@ export function Starter(props: { readonly session: SessionId; readonly startedBy
 	if (startedBy !== "" && standing.kind === "ready" && standing.held.data.session === startedBy)
 		return (
 			<span className={big ? `${styles.starter} ${styles.big}` : styles.starter}>
-				<UltimateName project={project} />
+				<UltimateName inline project={project} />
 			</span>
 		);
 	if (startedBy !== "" && hold.kind === "loading") return <Blank />;

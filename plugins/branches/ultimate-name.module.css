@@ -16,7 +16,8 @@
 	font-size: 0.5625rem;
 }
 
-.tile > [data-ultimate-project-sign] > :first-child {
+/* Its letters or shape keep a margin; an icon drawn in colours of its own fills the tile as it is. */
+.tile > [data-ultimate-project-sign] > :first-child:not(img) {
 	margin: 0.125rem;
 }
 

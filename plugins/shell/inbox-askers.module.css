@@ -48,6 +48,6 @@
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 }
 
-.who [data-ultimate-sign] > [data-ultimate-project-sign] > :first-child {
+.who [data-ultimate-sign] > [data-ultimate-project-sign] > :first-child:not(img) {
 	margin: 0.1875rem;
 }
