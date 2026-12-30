@@ -238,8 +238,7 @@ function useFirstAbove(
 		const look = () => {
 			frame = 0;
 			const scroller = scrollerOf(session, main);
-			if (scroller === null) return setFirst(undefined);
-			setFirst(targets.find((target) => !isShown(scroller, target) && isAbove(scroller, target)));
+			setFirst(scroller === null ? undefined : targets.find((target) => isAbove(scroller, target)));
 		};
 		const soon = () => {
 			if (frame === 0) frame = requestAnimationFrame(look);
