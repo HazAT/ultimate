@@ -1,7 +1,7 @@
 // The key at the start of the shelf over a chat's foot that brings its reader to what waits for them there, while that stands
 // above what they see: an open question of theirs first, the oldest of them; else an answer marked as meant for them; else the
 // "New" line. A press glides there and outlines it for a moment; what the chat hasn't loaded, Pi Roam's own address of an entry
-// loads and brings into sight.
+// loads and brings into sight. A target once reached, by the key or by scrolling, is done with: the key goes on to the next.
 import { RequestInbox, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ArrowUpwardIcon, useAction, useHeld, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
@@ -15,7 +15,7 @@ import { useFindEntry, useGoToEntry } from "./find.ts";
 import { rowBelow } from "./line.tsx";
 import { messages } from "./messages.ts";
 import { useMarked } from "./read.ts";
-import { NewAfter } from "./slots.ts";
+import { NewAfter, Reached } from "./slots.ts";
 import styles from "./waiting.module.css";
 
 type Props = { readonly session: SessionId };
@@ -51,13 +51,20 @@ function Waiting({ session, main }: Of) {
 		],
 		[questions, marked, session, after],
 	);
-	const target = useFirstAbove(session, main, targets);
+	const [reached, setReached] = usePageSlot(Reached, session);
+	// Each time it is set, it is written to the browser's storage.
+	const reach = (target: Target) => {
+		if (!reached.includes(idOf(target))) setReached((before) => [...before, idOf(target)].slice(-REACHED));
+	};
+	const left = useMemo(() => targets.filter((target) => !reached.includes(idOf(target))), [targets, reached]);
+	const target = useFirstAbove(session, main, left, reach);
 	const who = useWho(session);
 	const key = useRef<HTMLButtonElement>(null);
 	const find = useFindEntry(session, main);
 	const goTo = useGoToEntry();
 	if (target === undefined) return null;
 	const press = () => {
+		reach(target);
 		const tint = getComputedStyle(key.current!).getPropertyValue("--waiting-tint");
 		const scroller = scrollerOf(session, main);
 		const place = scroller && placeOf(scroller, target);
@@ -196,15 +203,40 @@ function isAbove(scroller: HTMLElement, target: Target): boolean {
 	return target.entry < Number(first.getAttribute("data-scroll-anchor")!.slice("entry:".length));
 }
 
-/** The first target above what the chat shows, followed as it scrolls and rows come and go. */
-function useFirstAbove(session: SessionId, main: ConversationKey, targets: readonly Target[]): Target | undefined {
+/** What names a target among those reached. */
+const idOf = (target: Target) =>
+	target.kind === "question" ? `question:${target.request}` : `${target.kind}:${target.at}`;
+/** The most targets kept as reached per chat: the newest. */
+const REACHED = 50;
+
+/** Whether the target's head stands where the list shows it. */
+function isShown(scroller: HTMLElement, target: Target): boolean {
+	const top = placeOf(scroller, target)?.getBoundingClientRect().top;
+	const shown = scroller.getBoundingClientRect();
+	return top !== undefined && top >= shown.top + HIDDEN && top < shown.bottom;
+}
+
+/**
+ * The first target above what the chat shows, followed as it scrolls and rows come and go; one that comes into sight is
+ * `reach`ed.
+ */
+function useFirstAbove(
+	session: SessionId,
+	main: ConversationKey,
+	targets: readonly Target[],
+	reach: (target: Target) => void,
+): Target | undefined {
 	const [first, setFirst] = useState<Target>();
+	const reached = useRef(reach);
+	reached.current = reach;
 	useEffect(() => {
 		let frame = 0;
 		const look = () => {
 			frame = 0;
 			const scroller = scrollerOf(session, main);
-			setFirst(scroller === null ? undefined : targets.find((target) => isAbove(scroller, target)));
+			if (scroller === null) return setFirst(undefined);
+			for (const target of targets) if (isShown(scroller, target)) reached.current(target);
+			setFirst(targets.find((target) => !isShown(scroller, target) && isAbove(scroller, target)));
 		};
 		const soon = () => {
 			if (frame === 0) frame = requestAnimationFrame(look);
