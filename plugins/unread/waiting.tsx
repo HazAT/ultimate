@@ -2,6 +2,7 @@
 // above what they see: an open question of theirs first, the oldest of them; else an answer marked as meant for them; else the
 // "New" line. A press glides there and outlines it for a moment; what the chat hasn't loaded, Pi Roam's own address of an entry
 // loads and brings into sight. A target once reached, by the key or by scrolling, is done with: the key goes on to the next.
+// A question comes back when the chat is opened again while it waits.
 import { RequestInbox, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ArrowUpwardIcon, useAction, useHeld, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
@@ -51,10 +52,17 @@ function Waiting({ session, main }: Of) {
 		],
 		[questions, marked, session, after],
 	);
-	const [reached, setReached] = usePageSlot(Reached, session);
-	// Each time it is set, it is written to the browser's storage.
+	// An answer or the "New" line reached is done with on this device; a question only until the chat is opened again, as
+	// it waits until it is answered or dismissed.
+	const [stored, setStored] = usePageSlot(Reached, session);
+	const [asked, setAsked] = useState<readonly string[]>([]);
+	const reached = useMemo(() => [...stored, ...asked], [stored, asked]);
 	const reach = (target: Target) => {
-		if (!reached.includes(idOf(target))) setReached((before) => [...before, idOf(target)].slice(-REACHED));
+		const id = idOf(target);
+		if (reached.includes(id)) return;
+		if (target.kind === "question") setAsked((before) => [...before, id]);
+		// Each time it is set, it is written to the browser's storage.
+		else setStored((before) => [...before, id].slice(-REACHED));
 	};
 	const left = useMemo(() => targets.filter((target) => !reached.includes(idOf(target))), [targets, reached]);
 	const target = useFirstAbove(session, main, left, reach);
