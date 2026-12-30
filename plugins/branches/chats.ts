@@ -42,23 +42,30 @@ const PAGE = 100;
 const READ_MS = 60_000;
 
 /**
- * What was said and done in live session `session` so far, oldest first, and the steps of its other conversations, helpers'
- * and threads', archived or not; `undefined` while it is Private.
+ * What was said and done in live session `session` so far, oldest first; `undefined` while it is Private. With `helpers`, the
+ * steps of its other conversations too, helpers' and threads', archived or not: one that can't be read is left out and
+ * handed to `helpers`, which throws to give up.
  */
 export async function chatOf(
 	session: SessionId,
 	ctx: Ctx<PiRoamPrincipal>,
+	helpers?: (error: unknown) => void,
 ): Promise<{ said: Said[]; steps: Step[]; helpers: Steps[] } | undefined> {
 	const place = await ctx.get(Workspace, { workspace: session });
 	const conversation = await mainOf(session, ctx);
 	const entries = conversation === undefined ? [] : await entriesOf(session, conversation, ctx);
-	const helpers: Steps[] = [];
-	for (const { conversation: other, name } of await othersOf(session, conversation, ctx))
-		helpers.push({ conversation: other, name, steps: stepsOf(await entriesOf(session, other, ctx)) });
+	const others: Steps[] = [];
+	if (helpers !== undefined)
+		for (const { conversation: other, name } of await othersOf(session, conversation, ctx))
+			try {
+				others.push({ conversation: other, name, steps: stepsOf(await entriesOf(session, other, ctx)) });
+			} catch (error) {
+				helpers(error);
+			}
 	// Looked at last: it may have changed meanwhile. The server is present everywhere, so not to be is no answer.
 	const info = place.info.value;
 	if (!info.present || info.private) return undefined;
-	return { said: saidIn(entries), steps: stepsOf(entries), helpers };
+	return { said: saidIn(entries), steps: stepsOf(entries), helpers: others };
 }
 
 const stepsOf = (entries: readonly EntryRecord[]) => {
@@ -71,14 +78,15 @@ const stepsOf = (entries: readonly EntryRecord[]) => {
 async function othersOf(session: SessionId, main: ConversationKey | undefined, ctx: Ctx<PiRoamPrincipal>) {
 	const agent = await agentsOf(session, ctx);
 	if (agent === undefined) return [];
-	const rows: { conversation: ConversationKey; name: string }[] = [];
-	// Lists are followed only while watched.
+	// By key: a helper that finished between the two looks is in both, the later one counts. Followed only while watched.
+	const rows = new Map<ConversationKey, string>();
 	for (const list of [agent.conversations, agent.archivedSubagents]) {
 		const watched = await list.watch(ctx);
 		await watched.stop();
-		rows.push(...watched.value.rows);
+		for (const { conversation, name } of watched.value.rows) rows.set(conversation, name);
 	}
-	return rows.filter(({ conversation }) => conversation !== main).reverse();
+	if (main !== undefined) rows.delete(main);
+	return [...rows].map(([conversation, name]) => ({ conversation, name })).reverse();
 }
 
 /** Every entry of a live session's conversation, oldest first. */

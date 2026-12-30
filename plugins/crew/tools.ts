@@ -110,9 +110,7 @@ export function readChat(session: SessionId) {
 			"conversation, conversations, archived, steps: [{ entry, at, who, text, tool?, args?, result?, failed? }], next? }`.",
 		parameters: obj({
 			session: opt(described(SessionId, "The session to read; left out, this one")),
-			conversation: opt(
-				described(ConversationKey, "One of its `conversations`; left out, its main one, and for an archived one"),
-			),
+			conversation: opt(described(ConversationKey, "One of its `conversations`; left out, its main one")),
 			after: opt(
 				described(int({ min: 0 }), "The entry to go on after: `next` of the page before; left out, from the start"),
 			),

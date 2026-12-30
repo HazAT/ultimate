@@ -170,20 +170,26 @@ const KEPT_ONWARD =
 const CLOSED_ONWARD =
 	"somebody who may open this project may not read that chat, and what is read here for `shared` goes on into a session they may read: nothing of it goes there";
 
-/** Refuses where `source`'s words may not stand in `reader`'s chat, and names Ultimate above all projects where it may read them. */
+/**
+ * Refuses where `source`'s words may not stand in `reader`'s chat, and names Ultimate above all projects where it may read
+ * them; where others than owners read here, only that it may: whether it may tells something of who may open `source`.
+ */
 async function checkSource(reader: Reader, source: Source, root: Root): Promise<void> {
 	const why = await sourceRefusal(reader, source, root);
 	if (why === "") return;
 	const global = (await (await root.get(GlobalNow, {}, READY)).read({}, root))?.session;
-	const above =
-		global !== undefined &&
-		global !== reader.reader &&
-		(await sourceRefusal({ ...reader, reader: global, shared: false }, source, root)) === "";
+	if (global === undefined || global === reader.reader) throw refused(why);
+	const owners = (await readersOf(reader.reader, root)).every(({ owner }) => owner);
+	if (!owners) throw refused(`${why.replace(/\.$/, "")}. ${MAYBE_ABOVE}`);
+	const above = (await sourceRefusal({ ...reader, reader: global, shared: false }, source, root)) === "";
 	throw refused(above ? `${why.replace(/\.$/, "")}. ${ABOVE}` : why);
 }
 
 const ABOVE =
 	"Ultimate above all projects may read it in its own chat: ask it with `report`, or pass a person's words on to it with `pass_on`";
+
+const MAYBE_ABOVE =
+	"Ultimate above all projects reads in its own chat, which owners alone read, and may be able to: ask it with `report`, or pass a person's words on to it with `pass_on`";
 
 /** A part of session `of`'s conversation `wanted` after entry `after`, for `reader`. */
 async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | undefined, after: number, root: Root) {
@@ -222,21 +228,22 @@ async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | u
 	const agent = await agentsOf(of, root);
 	const main = agent?.main.value ?? undefined;
 	if (agent === undefined || main === undefined) throw invalid("args", `crew: session ${of} has no agent to read`);
-	const conversations = [];
-	// Lists are followed only while watched.
+	// By key: a helper that finished between the two looks is in both, the later one counts. Followed only while watched.
+	const listed = new Map<ConversationKey, { conversation: ConversationKey; name: string; archived?: boolean }>();
 	for (const [list, archived] of [
 		[agent.conversations, false],
 		[agent.archivedSubagents, true],
 	] as const) {
-		const listed = await list.watch(root);
-		await listed.stop();
-		for (const { conversation, name } of listed.value.rows)
-			conversations.push({
+		const watched = await list.watch(root);
+		await watched.stop();
+		for (const { conversation, name } of watched.value.rows)
+			listed.set(conversation, {
 				conversation,
 				name: conversation === main ? "main" : titleOf(name),
 				...(archived && { archived }),
 			});
 	}
+	const conversations = [...listed.values()];
 	const conversation = wanted ?? main;
 	if (!conversations.some((each) => each.conversation === conversation))
 		throw invalid("args", `crew: session ${of} has no conversation ${conversation}; \`conversations\` names them`);

@@ -160,7 +160,7 @@ async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPr
 		reportError(`branches: keeping the chat of session ${session}`, error, ctx);
 		return undefined;
 	};
-	const chat = await chatOf(session, ctx).catch(failed);
+	const chat = await chatOf(session, ctx, failed).catch(failed);
 	await setArchived(parent, session, true, ctx);
 	const by = epochNow();
 	if (chat === undefined) return;
