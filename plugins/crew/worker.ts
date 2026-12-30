@@ -61,6 +61,7 @@ import { crewPlugin } from "./plugin.ts";
 import {
 	EDITING_PRINCIPLES,
 	GLOBAL_PRINCIPLES,
+	GLOBAL_SIDE,
 	NO_EDITS,
 	ownHelpers,
 	PRINCIPLES,
@@ -183,6 +184,9 @@ export default defineFacet((host, self) => {
 			return global;
 		};
 
+		/** Whether this session is a side chat beside the global @ultimate now: who reads it may change, so asked each time. */
+		const besideGlobal = (context: Context) => reach(async (at, ctx) => at.besideGlobal({}, ctx), context);
+
 		/** The principles, for main conversations of a project with @ultimate. */
 		const principles = section(PRINCIPLES_KEY, async ({ conversationId, shown }, context) => {
 			if (isSubagent(conversationId)) return undefined;
@@ -224,7 +228,17 @@ export default defineFacet((host, self) => {
 			if (isSubagent(conversationId)) return undefined;
 			const now = await standing();
 			if (now === undefined) return shownText(shown, SIDE_KEY);
-			if (now !== "member") return undefined;
+			if (now !== "member" && now !== "none") return undefined;
+			if (now === "none") {
+				try {
+					return (await besideGlobal(context)) ? GLOBAL_SIDE : undefined;
+				} catch (error) {
+					// Told only where owners alone read it: not known, not told.
+					context.abortSignal?.throwIfAborted();
+					reportError("crew: whether this is a side chat beside Ultimate; not told", error, context);
+					return undefined;
+				}
+			}
 			try {
 				if (repository() === undefined) {
 					if (!(await listed(RepositoryKind.name))) return sideText(false);
