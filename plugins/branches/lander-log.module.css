@@ -19,11 +19,6 @@
 	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
-/* What somebody named, in a card of the system's words. */
-.named {
-	font: var(--semantic-typography-ui-secondary);
-}
-
 /* How it stands has a line of its own below a long title. */
 .now header > span > :last-child::before {
 	content: none;
