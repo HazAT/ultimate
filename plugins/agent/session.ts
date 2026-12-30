@@ -39,7 +39,10 @@ import { agentPlugin } from "./plugin.ts";
 import { AgentStore, type StandingRow } from "./store.ts";
 
 export const SESSION_NAME = "@ultimate";
-export const GLOBAL_NAME = "Ultimate";
+/** Where agents are listed by their session's name (Share, add people) it tells this one apart from each project's @ultimate. */
+export const GLOBAL_NAME = "Ultimate (all projects)";
+/** The global one's session's name before, renamed at its next `ensure` or `keep`; setup still makes its thing under it. */
+export const FORMER_GLOBAL_NAME = "Ultimate";
 
 /** @ultimate `standing`'s session: `ensure` answers it, made for `person` when there is none. */
 export const StandingSession = agentPlugin.local("session", {
@@ -158,6 +161,10 @@ async function ensured(
 		if (workspace.info.value.name === row.making)
 			await withTicks(workspace, "rename")!.setName({ name: isGlobal ? GLOBAL_NAME : SESSION_NAME }, ctx);
 		await store.named({ standing }, ctx);
+	} else if (isGlobal) {
+		const workspace = await ctx.get(Workspace, { workspace: session });
+		if (workspace.info.value.name === FORMER_GLOBAL_NAME)
+			await withTicks(workspace, "rename")!.setName({ name: GLOBAL_NAME }, ctx);
 	}
 	return { session };
 }
