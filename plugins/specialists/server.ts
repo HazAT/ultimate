@@ -347,7 +347,9 @@ export default defineFacet((host, self) => {
 						const chat = await chatOf(caller, project, root);
 						const isUltimate = caller.kind === "agent" && caller.session === (await ultimateIn(project, root));
 						if (chat === undefined && !isUltimate)
-							throw refused("only a specialist's own chat and the project's @ultimate ask a specialist");
+							throw refused(
+								"only a specialist's own chat and the project's @ultimate ask a specialist. Tell the people here what you would ask it",
+							);
 						const from = chat ?? { session: (caller as Extract<Caller, { kind: "agent" }>).session, project };
 						return asking(from, args, thing, runtime.value.host, modelSet.value, root);
 					}),
@@ -488,10 +490,10 @@ async function asking(
 	}
 	if (!(await everyReader(from, to, root)))
 		throw refused(
-			`somebody who reads this chat may not open ${name}'s chat about this, so its answer can't come here`,
+			`somebody who reads this chat may not open ${name}'s chat about this, so its answer can't come here. Tell the person what you would ask, so that they ask it there themselves`,
 		);
 	const there = await mainOf(to, root);
-	if (there === undefined) throw refused(`${name}'s chat has no agent now`);
+	if (there === undefined) throw refused(`${name}'s chat has no agent now: try again in a moment`);
 	const own = chat.id === undefined ? ULTIMATE_NAME : ((await knownAt(project, chat.id, root)).is?.name ?? chat.id);
 	const data: AskedData =
 		chat.id === undefined

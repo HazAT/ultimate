@@ -101,7 +101,7 @@ export function serveReading(host: FacetHost<PiRoamPrincipal>): void {
 }
 
 const NOT_READER =
-	"only a project's @ultimate, Ultimate above all projects and a side chat beside it that owners alone read read other chats";
+	"only a project's @ultimate, Ultimate above all projects and a side chat beside it that owners alone read read other chats. Tell the people here what you wanted to read";
 
 /**
  * Refuses unless `mine` is the main conversation of a project's @ultimate, of Ultimate or of a side chat beside Ultimate that

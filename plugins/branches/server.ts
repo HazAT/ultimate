@@ -177,11 +177,17 @@ export default defineFacet((host, self) => {
 							mine.state === "closed"
 						)
 							throw refused("only a branch at work has a preview, from its own session");
-						if (mine.machine !== "") throw refused("a preview runs only for a branch on This device");
+						if (mine.machine !== "")
+							throw refused(
+								"a preview runs only for a branch on This device: start the app on your machine yourself",
+							);
 						if (mine.worktree === "")
 							throw refused("this branch works in the project's own folder: start the app there yourself");
 						const settings = await store.repository({ repository }, root);
-						if (settings === null) throw refused("this repository was removed");
+						if (settings === null)
+							throw refused(
+								"this repository was removed: tell the people here; an owner sets one up again in the project's Repository settings",
+							);
 						if (settings.preview === "")
 							throw refused(
 								"this project has no preview command. Tell whoever started you how its app starts, so that it sets `preview` in the Repository settings",
@@ -201,7 +207,7 @@ export default defineFacet((host, self) => {
 				discard: async ({ branch, work }, ctx) => {
 					await usesDevice(workspace, caller, ctx);
 					if ((await seenBranch(repository, caller, branch, edit, ctx)) === undefined)
-						throw refused("there is no such branch");
+						throw refused("there is no such branch: `list` names those you see");
 					await usesDevice(workspace, caller, ctx, (await store.where({ branch }, ctx))?.machine);
 					const discarded = await store.discard({ branch, work }, ctx);
 					return answered(repository, caller, discarded, edit, ctx);
@@ -245,7 +251,10 @@ async function configure(
 	await usesDevice(workspace, caller, ctx);
 	const store = await ctx.get(BranchesStore, {});
 	const settings = await store.repository({ repository }, ctx);
-	if (settings === null) throw refused("this repository was removed");
+	if (settings === null)
+		throw refused(
+			"this repository was removed: tell the people here; an owner sets one up again in the project's Repository settings",
+		);
 	const given = await usable(checked(settings.folder, changes));
 	return store.configure({ repository, by: await callerName(caller, ctx), ...(from && { from }), ...given }, ctx);
 }

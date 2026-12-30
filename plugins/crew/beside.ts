@@ -35,7 +35,7 @@ const SEND = agentTool(MessagesKind.name, "send");
 const refused = (why: string) => forbidden(`crew: ${why}`);
 
 const NOT_BESIDE =
-	"only a side chat beside Ultimate above all projects, which owners alone read, has this: this session isn't one now, or somebody who is no owner may read it";
+	"only a side chat beside Ultimate above all projects, which owners alone read, has this: this session isn't one now, or somebody who is no owner may read it. Tell the owner what you wanted, who can ask Ultimate themselves";
 
 const SHARED_GLOBAL =
 	"somebody who is no owner of this Pi may read Ultimate's chat, and what is said here is for owners alone: nothing goes there. Tell the owner, who can write to Ultimate themselves";
