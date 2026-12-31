@@ -24,6 +24,9 @@ Each step fills what is empty, once, and leaves alone what somebody chose. Cut o
 - **Ultimate can't be removed.** Archived, its session comes back; deleted, there is a new one with the same memory. An owner can switch the plugins off.
 - **It stays Admin of the whole Pi.** Each look, and every change of who is Admin there, gives the session of Ultimate above all projects (one made by hand too) that role back where it lost it, as the Pi's own owner; not after `ultimate undo`,
   and never to a project's @ultimate. Where that fails, it and every @ultimate are told in their `<now>`, with the fix: `ultimate repair` in a terminal, which runs the same now and says what it found and did.
+- **A Private @ultimate is named, never opened.** Pi Roam makes a session Private when its agents get a role or an Admin elevation outside it, and keeps it so after they are gone. While a
+  project's @ultimate is Private, it and Ultimate above all projects read in their `<now>` what still holds it (roles at places, elevations; a role on a single thing it can't see), and
+  the steps to open it after an owner's yes. Each reads it at its next run: nothing wakes either for it, and coordinators can't write to a Private @ultimate.
 
 ## The functions' model
 
