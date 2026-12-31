@@ -5,6 +5,7 @@ import {
 	bool,
 	described,
 	invalid,
+	isChordError,
 	obj,
 	opt,
 	PersonId,
@@ -16,7 +17,9 @@ import {
 import { conversationKey, type Location } from "@earendil-works/pi-roam/v1/harness";
 import { chord, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
+import type { PickCommand } from "./contract.worker.ts";
 import { ASK_TO_DO, LOOK_AT_TO_DO, MESSAGE_MAX, Sees, TodoId } from "./todo.ts";
+import { picked, plainCommand, showsSecret, toDoText } from "./todo-command.ts";
 import { CHATS, COMMAND_MAX, Todos } from "./todo-own.ts";
 
 type Where = (
@@ -24,7 +27,7 @@ type Where = (
 	context: Parameters<typeof chord>[1],
 ) => Promise<Location>;
 
-export const todoTool = (session: SessionId, where: Where) =>
+export const todoTool = (session: SessionId, where: Where, picker: () => PickCommand | undefined) =>
 	defineTool({
 		name: ASK_TO_DO,
 		direct: true,
@@ -106,20 +109,51 @@ export const todoTool = (session: SessionId, where: Where) =>
 					throw invalid("args", "ask: name the folder on that machine too");
 				return { machine: here.machine, folder: folder ?? here.folder };
 			};
-			const run = command === undefined ? undefined : { command, sees: sees ?? "output", ...(await place()) };
 			const given = {
 				conversation: conversationKey(api.conversationId),
 				call: String(api.taskId),
 				title: title.trim(),
 				why,
-				...(run === undefined ? {} : { run }),
 				...(message === undefined || chat === undefined ? {} : { message: { text: message.trim(), chat } }),
 				...(to === undefined ? {} : { to }),
 				...(note === true ? { note } : {}),
 			};
-			const asked = await chord(async (ctx) => (await ctx.get(Todos, { session })).ask(given, ctx), context);
+			type Run = { command: string; sees: Sees; machine: ThingId; folder: string };
+			const ask = (run: Run | undefined) =>
+				chord(
+					async (ctx) =>
+						(await ctx.get(Todos, { session })).ask(run === undefined ? given : { ...given, run }, ctx),
+					context,
+				);
+			// A command written into `why` instead gets its Run key all the same, where it can have one; the agent hears which.
+			const found =
+				command === undefined && message === undefined && note !== true
+					? await commandIn(title, why, picker(), conversationKey(api.conversationId), context)
+					: undefined;
+			let run: Run | undefined;
+			let asked: Awaited<ReturnType<typeof ask>>;
+			if (command !== undefined) {
+				run = { command, sees: sees ?? "output", ...(await place()) };
+				asked = await ask(run);
+			} else if (found === undefined) asked = await ask(undefined);
+			else {
+				const sees = showsSecret(found) ? "ending" : "output";
+				try {
+					run = { command: found, sees, ...(await place()) };
+					asked = await ask(run);
+				} catch (error) {
+					// Where it can't have one (no folder, no terminals there, people in `to` who may not run commands), it goes as asked.
+					if (!isChordError(error, "invalid")) throw error;
+					run = undefined;
+					asked = await ask(undefined);
+				}
+			}
 			const withdraw = `${agentTool(Workspace.name, "withdraw")}({ request: "${asked.todo}" })`;
-			const at = run === undefined ? "" : ` It will run on ${asked.where}.`;
+			const added =
+				run === undefined || command !== undefined
+					? ""
+					: ` Your why asks to run a command, so its card runs this with one press: \`${found}\`; you get ${run.sees === "output" ? "its output" : "only how it ended"}.`;
+			const at = run === undefined ? "" : `${added} It will run on ${asked.where}.`;
 			if (note === true) {
 				const text = `It waits in the Inbox of ${asked.to.join(", ")} as a note. Its end wakes nobody: don't wait for it. ${withdraw} takes it back.`;
 				return { output: [{ type: "text", text }], details: { todo: asked.todo } };
@@ -128,6 +162,26 @@ export const todoTool = (session: SessionId, where: Where) =>
 			return { output: [{ type: "text", text }], details: { todo: asked.todo } };
 		},
 	});
+
+/** The command `why` asks people to run: by plain words, else as a model picked it out of them, if one is offered. */
+async function commandIn(
+	title: string,
+	why: string,
+	pick: PickCommand | undefined,
+	conversation: ReturnType<typeof conversationKey>,
+	context: Parameters<PickCommand>[1],
+): Promise<string | undefined> {
+	const plain = plainCommand(why);
+	if (plain.kind !== "unsure") return plain.kind === "one" ? plain.command : undefined;
+	if (pick === undefined) return undefined;
+	try {
+		return picked(why, await pick({ text: toDoText(title, why), conversation }, context));
+	} catch {
+		// The to-do goes as the agent asked it; the functions' settings tell why the model failed.
+		context.abortSignal?.throwIfAborted();
+		return undefined;
+	}
+}
 
 /** Shows the agent how something it asked for stands, with the terminal while a command runs. */
 export const lookTool = (session: SessionId) =>

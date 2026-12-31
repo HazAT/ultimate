@@ -54,6 +54,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
+import { CommandPickers } from "../ask/contract.worker.ts";
 import { Judges } from "../automations/contract.worker.ts";
 import { readCommand } from "../shared/command-words.ts";
 import { asking, type FunctionAnswer, type FunctionCall } from "./ask.ts";
@@ -84,6 +85,8 @@ const PLAIN = 60;
 const NAMED = 30_000;
 /** What Pi Roam names a session by: that much of its first message. */
 const FIRST = 100;
+/** How probable it has to be that a to-do is for a terminal before the text model picks out its command. */
+const SURE = 0.8;
 /** A first message this short is a good name. */
 const SHORT = 36;
 
@@ -133,6 +136,20 @@ export default defineFacet((host) => {
 			const about = `What matters to them:\n${question}`;
 			const answer = await call({ name: "judge", input: news, about, conversation }, context);
 			return answer.kind === "text" ? answer.text : "";
+		});
+
+		part.contribute(CommandPickers, async ({ text, conversation }, context) => {
+			// The classifier first, which costs a hundredth of the text model: below SURE it is no terminal's. Without one, or
+			// where it fails, the text model alone decides, and answers "none" itself.
+			const terminal = await call({ name: "terminal", input: text, conversation }, context).catch((error) => {
+				context.abortSignal?.throwIfAborted();
+				if (!(error instanceof PluginError)) reportError("functions: terminal", error, life);
+				return undefined;
+			});
+			if (terminal?.kind === "classify" && terminal.answer.type === "bool" && terminal.answer.probability < SURE)
+				return "none";
+			const answer = await call({ name: "command", input: text, conversation }, context);
+			return answer.kind === "text" ? answer.text : "none";
 		});
 
 		/** What a function says of it beside the agent's work; nothing on any fault, which the settings tell of. */
