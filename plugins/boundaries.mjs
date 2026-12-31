@@ -14,7 +14,7 @@ const ORDER = [
 	["functions"],
 	// Each stands on those above; nobody needs them.
 	["bar", "goals", "setup", "transcript", "unread"],
-	["sounds", "subagents"],
+	["move", "sounds", "subagents"],
 	["shell"],
 ];
 
@@ -29,6 +29,7 @@ const NEED_CORE = [
 	"functions",
 	"goals",
 	"loader",
+	"move",
 	"setup",
 	"shell",
 	"specialists",

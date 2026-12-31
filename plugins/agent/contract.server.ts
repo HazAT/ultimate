@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { FamilyName } from "./contract.families.ts";
-import { OverviewWanted, StandingId } from "./contract.ts";
+import { MemoryKind, OverviewWanted, StandingId } from "./contract.ts";
 import { agentPlugin } from "./plugin.ts";
 
 export { type Doing, type NowPart, NowParts } from "./contract.now.ts";
@@ -95,5 +95,27 @@ export const GlobalSession = agentPlugin.local("global-session", {
 		admin: method(obj({ person: PersonId }), arr(Held)),
 		/** The sessions `admin` would give it to now. */
 		lost: method(obj({}), arr(SessionId)),
+	},
+});
+
+/** A memory as it goes to another Pi: without the session it was learned in, whose id means nothing there. */
+export const MovedMemory = obj({ slug: str(), kind: MemoryKind, line: str(), body: str() });
+export type MovedMemory = Static<typeof MovedMemory>;
+
+/** For `ultimate.move`: the memory of a project's @ultimate, out of this Pi and into another. Trusted: no caller is checked here. */
+export const MemoryMove = agentPlugin.local("memory-move", {
+	version: 1,
+	params: {},
+	members: {
+		/** Every memory of `project`'s @ultimate; none where it has none. */
+		export: method(obj({ project: WorkspaceId }), arr(MovedMemory)),
+		/**
+		 * Adds those of `memories` whose slug `project`'s @ultimate has none of, all or none; one it has stays as it is, as
+		 * adopting old memories keeps the one here. The same again adds nothing.
+		 */
+		import: method(
+			obj({ project: WorkspaceId, memories: arr(MovedMemory) }),
+			obj({ added: arr(str()), kept: arr(str()) }),
+		),
 	},
 });

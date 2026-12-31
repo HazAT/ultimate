@@ -17,6 +17,7 @@
 			"functions",
 			"goals",
 			"loader",
+			"move",
 			"reader",
 			"recordings",
 			"setup",

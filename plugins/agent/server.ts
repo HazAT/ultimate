@@ -9,6 +9,7 @@ import {
 	defineFacet,
 	type FacetHost,
 	forbidden,
+	idOf,
 	invalid,
 	PI_WORKSPACE,
 	Pi,
@@ -17,6 +18,7 @@ import {
 	sessionOf,
 	until,
 	Workspace,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
@@ -31,7 +33,8 @@ import {
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { ownWorker, peopleWith } from "../shared/admit.ts";
 import { ignoring, isMissing } from "../shared/errors.ts";
-import { GlobalNow, GlobalSession, type Held, MainModels, Ultimates } from "./contract.server.ts";
+import { thingIn } from "../shared/things.ts";
+import { GlobalNow, GlobalSession, type Held, MainModels, MemoryMove, Ultimates } from "./contract.server.ts";
 import { AboveAll, GlobalKind, StandingKind } from "./contract.ts";
 import { MEMORY_LIMIT } from "./memory.ts";
 import { messages } from "./messages.ts";
@@ -112,6 +115,36 @@ export default defineFacet((host) => {
 			return lost;
 		},
 	}));
+	host.serve(MemoryMove, (_params, self) => {
+		const store = self.get(AgentStore, {});
+		const standingOf = async (project: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) => {
+			const row = await thingIn(project, StandingKind.name, ctx);
+			const standing = row && idOf(StandingKind, row);
+			if (standing === undefined) throw invalid("args", `agent: project ${project} has no @ultimate`);
+			return standing;
+		};
+		return {
+			export: async ({ project }, ctx) => {
+				const standing = await standingOf(project, ctx);
+				const lines = (await store.index.of.page({ standing }, MEMORY_LIMIT, ctx)).items;
+				const all = await store.read({ standing, slugs: lines.map(({ slug }) => slug) }, ctx);
+				return all.map(({ slug, kind, line, body }) => ({ slug, kind, line, body }));
+			},
+			import: async ({ project, memories }, ctx) => {
+				const standing = await standingOf(project, ctx);
+				const here = new Set(
+					(await store.index.of.page({ standing }, MEMORY_LIMIT, ctx)).items.map(({ slug }) => slug),
+				);
+				const added = memories.filter(({ slug }) => !here.has(slug));
+				if (added.length > 0)
+					await store.remember({ standing, ops: added.map((memory) => ({ op: "add", ...memory })) }, ctx);
+				return {
+					added: added.map(({ slug }) => slug),
+					kept: memories.filter(({ slug }) => here.has(slug)).map(({ slug }) => slug),
+				};
+			},
+		};
+	});
 	serveUltimate(host, StandingKind);
 	serveUltimate(host, GlobalKind);
 	serveToolSwitches(host, FeedbackKind, [DRAFT], FeedbackSwitches);
