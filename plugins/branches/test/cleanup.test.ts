@@ -1,5 +1,5 @@
 // Cleaning up finished branches, the steps alone, on a real git repository and with rows in memory, cut off after every one
-// of them. On a real server: `finished.test.ts`.
+// of them.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
@@ -20,7 +20,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type PiRoamPrincipal,
 	type SessionId,
-	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { isGone } from "../../shared/errors.ts";
 import { ACTS, type CleanupRows, cleanUp, type Finished } from "../cleanup.ts";
@@ -37,7 +36,6 @@ describe("a cleanup's steps", () => {
 	let state: "waiting" | "removing" | "kept" | "done";
 	let kept: string;
 	let work: string;
-	let archived: boolean;
 	/** The step after which the server dies; steps count acts and row writes alike. */
 	let crashAt: number;
 	let steps: string[];
@@ -53,7 +51,6 @@ describe("a cleanup's steps", () => {
 			folder: source,
 			target: "main",
 			aim: "main",
-			project: "project" as WorkspaceId,
 			session: "session" as SessionId,
 			gitBranch: "ultimate/one",
 			worktree,
@@ -62,7 +59,6 @@ describe("a cleanup's steps", () => {
 			discard: "",
 		};
 		state = "waiting";
-		archived = false;
 		crashAt = Number.POSITIVE_INFINITY;
 		steps = [];
 	});
@@ -105,15 +101,7 @@ describe("a cleanup's steps", () => {
 			idle: () => step("idle", () => {}),
 			// Safe to do again, and looked at by its own test.
 			leftovers: ACTS.leftovers,
-			archive: () =>
-				step("archive", () => {
-					archived = true;
-				}),
-			back: (of, at) =>
-				step("back", async () => {
-					await ACTS.back({ ...of, session: null }, at);
-					archived = false;
-				}),
+			back: (of, at) => step("back", () => ACTS.back(of, at)),
 			holds: (of) => step("holds", () => ACTS.holds(of)),
 			aside: (of) => step("aside", () => ACTS.aside(of)),
 			clear: (of) => step("clear", () => ACTS.clear(of)),
@@ -129,8 +117,6 @@ describe("a cleanup's steps", () => {
 	const branches = () => git(source, "branch", "--format=%(refname:short)");
 	const removed = () => {
 		assert.equal(state, "done");
-		// Its session stays readable a while: the store archives it later.
-		assert.equal(archived, false);
 		assert.equal(existsSync(worktree), false);
 		assert.equal(existsSync(`${worktree}.removed`), false);
 		assert.equal(branches(), "main");
@@ -149,7 +135,6 @@ describe("a cleanup's steps", () => {
 		for (let at = 1; at <= all; at++) {
 			git(source, "worktree", "add", "--quiet", "-b", "ultimate/one", worktree);
 			again();
-			archived = false;
 			steps = [];
 			crashAt = at;
 			assert.equal(await run(), false);
@@ -286,7 +271,6 @@ wait
 			assert.match(kept, why);
 			assert.equal(existsSync(worktree), true);
 			assert.equal(branches(), "main\nultimate/one");
-			assert.equal(archived, false);
 		};
 		writeFileSync(join(worktree, "file.txt"), "changed\n");
 		await keeps(/aren't committed:\n M file\.txt/);
@@ -310,7 +294,6 @@ wait
 		commit(worktree, "file.txt", "two\n");
 		await run();
 		assert.equal(state, "kept");
-		assert.equal(archived, false);
 		assert.equal(existsSync(worktree), true);
 	});
 
@@ -497,7 +480,6 @@ wait
 		git(source, "update-ref", "refs/heads/ultimate/one", late);
 		await run();
 		assert.equal(state, "kept");
-		assert.equal(archived, false);
 		assert.equal(git(worktree, "rev-parse", "HEAD"), late);
 		again();
 		await run();
