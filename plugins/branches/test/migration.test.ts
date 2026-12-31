@@ -27,7 +27,7 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type BranchId, RepositoryKind, type SubmissionId } from "../contract.ts";
 import { branchesPlugin } from "../plugin.ts";
 import { servePreviews } from "../previews.ts";
-import { OldReportJob, serveStore } from "../store.ts";
+import { serveStore } from "../store.ts";
 import { BranchesStore } from "../stored.ts";
 import {
 	Branches,
@@ -254,7 +254,7 @@ it("opens what version 2 stored, a submission in the queue too", async () => {
 	}
 });
 
-it("opens what 0.4.0 stored: a label for each open one, the main conversation, a stop nobody has looked at; a report still to send", async () => {
+it("opens what 0.4.0 stored: a label for each open one, the main conversation, a stop nobody has looked at", async () => {
 	const base = realpathSync(mkdtempSync(join(tmpdir(), "ultimate-migration-")));
 	try {
 		const source = join(base, "source");
@@ -295,10 +295,6 @@ it("opens what 0.4.0 stored: a label for each open one, the main conversation, a
 				const repositories = self.table(RepositoriesV2);
 				const branches = self.table(BranchesV3);
 				self.table(SubmissionsV3);
-				// Cut off before it could send.
-				const reports = self.job(OldReportJob, {
-					run: (_report, ctx) => new Promise((_, no) => ctx.abortSignal?.addEventListener("abort", no)),
-				});
 				return {
 					fill: (_args, ctx) =>
 						self.tx(async (tx) => {
@@ -314,7 +310,6 @@ it("opens what 0.4.0 stored: a label for each open one, the main conversation, a
 							};
 							tx.put(repositories, { repository, folder: source, common, root: base, ...set, removed: 0 });
 							for (const state of ["working", "failed", "landed"] as const) tx.put(branches, row(state, state));
-							tx.start(reports, { session: ids.session("starter"), id: "landed:1", text: "It landed" });
 							return null;
 						}, ctx),
 				};
@@ -322,8 +317,6 @@ it("opens what 0.4.0 stored: a label for each open one, the main conversation, a
 		});
 		const path = join(base, "store.db");
 		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
-		// Nobody here can take the report: that it is tried shows as an error.
-		const said = mock.method(console, "error", () => {});
 		await on(
 			path,
 			defineFacet((host) => {
@@ -351,15 +344,9 @@ it("opens what 0.4.0 stored: a label for each open one, the main conversation, a
 						["Docs: failed", "Docs: failed", "failed", null],
 					],
 				);
-				const tried = () =>
-					said.mock.calls.some((call) => String(call.arguments).includes("telling session starter"));
-				for (const end = Date.now() + 5_000; !tried() && Date.now() < end; )
-					await new Promise((next) => setTimeout(next, 20));
-				assert.equal(tried(), true);
 			},
 		);
 	} finally {
-		mock.restoreAll();
 		rmSync(base, { recursive: true, force: true });
 	}
 });

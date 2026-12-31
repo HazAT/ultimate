@@ -7,11 +7,8 @@ import { join } from "node:path";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	createHost,
-	type Host,
 	idOf,
 	type PiRoamPrincipal,
-	type Reference,
 	Request,
 	type RequestId,
 	RequestInbox,
@@ -22,15 +19,13 @@ import {
 	until,
 	Workspace,
 	type WorkspaceId,
-	webSocketLink,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { makeWorkspace, Things, WebSocket } from "@earendil-works/pi-roam/v1/server";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
-	callAnswer,
 	ids,
 	owner as machineOwner,
 	type PagePerson,
@@ -45,7 +40,6 @@ import {
 import type { ConversationView } from "@earendil-works/pi-roam/v1/web";
 import { agentsOf } from "../../shared/agents.ts";
 import { unmarked } from "../../shared/first-words.ts";
-import { Box } from "../../test/box/contract.ts";
 import { repositoryCopy } from "../../test/repository.ts";
 import { type Branch, type QueueItem, type RepositoryId, type RepositoryInput, RepositoryKind } from "../contract.ts";
 
@@ -72,16 +66,6 @@ export function newRepository(folder: string): void {
 	commit(folder, "file.txt", "one\n");
 }
 
-/** One person's connection: see `World.wire`. */
-export type Wire = {
-	readonly host: Host<PiRoamPrincipal>;
-	readonly held: Reference<typeof RepositoryKind.contract>;
-	got(): string;
-	forget(): void;
-	titles(): string[];
-	close(): Promise<void>;
-};
-
 type Work = NonNullable<ReturnType<typeof workOf>>;
 type Held = Awaited<ReturnType<typeof hold>>;
 const hold = (ctx: Ctx<PiRoamPrincipal>, workspace: WorkspaceId, thing: RepositoryId) =>
@@ -89,8 +73,6 @@ const hold = (ctx: Ctx<PiRoamPrincipal>, workspace: WorkspaceId, thing: Reposito
 const workOf = (held: Held) => withTicks(held, "work");
 const editOf = (held: Held) => withTicks(held, "edit");
 type Edit = NonNullable<ReturnType<typeof editOf>>;
-const finishOf = (held: Held) => withTicks(held, "finish");
-type Finish = NonNullable<ReturnType<typeof finishOf>>;
 
 export class World {
 	server!: TestServer;
@@ -110,12 +92,10 @@ export class World {
 		checks: string[],
 		settings: Partial<RepositoryInput> = {},
 		serve: (plugins: string[]) => Promise<TestServer> = (plugins) => testServer({ plugins }, context),
-		script: string[] = ["Seen."],
-		more: (copy: string) => string[] = () => [],
 	): Promise<void> {
 		newRepository(this.source);
 		this.#copy = await repositoryCopy();
-		this.server = await serve([this.#copy.dir, TEST_MODEL_PROVIDER, ...more(this.#copy.dir)]);
+		this.server = await serve([this.#copy.dir, TEST_MODEL_PROVIDER]);
 		this.owner = await machineOwner(this.server, context);
 		const by = { kind: "person", person: this.owner.person } as const;
 		this.project = await this.asServer(async (ctx) => {
@@ -126,7 +106,7 @@ export class World {
 		});
 		const provider = await testModelProvider(
 			this.server,
-			{ workspace: this.project, by: this.owner, script },
+			{ workspace: this.project, by: this.owner, script: ["Seen."] },
 			context,
 		);
 		this.model = { provider, model: ids.model("faux-1"), thinking: "off" };
@@ -145,25 +125,6 @@ export class World {
 		return this.asServer(async (ctx) => {
 			const args = { workspace: this.project, name, input: { model: this.model }, by };
 			return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace);
-		});
-	}
-
-	/** Opens it with another machine, "Box" (`test/box`), its home `home` below `base`, `edit` changing the plugins first; the machine's id. */
-	async openWithBox(
-		checks: string[],
-		settings: Partial<RepositoryInput> = {},
-		edit: (copy: string) => void = () => {},
-	): Promise<string> {
-		const home = join(this.base, "home");
-		mkdirSync(join(home, "bin"), { recursive: true });
-		process.env.BOX_HOME = home;
-		await this.open(checks, settings, undefined, undefined, (copy) => {
-			edit(copy);
-			return [join(copy, "test/box")];
-		});
-		return this.as(this.owner, async (ctx) => {
-			const place = withTicks(await ctx.get(Workspace, { workspace: this.project }), "make")!;
-			return (await place.makeThing({ kind: Box.name, name: "Box", input: {} }, ctx)).thing;
 		});
 	}
 
@@ -194,40 +155,6 @@ export class World {
 	/** Runs `fn` as `by` configuring the repository. */
 	edit<T>(fn: (edit: Edit, ctx: Ctx<PiRoamPrincipal>) => Promise<T>, by = this.owner): Promise<T> {
 		return this.as(by, async (ctx) => fn(editOf(await hold(ctx, this.project, this.repository))!, ctx));
-	}
-
-	/** Runs `fn` as `by` finishing branches. */
-	finish<T>(fn: (finish: Finish, ctx: Ctx<PiRoamPrincipal>) => Promise<T>, by = this.owner): Promise<T> {
-		return this.as(by, async (ctx) => fn(finishOf(await hold(ctx, this.project, this.repository))!, ctx));
-	}
-
-	/** Everything `by`'s own connection receives while it follows the repository, as text. */
-	async wire(by: PagePerson): Promise<Wire> {
-		const socket = new WebSocket(`ws://127.0.0.1:${this.server.port}/chord`, {
-			headers: { authorization: `Bearer ${this.server.token(by)}` },
-		});
-		let got = "";
-		// The link has the socket hand over ArrayBuffers.
-		socket.on("message", (data: ArrayBuffer) => {
-			got += Buffer.from(data).toString("latin1");
-		});
-		const host = createHost<PiRoamPrincipal>({ onError: () => {} });
-		host.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
-		await host.load([], context);
-		const params = { workspace: this.project, thing: this.repository };
-		const follow = ["github", "branches", "queue", "log"] as const;
-		const held = host.hold(RepositoryKind.contract, params, context, { follow });
-		return {
-			host,
-			held,
-			got: () => got,
-			forget: () => {
-				got = "";
-			},
-			titles: () =>
-				held.state.value.kind === "live" ? (held.branches?.value.rows ?? []).map(({ title }) => title) : [],
-			close: () => host.close(context),
-		};
 	}
 
 	/** Runs `write` on the things layer as the server. */
@@ -269,33 +196,6 @@ export class World {
 			await watch.stop();
 			return watch.value.rows;
 		});
-	}
-
-	/** The ticks `by` has on the repository. */
-	ticks(by: PagePerson): Promise<string[]> {
-		return this.as(by, async (ctx) => {
-			const held = await hold(ctx, this.project, this.repository);
-			return (["read", "finish", "edit"] as const).filter((tick) => withTicks(held, tick) !== undefined);
-		});
-	}
-
-	removeRepository(): Promise<unknown> {
-		return this.asServer(async (ctx) => (await ctx.get(Things, {})).remove({ thing: this.repository }, ctx));
-	}
-
-	/** Archives `session` as its owner would, or restores it. */
-	archive(session: SessionId, archived: boolean): Promise<unknown> {
-		return this.as(this.owner, async (ctx) => {
-			const place = withTicks(await ctx.get(Workspace, { workspace: this.project }), "move")!;
-			return place.archiveWorkspace({ workspace: session, archived }, ctx);
-		});
-	}
-
-	async archived(session: SessionId): Promise<boolean | undefined> {
-		const [found] = await this.asServer(async (ctx) =>
-			(await ctx.get(Things, {})).archivedOf({ workspaces: [session] }, ctx),
-		);
-		return found?.archived;
 	}
 
 	/** Sends `session` a message as the owner. */
@@ -378,13 +278,6 @@ export class World {
 	async scripted(script: string[]): Promise<ModelChoice> {
 		const args = { workspace: this.project, by: this.owner, script };
 		return { ...this.model, provider: await testModelProvider(this.server, args, context) };
-	}
-
-	/** Has `session` run once more, on a model whose answers break. */
-	async breaks(session: SessionId, text = "And now?"): Promise<void> {
-		await this.answered(session);
-		await this.use(session, await this.scripted([callAnswer("none", {}).replace("{}", "{secret")]));
-		await this.say(session, text);
 	}
 
 	submit(session: SessionId, call = "submit-1") {

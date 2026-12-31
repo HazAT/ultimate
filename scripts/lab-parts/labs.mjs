@@ -91,7 +91,6 @@ const piEnv = ({ dir, source }) => ({
 	TMPDIR: join(dir, "tmp"),
 	// First a stand-in for the `claude` command, which needs no login: never the one of whoever runs the lab.
 	PATH: `${join(dir, "bin")}:${process.env.PATH}`,
-	FAKE_CLAUDE: join(dir, "bin"),
 	LANG: "C.UTF-8",
 	USER: process.env.USER,
 	SHELL: "/bin/bash",
