@@ -20,6 +20,7 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { projectsHere } from "../agent/contract.server.ts";
+import { duration } from "../shared/duration.ts";
 import { answer, commitOf } from "../shared/git.ts";
 import { thingIn } from "../shared/things.ts";
 import { type Checked, runBackground } from "./background.ts";
@@ -219,18 +220,21 @@ export function serveBackground(
 			const ended = (await newest(tx, repository)).filter((row) => row.run !== run && !isOpen(row));
 			return {
 				settings,
+				why: (await tx.get(background, { run }))?.why ?? "",
 				last: ended[0],
 				good: ended.find((row) => row.state === "passed"),
 			};
 		}, ctx);
-		const { settings, last, good } = before;
+		const { settings, why, last, good } = before;
 		const turned = checked.ok ? last?.state === "failed" : last?.state !== "failed";
-		const ultimate = turned && settings !== undefined ? await ultimateOf(repository, ctx) : null;
+		// Who started a run by hand waits to hear how it ended, also where that changes nothing.
+		const byHand = why !== "clock" && why !== "landings";
+		const ultimate = (turned || byHand) && settings !== undefined ? await ultimateOf(repository, ctx) : null;
 		const text =
 			ultimate === null || settings === undefined
 				? ""
 				: checked.ok
-					? `Note: the background checks pass again on ${settings.target} at ${checked.commit.slice(0, 7)}.`
+					? `Note: the background checks${byHand ? ` asked for by hand (${why})` : ""} pass${turned ? " again" : ""} on ${settings.target} at ${checked.commit.slice(0, 7)}.\n${timesOf(checked)}`.trim()
 					: await failedText(settings, checked, reason, good?.commit ?? "");
 		await self.tx(async (tx) => {
 			if ((await tx.get(background, { run }))?.state !== "running") return;
@@ -293,6 +297,16 @@ export function serveBackground(
 }
 export type Background = ReturnType<typeof serveBackground>;
 
+/** Each check that ran: how it ended, how long it took, and its whole log. */
+const timesOf = ({ steps, logs }: Checked) =>
+	steps
+		.flatMap(({ kind, command, state, took }, at) => {
+			if (kind !== "check" || (state !== "passed" && state !== "failed")) return [];
+			const log = logs.find((file) => file.endsWith(`-${at}.log`));
+			return [`- \`${command}\` ${state} in ${duration(took)}${log === undefined ? "" : `, log ${log}`}`];
+		})
+		.join("\n");
+
 /** What wakes @ultimate when the background checks begin to fail: what failed, what landed since they last passed, and the output. */
 async function failedText(settings: RepositoryRow, checked: Checked, reason: string, good: string): Promise<string> {
 	const { folder, common, root, target } = settings;
@@ -319,8 +333,11 @@ async function failedText(settings: RepositoryRow, checked: Checked, reason: str
 		} catch {}
 	return [
 		`${BACKGROUND_FAILED}${target} at ${sha}: ${reason}. Landings don't wait for these checks, so ${target} may be broken until somebody fixes it.`,
+		timesOf(checked),
 		since,
 		`${whole}\n${withoutFolders(output, folders)}`.trim(),
 		"Find what broke it and start a branch to fix it; tell the people here if it needs them. You hear once they pass again.",
-	].join("\n\n");
+	]
+		.filter((part) => part !== "")
+		.join("\n\n");
 }

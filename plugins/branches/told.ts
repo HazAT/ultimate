@@ -13,7 +13,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { type Doing, GlobalNow, NowParts, projectsHere } from "../agent/contract.server.ts";
+import { type Doing, GlobalNow, isStanding, NowParts, projectsHere } from "../agent/contract.server.ts";
 import { type StandingId, StandingKind } from "../agent/contract.ts";
 import { workerOnly } from "../shared/admit.ts";
 import { isClosed, othersOpen } from "../shared/closed.ts";
@@ -49,8 +49,20 @@ export function serveTold(host: FacetHost<PiRoamPrincipal>): void {
 					runtime.value.host.root(async (root) => {
 						const all = await toldTo(session, root);
 						const branches = await listOf(session, all.slice(0, LISTED), runtime.value.host, root);
-						return { branches, more: all.length > LISTED };
+						const found = await repositoryOf(session, root);
+						const background =
+							found !== undefined && (await isStanding(session, runtime.value, root))
+								? await (await root.get(BranchesStore, {})).lastChecks({ repository: found.repository }, root)
+								: null;
+						return { branches, more: all.length > LISTED, ...(background === null ? {} : { background }) };
 					}, ctx),
+				started: ({ session: other }, ctx) =>
+					runtime.value.host.root(
+						async (root) =>
+							(await (await root.get(BranchesStore, {})).workedOn({ session: other }, root))?.branch
+								.startedBy === session,
+						ctx,
+					),
 				chat: ({ branch, after = 0, project }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const reader = project === undefined ? session : await ultimateOf(project, session, root);
@@ -423,13 +435,19 @@ const PACED = 5;
 const SLOW = 60_000;
 
 /**
- * What @ultimate should know of how fast the lander is: only when the median of its last landings took over a minute, with
- * the slowest checks by their place; and the background checks while they fail.
+ * What @ultimate should know of how fast the lander is: only when the median of its last landings since the checks last
+ * changed took over a minute, with the slowest checks by their place; and the background checks while they fail.
  */
 async function paceOf(repository: RepositoryId, root: Root): Promise<string[]> {
 	const store = await root.get(BranchesStore, {});
+	// Landings from before the checks last changed say nothing of the checks now.
+	const changed = (await store.changed.ofRepository.page({ repository }, ALL, root)).items.find(
+		({ setting }) => setting === "checks",
+	);
 	const landed = (await store.landings.settled.page({ repository }, PACED * 4, root)).items
-		.filter(({ outcome, steps }) => outcome === "landed" && steps.length > 0)
+		.filter(
+			({ outcome, steps, startedAt }) => outcome === "landed" && steps.length > 0 && startedAt > (changed?.at ?? 0),
+		)
 		.slice(0, PACED);
 	const lines: string[] = [];
 	const took = landed.map(({ startedAt, endedAt }) => endedAt - startedAt).sort((a, b) => a - b);
