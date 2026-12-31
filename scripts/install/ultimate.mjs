@@ -2,7 +2,7 @@
 // looks first at what is there, so it can be cut off and run again at any time. Plain JavaScript for any Node there is: it runs
 // with Pi Roam's own where that has one, else with the one on the PATH. No packages.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -11,8 +11,6 @@ import { buildOf, clean, current, installOf, isCopy, make, NoPatches, originalOf
 
 const OURS = dirname(fileURLToPath(import.meta.url));
 const PLUGINS = join(OURS, "plugins");
-/** Where this command put Claude Code's plugin and reader mode while they were not among ours. */
-const FORMER = join(dirname(OURS), "pi-roam-plugins");
 /** What `undo` leaves on the Pi where sessions may use Claude Code's models. */
 const CLAUDE_ALONE = join(PLUGINS, "claude-code");
 const CLAUDE = "ultimate.claude-code";
@@ -42,7 +40,7 @@ const AT_BOOT = join(dirname(OURS), `at-boot${named}`);
  */
 const BEFORE = join(dirname(OURS), `before${named}.json`);
 /** What the command `ultimate` puts in its folder, of every Pi; anything else there is somebody's own. */
-const KEPT = /^(ultimate|ultimate\.new|pi-roam-plugins\.old|restart\.log|before(-.+)?\.json|at-boot(-[^.]+)?(\.linger)?)$/;
+const KEPT = /^(ultimate|ultimate\.new|restart\.log|before(-.+)?\.json|at-boot(-[^.]+)?(\.linger)?)$/;
 /** What says that a Pi runs Ultimate from this folder: ours from this release on, `at-boot` of an install before it. */
 const USED = /^(before(-.+)?\.json|at-boot(-[^.]+)?)$/;
 const tilde = (path) => (path.startsWith(`${homedir()}/`) ? `~${path.slice(homedir().length)}` : path);
@@ -128,7 +126,7 @@ const carried = () =>
  */
 function makeRoom(there) {
 	const ours = carried();
-	const doubled = there.filter((row) => !isFrom(PLUGINS)(row) && (isFrom(FORMER)(row) || row.plugins.some((name) => ours.includes(name))));
+	const doubled = there.filter((row) => !isFrom(PLUGINS)(row) && row.plugins.some((name) => ours.includes(name)));
 	if (doubled.some((row) => row.plugins.includes("ultimate.agent")))
 		throw new Failure("this Pi runs Ultimate's plugins from another folder already (`pi-roam plugin sources`). Nothing was changed.");
 	const stuck = doubled.find((row) => !row.plugins.every((name) => ours.includes(name)));
@@ -280,24 +278,6 @@ async function takeBack() {
 	return true;
 }
 
-/**
- * Takes back the fetch of a version that has the plugins of `FORMER` too, while the Pi may still run them from there: its next start
- * would run neither. Only before anything of the new version was loaded.
- */
-function unfetch() {
-	if (!existsSync(FORMER)) return;
-	const git = (...args) => spawnSync("git", ["-C", OURS, ...args], { encoding: "utf8" });
-	const { status, stdout } = git("show", "ORIG_HEAD:plugins/package.json");
-	if (status === 0 && !stdout.includes('"claude-code"')) git("reset", "--quiet", "--hard", "ORIG_HEAD");
-}
-
-/** `FORMER` is no source any more. */
-function retire() {
-	if (!existsSync(FORMER)) return;
-	rmSync(`${FORMER}.old`, { recursive: true, force: true });
-	renameSync(FORMER, `${FORMER}.old`);
-	say(`Nothing uses ${FORMER}.old any more; you can delete it.`);
-}
 
 /** A port nothing listens on now. */
 function freePort() {
@@ -358,13 +338,11 @@ async function install() {
 	try {
 		ready = await prepare();
 	} catch (error) {
-		unfetch();
 		unfetchFirst();
 		throw error;
 	}
 	const { isUpdate, former, moved } = ready;
 	if (isUpdate) {
-		retire();
 		say("Loading the newest plugins…");
 		roam("apply");
 	} else {
@@ -379,7 +357,6 @@ async function install() {
 			}
 			throw error;
 		}
-		retire();
 	}
 	// After the plugins: whatever becomes of the patches, Ultimate is there. A restart for them brings new packages along.
 	if (flag === undefined) await patch();

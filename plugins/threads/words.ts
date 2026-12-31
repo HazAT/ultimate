@@ -4,9 +4,6 @@ import { type BroughtData, NOTE_TOOL, type NoteData } from "./contract.ts";
 
 const TITLE_LENGTH = 60;
 
-/** What a thread was told before its agent could leave a note. */
-const TOLD_BEFORE =
-	"Answer here and report nothing to the main conversation: a person sends back what they want to keep.";
 const NOTES =
 	`Answer here. The main conversation learns nothing of it by itself: a person sends back what they want to keep, and you can leave it a note, in code mode with \`await tools.${NOTE_TOOL}({ text })\`. ` +
 	"Do that when somebody here asks for it, or when something was decided or started here that it must know to do its work, such as a go (quoted, with the person's name) or a branch. " +
@@ -21,10 +18,6 @@ export function startText(by: string): string {
 		"</thread>",
 	].join("\n");
 }
-
-/** `text`, with the words of today where it is the start of a thread from before there were notes. */
-export const asToldToday = (text: string): string =>
-	text.startsWith("<thread>\n") ? text.replace(TOLD_BEFORE, NOTES) : text;
 
 /** The same for a thread whose start is out of its context, after a compaction. */
 export const threadSection = (by: string): string =>

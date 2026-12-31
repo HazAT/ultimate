@@ -301,7 +301,7 @@ export function Lead({
 	const { shown } = useStill(wanted);
 	const asks = shown ?? wanted;
 	return (
-		<p className={`${styles.below} ${styles.lead}`} data-ultimate-lead={state}>
+		<p className={`${styles.below} ${styles.lead}`}>
 			<span className={styles.said}>
 				<Word row={row} state={state} />
 				{asks === undefined ? null : <span className={styles.asks}>{asks}</span>}
