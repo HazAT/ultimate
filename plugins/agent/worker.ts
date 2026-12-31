@@ -33,7 +33,6 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { isRewritten } from "../shared/rewritten.ts";
-import { rulesExtension } from "../shared/rule.ts";
 import { followWindows, type Windows } from "../shared/windows.ts";
 import { compacting } from "./compact.ts";
 import { RuleHelpers } from "./contract.rules.ts";
@@ -54,7 +53,6 @@ import {
 	TASTE_INTRO,
 	ULTIMATE,
 } from "./prompt.ts";
-import { RULES } from "./rules.ts";
 import { withoutSwitches } from "./switches.ts";
 import {
 	configureProject,
@@ -150,7 +148,6 @@ export default defineFacet((host) => {
 
 		// Every agent of this Pi, in a project or not, helpers too.
 		part.contribute(HarnessPlugins, [
-			rulesExtension(agentPlugin.name, RULES, part.registry(RuleHelpers)),
 			defineExtension({
 				name: agentPlugin.id("identity"),
 				wraps: [

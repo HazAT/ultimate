@@ -13,7 +13,7 @@ import type { AnyRule } from "../shared/rule.ts";
 
 /** Sleeping this long, in seconds, holds a run that something else could wake. */
 const LONG = 30;
-/** What waits instead, and wakes the agent when it ends: `ultimate.crew`'s. */
+/** What waits instead, and wakes the agent when it ends: our own `test`. */
 const TEST = "ultimate__crew__tools__test";
 
 export const RULES: readonly AnyRule[] = [

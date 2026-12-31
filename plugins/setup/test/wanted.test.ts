@@ -116,7 +116,9 @@ it("does nothing for anybody's word but an owner's own", async () => {
 	const adas = await ran([setUp("no")], () => w.say(global, "Set up a project in no", ada));
 	assert.match(adas, /no owner of this Pi/);
 	// Two owners in one run: nobody can say in whose name.
-	const wait = callAnswer("bash", { command: `touch ${at("waits")}; while [ ! -e ${at("go")} ]; do sleep 0.1; done` });
+	const wait = callAnswer("bash", {
+		command: `touch ${at("waits")}; for i in $(seq 250); do [ -e ${at("go")} ] && break; sleep 0.1; done`,
+	});
 	const both = await ran([wait, setUp("no")], async () => {
 		await w.say(global, "Set up a project in no");
 		await appears(at("waits"));
@@ -126,7 +128,7 @@ it("does nothing for anybody's word but an owner's own", async () => {
 	assert.match(both, /more than one person wrote/);
 	// An owner's message with their schedule's beside it: a schedule's word is no message of theirs.
 	const waitFired = callAnswer("bash", {
-		command: `touch ${at("fired")}; while [ ! -e ${at("go-fired")} ]; do sleep 0.1; done`,
+		command: `touch ${at("fired")}; for i in $(seq 250); do [ -e ${at("go-fired")} ] && break; sleep 0.1; done`,
 	});
 	const mixed = await ran([waitFired, setUp("no")], async () => {
 		await w.say(global, "Set up a project in no");

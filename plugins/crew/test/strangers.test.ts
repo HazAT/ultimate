@@ -138,7 +138,7 @@ it("counts a role given or taken away meanwhile as it is at the call, and what w
 	const [here, group] = [await w.session(), await w.session()];
 	const rob = await person(w.server, { name: "Rob" }, context);
 	const [ready, go] = [`${w.folder}/ready`, `${w.folder}/go`];
-	const command = `touch ${ready}; until [ -e ${go} ]; do sleep 0.05; done; echo it ran`;
+	const command = `touch ${ready}; for i in $(seq 500); do [ -e ${go} ] && break; sleep 0.05; done; echo it ran`;
 	const wait = tried(`tools.bash(${JSON.stringify({ command })})`);
 	const run = told(w.owner, here, wait, BASH);
 	await appears(ready);
