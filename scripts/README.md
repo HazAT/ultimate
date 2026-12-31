@@ -91,19 +91,32 @@ It proves the plugin and the page, never how a real model behaves: for that, a l
 
 ### A real model
 
-From time to time, when a change depends on how a real model behaves (a tool's description, a video it watches, a card's live text, thinking shown), try it with one before you
-submit, rather than on the Pi people work on afterwards. Not for every lab: it costs the account's limits, and the scripted model stays the default.
+When a change depends on how a real model or an agent function behaves (a tool's description, a video it watches, a card's live text, thinking shown, what Jev or a summary makes of a text), try it with the real one before you
+submit, rather than on the Pi people work on afterwards. The scripted model is for steps without judgement: never let `SCRIPT` stand in for a function's answer. The scripted model stays the default, as `--real` costs the accounts' limits and money.
 
 ```sh
-scripts/lab up --real                                                          # also OpenAI's models, through the Codex CLI's ChatGPT sign-in
+scripts/lab up --real                                                          # OpenAI's models through the Codex CLI's sign-in, and Radius's through a key
 scripts/lab run roam-e2e --model 'OpenAI Codex/gpt-6.2-sol' --prompt '...'     # the cheap one; the up's "real" names it
+scripts/lab run roam-e2e --model 'Radius/claude-haiku-5-5' --thinking off --prompt '...'   # cheaper still
 ```
 
-- The lab's `openai-codex` provider runs `lab-parts/codex-token.mjs` for each request, which reads the token from `~/.codex/auth.json` (`$CODEX_HOME`), so it lies nowhere in the lab and is never printed.
+- **Functions answer for real,** as on a Pi signed in to Radius: the whole Pi's functions model is Haiku 5.5 through Radius (`explain`, `name`, `judge`), the classifier Jev through Radius; `lab up` prints them under `functions`.
+  A function that classifies is one of the project's: commit `.pi/functions/<name>.md` in the lab's project (`<folder>/work/greeter`, `folder` from `lab up`; `plugins/functions/README.md` says how one is written); it counts within 10 seconds. Then an agent calls it as everywhere:
+
+  ```sh
+  scripts/lab prompt new 'SCRIPT [{"calls":[{"name":"codemode","args":{"code":"return await tools.ultimate__functions__tools__run({ name: \"asks\", input: \"Should I publish tonight?\" })"}}]},{"say":"Done."}]'
+  ```
+
+  The scripted agent only makes the call: the answer is Jev's (`{"kind":"classify","answer":{"type":"bool","probability":1}}`). A session on a real model calls them by itself.
+- **Summaries:** a compaction's summary is a request of the conversation's model, so a session on `Radius/claude-haiku-5-5` (or OpenAI's) gets a real one; the scripted model's is a fixed text.
+- **What goes in:** the Codex CLI's ChatGPT sign-in, which the lab's `openai-codex` provider reads from `~/.codex/auth.json` (`$CODEX_HOME`) by `lab-parts/sign-ins.mjs` for each request, so it lies nowhere in the lab and is never printed.
   It only reads the file and never refreshes: a refresh would use up the Codex CLI's own sign-in. An expired token is refused at `lab up` with its fix; a lab that runs on past it fails its requests.
+  And the Radius API key in `~/.config/ultimate-roam/radius-lab-key` (scope `inference`, readable only by its user; `lab up --real` refuses to start without it and says how to make it). `lab up` signs the lab's Pi in with it as an owner does on the page (+ New, Model provider, Radius, API key), so it lies in the lab's Secrets until `lab down` removes the lab.
+  A key in the lab's `models.json` would have been a reference only, but functions can't use a provider configured there (`plugins/functions/README.md`, "Limits").
+- **Cost:** Haiku 5.5 is $0.10 per million tokens in and $0.50 out, Jev $0.042 in. A function's call is about 250 tokens in and 15 out: a few hundred calls cost under one cent. A turn of a session on Haiku costs about $0.001 at first, less with the cache; a compaction's summary about as much.
 - In the page the model is chosen in a session's model picker; @ultimate and the project stay on the scripted one.
-- A preview of such a lab lends the visitor that sign-in too. It gives nothing new: the visitor already has all your user can do, the file included ("Who gets in", above).
-- No Claude or Google sign-in in a lab, and never a copy of a sign-in in it.
+- A preview of such a lab lends the visitor these sign-ins too. It gives nothing new: the visitor already has all your user can do, the files included ("Who gets in", above).
+- No Claude or Google sign-in in a lab.
 
 **Landing waits for the owner's yes** while somebody who is no owner has a role in the Pi. `lab guests off`
 takes the guests' roles away, so that branches started from then on land by themselves; `lab guests on` gives them back.

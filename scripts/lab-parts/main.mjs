@@ -12,7 +12,8 @@ const HELP = `lab <command>, JSON on stdout. A command takes this worktree's new
   up [--hours 2] [--fresh] [--real]
                                 a throwaway Pi of this worktree's plugins, with people, a project and a scripted model;
                                 --fresh: as right after the install, without people, project and model;
-                                --real: OpenAI's models too, through the Codex CLI's sign-in (README.md, "A real model")
+                                --real: OpenAI's models too, through the Codex CLI's sign-in, and Radius's through a key:
+                                functions answered by Haiku and Jev as on a real Pi (README.md, "A real model")
   look [place] [options]        opens a page as people see it: pictures, errors, steps (\`lab help look\`)
   check [flow…]                 the main flows, as a table; exit 1 when one fails
   preview [place] [--title <words>] [--hours 24]
@@ -30,6 +31,8 @@ const HELP = `lab <command>, JSON on stdout. A command takes this worktree's new
 
 /** The cheap real model to name in `lab run roam-e2e --model` once a lab has `--real`. */
 const REAL_MODEL = "OpenAI Codex/gpt-6.2-sol";
+/** The Radius API key a lab with `--real` reads for Radius's models: Haiku for its functions, Jev for those that classify. */
+const RADIUS_KEY = join(homedir(), ".config/ultimate-roam/radius-lab-key");
 const [command = "help", ...rest] = process.argv.slice(2);
 const print = (value) => console.log(JSON.stringify(value, null, 2));
 const parse = (options = {}) => parseArgs({ args: rest, allowPositionals: true, options: { lab: { type: "string" }, ...options } });
@@ -55,11 +58,17 @@ const COMMANDS = {
 		const hours = Number(values.hours);
 		if (!(hours > 0 && hours <= 12)) throw new Error("--hours takes more than 0, at most 12");
 		if (values.real && values.fresh) throw new Error("--real needs the lab's models: leave out --fresh");
-		const codexAuth = values.real ? join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json") : undefined;
+		const real = values.real
+			? { codexAuth: join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json"), radiusKey: RADIUS_KEY }
+			: undefined;
 		// Refused here rather than at the first request, where the provider names no reason.
-		if (codexAuth) (await import("./codex-token.mjs")).codexToken(codexAuth);
+		if (real) {
+			const { codexToken, radiusKey } = await import("./sign-ins.mjs");
+			codexToken(real.codexAuth);
+			radiusKey(real.radiusKey);
+		}
 		const from = Date.now();
-		const lab = makeLab(hours, values.fresh, codexAuth);
+		const lab = makeLab(hours, values.fresh, real);
 		for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
 			process.once(signal, () => {
 				stopLab(lab);
@@ -75,9 +84,10 @@ const COMMANDS = {
 				await people.signInOwner(browser);
 				if (values.fresh) remember(lab, { places: { home: "/" }, sessions: {}, people: {} });
 				else {
-					const { makeWorld } = await import("./world.mjs");
+					const { makeWorld, realFunctions } = await import("./world.mjs");
 					const world = await makeWorld(lab);
 					remember(lab, { ...world, people: await people.joinAll(world.project, browser) });
+					if (real) remember(lab, { functions: await realFunctions(real.radiusKey) });
 				}
 			} finally {
 				await browser.close();
@@ -87,7 +97,7 @@ const COMMANDS = {
 			throw error;
 		}
 		const failing = failingPlugins(lab);
-		print({ ...shown(lab), ...(codexAuth && { real: REAL_MODEL }), ...(failing && { failing }), seconds: Math.round((Date.now() - from) / 1000) });
+		print({ ...shown(lab), ...(real && { real: REAL_MODEL, functions: lab.functions }), ...(failing && { failing }), seconds: Math.round((Date.now() - from) / 1000) });
 		return failing === undefined ? 0 : 1;
 	},
 	async list() {
