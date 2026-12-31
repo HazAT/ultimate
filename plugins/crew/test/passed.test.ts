@@ -296,7 +296,7 @@ it("passes nothing where another agent or a second person wrote after the card, 
 	for (const [who, write] of others) {
 		const free = join(w.folder, `free-${who}`);
 		// The run that the other's words wake waits until the answer was sent, so that it joins that run.
-		const wait = `tools.bash({ command: ${JSON.stringify(`while [ ! -e ${free} ]; do sleep 0.05; done`)} })`;
+		const wait = `tools.bash({ command: ${JSON.stringify(`for i in $(seq 500); do [ -e ${free} ] && break; sleep 0.05; done`)} })`;
 		const { end, ask } = await afterCard([code(`return await ${wait}`), code(`return ${pass(gardens)}`)]);
 		await write("Also look at the roses");
 		await answerCard(shop, ask, w.owner);
@@ -312,7 +312,7 @@ it("passes nothing where another agent or a second person wrote after the card, 
 it("passes nothing where the run answers words said in more than one chat, in either order", async () => {
 	const waitFor = (name: string) => {
 		const free = join(w.folder, name);
-		const wait = `tools.bash({ command: ${JSON.stringify(`while [ ! -e ${free} ]; do sleep 0.05; done`)} })`;
+		const wait = `tools.bash({ command: ${JSON.stringify(`for i in $(seq 500); do [ -e ${free} ] && break; sleep 0.05; done`)} })`;
 		return { free, wait: code(`return await ${wait}`) };
 	};
 	// pass_on answers once the words are kept and a job brings them: the waiting run is freed only once they are there,

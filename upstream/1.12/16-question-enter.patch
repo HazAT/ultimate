@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Thu, 31 Dec 2026 21:00:00 +0100
+Subject: [PATCH] fix(things): Enter answers a question
+
+A question's text field broke the line on Enter and answered only with the Submit button, while a chat's message box sends with Enter. People who type or dictate an answer and press Enter, as they do everywhere else, got a new line instead.
+
+Enter now submits the form, through the same path as Submit, so an empty or too long answer is refused as before. Shift+Enter still breaks the line, and an input method's Enter (while it composes) stays its own.
+
+No plugin can do this: the form is the things plugin's own, registered for the request type Question.
+---
+ apps/roam/plugins/things/question-form.tsx | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/apps/roam/plugins/things/question-form.tsx b/apps/roam/plugins/things/question-form.tsx
+index 1ba694d..c1d28fb 100644
+--- a/apps/roam/plugins/things/question-form.tsx
++++ b/apps/roam/plugins/things/question-form.tsx
+@@ -82,6 +82,12 @@ export function QuestionForm({
+ 							aria-label={t("questionAnswer")}
+ 							placeholder={t("questionAnswer")}
+ 							disabled={pending}
++							onKeyDown={(event) => {
++								// Enter answers, as a chat's message box sends; Shift+Enter breaks the line. An input method's Enter is its own.
++								if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
++								event.preventDefault();
++								event.currentTarget.form?.requestSubmit();
++							}}
+ 							onValueChange={change}
+ 							rows={compact ? 2 : 4}
+ 							value={text}
+-- 
+2.56.1
+

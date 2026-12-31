@@ -10,6 +10,7 @@ import {
 	invalid,
 	method,
 	obj,
+	oneOf,
 	opt,
 	type PiRoamPrincipal,
 	Server,
@@ -90,14 +91,34 @@ export const Chat = obj({
 });
 export type Chat = Static<typeof Chat>;
 
+const Ran = oneOf("waiting", "running", "passed", "failed");
+
+/** The newest run of the background checks as @ultimate's `list` tells it: each step with how long it took and its whole log. */
+export const LastChecks = obj({
+	state: Ran,
+	/** `clock`, `landings`, or the name of who asked. */
+	why: str(),
+	/** The target's commit it checks; empty while it waits. */
+	commit: str(),
+	reason: str(),
+	queuedAt: EpochMs,
+	endedAt: EpochMs,
+	/** `took` in ms; `log` is empty for a step without one. */
+	steps: arr(obj({ kind: str(), command: str(), state: Ran, took: int(), log: str() })),
+});
+export type LastChecks = Static<typeof LastChecks>;
+
 /** The branches session `session` may see, as its own worker may write them into its transcript. */
 export const Told = branchesPlugin.remote("told", {
-	version: 3, // without `global`, which nobody asked
+	version: 4, // `started`
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
-		list: method(obj({}), obj({ branches: arr(Listed), more: bool() })),
+		/** `background` for @ultimate alone, where its project has background checks or a run of them. */
+		list: method(obj({}), obj({ branches: arr(Listed), more: bool(), background: opt(LastChecks) })),
+		/** Whether this session started the branch that session `session` works on. */
+		started: method(obj({ session: SessionId }), bool()),
 		/** For @ultimate alone. */
 		chat: method(ChatArgs, Chat),
 	},
