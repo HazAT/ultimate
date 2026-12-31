@@ -27,8 +27,11 @@ import tree from "./tree.module.css";
 /** What an opened "Landed" or "Concluded" shows before "more". */
 const ENDED_SHOWN = 5;
 
-/** Whether what landed or was concluded is open: kept per person on this device. */
-const EndedOpened = shellPlugin.pageSlot<boolean>("ended", { initial: false, stored: { version: 1, schema: bool() } });
+/** Whether what landed or was concluded, or the links, are open: kept per person on this device. */
+export const EndedOpened = shellPlugin.pageSlot<boolean>("ended", {
+	initial: false,
+	stored: { version: 1, schema: bool() },
+});
 
 type EndedProps = {
 	readonly part: string;
