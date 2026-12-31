@@ -168,6 +168,7 @@ A branch has stopped when its session works no more and nothing of it is on the 
 
 - **Talking with a person** is no stop: a branch somebody brainstorms with lands nothing yet, and only they can move it. Its last input has to be a person's message, typed in its chat; an agent's, a plugin's, an answer to its question or words passed on from elsewhere don't count. Once its landing was refused, its starter hears as above also when a person wrote last, and no owner is asked.
 - **No stop** is waiting for a person's answer, a test run of `ultimate.crew`, a subagent, a branch it started, or another branch it was said to wait for.
+- **Before it stops:** a rule of the harness (`rules.ts`, `no-idle-end`) catches most of these first. When a coordinator's final answer would leave it with none of the above and no person spoke to it last, its run goes on once with what to do: submit, conclude, ask, or `wait`. The next answer stands, so a coordinator that knows better ends its turn after one more turn.
 - **In the Inbox**, **Try again** tells the branch to go on. **Leave it** changes nothing, and nobody is asked about this stop again.
 - **Settling it** is up to whoever started the branch: conclude it, tell its session what to do, or record with `wait` what it waits for. After 10 minutes without that the sidebar calls it stuck.
 - Each stop is told once, also after a restart.
