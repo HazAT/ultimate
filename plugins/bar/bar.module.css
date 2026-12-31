@@ -445,6 +445,10 @@
 		color: var(--semantic-color-text-negative);
 	}
 }
+.step {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
 @media (prefers-reduced-motion: no-preference) {
 	.reload[data-bar-reload="loading"] {
 		animation: turn 1.2s linear infinite;

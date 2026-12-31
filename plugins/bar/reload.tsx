@@ -45,26 +45,54 @@ function Sign({ reload }: { readonly reload: Reload }) {
 	const { state, at } = reload;
 	const head = useHead();
 	const fresh = state === "loaded" && now - at < FRESH;
+	const step = useStep();
 	return (
 		<Item detail={<Details reload={reload} />} name={t("reloadName")} title={head(reload)}>
-			<span className={styles.reload} data-bar-reload={state} data-fresh={fresh || undefined}>
+			<span className={styles.reload} data-bar-reload={shownState(reload)} data-fresh={fresh || undefined}>
 				<RefreshIcon />
 			</span>
+			{reload.step === "" ? null : <span className={styles.step}>{step(reload)}</span>}
 		</Item>
 	);
+}
+
+/** How the sign shows `reload`: a load that copies its data or installs its packages first runs already. */
+const shownState = ({ state, step }: Reload) => (step === "" ? state : "loading");
+
+/** The step a load is at, in a few words beside the sign. */
+function useStep() {
+	const { t } = useMessages(messages);
+	return ({ step, done }: Reload) =>
+		step === "copy" ? t("reloadCopy", done) : step === "packages" ? t("reloadPackages") : t("reloadApply");
+}
+
+/** The step a load is at, in a sentence. */
+function useStepLong() {
+	const { t } = useMessages(messages);
+	return ({ step, done }: Reload) =>
+		step === "copy"
+			? t("reloadCopyLong", done)
+			: step === "packages"
+				? t("reloadPackagesLong")
+				: t("reloadApplyLong");
 }
 
 /** What a load is, in a line: the dialog's head and the sign's tooltip. */
 function useHead() {
 	const { t } = useMessages(messages);
-	return ({ state, since, at, waits }: Reload) =>
-		state === "coming"
-			? `${t("reloadComingSince", since)}${waits === "" ? "" : `. ${t("reloadWaits", waits)}`}`
-			: state === "loading"
-				? t("reloadingSince", since)
-				: state === "loaded"
-					? t("reloadedAt", at, at - since)
-					: t("reloadFailedAt", at);
+	const long = useStepLong();
+	return (reload: Reload) => {
+		const { state, since, at, waits, step } = reload;
+		return step !== "" && state === "coming"
+			? long(reload)
+			: state === "coming"
+				? `${t("reloadComingSince", since)}${waits === "" ? "" : `. ${t("reloadWaits", waits)}`}`
+				: state === "loading"
+					? `${t("reloadingSince", since)}. ${long(reload)}`
+					: state === "loaded"
+						? t("reloadedAt", at, at - since)
+						: t("reloadFailedAt", at);
+	};
 }
 
 function Details({ reload }: { readonly reload: Reload }) {
@@ -77,7 +105,7 @@ function Details({ reload }: { readonly reload: Reload }) {
 		<div className={styles.dialog} data-bar-reload-detail={state}>
 			<div className={styles.section}>
 				<div className={styles.head}>
-					<span className={styles.reload} data-bar-reload={state}>
+					<span className={styles.reload} data-bar-reload={shownState(reload)}>
 						<RefreshIcon />
 					</span>
 					<span className={styles.bright}>{head({ ...reload, waits: "" })}</span>

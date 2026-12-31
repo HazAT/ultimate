@@ -30,6 +30,8 @@ export const LoadProblemEntry = loaderPlugin.entry<LoadProblem>("problem");
  * The newest load of what landed: `coming` (landed, about to load, `waits` says for what), `loading`, then `loaded` or
  * `failed` at `at` (`NO_TIME` before). `since`: when it was first seen. `commits`: the newest of those it brings, by
  * short hash and title, of `count`; `plugins`: whose files changed; `failed` and `lines`: what fails since, and why.
+ * `step`: what the load does now, `""` while it doesn't run: installing its npm packages, copying the stored data, or Pi
+ * Roam's apply; `done`: how much of that step is done, in percent, `-1` where nobody can say.
  */
 export const Reload = obj({
 	state: oneOf("coming", "loading", "loaded", "failed"),
@@ -41,12 +43,14 @@ export const Reload = obj({
 	waits: str(),
 	failed: arr(str()),
 	lines: str(),
+	step: oneOf("", "packages", "copy", "apply"),
+	done: int(),
 });
 export type Reload = Static<typeof Reload>;
 
 /** For owners only, as the bar's `Runs`: titles of commits and names of plugins may be private. Kept in the server's memory. */
 export const Reloads = loaderPlugin.remote("reloads", {
-	version: 1,
+	version: 2, // the step of a load under way
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
