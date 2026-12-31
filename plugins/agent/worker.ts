@@ -35,6 +35,7 @@ import {
 import { isRewritten } from "../shared/rewritten.ts";
 import { followWindows, type Windows } from "../shared/windows.ts";
 import { compacting } from "./compact.ts";
+import { RuleHelpers } from "./contract.rules.ts";
 import { GlobalKind, type GlobalMemoryLine, type MemoryLine, StandingKind } from "./contract.ts";
 import { draftIdea } from "./feedback.ts";
 import { indexLine } from "./memory.ts";
@@ -77,6 +78,8 @@ const DOCS = "pi__docs__tools__read";
 const STATE_MS = 10_000;
 
 export default defineFacet((host) => {
+	// Rules ask the one plugin that offers it.
+	host.serve(RuleHelpers, { compose: (table) => [...table][0]?.value });
 	// Registries are read from an object's `self`.
 	contribute(host, agentPlugin.id("agent"), (part) => {
 		const runtime = part.registry(WorkerRuntime).value;

@@ -54,6 +54,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
+import { RuleHelpers } from "../agent/contract.rules.ts";
 import { CommandPickers } from "../ask/contract.worker.ts";
 import { Judges } from "../automations/contract.worker.ts";
 import { readCommand } from "../shared/command-words.ts";
@@ -138,6 +139,19 @@ export default defineFacet((host) => {
 			return answer.kind === "text" ? answer.text : "";
 		});
 
+		part.contribute(RuleHelpers, {
+			classify: async ({ name, input, conversation }, context) => {
+				const said = await call({ name, input, conversation }, context);
+				if (said.kind !== "classify" || said.answer.type !== "bool")
+					throw refusal(`${name} is no function that classifies yes or no`);
+				return said.answer.probability;
+			},
+			fired: ({ rule, line }, context) =>
+				chord.root(
+					async (ctx) => void (await (await ctx.get(Plans, { session })).fired({ rule, line }, ctx)),
+					context,
+				),
+		});
 		part.contribute(CommandPickers, async ({ text, conversation }, context) => {
 			// The classifier first, which costs a hundredth of the text model: below SURE it is no terminal's. Without one, or
 			// where it fails, the text model alone decides, and answers "none" itself.

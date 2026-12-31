@@ -17,14 +17,14 @@ import {
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
-import { type ReactNode, useEffect, useState } from "react";
-import { Alert } from "../shared/icons.tsx";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Alert, Flag } from "../shared/icons.tsx";
 import { Intro, Line, Page, Row, type SetAt, Strip, Table } from "../shared/settings-look.tsx";
-import { FunctionsKind, NO_SETTINGS, type Own, type Settings, switched } from "./contract.ts";
+import { type Fired, FunctionsKind, NO_SETTINGS, type Own, type Settings, switched } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type ShippedName, SWITCHED } from "./shipped.ts";
 
-type Props = ThingSettingsProps<typeof FunctionsKind, ["settings", "pauses"]>;
+type Props = ThingSettingsProps<typeof FunctionsKind, ["settings", "pauses", "fired"]>;
 
 export function FunctionsSettings({ held, thing, workspace, readOnly }: Props) {
 	const { t, locale } = useMessages(messages);
@@ -62,7 +62,32 @@ export function FunctionsSettings({ held, thing, workspace, readOnly }: Props) {
 				paused={paused("classify")}
 				settings={settings}
 			/>
+			<Rules fired={held.data.fired} />
 		</Rows>
+	);
+}
+
+/** Each rule that fired at the sessions below, with how often and its newest lines; nothing before one did. */
+function Rules({ fired }: { readonly fired: Fired }) {
+	const { t, locale } = useMessages(messages);
+	const names = Object.keys(fired).sort();
+	if (names.length === 0) return null;
+	const time = (at: number) =>
+		new Date(at).toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+	return (
+		<Table hint={t("rulesHint")} title={t("rules")}>
+			{names.map((name) => {
+				const { count, lines } = fired[name]!;
+				return (
+					<Fragment key={name}>
+						<Row data={{ "data-rule": name }} name={name} Sign={Flag} value={t("firedTimes", count)} />
+						{lines.toReversed().map(({ at, line }) => (
+							<Line key={at}>{`${time(at)} · ${line}`}</Line>
+						))}
+					</Fragment>
+				);
+			})}
+		</Table>
 	);
 }
 
