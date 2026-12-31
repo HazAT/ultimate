@@ -1,5 +1,7 @@
 // @ultimate on the server: who may make one, what it is for a caller, its session made once it exists.
 
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
 	type Ctx,
 	callerKeyOf,
@@ -17,13 +19,25 @@ import {
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { OwnerAccess, Things, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
-import { peopleWith } from "../shared/admit.ts";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
+import {
+	OwnerAccess,
+	PI_ROAM_CODE,
+	ServerRuntime,
+	Things,
+	thingServer,
+	WorkspaceKindOf,
+} from "@earendil-works/pi-roam/v1/server";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import { ownWorker, peopleWith } from "../shared/admit.ts";
+import { ignoring, isMissing } from "../shared/errors.ts";
 import { GlobalNow, GlobalSession, type Held, MainModels, Ultimates } from "./contract.server.ts";
 import { AboveAll, GlobalKind, StandingKind } from "./contract.ts";
 import { MEMORY_LIMIT } from "./memory.ts";
 import { messages } from "./messages.ts";
 import { serveNow } from "./now.ts";
+import { DRAFT, FeedbackKind, Running } from "./own.ts";
+import { agentPlugin } from "./plugin.ts";
 import {
 	FORMER_GLOBAL_NAME,
 	isAdmin,
@@ -100,7 +114,36 @@ export default defineFacet((host) => {
 	}));
 	serveUltimate(host, StandingKind);
 	serveUltimate(host, GlobalKind);
+	serveToolSwitches(host, FeedbackKind, [DRAFT], FeedbackSwitches);
+	host.serve(
+		Running,
+		(_params, _principal, _admitted, self) => {
+			const runtime = self.registry(ServerRuntime);
+			return {
+				versions: async () => {
+					// A release has its number in `release.json` beside `plugins/`; a checkout has none.
+					const ours = runtime.value.plugins
+						.rows()
+						.all.find(({ manifest }) => manifest?.name === agentPlugin.name)?.dir;
+					const release = ours === undefined ? undefined : await textOf(join(ours, "../../release.json"));
+					const roam = await textOf(join(PI_ROAM_CODE.root, "package.json"));
+					return {
+						ultimate: release === undefined ? "" : String(JSON.parse(release).version ?? ""),
+						roam: roam === undefined ? "" : String(JSON.parse(roam).version ?? ""),
+					};
+				},
+			};
+		},
+		{ admit: ownWorker },
+	);
 });
+
+const FeedbackSwitches = agentPlugin.thingValue(FeedbackKind, "switches", switchesValue([DRAFT]));
+
+/** A file's text; `undefined`: there is none. */
+function textOf(file: string): Promise<string | undefined> {
+	return readFile(file, "utf8").catch(ignoring(isMissing));
+}
 
 const same = <T>(value: T) => value;
 /** The global memory as version 1 of its kind has it: without `taste`. */
