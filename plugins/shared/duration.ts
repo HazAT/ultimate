@@ -19,3 +19,14 @@ const UNITS = [
 	[60, "m"],
 	[1, "s"],
 ] as const;
+
+/** "14:05" today, else "Dec 25, 14:05", in `locale`. */
+export function clock(at: number, locale: string | undefined): string {
+	const today = new Date(at).toDateString() === new Date().toDateString();
+	return new Date(at).toLocaleString(locale, {
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+		...(today ? {} : { day: "numeric", month: "short" }),
+	});
+}

@@ -18,7 +18,7 @@ alone; Biome leaves this folder out, TypeScript checks it.
 
 ## Changed because it failed in use
 
-Each has a test. All are worth sending to the original.
+All are worth sending to the original.
 
 - No error quotes what the command printed, on either output: it can name the account. Only a real `loggedIn` counts as an
   answer.

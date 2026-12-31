@@ -552,7 +552,6 @@ export async function answerModel(request, response, log) {
 	response.end("data: [DONE]\n\n");
 }
 
-/** Pi Roam's models.json for the scripted model on `port`. */
 /**
  * The lab Pi's models.json: the scripted model, and with `codexAuth` (`lab up --real`) OpenAI's models through the Codex
  * CLI's ChatGPT sign-in, whose token `codex-token.mjs` reads from that file per request: it never lies in the lab.

@@ -457,8 +457,8 @@ function near(text: string, words: readonly string[]): string {
 	return `${at > 0 ? "…" : ""}${text.slice(at, at + SNIPPET)}${at + SNIPPET < text.length ? "…" : ""}`;
 }
 
-/** The name of the project `workspace` is in; empty for none. */
-async function projectOf(workspace: WorkspaceId, root: Root): Promise<string> {
+/** The name of the project `workspace` is in; empty for none, as above all projects. */
+export async function projectOf(workspace: WorkspaceId, root: Root): Promise<string> {
 	for (let at: WorkspaceId | null = workspace; at !== null; ) {
 		const place: Reference<typeof Workspace> = await root.get(Workspace, { workspace: at });
 		const info = await until(place.info, () => true, root);

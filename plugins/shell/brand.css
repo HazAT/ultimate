@@ -1,5 +1,5 @@
 /* Ultimate's mark where Pi Roam's page draws its own (`PiMark`: an inline picture without a name or a token). The rule
- * asks for exactly that picture: once Pi Roam draws another one, that one shows, and our page test fails. */
+ * asks for exactly that picture: once Pi Roam draws another one, that one shows instead, so look after each update. */
 svg[viewBox="0 0 4 4"][shape-rendering="crispEdges"]:has(
 		> rect[fill="rgb(228 138 122)"][width="3"]:first-child + rect + rect + rect + rect:last-child
 	) {

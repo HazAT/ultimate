@@ -232,7 +232,7 @@ function Signs({ state, narrow = false }: { readonly state: State; readonly narr
 
 /** Pi Roam's π, its cells in the text's colour until something newer is offered. Drawn here: `shell/brand.css` puts
  * Ultimate's mark over every `PiMark` of the page, which it knows by its cells' colours. */
-export function PiSign({ on }: { readonly on: boolean }) {
+function PiSign({ on }: { readonly on: boolean }) {
 	return (
 		<svg
 			aria-hidden="true"
@@ -253,7 +253,7 @@ export function PiSign({ on }: { readonly on: boolean }) {
 }
 
 /** Ultimate's mark, grey until something newer is offered. */
-export function USign({ on }: { readonly on: boolean }) {
+function USign({ on }: { readonly on: boolean }) {
 	return (
 		<span aria-hidden="true" className={styles.u} data-on={on || undefined}>
 			<UltimateMark quiet={!on} />

@@ -70,6 +70,20 @@ export async function reads(person: PersonId, session: SessionId, root: Ctx<PiRo
 	}
 }
 
+/** Whether everybody with a role on the Pi who may read `to` may read `from` too, as things stand now. */
+export async function everyReader(from: SessionId, to: SessionId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	const { persons } = await root.get(RolePersons, { workspace: PI_WORKSPACE });
+	for (const person of persons.value)
+		if ((await reads(person, to, root)) && !(await reads(person, from, root))) return false;
+	return true;
+}
+
+/** Whether `session` is Private, or gone. */
+export async function isPrivate(session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	const now = (await root.get(Workspace, { workspace: session })).info.value;
+	return !now.present || now.private;
+}
+
 /** Whether `person` may open `place`, or read it where it is a session: a role on its agent alone lets them read it. */
 async function sees(
 	person: PersonId,

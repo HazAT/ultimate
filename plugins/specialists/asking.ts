@@ -82,7 +82,7 @@ const ARRIVES_MS = 60_000;
 const GLANCE_MS = 1_000;
 
 /** The id under which Pi Roam keeps the question in the asked chat: `send` puts it there in the asking agent's name. */
-export const requestOf = ({ key, from }: Pick<Ask, "key" | "from">) => `inputs:agent:${from}:${askIdOf(key)}`;
+const requestOf = ({ key, from }: Pick<Ask, "key" | "from">) => `inputs:agent:${from}:${askIdOf(key)}`;
 export const askIdOf = (key: string) => `ask:${key}`;
 
 export function serveAsking(host: FacetHost<PiRoamPrincipal>): void {

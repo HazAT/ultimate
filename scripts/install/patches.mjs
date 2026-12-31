@@ -26,7 +26,8 @@ const linkAt = (path) => {
 		return undefined;
 	}
 };
-const alive = (pid) => {
+/** Whether process `pid` is there, also where it is another user's. */
+export const alive = (pid) => {
 	try {
 		process.kill(pid, 0);
 		return true;

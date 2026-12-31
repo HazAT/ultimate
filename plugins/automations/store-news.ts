@@ -40,7 +40,7 @@ const Found = obj({
 	news: arr(News),
 	more: int(),
 });
-export type Found = Static<typeof Found>;
+type Found = Static<typeof Found>;
 
 /** Has a run's news judged where that is asked for, and sends them if they count. */
 const NewsJob = automationsPlugin.job("news", {

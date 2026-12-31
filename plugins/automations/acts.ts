@@ -241,7 +241,6 @@ export function actsOf(list: ScheduleId, caller: Caller, host: () => Pick<Host<P
 					// From now on it runs for the caller, whatever they change.
 					await looker(by, found.session, root);
 				}
-				if (look !== undefined && found.bar) throw wrong(ONLY_A_BAR);
 				const looks = {
 					...(look === undefined ? {} : { look }),
 					...(startOver === undefined ? {} : { startOver }),

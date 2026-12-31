@@ -46,6 +46,8 @@ const MADE = {
 	by: By,
 };
 const Made = obj(MADE);
+/** What a plugin gives `ensure`: no script, as its look is its own code. */
+const { look: _script, ...ENSURED } = MADE;
 export type Made = Static<typeof Made>;
 /** An automation with the list it is in. */
 const Listed = obj({ list: ScheduleId, automation: Automation });
@@ -59,7 +61,7 @@ export type OwnLook = Static<typeof OwnLook>;
 const BarRow = obj({ automation: AutomationId, fullness: Fullness, bySelfAt: union([EpochMs, nul()]) });
 
 export const AutomationsStore = automationsPlugin.local("store", {
-	version: 5, // the others an agent acts for
+	version: 6, // `ensure` without a script
 	params: {},
 	members: {
 		automations: queries(Automation, { ofList: obj({ list: ScheduleId }) }),
@@ -74,7 +76,7 @@ export const AutomationsStore = automationsPlugin.local("store", {
 		 * Makes the one of this key, or brings it in line (`Automations.ensure`); `null` when its list is full. Without `own`
 		 * one that looked with a plugin's code sends its text from now on.
 		 */
-		ensure: method(obj({ ...MADE, bar: opt(bool()), paused: opt(bool()), own: opt(OwnLook) }), OrNone),
+		ensure: method(obj({ ...ENSURED, bar: opt(bool()), paused: opt(bool()), own: opt(OwnLook) }), OrNone),
 		/** Changes what is given; `by` is who it runs for from now on. `null`: gone. */
 		update: method(
 			obj({

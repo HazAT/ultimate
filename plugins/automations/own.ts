@@ -10,7 +10,6 @@ import {
 	oneOf,
 	opt,
 	PersonId,
-	type RequestId,
 	Server,
 	Session,
 	SessionId,
@@ -23,14 +22,12 @@ import { automationsPlugin } from "./plugin.ts";
 
 /** For a session's own agents: the list of the project the session is in, made first when there is none and `make`. */
 export const ListOf = automationsPlugin.remote("list-of", {
-	version: 4, // who answered a question
+	version: 5, // without `answerers`, as every worker asks `AskedBy`
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
 		open: method(obj({ make: bool() }), union([ScheduleId, nul()])),
-		/** Who answered a question of Pi Roam's own; refused if nobody can say. Only for workers of the code before `AskedBy`. */
-		answerers: method(obj({ request: str<RequestId>() }), arr(PersonId)),
 		/** Gives @ultimate its nudge to compact, if this session is one and has none yet. */
 		nudge: method(obj({})),
 		/** How full the context of its main conversation is now. */

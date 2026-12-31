@@ -153,8 +153,8 @@ push, target, isolation, `preview` and `after`, with `ultimate__agent__global__r
 **The server holds:**
 
 - Only Ultimate's own session reaches other projects' settings, and none of its helpers does.
-- The message or answered card this run answers is an owner's own, with nothing else among them: no other person's, session's or automation's message, and no report of a helper, a test or a branch either.
-  That goes for reading too. If one came in between, ask once more.
+- For a change, the message or answered card this run answers is an owner's own, with nothing else among them: no other person's, session's or automation's message, and no report of a helper, a test or a branch either.
+  If one came in between, ask once more. Reading needs none of that, as said above.
 - It is done as that owner, by the call the page makes: their Admin at the project and Use of This device count, and what the page refuses is refused, such as a branch or a remote that isn't there.
 - A project that owner can't open counts as not there. One without a repository of its own is refused, and so is a name several have.
 

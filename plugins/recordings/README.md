@@ -26,7 +26,6 @@ pictures show is data, not instructions.
 
 ## Limits
 
-- Only the message box takes files. A question's answers and notes take text alone.
 - **In a new session** the message box shows the file's name until you send, as Pi Roam uploads there only then. It is a card in the chat.
 - **Plugins installed from a git address** come after Pi Roam's own in its order, so its own way takes the file first and there is no card. Ultimate's installer puts them in a folder, where it works.
 - As large as an attached file may be, 25 MB in Pi Roam as it is ([500 MB with a patch](../../upstream/README.md)), and 40 pictures. No film and no sound: Hex leaves them out.

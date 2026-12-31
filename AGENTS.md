@@ -122,8 +122,7 @@ explain it is a fault of the harness: tell @ultimate, and never trim your change
 - No compatibility shims or speculative fallbacks: move forward and change the callers. Code that is there only for something outside
   it (a fault of Pi Roam's, a provider's quirk) says why in its commit message, as does each new dependency.
 - No swallowed errors, and no error turned into an empty value that looks like an answer: the rules in `plugins/lint/`. Where it is the
-  honest answer, `// biome-ignore lint/plugin/<rule>: <why>`. The files `plugins/biome.json` exempts are older than the rules: fixing
-  one takes its line out.
+  honest answer, `// biome-ignore lint/plugin/<rule>: <why>`.
 - Every lint message says why and what to do instead. A rule leaves once its mistake can no longer happen.
 
 ## Rules

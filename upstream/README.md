@@ -45,7 +45,7 @@ astra-window changes the list Pi Roam shows, not pi-ai's data file, because pi.d
 and while there is none the newest older one. It stops where a patch doesn't fit, or where its own build without patches isn't what pi.dev ships.
 
 `scripts/release` hands the set out, and with it those of the release before whose patches still stand in a folder here unchanged. So a new version gets a folder of its own, and the older one is left alone.
-A new patch needs its file in the newest version's folder and its row in the table above.
+A new patch needs its file in the newest version's folder and in `main/`, and its row in the table above.
 
 ## Applying them by hand
 
@@ -55,7 +55,7 @@ In a checkout of Pi Roam's release 1.12.0, installed and built, while no agent w
 git am <this folder>/1.12/*.patch      # or only those you want; turn-head doesn't fit without run-line and message-foot
 ```
 
-- **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window, large-attachments, object-failures and lost-message need that restart. For the
+- **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window, large-attachments, object-failures, settings-sections, settings-lines, text-keeps-every-value and lost-message need that restart. For the
   others `pi-roam apply` is enough. Nothing has to be built or installed.
 - **On 1.11.0** take those in `1.10/`, message-foot and turn-head by their code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/1.10/message-foot.patch`, then commit it.
 - **On `main`** take the ten in `main/`: `git am -3 <this folder>/main/*.patch`.
@@ -108,7 +108,7 @@ Paths are Pi Roam's (`apps/roam/`, or `packages/chord/` where named).
 | A session or its plugin names the branch its changes are compared with (`plugins/git/backend.ts`, `baseOf`), and all changes of a stack are read from that base, not from the commit before the oldest one (`endsOf`) | `ultimate.branches` adds a backend for its worktrees that asks Pi Roam's git and changes two of the arguments it runs git with (`target-changes.ts`) | Where those commands change, the pane compares with the default branch again, and the log says so |
 | A place for a part on the card of a started subagent (`plugins/subagents/card.tsx`), with its conversation, also while a script waits for it | `plugins/subagents/live-cards.tsx` puts an element into the card, found by `data-subagent-card`, and a card of ours in place of the waiting line, found by `data-transcript-step-row`; the helper is told by its name | If one of these names changes, the plain card and line show again |
 | A place for a part on top of the Changes pane, and a way to have it show a file (`plugins/vcs/changes-pane.tsx`) | `ultimate.branches` stands around the pane's `ConversationPicker` and presses the file in the pane's own list, found by `data-vcs-…`. For files that start folded, which the pane has no setting for, it presses their chevrons before they are painted (`changes-folded.ts`) | If one of these names changes, the kinds of changes go, a file's press does nothing, or files start unfolded |
-| The icons `mic`, `volume_up` and `mail` in `/v1/web`'s set (`src/api/v1/web.ts`) | `plugins/shared/icons.tsx` draws them | A copy of three paths |
+| The icons `volume_up`, `wrap_text` and `mail` in `/v1/web`'s set (`src/api/v1/web.ts`) | `plugins/shared/icons.tsx` draws them | A copy of three paths |
 | Prompt sections of the main conversation also go to its forks (`plugins/agent-to-agent/receiver.ts`) | `ultimate.threads` wraps the section `a2a` | Another such section would cost every thread the prompt cache |
 | Durable's measure of a context (`estimateContext`) and pi-ai's estimates (`utils/estimate.ts`) handed out in `/v1/worker` | `plugins/shared/context-size.ts` and `plugins/context/prompt.ts` write the few lines anew | They can drift from what Pi Roam's compaction goes by |
 | Pi Roam's pane layout moves a pane with `moveBefore` where the browser has it (`plugins/layout/pane-splits.tsx`, `GroupView`), and its transcript list keeps the reader's row when its scroller is moved (`plugins/transcript/list/plain-list.tsx`) | `plugins/transcript/chat-stays.tsx` reads where each transcript stands at each scroll and puts it back when its pane lands in another group | It finds them by `data-coding-session`, `data-transcript-scroller` and `data-pane-element`: if one of these names changes, the chat jumps to its top again. Other panes (a file, a document) still lose their scroll when a split moves them |

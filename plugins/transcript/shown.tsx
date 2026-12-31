@@ -36,6 +36,7 @@ import {
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clock } from "../shared/duration.ts";
 import { guarded } from "../shared/guard.tsx";
 import { Shown as ShownContract, type ShownThing } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -491,14 +492,4 @@ function Picture({ seen }: { readonly seen: Seen }) {
 			) : null}
 		</span>
 	);
-}
-
-function clock(at: number, locale: string | undefined): string {
-	const today = new Date(at).toDateString() === new Date().toDateString();
-	return new Date(at).toLocaleString(locale, {
-		hour: "2-digit",
-		minute: "2-digit",
-		hourCycle: "h23",
-		...(today ? {} : { day: "numeric", month: "short" }),
-	});
 }

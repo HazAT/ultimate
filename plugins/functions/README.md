@@ -83,8 +83,8 @@ What a call costs is in the figures of the chat it was made for.
 
 ## For other plugins
 
-`contract.server.ts`: `FirstModel` is how `ultimate.setup` sets the first model; it changes nothing a person chose; `mask` blanks secrets. `contract.worker.ts`: `Functions` calls one from a session's worker, `about` adds words of the calling plugin to its prompt; one that classifies ignores them. In a `beforeRequest` hook its answer can still join the request that answers a new message; set a time limit of your own there. For a `classify` with choices,
-`choices` adds more to those in its file. `contract.web.ts`: `useLine` is a command's line.
+`contract.server.ts`: `FirstModel` is how `ultimate.setup` sets the first model; it changes nothing a person chose; `mask` blanks secrets. `contract.web.ts`: `useLine` is a command's line.
+No plugin calls a function from a session's worker yet; one that needs to gets a registry in a `contract.worker.ts`, made from the call that `worker.ts` gives automations' `Judges`.
 
 ## Limits
 

@@ -3,7 +3,6 @@
 import {
 	arr,
 	bool,
-	evolve,
 	int,
 	method,
 	nul,
@@ -86,8 +85,8 @@ export type Change = Static<typeof Change>;
 export const RunChanges = obj({ changes: arr(Change), ended: bool() });
 export type RunChanges = Static<typeof RunChanges>;
 
-const MeasuredV3 = contextPlugin.remote("measured", {
-	version: 3, // where a skill of the prompt is from, and whether it was read
+export const Measured = contextPlugin.remote("measured", {
+	version: 4, // the answer a question card stands for, as the card's row names only its tool call
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -100,15 +99,9 @@ const MeasuredV3 = contextPlugin.remote("measured", {
 		run: method(obj({ after: int({ min: 1 }) }), RunChanges),
 		/** The prompt the context holds now. It has the agent's instructions and files: Configure, as Pi Roam's Session Info. */
 		prompt: method(obj({}), Prompt),
+		/** The answer that made tool call `toolCall`, the first at entry `after` or later; `null`: none there. */
+		caller: method(obj({ toolCall: str({ min: 1 }), after: int({ min: 1 }) }), union([int(), nul()])),
 	},
 	// Named as the session's agent thing names its ticks: `admitBySessionAccess` grants what the caller has there.
-	ticks: { read: { gives: ["now", "message", "run"] }, configure: { gives: ["prompt"] } },
+	ticks: { read: { gives: ["now", "message", "run", "caller"] }, configure: { gives: ["prompt"] } },
 });
-
-/** Version 4: the answer a question card stands for, as the card's row names only its tool call. */
-export const Measured = evolve(MeasuredV3, (e) =>
-	e
-		/** The answer that made tool call `toolCall`, the first at entry `after` or later; `null`: none there. */
-		.addMethod("caller", obj({ toolCall: str({ min: 1 }), after: int({ min: 1 }) }), union([int(), nul()]))
-		.changeTick("read", { gives: ["now", "message", "run", "caller"] }),
-);

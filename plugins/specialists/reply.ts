@@ -19,9 +19,7 @@ type EntryId = EntryRecord["id"];
 type Conversation = NonNullable<Awaited<ReturnType<OpenHarness["durable"]["conversation"]>>>;
 
 /** What came of a question; of `asks`: the answer that asked (`entry`) and its card (`card`), whose answer is followed next. */
-export type Followed =
-	| Looked
-	| (Extract<Looked, { kind: "ended" }> & { readonly entry: number; readonly card: string });
+type Followed = Looked | (Extract<Looked, { kind: "ended" }> & { readonly entry: number; readonly card: string });
 /** `talked`: somebody wrote in the chat before the card was answered. */
 export type Replied = Followed | { readonly kind: "talked" };
 

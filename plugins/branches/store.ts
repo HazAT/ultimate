@@ -16,8 +16,6 @@ import { stepMethods } from "./store-steps.ts";
 import { serveStops } from "./store-stops.ts";
 import { BranchesStore } from "./stored.ts";
 
-export { OldReportJob } from "./store-reports.ts";
-
 /** Serves `BranchesStore` on `host`, and `WakesLater` and `Fallbacks`, which it reads. */
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(WakesLater, { compose: (table) => [...table].map(({ value }) => value) });

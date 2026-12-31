@@ -22,8 +22,6 @@ export const PI = process.env.ROAM_PI ?? "ultimate";
 export const ORIGIN = process.env.ROAM_ORIGIN ?? "http://127.0.0.1:39225";
 export const CACHE = process.env.ROAM_CACHE ?? join(HOME, ".cache", "ultimate-roam");
 export const STATE = join(CACHE, PI === "ultimate" ? "owner-state.json" : `owner-state-${PI}.json`);
-/** Where the Pi keeps its data on this machine. */
-export const DATA = process.env.ROAM_DIR ?? join(process.env.XDG_DATA_HOME ?? join(HOME, ".local/share"), "pi/pis", PI);
 const WHICH = process.env.ROAM_DIR === undefined ? ["--pi", PI] : ["--dir", process.env.ROAM_DIR];
 const PI_ROAM_BIN = join(roamSource(), "apps/roam/src/bin.ts");
 export const CHROMIUM = process.env.ROAM_CHROMIUM ?? "/usr/bin/chromium";

@@ -301,7 +301,7 @@ export function Lead({
 	const { shown } = useStill(wanted);
 	const asks = shown ?? wanted;
 	return (
-		<p className={`${styles.below} ${styles.lead}`} data-ultimate-lead={state}>
+		<p className={`${styles.below} ${styles.lead}`}>
 			<span className={styles.said}>
 				<Word row={row} state={state} />
 				{asks === undefined ? null : <span className={styles.asks}>{asks}</span>}
@@ -555,5 +555,5 @@ export function Since({ row, state }: { readonly row: WorkspaceRow; readonly sta
 	return isAtWork(state, row) ? null : <Touched row={row} />;
 }
 
-export const Touched = ({ row }: { readonly row: WorkspaceRow }) =>
+const Touched = ({ row }: { readonly row: WorkspaceRow }) =>
 	row.presence.kind === "present" ? <TimeAgo at={row.presence.touchedAt} className={styles.age} /> : null;

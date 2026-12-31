@@ -84,7 +84,7 @@ const renamed = (groups: readonly Group[], id: string, name: string): Group[] =>
 /** A group's id: only this person's groups need to tell them apart. */
 const newId = () => crypto.randomUUID().slice(0, 8);
 
-export type Groups = {
+type Groups = {
 	readonly groups: readonly Group[];
 	/** Changes the groups: shown at once, saved for all of this person's devices. */
 	readonly edit: (change: (groups: readonly Group[]) => Group[]) => void;
@@ -122,9 +122,9 @@ export function useGroups(): Groups {
 }
 
 /** A project's state as its folded group shows it. */
-export type Sum = { readonly working: boolean; readonly waits: number; readonly news: boolean };
+type Sum = { readonly working: boolean; readonly waits: number; readonly news: boolean };
 /** Where a project in a group tells its state. */
-export const SumTo = createContext<((project: WorkspaceId, sum: Sum | undefined) => void) | undefined>(undefined);
+const SumTo = createContext<((project: WorkspaceId, sum: Sum | undefined) => void) | undefined>(undefined);
 
 /** Tells the group `project` stands in its state. */
 export function useTellGroup(project: WorkspaceId, { working, waits, news }: Sum): void {

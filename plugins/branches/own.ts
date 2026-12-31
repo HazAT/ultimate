@@ -92,7 +92,7 @@ export type Chat = Static<typeof Chat>;
 
 /** The branches session `session` may see, as its own worker may write them into its transcript. */
 export const Told = branchesPlugin.remote("told", {
-	version: 2,
+	version: 3, // without `global`, which nobody asked
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -100,8 +100,6 @@ export const Told = branchesPlugin.remote("told", {
 		list: method(obj({}), obj({ branches: arr(Listed), more: bool() })),
 		/** For @ultimate alone. */
 		chat: method(ChatArgs, Chat),
-		/** The global Ultimate's session; empty: there is none. */
-		global: method(obj({}), str()),
 	},
 });
 

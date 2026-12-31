@@ -98,8 +98,8 @@ export function ToChat({ session }: { readonly session: SessionId }) {
 	);
 }
 
-export const Said = ({ text }: { readonly text: string }) => (
-	<div className={styles.about}>
+const Said = ({ text }: { readonly text: string }) => (
+	<div>
 		<PageMarkdown text={text} />
 	</div>
 );

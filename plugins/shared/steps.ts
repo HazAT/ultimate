@@ -6,6 +6,7 @@ import { type InputAuthor, inputAuthor, saidParts } from "@earendil-works/pi-roa
 import { type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { withoutSecrets } from "./secrets.ts";
+import { REPLY } from "./settled.ts";
 
 /** One thing said, or one tool call (`tool`) with its arguments and what it answered; `failed`: it answered an error. */
 export const Step = obj({
@@ -121,7 +122,7 @@ export class StepReader {
 			this.#say(id, masked(`${author.name}, to the people there`, CUT), said);
 			return;
 		}
-		if (kind === "pi.things.reply") {
+		if (kind === REPLY) {
 			const { answer, status } = entry.data as { answer?: { text: string }; status: string };
 			this.#say(id, "answer to its question", answer?.text ?? status);
 			return;

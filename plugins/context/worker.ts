@@ -102,8 +102,7 @@ export default defineFacet((host) => {
 				},
 			};
 		},
-		// A page from before `caller` asks only for what version 3 had.
-		{ admit: admitBySessionAccess(Measured), accepts: { 3: {} } },
+		{ admit: admitBySessionAccess(Measured) },
 	);
 });
 

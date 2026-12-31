@@ -139,7 +139,7 @@ export type Outcome = Static<typeof Outcome>;
 
 /**
  * What becomes of a finished branch's worktree, git branch and session: `waiting` until its session is idle,
- * `removing`, `done` (worktree and git branch removed, session archived), or `kept`. `none` while it isn't finished.
+ * `removing`, `done` (worktree and git branch removed; the session is archived `READABLE_MS` later), or `kept`. `none` while it isn't finished.
  */
 export const Cleanup = obj({
 	state: oneOf("none", "waiting", "removing", "done", "kept"),

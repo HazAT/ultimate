@@ -148,8 +148,8 @@ Break what the flow protects once, and see it go red, before you commit it.
 
 ### How it is built
 
-`lab up` starts one systemd user service per lab (`ultimate-lab-<id>`, its folder `/tmp/ultimate-lab-<id>` is the Pi's HOME
-too). `lab-parts/keeper.mjs` is its main process: it serves the scripted model, opens the preview's address, ends the lab in time and runs the server from
+`lab up` starts one systemd user service per lab (`ultimate-lab-<id>`, its folder `/tmp/ultimate-lab-<id>`, whose `home/` is the Pi's
+HOME). `lab-parts/keeper.mjs` is its main process: it serves the scripted model, opens the preview's address, ends the lab in time and runs the server from
 `ROAM_SOURCE`, else `~/Projects/pi-ultimate` where it exists, else `~/Projects/pi`. A lab only reads that folder: it refuses one without `node_modules` and never installs or builds there,
 and it keeps the folder the link pointed to at `lab up`, so a switch to a newer version doesn't move a lab that runs. However the service ends, systemd runs `cleanup.sh`, which removes the container, the
 folder on the remote machine and the lab's folder. The container's supervisor and network run in a systemd scope of their own
@@ -158,7 +158,7 @@ container. Sign-ins are 0600 files in that folder and are never printed.
 
 ## The other scripts
 
-- `check.sh`: which plugin may use which, types and lint of all of `plugins/` (it installs their packages if they are missing or old), then the core tests of the plugins a change touches and of those
+- `check.sh`: which plugin may use which, stored data raised without a way up from an older store (`plugins/versions.mjs`), types and lint of all of `plugins/` (it installs their packages if they are missing or old), then the core tests of the plugins a change touches and of those
   that use them. The lander runs it. `core-tests.mjs` picks the tests by what differs from `roam`: none for docs and for plugins without core tests, for a file of `plugins/shared` those of the plugins
   that reach it, all for `package.json`, the tests' own parts or anything it can't work out. A change that picks none is checked in seconds. `check.sh --all` runs all of them.
 - `run-tests.sh`: runs those tests for `check.sh`, and is what `npm test` in `plugins/` runs too (all of them, or `PLUGINS=<glob of folders>`). Only one test run goes on at a time on a machine, whoever starts it;
@@ -168,7 +168,7 @@ container. Sign-ins are 0600 files in that folder and are never printed.
 - **A single test file** needs no lock. In `plugins/`: `node --import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts --test --test-timeout=120000
   crew/test/<file>.test.ts`.
 
-These work with a Pi that runs from a checkout, and take their client from there, so that both are of one version. `scripts/lab run <script> …` takes your lab's. For another one name `ROAM_PI` (its name), `ROAM_ORIGIN` (its address) and `ROAM_SOURCE` (the checkout; without it as for a lab, below). Where no Pi is named they stop and say so:
+These work with a Pi that runs from a checkout, and take their client from there, so that both are of one version. `scripts/lab run <script> …` takes your lab's. For another one name `ROAM_PI` (its name), `ROAM_ORIGIN` (its address) and `ROAM_SOURCE` (the checkout; without it as for a lab, above). Where no Pi is named they stop and say so:
 
 - `roam-e2e`: sends an agent a prompt and prints what it called and answered (below).
 - `ultimate-project --name <name> --folder <repository> [--target main] [--check <command>]… [--minutes 30] [--setup <command>]… [--push <remote>] [--model <provider>/<model>]`: makes a project

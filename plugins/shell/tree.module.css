@@ -426,10 +426,6 @@
 	inset-block-start: 0;
 }
 
-.app[data-one] > :first-child > :has(.tile) {
-	align-items: center;
-}
-
 .who {
 	position: relative;
 	/* The key at its end keeps its own room. */

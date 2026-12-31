@@ -15,7 +15,8 @@ export const MODELS = [
 	{ id: "gpt-6-1-sol-healthcare", name: "GPT-6.1 Sol Healthcare", cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } },
 	{ id: "gemini-3-1-pro-preview-customtools", name: "Gemini 3.1 Pro Preview Custom Tools", cost: { input: 2, output: 12, cacheRead: 0.2, cacheWrite: 2.5 } },
 ].map((model) => ({ reasoning: true, input: ["text", "image"], contextWindow: million, maxTokens: 64_000, ...model }));
-export const [OPUS, GPT, GEMINI] = MODELS.map(({ id }) => id);
+const [OPUS, GPT, GEMINI] = MODELS.map(({ id }) => id);
+export { OPUS };
 
 /**
  * What `model` reports as used, none for a model that isn't of here. No single answer can have used more than the model's

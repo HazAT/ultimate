@@ -150,7 +150,7 @@ export const BranchesStore = branchesPlugin.local("store", {
 				machineName: str(),
 				model: ModelChoiceOrNull,
 				startedBy: SessionId,
-				/** Who wrote in that session last before it; empty: not known. */
+				/** The people whose own words in that session started it, by name; empty: not known. */
 				askedBy: str(),
 				who: union([arr(WhoInput), nul()]),
 				why: str(),

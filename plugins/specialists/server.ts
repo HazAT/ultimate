@@ -15,7 +15,6 @@ import {
 	isChordError,
 	NO_TIME,
 	type PersonId,
-	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
@@ -31,7 +30,6 @@ import {
 	givesTo,
 	makeWorkspace,
 	OneThing,
-	RolePersons,
 	ServerRuntime,
 	SessionAccess,
 	Things,
@@ -48,7 +46,7 @@ import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
 import { workerOnly } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { type Asking, answeredBy, askersOf, type Place } from "../shared/asked.ts";
-import { isClosed } from "../shared/closed.ts";
+import { everyReader, isClosed, isPrivate } from "../shared/closed.ts";
 import { send } from "../shared/deliver.ts";
 import { AskStore, askIdOf, askRow, serveAsking } from "./asking.ts";
 import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
@@ -488,7 +486,8 @@ async function asking(
 				);
 		to = await chatWith({ id, called: subject, person: asker, project, subject, fixed: true }, modelSet, host, root);
 	}
-	if (!(await everyReader(from, to, root)))
+	// Everybody who reads this chat may read the specialist's.
+	if (!(await everyReader(to, from, root)))
 		throw refused(
 			`somebody who reads this chat may not open ${name}'s chat about this, so its answer can't come here. Tell the person what you would ask, so that they ask it there themselves`,
 		);
@@ -538,19 +537,6 @@ async function may(person: PersonId, right: Right, session: SessionId, root: Roo
 async function givesUse(person: PersonId, project: WorkspaceId, thing: SpecialistsId, root: Root): Promise<boolean> {
 	const gives = await root.get(Gives, { workspace: project, callerKey: callerKeyOf({ kind: "person", person }) });
 	return gives.answers.value[thing]?.ticks.includes("use") === true;
-}
-
-async function isPrivate(session: SessionId, root: Root): Promise<boolean> {
-	const now = (await root.get(Workspace, { workspace: session })).info.value;
-	return !now.present || now.private;
-}
-
-/** Whether everybody with a role on the Pi who may read `from` may read `to` too, as things stand now. */
-async function everyReader(from: SessionId, to: SessionId, root: Root): Promise<boolean> {
-	const { persons } = await root.get(RolePersons, { workspace: PI_WORKSPACE });
-	for (const person of persons.value)
-		if ((await may(person, "read", from, root)) && !(await may(person, "read", to, root))) return false;
-	return true;
 }
 
 function shownOf({ id, is, fault, gone }: Known, chats: readonly Chat[]): Specialist {
