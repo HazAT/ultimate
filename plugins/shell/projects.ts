@@ -80,7 +80,6 @@ type OurProjects = {
 	readonly ours: readonly Ours[];
 	/** Of the sessions this reader sees in each; `undefined` until all is known. */
 	readonly activity: ReadonlyMap<WorkspaceId, Activity> | undefined;
-	readonly loading: boolean;
 };
 
 /** Our projects right below the rail's root. */
@@ -180,7 +179,7 @@ export function useOurs(model: RailModel): OurProjects {
 			heldSpecialists,
 		],
 	);
-	return { ours, activity, loading: isLoading(root) || loading || sessions.some(isLoading) };
+	return { ours, activity };
 }
 
 /** The row of a project's repository, as Pi Roam's own rail makes one of a thing. */

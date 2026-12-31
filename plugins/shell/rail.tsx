@@ -1,7 +1,7 @@
 // The sidebar over Pi Roam's own model. A project with @ultimate is a block of ours (tree.tsx). Pi Roam draws every
 // session's row (`RailRowView`: link, menu, rename, drag, selection) with our mark at its start, and we add the line below
 // it (rail.module.css makes both one row). Its Pinned and Places sections draw the rest, Places without what is drawn here.
-import { Button, Heading, IconButton, Stack } from "@earendil-works/elanor-react";
+import { Heading, IconButton } from "@earendil-works/elanor-react";
 import type { Context, SessionId, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -9,7 +9,6 @@ import {
 	AddThing,
 	CheckIcon,
 	LayersIcon,
-	MoreHorizIcon,
 	useMessages,
 	useMessageText,
 	usePageSlot,
@@ -67,7 +66,7 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 	const text = useMessageText();
 	const nav = useRef<HTMLElement>(null);
 	useLeastDetailFirst(model);
-	const { ours, activity, loading } = useOurs(model);
+	const { ours, activity } = useOurs(model);
 	const { ids: order, here, foldOf, turn } = useOrder(activity, nav);
 	const global = useGlobal(model);
 	const { needs: you, notes, alone, all } = useInbox();
@@ -196,20 +195,12 @@ export function UltimateRail({ model }: { readonly model: RailModel }) {
 									data-ultimate-rail=""
 									ref={nav}
 								>
-									{ours.length > 0 || loading ? (
-										<div className={styles.header}>
-											<div className={styles.top}>
-												<div className={styles.search}>{search}</div>
-												<NewThing model={model} />
-											</div>
+									<div className={styles.header}>
+										<div className={styles.top}>
+											<div className={styles.search}>{search}</div>
+											<NewThing model={model} />
 										</div>
-									) : (
-										// Nobody's @ultimate to start with, and no heading for a small +.
-										<Stack align="stretch" className={styles.header}>
-											<NewRow model={model} />
-											{search}
-										</Stack>
-									)}
+									</div>
 									{global === undefined ? null : (
 										<GlobalRow global={global} model={own} places={marked} Places={places?.component} />
 									)}
@@ -300,7 +291,7 @@ function AddSheet({ model, onClose }: { readonly model: RailModel; readonly onCl
 	);
 }
 
-/** The + beside Search. A session is made with the one beside a project's sessions. */
+/** The + beside Search: a session, a project or another thing. A project's own session is made with the + beside its sessions. */
 function NewThing({ model }: { readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const [adding, setAdding] = useState(false);
@@ -320,37 +311,6 @@ function NewThing({ model }: { readonly model: RailModel }) {
 			</IconButton>
 			{adding ? <AddSheet model={model} onClose={() => setAdding(false)} /> : null}
 		</>
-	);
-}
-
-/** "+ New", which a replaced rail has to bring itself: a session's start screen, and Pi Roam's add sheet behind ⋯. */
-function NewRow({ model }: { readonly model: RailModel }) {
-	const { t } = useMessages(messages);
-	const [adding, setAdding] = useState(false);
-	const facts = model.source.useFacts(model.root);
-	if (facts.kind !== "ready" || !model.offersAny(facts.value)) return null;
-	const starts = facts.value.makes.includes(SessionWorkspace.name);
-	return (
-		<div className={styles.top}>
-			<Button
-				data-coding-new=""
-				hierarchy="tertiary"
-				iconStart={<AddIcon />}
-				onClick={() => (starts ? startSession(model.root) : setAdding(true))}
-			>
-				{t(starts ? "newSession" : "new")}
-			</Button>
-			<IconButton
-				aria-label={t("other")}
-				className={styles.add}
-				density="compact"
-				hierarchy="tertiary"
-				onClick={() => setAdding(true)}
-			>
-				<MoreHorizIcon />
-			</IconButton>
-			{adding ? <AddSheet model={model} onClose={() => setAdding(false)} /> : null}
-		</div>
 	);
 }
 
