@@ -22,6 +22,8 @@ import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
 import { Step as ChatStep, Steps as HelperSteps } from "../shared/steps.ts";
 import { ApprovalColumn } from "./approval.ts";
 import {
+	Background,
+	type BackgroundRun,
 	type BranchHue,
 	BranchId,
 	type BranchState,
@@ -128,7 +130,11 @@ export const RepositoriesV3 = evolveTable(RepositoriesV2, (t) =>
 	t.add("preview", str({ default: "" })).add("after", str({ default: "" })),
 );
 /** Version 4: the files every coordinator gets in its context; missing: none. */
-export const Repositories = evolveTable(RepositoriesV3, (t) => t.add("files", opt(json(arr(str()), { version: 1 }))));
+const RepositoriesV4 = evolveTable(RepositoriesV3, (t) => t.add("files", opt(json(arr(str()), { version: 1 }))));
+/** Version 5: the background checks; missing: none. */
+export const Repositories = evolveTable(RepositoriesV4, (t) =>
+	t.add("background", opt(json(Background, { version: 1 }))),
+);
 export type RepositoryRow = RowOf<ColumnsOf<typeof Repositories>>;
 
 /** Version 2: the cleanup. Branches finished before it wait for theirs. */
@@ -359,3 +365,29 @@ export const Outputs = branchesPlugin.table("outputs", {
 	key: ["submission", "step"],
 	indexes: { by_repository: ["repository", "submission", "step"] },
 });
+
+/**
+ * The background checks' runs (`background.ts`), the last `BACKGROUND_KEPT` of each repository. A table of its own, no
+ * version of another, for the same reason as `Notes`. Ids sort in the order they were made.
+ */
+export const BackgroundRuns = branchesPlugin.table("background-runs", {
+	version: 1,
+	columns: {
+		run: str(),
+		repository: RepositoryId,
+		commit: str(),
+		why: str(),
+		state: str<BackgroundRun["state"]>(),
+		reason: str(),
+		steps: json(arr(Step), { version: 1 }),
+		outputs: json(arr(obj({ step: int(), text: str() })), { version: 1 }),
+		/** Its logs, one for each step, whole; empty before it ran. */
+		logs: json(arr(str()), { version: 1 }),
+		queuedAt: EpochMs,
+		startedAt: EpochMs,
+		endedAt: EpochMs,
+	},
+	key: ["run"],
+	indexes: { by_repository: ["repository", "run"] },
+});
+export type BackgroundRow = RowOf<ColumnsOf<typeof BackgroundRuns>>;

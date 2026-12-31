@@ -29,6 +29,7 @@ import {
 	type Branch,
 	type BranchId,
 	CHECK_MINUTES,
+	NO_BACKGROUND,
 	PREFIX,
 	type RepositoryInput,
 	RepositoryKind,
@@ -41,18 +42,36 @@ import { messages } from "./messages.ts";
 export const SETTINGS_READ = ["target", "branches"] as const;
 const START_READ = ["settings"] as const;
 
+/** Checks as typed: limits as text. */
+type Typed = readonly { readonly command: string; readonly minutes: string }[];
+
 /** The settings as typed: numbers and lists as text. */
-type Draft = Omit<RepositorySettings, "checks" | "setup" | "files"> & {
-	readonly checks: readonly { readonly command: string; readonly minutes: string }[];
+type Draft = Omit<RepositorySettings, "checks" | "setup" | "files" | "background"> & {
+	readonly checks: Typed;
 	readonly setup: string;
 	readonly files: string;
+	readonly background: {
+		readonly checks: Typed;
+		readonly every: string;
+		readonly landings: string;
+		readonly quiet: string;
+	};
 };
 
-const draftOf = ({ checks, setup, files, ...settings }: RepositorySettings): Draft => ({
+const typedOf = (checks: RepositorySettings["checks"]): Typed =>
+	checks.map(({ command, minutes }) => ({ command, minutes: String(minutes) }));
+
+const draftOf = ({ checks, setup, files, background, ...settings }: RepositorySettings): Draft => ({
 	...settings,
-	checks: checks.map(({ command, minutes }) => ({ command, minutes: String(minutes) })),
+	checks: typedOf(checks),
 	setup: setup.join("\n"),
 	files: files.join("\n"),
+	background: {
+		checks: typedOf(background.checks),
+		every: String(background.every),
+		landings: String(background.landings),
+		quiet: String(background.quiet),
+	},
 });
 
 const FIRST: Draft = {
@@ -67,6 +86,7 @@ const FIRST: Draft = {
 	preview: "",
 	after: "",
 	files: "",
+	background: { checks: [], every: "0", landings: "0", quiet: String(NO_BACKGROUND.quiet) },
 };
 
 /** The fields of `next` that aren't as in `now`. */
@@ -77,12 +97,28 @@ const differing = (next: Partial<Draft>, now: Partial<Draft>): Partial<Draft> =>
 		),
 	);
 
-/** What the server takes; `undefined` while a check's limit is none. */
-function inputOf({ checks, setup, files, ...draft }: Draft): RepositoryInput | undefined {
+/** The checks typed, without empty ones; `undefined` while a limit is none. */
+function checksOf(checks: Typed) {
 	const set = checks
 		.filter(({ command }) => command.trim() !== "")
 		.map(({ command, minutes }) => ({ command, minutes: Number(minutes) }));
-	if (set.some(({ minutes }) => !Number.isInteger(minutes) || minutes < 1 || minutes > 600)) return undefined;
+	return set.some(({ minutes }) => !isWithin(minutes, 1, 600)) ? undefined : set;
+}
+
+const isWithin = (value: number, least: number, most: number) =>
+	Number.isInteger(value) && value >= least && value <= most;
+
+/** What the server takes; `undefined` while a number is none. */
+function inputOf({ checks, setup, files, background, ...draft }: Draft): RepositoryInput | undefined {
+	const set = checksOf(checks);
+	const later = checksOf(background.checks);
+	const [every, landings, quiet] = [background.every, background.landings, background.quiet].map(Number) as [
+		number,
+		number,
+		number,
+	];
+	if (set === undefined || later === undefined) return undefined;
+	if (!isWithin(every, 0, 168) || !isWithin(landings, 0, 100) || !isWithin(quiet, 1, 600)) return undefined;
 	return {
 		...draft,
 		folder: draft.folder.trim(),
@@ -95,6 +131,7 @@ function inputOf({ checks, setup, files, ...draft }: Draft): RepositoryInput | u
 		checks: set,
 		setup: setup.split("\n").filter((line) => line.trim() !== ""),
 		files: lines(files),
+		background: { checks: later, every, landings, quiet },
 	};
 }
 
@@ -276,6 +313,39 @@ function Fields({
 					<RowHeading>{t("checks")}</RowHeading>
 					<RowNote>{below("checks", t("checksLine"))}</RowNote>
 					<Checks checks={draft.checks} onChange={onChange && ((checks) => onChange({ ...draft, checks }))} />
+					<RowHeading>{t("background")}</RowHeading>
+					<RowNote>{below("background", t("backgroundLine"))}</RowNote>
+					<Checks
+						checks={draft.background.checks}
+						data="background"
+						onChange={
+							onChange && ((checks) => onChange({ ...draft, background: { ...draft.background, checks } }))
+						}
+					/>
+					{draft.background.checks.length === 0 ? null : (
+						<RowList>
+							{(["every", "landings", "quiet"] as const).map((field) =>
+								onChange === undefined ? (
+									<ValueRow
+										key={field}
+										label={t(field)}
+										value={t(`${field}Value`, Number(draft.background[field]))}
+									/>
+								) : (
+									<InputRow
+										data={{ "data-branches-field": `background-${field}` }}
+										description={t(`${field}Line`)}
+										key={field}
+										label={t(field)}
+										onChange={(value) =>
+											onChange({ ...draft, background: { ...draft.background, [field]: value } })
+										}
+										value={draft.background[field]}
+									/>
+								),
+							)}
+						</RowList>
+					)}
 					<RowHeading>{t("setup")}</RowHeading>
 					<RowNote>{below("setup", t("setupLine"))}</RowNote>
 					<TextArea
@@ -311,9 +381,12 @@ function Fields({
 function Checks({
 	checks,
 	onChange,
+	data = "check",
 }: {
-	readonly checks: Draft["checks"];
-	readonly onChange: ((checks: Draft["checks"]) => void) | undefined;
+	readonly checks: Typed;
+	readonly onChange: ((checks: Typed) => void) | undefined;
+	/** What its rows are called in tests: `check` or `background`. */
+	readonly data?: string;
 }) {
 	const { t } = useMessages(messages);
 	if (onChange === undefined)
@@ -326,7 +399,7 @@ function Checks({
 			</RowList>
 		);
 	const rows = [...checks, { command: "", minutes: String(CHECK_MINUTES) }];
-	const set = (at: number, change: Partial<Draft["checks"][number]>) =>
+	const set = (at: number, change: Partial<Typed[number]>) =>
 		onChange(
 			rows.map((row, i) => (i === at ? { ...row, ...change } : row)).slice(0, Math.max(checks.length, at + 1)),
 		);
@@ -335,7 +408,7 @@ function Checks({
 			{/* biome-ignore-start lint/suspicious/noArrayIndexKey: a check is its place in the order. */}
 			{rows.flatMap(({ command, minutes }, at) => [
 				<InputRow
-					data={{ "data-branches-check": String(at) }}
+					data={{ [`data-branches-${data}`]: String(at) }}
 					key={`command-${at}`}
 					label={t("check", at + 1)}
 					onChange={(value) => set(at, { command: value })}
@@ -345,7 +418,7 @@ function Checks({
 				...(at < checks.length
 					? [
 							<InputRow
-								data={{ "data-branches-minutes": String(at) }}
+								data={{ [`data-branches-${data}-minutes`]: String(at) }}
 								key={`minutes-${at}`}
 								label={t("minutes")}
 								onChange={(value) => set(at, { minutes: value })}

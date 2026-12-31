@@ -85,6 +85,8 @@ export async function runCommand(
 		limits: Limits;
 		/** Bytes, where a command needs less than the usual limit. */
 		memory?: number;
+		/** Its share of the processor and the disk beside others' 100, where systemd sets its group; left out: 100. */
+		weight?: number;
 		onOutput?: (text: string) => void;
 		lasting?: { readonly about: string };
 		log?: string;
@@ -121,9 +123,18 @@ function start(
 		pidFile,
 		limits,
 		memory: most,
+		weight,
 		lasting,
 		log,
-	}: { cwd: string; pidFile: string; limits: Limits; memory?: number; lasting?: { about: string }; log?: string },
+	}: {
+		cwd: string;
+		pidFile: string;
+		limits: Limits;
+		memory?: number;
+		weight?: number;
+		lasting?: { about: string };
+		log?: string;
+	},
 ): Lasting {
 	const env = localEnv();
 	delete env.NODE_ENV;
@@ -219,7 +230,7 @@ function start(
 			endsRather(process.pid, pid);
 			// Without a limit it runs all the same.
 			// biome-ignore lint/plugin/empty-fallback: without a limit it runs all the same; the whole group's limit still holds.
-			memory = await limitCommand(pid, most).catch(() => undefined);
+			memory = await limitCommand(pid, most, weight).catch(() => undefined);
 			child.stdin.end("\n");
 			const failure = await exited;
 			const told = memory?.told() ?? "";

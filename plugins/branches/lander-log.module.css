@@ -263,3 +263,13 @@
 		padding-inline-start: 0.75rem;
 	}
 }
+
+/* When the background checks run next, and Run now at its end. */
+.next {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
