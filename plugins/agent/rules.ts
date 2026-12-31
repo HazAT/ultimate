@@ -1,5 +1,6 @@
 // The rules of the harness this plugin holds agents to (`../shared/rule.ts`).
 import {
+	type AndOr,
 	type ArithmeticExpression,
 	type ArithmeticFor,
 	type CompoundList,
@@ -59,17 +60,23 @@ function list(statements: readonly Statement[]): number {
 	let behind = 0;
 	for (const { command, background } of statements) {
 		if (background) behind = Math.max(behind, node(command));
-		else if (command.type === "Command" && command.name?.value === "wait") {
-			sum += behind;
+		else if (waits(command)) {
+			sum += behind + node(command);
 			behind = 0;
 		} else sum += node(command);
 	}
 	return sum;
 }
 
+/** Whether `n` starts with `wait`, as in `wait "$pid" && cat out`. */
+const waits = (n: PipelineNode | AndOr): boolean =>
+	n.type === "Command"
+		? n.name?.value === "wait"
+		: (n.type === "AndOr" || n.type === "Pipeline") && n.commands[0] !== undefined && waits(n.commands[0]);
+
 const body = ({ commands }: CompoundList) => list(commands);
 
-function node(n: PipelineNode | { type: "AndOr"; commands: readonly PipelineNode[] }): number {
+function node(n: PipelineNode | AndOr): number {
 	switch (n.type) {
 		case "Command":
 			return n.name === undefined
