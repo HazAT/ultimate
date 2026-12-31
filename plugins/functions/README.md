@@ -8,6 +8,7 @@ Small fixed prompts that a cheap, fast model answers beside the agent's own work
   before. The command itself is in the opened card. A command that says itself what it does, such as `ls`, keeps its words.
 - **`name`:** a session a person starts gets a short name from its first message. Once, only if that message is longer than 36 characters, and only while the session still has the name Pi Roam made of it.
 - **`judge`:** says whether the news [an automation](../automations/README.md#one-that-looks-first) found matters to you, and sums it up; only for automations an agent set up that way. Without it all their news counts.
+- **Rules:** where the harness holds agents to a rule instead of a prompt (a sleep refused once, say), the settings count how often each fired, with its newest lines. Nothing is sent for that; a rule that asks a model sends what its plugin's README says.
 - **The first model** is set by [Ultimate's setup](../setup/README.md#the-functions-model), once. Without that plugin, and where no small model fits, there is none and nothing is sent.
 - **Settings, Functions** chooses another model or none, for the whole Pi or for one project instead, and switches each function. What a person chose there stays, "no model" too: no update and no further provider
   changes it. A small model without thinking is enough: a line is about 250 tokens in and 15 out.
@@ -84,7 +85,7 @@ What a call costs is in the figures of the chat it was made for.
 ## For other plugins
 
 `contract.server.ts`: `FirstModel` is how `ultimate.setup` sets the first model; it changes nothing a person chose; `mask` blanks secrets. `contract.web.ts`: `useLine` is a command's line.
-No plugin calls a function from a session's worker yet; one that needs to gets a registry in a `contract.worker.ts`, made from the call that `worker.ts` gives automations' `Judges`.
+On a session's worker it gives automations' `Judges`, and the core's `RuleHelpers` (`../agent/contract.rules.ts`): a rule of `../shared/rule.ts` asks a function that classifies yes or no, and notes each firing. The page shows them under Rules, at the functions' settings that hold for the session: how often each rule fired, with its newest ten lines.
 
 ## Limits
 

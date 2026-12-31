@@ -2,6 +2,7 @@
 import {
 	agentTool,
 	arr,
+	type IdOf,
 	int,
 	lit,
 	map,
@@ -49,6 +50,8 @@ export const Plans = functionsPlugin.remote("plans", {
 		ended: method(obj({ kind: Kind, provider: ProviderId, model: ModelId, why: union([str({ max: 300 }), nul()]) })),
 		/** The functions an agent may call. */
 		list: method(obj({}), arr(obj({ name: str(), kind: oneOf("text", "classify"), description: str() }))),
+		/** Notes that a rule fired at the session, where its functions' settings are. */
+		fired: method(obj({ rule: str({ max: 60 }), line: str({ max: 300 }) })),
 		/** Names the session `to`, if it is still called `from`. */
 		rename: method(obj({ from: str(), to: str() })),
 	},
@@ -82,4 +85,11 @@ export const Asked = functionsPlugin.remote("asked", {
 		/** `conversation` and `task` name the tool call: the server looks up itself whose message its run answers. */
 		setModel: method(obj({ conversation: ConversationKey, task: int(), model: Wanted }), ModelSet),
 	},
+});
+
+/** Trusted: a rule's firing noted on the functions' thing `thing`. */
+export const NoteFired = functionsPlugin.local("note-fired", {
+	version: 1,
+	params: { thing: str<IdOf<typeof FunctionsKind>>() },
+	members: { note: method(obj({ rule: str(), line: str() })) },
 });

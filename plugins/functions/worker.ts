@@ -54,6 +54,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
+import { RuleHelpers } from "../agent/contract.rules.ts";
 import { Judges } from "../automations/contract.worker.ts";
 import { readCommand } from "../shared/command-words.ts";
 import { asking, type FunctionAnswer, type FunctionCall } from "./ask.ts";
@@ -133,6 +134,20 @@ export default defineFacet((host) => {
 			const about = `What matters to them:\n${question}`;
 			const answer = await call({ name: "judge", input: news, about, conversation }, context);
 			return answer.kind === "text" ? answer.text : "";
+		});
+
+		part.contribute(RuleHelpers, {
+			classify: async ({ name, input, conversation }, context) => {
+				const said = await call({ name, input, conversation }, context);
+				if (said.kind !== "classify" || said.answer.type !== "bool")
+					throw refusal(`${name} is no function that classifies yes or no`);
+				return said.answer.probability;
+			},
+			fired: ({ rule, line }, context) =>
+				chord.root(
+					async (ctx) => void (await (await ctx.get(Plans, { session })).fired({ rule, line }, ctx)),
+					context,
+				),
 		});
 
 		/** What a function says of it beside the agent's work; nothing on any fault, which the settings tell of. */
