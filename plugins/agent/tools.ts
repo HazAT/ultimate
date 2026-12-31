@@ -235,6 +235,12 @@ const SETTINGS = {
 			"One command run in the project's folder after each landing, once the target moved and was pushed, such as a restart or a deploy. Empty: none",
 		),
 	),
+	files: opt(
+		described(
+			RepositoryFields.files,
+			"The whole list of files every coordinator gets whole in its context, relative to its worktree, read again before each turn, such as a maintainer's notes that `AGENTS.md` tells it to read first. Each costs its size in tokens on every turn; whoever may read a coordinator's chat reads them. Empty: none",
+		),
+	),
 };
 
 /** What `setup` refuses by itself (`wanted.ts`, `othersHere`). */

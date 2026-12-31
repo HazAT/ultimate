@@ -25,6 +25,7 @@ the outer one's, unless it gets its own. Its settings:
 | `isolate` | whether each branch gets a worktree of its own | on |
 | `worktrees` | where new worktrees go | `~/.local/share/ultimate-branches/<repository>/` |
 | `prefix` | what the git branches' names start with | `ultimate/` |
+| `files` | files every coordinator has whole in its context, paths relative to its worktree ([Files in the context](#files-in-the-context)) | none |
 
 A change of `isolate`, `worktrees` or `prefix` counts for branches started from then on. With **isolation off** a branch works in the repository's own
 folder. There is nothing to land then: it ends with a note of what it did.
@@ -39,7 +40,7 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
 
 | Tool | What it does |
 | --- | --- |
-| `start { title, topic?, prompt, why, machine?, files? }` | starts a branch. It knows only its `prompt`; `why` is for people, on its card |
+| `start { title, topic?, prompt, why, machine?, files? }` | starts a branch. It knows only its `prompt` and its `files`; `why` is for people, on its card |
 | `submit { divergence }` | from the branch: hands its commit to the lander, and says how the result differs from the task |
 | `conclude { branch?, note }` | ends a branch that won't land. A branch that was only to assess something ends itself so, with its report as the note |
 | `wait { branch?, for }` | records that a branch can't go on before another one has landed |
@@ -60,6 +61,15 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
   by their name, their words passed on from another chat, an automation, another session's agent, a branch's news, a report; none: its starter went on by itself. Nothing of it is the agent's word.
   *Why* is the agent's `why`, in its words for people. The landing's card names as "asked by" the people whose own words *who* holds. Branches from before show neither.
 - **A call cut off by a restart** may have started its branch all the same: `list` before starting it again.
+
+## Files in the context
+
+An agent gets a file whole in its context, without a call to read it and without deciding to, in two ways:
+
+- **For every coordinator of a project:** the setting `files`. Each is read from the coordinator's own folder before each turn, like `AGENTS.md`: an edit counts from the next turn, and a compaction loses none. A heading names them with their size in tokens; the handoff card's system prompt shows each. A new branch whose worktree lacks one after `setup` doesn't start, and says so; one that goes missing later says so in its place in the context, with what to do.
+- **For one handoff:** `start` takes `files`, as crew's `role` does for a helper. They are read in the starter's folder at the call, and follow the brief once, each tagged with its path. A file that can't be read refuses the call; together they may have 200,000 characters. The handoff card shows each beside the brief, folded, with its size.
+
+Paths are relative to the folder they are read in, without `..`; a link inside it is followed. What a file holds stands in that chat: whoever may read the chat reads it, also what git ignores. Every listed file costs its tokens on each turn.
 
 ## Landing
 

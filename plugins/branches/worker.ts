@@ -15,6 +15,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 	obj,
+	opt,
 	type PiRoamPrincipal,
 	reportError,
 	type SessionId,
@@ -22,8 +23,9 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { conversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
-import { chord } from "@earendil-works/pi-roam/v1/worker";
+import { chord, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import {
+	againAll,
 	againWhen,
 	answered,
 	defineTool,
@@ -33,11 +35,14 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ProjectSetup, RepositoryNow } from "../agent/contract.ts";
+import { about, tokensIn } from "../shared/figures.ts";
+import { projectFileText, type Read, readHanded, readInside } from "../shared/handed.ts";
 import { leave } from "../shared/leave.ts";
 import {
 	BranchState,
 	Cleanup,
 	ConcludeArgs,
+	Files,
 	isCoordinator,
 	Preview,
 	RepositoryKind,
@@ -71,14 +76,21 @@ export default defineFacet((host, self) => {
 		const nearest = things.at(-1);
 		if (nearest === undefined) return {};
 		const { ref } = nearest;
-		const branch = withTicks(ref, "work")?.mine;
+		const work = withTicks(ref, "work");
+		const branch = work?.mine;
 		const coordinates = isCoordinator(branch?.value ?? null);
 		return {
 			tools: [
 				...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
 				...(coordinates ? [settings(), { ...preview(), direct: true as const }] : []),
 			].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
-			...(branch && { again: againWhen([branch], isCoordinator) }),
+			...(work &&
+				branch && {
+					again: againAll(
+						againWhen([branch], isCoordinator),
+						againWhen([work.files], (files) => files.join("\n")),
+					),
+				}),
 			prompt: [
 				{
 					key: "branch",
@@ -89,10 +101,53 @@ export default defineFacet((host, self) => {
 						return branchText(mine, work.target.value, await quotes(() => work.quotes({}, context), context));
 					},
 				},
+				...(coordinates && work ? projectFiles(work.files.value) : []),
 			],
 		};
 	});
 });
+
+/**
+ * The files the project gives every coordinator, read from its folder for each request: a heading with their sizes, then
+ * a section for each, so that an edit sends only its own. One that can't be read says so in its place.
+ */
+function projectFiles(files: readonly string[]): PromptSection[] {
+	if (files.length === 0) return [];
+	const reads = new WeakMap<object, Promise<readonly Read[]>>();
+	const read = (input: PromptInput, context: Context) => {
+		const env = input.env;
+		if (env === undefined) return Promise.resolve([]);
+		const once = reads.get(input) ?? Promise.all(files.map((file) => readInside(env, file, context)));
+		reads.set(input, once);
+		return once;
+	};
+	const size = (file: Read) => ("text" in file ? about(tokensIn(file.text.length), "en") : "missing");
+	return [
+		{
+			key: "project_files",
+			tag: false,
+			render: async (input, context) => {
+				const found = await read(input, context);
+				if (found.length === 0) return undefined;
+				const listed = found.map((file) => `${file.path} (${size(file)} tokens)`).join(", ");
+				return `This project's Repository settings give every coordinator these files, read from your folder before each turn: they are below, so don't read them again. ${listed}.`;
+			},
+		},
+		...files.map(
+			(file): PromptSection => ({
+				key: `./${file}`,
+				tag: false,
+				render: async (input, context) => {
+					const found = (await read(input, context)).find(({ path }) => path === file);
+					return found && projectFileText(found);
+				},
+			}),
+		),
+	];
+}
+
+/** What a section's render gets. */
+type PromptInput = Parameters<PromptSection["render"]>[0];
 
 /**
  * What a coordinator calls directly. Pi Roam's `thingTools` takes only tools for scripts, so the part gives these to everyone:
@@ -152,7 +207,16 @@ function start() {
 			"submits it for landing. One way; answers at once. You get a message when it landed, stopped or was concluded. Answers `{ branch, gitBranch, title }`: " +
 			`\`title\` is the one taken, cut where yours was longer than ${TITLE_LIMIT} characters.`,
 		// The title without a limit: a long one is cut, not refused, as a refusal would send the whole brief back.
-		parameters: obj({ ...StartArgs, title: described(str({ min: 1 }), TITLE) }),
+		parameters: obj({
+			...StartArgs,
+			title: described(str({ min: 1 }), TITLE),
+			files: opt(
+				described(
+					Files,
+					"Files the new session gets whole after `prompt`, read now, relative to your working folder: name them instead of pasting them or telling it to read them. Each shows on its card with its size. One that can't be read refuses the start.",
+				),
+			),
+		}),
 		structuredOutputSchema: obj({ branch: str(), gitBranch: str(), title: str() }),
 		scope: "main",
 		// What a script's settled call keeps for its card (`start-card.tsx`): the arguments are cut there.
@@ -160,8 +224,10 @@ function start() {
 		execute: async (args, api, context) => {
 			const title = titleFor(args.title);
 			const conversation = conversationKey(api.conversationId);
+			const files = await readHanded(api.env, args.files ?? [], context);
 			const { branch, gitBranch } = await chord(
-				async (ctx) => (await mine(ctx)).start({ ...args, title, conversation, call: String(api.taskId) }, ctx),
+				async (ctx) =>
+					(await mine(ctx)).start({ ...args, files, title, conversation, call: String(api.taskId) }, ctx),
 				context,
 			);
 			return { ...answered({ branch, gitBranch, title }), details: { branch, title } };
@@ -300,7 +366,7 @@ function settings() {
 	return defineTool({
 		name: "settings",
 		description:
-			"Reads how this project lands, its Repository settings: checks with their limits in minutes, setup commands, push, target, isolation, how its app starts (`preview`) and what runs after a landing (`after`). " +
+			"Reads how this project lands, its Repository settings: checks with their limits in minutes, setup commands, push, target, isolation, how its app starts (`preview`), what runs after a landing (`after`) and the files every coordinator has in its context (`files`). " +
 			"You can't change them: tell whoever started you what should be different, and why. Everyone who reads here reads what you write of it.",
 		parameters: obj({}),
 		structuredOutputSchema: RepositoryNow,

@@ -42,15 +42,17 @@ export const SETTINGS_READ = ["target", "branches"] as const;
 const START_READ = ["settings"] as const;
 
 /** The settings as typed: numbers and lists as text. */
-type Draft = Omit<RepositorySettings, "checks" | "setup"> & {
+type Draft = Omit<RepositorySettings, "checks" | "setup" | "files"> & {
 	readonly checks: readonly { readonly command: string; readonly minutes: string }[];
 	readonly setup: string;
+	readonly files: string;
 };
 
-const draftOf = ({ checks, setup, ...settings }: RepositorySettings): Draft => ({
+const draftOf = ({ checks, setup, files, ...settings }: RepositorySettings): Draft => ({
 	...settings,
 	checks: checks.map(({ command, minutes }) => ({ command, minutes: String(minutes) })),
 	setup: setup.join("\n"),
+	files: files.join("\n"),
 });
 
 const FIRST: Draft = {
@@ -64,6 +66,7 @@ const FIRST: Draft = {
 	push: "",
 	preview: "",
 	after: "",
+	files: "",
 };
 
 /** The fields of `next` that aren't as in `now`. */
@@ -75,7 +78,7 @@ const differing = (next: Partial<Draft>, now: Partial<Draft>): Partial<Draft> =>
 	);
 
 /** What the server takes; `undefined` while a check's limit is none. */
-function inputOf({ checks, setup, ...draft }: Draft): RepositoryInput | undefined {
+function inputOf({ checks, setup, files, ...draft }: Draft): RepositoryInput | undefined {
 	const set = checks
 		.filter(({ command }) => command.trim() !== "")
 		.map(({ command, minutes }) => ({ command, minutes: Number(minutes) }));
@@ -91,8 +94,16 @@ function inputOf({ checks, setup, ...draft }: Draft): RepositoryInput | undefine
 		after: draft.after.trim(),
 		checks: set,
 		setup: setup.split("\n").filter((line) => line.trim() !== ""),
+		files: lines(files),
 	};
 }
+
+/** A list typed one to a line. */
+const lines = (text: string) =>
+	text
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line !== "");
 
 /** The make form, starting from the repository it overrides, else in the folder new sessions here start in. */
 export function RepositoryMake({ overrides, ...props }: MakeProps<RepositoryInput>) {
@@ -279,6 +290,19 @@ function Fields({
 					/>
 				</>
 			) : null}
+			<RowHeading>{t("files")}</RowHeading>
+			<RowNote>{below("files", t("filesLine"))}</RowNote>
+			<TextArea
+				aria-label={t("files")}
+				data-branches-field="files"
+				monospace
+				onValueChange={(files: string) => onChange?.({ ...draft, files })}
+				placeholder={t("filesNone")}
+				readOnly={onChange === undefined}
+				rows={2}
+				spellCheck={false}
+				value={draft.files}
+			/>
 		</>
 	);
 }

@@ -27,6 +27,7 @@ import {
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { FILES_MAX, PATH_MAX } from "../shared/handed.ts";
 import { messages } from "./messages.ts";
 import { branchesPlugin } from "./plugin.ts";
 
@@ -43,6 +44,8 @@ const Command = str({ min: 1, max: 4_000 });
 const Commands = arr(Command, { max: 50 });
 const BranchName = str({ min: 1, max: 200 });
 const Minutes = int({ min: 1, max: 600 });
+/** Files relative to a folder (`shared/handed.ts`). */
+export const Files = arr(str({ min: 1, max: PATH_MAX }), { max: FILES_MAX });
 
 /** How long a check may run where its owner set no limit, in minutes. */
 export const CHECK_MINUTES = 30;
@@ -88,6 +91,8 @@ export const RepositorySettings = obj({
 	preview: str(),
 	/** Run in `folder` once a landing moved the target (and pushed it), such as a restart; empty: none. */
 	after: str(),
+	/** Files every coordinator gets whole in its context, read from its folder before each turn, relative to it. */
+	files: arr(str()),
 });
 export type RepositorySettings = Static<typeof RepositorySettings>;
 
@@ -102,6 +107,7 @@ export const SettingName = oneOf(
 	"push",
 	"preview",
 	"after",
+	"files",
 );
 export type SettingName = Static<typeof SettingName>;
 /** Who changed a setting last, by their name then, and when. */
@@ -322,6 +328,8 @@ export const StartArgs = {
 		),
 	),
 };
+/** A file a start gives, read where its starter works. */
+export const HandedFile = obj({ path: str({ min: 1, max: PATH_MAX }), text: str() });
 export const SubmitArgs = { divergence: str({ min: 1, max: 10_000 }) };
 /** Ends a branch that won't land: `branch` is left out for the calling session's own. */
 export const ConcludeArgs = { branch: opt(BranchId), note: str({ min: 1, max: 10_000 }) };
@@ -361,6 +369,7 @@ const SETTINGS = {
 	/** Empty: none. */
 	preview: opt(str({ max: 4_000 })),
 	after: opt(str({ max: 4_000 })),
+	files: opt(Files),
 };
 /** What a new repository starts from; `folder` has no default. */
 export const RepositoryInput = obj({ folder: TypedPath, ...SETTINGS });
@@ -378,7 +387,7 @@ export type ListsBefore = Static<typeof ListsBefore>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 16, // who and why
+	version: 17, // files for coordinators
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.
@@ -402,13 +411,23 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		log: listOf(Logged),
 		/** The calling session's own branch; `null` for a session that is none. */
 		mine: union([Branch, nul()]),
+		/** For a branch's own agents: the files it gets in its context, relative to its folder. */
+		files: arr(str()),
 	},
 	methods: {
 		/**
 		 * Starts a branch for the calling session. Answers it as `starting`; what becomes of it is told in `conversation`,
 		 * the session's main one when left out.
 		 */
-		start: method(obj({ ...StartArgs, call: Call, conversation: opt(ConversationKey) }), Branch),
+		start: method(
+			obj({
+				...StartArgs,
+				files: opt(arr(HandedFile, { max: FILES_MAX })),
+				call: Call,
+				conversation: opt(ConversationKey),
+			}),
+			Branch,
+		),
 		/**
 		 * Queues the calling branch's committed work for landing. While an earlier commit still waits for an owner, the
 		 * new one takes its place. `at` is the calling tool call: where an owner's request shows its card.
@@ -455,7 +474,7 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["read", "mine", "start", "submit", "conclude", "wait", "tell", "preview", "quotes"],
+			gives: ["read", "mine", "files", "start", "submit", "conclude", "wait", "tell", "preview", "quotes"],
 			atLeast: participant,
 		},
 		edit: {

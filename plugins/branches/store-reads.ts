@@ -79,6 +79,7 @@ export function reads(
 					"push",
 					"preview",
 					"after",
+					"files",
 				],
 			},
 			{

@@ -104,7 +104,11 @@ it("does nothing for anybody's word but an owner's own", async () => {
 	};
 	// The first is refused before the tool is asked: an Admin who is no owner may write in that session.
 	for (const [what, start] of Object.entries(starts))
-		assert.match(await ran([setUp("no")], start), /only an owner's own message here|no owner of this Pi/, what);
+		assert.match(
+			await ran([setUp("no")], start),
+			/only an owner's own message or answer here|no owner of this Pi/,
+			what,
+		);
 	await w.asOwner(async (ctx) => {
 		const share = withTicks(await ctx.get(Workspace, { workspace: global }), "share")!;
 		await share.setRole({ party: { kind: "person", person: ada.person }, role: "admin" }, ctx);
@@ -119,7 +123,18 @@ it("does nothing for anybody's word but an owner's own", async () => {
 		await w.say(global, "Look at the other one too", bob);
 		writeFileSync(at("go"), "");
 	});
-	assert.match(both, /more than one owner/);
+	assert.match(both, /more than one person wrote/);
+	// An owner's message with their schedule's beside it: a schedule's word is no message of theirs.
+	const waitFired = callAnswer("bash", {
+		command: `touch ${at("fired")}; while [ ! -e ${at("go-fired")} ]; do sleep 0.1; done`,
+	});
+	const mixed = await ran([waitFired, setUp("no")], async () => {
+		await w.say(global, "Set up a project in no");
+		await appears(at("fired"));
+		await starts["an owner's schedule"]!();
+		writeFileSync(at("go-fired"), "");
+	});
+	assert.match(mixed, /not only a person's messages came/);
 	assert.deepEqual(await projects(), before);
 	assert.equal(existsSync(at("no")), false);
 });
