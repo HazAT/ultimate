@@ -35,7 +35,7 @@ export type ToolRule = Rule<ToolHookCall> & {
 
 export type AnswerRule = Rule<AssistantMessage> & {
 	readonly tool?: undefined;
-	/** `continue`: the run goes on with these words, once; the next answer stands. `do`: done beside it, the answer stands. */
+	/** `continue`: the run goes on with these words after "A rule of the harness: ", once; the next answer stands. The page shows them as the agent's input, with no sender block: Durable's continue can't name one. `do`: done beside it, the answer stands. */
 	readonly act:
 		| { readonly continue: string }
 		| { readonly do: (answer: AssistantMessage, api: HookApi, context: Context) => Promise<void> };
@@ -64,7 +64,6 @@ type Decision = { readonly pass: true } | { readonly block: string } | { readonl
 export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: RegistryValue<RuleHelp | undefined>) {
 	/** `<conversation> <rule>`: its last firing there refused the call, or had the run go on. */
 	const once = new Set<string>();
-	const sender = `<sender kind="plugin" plugin="${plugin}" name="Rules"/>`;
 
 	/** Whether `rule` acts on `seen`: its check found something and its model, if it has one, agrees. Notes why not. */
 	async function fires<Seen>(rule: Rule<Seen>, seen: Seen, api: HookApi, context: Context) {
@@ -75,22 +74,24 @@ export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: 
 			once.delete(key);
 			return undefined;
 		}
+		// Awaited: a refused call's invocation ends with its answer, and what it started with it.
 		const note = (did: string) =>
-			void help.value
-				?.fired({ rule: rule.name, line: `${found}: ${did}`, conversation }, context)
-				.catch((error) => reportError(`${plugin}: noting rule ${rule.name}`, error, context));
+			(
+				help.value?.fired({ rule: rule.name, line: `${found}: ${did}`, conversation }, context) ?? Promise.resolve()
+			).catch((error) => reportError(`${plugin}: noting rule ${rule.name}`, error, context));
 		if (rule.classify !== undefined) {
 			const { name, input, least } = rule.classify;
 			const yes = await (
 				help.value?.classify({ name, input: input(seen), conversation }, context) ??
 				Promise.reject(new Error("no plugin offers a model for it"))
 			).catch((error: unknown) => {
-				note(`let pass, its model gave no answer (${error instanceof Error ? error.message : String(error)})`);
-				return undefined;
+				return note(
+					`let pass, its model gave no answer (${error instanceof Error ? error.message : String(error)})`,
+				).then(() => undefined);
 			});
 			if (yes === undefined) return undefined;
 			if (yes < least) {
-				note(`let pass, its model said ${yes.toFixed(2)}`);
+				await note(`let pass, its model said ${yes.toFixed(2)}`);
 				return undefined;
 			}
 		}
@@ -128,11 +129,11 @@ export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: 
 						if ("do" in rule.act) {
 							const done = rule.act.do;
 							await safely(rule, () => done(answer, api, context), context);
-							fired.note("done");
-						} else if (fired.again) fired.note("the answer stands, as the run went on once already");
+							await fired.note("done");
+						} else if (fired.again) await fired.note("the answer stands, as the run went on once already");
 						else {
-							fired.note("the run goes on");
-							return { kind: "continue", continue: `${sender}${rule.act.continue}` } as const;
+							await fired.note("the run goes on");
+							return { kind: "continue", continue: `A rule of the harness: ${rule.act.continue}` } as const;
 						}
 					}
 					return undefined;
@@ -145,14 +146,14 @@ export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: 
 		const fired = await safely(rule, () => fires(rule, call, api, context), context);
 		if (fired === undefined) return { pass: true };
 		if ("arguments" in rule.act) {
-			fired.note("changed the call");
+			await fired.note("changed the call");
 			return { arguments: rule.act.arguments(call) };
 		}
 		if (fired.again) {
-			fired.note("let pass, as it was refused once already");
+			await fired.note("let pass, as it was refused once already");
 			return { pass: true };
 		}
-		fired.note("refused");
+		await fired.note("refused");
 		return { block: rule.act.refuse };
 	}
 
