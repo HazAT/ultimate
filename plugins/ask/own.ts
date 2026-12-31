@@ -48,12 +48,12 @@ export const Asks = askPlugin.remote("asks", {
 		),
 		/**
 		 * What waits for an answer of `to` (left out: everybody who may write here), the newest first: questions and to-dos of
-		 * this session, but its own questions where a new one takes their place, and of sessions whose chat is no Private one
+		 * this session, but its own questions where a new `question` takes their place, and of sessions whose chat is no Private one
 		 * and everybody who reads here may read. `place`: that session's name, empty for this one; `names`: of those of `to`
 		 * it waits for.
 		 */
 		waiting: method(
-			obj({ to: opt(arr(PersonId)) }),
+			obj({ to: opt(arr(PersonId)), question: bool() }),
 			arr(obj({ request: str(), place: str(), names: str(), gist: str() })),
 		),
 	},

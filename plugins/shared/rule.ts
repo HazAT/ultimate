@@ -99,6 +99,8 @@ export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: 
 			});
 			if (yes === undefined) return undefined;
 			if (yes < least) {
+				// Nothing it acts on: the next call it does act on is refused anew.
+				once.delete(key);
 				await note(`let pass, its model said ${yes.toFixed(2)}`);
 				return undefined;
 			}

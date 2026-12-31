@@ -259,7 +259,8 @@ export default defineFacet((host) => {
 		const refused = (why: string): Plan => ({ kind: "refused", why });
 		const settings = await settingsAt(session, root);
 		if (settings === undefined) return refused("Functions are disabled here.");
-		const found = (await filesOf(session, root)).find((own) => own.name === name);
+		// One the harness asks is Ultimate's own: a project's file of that name is no stand-in for it.
+		const found = isClassify(name) ? undefined : (await filesOf(session, root)).find((own) => own.name === name);
 		const asked =
 			found?.asked ??
 			(isShipped(name)
@@ -270,7 +271,7 @@ export default defineFacet((host) => {
 		if (asked === undefined && found?.fault)
 			return refused(`${FOLDER}/${name}.md, as it landed, can't be used: ${found.fault.en}`);
 		if (asked === undefined) return refused(`There is no function ${name}. Call without a name for the list.`);
-		const switched = isClassify(name) && found === undefined ? (CLASSIFIES[name].switchedBy ?? name) : name;
+		const switched = isClassify(name) ? (CLASSIFIES[name].switchedBy ?? name) : name;
 		if (settings.off.includes(switched)) return refused(`The function ${switched} is switched off here.`);
 		const model = asked.kind === "text" ? settings.model : settings.classifier;
 		if (model === null)

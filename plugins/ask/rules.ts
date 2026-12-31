@@ -24,7 +24,10 @@ const askedAlready = (tool: string, what: (args: Args) => string | undefined): T
 		const waiting = await chord(async (ctx) => {
 			const { principal } = ctx;
 			if (principal?.kind !== "worker") throw new Error("ask: a session's worker asks this");
-			return (await ctx.get(Asks, { session: principal.session })).waiting(to.length > 0 ? { to } : {}, ctx);
+			return (await ctx.get(Asks, { session: principal.session })).waiting(
+				{ ...(to.length > 0 && { to }), question: tool === ASK },
+				ctx,
+			);
 		}, context);
 		if (waiting.length === 0) return undefined;
 		const here = waiting.filter(({ place }) => place === "").length;

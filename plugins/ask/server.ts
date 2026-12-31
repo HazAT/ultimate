@@ -14,6 +14,7 @@ import {
 	type PersonId,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	type RequestId,
 	RequestInbox,
 	type SessionId,
 	type Static,
@@ -75,10 +76,10 @@ export default defineFacet((host, self) => {
 	});
 });
 
-/** The most requests read of each person's Inbox, the newest first. */
-const WAITING = 50;
-/** What an agent waits for of people: a note waits for nobody. */
-const WAITS = [AskRequest.name, RunRequest.name, PluginRunRequest.name, DoRequest.name];
+/** The most requests read of each person's Inbox, the newest first, before those that may not stand here are left out. */
+const WAITING = 1_000;
+/** What an agent waits for of people: a note waits for nobody, and what a plugin asks stands in the Inbox alone. */
+const WAITS = [AskRequest.name, RunRequest.name, DoRequest.name];
 
 /** Everybody with a role on this Pi who may write in `session`'s chat: whom a card without `to` may reach. */
 async function writersOf(session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<PersonId[]> {
@@ -220,10 +221,10 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 						}
 						return { closed, open: left, answers };
 					}, ctx),
-				waiting: ({ to }, ctx) =>
+				waiting: ({ to, question }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const host = runtime.value.host;
-						const replaces = !(await isStanding(session, runtime.value, root));
+						const replaces = question && !(await isStanding(session, runtime.value, root));
 						const people = await root.get(People, {});
 						const found = new Map<string, { request: string; place: string; names: string[]; gist: string }>();
 						/** Whether what `other` asks may stand here: not where a reader here couldn't open it. */
@@ -233,8 +234,18 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 							(!(await isPrivate(other, root)) && (await everyReader(other, session, root)));
 						for (const person of to ?? (await writersOf(session, root))) {
 							const name = (await people.named({ person }, root))?.name ?? "";
-							const { rows } = await host.root(
-								async (as) => (await as.get(RequestInbox, {})).actionablePage({ limit: WAITING }, as),
+							const rows = await host.root(
+								async (as) => {
+									const inbox = await as.get(RequestInbox, {});
+									const all = [];
+									let after: RequestId | undefined;
+									do {
+										const page = await inbox.actionablePage({ limit: 100, ...(after && { after }) }, as);
+										all.push(...page.rows);
+										after = page.next;
+									} while (after !== undefined && all.length < WAITING);
+									return all;
+								},
 								root,
 								{ principal: { kind: "person", person, name } },
 							);
