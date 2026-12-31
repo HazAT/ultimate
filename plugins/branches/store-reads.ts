@@ -46,6 +46,7 @@ type Reads =
 	| "queue"
 	| "landings"
 	| "backgroundRuns"
+	| "lastChecks"
 	| "record"
 	| "repository"
 	| "underWay"
@@ -134,6 +135,20 @@ export function reads(
 			{ map: runOf },
 			{ ofRepository: ({ repository }: { repository: RepositoryId }) => runsOf(repository) },
 		),
+		lastChecks: ({ repository }, ctx) =>
+			self.tx(async (tx) => {
+				const [row] = (await tx.page(background, runsOf(repository), 1)).items;
+				if (row === undefined) return null;
+				const { state, why, commit, reason, queuedAt, endedAt, logs } = row;
+				const steps = row.steps.map(({ kind, command, state, took }, at) => ({
+					kind,
+					command,
+					state,
+					took,
+					log: logs.find((file) => file.endsWith(`-${at}.log`)) ?? "",
+				}));
+				return { state, why, commit, reason, queuedAt, endedAt, steps };
+			}, ctx),
 		record: ({ repository, submission }, ctx) =>
 			self.tx(async (tx) => {
 				const row = await tx.get(submissions, { submission });

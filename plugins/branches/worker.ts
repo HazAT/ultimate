@@ -62,7 +62,7 @@ import {
 } from "./contract.ts";
 import { titleFor } from "./labels.ts";
 import { asideText, isAside, NoteEntry, newsKindOf, newsOf } from "./news.ts";
-import { Chat, ChatArgs, LISTED, Listed, Notes, refused, repositoryOf, Told } from "./own.ts";
+import { Chat, ChatArgs, LastChecks, LISTED, Listed, Notes, refused, repositoryOf, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { branchText } from "./prompt.ts";
 import { RULES } from "./rules.ts";
@@ -336,9 +336,9 @@ function list() {
 		description:
 			`Lists the branches this session started, its own and others it may open, newest first (${LISTED} at most; ` +
 			"`more` says there are others). `reason` and `output` say why one was refused, stopped or waits (for people, for another), with the check's last lines. One " +
-			"that is `private` can't be opened by everyone who reads here: don't name it or its work.",
+			"that is `private` can't be opened by everyone who reads here: don't name it or its work. For @ultimate, `background` is the newest run of the background checks: its state, each step's time in ms and its whole log.",
 		parameters: obj({}),
-		structuredOutputSchema: obj({ branches: arr(Listed), more: bool() }),
+		structuredOutputSchema: obj({ branches: arr(Listed), more: bool(), background: opt(LastChecks) }),
 		scope: "main",
 		replay: "safe",
 		execute: async (_args, _api, context) =>
@@ -398,7 +398,7 @@ function checkNow() {
 		name: "check-now",
 		description:
 			"For @ultimate: runs this project's background checks on the target's newest commit as soon as the lander is idle, as after a fix of what failed there. " +
-			"One that waits or runs already is answered instead. Answers the run; you are woken if it fails where the last passed, and get a note when they pass again.",
+			"One that waits or runs already is answered instead. Answers the run; when it ends you are woken if it failed, and get a note with each check's time and log if it passed. `list`'s `background` shows how the newest run stands.",
 		parameters: obj({}),
 		structuredOutputSchema: BackgroundRun,
 		scope: "main",
