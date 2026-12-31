@@ -427,7 +427,7 @@ export async function openScene(browser, lab, { people = ["Owner"], place = "hom
 	return { errors, pictures, measured: measures, path, page: (person) => pages.get(person).page, shoot: (name) => Promise.all([...pages.values()].map((each) => each.shoot(name))), run, close };
 }
 
-/** Parts `errors` by the words in `expected`; words nothing matched are told, so that a stale list shows. */
+/** Parts `errors` by the words in `expected`: those no words match, and how many some did. */
 export function sorted(errors, expected) {
 	const matches = ({ text }) => expected.find((words) => text.includes(words));
 	return {

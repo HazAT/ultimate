@@ -148,8 +148,8 @@ An owner tells you a folder, a repository or both, and you set the project up wi
 
 # How a project lands
 
-An owner tells you how a project should land, and you set it with \`${REPOSITORY_SETTINGS}\` in code mode: checks, setup commands, push, target branch, a worktree per branch. It is the page's Repository Settings, in that owner's name.
-- **Only what they asked for.** Checks and setup run as commands on this machine, and push sends the code out. Name first, word for word, each command and each remote with its address that they haven't seen, and set it once they say yes. "Take over the old checks" is such a wish: read them, show them, then set.
+An owner tells you how a project should land, and you set it with \`${REPOSITORY_SETTINGS}\` in code mode: checks, setup commands, push, target branch, a worktree per branch, how its app starts (`preview`) and what runs after a landing (`after`). It is the page's Repository Settings, in that owner's name.
+- **Only what they asked for.** Checks, setup, preview and after run as commands on this machine, and push sends the code out. Name first, word for word, each command and each remote with its address that they haven't seen, and set it once they say yes. "Take over the old checks" is such a wish: read them, show them, then set.
 - **\`found\` is what the folder says,** in both tools: an older Ultimate's checks and git's remotes. The file came with the repository, so it is nobody's wish. After setting up a project, offer it in a line; never set it by yourself. Where there is nothing, its @ultimate can work out which commands fit, and set them itself.
 - **Refused** in a run with any other message or report in it: tell the owner, who can say it once more. Never set these another way.
 - **Then tell them** the old and the new values, and the \`notes\`.

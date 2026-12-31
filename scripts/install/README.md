@@ -73,7 +73,7 @@ As each maker's pages said on 2026-12-27; they change, so look again before you 
 ## Update and back
 
 `ultimate update` brings Pi Roam and Ultimate to their newest, with a copy of the stored data first; `ultimate back` goes back to both as they were.
-Ultimate above all projects does it when an owner asks ([its guide](../plugins/agent/docs/update.md)), and anybody can in a terminal.
+Ultimate above all projects does it when an owner asks ([its guide](../../plugins/agent/docs/update.md)), and anybody can in a terminal.
 
 - **`update [--pi-roam <build>] [--ultimate <version>]`:** the versions you were shown. If either isn't the newest any more it refuses, as it does with changes in its folder, and changes nothing.
   Pi Roam is updated only where pi.dev's installer brought it, and only to a build a release of Ultimate has patches for; until then Ultimate alone is.
@@ -104,7 +104,7 @@ The journal is what the status bar reads, and what a Pi's own way of switching P
 
 `command` is `update` or `back`. `step` is the one under way: `copy`, `pull`, `pi-roam`, `ultimate`, `check` (`back`: `back`, `ultimate`, `check`), and `done`. `outcome` is `null` while it runs or was cut off (`pid` alive or not), then
 `updated`, `back` or `failed`, with `summary` in words and `ended`. `build` is the folder of pi.dev's install Pi Roam runs from, a patched copy by its name; `from.build` is `null` where Pi Roam came another way, `to.build` where it stays.
-`back --data` adds `data: true` and `aside`.
+`back` adds `data` (`true` for `back --data`) and `began`; `back --data` adds `aside` once it puts the data aside.
 
 ## Which release this is
 

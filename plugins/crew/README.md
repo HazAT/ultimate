@@ -171,8 +171,8 @@ In this project a query without an index is a P1.
 
 ## The Agents page
 
-Each project with @ultimate has a row "Agents" in the sidebar: @ultimate, coordinator (the agent of a branch), its specialists, each the way to its own page, the five helpers and the project's own, each with what it is for, its tools and,
-for helpers, its model. Everybody who sees the project sees that; the prompts are for Editors and up. A helper's role also stands in its first message, which everyone
+Each project with @ultimate has a row "Agents" in the sidebar: @ultimate, coordinator (the agent of a branch), its specialists, each the way to its own page, the five helpers and the project's own, each with what it is for, its tools and
+its model; an Editor chooses a specialist's there. Everybody who sees the project sees that; the prompts are for Editors and up. A helper's role also stands in its first message, which everyone
 who may open its tab can read.
 
 ## Tests in the background
@@ -247,12 +247,12 @@ A session of the Pi's own beside Ultimate above all projects, which owners alone
 `ultimate__crew__tools__report({ message })`, into Ultimate's long chat as the side chat's agent's words, which wake it: advice, never an owner's word, also where it quotes one. Ultimate keeps in its memory what it judges should last, and may answer once.
 
 - **Checked by the server at each call,** as for reading chats: the session is beside Ultimate now (at the top of the Pi, where Ultimate stands, and nobody but owners may read it), the call is in its main conversation, and owners alone had a hand in the run. Reads are looked at again before they go back, and a report right before it is sent. Shared with somebody who is no owner, or moved into a project, it has none of this from the next call on; its tools go at its next request.
-- **Not given, though Ultimate has them:** writing the memory (`remember`: Ultimate alone keeps it, from the reports), `compact` (Ultimate's own chat), and what changes the Pi or speaks for an owner elsewhere: `pass_on`, `link`, model families, setting up projects and their repository settings, Admin of the Pi and reaching any session on an owner's word. Those hang on Ultimate's own guard (its Admin row and the yes of the owner who made it); a second session holding them would be a second way past it. A side chat reports what is wanted, and Ultimate does it.
+- **Not given, though Ultimate has them:** writing the memory (`remember`: Ultimate alone keeps it, from the reports), `compact` (Ultimate's own chat), and what changes the Pi or speaks for an owner elsewhere: `pass_on`, `link`, setting up projects and their repository settings, Admin of the Pi and reaching any session on an owner's word. Those hang on Ultimate's own guard (its Admin row and the yes of the owner who made it); a second session holding them would be a second way past it. A side chat reports what is wanted, and Ultimate does it.
 - **A side chat of a project's @ultimate** stays as it was: a draft the person sends.
 
 ## A person's words passed on
 
-A project's @ultimate and Ultimate above all projects pass a person's words on to another project's @ultimate, or to Ultimate, with `ultimate__crew__tools__pass_on({ to, note })`, so that nobody asks them twice (`pass.ts`).
+A project's @ultimate and Ultimate above all projects pass a person's words on to another project's @ultimate, or to Ultimate, with `ultimate__crew__tools__pass_on({ to, note, steer? })`, so that nobody asks them twice (`pass.ts`).
 
 - **The run is the proof.** The server takes the words of the one person whose own message or card answer the run answers, with the card's questions; the agent names only where to and adds its note. A run that answers another person, another agent or an automation too passes nothing. A card that ended a run answered what that run read, so the answer to a card asked about another agent's report counts alone; what came in after the card still counts. This holds for every tool that asks whose words a run answers.
 - **Refused** for words from a Private chat, where somebody who reads the target may not read the chat they were said in, where that person may not write in the target, back into the project they were said in, and where the run answers words said in more than one chat (typed there and passed on there, say), so that each of these checks sees the one place they all come from. Ultimate's own chat is Private so that only owners read it: an owner's own typed message there passes on all the same, as only it is copied, and only to where that owner may write. A card answer there is refused, as its options and questions are the agent's words for owners: the agent asks the owner to say it in a message.

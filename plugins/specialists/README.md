@@ -38,7 +38,7 @@ what it is for, its measures, what was tried. Read `designs/hardware.md` first.
 - **`name`:** what people read, at most 24 characters. Left out, it is the file's name, so a file whose name is longer needs it.
 - **`description`:** what it is for, in a line of at most 200 characters without `<` or `>`. The sidebar cuts it after about 25.
 - **`sign`:** `star` (left out), `pen`, `film`, `cube`, `game`, `music`, `camera`, `book`, `chart`, `code`, `globe` or `wrench`.
-- **`family`:** the model family its new chats start on, `review`, `fast`, `tiny` or `design` ([crew](../crew/README.md#model-families)). Left out, or where none is set, they start as new sessions of the project do.
+- **`family`:** the model family its new chats start on, `review`, `fast`, `tiny` or `design` ([crew](../crew/README.md#model-families)). Left out, or where none is set, they start as new sessions of the project do. A model an Editor chooses for it on the Agents page ([crew](../crew/README.md#the-agents-page)) comes first.
 - **`skills`:** the names of the skills it is told of, of those the project's agents get: the repository's `.pi/skills/` and `.agents/skills/` ([setup](../setup/README.md#skills)). A skill for it alone goes
   there too, named only here; the project's other agents see it listed. Others aren't listed to it. One that isn't found is named to it as missing. Its context's details say which it has.
 - **`tools`:** any of `read`, `bash`, `write`, `edit`, and tool groups by the name agents see, such as `mcp__printer` or `pi__canvas__board`, or
@@ -156,7 +156,7 @@ By the role in the project; a guest of one chat sees that one alone, and has no 
 | --- | --- | --- | --- |
 | See them, and the chats one may open | yes | yes | yes |
 | Write in a chat, read what they remember | no | yes | yes |
-| Start a chat, also from an app, read a text, delete a memory | no | no | yes |
+| Start a chat, also from an app, read a text, delete a memory, choose its model on the Agents page | no | no | yes |
 
 ## When it is off
 

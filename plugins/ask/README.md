@@ -47,7 +47,7 @@ Inbox's History, also once their role is gone.
 
 ## What people do themselves
 
-The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, message?, chat?, to? })`, called directly. It doesn't end the run, several stand side by side, and a message in the chat closes none.
+The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, message?, chat?, note?, to? })`, called directly. It doesn't end the run, several stand side by side, and a message in the chat closes none.
 
 - **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal in a tab beside the chat and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**. **Done quietly** closes any of them as done without waking the agent; a small line below the keys says so. Above the keys a field takes words for the agent: they go with Dismiss or Done (with Done quietly too, read only when the agent looks), stand in the closed card for its readers, and wait on that device, across a reload, until they are sent.
 - **Nothing runs before somebody presses Run**, and it runs once: who presses first has it, everybody else sees who that is. If the machine's name or the folder is another one by then, nothing runs and the card shows the new one.

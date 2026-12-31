@@ -52,7 +52,7 @@ function parsed(args) {
 	const [pi, name, ...rest] = args.filter((arg) => !options.includes(arg));
 	if (flags.length > 1 || (pi !== undefined && (pi !== "--pi" || !name || rest.length > 0))) {
 		console.error(
-			"usage: ultimate [--without-patches] [--yes] [--pi <name>]\n       ultimate status [--pi <name>]\n       ultimate repair [--pi <name>]\n       ultimate undo [--patches | --all] [--pi <name>]\n       ultimate update | back … (`ultimate update --help`)\nThe Ultimate app of version 1 starts with: npx ultimate@1",
+			"usage: ultimate [--without-patches] [--yes] [--pi <name>]\n       ultimate status [--pi <name>]\n       ultimate repair [--pi <name>]\n       ultimate undo [--patches | --all] [--pi <name>]\n       ultimate update [--pi-roam <build>] [--ultimate <version>] [--status] [--pi <name>]\n       ultimate back [--data] [--status] [--pi <name>]\nThe Ultimate app of version 1 starts with: npx ultimate@1",
 		);
 		process.exit(2);
 	}

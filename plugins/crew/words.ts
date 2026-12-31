@@ -10,7 +10,7 @@ export function endText({ outcome, reason, command, folder, ms, tail, log }: Tes
 		"cut-off":
 			reason !== ""
 				? `${reason}, a person here, stopped the test run after ${duration(ms)}. It neither passed nor failed. Don't start the same again unless they ask for it.`
-				: "The test run was cut off by a restart of Pi or of its Crew plugin and its processes were ended. It neither passed nor failed: start it again if you still need the result.",
+				: "The test run was cut off by a restart of Pi and its processes were ended. It neither passed nor failed: start it again if you still need the result.",
 	}[outcome];
 	return [
 		head,

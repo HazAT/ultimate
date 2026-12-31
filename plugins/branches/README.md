@@ -35,15 +35,16 @@ on. **Save** sends only what was typed, so it takes back nothing that changed me
 ## Starting
 
 People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode. A branch's own session calls
-`submit`, `conclude` and `tell` directly, under the same names; a script can still call them:
+`submit`, `conclude`, `tell` and `preview` directly, under the same names; a script can still call them:
 
 | Tool | What it does |
 | --- | --- |
-| `start { title, topic?, prompt, why, machine? }` | starts a branch. It knows only its `prompt`; `why` is for people, on its card |
+| `start { title, topic?, prompt, why, machine?, files? }` | starts a branch. It knows only its `prompt`; `why` is for people, on its card |
 | `submit { divergence }` | from the branch: hands its commit to the lander, and says how the result differs from the task |
 | `conclude { branch?, note }` | ends a branch that won't land. A branch that was only to assess something ends itself so, with its report as the note |
 | `wait { branch?, for }` | records that a branch can't go on before another one has landed |
 | `tell { text }` | from the branch: leaves its starter a note that wakes nobody |
+| `preview {}` | from the branch, where the project sets how its app starts: starts it from the branch's worktree and answers its address |
 | `list {}` | the branches, with the reason why one was refused, stopped or waits |
 | `settings {}` | for a coordinator: how the project lands, to read alone |
 | `chat { branch, after?, project? }` | for @ultimate, and with `project` for Ultimate above all projects: what was said in a finished branch |
@@ -142,7 +143,7 @@ A branch has stopped when its session works no more and nothing of it is on the 
 | A person stopped it | after a minute | nothing |
 | Its landing was refused and it works on that | nothing | nothing |
 
-- **Talking with a person** is no stop: a branch somebody brainstorms with lands nothing yet, and only they can move it. Its last input has to be a person's message, typed in its chat; an agent's, a plugin's, an answer to its question or words passed on from elsewhere don't count. Once its landing was refused it stops as above, also when a person wrote last.
+- **Talking with a person** is no stop: a branch somebody brainstorms with lands nothing yet, and only they can move it. Its last input has to be a person's message, typed in its chat; an agent's, a plugin's, an answer to its question or words passed on from elsewhere don't count. Once its landing was refused, its starter hears as above also when a person wrote last, and no owner is asked.
 - **No stop** is waiting for a person's answer, a test run of `ultimate.crew`, a subagent, a branch it started, or another branch it was said to wait for.
 - **In the Inbox**, **Try again** tells the branch to go on. **Leave it** changes nothing, and nobody is asked about this stop again.
 - **Settling it** is up to whoever started the branch: conclude it, tell its session what to do, or record with `wait` what it waits for. After 10 minutes without that the sidebar calls it stuck.
