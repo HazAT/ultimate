@@ -268,6 +268,12 @@ function Actions({ chat, held, onShow, todo, view }: Parts & { readonly chat: Ch
 							disabled={action.pending}
 							maxLength={WORDS_MAX}
 							onChange={(event) => setWords(event.target.value)}
+							onKeyDown={(event) => {
+								// Enter sends the words with Done, as the question card's fields send; Shift+Enter breaks the line.
+								if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+								event.preventDefault();
+								if (words.trim() !== "" && !action.pending) void act("done");
+							}}
 							placeholder={t("wordsPlaceholder")}
 							rows={1}
 							value={words}

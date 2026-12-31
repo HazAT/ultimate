@@ -160,7 +160,8 @@ export function AnswerCard({
 		event.preventDefault();
 	};
 	const noteKey = (event: FieldEvent<HTMLDivElement>) => {
-		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void send();
+		// Enter sends from here as from the card's other fields; Shift+Enter breaks the line.
+		if (event.key === "Enter" && !event.shiftKey) void send();
 		else if (event.key === "Escape") event.currentTarget.blur();
 		else return;
 		event.preventDefault();
@@ -195,7 +196,20 @@ export function AnswerCard({
 	};
 	const hints = useCardKeys(ask, root, view.mayAnswer && !phone, onKey);
 	const keys = [0, 1].flatMap((at) => keyOf(shown, at) ?? []);
-	const mod = /Mac|iP/.test(navigator.platform) ? "⌘" : "Ctrl";
+	// A card that comes while nobody types gives its text question the focus, so that words typed or dictated next, and
+	// the Enter after them, are its answer. Not from a message box that holds words, nor on a phone, where the focus
+	// would raise the keyboard.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once, as the card becomes the one that takes the keys.
+	useEffect(() => {
+		if (!hints || shown.kind !== "text") return;
+		const focused = document.activeElement;
+		const waiting = focused === null || focused === document.body;
+		// Elanor's field says `data-empty` while it holds nothing.
+		if (!waiting && !focused.matches("[data-composer] [data-empty]")) return;
+		root
+			?.querySelector<HTMLElement>(`[data-ask-question="${current}"] [data-ask-field]`)
+			?.focus({ preventScroll: true });
+	}, [hints]);
 	const card = (
 		<div data-ask-card={ask} data-ask-keys={hints ? "" : undefined} ref={setRoot}>
 			<Attachers ask={ask} conversation={conversation} session={session} />
@@ -252,11 +266,7 @@ export function AnswerCard({
 								{keys.length > 0 ? <Hint keys={keys}>{t("keyChoose")}</Hint> : null}
 								{questions.length > 1 ? <Hint keys={["↑", "↓"]}>{t("keyMove")}</Hint> : null}
 								<Hint keys={["↵"]}>{last ? t("keySend") : t("keyNext")}</Hint>
-								{draft.note === "" ? (
-									<Hint keys={["/"]}>{t("keyNote")}</Hint>
-								) : (
-									<Hint keys={[mod, "↵"]}>{t("keySendFromNote")}</Hint>
-								)}
+								<Hint keys={["/"]}>{t("keyNote")}</Hint>
 								{labelsOf(shown, draft.picks[current]).length > 0 ? (
 									<Hint keys={["esc"]}>{t("keyClear")}</Hint>
 								) : null}

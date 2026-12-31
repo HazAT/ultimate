@@ -19,7 +19,8 @@ chat sees the question, the answer and who gave it. What only a person can do, a
   you typed and the files that had arrived stay.
 - **Your draft** is yours alone, and is there on your other devices too. If the card closes while you type, your words stay below it to copy.
 - **Keys:** 1–9 or an option's letter chooses, ↑ and ↓ move, Enter goes on or sends, Shift+Enter sends at once, `/` goes to the note, Esc clears an answer. While Undo
-  fills, Esc or `u` takes the answer back. The newest open card takes them, while no field has the focus. In the note, Enter breaks a line and Ctrl or ⌘ with Enter sends.
+  fills, Esc or `u` takes the answer back. The newest open card takes them, while no field has the focus. In each field, the note too, Enter goes on or sends and Shift+Enter breaks a line, on a phone's keyboard too.
+  A card whose open question wants words takes the focus as it comes, unless somebody types elsewhere or it is a phone: words typed or dictated next, and the Enter after them, answer it.
 
 ## For agents
 
@@ -49,7 +50,7 @@ Inbox's History, also once their role is gone.
 
 The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, message?, chat?, note?, to? })`, called directly. It doesn't end the run, several stand side by side, and a message in the chat closes none.
 
-- **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal in a tab beside the chat and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**. **Done quietly** closes any of them as done without waking the agent; a small line below the keys says so. Above the keys a field takes words for the agent: they go with Dismiss or Done (with Done quietly too, read only when the agent looks), stand in the closed card for its readers, and wait on that device, across a reload, until they are sent.
+- **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal in a tab beside the chat and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**. **Done quietly** closes any of them as done without waking the agent; a small line below the keys says so. Above the keys a field takes words for the agent: they go with Dismiss or Done (Enter in the field is Done, or Already done; Shift+Enter breaks a line) (with Done quietly too, read only when the agent looks), stand in the closed card for its readers, and wait on that device, across a reload, until they are sent.
 - **Nothing runs before somebody presses Run**, and it runs once: who presses first has it, everybody else sees who that is. If the machine's name or the folder is another one by then, nothing runs and the card shows the new one.
   If the server is cut off in the moment it starts, it never starts a second time by itself: where its terminal is gone, the card and the agent say that nobody knows how it ended.
 - **The terminal** is a program of its own on that machine. Its tab stands below the chat, where Pi Roam's Terminals open, and is moved, resized and closed as theirs; on a phone it is a tab like theirs too. From the Inbox, Run goes to the chat.
