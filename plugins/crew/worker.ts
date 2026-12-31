@@ -54,6 +54,7 @@ import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
 import { FamiliesKind, familyOf, type RowName } from "./families.ts";
 import { serveHands } from "./hands-worker.ts";
 import { link, serveLinkWorker, unlink, writeLinked } from "./link-tools.ts";
+import { maskedOutput } from "./masked.ts";
 import { memoryWords } from "./memory.ts";
 import { needsOf } from "./needs.ts";
 import { AgentsOf, ModelOf, Reach, Working } from "./own.ts";
@@ -321,6 +322,7 @@ export default defineFacet((host, self) => {
 
 		part.contribute(HarnessPlugins, [
 			memoryWords(),
+			maskedOutput(),
 			defineExtension({
 				name: crewPlugin.id("speed"),
 				hooks: [
