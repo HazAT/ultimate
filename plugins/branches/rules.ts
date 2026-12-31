@@ -17,7 +17,7 @@ export const rulesOf = (rests: Rests): readonly AnyRule[] => [
 				: undefined,
 		act: {
 			continue:
-				"once this turn ends, nothing wakes you (no helper, test, question, branch or lander), and people see you as stuck. Submit, conclude, or `ask` a person. If you can't go on before another branch lands, `wait` for it (its id from `list`), then end your turn. If something does wake you that this can't see, say what in a line and end your turn.",
+				"once this turn ends, nothing wakes you (no helper, test, question, branch or lander), and people see you as stuck. Submit, conclude, or `ask` a person. If you can't go on before another branch lands, `wait` for it (its id from `list`); if `list` doesn't show it, say which branch, and whoever started you records the wait. Then end your turn. If something does wake you that this can't see, say what in a line and end your turn.",
 		},
 	},
 ];
