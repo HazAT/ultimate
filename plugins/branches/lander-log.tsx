@@ -63,7 +63,6 @@ export function LanderLog({ held, workspace, thing }: Props) {
 	const changed = useLines(workspace, thing, lines);
 	return (
 		<TitledPage Icon={LanderSign} subtitle={t("landerLine", target)} title={t("landerTitle")}>
-			<BackgroundChecks held={held} />
 			{queue.rows.length === 0 ? (
 				<RowNote>{t("landerIdle")}</RowNote>
 			) : (
@@ -82,6 +81,7 @@ export function LanderLog({ held, workspace, thing }: Props) {
 					</div>
 				</>
 			)}
+			<BackgroundChecks held={held} />
 			<h2 className={styles.heading}>{t("landerLog")}</h2>
 			{lines.length === 0 ? (
 				<RowNote>{t("landerNone")}</RowNote>

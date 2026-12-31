@@ -25,6 +25,7 @@ import { thingIn } from "../shared/things.ts";
 import { type Checked, runBackground } from "./background.ts";
 import { type BackgroundRun, NO_BACKGROUND, RepositoryId, RepositoryKind } from "./contract.ts";
 import { loggedIn } from "./log.ts";
+import { BACKGROUND_FAILED, BACKGROUND_NOTE } from "./news.ts";
 import { withoutFolders } from "./plain.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { openIn } from "./rows.ts";
@@ -167,7 +168,7 @@ export function serveBackground(
 							await self.tx(async (tx) => {
 								tell(tx, {
 									session: ultimate,
-									id: `note:background-quiet:${run}:${command}`,
+									id: `${BACKGROUND_NOTE}quiet:${run}:${command}`,
 									text: `Note: the background check \`${command}\` has printed nothing for ${minutes} minutes. It goes on until its own limit; nobody waits for it. Look only if it shouldn't be that quiet.`,
 								});
 							}, ctx);
@@ -229,7 +230,11 @@ export function serveBackground(
 			if ((await tx.get(background, { run }))?.state !== "running") return;
 			tx.update(background, { run }, { state, reason, endedAt: epochNow() });
 			if (ultimate !== null && text !== "")
-				tell(tx, { session: ultimate, id: `${checked.ok ? "note:background-passed" : "background"}:${run}`, text });
+				tell(tx, {
+					session: ultimate,
+					id: `${checked.ok ? `${BACKGROUND_NOTE}passed` : "background"}:${run}`,
+					text,
+				});
 		}, ctx);
 	};
 
@@ -301,7 +306,7 @@ async function failedText(settings: RepositoryRow, checked: Checked, reason: str
 			// biome-ignore lint/plugin/silent-catch: a log that is gone leaves the end the run kept, which follows.
 		} catch {}
 	return [
-		`The background checks failed on ${target} at ${sha}: ${reason}. Landings don't wait for these checks, so ${target} may be broken until somebody fixes it.`,
+		`${BACKGROUND_FAILED}${target} at ${sha}: ${reason}. Landings don't wait for these checks, so ${target} may be broken until somebody fixes it.`,
 		since,
 		`${whole}\n${withoutFolders(output, folders)}`.trim(),
 		"Find what broke it and start a branch to fix it; tell the people here if it needs them. You hear once they pass again.",
