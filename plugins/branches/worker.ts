@@ -7,6 +7,7 @@ import {
 	type Context,
 	type Ctx,
 	constant,
+	contribute,
 	defineFacet,
 	deny,
 	described,
@@ -30,14 +31,17 @@ import {
 	answered,
 	defineTool,
 	getThingWith,
+	HarnessPlugins,
 	SessionHarness,
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { RuleHelpers } from "../agent/contract.rules.ts";
 import { ProjectSetup, RepositoryNow } from "../agent/contract.ts";
 import { about, tokensIn } from "../shared/figures.ts";
 import { projectFileText, type Read, readHanded, readInside } from "../shared/handed.ts";
 import { leave } from "../shared/leave.ts";
+import { rulesExtension } from "../shared/rule.ts";
 import {
 	BackgroundRun,
 	BranchState,
@@ -61,6 +65,7 @@ import { asideText, isAside, NoteEntry, newsKindOf, newsOf } from "./news.ts";
 import { Chat, ChatArgs, LISTED, Listed, Notes, refused, repositoryOf, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { branchText } from "./prompt.ts";
+import { RULES } from "./rules.ts";
 import { serveStartPrompt } from "./start-prompt.worker.ts";
 
 export default defineFacet((host, self) => {
@@ -72,6 +77,10 @@ export default defineFacet((host, self) => {
 		instructions:
 			"You hear by yourself when a branch you started landed, stopped, was concluded or could not start: never poll or wait for it. The new session knows only its prompt, so say everything it needs.",
 		tools: others,
+	});
+	// Registries are read from an object's `self`.
+	contribute(host, branchesPlugin.id("rules"), (part) => {
+		part.contribute(HarnessPlugins, [rulesExtension(branchesPlugin.name, RULES, part.registry(RuleHelpers))]);
 	});
 	thingHarness(self, RepositoryKind, (things) => {
 		const nearest = things.at(-1);

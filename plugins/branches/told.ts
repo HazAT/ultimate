@@ -51,6 +51,13 @@ export function serveTold(host: FacetHost<PiRoamPrincipal>): void {
 						const branches = await listOf(session, all.slice(0, LISTED), runtime.value.host, root);
 						return { branches, more: all.length > LISTED };
 					}, ctx),
+				started: ({ session: other }, ctx) =>
+					runtime.value.host.root(
+						async (root) =>
+							(await (await root.get(BranchesStore, {})).workedOn({ session: other }, root))?.branch
+								.startedBy === session,
+						ctx,
+					),
 				chat: ({ branch, after = 0, project }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const reader = project === undefined ? session : await ultimateOf(project, session, root);
