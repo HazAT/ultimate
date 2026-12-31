@@ -11,6 +11,7 @@ import { Runs } from "../../automations/runs.ts";
 import { Cards, Rows } from "../../automations/store.ts";
 import { Spend } from "../../bar/store.ts";
 import {
+	BackgroundRuns,
 	Branches,
 	Changes,
 	Chats,
@@ -92,6 +93,8 @@ const RECORDED: Record<string, string> = {
 	"ultimate.branches.repositories 2": "fe9db4e7e08af79a",
 	"ultimate.branches.repositories 3": "9cc0aa75e1e48ff8",
 	"ultimate.branches.repositories 4": "2c0d285fcc72f5f0",
+	"ultimate.branches.repositories 5": "54895420ef614403",
+	"ultimate.branches.background-runs 1": "a883cca8a60aa7d9",
 	"ultimate.branches.submissions 1": "4ddbe13b447ab4de",
 	"ultimate.branches.submissions 2": "91712c05c2ef5da4",
 	"ultimate.branches.submissions 3": "55972ca3442f5fe4",
@@ -123,6 +126,7 @@ it("keeps every version of every table as it was recorded", () => {
 	const newest: TableDefinition[] = [
 		...[Globals, Memories, Retired, Standings, Asks, Drafts, TodoTable, Runs, Cards, Rows, Spend],
 		...[Branches, Changes, Chats, Hues, Landings, Notes, Outputs, Previews, Repositories, Submissions],
+		BackgroundRuns,
 		...[Crossings, Links, Moved, Handoffs, Passes, Reports, Boards, Goals, Loaded, Ran, Steps],
 		...[SpecialistAsks, Claims, Homes, SpecialistMemories, SpecialistModels, Specialists],
 		...[SpecialistChats, Marks],
