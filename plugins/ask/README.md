@@ -32,6 +32,7 @@ The tool `ask`, called directly: `ask({ text, questions, images?, to? })`. It en
 - **`to`** are people's ids. Left out, Pi Roam chooses: those with a role of their own at the place, owners only where there are none.
 - **One open question per conversation:** the next takes its place, and an answer to the old one still arrives, marked as such. @ultimate keeps several.
 - **To take one back:** `tools.pi__things__workspace__withdraw({ request })`.
+- **Asked twice:** where something already waits for the people a new card or to-do is for, the classifier of [the functions](../functions/README.md) is asked whether it is the same matter (`repeats`). If so, the call is refused once with what waits: the agent's own questions with their request to take back, the others with their chat's name. The same call again goes. What waits counts from the agent's own chat, but its own question where the new one replaces it, and from every chat that is no Private one and that everybody who reads the agent's chat may read: the Inbox of each person in `to`, or where it is left out, of everybody who may write in the chat. A note waits for nobody. Without a classifier model nothing is refused.
 - **Main conversations only.** A subagent puts its question into its report.
 - **Pi Roam's own `ask`** is refused where this one is given. The switch "Questions" under Agent tools turns this one off for a place, and Pi Roam's works again there.
 

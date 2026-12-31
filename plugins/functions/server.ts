@@ -270,7 +270,7 @@ export default defineFacet((host) => {
 		if (asked === undefined && found?.fault)
 			return refused(`${FOLDER}/${name}.md, as it landed, can't be used: ${found.fault.en}`);
 		if (asked === undefined) return refused(`There is no function ${name}. Call without a name for the list.`);
-		const switched = isClassify(name) && found === undefined ? CLASSIFIES[name].switchedBy : name;
+		const switched = isClassify(name) && found === undefined ? (CLASSIFIES[name].switchedBy ?? name) : name;
 		if (settings.off.includes(switched)) return refused(`The function ${switched} is switched off here.`);
 		const model = asked.kind === "text" ? settings.model : settings.classifier;
 		if (model === null)

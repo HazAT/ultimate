@@ -20,7 +20,7 @@ import { Mentions } from "./said.ts";
 
 /** Session `session`'s questions, for its own worker. */
 export const Asks = askPlugin.remote("asks", {
-	version: 2, // what was written, to tell an answer from a message
+	version: 3, // what waits for the people a new card asks
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -45,6 +45,16 @@ export const Asks = askPlugin.remote("asks", {
 		wrote: method(
 			obj({ conversation: ConversationKey, said: arr(obj({ person: PersonId, text: str(), mentions: bool() })) }),
 			obj({ closed: arr(str()), open: arr(obj({ ask: AskId, gist: str() })), answers: int({ min: 0 }) }),
+		),
+		/**
+		 * What waits for an answer of `to` (left out: everybody who may write here), the newest first: questions and to-dos of
+		 * this session, but its own questions where a new one takes their place, and of sessions whose chat is no Private one
+		 * and everybody who reads here may read. `place`: that session's name, empty for this one; `names`: of those of `to`
+		 * it waits for.
+		 */
+		waiting: method(
+			obj({ to: opt(arr(PersonId)) }),
+			arr(obj({ request: str(), place: str(), names: str(), gist: str() })),
 		),
 	},
 });

@@ -1,6 +1,7 @@
 // The server side: who may see and who may answer a question, and the way from a session's agents to people.
 import {
 	allow,
+	type Ctx,
 	callerKeyOf,
 	constant,
 	defineFacet,
@@ -10,15 +11,27 @@ import {
 	invalid,
 	isChordError,
 	NO_TIME,
+	type PersonId,
+	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	RequestInbox,
+	type SessionId,
 	type Static,
+	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { ServerRuntime, SessionAccess, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
+import {
+	People,
+	RolePersons,
+	ServerRuntime,
+	SessionAccess,
+	serveRequestTypes,
+} from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { isStanding } from "../agent/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
+import { everyReader, isPrivate } from "../shared/closed.ts";
 import { raise } from "../shared/raise.ts";
 import { OpenAsks } from "./contract.server.ts";
 import { ASK, Ask, type AskId, AskRequest, AskToolsKind, gist } from "./contract.ts";
@@ -61,6 +74,25 @@ export default defineFacet((host, self) => {
 		await (await ctx.get(TodoStore, {})).forget({ session }, ctx);
 	});
 });
+
+/** The most requests read of each person's Inbox, the newest first. */
+const WAITING = 50;
+/** What an agent waits for of people: a note waits for nobody. */
+const WAITS = [AskRequest.name, RunRequest.name, PluginRunRequest.name, DoRequest.name];
+
+/** Everybody with a role on this Pi who may write in `session`'s chat: whom a card without `to` may reach. */
+async function writersOf(session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<PersonId[]> {
+	const writers: PersonId[] = [];
+	for (const person of (await root.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value) {
+		const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
+		try {
+			if (access.answer.value?.ticks.includes("send") === true) writers.push(person);
+		} finally {
+			access.release();
+		}
+	}
+	return writers;
+}
 
 const NOT_GIVEN = deny("ask: only people who may read this chat see its questions");
 
@@ -187,6 +219,42 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 							closed.push(closedText({ how: "talked", name: by.name, gist: line }));
 						}
 						return { closed, open: left, answers };
+					}, ctx),
+				waiting: ({ to }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const host = runtime.value.host;
+						const replaces = !(await isStanding(session, runtime.value, root));
+						const people = await root.get(People, {});
+						const found = new Map<string, { request: string; place: string; names: string[]; gist: string }>();
+						/** Whether what `other` asks may stand here: not where a reader here couldn't open it. */
+						const shown = new Map<SessionId, Promise<boolean>>();
+						const mayShow = async (other: SessionId) =>
+							other === session ||
+							(!(await isPrivate(other, root)) && (await everyReader(other, session, root)));
+						for (const person of to ?? (await writersOf(session, root))) {
+							const name = (await people.named({ person }, root))?.name ?? "";
+							const { rows } = await host.root(
+								async (as) => (await as.get(RequestInbox, {})).actionablePage({ limit: WAITING }, as),
+								root,
+								{ principal: { kind: "person", person, name } },
+							);
+							for (const { request, type, workspace, description } of rows) {
+								const known = found.get(request);
+								if (known !== undefined) {
+									known.names.push(name);
+									continue;
+								}
+								if (!WAITS.includes(type)) continue;
+								const other = workspace as SessionId;
+								if (other === session && replaces && type === AskRequest.name) continue;
+								if (!shown.has(other)) shown.set(other, mayShow(other));
+								if (!(await shown.get(other))) continue;
+								const place =
+									other === session ? "" : (await root.get(Workspace, { workspace: other })).info.value.name;
+								found.set(request, { request, place, names: [name], gist: description });
+							}
+						}
+						return [...found.values()].map(({ names, ...each }) => ({ ...each, names: names.join(", ") }));
 					}, ctx),
 			};
 		},

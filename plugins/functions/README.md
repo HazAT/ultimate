@@ -28,6 +28,7 @@ on another provider**, else the provider and company of the model new sessions s
 | `name` | the first message of a session a person starts | nothing but secrets |
 | `command` | a to-do's title and why, where they may ask to run a command and a single shell block doesn't say it: to the classifier model first, where one is chosen | nothing but secrets |
 | `judge` | what an automation's script found, others' words among it, and what matters to you | nothing but secrets |
+| `repeats` | a new card's or to-do's words, and the first line of each question and to-do that already waits for the same people, also those of other chats [as Questions says](../ask/README.md#for-agents): to the classifier model alone | nothing but secrets |
 | a project's own, or one an agent calls | what the agent gives it | nothing but secrets |
 
 - **What can't be read for certain is cut** from the first place on where a text could begin (`cut.ts`). A command given to `ssh`, `bash` or `sh` in quotes is cut as a command. A shorter quoted

@@ -46,13 +46,16 @@ import {
 	switchesTools,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { RuleHelpers } from "../agent/contract.rules.ts";
 import { leave } from "../shared/leave.ts";
+import { rulesExtension } from "../shared/rule.ts";
 import { answer } from "./answer.ts";
 import { ASK, AskToolsKind, ClosedEntry, type Picture } from "./contract.ts";
 import { CommandPickers } from "./contract.worker.ts";
 import { Asks, Notes } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
 import { Question } from "./questions.ts";
+import { RULES } from "./rules.ts";
 import { Todos } from "./todo-own.ts";
 import { lookTool, todoTool } from "./todo-tool.ts";
 import { todosText } from "./todo-words.ts";
@@ -182,6 +185,8 @@ export default defineFacet((host) => {
 		);
 
 		const lookAtToDo = lookTool(session);
+		/** Made once: they remember what they refused. */
+		const rules = rulesExtension(askPlugin.name, RULES, part.registry(RuleHelpers)).hooks ?? [];
 
 		thingHarness(part, AskToolsKind, (things) => {
 			const nearest = things.at(-1);
@@ -197,6 +202,7 @@ export default defineFacet((host) => {
 				tools: [ask, askToDo, lookAtToDo],
 				tasks: [Asked],
 				hooks: [
+					...rules,
 					hook(ToolTask, {
 						beforeTool: async ({ name }, api) => {
 							if (name !== PLAIN_ASK) return undefined;
