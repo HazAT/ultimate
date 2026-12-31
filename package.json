@@ -14,6 +14,7 @@
 			"plugins/reader",
 			"plugins/recordings",
 			"plugins/sounds",
+			"plugins/stamp",
 			"plugins/threads",
 			"plugins/video"
 		]

@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 const ORDER = [
 	// They use no other plugin.
-	["agent", "aloud", "claude-code", "context", "reader", "recordings", "threads", "video"],
+	["agent", "aloud", "claude-code", "context", "reader", "recordings", "stamp", "threads", "video"],
 	["ask"],
 	["automations", "branches"],
 	["loader", "specialists"],

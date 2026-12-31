@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.stamp",
+	"version": "0.1.0",
+	"title": "Time and device",
+	"description": "Agents learn when you write and from which kind of device: a short line beside your message, after an hour of quiet, on a new day and when you change between phone and computer. Each person can turn it off in Preferences.",
+	"icon": "history",
+	"requires": ["pi.harness", "pi.preferences", "pi.sessions", "pi.sign-in"]
+}

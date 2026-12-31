@@ -25,6 +25,7 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 | text-keeps-every-value | no | [yes](1.12/14-text-keeps-every-value.patch) | [yes](main/9-text-keeps-every-value.patch) | `text(a, b, …)` in a script keeps every value, joined with spaces into one item as `console.log` joins them | It keeps the first value and drops the rest without a word |
 | object-failures | no | [yes](1.12/15-object-failures.patch) | [yes](main/10-object-failures.patch) | A plugin whose object on the server broke after it loaded (a store whose stored data its code can't read, a factory that throws) shows as failed: on the Plugins page with the object and why, in "N plugins failed", `pi-roam plugin list` and the agents' plugin tools, until a retry of it starts or an apply changes the plugin | It shows as loaded, the failure is only a line in the server's log, and each call that reaches the object waits 60 seconds before it fails |
 | question-enter | no | [yes](1.12/16-question-enter.patch) | [yes](main/11-question-enter.patch) | Enter in the text field of Pi Roam's own question card answers it, as a chat's message box sends; Shift+Enter breaks the line. It shows where a place's switch "Questions" is off | Enter breaks the line; only Submit answers |
+| input-asides | no | [yes](1.12/17-input-asides.patch) | [yes](main/12-input-asides.patch) | Agents learn when a person writes and from which kind of device, in a short line beside the message that people don't see: after an hour of quiet, on a new day, on the first message and after a summary, and when the device changes (`ultimate.stamp`) | Agents don't know the time, nor whether a person writes from a phone or a computer |
 | lost-message | [yes](1.10/lost-message.patch) | solved there | solved there | A load that brings a new kind of thing reaches the sessions and pages already open | The next change of that kind cuts them off, with a tool call under way |
 | needs-install | [yes](1.10/needs-install.patch) | solved there | solved there | "Needs install" on the Plugins page goes once the packages are there | It stays until a restart, and means nothing |
 
@@ -32,7 +33,7 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 
 - **`1.10/`** fits pi.dev's build 202612211633 (commit `dadd95045c`, which calls itself 1.10.0) and the release 1.11.0, all nine together by their code; the changes to the docs in message-foot and turn-head don't fit there.
   It stays as it is: pi.dev brings a newer Pi Roam, and the finished set for that build goes along with each release. The tag `v1.10.0` is an older source, which only lost-message fits.
-- **`1.12/`** fits the release 1.12.0 (the tag `v1.12.0`, commit `145f6b3a1f`), which pi.dev's installer brings since 2026-12-25 as build 202612251826. All sixteen fit whole, with docs and tests, in the order of their numbers.
+- **`1.12/`** fits the release 1.12.0 (the tag `v1.12.0`, commit `145f6b3a1f`), which pi.dev's installer brings since 2026-12-25 as build 202612251826. All seventeen fit whole, with docs and tests, in the order of their numbers.
   In 1.12.0 a kind of thing added while a page is open reaches it, and an Apply on the Plugins page takes "Needs install" away once the packages are there. So lost-message and needs-install are not needed.
   What lost-message mends is still in Chord there: its diff throws on a field left `undefined`. Only the list of kinds, where it hurt, holds none any more.
 - **`main/`** is for a Pi that runs from a checkout of Pi Roam's `main`, checked against `746c6e14f4`, `62dbe67f45`, `d6296ed4e3` and `0c50accd93`; it moves on every day. The first five of the table are in it since 2026-12-25,
@@ -59,7 +60,7 @@ git am <this folder>/1.12/*.patch      # or only those you want; turn-head doesn
 - **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window, large-attachments, object-failures, settings-sections, settings-lines, text-keeps-every-value and lost-message need that restart. For the
   others `pi-roam apply` is enough. Nothing has to be built or installed.
 - **On 1.11.0** take those in `1.10/`, message-foot and turn-head by their code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/1.10/message-foot.patch`, then commit it.
-- **On `main`** take the eleven in `main/`: `git am -3 <this folder>/main/*.patch`.
+- **On `main`** take the twelve in `main/`: `git am -3 <this folder>/main/*.patch`.
 - **To go back:** `git revert` the commit, then the same again.
 - **A restart** ends commands and background tests under way; the agents are told and go on. An answer being written is begun again.
 
@@ -68,6 +69,8 @@ A plugin that uses a patch has to load without it too. A new patch is one small 
 ## What each one leaves open
 
 - **run-line:** a plugin replaces the part `RunLine`. If it fails, Pi Roam's own line shows.
+- **input-asides:** the line is written when the message is sent and stays as it was; a message queued while the agent works carries its send's time. A person's Preferences
+  switch and the plugin's own switch on the Plugins page turn it off; nothing else does.
 - **turn-head:** a plugin contributes the part `TurnHead`; without one there is no such row. A turn whose beginning isn't loaded yet has none, until the entries above it come.
 - **prompt-stays:** still sent are the tools' definitions, the model and the provider's session id. A page keeps what it got before until it is reloaded. Who may configure a session still sees its prompt.
 - **drafts-stay:** a message that got no answer comes back into the box, marked "This message may not have been sent"; nothing is sent again by itself. Files still uploading aren't
