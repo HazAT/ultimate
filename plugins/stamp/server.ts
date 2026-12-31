@@ -19,7 +19,7 @@ import { type Device, Mine, Sends } from "./contract.ts";
 import { stampPlugin } from "./plugin.ts";
 
 /** The people who said no. */
-const Quiet = stampPlugin.table("quiet", { version: 1, columns: { person: PersonId }, key: ["person"] });
+export const Quiet = stampPlugin.table("quiet", { version: 1, columns: { person: PersonId }, key: ["person"] });
 
 const One = obj({ person: PersonId });
 
