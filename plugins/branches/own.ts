@@ -110,13 +110,15 @@ export type LastChecks = Static<typeof LastChecks>;
 
 /** The branches session `session` may see, as its own worker may write them into its transcript. */
 export const Told = branchesPlugin.remote("told", {
-	version: 3, // without `global`, which nobody asked
+	version: 4, // `started`
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
 		/** `background` for @ultimate alone, where its project has background checks or a run of them. */
 		list: method(obj({}), obj({ branches: arr(Listed), more: bool(), background: opt(LastChecks) })),
+		/** Whether this session started the branch that session `session` works on. */
+		started: method(obj({ session: SessionId }), bool()),
 		/** For @ultimate alone. */
 		chat: method(ChatArgs, Chat),
 	},
