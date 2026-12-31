@@ -7,7 +7,7 @@ import { type Target, useThing, useThings } from "@earendil-works/pi-roam/v1/web
 const SWITCHES = ["user", "project"] as const;
 
 /** Why no skill is listed: the home folder's are off, the project's are off, both, or both are on and none was found. */
-export type NoSkills = "homeOff" | "projectOff" | "allOff" | "noneFound";
+type NoSkills = "homeOff" | "projectOff" | "allOff" | "noneFound";
 
 /** Why `session`'s agents list no skill, and the setting that decides it; `undefined` while it is read or not to be seen. */
 export function useNoSkills(session: WorkspaceId): { readonly why: NoSkills; readonly setting: Target } | undefined {

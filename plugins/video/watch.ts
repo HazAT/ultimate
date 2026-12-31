@@ -17,7 +17,7 @@ const SAME = "mpdecimate=hi=256:lo=128:frac=0.1";
 /** How long one ffmpeg run may take, in s. */
 const RUN_S = 300;
 
-export type Facts = {
+type Facts = {
 	readonly length: number;
 	readonly width: number;
 	readonly height: number;
@@ -195,7 +195,7 @@ export async function frames(
 	});
 }
 
-export type Crop = { x: number; y: number; w: number; h: number };
+type Crop = { x: number; y: number; w: number; h: number };
 
 /** The sound of `path` from `start` to `end` s as 16-bit mono PCM at `RATE`, and where in it something is said. */
 export async function sound(

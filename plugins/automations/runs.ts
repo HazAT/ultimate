@@ -27,7 +27,7 @@ const MOST = 500;
 /** Looks without news in a row share a run, up to this many: they can't push out one with news. */
 const TOGETHER = 100;
 
-export const RunsV1 = automationsPlugin.table("runs", {
+const RunsV1 = automationsPlugin.table("runs", {
 	version: 1,
 	columns: {
 		automation: AutomationId,

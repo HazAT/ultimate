@@ -42,7 +42,7 @@ export function changerOf({ self, rows, wake }: Store, { weigh }: Pick<Bars, "we
 		return now;
 	};
 }
-export type Changed = ReturnType<typeof changerOf>;
+type Changed = ReturnType<typeof changerOf>;
 
 export function changeMethods(
 	{ self, rows, runs, wake, inList, firstOf, seenOf, roomIn, dropWith, forget, rehome }: Store,
@@ -64,8 +64,7 @@ export function changeMethods(
 			wake();
 			return row === null ? null : automationOf(row);
 		},
-		// A plugin gives no script: its look is its own code.
-		ensure: async ({ paused, bar = false, own, look: _script, ...made }, ctx) => {
+		ensure: async ({ paused, bar = false, own, ...made }, ctx) => {
 			const seen = await seenOf(made.schedule, ctx);
 			const look = own === undefined ? undefined : ownLook(own);
 			const row = await self.tx(async (tx) => {

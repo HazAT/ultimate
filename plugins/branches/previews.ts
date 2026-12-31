@@ -38,7 +38,7 @@ import { branchesPlugin } from "./plugin.ts";
 import { type PreviewRow, Previews } from "./tables.ts";
 
 /** How long a preview runs at most, in ms; a new start counts anew. */
-export const PREVIEW_MS = 24 * 60 * 60_000;
+const PREVIEW_MS = 24 * 60 * 60_000;
 /** How many run at once in a repository: a start beyond ends the oldest. Each is a dev server in this machine's memory. */
 const MOST = 2;
 /** How long its app may take to answer, in ms. */

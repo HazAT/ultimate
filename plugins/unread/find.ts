@@ -16,7 +16,7 @@ const RESULT = "pi.tool-result";
 const WRITTEN: ReadonlySet<string> = new Set(["pi.user", INPUT_ENTRY, ChatEntry.kind]);
 
 /** What is looked for: the answer written at `at`, or the message before the card of request `request`. */
-export type Sought = { readonly at: number } | { readonly request: string };
+type Sought = { readonly at: number } | { readonly request: string };
 
 /** Looks for the entry of what `sought` names, back from the newest; `undefined` until the chat can be read. */
 export function useFindEntry(session: SessionId, main: ConversationKey) {

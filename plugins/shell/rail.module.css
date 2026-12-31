@@ -427,7 +427,7 @@
 	color: var(--semantic-color-text-positive);
 }
 
-.state:is([data-state="working"], [data-state="testing"]) {
+.state[data-state="testing"] {
 	color: var(--u-brand);
 }
 

@@ -43,7 +43,7 @@ const Voices = obj({
 	defaultVoice: str(),
 	defaultLanguage: str(),
 });
-export type Voices = Static<typeof Voices>;
+type Voices = Static<typeof Voices>;
 
 const ServiceFailure = obj({ kind: oneOf("unreachable", "token", "other", "old", "models"), detail: str() });
 
@@ -53,7 +53,7 @@ const VoiceChoice = obj({
 	speed: num({ min: 0.5, max: 2 }),
 	language: opt(Language),
 });
-export type VoiceChoice = Static<typeof VoiceChoice>;
+type VoiceChoice = Static<typeof VoiceChoice>;
 
 const Setup = obj({
 	state: oneOf("ready", "unasked", "starting", "downloading", "failed", "elsewhere"),

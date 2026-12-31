@@ -83,16 +83,6 @@
 	line-height: 1.375rem;
 }
 
-.card code {
-	align-self: start;
-	padding: 0.25rem 0.5rem;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-fill-secondary);
-	font-family: var(--semantic-font-family-code);
-	font-size: var(--semantic-typography-code-secondary-font-size);
-	user-select: all;
-}
-
 /* Pi Roam's choice of a provider in the one look, by its own attributes: flat, without its colours, glow and sizes. The
  * two it puts first are keys, the others stay rows. The three roots win over its rules for each state. */
 :root:root:root .first [data-home-providers] {

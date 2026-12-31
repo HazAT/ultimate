@@ -220,7 +220,7 @@ function partyOf(key: CallerKey): Party {
 }
 
 /** Follows the sessions Pi Roam's own lists show `caller`, live and archived: each value has all of them, never some pages. */
-export async function followOpen(
+async function followOpen(
 	caller: Party,
 	host: Host,
 	observer: FollowObserver<unknown>,

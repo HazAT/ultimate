@@ -1,6 +1,6 @@
 // Who may use whom among the plugins, and which need Ultimate's core, run by `scripts/check.sh`. Another plugin is used through
-// its contract files alone (`contract.ts`, `contract.server.ts`, `contract.web.ts`); `shared` knows no plugin; and a plugin uses
-// only those above it here, so no two depend on each other. Tests may use what they like.
+// its contract files alone (`contract.ts`, and `contract.<part>.ts` as `contract.server.ts`); `shared` knows no plugin; and a
+// plugin uses only those above it here, so no two depend on each other. Tests may use what they like.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -8,8 +8,8 @@ const ORDER = [
 	// They use no other plugin.
 	["agent", "aloud", "claude-code", "context", "reader", "recordings", "threads", "video"],
 	["ask"],
-	["automations", "branches", "loader"],
-	["specialists"],
+	["automations", "branches"],
+	["loader", "specialists"],
 	["crew"],
 	["functions"],
 	// Each stands on those above; nobody needs them.
@@ -17,9 +17,6 @@ const ORDER = [
 	["sounds", "subagents"],
 	["shell"],
 ];
-// The one circle. The loader reads which repositories there are; branches tells it when a load would cut off a landing. The
-// loader has to run while branches is broken, as it loads the repair, so neither can hold both.
-const CIRCLE = ["branches", "loader"];
 
 // These belong to Ultimate's core and say so under `requires` in their `plugin.json`: switching the core off offers to switch
 // them off too. All others are independent, for a Pi Roam without Ultimate, so they require none of these. Nor does anybody
@@ -72,8 +69,7 @@ for (const from of [...plugins, "shared"])
 			const at = `${from}/${file}: ${to}/${path}`;
 			if (from === "shared") wrong.push(`${at}: shared knows no plugin`);
 			else if (!/^contract(\.\w+)?\.ts$/.test(path)) wrong.push(`${at}: not a contract of ${to}`);
-			else if (levelOf(to) >= levelOf(from) && !(CIRCLE.includes(from) && CIRCLE.includes(to)))
-				wrong.push(`${at}: ${from} may not use ${to}`);
+			else if (levelOf(to) >= levelOf(from)) wrong.push(`${at}: ${from} may not use ${to}`);
 		}
 	}
 // A CSS module would stand in the stylesheet of every plugin that imports it, once for each: `shared/sheet.ts` gives rules once.

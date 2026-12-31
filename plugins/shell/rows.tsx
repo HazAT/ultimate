@@ -555,5 +555,5 @@ export function Since({ row, state }: { readonly row: WorkspaceRow; readonly sta
 	return isAtWork(state, row) ? null : <Touched row={row} />;
 }
 
-export const Touched = ({ row }: { readonly row: WorkspaceRow }) =>
+const Touched = ({ row }: { readonly row: WorkspaceRow }) =>
 	row.presence.kind === "present" ? <TimeAgo at={row.presence.touchedAt} className={styles.age} /> : null;

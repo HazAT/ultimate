@@ -189,9 +189,9 @@ export const BranchesV7 = evolveTable(BranchesV6, (t) => t.add("waitsFor", str<B
  * Version 8: when its cleaned-up session is archived, as it stays readable a while after it finished; 0: not by this
  * plugin any more (archived already, or never to be). Those finished before keep 0: their sessions were archived at once.
  */
-export const BranchesV8 = evolveTable(BranchesV7, (t) => t.add("archiveAt", int({ default: 0 })));
+const BranchesV8 = evolveTable(BranchesV7, (t) => t.add("archiveAt", int({ default: 0 })));
 /** Version 9: without `guarded`: whether a landing needs an owner's yes is looked at anew at each submission and landing. */
-export const BranchesV9 = evolveTable(BranchesV8, (t) => t.drop("guarded"));
+const BranchesV9 = evolveTable(BranchesV8, (t) => t.drop("guarded"));
 /** Version 10: who and why, for its card. Those started before know neither: missing, and empty. */
 export const Branches = evolveTable(BranchesV9, (t) =>
 	t.add("who", opt(json(arr(WhoInput), { version: 1 }))).add("why", str({ default: "" })),

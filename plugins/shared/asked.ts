@@ -100,7 +100,7 @@ type PassedWords = {
 };
 
 /** How long words passed on count where they were passed to, in ms. */
-export const PASSED_MS = 24 * 3_600_000;
+const PASSED_MS = 24 * 3_600_000;
 
 /** What an automation's message holds, as far as it is read here. */
 type FiredWords = { readonly person: PersonId | null; readonly also?: readonly PersonId[] };
@@ -122,7 +122,7 @@ export type Kinds = {
 };
 
 /** The same for `askersOf`. */
-export type LendingKinds = {
+type LendingKinds = {
 	/** A person's answer to a question of `ultimate.ask`. */
 	readonly answer: string;
 	/** The tool of `ultimate.ask`, whose result's `details.ask` names the question it asked. */

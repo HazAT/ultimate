@@ -13,7 +13,7 @@ const script = (...steps) => `SCRIPT ${JSON.stringify([...steps, { say: "Done." 
 const submit = codemode("submit", { divergence: "None" });
 
 /** The whole life of a branch on machine `where` (`container` or `remote`). */
-export const life = async (t, where) => {
+const life = async (t, where) => {
 	const { RepositoryKind } = (await ourContract("branches")) ?? {};
 	if (RepositoryKind === undefined || t.lab.sessions.ultimate === undefined) return "skipped: this checkout has no branches or no @ultimate";
 	const { name: machine } = await addMachine(t.lab, where);

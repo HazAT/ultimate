@@ -20,7 +20,7 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import type { Run, RunStep } from "./run-line-part.ts";
 
 /** `counted`: all its steps are here. Until then a number would say too little. */
-export type LiveRun = Run & { readonly counted: boolean };
+type LiveRun = Run & { readonly counted: boolean };
 
 type Feed = NonNullable<Held<typeof AgentConversation>["can"]["read"]>;
 type Overlap = Action["overlap"];

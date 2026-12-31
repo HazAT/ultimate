@@ -4,7 +4,7 @@ import { PageConnection, useAction, useHeld, useRegistry, useWorkspace } from "@
 import { useEffect, useState } from "react";
 import { INBOX_ONLY, TO_READ } from "../shared/questions.ts";
 
-export type WaitingFor =
+type WaitingFor =
 	| { readonly kind: "offline" }
 	/** `entry`: where its card stands in the conversation, if it does. */
 	| { readonly kind: "question"; readonly entry: string | undefined }
