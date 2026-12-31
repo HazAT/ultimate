@@ -188,12 +188,28 @@ who may open its tab can read.
 - **While it runs, its chat says so,** in a card above the message box, for everybody who may read the chat: the command and for how long already, several at once each in a row. Unfolded it shows the whole
   command, the last 4,000 characters of the output as they come, and the limit. The result takes its place in the chat. The sidebar names the command too. The card is drawn by `ultimate.subagents`.
 - **Stop** in that card is for who may stop the session's agent: Participants and up. The agent is told who stopped it, and that it neither passed nor failed. When the agent itself cancels a run, no message comes.
-- **An output is shown as it was printed,** without a terminal's codes. A secret in it is not masked, neither while the test runs nor in the result.
+- **An output is shown as it was printed,** without a terminal's codes. A value that looks like a secret is masked in the result the agent gets ("Secrets in tool output"), not in the card while the test runs.
 - It is stopped at its time limit, 30 minutes unless given, 4 hours at most, and counts as failed then; also once it hangs ("The watchdog").
 - **A reload of this plugin leaves it running:** the new code takes it over. **A restart of the Pi ends it.** It isn't started again; the agent is told that it neither passed nor failed.
 - Logs are in `~/.local/share/ultimate-crew/tests/`, 50 MB each at most, for 14 days.
 - A process that leaves the command's process group (`setsid`) outlives the time limit, a cancel and a restart.
 - Subagents have no `test`: their last answer is their report, so they can't end a turn to wait.
+
+## Secrets in tool output
+
+What any tool gives an agent back shows a value that looks like a secret as `‹masked, N chars›`, so the agent can tell that one is there; a line below says how to use it without printing it: let the command that needs it read it
+itself (`$(…)`, a file, an environment variable). It holds in every session of the Pi, @ultimate, coordinators, helpers and specialists alike, also outside Ultimate's projects (an always-installed `afterTool` hook, `masked.ts`).
+
+- **Which tools:** all of them: `bash`, `read`, a script's own calls and what it answers, other chats read, terminals, a background test's result. Its text, a script's values and the diagnostics are masked;
+  the arguments an agent wrote are not.
+- **What counts** (`../shared/secrets.ts`): known shapes (`sk-…`, `ghp_…`, `github_pat_…`, `xox…`, `AKIA…`, `AIza…`, `npm_…`, `glpat-…`, `cfast_…`, `tskey-…`, a JWT, a private key's block, indented or written out in JSON too), a password in an
+  address (after the user's name, before the `@`), and a value of 8 characters or more, with letters and digits both, right behind a name or header that says what it is: `…token`, `…secret`, `password`, `api_key`, `…credential`, `private_key`,
+  `access_key`, `CF-Access-…`, `Authorization`, `Bearer`. Each of them on a line, however many; quoted, the whole value up to its quote, quotes written out (`\"`) too. In a script's value, a string under such a name counts as well.
+  A name in code (`token: sessionToken`, `secret: Uint8Array`, `apiKey: keyOf(x)`, `token: oauth2.accessToken`), a number, a reference (`"$TOKEN"`, `"!pass show x"`) and a count (`tokens: 12345`) stay.
+- **It lowers the risk; it doesn't close it.** A secret that looks like none passes (a password of letters only or with spaces, a value under an unknown name), and so does one the agent changes before it is shown (reversed, cut in two,
+  encoded). What a person reads in the page while a command runs, and the card of a running test, show the output unmasked; the agent never gets that. An agent that needs a value in a file it edits meets the mark in `read`
+  and has to change that line with a command instead. Where masking changed an output that a timeout the agent set cut short, the note that it was cut is missing.
+- **Where it hides what isn't secret,** as a value in a test file of this repository, build it in the code (`"ghp_" + "a1".repeat(18)`), so that the file shows no such shape.
 
 ## Memory
 
