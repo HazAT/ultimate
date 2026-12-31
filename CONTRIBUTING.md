@@ -21,6 +21,13 @@ cherry-pick or pull in from mine what you want.
 
 My promise: I keep it up to date for as long as it's my daily driver.
 
+## Plugins of your own
+
+Before you fork, see whether a plugin of your own does it: Ultimate's plugins can be turned off one by one, and yours can add to or replace them without
+touching mine, so my updates keep coming. [plugins/agent/docs/own-plugins.md](plugins/agent/docs/own-plugins.md) lists the seams and which of them I
+keep stable. Give a public one the GitHub topic `ultimate-plugin`, and the npm keyword of the same name, so that others and their Ultimate find it. I
+don't review them.
+
 ## Working on your fork
 
 Ultimate is a set of plugins for Pi Roam; the [README](README.md) says what it does.

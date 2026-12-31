@@ -20,6 +20,7 @@
 	},
 	"exports": {
 		"./agent/contract": "./plugins/agent/contract.ts",
+		"./agent/contract.now": "./plugins/agent/contract.now.ts",
 		"./automations/contract": "./plugins/automations/contract.ts",
 		"./automations/contract.server": "./plugins/automations/contract.server.ts",
 		"./bar/contract.web": "./plugins/bar/contract.web.ts",
