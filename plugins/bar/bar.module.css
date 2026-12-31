@@ -447,12 +447,12 @@
 }
 @media (prefers-reduced-motion: no-preference) {
 	.reload[data-bar-reload="loading"] {
-		animation: breathe 1.2s ease-in-out infinite;
+		animation: turn 1.2s linear infinite;
 	}
 }
-@keyframes breathe {
-	50% {
-		opacity: 0.4;
+@keyframes turn {
+	to {
+		rotate: 360deg;
 	}
 }
 .lines {
