@@ -42,3 +42,19 @@
 .sign[data-quiet] > .drawn {
 	opacity: 0.8;
 }
+
+/* A tile of a group's sign takes its place there, square, and its shape a margin of one pixel. */
+.sign[data-small] {
+	inline-size: auto;
+	block-size: auto;
+	border-radius: 0;
+}
+
+.sign[data-small] > .icon {
+	margin: 1px;
+}
+
+/* Drawn in colours of its own, in a tile taller than wide it fills the tile, its middle kept. */
+.sign[data-small] > .drawn {
+	object-fit: cover;
+}

@@ -1,4 +1,4 @@
-/* A group of projects: a row as a project's, one and a half cells, its sign the colours of its projects, then
+/* A group of projects: a row as a project's, one and a half cells, its sign its projects' tiles, then
  * its projects as they stand anywhere else. On a phone two cells, one finger high. */
 .group {
 	display: flex;
@@ -27,11 +27,12 @@
 	}
 }
 
-/* Its projects' colours, as large as a project's sign: two side by side, the first of three down the whole left. */
+/* Its projects' tiles, as large as a project's sign: two side by side, the first of three down the whole left. */
 .mosaic {
 	display: grid;
 	grid-auto-flow: column;
-	grid-template-rows: 1fr 1fr;
+	grid-auto-columns: minmax(0, 1fr);
+	grid-template-rows: repeat(2, minmax(0, 1fr));
 	gap: 1px;
 	inline-size: 1.3125rem;
 	block-size: 1.3125rem;
@@ -40,15 +41,11 @@
 }
 
 .mosaic:is([data-count="1"], [data-count="2"]) {
-	grid-template-rows: 1fr;
+	grid-template-rows: minmax(0, 1fr);
 }
 
 .mosaic[data-count="3"] > :first-child {
 	grid-row: span 2;
-}
-
-.mosaic > span {
-	background: light-dark(oklch(0.48 0.12 var(--hue)), oklch(0.72 0.1 var(--hue)));
 }
 
 /* The fold, as a project's: Elanor's compact icon button on the sign's column, the sign at rest and the caret in its place
