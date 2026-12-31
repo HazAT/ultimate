@@ -186,6 +186,13 @@ They work on any Pi Roam, also with the core switched off.
 - **No voice input yet.** Ultimate's own dictation is gone, and reading an answer aloud again needs voice mode too; their place goes to voice mode ([badlogic.voice](https://github.com/badlogic/pi-roam-voice)), which isn't in Ultimate's install yet: it comes with a later release, once it is tried on pi.dev's Pi Roam 1.12. Ultimate already draws it in its own look where it is installed.
 - An update of Pi Roam can break parts of the look. You then mostly see Pi Roam's own.
 
+## Your own plugins
+
+To change how Ultimate works or looks, write a plugin of your own rather than editing ours: an installed Ultimate refuses to update over changes in its
+folder. Ask Ultimate: it offers a setting first, then a plugin that adds to or overrides ours, and builds that as a project of its own. What holds
+across our releases, and what may change, is in [plugins/agent/docs/own-plugins.md](plugins/agent/docs/own-plugins.md). To share one, give its
+repository the GitHub topic `ultimate-plugin` (on npm the keyword): Ultimate looks there before it writes one, and says that nobody reviewed it.
+
 ## Contributing
 
 This is my daily driver, shared as my way of working with agents: take from it what works for you. I don't take issues or pull requests. Fork it, fix
