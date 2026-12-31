@@ -33,6 +33,7 @@ import { SpecialistsMove } from "../specialists/contract.server.ts";
 import { chatsOf, namesAt } from "./chats.ts";
 import type { Exported } from "./contract.ts";
 import { type Families, FORMAT, type Model, type MoveFile, type Repository, VERSION, written } from "./file.ts";
+import { uncarried } from "./files.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 type Host = ServerRuntime["host"];
@@ -183,6 +184,10 @@ export async function exported(
 			.replace(/^-|-$/g, "") || "project";
 	const file = join(FOLDER, `${slug}-${stamp}.ultimate-move.json.gz`);
 	const bytes = written(file, move);
+	const copy =
+		settings !== undefined && settings.folder !== ""
+			? await uncarried(settings.folder)
+			: { folder: "", files: [], bytes: 0 };
 	return {
 		file,
 		bytes,
@@ -196,6 +201,7 @@ export async function exported(
 			...goals.map((goal) => `goal: ${goal}`),
 		],
 		unpushed: (move.repository?.branches ?? []).filter(({ pushed }) => !pushed).map(({ name: branch }) => branch),
+		copy,
 	};
 }
 
