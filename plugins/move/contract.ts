@@ -147,6 +147,11 @@ export const Exported = obj({
 	open: arr(str()),
 	/** Branches whose commit no remote has: they don't arrive unless somebody pushes them. */
 	unpushed: arr(str()),
+	/**
+	 * Files git ignores in the project's folder, but dependencies and build output: neither git nor the move file carries
+	 * them, so the owner copies them by hand. A line each, largest first; `bytes` is their total.
+	 */
+	copy: obj({ folder: str(), files: arr(str()), bytes: int() }),
 });
 export type Exported = Static<typeof Exported>;
 
