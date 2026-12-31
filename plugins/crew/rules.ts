@@ -33,7 +33,7 @@ export const RULES: readonly AnyRule[] = [
 				: `sleeps ${seconds} s`;
 		},
 		act: {
-			refuse: `This command sleeps 30 s or more in the foreground, which holds your run while nothing can wake you. Start the wait as a command with \`${TEST}({ command })\` and end your turn: its end wakes you. If you really need to sleep here, make the same call again and it runs.`,
+			refuse: `This command sleeps 30 s or more in the foreground, which holds your run while nothing can wake you. Start the wait as a command with \`${TEST}({ command })\` (in code mode \`tools.${TEST}\`, where it is no tool of yours) and end your turn: its end wakes you. If you really need to sleep here, make the same call again and it runs.`,
 		},
 	},
 ];
