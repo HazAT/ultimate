@@ -37,7 +37,8 @@ export const todoTool = (session: SessionId, where: Where) =>
 			"opens that chat with the text in its message box, and they send it as their own words: never give them words to copy. Your run goes on: do what doesn't depend on it, then end your " +
 			"turn. How it ended wakes you, with the exit code and the end of what it showed. Never ask people whether they are done: " +
 			`look with \`${LOOK_AT_TO_DO}\`. With \`note\`, it is only for them to read or do in their own time, as news or a result to look at: nothing waits for it, and its end wakes nobody. For a decision or an approval use \`ask\`. Never put a secret into ` +
-			"any of this, and never ask people to write one into the chat: they type it into the terminal.",
+			"any of this, and never ask people to write one into the chat: they type it at a hidden prompt that the `command` asks for " +
+			"(`read -rs`, or the program's own, as for `sudo`), never into an editor or a file.",
 		parameters: obj({
 			title: described(
 				str({ min: 1, max: 120, pattern: "^[^\\n\\r]+$" }),
