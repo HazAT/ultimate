@@ -98,8 +98,11 @@ const piEnv = ({ dir, source }) => ({
 	PI_ROAM_PI_ENV_DAEMONS: join(source, "packages/env/bin"),
 });
 
-/** A new lab's folder; `fresh`: its Pi gets no model; `codexAuth`: the Codex CLI's sign-in its OpenAI models read. */
-export function makeLab(hours, fresh = false, codexAuth = undefined) {
+/**
+ * A new lab's folder; `fresh`: its Pi gets no model; `real` (`lab up --real`): `codexAuth`, the Codex CLI's sign-in its
+ * OpenAI models read, and `radiusKey`, the file with the Radius API key its Radius models and functions read.
+ */
+export function makeLab(hours, fresh = false, real = undefined) {
 	const source = roamSource();
 	// A lab only reads its source: one that isn't installed and built is refused, never installed here.
 	if (!existsSync(join(source, "node_modules"))) throw new Error(`${source} has no node_modules: install and build Pi Roam there first, or name another with ROAM_SOURCE`);
@@ -109,7 +112,7 @@ export function makeLab(hours, fresh = false, codexAuth = undefined) {
 	for (const script of ["cleanup.sh", "remote-cleanup.sh"]) copyFileSync(join(PARTS, script), join(dir, script));
 	chmodSync(join(dir, "cleanup.sh"), 0o700);
 	writeFileSync(join(dir, "bin/claude"), `#!/bin/sh\nexec "${process.execPath}" "${join(PLUGINS, "claude-code/test/fake-claude.mjs")}" "$@"\n`, { mode: 0o700 });
-	return remember({ id, dir }, { worktree: WORKTREE, source, startedAt: new Date().toISOString(), hours, fresh, codexAuth });
+	return remember({ id, dir }, { worktree: WORKTREE, source, startedAt: new Date().toISOString(), hours, fresh, real });
 }
 
 /** Starts a lab's service: the scripted model and the Pi's server. Its end, however it comes, runs `cleanup.sh`. */
