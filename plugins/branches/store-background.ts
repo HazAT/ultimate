@@ -111,17 +111,18 @@ export function serveBackground(
 			endedAt: 0 as EpochMs,
 		};
 		tx.put(background, row);
-		await startIfIdle(tx, repository);
-		return (await tx.get(background, { run: row.run })) ?? row;
+		return (await startIfIdle(tx, repository)) ?? row;
 	};
 
-	/** In `tx`: the run that waits starts, unless the lander is at work. */
-	const startIfIdle = async (tx: Tx, repository: RepositoryId) => {
+	/** In `tx`: the run that waits starts, unless the lander is at work; answers it as it starts. */
+	const startIfIdle = async (tx: Tx, repository: RepositoryId): Promise<BackgroundRow | undefined> => {
 		const waiting = (await newest(tx, repository, 2)).find(({ state }) => state === "waiting");
-		if (waiting === undefined) return;
-		for await (const { landing } of tx.rows(submissions, openIn(repository))) if (landing === 1) return;
-		tx.update(background, { run: waiting.run }, { state: "running", startedAt: epochNow() });
+		if (waiting === undefined) return undefined;
+		for await (const { landing } of tx.rows(submissions, openIn(repository))) if (landing === 1) return undefined;
+		const started = { state: "running", startedAt: epochNow() } as const;
+		tx.update(background, { run: waiting.run }, started);
 		tx.start(runs, { repository, run: waiting.run }, { key: repository });
+		return { ...waiting, ...started };
 	};
 
 	/** What is due by `settings` now, with the target at `tip`; empty: nothing. */
