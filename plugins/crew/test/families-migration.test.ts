@@ -1,5 +1,5 @@
-// What version 1 stored of the models people set, before Ultimate and the coordinators had one: it stays, and their rows are
-// empty, so that loading this version moves no session to another model.
+// What versions 1 and 2 stored of the models people set, before Ultimate and the coordinators had one and before the
+// coordinators' fallback: it stays, and the new rows are empty, so that loading this version moves no session to another model.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,14 +32,17 @@ const thing = ids.thing("families", FamiliesKind);
 const Model = union([ModelChoice, nul()]);
 const review = { provider: ids.thing("p", FamiliesKind) as never, model: ids.model("m"), thinking: "high" } as const;
 
-const OldValues = crewPlugin.document("family-models", {
-	schema: obj({ value: obj({ review: Model, fast: Model, tiny: Model, design: Model }) }),
-	version: 1,
-	keyed: true,
-	persist: true,
-	initial: () => ({ value: { review: null, fast: null, tiny: null, design: null } }),
-	checkpointWhen: () => true,
-});
+/** The document as version `version` stored it, with `fields`. */
+const oldValues = (version: number, fields: readonly string[]) =>
+	crewPlugin.document("family-models", {
+		schema: obj({ value: obj(Object.fromEntries(fields.map((field) => [field, Model]))) }),
+		version,
+		keyed: true,
+		persist: true,
+		initial: () => ({ value: Object.fromEntries(fields.map((field) => [field, null])) }),
+		checkpointWhen: () => true,
+	});
+const HELPERS = ["review", "fast", "tiny", "design"];
 /** The value's owner, under its name, so that the document is the same. */
 const Store = crewPlugin.local("family-models", {
 	version: 1,
@@ -48,19 +51,28 @@ const Store = crewPlugin.local("family-models", {
 });
 
 it("keeps the helpers' models that version 1 stored, and has none for Ultimate and the coordinators", async () => {
+	assert.deepEqual(await stored(oldValues(1, HELPERS)), { ...NO_FAMILIES, review });
+});
+
+it("keeps the models that version 2 stored, and has no fallback for the coordinators", async () => {
+	assert.deepEqual(await stored(oldValues(2, ["ultimate", "coordinator", ...HELPERS])), { ...NO_FAMILIES, review });
+});
+
+/** What this version reads of a store where `old` had the reviewers' model set. */
+async function stored(old: ReturnType<typeof oldValues>): Promise<Families> {
 	assert.equal(name, Store.name);
 	const folder = mkdtempSync(join(tmpdir(), "ultimate-crew-migration-"));
 	const path = join(folder, "store.db");
-	const old = defineFacet((host) =>
+	const before = defineFacet((host) =>
 		host.serve(Store, (_params, self) => {
-			const values = self.document(OldValues);
+			const values = self.document(old);
 			return {
 				fill: (_args, ctx) =>
 					self.tx(async (tx) => {
 						(await tx.draft(values, thing)).value.review = review;
 						return null;
 					}, ctx),
-				read: () => Promise.reject(new Error("not in version 1")),
+				read: () => Promise.reject(new Error("not in that version")),
 			};
 		}),
 	);
@@ -78,14 +90,16 @@ it("keeps the helpers' models that version 1 stored, and has none for Ultimate a
 		}),
 	);
 	try {
-		await on(path, old, async (host) => void (await (await host.get(Store, {}, context)).fill({}, context)));
-		await on(path, now, async (host) =>
-			assert.deepEqual(await (await host.get(Store, {}, context)).read({}, context), { ...NO_FAMILIES, review }),
-		);
+		await on(path, before, async (host) => void (await (await host.get(Store, {}, context)).fill({}, context)));
+		let read: Families | undefined;
+		await on(path, now, async (host) => {
+			read = await (await host.get(Store, {}, context)).read({}, context);
+		});
+		return read!;
 	} finally {
 		rmSync(folder, { recursive: true, force: true });
 	}
-});
+}
 
 /** Runs `work` on a host with `facet` over the store file at `path`. */
 async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host<PiRoamPrincipal>) => Promise<void>) {

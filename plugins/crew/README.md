@@ -97,9 +97,12 @@ Which model and thinking level Ultimate, the coordinators and each kind of helpe
   A model somebody picks in the chat stays until the setting changes. Empty, each keeps the model it has, and a new one takes the place's Session defaults.
   Another model reads a long chat without the prompt cache once, so that answer costs more.
 - **Coordinators** start on theirs, whoever starts them; those at work keep what they have. Empty, they take the model of whoever starts them.
+- **Fallback** is where a coordinator goes whose run failed because its model isn't available (Pi Roam's `no_model`, after its own wait of a few seconds). It is moved to this model, told to go on,
+  and whoever started it gets a note: the old and the new model, the provider, which reads its whole chat from then on. It stays there until somebody moves it back. Nothing moves it
+  for another failure: an error the model answered, a rate limit Pi Roam waits out, a refusal. Empty, one not offered to that session, or the one it is on already: it stops, as before.
 
 - **What wins for a helper:** a model the agent names for that one helper, which it does only when a person asks, then the family's, then the model of whoever starts it.
-- **A project can have its own** with "Override here". They replace all six: one left empty there is empty, whatever the whole Pi has.
+- **A project can have its own** with "Override here". They replace all seven: one left empty there is empty, whatever the whole Pi has.
 - **A change counts from the next helper on.**
 - **A model that isn't offered** starts nothing. The agent, or the person who makes an @ultimate, is told which one it is. An @ultimate that is there stays on its model until the one set is
   offered; the Agents page says "not available" meanwhile.
@@ -121,7 +124,7 @@ whole Pi or one project.
 - **Without a thinking level** the row keeps the one it has, else it is `medium`, as on the page; where the model can't, its lowest.
 - **Who has the tool:** the main conversation of every session, and forks and threads beside it, as with the functions' `set_model`: helpers don't, nor does anybody where the setting is disabled.
 
-First values can come from the Pi's own `pi.json`. They fill only what has no model; `ultimate` and `coordinator` are names there too. What somebody emptied stays empty until the value in the file changes:
+First values can come from the Pi's own `pi.json`. They fill only what has no model; `ultimate`, `coordinator` and `coordinatorFallback` are names there too. What somebody emptied stays empty until the value in the file changes:
 
 ```json
 { "kinds": { "ultimate.crew.families": { "value": { "tiny": { "provider": "<the provider's id>", "model": "<the model's id>", "thinking": "medium" } } } } }

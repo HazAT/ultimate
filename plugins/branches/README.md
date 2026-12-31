@@ -147,6 +147,7 @@ A branch has stopped when its session works no more and nothing of it is on the 
 - **In the Inbox**, **Try again** tells the branch to go on. **Leave it** changes nothing, and nobody is asked about this stop again.
 - **Settling it** is up to whoever started the branch: conclude it, tell its session what to do, or record with `wait` what it waits for. After 10 minutes without that the sidebar calls it stuck.
 - Each stop is told once, also after a restart.
+- **Its model isn't available:** where a plugin offers another (`Fallbacks`; crew's "Fallback" under Model families), the branch is moved to it and goes on instead, and its starter gets a note. If that one fails too, it stops as above.
 
 **Waiting for another branch.** The branch itself or its starter says so with `wait`. It then doesn't count as stopped, and it is woken once the
 other one landed, stopped, was concluded, could not start, or had its session archived or deleted. A refused landing doesn't end the wait, since that branch is trying its repair. Two

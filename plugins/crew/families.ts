@@ -9,15 +9,19 @@ import type { RoleName } from "./roles.ts";
 
 export { FAMILY_NAMES, type FamilyName };
 
-/** The agents people talk to, then the helpers' families: the setting's rows. */
-export const ROW_NAMES = ["ultimate", "coordinator", ...FAMILY_NAMES] as const;
+/** The agents people talk to, the model a coordinator moves to when its own isn't available, then the helpers' families: the setting's rows. */
+export const ROW_NAMES = ["ultimate", "coordinator", "coordinatorFallback", ...FAMILY_NAMES] as const;
 export type RowName = (typeof ROW_NAMES)[number];
 
-/** `null`: Ultimate keeps the model its session has; a coordinator or helper starts on the model of whoever starts it. */
+/**
+ * `null`: Ultimate keeps the model its session has; a coordinator or helper starts on the model of whoever starts it; a
+ * coordinator whose model isn't available stops.
+ */
 const RowModel = union([ModelChoice, nul()]);
 export const FAMILY_FIELDS = {
 	ultimate: RowModel,
 	coordinator: RowModel,
+	coordinatorFallback: RowModel,
 	review: RowModel,
 	fast: RowModel,
 	tiny: RowModel,
@@ -28,6 +32,7 @@ export type Families = Static<typeof Families>;
 export const NO_FAMILIES: Families = {
 	ultimate: null,
 	coordinator: null,
+	coordinatorFallback: null,
 	review: null,
 	fast: null,
 	tiny: null,
@@ -51,7 +56,7 @@ export const helpersIn = (family: FamilyName) =>
 	Object.entries(FAMILY_OF).flatMap(([name, of]) => (of === family ? [name] : []));
 
 export const FamiliesKind = crewPlugin.thing("families", {
-	version: 2, // Ultimate's and the coordinators' models
+	version: 3, // the coordinators' fallback
 	override: true,
 	// Made by people alone. An agent changes one only as an owner who asks (`asked.ts`). And none in a session, whose maker is its Admin.
 	make: { atLeast: editor, for: "people" },
