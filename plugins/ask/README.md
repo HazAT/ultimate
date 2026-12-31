@@ -12,6 +12,8 @@ chat sees the question, the answer and who gave it. What only a person can do, a
 - **Send** becomes **Undo** for 3 seconds. Hold it for a second to send at once. Closing the page changes nothing: the answer goes once the time is over.
 - **Dismiss** closes it without an answer. The agent reads that with its next message. You can open the card again and still answer.
 - **Several people asked:** the first answer closes it for all. Whoever wasn't asked sees who is.
+- **Asked while you are hands-off:** a card for you alone, from a chat of a project whose goal is hands-off for you, still comes to you, and that project's @ultimate is told of it. Its answer
+  in your place closes it, says so on the card, and comes to the agent from Questions, not in your name ([Goals](../goals/README.md)).
 - **Written in the chat instead:** a message to the agent from somebody who was asked closes the card, whatever it says. The agent is told to take it as the
   answer or to ask anew. In @ultimate's chat, where several questions may be open, it is only reminded of them. A message sent just before the card
   appeared closes it too.

@@ -55,6 +55,9 @@ import { answeredWords, closedText } from "./words.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
+/** The plugin, as the sender of a stand-in's answer. */
+const PLUGIN_NAME = "Questions";
+
 const Asked = obj({
 	conversation: ConversationKey,
 	text: str(),
@@ -119,11 +122,31 @@ const StateV2 = union([
 export const AsksV2 = evolveTable(AsksV1, (t) =>
 	t.json("state", json(StateV2, { version: 2, migrate: (old) => old as Static<typeof StateV2> })),
 );
-export const Asks = evolveTable(AsksV2, (t) =>
+/** How a question stood in version 3, as stored then: never to be changed. */
+const StateV3 = union([
+	obj({ kind: lit("open") }),
+	obj({
+		kind: lit("answered"),
+		at: EpochMs,
+		...Someone,
+		reply: Reply,
+		after: opt(oneOf("replaced", "talked", "dismissed", "expired")),
+	}),
+	obj({ kind: lit("dismissed"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("replaced"), at: EpochMs }),
+	obj({ kind: lit("talked"), at: EpochMs, ...Someone }),
+	obj({ kind: lit("expired"), at: EpochMs }),
+	obj({ kind: lit("closed"), at: EpochMs }),
+]);
+/** Version 3: an answer with mentions. */
+export const AsksV3 = evolveTable(AsksV2, (t) =>
+	t.json("state", json(StateV3, { version: 3, migrate: (old) => old as Static<typeof StateV3> })),
+);
+export const Asks = evolveTable(AsksV3, (t) =>
 	t.json(
 		"state",
 		json(AskState, {
-			version: 3, // an answer with mentions
+			version: 4, // answered by a stand-in
 			migrate: (old) => old as AskState,
 		}),
 	),
@@ -239,6 +262,8 @@ export const AskStore = askPlugin.local("store", {
 		send: method(obj({ ...Mine, reply: Reply, draft: Draft, now: bool() })),
 		undo: method(obj(Mine)),
 		dismiss: method(obj(Mine)),
+		/** Answers `ask`, open and to one person, in their place as `by`; whoever checked that they may is the caller. */
+		stoodIn: method(obj({ ask: AskId, by: obj({ session: SessionId, name: str() }), reply: Reply })),
 		discard: method(obj({ ...Mine, at: int({ min: 0 }) })),
 		forget: method(obj({ session: SessionId })),
 	},
@@ -350,19 +375,19 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			const { conversation, text, questions } = asked;
 			if (state.kind === "answered") {
 				const { person, name, reply } = state;
-				const entry = { kind: AnswerEntry.kind, data: { ask, reply, questions } };
 				const { text: words, mentions = [] } = answeredWords(state, text, questions);
-				const report = {
-					session,
-					conversation,
-					id: `answer:${ask}`,
-					text: words,
-					entry,
-					whenBusy: "steer" as const,
+				const report = { session, conversation, id: `answer:${ask}`, text: words, whenBusy: "steer" as const };
+				// A stand-in's answer is no person's: the plugin says whose place it took, and it lends nobody's rights
+				// (`shared/asked.ts`).
+				const by = state.by
+					? { plugin: askPlugin.name, name: PLUGIN_NAME }
+					: { kind: "person" as const, person, name };
+				const entry = {
+					kind: AnswerEntry.kind,
+					data: { ask, reply, questions, ...(state.by && { by: state.by.name, for: name }) },
 				};
-				const by = { kind: "person" as const, person, name };
-				if (mentions.length === 0) return deliver({ ...report, archived: "wait" }, by, root);
-				return deliver({ ...report, archived: "wait" }, by, root, async ({ conversation, id, text }, at) => {
+				if (mentions.length === 0) return deliver({ ...report, entry, archived: "wait" }, by, root);
+				return deliver({ ...report, entry, archived: "wait" }, by, root, async ({ conversation, id, text }, at) => {
 					const answer = { person, name, id, text, mentions };
 					await (await at.get(Notes, { session })).answer(
 						conversation === undefined ? answer : { ...answer, conversation },
@@ -565,6 +590,44 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					ctx,
 				);
 				await runtime.value.host.root((root) => settle(row, root), ctx);
+				return null;
+			},
+			stoodIn: async ({ ask, by, reply }, ctx) => {
+				const row = await found(ask, ctx);
+				checkReply(reply, row.asked.questions);
+				const [only, another] = row.asked.to;
+				if (only === undefined || another !== undefined)
+					throw invalid("args", "ask: only a question to one person is answered in their place");
+				const gone = () => invalid("args", "ask: this question was answered or closed already");
+				if (row.state.kind !== "open") throw gone();
+				// Out of the Inbox first: of the person and the stand-in, whoever was faster gives the one answer. Pi Roam
+				// answers an outcome that was there already too, so only a withdrawal from now on is this one's.
+				const claimed = epochNow();
+				const { status } = await runtime.value.host
+					.root(
+						async (as) =>
+							(await as.get(SessionRequestWrites, { session: row.session })).withdraw({ request: ask }, as),
+						ctx,
+						{ principal: { kind: "worker", session: row.session } },
+					)
+					.catch((error) => {
+						throw isChordError(error, "invalid") ? gone() : error;
+					});
+				if (status !== "closed") throw gone();
+				const ended = await runtime.value.host.root(async (root) => {
+					const { outcome } = await root.get(RequestOutcomeOf, { request: ask });
+					return until(outcome, () => true, root);
+				}, ctx);
+				// A withdrawal by the agent that asked, in this very moment, isn't told apart: it then gets an answer to what it took
+				// back, as it may to a question it replaced. A person's own answer is never overwritten.
+				if (ended.kind !== "closed" || ended.why !== "withdrawn" || ended.at < claimed) throw gone();
+				await self.tx(async (tx) => {
+					const now = (await tx.get(asks, { ask }))?.state.kind;
+					// "closed": by that withdrawal, as its follower saw it a moment ago.
+					if (now !== "open" && now !== "closed") throw gone();
+					tx.update(asks, { ask }, { state: { kind: "answered", at: epochNow(), ...only, reply, by } });
+					tx.start(follows, { ask }, { key: ask });
+				}, ctx);
 				return null;
 			},
 			discard: ({ ask, person, at }, ctx) =>

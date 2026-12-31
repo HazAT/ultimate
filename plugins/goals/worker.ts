@@ -31,7 +31,19 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { unmarked } from "../shared/first-words.ts";
-import { Criteria, type Goal, GoalsKind, Line, Proposal, START_TOOL, type Step, Text } from "./contract.ts";
+import {
+	ANSWER_TOOL,
+	Answers,
+	AskedRequest,
+	Criteria,
+	type Goal,
+	GoalsKind,
+	Line,
+	Proposal,
+	START_TOOL,
+	type Step,
+	Text,
+} from "./contract.ts";
 import { GoalsOf } from "./own.ts";
 import { goalsPlugin } from "./plugin.ts";
 import { DESCRIPTION, goalRules, goalText, INSTRUCTIONS } from "./prompt.ts";
@@ -177,6 +189,19 @@ function toolsOf(goals: Thing, isMain: (conversation: Conversation) => boolean) 
 				reason: Line,
 			},
 			(made) => ({ kind: "decide", ...made }),
+		),
+		acting(
+			ANSWER_TOOL,
+			"While hands-off: answers another session's card for the person you stand in for, in their place, and records it among the decisions. Refused once they answered it themselves, or aren't hands-off any more.",
+			{
+				request: described(AskedRequest, "The card's request, as the message that brought it names it."),
+				answers: described(
+					Answers,
+					'One per question, in order: an option\'s label as it stands, several for one that takes any, or your own words; "" skips one.',
+				),
+				reason: described(Line, "Why, for the chat that asked and the goal's report."),
+			},
+			async (args, _task, ctx) => (await held(ctx)).answer(args, ctx),
 		),
 		tool("met", "Marks a criterion met, once you checked it.", N, ({ n }) => ({ kind: "met", n })),
 		tool("failed", "Counts a failed try at a criterion; the third blocks it.", N, ({ n }) => ({ kind: "failed", n })),

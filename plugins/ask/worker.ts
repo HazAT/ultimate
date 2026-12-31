@@ -113,6 +113,7 @@ export default defineFacet((host) => {
 	contribute(host, askPlugin.id("agent"), (part) => {
 		const { session } = part.registry(WorkerRuntime).value;
 		const settings = part.registry(SessionSettings);
+		const harness = part.registry(SessionHarness);
 		const isSubagent = (conversation: Parameters<typeof conversationKey>[0]) => {
 			const now = settings.value;
 			return now?.known === true && now.conversations.get(conversationKey(conversation))?.name !== undefined;
@@ -155,23 +156,36 @@ export default defineFacet((host) => {
 				const pictures = await picturesOf(images, api, context);
 				const conversation = conversationKey(api.conversationId);
 				const call = String(api.taskId);
-				const { ask, to, replaced } = await chord(
+				const folder =
+					images.length === 0 ? undefined : (await harness.value?.location(conversation, context))?.folder;
+				const paths = images.map((path) =>
+					folder === undefined || path.startsWith("/") ? path : `${folder}/${path}`,
+				);
+				const { ask, to, replaced, standIn, untold } = await chord(
 					async (ctx) =>
-						(await ctx.get(Asks, { session })).ask({ ...args, text, conversation, call, pictures }, ctx),
+						(await ctx.get(Asks, { session })).ask({ ...args, text, conversation, call, pictures, paths }, ctx),
 					context,
 				);
 				const instead = replaced.length === 0 ? "" : ` It replaces your open question (${replaced.join("; ")}).`;
 				const back = `${agentTool(Workspace.name, "withdraw")}({ request: "${ask}" }) takes it back.`;
+				const away =
+					standIn === ""
+						? ""
+						: untold === ""
+							? ` ${to[0]} is hands-off, so ${standIn} answers in their place; they may still answer themselves.`
+							: ` ${to[0]} is hands-off, but ${standIn} couldn't be told (${untold}): the card waits for ${to[0]}.`;
 				return {
 					output: [
-						{ type: "text", text: `Asked ${to.join(", ")}.${instead} Your run ends with this step. ${back}` },
+						{
+							type: "text",
+							text: `Asked ${to.join(", ")}.${away}${instead} Your run ends with this step. ${back}`,
+						},
 					],
 					details: { ask },
 				};
 			},
 		});
 
-		const harness = part.registry(SessionHarness);
 		const pickers = part.registry(CommandPickers);
 		const askToDo = todoTool(
 			session,
