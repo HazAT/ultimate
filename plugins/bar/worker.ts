@@ -28,7 +28,7 @@ import { type Login, loginsOf } from "../shared/logins.ts";
 import { type Ledger, sum, usedOf } from "./ledger.ts";
 import { Answered, type ByProvider, Meter, type Said } from "./own.ts";
 import { barPlugin } from "./plugin.ts";
-import { SOURCES } from "./sources.ts";
+import { SOURCES, UNTOLD } from "./sources.ts";
 
 type Live = { generation?: { message?: { content?: readonly Record<string, unknown>[] } } };
 
@@ -50,7 +50,7 @@ export default defineFacet((host) => {
 					hook(GenerationTask, {
 						// A refused answer too: it may be the limit that refused it. Nothing here holds the answer up or fails it.
 						afterResponse: ({ provider }, api) => {
-							if (!Object.hasOwn(SOURCES, provider)) return;
+							if (!Object.hasOwn(SOURCES, provider) && !UNTOLD.has(provider)) return;
 							const tell = async () => {
 								// The message names the service, the agent its provider here.
 								const thing = (await api.agent(BACKGROUND_CONTEXT)).model?.provider as ThingId | undefined;

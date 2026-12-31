@@ -10,7 +10,7 @@ A line along the bottom of every page: agents at work, tokens per second, what t
 - **A sign and `34%`,** on the right: how much is used of each subscription this Pi can ask about, Claude, ChatGPT (Codex) and Google AI Ultra. With several, each has its sign and the limit that is
   nearest its end. One alone also says which limit that is, with the week's always beside it. Amber from 80%, red from 95%, dimmed when the reading is older than 6 hours. A press shows every limit
   of every plan with its reset, in your time zone, and whether at the pace of its window so far it lasts until then or when it runs out: the share used against the share of
-  the window gone at the reading. Nothing is said while too little of the window has gone (5%), of a reading older than 6 hours, or of a limit whose window has no known length. A provider without a first reading isn't there.
+  the window gone at the reading. Nothing is said while too little of the window has gone (5%), of a reading older than 6 hours, or of a limit whose window has no known length. A provider without a first reading isn't there; one whose limits can't be read says "limits unknown".
 - **π `9980760`, U `2026.12.3`,** on the right, for owners: Pi Roam's sign with its commit, and Ultimate's with its own. It is the code that runs, not what lies in the folders by now. A release shows its number (Pi Roam `1.12.0`, Ultimate `2026.12.3`; Ultimate's first releases had none and show the commit they were made of), `→` says that
   something newer waits to be loaded, and `?` that nobody knows. All of it is grey. **Something newer offered:** that sign in its own colours, the version and `↑` in the text's full colour. A build of pi.dev's for which no release of Ultimate has patches yet stays grey, and only the details say so.
   **While `ultimate update` runs:** a small square in the colour of work, both signs and "updating".
@@ -43,6 +43,7 @@ folders, titles of commits and names of plugins can be private; the server refus
 | Claude | nobody: each answer of Claude Code carries them, and its plugin keeps them | with every answer |
 | ChatGPT | `chatgpt.com/backend-api/wham/usage`, as the Codex command does for its `/status` | after an answer |
 | Google AI Ultra | `generativelanguage.googleapis.com/v1alpha:getUsagePerUserQuota`, as other coding agents do | after an answer |
+| ChatGPT through OpenAI | nobody: OpenAI tells no app how much of the plan is used. Its sign says "limits unknown", and a press links ChatGPT's usage page | |
 
 - **With whose sign-in:** the model provider's own, which Pi Roam hands out for one request. It stays in the server's process and goes to that provider's address above, nowhere else. Kept are the
   figures, the plan's name and the times.
@@ -53,7 +54,9 @@ folders, titles of commits and names of plugins can be private; the server refus
   that can be asked it isn't shown, and after its answers that one is asked, as both most likely run on one plan. Alone it says that its limits can't be read. An API key has no plan and no limits.
 - **Two providers on one ChatGPT account** show its plan once.
 - **Google AI Ultra** can be signed in to from Pi Roam 1.12 on.
-- **One more service** is an entry in `sources.ts` and a name in `limits.tsx`.
+- **"Sign in with ChatGPT" on the OpenAI provider** sends its token to OpenAI's public API alone, which names no such address; OpenAI asks apps to point to ChatGPT's settings instead. The OpenAI Codex provider's
+  sign-in is the one whose limits can be read.
+- **One more service** is an entry in `sources.ts` and a name in `limits.tsx`; one that tells nobody, a type in `UNTOLD` there.
 
 ## Where the versions come from
 

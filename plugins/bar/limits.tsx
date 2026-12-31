@@ -53,9 +53,14 @@ function useAsked(place: WorkspaceId): readonly Plan[] {
 	return hold.held.data.plans.map(({ thing, ...plan }) => ({ id: thing, ...plan }));
 }
 
+/** Signed in with ChatGPT: OpenAI tells nobody how much of the plan is used (`sources.ts`). */
+const OPENAI = "pi.providers.openai";
+const USAGE_PAGE = "https://chatgpt.com/settings/usage";
+
 const NAMES: Readonly<Record<string, string>> = {
 	[ClaudeModels.name]: "Claude Code",
 	"pi.providers.openai-codex": "OpenAI Codex",
+	[OPENAI]: "ChatGPT",
 	"pi.providers.google-ai-ultra": "Google AI Ultra",
 };
 const ORDER = Object.keys(NAMES);
@@ -118,22 +123,32 @@ export function Limits({ project }: BarItemProps) {
 									<Pace at={plan.at} limit={each} now={now} />
 								</div>
 							))}
-							{plan.check === "told" ? null : <div>{t(plan.check === "closed" ? "closed" : "notRenewed")}</div>}
+							{plan.check === "told" ? null : plan.kind === OPENAI ? (
+								<div>
+									{t("untold")}{" "}
+									<a href={USAGE_PAGE} rel="noreferrer" target="_blank">
+										{t("usagePage")}
+									</a>
+								</div>
+							) : (
+								<div>{t(plan.check === "closed" ? "closed" : "notRenewed")}</div>
+							)}
 						</div>
 					))}
-					<p className={styles.note}>{t("limitsNote")}</p>
+					{told.length === 0 ? null : <p className={styles.note}>{t("limitsNote")}</p>}
 				</div>
 			}
 			name={t("limitsName")}
 		>
-			{/* No figure of any plan: its sign is there to press for the reason. */}
-			{only !== undefined
-				? null
-				: plans.map(({ id, kind }) => (
-						<span className={styles.chip} data-stale key={id}>
-							{sign(kind)}–
-						</span>
-					))}
+			{/* A plan without figures says so; a press tells why. */}
+			{plans
+				.filter(({ nearest }) => nearest === undefined)
+				.map(({ id, kind, title }) => (
+					<span className={styles.chip} key={id} title={`${title}: ${t("limitsUnknown")}`}>
+						{sign(kind)}
+						{t("limitsUnknown")}
+					</span>
+				))}
 			{shown.map(({ id, kind, title, at, limit, sign: signed, named }) => (
 				<span
 					className={styles.chip}
