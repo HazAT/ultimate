@@ -172,8 +172,9 @@ container. Sign-ins are 0600 files in that folder and are never printed.
 ## The other scripts
 
 - `check.sh`: which plugin may use which, stored data raised without a way up from an older store (`plugins/versions.mjs`), types and lint of all of `plugins/` (it installs their packages if they are missing or old), then the core tests of the plugins a change touches and of those
-  that use them. The lander runs it. `core-tests.mjs` picks the tests by what differs from `roam`: none for docs and for plugins without core tests, for a file of `plugins/shared` those of the plugins
+  that use them. Coordinators run it before they submit. `core-tests.mjs` picks the tests by what differs from `roam`: none for docs and for plugins without core tests, for a file of `plugins/shared` those of the plugins
   that reach it, all for `package.json`, the tests' own parts or anything it can't work out. A change that picks none is checked in seconds. `check.sh --all` runs all of them.
+  `--fast` stops before the core tests, about 5 seconds: what a landing waits for. `--tests` runs only the whole core, about 2 minutes: the background check after landings.
 - `run-tests.sh`: runs those tests for `check.sh`, and is what `npm test` in `plugins/` runs too (all of them, or `PLUGINS=<glob of folders>`). Only one test run goes on at a time on a machine, whoever starts it;
   another one waits and says so. With that wait it can take longer than the 10 minutes an agent's command has: agents run both scripts with `ultimate__crew__tools__test`, or with a `timeout` of 1800.
   It runs as many test files at once as the memory it may use allows, one per GB less one, and says how many.

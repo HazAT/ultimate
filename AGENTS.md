@@ -32,8 +32,9 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
   and npm's package `ultimate` of each release (`scripts/README.md`). `ultimate.setup` does the rest in the Pi. A release, and a publish on npm, are the maintainer's decision.
 - `scripts/check.sh`: who uses whom among the plugins (`plugins/boundaries.mjs` holds the order: another plugin only through its
   `contract*.ts`, `shared` knows none), stored data raised above version 1 without a way up from an older store (`plugins/versions.mjs`:
-  Chord would refuse that store while the plugin still lists as loaded), types and lint of all of `plugins/`, then the core tests of the plugins a change touches; the lander runs it.
-  A change that picks no test takes seconds; one that does may wait for another run: give `bash` a `timeout` of 1800.
+  Chord would refuse that store while the plugin still lists as loaded), types and lint of all of `plugins/`, then the core tests of the plugins a change touches. Run it once before you submit.
+  A change that picks no test takes seconds; one that does may wait for another run: give `bash` a `timeout` of 1800. The lander runs only `--fast`, all but the tests (seconds);
+  the whole core runs as a background check after landing (`--tests`), and wakes @ultimate if it fails.
 
 ## References (read-only, never edit)
 
