@@ -100,7 +100,7 @@ scripts/lab run roam-e2e --model 'OpenAI Codex/gpt-6.2-sol' --prompt '...'     #
 scripts/lab run roam-e2e --model 'Radius/claude-haiku-5-5' --thinking off --prompt '...'   # cheaper still
 ```
 
-- **Functions answer for real,** as on a Pi signed in to Radius: the whole Pi's functions model is Haiku 5.5 through Radius (`explain`, `name`, `judge`), the classifier Jev through Radius; `lab up` prints them under `functions`.
+- **Functions answer for real,** as on a Pi signed in to Radius: the whole Pi's functions model is Haiku 5.5 through Radius (`explain`, `name`, `judge`), the classifier Jev through Radius, which the setup chooses by itself as on any Pi; `lab up` prints them under `functions`.
   A function that classifies is one of the project's: commit `.pi/functions/<name>.md` in the lab's project (`<folder>/work/greeter`, `folder` from `lab up`; `plugins/functions/README.md` says how one is written); it counts within 10 seconds. Then an agent calls it as everywhere:
 
   ```sh

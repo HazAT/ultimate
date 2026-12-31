@@ -1,7 +1,7 @@
 // What a lab's Pi has to try things on: a project with a git repository, its checks, @ultimate, and sessions.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { DefaultApp, idOf, ThingsList, until, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
+import { DefaultApp, idOf, ThingsList, until, Workspace, withAbortSignal, withTicks } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ourContract } from "../contracts.mjs";
 import { scratchRepository } from "../scratch.mjs";
@@ -66,7 +66,11 @@ export const realFunctions = (radiusKey) =>
 		for (const deadline = Date.now() + 60_000; !(await listed()); await new Promise((done) => setTimeout(done, 1000)))
 			if (Date.now() > deadline) throw new Error("Radius lists no Jev for the lab's key after a minute: has the key the scope inference? `lab log`");
 		await functions.setModel({ model: { provider, model: FUNCTIONS.model, thinking: "off" } }, ctx);
-		await functions.setClassifier({ classifier: { provider, model: FUNCTIONS.classifier } }, ctx);
+		// The classifier is the setup's own first choice, as on any Pi signed in to Radius.
+		const read = withTicks(await ctx.get(FunctionsKind.contract, { workspace: "", thing: idOf(FunctionsKind, row) }), "read");
+		await until(read.settings, (now) => now.classifier?.provider === provider && now.classifier.model === FUNCTIONS.classifier, withAbortSignal(AbortSignal.timeout(60_000), ctx)).catch(() => {
+			throw new Error("The setup chose no classifier within a minute, though Radius lists Jev: `lab log`");
+		});
 		return { text: `Radius/${FUNCTIONS.model}`, classify: `Radius/${FUNCTIONS.classifier}` };
 	});
 
