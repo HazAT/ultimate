@@ -53,6 +53,7 @@ const WORKS = "Credit notes for every paid invoice";
 const TESTS = "Load test the customer portal";
 const RESTS = "Tidy up the dunning letter templates";
 const LANDING = "Check VAT numbers before invoicing";
+const KEPT = "Round Swiss totals to five centimes";
 /** How each branch ends, by its title: `busy.mjs` waits for that. At most 36 characters, as for real. */
 export const BRANCHES = {
 	[LANDS]: "landed",
@@ -64,6 +65,7 @@ export const BRANCHES = {
 	[TESTS]: "rests",
 	[RESTS]: "rests",
 	[LANDING]: "landing",
+	[KEPT]: "closed",
 };
 /** How long, in seconds, somebody keeps working and a landing goes on: as long as a lab may run. */
 const LONG = 12 * 3600;
@@ -79,6 +81,7 @@ const TASKS = {
 	[TESTS]: ["Portal load test", "Prove that the customer portal answers within a second with 5.000 customers at once."],
 	[RESTS]: ["Letter templates", "Tidy up the templates of the dunning letters once the totals are right."],
 	[LANDING]: ["VAT numbers", "Check each customer's VAT number before an invoice with reverse charge goes out."],
+	[KEPT]: ["Swiss rounding", "Round the totals of Swiss invoices paid in cash to five centimes."],
 };
 /** Why each was started, as its card says: one long one, as a real one may be. */
 const WHY = {
@@ -94,6 +97,7 @@ const WHY = {
 	[TESTS]: "The portal slowed down at the end of last month, when every customer downloaded their invoices.",
 	[RESTS]: "The letters quote totals in three places, each formatted differently.",
 	[LANDING]: "A reverse charge is only right where the customer's VAT number is valid.",
+	[KEPT]: "Swiss customers who pay in cash are asked for totals that no coin can make.",
 };
 const start = (title) =>
 	call("ultimate__branches__repository__start", { title, topic: TASKS[title][0], prompt: TASKS[title][1], why: WHY[title] });
@@ -259,6 +263,17 @@ export const BUSY = [
 			{ say: "Submitted." },
 		],
 	},
+	{
+		// Concluded with a commit that didn't land: it is kept. A message to it later sets it to work again.
+		match: new RegExp(TASKS[KEPT][1].slice(0, 60)),
+		steps: () => [
+			{ calls: [commit("rounding", "Cash totals end in 0 or 5 centimes.", "Round Swiss cash totals to five centimes")] },
+			{ calls: [{ name: "ultimate__branches__repository__conclude", args: { note: "Waits until the accountants say whether transfers are rounded too." } }] },
+			{ say: "Concluded; the commit is kept." },
+		],
+	},
+	{ match: /^Go on with the rounding/m, steps: () => [{ think: "Transfers are rounded too, so every total goes through it.", calls: [bash(`sleep ${LONG}`)] }, { say: "Done." }] },
+	{ match: new RegExp(`"${KEPT}"[^\\n]* (?:was concluded|is finished but kept)`), steps: () => [{ say: `**${KEPT}** is kept with its commit until the accountants decide.` }] },
 	{
 		match: /^Is a reverse charge right for a customer in Liechtenstein/m,
 		steps: () => [{ think: "Liechtenstein shares Switzerland's VAT area, so I read the treaty.", calls: [bash(`sleep ${LONG}`)] }, { say: "Done." }],
