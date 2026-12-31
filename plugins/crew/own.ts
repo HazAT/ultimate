@@ -115,6 +115,7 @@ const Change = opt(
 export const Wanted = obj({
 	ultimate: Change,
 	coordinator: Change,
+	coordinatorFallback: Change,
 	review: Change,
 	fast: Change,
 	tiny: Change,

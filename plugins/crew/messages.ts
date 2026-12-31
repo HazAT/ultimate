@@ -48,9 +48,12 @@ export const messages = crewPlugin.messages({
 			"Without a model, Ultimate keeps the one it has; a coordinator or helper takes the model of whoever starts it.",
 		familiesChat:
 			"A model picked in a chat stays until the next change here. Another model costs a long chat more once: its prompt cache starts anew.",
-		talkCount: "2",
+		talkCount: "3",
 		familiesCount: (count: number) => `${count} families`,
 		coordinatorLine: "one per branch",
+		fallbackLine: "when theirs is gone",
+		familiesFallback:
+			"A coordinator whose model isn't available moves to the fallback and goes on; whoever started it hears of it. It stays on it until somebody moves it back. Without a fallback, or if that fails too, it stops.",
 		colWho: "who",
 		colModel: "model",
 		colThinking: "thinking",
@@ -61,7 +64,7 @@ export const messages = crewPlugin.messages({
 		setChanged: "changed here",
 		setOwn: "this project",
 		familiesOwnNote:
-			"They replace all six of the whole Pi's, not single ones, until you delete them. One left empty here is empty, whatever the whole Pi has.",
+			"They replace all seven of the whole Pi's, not single ones, until you delete them. One left empty here is empty, whatever the whole Pi has.",
 		familiesOwn: "are set for this project, not for the whole Pi.",
 		familiesSee:
 			"A helper's model reads what the helper reads. Pick one from another company, and that company gets your code too: for the reviewer, every change it reviews.",
@@ -284,9 +287,12 @@ export const messages = crewPlugin.messages({
 			"Ohne Modell behält Ultimate seines; ein Coordinator oder Helfer nimmt das Modell dessen, der ihn startet.",
 		familiesChat:
 			"Ein in einem Chat gewähltes Modell bleibt bis zur nächsten Änderung hier. Ein anderes Modell kostet einen langen Chat einmal mehr: Sein Prompt-Cache beginnt neu.",
-		talkCount: "2",
+		talkCount: "3",
 		familiesCount: (count: number) => `${count} Familien`,
 		coordinatorLine: "einer je Branch",
+		fallbackLine: "wenn ihres fehlt",
+		familiesFallback:
+			"Ein Coordinator, dessen Modell nicht verfügbar ist, wechselt zum Fallback und macht weiter; wer ihn gestartet hat, erfährt es. Er bleibt darauf, bis ihn jemand zurückstellt. Ohne Fallback, oder wenn auch der ausfällt, hält er an.",
 		colWho: "wer",
 		colModel: "Modell",
 		colThinking: "Denken",
@@ -297,7 +303,7 @@ export const messages = crewPlugin.messages({
 		setChanged: "hier geändert",
 		setOwn: "dieses Projekt",
 		familiesOwnNote:
-			"Sie ersetzen alle sechs des ganzen Pi, nicht einzelne, bis du sie löschst. Was hier leer ist, bleibt leer, auch wenn das ganze Pi dafür ein Modell hat.",
+			"Sie ersetzen alle sieben des ganzen Pi, nicht einzelne, bis du sie löschst. Was hier leer ist, bleibt leer, auch wenn das ganze Pi dafür ein Modell hat.",
 		familiesOwn: "sind für dieses Projekt eingestellt, nicht für das ganze Pi.",
 		familiesSee:
 			"Das Modell eines Helfers liest, was der Helfer liest. Nimmst du eines von einer anderen Firma, bekommt auch sie deinen Code: beim Reviewer jede Änderung, die er prüft.",

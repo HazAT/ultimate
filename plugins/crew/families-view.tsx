@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type ComponentType, useState } from "react";
-import { Branch } from "../shared/icons.tsx";
+import { Branch, Return } from "../shared/icons.tsx";
 import { UltimateMark } from "../shared/mark.tsx";
 import { Intro, Page, Row, type SetAt, Strip, Table } from "../shared/settings-look.tsx";
 import {
@@ -35,7 +35,13 @@ const READ = ["families"] as const;
 
 /** A row as people read it: names, the same in every language. */
 const titleOf = (row: RowName) =>
-	row === "ultimate" ? "Ultimate" : row === "coordinator" ? "Coordinators" : `${row[0]!.toUpperCase()}${row.slice(1)}`;
+	row === "ultimate"
+		? "Ultimate"
+		: row === "coordinator"
+			? "Coordinators"
+			: row === "coordinatorFallback"
+				? "Fallback"
+				: `${row[0]!.toUpperCase()}${row.slice(1)}`;
 
 export function FamiliesSettings({
 	held,
@@ -111,6 +117,7 @@ function MakeForm({
 const SIGNS: Readonly<Record<RowName, ComponentType>> = {
 	ultimate: UltimateMark,
 	coordinator: Branch,
+	coordinatorFallback: Return,
 	review: ROLE_SIGNS.reviewer,
 	fast: ROLE_SIGNS.worker,
 	tiny: ROLE_SIGNS.scout,
@@ -169,7 +176,9 @@ function Rows({
 						? "@ultimate"
 						: name === "coordinator"
 							? t("coordinatorLine")
-							: helpersIn(name).join(", ")
+							: name === "coordinatorFallback"
+								? t("fallbackLine")
+								: helpersIn(name).join(", ")
 				}
 				name={titleOf(name)}
 				set={set(name)}
@@ -205,12 +214,13 @@ function Rows({
 					...(own ? [t("familiesOwnNote")] : []),
 					t("familiesWhen"),
 					t("familiesNone"),
+					t("familiesFallback"),
 					t("familiesChat"),
 					t("familiesSee"),
 				]}
 			/>
 			<Table columns={columns} hint={t("talkCount")} title={t("talk")}>
-				{rows(["ultimate", "coordinator"])}
+				{rows(["ultimate", "coordinator", "coordinatorFallback"])}
 			</Table>
 			<Table columns={columns} hint={t("familiesCount", FAMILY_NAMES.length)} title={t("helpers")}>
 				{rows(FAMILY_NAMES)}

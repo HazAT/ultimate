@@ -103,6 +103,17 @@ export type Wakes = (session: SessionId, ctx: Ctx<PiRoamPrincipal>) => Promise<b
 
 export const WakesLater = branchesPlugin.registry<Wakes, readonly Wakes[]>("wakes-later", { version: 1 });
 
+/** A branch's session moved to another model, the names as people read them. */
+export type Moved = { readonly before: string; readonly now: string; readonly provider: string };
+
+/**
+ * Moves `session`, a branch's, whose run that ended at `active` failed as its model isn't available, to the model people
+ * chose for that, and tells it to go on; `undefined` where there is none, it isn't offered, or it is on that one already.
+ */
+export type Fallback = (session: SessionId, active: number, ctx: Ctx<PiRoamPrincipal>) => Promise<Moved | undefined>;
+
+export const Fallbacks = branchesPlugin.registry<Fallback, readonly Fallback[]>("fallbacks", { version: 1 });
+
 /** Why a file has no text here: it is no plain file, too large, or no text. */
 const LandedFile = obj({ name: str(), text: str(), why: oneOf("", "kind", "size", "text") });
 export type LandedFile = Static<typeof LandedFile>;
