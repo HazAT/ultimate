@@ -508,7 +508,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 									<Places model={things} root={row.workspace} />
 								</div>
 							)}
-							{ultimate === null ? null : <Links ultimate={ultimate} />}
+							{ultimate === null ? null : <Links part={group("links")} ultimate={ultimate} />}
 							{github && <Repo {...github} />}
 						</div>
 					)}

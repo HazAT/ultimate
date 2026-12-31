@@ -1,30 +1,53 @@
-// The projects an owner linked with this one, among its things: the other's sign and name, how long ago they last wrote
-// and whether a direction is paused, a way to its @ultimate, and for owners the key that ends it. A project this reader can't
-// see shows no row.
-import { IconButton } from "@earendil-works/elanor-react";
+// The projects an owner linked with this one, folded behind "Links" as what landed: the other's sign and name, how long ago
+// they last wrote and whether a direction is paused, a way to its @ultimate, and for owners the key that ends it. A project
+// this reader can't see shows no row.
+import { Collapsible, IconButton } from "@earendil-works/elanor-react";
 import type { EpochMs, SessionId } from "@earendil-works/pi-roam/v1";
-import { ConfirmPopover, useHeld, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	ConfirmPopover,
+	KeyboardArrowDownIcon,
+	useHeld,
+	useLinks,
+	useMessages,
+	usePageSlot,
+} from "@earendil-works/pi-roam/v1/web";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { ProjectSign, useProject } from "../branches/contract.web.ts";
 import { LinksOf } from "../crew/contract.web.ts";
 import { Cross, LinkIcon } from "../shared/icons.tsx";
+import { EndedOpened } from "./groups.tsx";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import tree from "./tree.module.css";
 
 const HELD = ["links", "owner"] as const;
 
-export function Links({ ultimate }: { readonly ultimate: SessionId }) {
+export function Links({ ultimate, part }: { readonly ultimate: SessionId; readonly part: string }) {
+	const { t } = useMessages(messages);
+	const [open, setOpen] = usePageSlot(EndedOpened, part);
 	const hold = useHeld(LinksOf, { session: ultimate }, HELD);
-	if (hold.kind !== "ready") return null;
+	if (hold.kind !== "ready" || hold.held.data.links.length === 0) return null;
 	const { links, owner } = hold.held.data;
-	return links.map((link) => (
-		<Link
-			key={link.other}
-			end={owner ? (ctx) => hold.held.plain.end({ other: link.other }, ctx) : undefined}
-			{...link}
-		/>
-	));
+	const last = Math.max(...links.map((link) => link.last)) as EpochMs;
+	return (
+		<Collapsible.Root className={tree.ended} onOpenChange={setOpen} open={open}>
+			<Collapsible.Trigger className={tree.label}>
+				<KeyboardArrowDownIcon />
+				{t("linksTitle")}
+				<span className={tree.number}>{links.length}</span>
+				{open ? null : <TimeAgo at={last} className={styles.age} />}
+			</Collapsible.Trigger>
+			<Collapsible.Panel className={tree.finished}>
+				{links.map((link) => (
+					<Link
+						key={link.other}
+						end={owner ? (ctx) => hold.held.plain.end({ other: link.other }, ctx) : undefined}
+						{...link}
+					/>
+				))}
+			</Collapsible.Panel>
+		</Collapsible.Root>
+	);
 }
 
 type LinkProps = {
