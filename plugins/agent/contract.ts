@@ -269,6 +269,8 @@ export const RepositoryFields = {
 	preview: str({ max: 4_000 }),
 	/** Run in the project's folder once a landing moved the target; empty: none. */
 	after: str({ max: 4_000 }),
+	/** Relative to the worktree, given whole to every coordinator; the whole list. */
+	files: arr(str({ min: 1, max: 500 }), { max: 20 }),
 };
 /** What to change of a project's, which only the global @ultimate names; nothing: it is only read. */
 export const RepositoryWanted = obj({
@@ -282,12 +284,20 @@ export const RepositoryWanted = obj({
 	isolate: opt(RepositoryFields.isolate),
 	preview: opt(RepositoryFields.preview),
 	after: opt(RepositoryFields.after),
+	files: opt(RepositoryFields.files),
 });
 export type RepositoryWanted = Static<typeof RepositoryWanted>;
 
 /** How a project lands, as an agent is told it: what looks like a secret is blanked. */
 const LANDING = { checks: arr(obj({ command: str(), minutes: int() })), setup: arr(str()), push: str() };
-export const RepositoryShown = obj({ ...LANDING, target: str(), isolate: bool(), preview: str(), after: str() });
+export const RepositoryShown = obj({
+	...LANDING,
+	target: str(),
+	isolate: bool(),
+	preview: str(),
+	after: str(),
+	files: arr(str()),
+});
 export type RepositoryShown = Static<typeof RepositoryShown>;
 
 /** What a folder says of it by itself, in an older Ultimate's settings and git's remotes. Nobody set it here. */
@@ -312,6 +322,7 @@ export const RepositoryNow = obj({
 		isolate: opt(bool()),
 		preview: opt(str()),
 		after: opt(str()),
+		files: opt(arr(str())),
 	}),
 	now: RepositoryShown,
 	/** What a change means for what lands and works there, in sentences. */
@@ -433,7 +444,7 @@ export const AboveAll = agentPlugin.remote("above-all", {
  * knows how serves it (`ultimate.setup`, which finds out who may); without that the tools fail.
  */
 export const ProjectSetup = agentPlugin.remote("project-setup", {
-	version: 5, // previews and the command after a landing
+	version: 6, // files for coordinators
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

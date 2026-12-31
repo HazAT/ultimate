@@ -75,6 +75,7 @@ export function serveStart(
 			...row,
 			folder: repository.folder,
 			setup: repository.setup,
+			files: repository.files ?? [],
 			target: repository.target,
 			clone: await cloneOf(tx, row, ctx),
 			prepared: row.prepared === 1,

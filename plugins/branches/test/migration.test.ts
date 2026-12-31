@@ -124,6 +124,7 @@ it("opens what version 1 stored", async () => {
 					push: "",
 					preview: "",
 					after: "",
+					files: [],
 				});
 				const all = async () => (await store.branches.ofRepository.page({ repository }, 10, context)).items;
 				const end = Date.now() + 10_000;

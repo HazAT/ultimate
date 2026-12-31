@@ -134,7 +134,16 @@ async function projectNamed(named: string, as: Root): Promise<Place> {
 	return { project: found.workspace, name: found.name };
 }
 
-const told = ({ checks, setup, push, target, isolate, preview, after }: RepositorySettings): RepositoryShown => ({
+const told = ({
+	checks,
+	setup,
+	push,
+	target,
+	isolate,
+	preview,
+	after,
+	files,
+}: RepositorySettings): RepositoryShown => ({
 	checks: checks.map(({ command, minutes }) => ({ command: shown(command), minutes })),
 	setup: setup.map(shown),
 	push: shown(push),
@@ -142,6 +151,7 @@ const told = ({ checks, setup, push, target, isolate, preview, after }: Reposito
 	isolate,
 	preview: shown(preview),
 	after: shown(after),
+	files,
 });
 
 /**
@@ -149,7 +159,7 @@ const told = ({ checks, setup, push, target, isolate, preview, after }: Reposito
  * one that stands there.
  */
 function meant(
-	{ checks, setup, add, remove, push, target, isolate, preview, after }: Wanted,
+	{ checks, setup, add, remove, push, target, isolate, preview, after, files }: Wanted,
 	old: RepositorySettings,
 ): { readonly changes: RepositoryChanges; readonly absent: string[] } {
 	for (const [list, given] of [["checks", checks] as const, ["setup", setup] as const])
@@ -197,6 +207,7 @@ function meant(
 		...(isolate !== undefined && { isolate }),
 		...(preview !== undefined && { preview: preview === "" ? "" : whole(preview, [old.preview]) }),
 		...(after !== undefined && { after: after === "" ? "" : whole(after, [old.after]) }),
+		...(files !== undefined && { files }),
 	};
 	if (checks || add?.checks || remove?.checks) {
 		const given = checks?.map(({ command: typed, minutes }) => {
@@ -229,7 +240,7 @@ function meant(
 async function notesOn(
 	changed: readonly (keyof RepositoryShown)[],
 	old: RepositoryShown,
-	{ target, push, checks, isolate, preview, after }: RepositoryShown,
+	{ target, push, checks, isolate, preview, after, files }: RepositoryShown,
 	folder: string,
 	landings: readonly ("queued" | "waiting" | "landing")[],
 ): Promise<string[]> {
@@ -260,6 +271,12 @@ async function notesOn(
 			preview === ""
 				? "Coordinators can no longer start previews; those running go on until their branch ends."
 				: "Coordinators start it with `preview` from their worktree, after the setup commands, and a running one with its old command goes on until it is started anew.",
+		);
+	if (has("files"))
+		notes.push(
+			files.length === 0
+				? "Coordinators get no files in their context by themselves any more."
+				: `Every coordinator now has ${files.join(", ")} whole in its context, read from its worktree before each turn, those at work from their next turn on; a new branch whose worktree lacks one doesn't start. Each costs its size in tokens on every turn.`,
 		);
 	if (has("after"))
 		notes.push(

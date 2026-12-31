@@ -124,9 +124,11 @@ export const RepositoriesV2 = evolveTable(RepositoriesV1, (t) =>
 		.add("removed", int({ default: 0 })),
 );
 /** Version 3: how a branch's app starts, and the command after a landing. */
-export const Repositories = evolveTable(RepositoriesV2, (t) =>
+export const RepositoriesV3 = evolveTable(RepositoriesV2, (t) =>
 	t.add("preview", str({ default: "" })).add("after", str({ default: "" })),
 );
+/** Version 4: the files every coordinator gets in its context; missing: none. */
+export const Repositories = evolveTable(RepositoriesV3, (t) => t.add("files", opt(json(arr(str()), { version: 1 }))));
 export type RepositoryRow = RowOf<ColumnsOf<typeof Repositories>>;
 
 /** Version 2: the cleanup. Branches finished before it wait for theirs. */

@@ -21,6 +21,7 @@ import { ConversationKey, conversationKey, type Location, ModelChoice } from "@e
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { OverviewWanted } from "../agent/contract.ts";
+import { FILES_MAX, handedText, PATH_MAX, readHanded } from "../shared/handed.ts";
 import { CrewToolsKind } from "./contract.ts";
 import {
 	AgentsOf,
@@ -311,6 +312,12 @@ function role(session: SessionId) {
 		parameters: obj({
 			role: described(str({ min: 1, max: 100 }), "One of those, or one of this project's own"),
 			task: described(str({ min: 1, max: 100_000 }), "Everything it needs to know: it sees nothing else"),
+			files: opt(
+				described(
+					arr(str({ min: 1, max: PATH_MAX }), { max: FILES_MAX }),
+					"Files it gets whole after `task`, read now, relative to your working folder: name them instead of pasting them or telling it to read them. One that can't be read refuses the call",
+				),
+			),
 		}),
 		structuredOutputSchema: obj({
 			task: str(),
@@ -321,14 +328,15 @@ function role(session: SessionId) {
 		}),
 		scope: "main",
 		replay: "safe",
-		execute: async ({ role, task }, _api, context) => {
+		execute: async ({ role, task, files }, api, context) => {
+			const handed = await readHanded(api.env, files ?? [], context);
 			const { text, tools, model } = await chord(async (ctx) => {
 				const told = await (await ctx.get(AgentsOf, { session })).role({ role }, ctx);
 				return { ...told, model: await (await ctx.get(ModelOf, { session })).model({ role }, ctx) };
 			}, context);
 			const { once, schema }: Partial<Role> = Object.hasOwn(ROLES, role) ? ROLES[role as keyof typeof ROLES] : {};
 			return answered({
-				task: `${text}${TASK}${task}`,
+				task: handedText(`${text}${TASK}${task}`, handed),
 				tools,
 				...(model === null ? {} : { model }),
 				...(once === undefined ? {} : { once }),
