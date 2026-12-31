@@ -94,7 +94,7 @@ An owner names a folder, a repository's address or both in Ultimate's chat, and 
 
 ## A project's Repository settings, by its @ultimate
 
-A project's @ultimate reads and sets how its project lands with `ultimate__agent__standing__repository_settings`: checks, setup commands, push, target, isolation, how its app starts for previews (`preview`) and what runs after a landing (`after`), as the [Repository's Settings](../branches/README.md#set-up-a-repository) do. Nobody
+A project's @ultimate reads and sets how its project lands with `ultimate__agent__standing__repository_settings`: checks, setup commands, push, target, isolation, how its app starts for previews (`preview`) and what runs after a landing (`after`), as the [Repository's Settings](../branches/README.md#set-up-a-repository) do, and the [background checks](../branches/README.md#background-checks). Nobody
 has to ask for it. The page shows the new values at once, with who changed them. It can add or remove a single command, so that the rest of a list stays untouched.
 
 **The server holds:**

@@ -89,7 +89,7 @@ function Run({ run, target }: { readonly run: BackgroundRun; readonly target: st
 			{...(failed && reason !== "" && { lead: { text: reason } })}
 		>
 			{steps.length === 0 ? null : (
-				<div className={styles.steps}>
+				<div className={styles.framed}>
 					<Steps ended={state !== "running"} outputs={outputs} steps={steps} target={target} />
 				</div>
 			)}
