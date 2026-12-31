@@ -13,7 +13,7 @@ import { Way } from "./side-view.tsx";
 
 export function LinkedCard({ entry }: EntryRendererProps<LinkedData>) {
 	const { t } = useMessages(messages);
-	const { from, project, message } = entry.data;
+	const { from, project, message, builder } = entry.data;
 	return (
 		<EventCard
 			action={<Way session={from} words={t("linkedOpen")} />}
@@ -25,11 +25,11 @@ export function LinkedCard({ entry }: EntryRendererProps<LinkedData>) {
 				full: (
 					<div className={styles.words}>
 						<Markdown text={message} />
-						<p className={styles.quiet}>{t("linkedLine")}</p>
+						<p className={styles.quiet}>{t(builder ? "aboutLine" : "linkedLine")}</p>
 					</div>
 				),
 			}}
-			state={t("linkedState")}
+			state={t(builder ? "aboutState" : "linkedState")}
 			title={t("linkedTitle", project)}
 			tone="link"
 		/>

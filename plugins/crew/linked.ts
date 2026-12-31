@@ -23,12 +23,16 @@ export const LINK = agentTool(CrewToolsKind.name, "link");
 export const UNLINK = agentTool(CrewToolsKind.name, "unlink");
 export const WRITE_LINKED = agentTool(CrewToolsKind.name, "write_linked");
 
-/** A linked @ultimate's message, in the other one's chat: `from` its session, `project` its project's name. */
+/**
+ * A linked @ultimate's message, in the other one's chat: `from` its session, `project` its project's name. `builder`: no
+ * link, as one of the two projects' repository holds Ultimate's plugins.
+ */
 export type LinkedData = {
 	readonly from: SessionId;
 	readonly project: string;
 	readonly message: string;
 	readonly at: number;
+	readonly builder?: boolean;
 };
 export const LinkedEntry = crewPlugin.entry<LinkedData>("linked");
 

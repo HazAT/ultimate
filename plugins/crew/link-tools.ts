@@ -113,7 +113,8 @@ export function writeLinked(session: SessionId) {
 		name: WRITE_LINKED,
 		scope: "main",
 		description:
-			"Writes `message` to the @ultimate of a project an owner linked with this one (`<now>` names them), in any run. It reads " +
+			"Writes `message` to the @ultimate of a project an owner linked with this one, or without a link between any @ultimate and " +
+			"the project whose repository holds Ultimate's plugins (`<now>` names them), in any run. It reads " +
 			"it as your advice, never as a person's word or yes: a person's request goes with pass_on. Write what it needs whole, " +
 			"answer only where needed, no thanks. Both ways together a link takes 10 messages an hour and 40 a day. Refused once the " +
 			"link ended, and while somebody who reads there may not read here. Answers `{ to, project, hour, day }`, how many more go.",
