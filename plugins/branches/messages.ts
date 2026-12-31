@@ -262,7 +262,7 @@ export const messages = branchesPlugin.messages({
 		backgroundWaiting: "Waits for the lander",
 		backgroundOn: (sha: string) => `on ${sha}`,
 		backgroundNever: "No run yet.",
-		backgroundNext: (at: number) => `next by the clock ${when(at)}, once something landed`,
+		backgroundNext: (at: number) => `next by the clock ${when(at)}`,
 		backgroundLeft: (n: number) => (n === 1 ? "next after 1 more landing" : `next after ${n} more landings`),
 		backgroundNow: "Run now",
 		backgroundWhy: (why: string) =>
@@ -542,7 +542,7 @@ export const messages = branchesPlugin.messages({
 		backgroundWaiting: "Wartet auf den Lander",
 		backgroundOn: (sha: string) => `auf ${sha}`,
 		backgroundNever: "Noch kein Lauf.",
-		backgroundNext: (at: number) => `nächster nach der Uhr ${when(at)}, sobald etwas gelandet ist`,
+		backgroundNext: (at: number) => `nächster nach der Uhr ${when(at)}`,
 		backgroundLeft: (n: number) =>
 			n === 1 ? "nächster nach 1 weiteren Landung" : `nächster nach ${n} weiteren Landungen`,
 		backgroundNow: "Jetzt laufen lassen",

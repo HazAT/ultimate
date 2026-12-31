@@ -111,12 +111,17 @@ export function serveBackground(
 			endedAt: 0 as EpochMs,
 		};
 		tx.put(background, row);
-		return (await startIfIdle(tx, repository)) ?? row;
+		// What this write put in is no row yet that a read here finds.
+		return (await startIfIdle(tx, repository, row)) ?? row;
 	};
 
-	/** In `tx`: the run that waits starts, unless the lander is at work; answers it as it starts. */
-	const startIfIdle = async (tx: Tx, repository: RepositoryId): Promise<BackgroundRow | undefined> => {
-		const waiting = (await newest(tx, repository, 2)).find(({ state }) => state === "waiting");
+	/** In `tx`: the run that waits, `waiting` if given, starts unless the lander is at work; answers it as it starts. */
+	const startIfIdle = async (
+		tx: Tx,
+		repository: RepositoryId,
+		given?: BackgroundRow,
+	): Promise<BackgroundRow | undefined> => {
+		const waiting = given ?? (await newest(tx, repository, 2)).find(({ state }) => state === "waiting");
 		if (waiting === undefined) return undefined;
 		for await (const { landing } of tx.rows(submissions, openIn(repository))) if (landing === 1) return undefined;
 		const started = { state: "running", startedAt: epochNow() } as const;
