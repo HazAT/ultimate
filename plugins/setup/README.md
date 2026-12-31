@@ -181,7 +181,7 @@ sessions people start there. The project's own skills stay. Ultimate above all p
 
 ## Who may do what
 
-- Only an owner's own new project, or an owner's message in Ultimate's chat, sets one up. A schedule, a report, another session's message or somebody who is no owner can't.
+- Only an owner's own new project, or an owner's own message or answered card in Ultimate's chat, sets one up, as with the other setup tools. A schedule, a report, another session's message or somebody who is no owner can't; nor may any of them stand beside the owner's words in that run, except a report of Ultimate's own work.
 - It acts as that owner, through the same calls the page makes, so each plugin checks them as it does people.
 - The server doesn't check whether the message really named that folder. The answer names it.
 - **Ultimate's session is Admin of the whole Pi.** The installer's `undo` takes that away first, gives projects the home folder's skills again, and then removes the plugins. Its answer says whether the Pi's or a project's settings have a model provider of Claude Code's, whose plugin then stays. If its session is in an archived project, `undo` says so and stops: restore that project first.

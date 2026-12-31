@@ -35,7 +35,7 @@ import {
 } from "../agent/contract.ts";
 import { othersHere } from "../branches/contract.server.ts";
 import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
-import { type Asking, chosenAt, ownerAsking, ownersBehind } from "../crew/contract.server.ts";
+import { type Asking, chosenAt, ownerAsking } from "../crew/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { thingIn } from "../shared/things.ts";
 import { coordinatorOf, isSameModel, type MayModel } from "./coordinator.ts";
@@ -57,7 +57,10 @@ const ASKING: Asking = {
 	tool: SET_UP_PROJECT,
 	working: true,
 	unseen: UNSEEN,
-	refused,
+	refused: (why) =>
+		refused(
+			`only an owner's own message or answer here sets up a project, with no other person's, session's or automation's message beside it: ${why}. Nothing was set up. Ask an owner with your question tool, and name the folder and the repository`,
+		),
 };
 /** Stricter, for a change: its commands run on this machine, so nothing else may stand beside the owner's words, no report either. */
 const SETTING: Asking = {
@@ -96,7 +99,7 @@ export function serveProjectSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone
 				setUp: ({ conversation, task, ...wanted }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						await onlyUltimate(session, root);
-						const owner = await ownerOf({ session, conversation }, task, root);
+						const owner = await ownerAsking({ session, conversation }, task, ASKING, root);
 						return next(async () => {
 							root.abortSignal?.throwIfAborted();
 							return have(wanted, owner, runtime.value.host, alone, root);
@@ -226,26 +229,6 @@ async function isCoordinatorIn(project: WorkspaceId, session: SessionId, host: H
 		root,
 		itself,
 	);
-}
-
-/** The one owner who typed what the run of call `task` answers. */
-async function ownerOf(
-	mine: { readonly session: SessionId; readonly conversation: ConversationKey },
-	task: number,
-	root: Root,
-): Promise<PersonId> {
-	const owners = await ownersBehind(mine, task, ASKING, root);
-	if (typeof owners === "string") throw refused(owners);
-	const [owner, another] = owners.typed;
-	if (owner === undefined)
-		throw refused(
-			"only an owner's own message here sets up a project, and this run answers none. Tell them what you would set up",
-		);
-	if (another !== undefined)
-		throw refused(
-			"more than one owner wrote since your last answer, so nobody can say in whose name it would be. Ask the one who wants it to say so once more",
-		);
-	return owner;
 }
 
 /** Has a project of `owner`'s as `wanted`: a new one, or the one in that folder finished. */
