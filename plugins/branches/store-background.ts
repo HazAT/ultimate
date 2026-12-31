@@ -234,7 +234,13 @@ export function serveBackground(
 					: await failedText(settings, checked, reason, good?.commit ?? "");
 		await self.tx(async (tx) => {
 			if ((await tx.get(background, { run }))?.state !== "running") return;
-			tx.update(background, { run }, { state, reason, endedAt: epochNow() });
+			const { commit, steps, logs } = checked;
+			const outputs = checked.outputs.map(({ step, text }) => ({ step, text: withoutFolders(text, folders) }));
+			tx.update(
+				background,
+				{ run },
+				{ state, reason, commit, steps: [...steps], outputs, logs: [...logs], endedAt: epochNow() },
+			);
 			if (ultimate !== null && text !== "")
 				tell(tx, {
 					session: ultimate,
