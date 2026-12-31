@@ -191,11 +191,13 @@ async function look(
 		await rows.endWaits(new Set(archived), ctx);
 	}
 	const facts = await things.factsOf({ rows: [...atWork, ...kept].map(({ session }) => session) }, ctx);
-	// It is kept only once its session was idle, so a run now is a new one; its own worker says so, not a summary that may lag.
+	// It is kept only once its session was idle: a run now, or an answer since, is new work. A short run may come and go
+	// between two looks; a busy summary may lag, so its own worker confirms it.
 	for (const { branch, session, since } of kept) {
-		const seen = facts.find((fact) => (fact.row as string) === session);
-		if ((seen?.summary as SessionSummary | null)?.run !== "busy") continue;
-		if ((await mainOf(session, ctx))?.run.kind === "busy") await rows.resumed(branch, since, ctx);
+		const summary = facts.find((fact) => (fact.row as string) === session)?.summary as SessionSummary | undefined;
+		if (summary === undefined) continue;
+		if (summary.answeredAt > since || (summary.run === "busy" && (await mainOf(session, ctx))?.run.kind === "busy"))
+			await rows.resumed(branch, since, ctx);
 	}
 	const live = new Set(facts.map(({ row }) => row as string));
 	for (const each of atWork) {
