@@ -25,6 +25,7 @@ import type { MainModel } from "../agent/contract.server.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { refOf, run, tipOf } from "../shared/git.ts";
+import { type HandedFile, handedText } from "../shared/handed.ts";
 import { thingsAt } from "../shared/things.ts";
 import type { Branch, BranchId, RepositoryId, Submitted, Waits, WhoInput } from "./contract.ts";
 import { Away, CLONES, Clone, Refused } from "./elsewhere.ts";
@@ -61,6 +62,8 @@ type StartInput = {
 	title: string;
 	topic?: string;
 	prompt: string;
+	/** Read where its starter works, each given whole after the prompt. */
+	files?: readonly HandedFile[];
 	why: string;
 	call: string;
 	conversation?: ConversationKey;
@@ -71,7 +74,7 @@ type StartInput = {
 export async function start(
 	repository: RepositoryId,
 	caller: Caller,
-	{ title: given, topic = "", prompt, why, call, conversation, machine: asked }: StartInput,
+	{ title: given, topic = "", prompt, files = [], why, call, conversation, machine: asked }: StartInput,
 	modelSet: MainModel,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Branch> {
@@ -115,7 +118,7 @@ export async function start(
 			title,
 			topic,
 			conversation: conversation === undefined || conversation === main ? "" : conversation,
-			prompt,
+			prompt: handedText(prompt, files),
 			...place,
 			machine: elsewhere?.thing ?? "",
 			machineName: elsewhere?.name ?? "",

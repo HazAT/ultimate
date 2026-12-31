@@ -5,7 +5,7 @@ conversation, @ultimate, which keeps the context and does the work through agent
 and bend it to how Ultimate works; build only what is missing. The plugins are in `plugins/`. What was only tried (spikes, plans, comparisons, pictures) is not committed: what somebody still
 needs of it goes into the plugin's README, in a few words.
 
-**If `MAINTAINER.md` lies beside this file, read it whole before anything else you do here.** It belongs to these rules: the Pis that run this
+**If `MAINTAINER.md` lies beside this file, read it whole before anything else you do here,** unless it is in your context already (a project's Repository setting `files` gives it to coordinators). It belongs to these rules: the Pis that run this
 code, what is off limits on that machine, whom to ask for a yes, and how to repair the Pi you run in. Only the maintainer's own checkout has it. If it
 isn't there, you need nothing from it, and what this file says of it doesn't concern you.
 

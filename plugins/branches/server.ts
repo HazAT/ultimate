@@ -27,6 +27,7 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { MainModels, ultimateAt } from "../agent/contract.server.ts";
 import { isClosed } from "../shared/closed.ts";
 import { repositoryAt } from "../shared/git.ts";
+import { insidePath } from "../shared/handed.ts";
 import { nameOf } from "./asking.ts";
 import { answered, conclude, isProject, seenBranch, start, submit, tell, wait } from "./branches.ts";
 import { serveChats } from "./chats.ts";
@@ -75,6 +76,7 @@ const DEFAULTS = {
 	push: "",
 	preview: "",
 	after: "",
+	files: [],
 };
 /** More than there are settings. */
 const MANY = 20;
@@ -122,6 +124,7 @@ export default defineFacet((host, self) => {
 				settings: () => self.derive([settings], ([{ rows }]) => rows[0] ?? NONE),
 				changed: () => self.derive([changed], ([{ rows }]) => rows),
 				target: () => self.derive([settings], ([{ rows }]) => rows[0]?.target ?? ""),
+				files: () => self.derive([settings], ([{ rows }]) => rows[0]?.files ?? []),
 				github: () => self.get(OnGithub, { repository }).github,
 				icon: () => self.get(LandedIcon, { workspace }).icon,
 				branches: () => self.list("branches", seen.branches).value,
@@ -277,13 +280,15 @@ async function usesDevice(
 }
 
 /** The settings given, as stored; throws what git or the disk says about one that can't work in `folder`. */
-async function checked(folder: string, { checks, worktrees, ...given }: Omit<RepositoryInput, "folder">) {
+async function checked(folder: string, { checks, worktrees, files, ...given }: Omit<RepositoryInput, "folder">) {
 	if (given.target !== undefined) await checkBranch(folder, given.target);
 	if (given.prefix !== undefined) await checkPrefix(folder, given.prefix);
 	if (given.push) await checkRemote(folder, given.push);
 	return {
 		...given,
 		...(checks === undefined ? {} : { checks: checks.map(checkOf) }),
+		// Not looked for in `folder`: a coordinator's worktree may have them where the folder doesn't (setup makes them).
+		...(files === undefined ? {} : { files: [...new Set(files.map(insidePath))] }),
 		...(worktrees === undefined ? {} : { worktrees: worktrees && (await folderAt(worktrees)) }),
 	};
 }
