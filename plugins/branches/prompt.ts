@@ -50,7 +50,7 @@ export function branchText(
 		worktree === ""
 			? [
 					`${task}, in the project's own folder, where people and other sessions may work at the same time.`,
-					`- Change only what the task needs. There is nothing to submit or land: when it is done, call \`${ending}\` and say in its note what you did. Then end your turn; this session is archived.`,
+					`- Change only what the task needs. There is nothing to submit or land: when it is done, call \`${ending}\` and say in its note what you did. Then end your turn; this session is archived two days later.`,
 				]
 			: [
 					machine === ""

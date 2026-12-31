@@ -12,7 +12,7 @@ const LandingInput = obj({
 	title: str(),
 	/** The branch's session. */
 	session: SessionId,
-	/** The name of the session whose agent started it, and who had written there last before that; empty: not known. */
+	/** The name of the session whose agent started it, and the people whose own words started it there; empty: not known. */
 	startedIn: str(),
 	askedBy: str(),
 	/** How the result differs from the task, in the branch's own words. */

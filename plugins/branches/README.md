@@ -98,7 +98,7 @@ nobody but owners has a role any more. Look over a branch they had a hand in bef
 
 - Every owner gets the question in their Inbox, with the commit, the changed files, the divergence, the commands that will run and the push. The first
   answer counts. An Admin who is no owner isn't asked, and no agent can answer.
-- It names those who had a role and were no owners when it was asked. It also names who wrote last in the session that started the branch. That is a hint, no proof of who asked.
+- It names those who had a role and were no owners when it was asked. It also names the people whose own words, in the session that started the branch, were in the run that started it: typed, a card they answered, or passed on.
 - A yes covers this commit, target, checks, setup, push and `after`. If one of them changes, or the branch submits again, the question is asked anew.
 - A no goes back to the branch in the owner's words. No answer within a week counts as a no.
 - Other submissions don't wait for it.
@@ -214,7 +214,7 @@ By their role in the project:
 | Editor | also conclude those branches, and discard a kept one's work |
 | Admin | also make and configure the repository, and see its folder, worktrees, commands and their output |
 | Owner of the Pi | also say yes to a landing |
-| Ultimate, above the projects | read and change these settings for an owner who asks it to, in that owner's name ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) |
+| Ultimate, above the projects | read these settings, and change them for an owner who asks it to, in that owner's name ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) |
 | The project's @ultimate | read and change these settings by itself; while somebody who is no owner has a role in the Pi, only for an owner's own words ([setup](../setup/README.md#a-projects-repository-settings-by-its-ultimate)) |
 | Coordinators | read these settings |
 | The project's agents | start branches; submit, conclude and leave notes from their own; conclude those they started, or have them wait |

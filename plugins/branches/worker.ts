@@ -62,7 +62,7 @@ export default defineFacet((host, self) => {
 	serveNotes(host);
 	thingTools(self, RepositoryKind, {
 		description:
-			"Branches: hand a change to a new session, normally in its own git worktree and branch; once it submits, the change is checked and landed, then its worktree is removed and its session archived.",
+			"Branches: hand a change to a new session, normally in its own git worktree and branch; once it submits, the change is checked and landed, then its worktree is removed and, two days later, its session archived.",
 		instructions:
 			"You hear by yourself when a branch you started landed, stopped, was concluded or could not start: never poll or wait for it. The new session knows only its prompt, so say everything it needs.",
 		tools: others,
@@ -181,7 +181,7 @@ function submit() {
 			"For a branch's own session: queues its committed work for landing. `divergence` says how the result differs " +
 			'from the task ("None" if it doesn\'t). With the title it is the message of the merge commit on the target. Answers `{ submission, commit, target, approval }` at once; ' +
 			"`approval`: an owner is asked first, before any check runs, which can take long. Submitted again meanwhile, the new commit is asked about instead. " +
-			"Once it landed, the worktree is removed and this session archived.",
+			"Once it landed, the worktree is removed; this session is archived two days later.",
 		parameters: obj(SubmitArgs),
 		structuredOutputSchema: Submitted,
 		scope: "main",
@@ -203,7 +203,7 @@ function conclude() {
 		description:
 			"Ends a branch that won't land: your own, or with `branch` (an id from `list`) one you started, whose run it " +
 			"stops. `note` says why, or what was done. Once its session is idle, its worktree and git branch are removed " +
-			"and the session archived; uncommitted or unlanded work is kept. Answers `{ state, cleanup }`.",
+			"and two days later the session archived; uncommitted or unlanded work is kept. Answers `{ state, cleanup }`.",
 		parameters: obj(ConcludeArgs),
 		structuredOutputSchema: obj({ state: BranchState, cleanup: Cleanup }),
 		scope: "main",
