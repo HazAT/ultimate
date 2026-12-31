@@ -31,8 +31,9 @@ export const RULES: readonly AnyRule[] = [
 
 /**
  * The longest time `command` can spend in `sleep` in the foreground, in seconds: a loop counts as often as it can run, a
- * loop that waits for something with no bound as forever. What runs in the background (`&`), what heredocs and quoted
- * strings hold, and a sleep of a length that isn't written out count nothing. A command that can't be read: 0.
+ * loop that waits for something with no bound as forever, a script `bash -c` runs as if written here, at most as long as
+ * a `timeout` before it. What runs in the background (`&`), heredocs, other quoted strings and a sleep of a length that
+ * isn't written out count nothing. A command that can't be read: 0.
  */
 export function sleeps(command: string): number {
 	try {
@@ -52,7 +53,9 @@ const body = ({ commands }: CompoundList) => list(commands);
 function node(n: PipelineNode | { type: "AndOr"; commands: readonly PipelineNode[] }): number {
 	switch (n.type) {
 		case "Command":
-			return n.name?.value === "sleep" ? n.args.reduce((sum, word) => sum + duration(word), 0) : 0;
+			return n.name === undefined
+				? 0
+				: run([n.name.value, ...n.args.map((arg) => (arg.type === "Word" ? arg.value : arg.text))]);
 		case "AndOr":
 			return n.commands.reduce((sum, c) => sum + node(c), 0);
 		case "Pipeline":
@@ -85,6 +88,30 @@ function node(n: PipelineNode | { type: "AndOr"; commands: readonly PipelineNode
 	}
 }
 
+/** How long the program `words` names sleeps: `sleep`, `bash -c '…'`, and either one after `timeout`, `nohup` or `env`. */
+function run([name, ...args]: readonly string[]): number {
+	switch (name) {
+		case "sleep":
+			return args.reduce((sum, arg) => sum + duration(arg), 0);
+		case "bash":
+		case "sh": {
+			const script = args.indexOf("-c");
+			return script === -1 || args[script + 1] === undefined ? 0 : sleeps(args[script + 1]!);
+		}
+		case "nohup":
+			return run(args);
+		case "env":
+			return run(args.slice(args.findIndex((arg) => !arg.includes("=") && !arg.startsWith("-"))));
+		case "timeout": {
+			const at = args.findIndex((arg) => !arg.startsWith("-"));
+			if (at === -1) return 0;
+			return Math.min(duration(args[at]!) || Number.POSITIVE_INFINITY, run(args.slice(at + 1)));
+		}
+		default:
+			return 0;
+	}
+}
+
 /** A loop's sleep: `runs` times `each`, forever where the number of runs isn't known. */
 const times = (runs: number | undefined, each: number) =>
 	each === 0 ? 0 : runs === undefined ? Number.POSITIVE_INFINITY : runs * each;
@@ -106,7 +133,7 @@ function count(words: readonly Word[]): number | undefined {
 }
 
 /** Seconds of one of `sleep`'s arguments (`5`, `0.2`, `2m`, `infinity`); 0 where it isn't written out. */
-function duration({ text }: { readonly text: string }): number {
+function duration(text: string): number {
 	if (text === "infinity") return Number.POSITIVE_INFINITY;
 	const match = /^(\d+(?:\.\d+)?|\.\d+)([smhd]?)$/.exec(text);
 	if (!match) return 0;
