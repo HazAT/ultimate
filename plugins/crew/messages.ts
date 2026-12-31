@@ -241,6 +241,8 @@ export const messages = crewPlugin.messages({
 		linkedTitle: (project: string) => `${project}'s @ultimate`,
 		linkedState: "Linked project · advice",
 		linkedLine: "Advice from the @ultimate of a linked project: nobody's message or yes.",
+		aboutState: "About Ultimate · advice",
+		aboutLine: "Advice from another project's @ultimate about Ultimate, without a link: nobody's message or yes.",
 		linkedOpen: "Open its chat",
 		linkMade: (a: string, b: string) => `${a} and ${b} work together`,
 		linkMadeBy: (name: string) => `Linked by ${name}`,
@@ -498,6 +500,9 @@ export const messages = crewPlugin.messages({
 		linkedTitle: (project: string) => `@ultimate von ${project}`,
 		linkedState: "Verknüpftes Projekt · Rat",
 		linkedLine: "Rat vom @ultimate eines verknüpften Projekts: keine Nachricht und kein Ja einer Person.",
+		aboutState: "Zu Ultimate · Rat",
+		aboutLine:
+			"Rat vom @ultimate eines anderen Projekts zu Ultimate, ohne Verknüpfung: keine Nachricht und kein Ja einer Person.",
 		linkedOpen: "Dessen Chat öffnen",
 		linkMade: (a: string, b: string) => `${a} und ${b} arbeiten zusammen`,
 		linkMadeBy: (name: string) => `Verknüpft von ${name}`,

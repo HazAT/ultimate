@@ -34,6 +34,7 @@ import { deliver, type Report } from "../shared/deliver.ts";
 import { unlessEnded } from "../shared/errors.ts";
 import { git, tipOf } from "../shared/git.ts";
 import { changedIn, hasCommit, lacking, landedIn, locksOf, movedAt, parentOf, uncommitted } from "./checkout.ts";
+import { Builder } from "./contract.server.ts";
 import { type CutSession, type LoadProblem, LoadProblemEntry } from "./contract.ts";
 import { copyStores, dropOldCopies } from "./copies.ts";
 import { Notes } from "./notes.ts";
@@ -68,6 +69,10 @@ const LEFT = 3 * 60_000;
 const AGAIN = 60_000;
 /** How long a message that nothing brings up again may hold up a load, in ms: one that replaces this plugin ends it. */
 const TOLD = 20_000;
+/** Ultimate's core plugin: where it runs from stands for all of Ultimate. */
+const CORE = "ultimate.agent";
+/** The project whose repository holds `CORE` here, as the last look for repositories found it. */
+let builder: WorkspaceId | null = null;
 export const Loaded = loaderPlugin.table("loaded", {
 	version: 1,
 	columns: {
@@ -100,6 +105,7 @@ export const Ran = loaderPlugin.table("ran", {
 
 export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 	reload.serveReloads(host);
+	host.serve(Builder, () => ({ read: async () => builder }));
 	contribute(host, loaderPlugin.id("loop"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const loaded = self.table(Loaded);
@@ -225,6 +231,10 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			silent = new Map([...now.silent].filter(([name]) => quiet.has(name)));
 			quiet = new Set(now.silent.keys());
 			known = now.found.filter(({ folder }) => existsSync(folder) && pluginsIn(folder).names.size > 0);
+			const core = runtime.value.plugins.rows().all.find((row) => row.manifest?.name === CORE);
+			// The innermost, where one repository lies in another.
+			const holding = known.filter(({ folder }) => core?.dir.startsWith(folder + sep));
+			builder = holding.sort((a, b) => b.folder.length - a.folder.length)[0]?.project ?? null;
 			ended = [ended[1], since];
 			return known;
 		};
