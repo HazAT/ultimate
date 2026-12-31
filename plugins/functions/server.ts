@@ -31,7 +31,7 @@ import { FunctionsKind, type Kind, NO_SETTINGS, type Own, Settings, switched } f
 import { FOLDER, type FunctionFile, functionsIn } from "./files.ts";
 import { type Plan, Plans } from "./own.ts";
 import { functionsPlugin } from "./plugin.ts";
-import { isShipped, SHIPPED } from "./shipped.ts";
+import { CLASSIFIES, isClassify, isShipped, SHIPPED } from "./shipped.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -208,11 +208,18 @@ export default defineFacet((host) => {
 		const settings = await settingsAt(session, root);
 		if (settings === undefined) return refused("Functions are disabled here.");
 		const found = (await filesOf(session, root)).find((own) => own.name === name);
-		const asked = found?.asked ?? (isShipped(name) ? { kind: "text" as const, ...SHIPPED[name] } : undefined);
+		const asked =
+			found?.asked ??
+			(isShipped(name)
+				? { kind: "text" as const, ...SHIPPED[name] }
+				: isClassify(name)
+					? { kind: "classify" as const, question: CLASSIFIES[name].question }
+					: undefined);
 		if (asked === undefined && found?.fault)
 			return refused(`${FOLDER}/${name}.md, as it landed, can't be used: ${found.fault.en}`);
 		if (asked === undefined) return refused(`There is no function ${name}. Call without a name for the list.`);
-		if (settings.off.includes(name)) return refused(`The function ${name} is switched off here.`);
+		const switched = isClassify(name) && found === undefined ? CLASSIFIES[name].switchedBy : name;
+		if (settings.off.includes(switched)) return refused(`The function ${switched} is switched off here.`);
 		const model = asked.kind === "text" ? settings.model : settings.classifier;
 		if (model === null)
 			return refused(

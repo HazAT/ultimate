@@ -1,12 +1,13 @@
 # Functions
 
-Small fixed prompts that a cheap, fast model answers beside the agent's own work. Three are shipped, and a project can add its own. They are on from the start where a small model fits: through Radius, else through OpenAI Codex, else of your chats' provider and company.
+Small fixed prompts that a cheap, fast model answers beside the agent's own work. Four are shipped, and a project can add its own. They are on from the start where a small model fits: through Radius, else through OpenAI Codex, else of your chats' provider and company.
 
 ## For people
 
 - **`explain`:** a longer command or a script gets a plain line, "Run the project checks for the plugins". It comes about a second after the command starts, so it says what the command is for, never whether it worked; a failure shows as
   before. The command itself is in the opened card. A command that says itself what it does, such as `ls`, keeps its words.
 - **`name`:** a session a person starts gets a short name from its first message. Once, only if that message is longer than 36 characters, and only while the session still has the name Pi Roam made of it.
+- **`command`:** picks out the command a to-do's words ask people to run, where an agent wrote it there instead of giving it as the to-do's command, so its card gets the Run key ([Questions](../ask/README.md#what-people-do-themselves)). Asked only where plain rules can't tell. Where a classifier model is chosen, it first asks that one whether the to-do is for a terminal at all (about 300 tokens, a hundredth of a cent), and the text model only at 80 % or more; without one, the text model alone decides (about 300 tokens in and 10 out). What it answers counts only as it stands in the words. One switch for both.
 - **`judge`:** says whether the news [an automation](../automations/README.md#one-that-looks-first) found matters to you, and sums it up; only for automations an agent set up that way. Without it all their news counts.
 - **The first model** is set by [Ultimate's setup](../setup/README.md#the-functions-model), once. Without that plugin, and where no small model fits, there is none and nothing is sent.
 - **Settings, Functions** chooses another model or none, for the whole Pi or for one project instead, and switches each function. What a person chose there stays, "no model" too: no update and no further provider
@@ -24,6 +25,7 @@ on another provider**, else the provider and company of the model new sessions s
 | --- | --- | --- |
 | `explain` | the command or script, as it starts | the output, always; bodies of heredocs, what `echo` and `printf` print, what `sed -i`, `python -c` and the like are given in quotes, variables where something is printed or written, every text but paths and commands in a script that writes files, and any other quoted text over 100 characters or one line, or beyond 400 characters in all |
 | `name` | the first message of a session a person starts | nothing but secrets |
+| `command` | a to-do's title and why, where they may ask to run a command and a single shell block doesn't say it: to the classifier model first, where one is chosen | nothing but secrets |
 | `judge` | what an automation's script found, others' words among it, and what matters to you | nothing but secrets |
 | a project's own, or one an agent calls | what the agent gives it | nothing but secrets |
 
@@ -84,7 +86,7 @@ What a call costs is in the figures of the chat it was made for.
 ## For other plugins
 
 `contract.server.ts`: `FirstModel` is how `ultimate.setup` sets the first model; it changes nothing a person chose; `mask` blanks secrets. `contract.web.ts`: `useLine` is a command's line.
-No plugin calls a function from a session's worker yet; one that needs to gets a registry in a `contract.worker.ts`, made from the call that `worker.ts` gives automations' `Judges`.
+Plugins that need a function on a session's worker name a registry in their `contract.worker.ts`, and `worker.ts` gives it the call: automations' `Judges`, the to-dos' `CommandPickers`.
 
 ## Limits
 

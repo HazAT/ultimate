@@ -24,6 +24,7 @@ export const messages = functionsPlugin.messages({
 		explainShort: "commands it runs · up to 4,000 characters",
 		nameShort: "a session's first message · up to 4,000 characters",
 		judgeShort: "an automation's news · only where set up so",
+		commandShort: "a to-do's words · only where unclear",
 		setNone: "nothing sent",
 		setPi: "whole Pi",
 		setSame: "as whole Pi",
@@ -42,6 +43,9 @@ export const messages = functionsPlugin.messages({
 		judge: "Whether an automation's news matters",
 		judgeSends:
 			"Sends the news an automation's script found, and what matters to you, to the model's provider, up to 4,000 characters each; only for automations set up that way. Passwords and keys are blanked as far as they can be told. Switched off, nothing is sent, and all their news counts.",
+		command: "A Run key for to-dos",
+		commandSends:
+			"Sends the title and steps of a to-do an agent asks people to do, up to 4,000 characters, where they may ask to run a command and plain rules can't tell: first to the model that chooses, if there is one, then to this model where that one is sure. The command it picks out counts only as it stands there; the card then runs it with one press. Passwords and keys are blanked as far as they can be told. Switched off, nothing is sent, and only a single shell block in the steps gets the key.",
 		own: "This project's own",
 		ownLine:
 			"Files in .pi/functions of the repository, as they landed. Agents call them, and they send what the agent gives them.",
@@ -81,6 +85,7 @@ export const messages = functionsPlugin.messages({
 		explainShort: "Befehle, die es ausführt · bis 4.000 Zeichen",
 		nameShort: "erste Nachricht einer Sitzung · bis 4.000 Zeichen",
 		judgeShort: "Neues einer Automation · nur wo so eingerichtet",
+		commandShort: "Worte einer Aufgabe · nur wo unklar",
 		setNone: "nichts gesendet",
 		setPi: "ganzes Pi",
 		setSame: "wie ganzes Pi",
@@ -99,6 +104,9 @@ export const messages = functionsPlugin.messages({
 		judge: "Ob Neues einer Automation wichtig ist",
 		judgeSends:
 			"Sendet, was das Skript einer Automation gefunden hat, und was euch wichtig ist, an den Anbieter des Modells, je bis zu 4.000 Zeichen; nur bei Automationen, die so eingerichtet sind. Passwörter und Schlüssel werden geschwärzt, soweit sie zu erkennen sind. Abgeschaltet wird nichts gesendet, und alles Neue zählt.",
+		command: "Eine Ausführen-Taste für Aufgaben",
+		commandSends:
+			"Sendet Titel und Schritte einer Aufgabe, um die ein Agent Menschen bittet, bis zu 4.000 Zeichen, wo sie einen Befehl verlangen könnten und einfache Regeln es nicht entscheiden: zuerst an das Modell, das auswählt, wenn es eines gibt, dann an dieses Modell, wo jenes sicher ist. Der Befehl, den es herausgreift, zählt nur so, wie er dort steht; die Karte führt ihn dann mit einem Druck aus. Passwörter und Schlüssel werden geschwärzt, soweit sie zu erkennen sind. Abgeschaltet wird nichts gesendet, und nur ein einzelner Shell-Block in den Schritten bekommt die Taste.",
 		own: "Nur in diesem Projekt",
 		ownLine:
 			"Dateien in .pi/functions des Repositorys, wie sie gelandet sind. Agenten rufen sie auf, und sie senden, was der Agent ihnen gibt.",
