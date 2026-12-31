@@ -42,11 +42,13 @@ import {
 	switchesTools,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { RuleHelpers } from "../agent/contract.rules.ts";
 import { GlobalKind, StandingKind } from "../agent/contract.ts";
 import { isCoordinator, RepositoryKind } from "../branches/contract.ts";
 import { unlessEnded } from "../shared/errors.ts";
 import { limitSession } from "../shared/memory-group.ts";
 import { isRewritten } from "../shared/rewritten.ts";
+import { rulesExtension } from "../shared/rule.ts";
 import { nearest } from "../shared/things.ts";
 import { serveCrossMentions, serveCrossWorker } from "./at-worker.ts";
 import { commandLimit } from "./command-limit.ts";
@@ -75,6 +77,7 @@ import {
 } from "./prompt.ts";
 import { LIST, SEND, targetsOf } from "./reaching.ts";
 import { EDIT } from "./roles.ts";
+import { RULES } from "./rules.ts";
 import { draftForUltimate } from "./side-tool.ts";
 import { firstEntries, speedHook } from "./speed.ts";
 import { standingOf } from "./standing.ts";
@@ -321,6 +324,7 @@ export default defineFacet((host, self) => {
 		};
 
 		part.contribute(HarnessPlugins, [
+			rulesExtension(crewPlugin.name, RULES, part.registry(RuleHelpers)),
 			memoryWords(),
 			maskedOutput(),
 			defineExtension({

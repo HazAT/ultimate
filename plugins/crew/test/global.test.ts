@@ -288,7 +288,7 @@ it("counts no word that a stop left behind, nor what others said to each other, 
 	const kept = await w.makeProject("Kept too");
 	const remove = tried(`tools.pi__things__workspace__remove({ workspace: "${kept}" })`);
 	const before = (await w.entries(global, "it", () => true)).filter(({ kind }) => kind === "pi.assistant");
-	const slow = callAnswer("bash", { command: `touch ${w.folder}/slow; sleep 60` });
+	const slow = callAnswer("bash", { command: `touch ${w.folder}/slow; sleep 29` });
 	await w.setModel(global, await w.model([...before.map(() => "(answered)"), slow, "Never said."], pi));
 	await w.say(global, "Remove Kept too");
 	await appears(`${w.folder}/slow`);
