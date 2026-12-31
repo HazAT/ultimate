@@ -135,7 +135,7 @@ export function Limits({ project }: BarItemProps) {
 							)}
 						</div>
 					))}
-					<p className={styles.note}>{t("limitsNote")}</p>
+					{told.length === 0 ? null : <p className={styles.note}>{t("limitsNote")}</p>}
 				</div>
 			}
 			name={t("limitsName")}
@@ -144,7 +144,7 @@ export function Limits({ project }: BarItemProps) {
 			{plans
 				.filter(({ nearest }) => nearest === undefined)
 				.map(({ id, kind, title }) => (
-					<span className={styles.chip} data-stale key={id} title={`${title}: ${t("limitsUnknown")}`}>
+					<span className={styles.chip} key={id} title={`${title}: ${t("limitsUnknown")}`}>
 						{sign(kind)}
 						{t("limitsUnknown")}
 					</span>
