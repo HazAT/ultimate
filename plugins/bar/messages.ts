@@ -143,6 +143,7 @@ export const messages = barPlugin.messages({
 		reloadComingSince: (at: number) => `Landed at ${when(at)}, about to load`,
 		reloadingSince: (at: number) => `Loading since ${formatTime(at, { ...CLOCK, second: "2-digit" })}`,
 		reloadCopy: (done: number) => `Copying data ${percent(done / 100)}`,
+		reloadDone: (done: number) => percent(done / 100),
 		reloadPackages: "Installing packages",
 		reloadApply: "Applying",
 		reloadCopyLong: (done: number) =>
@@ -271,6 +272,7 @@ export const messages = barPlugin.messages({
 		reloadComingSince: (at: number) => `Gelandet um ${when(at)}, wird gleich geladen`,
 		reloadingSince: (at: number) => `Lädt seit ${formatTime(at, { ...CLOCK, second: "2-digit" })}`,
 		reloadCopy: (done: number) => `Kopiert Daten ${percent(done / 100)}`,
+		reloadDone: (done: number) => percent(done / 100),
 		reloadPackages: "Installiert Pakete",
 		reloadApply: "Wendet an",
 		reloadCopyLong: (done: number) =>

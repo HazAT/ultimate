@@ -46,12 +46,15 @@ function Sign({ reload }: { readonly reload: Reload }) {
 	const head = useHead();
 	const fresh = state === "loaded" && now - at < FRESH;
 	const step = useStep();
+	const narrow = useNarrowViewport();
 	return (
 		<Item detail={<Details reload={reload} />} name={t("reloadName")} title={head(reload)}>
 			<span className={styles.reload} data-bar-reload={shownState(reload)} data-fresh={fresh || undefined}>
 				<RefreshIcon />
 			</span>
-			{reload.step === "" ? null : <span className={styles.step}>{step(reload)}</span>}
+			{reload.step === "" || (narrow && reload.step !== "copy") ? null : (
+				<span className={styles.step}>{narrow ? t("reloadDone", reload.done) : step(reload)}</span>
+			)}
 		</Item>
 	);
 }
@@ -110,7 +113,7 @@ function Details({ reload }: { readonly reload: Reload }) {
 					</span>
 					<span className={styles.bright}>{head({ ...reload, waits: "" })}</span>
 				</div>
-				{state === "coming" && waits !== "" ? <div>{t("reloadWaits", waits)}</div> : null}
+				{state === "coming" && reload.step === "" && waits !== "" ? <div>{t("reloadWaits", waits)}</div> : null}
 				<div className={styles.wrote}>{t(state === "failed" ? "reloadRepair" : "reloadWhat")}</div>
 			</div>
 			{state !== "failed" ? null : (
