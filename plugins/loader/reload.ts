@@ -31,6 +31,8 @@ type Kept = {
 	started: number;
 	/** Why Pi Roam couldn't load it, or its packages couldn't be installed: it stands until the next load. */
 	refusal: string;
+	/** The commit whose load @ultimate was told of: one message per load. */
+	told?: string;
 };
 const KEPT = Symbol.for("ultimate.loader.reload.1");
 const kept = globalThis as { [KEPT]?: Kept };
@@ -102,6 +104,20 @@ function ended(at: EpochMs, lines = "") {
 	const done: Reload = { ...now, state: lines === "" ? "loaded" : "failed", at, waits: "", lines, failed: [] };
 	state.done = done;
 	tell(done);
+}
+
+/** The commits the load of `folder` that brought `to` loaded, newest first, of `count`; none: that load isn't the last that ended. */
+export function landingsOf(folder: string, to: string) {
+	const { done } = state;
+	if (state.folder !== folder || state.to !== to || done === null || state.now !== done) return undefined;
+	return { commits: done.commits, count: done.count };
+}
+
+/** Whether @ultimate is yet to hear of the load that brought `to` to `folder`; from now on it has. */
+export function firstWord(folder: string, to: string): boolean {
+	if (landingsOf(folder, to) === undefined || state.told === to) return false;
+	state.told = to;
+	return true;
 }
 
 /** The load in `folder` could not be done at all, for `lines`. */

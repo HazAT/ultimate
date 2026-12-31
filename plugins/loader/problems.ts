@@ -175,7 +175,10 @@ export const CUT_LINES =
 	"A session lost its connection during the load and restarts by itself. There is nothing to repair.";
 
 /** What @ultimate in session `own` reads (English: prompts are never translated). */
-export function problemText({ kind, commit, lines, cut }: LoadProblem, copy: string, own: string): string {
+export function problemText({ kind, commit, lines, cut, landed }: LoadProblem, copy: string, own: string): string {
+	const what = landed === undefined ? commit : `${commit} (${landed})`;
+	if (kind === "loaded")
+		return `What landed as ${what} is loaded into this Pi, and all of it runs. There is nothing to do about it.`;
 	if (kind === "restart")
 		return [
 			`What landed as ${commit} brought other versions of npm packages, and not every plugin may run with them yet:`,
@@ -185,14 +188,14 @@ export function problemText({ kind, commit, lines, cut }: LoadProblem, copy: str
 	const lost = cut === undefined ? [] : [cutText(cut.sessions, own)];
 	if (cut?.alone)
 		return [
-			`What landed as ${commit} was loaded into this Pi.`,
+			`What landed as ${what} was loaded into this Pi.`,
 			...lost,
 			"Plugins still marked as changed are applied once more after some minutes, by themselves.",
 		].join("\n\n");
 	const head =
 		kind === "waiting"
 			? `What landed as ${commit} is not loaded into this Pi: the old code runs. It is loaded once this is solved:`
-			: `What landed as ${commit} was loaded into this Pi and something fails. Where new code fails to load, the old one runs on until a restart:`;
+			: `What landed as ${what} was loaded into this Pi and something fails. Where new code fails to load, the old one runs on until a restart:`;
 	return [
 		head,
 		lines,

@@ -54,7 +54,7 @@ import {
 	wordsOf,
 } from "./problems.ts";
 import * as reload from "./reload.ts";
-import { WAITS, waitingLines } from "./waiting.ts";
+import { namesOf, WAITS, waitingLines } from "./waiting.ts";
 
 /** How often it looks, in ms. */
 const EVERY = 2_000;
@@ -111,16 +111,25 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		 * on without waiting for its message, which reports its own failure.
 		 */
 		const sent = new Set<string>();
-		const tell = (row: LoadedRow, about: LoadProblem, keys: readonly string[], ctx: Ctx<PiRoamPrincipal>) => {
-			const id = messageId(about.kind, about.commit, keys);
+		/** The landings the load of `commit` in `row` brought, by title, if this is the first word of it: one for each load. */
+		const firstWord = ({ folder, target }: LoadedRow, commit: string) => {
+			const load = reload.landingsOf(folder, commit);
+			if (load === undefined || !reload.firstWord(folder, commit)) return undefined;
+			return namesOf(load.commits, target, load.count - load.commits.length);
+		};
+		const tell = (row: LoadedRow, problem: LoadProblem, keys: readonly string[], ctx: Ctx<PiRoamPrincipal>) => {
+			const id = messageId(problem.kind, problem.commit, keys);
 			const { ultimate: session, folder } = row;
 			if (session === "" || sent.has(id)) return Promise.resolve();
 			sent.add(id);
+			const landed = problem.kind === "failed" ? firstWord(row, problem.commit) : undefined;
+			const about = landed === undefined ? problem : { ...problem, landed };
 			const send = async (root: Ctx<PiRoamPrincipal>) => {
 				const entry = { kind: LoadProblemEntry.kind, data: about };
 				const text = problemText(about, row.copy, session);
-				// Nothing to repair: news for its next run, which wakes nobody (a coordinator that doesn't go on is told of by `branches`).
-				const once = about.cut?.alone ? leaveNote : undefined;
+				// Nothing to repair: news for its next run, which wakes nobody (a coordinator that doesn't go on is told of by
+				// `branches`, @ultimate of a landing by the landed message before).
+				const once = about.cut?.alone || about.kind === "loaded" ? leaveNote : undefined;
 				await deliver({ session, id, text, entry }, { plugin: loaderPlugin.name, name: "Loader" }, root, once);
 				await self.tx(async (tx) => {
 					const now = await tx.get(loaded, { folder });
@@ -348,10 +357,15 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				if (left.length > 0) why.set(folder, caughtUp.has(commit) ? WAITS.apply : WAITS.rest);
 				else why.delete(folder);
 				// It takes two looks for repositories to tell a plugin that doesn't answer (`silent`).
-				if (left.length === 0 && failing.size === 0 && ended[0] > before.at)
+				if (left.length === 0 && failing.size === 0 && ended[0] > before.at) {
 					await self.tx(async (tx) => {
 						if ((await tx.get(ran, { folder }))?.commit !== commit) tx.put(ran, { folder, commit });
 					}, ctx);
+					// The load this process did, if nothing was told of it yet.
+					const landed = firstWord(before, commit);
+					if (landed !== undefined)
+						void tell({ ...before, ultimate }, { kind: "loaded", commit, lines: "", landed }, ["loaded"], ctx);
+				}
 				if (left.length === 0 || caughtUp.has(commit)) return void waits.delete(folder);
 				// Somebody's own edits: nothing landed that waits for them.
 				if ((await uncommitted(folder, files)) !== "" || (await elsewhereOf(folder, marks())).edited.length > 0)
@@ -459,8 +473,8 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				// This plugin was replaced: the load goes on without it.
 				ctx.abortSignal?.throwIfAborted();
 				const lines = `Pi Roam could not apply it: ${wordsOf(error)}`;
-				void tell(row, { kind: "failed", commit, lines }, ["apply"], ctx);
 				reload.refused(folder, lines);
+				void tell(row, { kind: "failed", commit, lines }, ["apply"], ctx);
 			} finally {
 				loading.delete(folder);
 			}

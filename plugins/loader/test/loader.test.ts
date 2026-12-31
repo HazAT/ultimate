@@ -18,13 +18,19 @@ it("loads a commit that moved main, a copy of the data first, and tells @ultimat
 	while (title() !== "New Ultimate core") await new Promise((next) => setTimeout(next, 100));
 	// No code that may store data changed.
 	assert.deepEqual(copies(), []);
+	// Once all of it runs, @ultimate hears of it with its next message: a note that wakes nobody.
+	// Inputs are read as JSON.
+	const runs = new RegExp(`${good} \\(\\\\"change agent/plugin.json\\\\" ${good.slice(0, 7)}\\) is loaded`);
+	assert.match((await told(runs)).find((input) => runs.test(input))!, /all of it runs/);
 
 	const bad = land("agent/server.ts", (text) => `${text}\nconst broken = ;\n`);
 	const { copy } = await loaded((row) => row.commit === bad);
-	const [problem, ...more] = await told(new RegExp(bad));
+	const [problem, ...more] = (await told(new RegExp(bad))).filter((input) => input.includes(bad));
 	assert.deepEqual(more, []);
 	assert.match(problem!, /ultimate\.agent on the server/);
 	assert.match(problem!, /Unexpected/);
+	// Its one message names the landing, and no note says it runs.
+	assert.match(problem!, /\\"change agent\/server.ts\\"/);
 	assert.equal(copies().length, 1);
 	const stores = readdirSync(copy, { recursive: true }).filter((file) => String(file).endsWith("store.sqlite"));
 	assert.ok(stores.includes("server/store.sqlite") && stores.includes(`workers/${ultimate}/store.sqlite`));
@@ -35,7 +41,10 @@ it("loads a commit that moved main, a copy of the data first, and tells @ultimat
 	const good2 = land("agent/server.ts", (text) => text.replace("\nconst broken = ;\n", ""));
 	await loaded((row) => row.commit === good2);
 	await settled();
-	assert.equal((await told(/What landed as/)).length, 1);
+	await told(new RegExp(`${good2} .* is loaded`));
+	const all = await told(/something fails/);
+	assert.equal(all.filter((input) => /something fails/.test(input)).length, 1);
+	assert.ok(!all.some((input) => input.includes(`${bad} (`) && /is loaded/.test(input)));
 	assert.deepEqual(w.server.errors, []);
 });
 
