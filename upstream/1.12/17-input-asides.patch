@@ -21,9 +21,10 @@ edit of the run's first input by two plugins replaces one by the other.
  apps/roam/plugins/harness/runtime.ts          | 36 ++++++++-
  .../plugins/harness/test/contract.test.ts     | 31 +++++++-
  .../plugins/harness/test/input-asides.test.ts | 74 +++++++++++++++++++
+ apps/roam/plugins/harness/test/mutations.ts   | 12 +--
  apps/roam/plugins/harness/worker.ts           | 11 ++-
  .../plugins/sessions/agent-conversation.ts    |  4 +
- 9 files changed, 237 insertions(+), 20 deletions(-)
+ 10 files changed, 243 insertions(+), 26 deletions(-)
  create mode 100644 apps/roam/plugins/harness/test/input-asides.test.ts
 
 diff --git a/apps/roam/docs/harness.md b/apps/roam/docs/harness.md
@@ -468,6 +469,42 @@ index 0000000000..eb0324627b
 +		assert.equal(asked.length, 1, "a drawn input asks none");
 +	});
 +});
+diff --git a/apps/roam/plugins/harness/test/mutations.ts b/apps/roam/plugins/harness/test/mutations.ts
+index 6e20380f6c..d879a4a2d9 100644
+--- a/apps/roam/plugins/harness/test/mutations.ts
++++ b/apps/roam/plugins/harness/test/mutations.ts
+@@ -566,8 +566,8 @@ const MUTATIONS: readonly Mutation[] = [
+ 	{
+ 		rule: "a send is refused at its write once the work ended during its lookup",
+ 		file: `${H}/runtime.ts`,
+-		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat);",
+-		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat);",
++		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat, added);",
++		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat, added);",
+ 		tests: RUNTIME,
+ 	},
+ 	{
+@@ -1227,16 +1227,16 @@ const MUTATIONS: readonly Mutation[] = [
+ 	{
+ 		rule: "ERNDL-1485: readers drop the sender block by position",
+ 		file: `${H}/contract.ts`,
+-		find: "return parts.slice(inputChat(entry) === undefined ? 1 : 2, parts.length - expansions);",
+-		replace: "return parts.slice(inputChat(entry) === undefined ? 0 : 1, parts.length - expansions);",
++		find: "return inputChat(entry) === undefined ? 1 : 2;",
++		replace: "return inputChat(entry) === undefined ? 0 : 1;",
+ 		tests: CONTRACT,
+ 		fails: "the block dropped, the typed words kept",
+ 	},
+ 	{
+ 		rule: "chat mode: readers drop the chat digest by position, right after the sender block",
+ 		file: `${H}/contract.ts`,
+-		find: "return parts.slice(inputChat(entry) === undefined ? 1 : 2, parts.length - expansions);",
+-		replace: "return parts.slice(1, parts.length - expansions);",
++		find: "return inputChat(entry) === undefined ? 1 : 2;",
++		replace: "return 1;",
+ 		tests: CONTRACT,
+ 		fails: "only the said text",
+ 	},
 diff --git a/apps/roam/plugins/harness/worker.ts b/apps/roam/plugins/harness/worker.ts
 index efe7672bfe..26d6cff2eb 100644
 --- a/apps/roam/plugins/harness/worker.ts

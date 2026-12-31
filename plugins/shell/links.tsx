@@ -26,8 +26,9 @@ export function Links({ ultimate, part }: { readonly ultimate: SessionId; readon
 	const { t } = useMessages(messages);
 	const [open, setOpen] = usePageSlot(EndedOpened, part);
 	const hold = useHeld(LinksOf, { session: ultimate }, HELD);
-	if (hold.kind !== "ready" || hold.held.data.links.length === 0) return null;
+	if (hold.kind !== "ready") return null;
 	const { links, owner } = hold.held.data;
+	if (links.length === 0) return null;
 	const last = Math.max(...links.map((link) => link.last)) as EpochMs;
 	return (
 		<Collapsible.Root className={tree.ended} onOpenChange={setOpen} open={open}>

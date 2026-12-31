@@ -21,13 +21,14 @@ edit of the run's first input by two plugins replaces one by the other.
  apps/roam/plugins/harness/runtime.ts          | 36 ++++++++-
  .../plugins/harness/test/contract.test.ts     | 31 +++++++-
  .../plugins/harness/test/input-asides.test.ts | 74 +++++++++++++++++++
+ apps/roam/plugins/harness/test/mutations.ts   | 12 +--
  apps/roam/plugins/harness/worker.ts           | 11 ++-
  .../plugins/sessions/agent-conversation.ts    |  4 +
- 9 files changed, 237 insertions(+), 20 deletions(-)
+ 10 files changed, 243 insertions(+), 26 deletions(-)
  create mode 100644 apps/roam/plugins/harness/test/input-asides.test.ts
 
 diff --git a/apps/roam/docs/harness.md b/apps/roam/docs/harness.md
-index 7e00357f22..da14303064 100644
+index 0516b13b51..5ee3894d6e 100644
 --- a/apps/roam/docs/harness.md
 +++ b/apps/roam/docs/harness.md
 @@ -407,7 +407,11 @@ A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`)
@@ -44,10 +45,10 @@ index 7e00357f22..da14303064 100644
  its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). The docs plugin's `identity`
  section (`plugins/docs/identity-section.ts`, also always installed) tells it what it is (Pi, the agent of Pi Roam, in
 diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
-index 13527d4f0f..0eca05ab36 100644
+index a38b8cf6f3..6f19187043 100644
 --- a/apps/roam/docs/target-api.md
 +++ b/apps/roam/docs/target-api.md
-@@ -2139,6 +2139,11 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
+@@ -2141,6 +2141,11 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
    (`inputAuthor`) and what was said from the parts after the block and before the mentions' expansions
    (`saidParts(parts, entry)`: by position, never by parsing, so words a person typed that look like a block stay
    theirs).
@@ -468,6 +469,42 @@ index 0000000000..eb0324627b
 +		assert.equal(asked.length, 1, "a drawn input asks none");
 +	});
 +});
+diff --git a/apps/roam/plugins/harness/test/mutations.ts b/apps/roam/plugins/harness/test/mutations.ts
+index 44d02e9a72..3ff8fc695a 100644
+--- a/apps/roam/plugins/harness/test/mutations.ts
++++ b/apps/roam/plugins/harness/test/mutations.ts
+@@ -606,8 +606,8 @@ const MUTATIONS: readonly Mutation[] = [
+ 	{
+ 		rule: "a send is refused at its write once the work ended during its lookup",
+ 		file: `${H}/runtime.ts`,
+-		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat);",
+-		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat);",
++		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat, added);",
++		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat, added);",
+ 		tests: RUNTIME,
+ 	},
+ 	{
+@@ -1267,16 +1267,16 @@ const MUTATIONS: readonly Mutation[] = [
+ 	{
+ 		rule: "ERNDL-1485: readers drop the sender block by position",
+ 		file: `${H}/contract.ts`,
+-		find: "return parts.slice(inputChat(entry) === undefined ? 1 : 2, parts.length - expansions);",
+-		replace: "return parts.slice(inputChat(entry) === undefined ? 0 : 1, parts.length - expansions);",
++		find: "return inputChat(entry) === undefined ? 1 : 2;",
++		replace: "return inputChat(entry) === undefined ? 0 : 1;",
+ 		tests: CONTRACT,
+ 		fails: "the block dropped, the typed words kept",
+ 	},
+ 	{
+ 		rule: "chat mode: readers drop the chat digest by position, right after the sender block",
+ 		file: `${H}/contract.ts`,
+-		find: "return parts.slice(inputChat(entry) === undefined ? 1 : 2, parts.length - expansions);",
+-		replace: "return parts.slice(1, parts.length - expansions);",
++		find: "return inputChat(entry) === undefined ? 1 : 2;",
++		replace: "return 1;",
+ 		tests: CONTRACT,
+ 		fails: "only the said text",
+ 	},
 diff --git a/apps/roam/plugins/harness/worker.ts b/apps/roam/plugins/harness/worker.ts
 index c6be7f5d41..23fda2fe66 100644
 --- a/apps/roam/plugins/harness/worker.ts
