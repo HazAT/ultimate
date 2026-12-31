@@ -36,7 +36,7 @@ import {
 	Waits,
 	WhoInput,
 } from "./contract.ts";
-import { Said } from "./own.ts";
+import { LastChecks, Said } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 
 /** What an owner may change of a repository. */
@@ -137,6 +137,8 @@ export const BranchesStore = branchesPlugin.local("store", {
 		backgroundRuns: queries(BackgroundRun, { ofRepository: obj({ repository: RepositoryId }) }),
 		/** Queues a run of the background checks, asked for by `why`; one that waits or runs already is answered. */
 		checkNow: method(obj({ repository: RepositoryId, why: str() }), BackgroundRun),
+		/** How a repository's newest background run stands, with its logs; `null`: none ran. */
+		lastChecks: method(obj({ repository: RepositoryId }), union([LastChecks, nul()])),
 		/** The branch call `call` of session `startedBy` started. */
 		started: method(obj({ startedBy: SessionId, call: str() }), union([Branch, nul()])),
 		/** Records a branch and starts it; the same call again answers the branch it made. */
