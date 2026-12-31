@@ -1,5 +1,13 @@
 // The rules of the harness this plugin holds agents to (`../shared/rule.ts`).
-import { type CompoundList, type PipelineNode, parse, type Statement, type Word } from "unbash";
+import {
+	type ArithmeticExpression,
+	type ArithmeticFor,
+	type CompoundList,
+	type PipelineNode,
+	parse,
+	type Statement,
+	type Word,
+} from "unbash";
 import type { AnyRule } from "../shared/rule.ts";
 
 /** Sleeping this long, in seconds, holds a run that something else could wake. */
@@ -32,7 +40,7 @@ export const RULES: readonly AnyRule[] = [
 /**
  * The longest time `command` can spend in `sleep` in the foreground, in seconds: a loop counts as often as it can run, a
  * loop that waits for something with no bound as forever, a script `bash -c` runs as if written here, at most as long as
- * a `timeout` before it. What runs in the background (`&`), heredocs, other quoted strings and a sleep of a length that
+ * a `timeout` before it. What runs in the background (`&`) until a `wait`, heredocs, other quoted strings and a sleep of a length that
  * isn't written out count nothing. A command that can't be read: 0.
  */
 export function sleeps(command: string): number {
@@ -45,8 +53,19 @@ export function sleeps(command: string): number {
 	}
 }
 
-const list = (statements: readonly Statement[]) =>
-	statements.reduce((sum, { command, background }) => sum + (background ? 0 : node(command)), 0);
+/** Statements one after the other; what runs in the background counts only once a `wait` waits for it. */
+function list(statements: readonly Statement[]): number {
+	let sum = 0;
+	let behind = 0;
+	for (const { command, background } of statements) {
+		if (background) behind = Math.max(behind, node(command));
+		else if (command.type === "Command" && command.name?.value === "wait") {
+			sum += behind;
+			behind = 0;
+		} else sum += node(command);
+	}
+	return sum;
+}
 
 const body = ({ commands }: CompoundList) => list(commands);
 
@@ -79,7 +98,7 @@ function node(n: PipelineNode | { type: "AndOr"; commands: readonly PipelineNode
 		case "Select":
 			return times(n.wordlist === undefined ? undefined : count(n.wordlist), body(n.body));
 		case "ArithmeticFor":
-			return times(undefined, body(n.body));
+			return times(counted(n), body(n.body));
 		case "While":
 			return times(undefined, body(n.clause) + body(n.body));
 		default:
@@ -115,6 +134,24 @@ function run([name, ...args]: readonly string[]): number {
 /** A loop's sleep: `runs` times `each`, forever where the number of runs isn't known. */
 const times = (runs: number | undefined, each: number) =>
 	each === 0 ? 0 : runs === undefined ? Number.POSITIVE_INFINITY : runs * each;
+
+/** How often `for ((i = a; i < b; i++))` runs, with `<=`, `+= n` and the like; `undefined` for any other. */
+function counted({ initialize, test, update }: ArithmeticFor): number | undefined {
+	const number = (e: ArithmeticExpression | undefined) =>
+		e?.type === "ArithmeticWord" && /^\d+$/.test(e.value) ? Number(e.value) : undefined;
+	if (initialize?.type !== "ArithmeticBinary" || initialize.operator !== "=") return undefined;
+	if (test?.type !== "ArithmeticBinary" || !["<", "<="].includes(test.operator)) return undefined;
+	const from = number(initialize.right);
+	const to = number(test.right);
+	const by =
+		update?.type === "ArithmeticUnary" && update.operator === "++"
+			? 1
+			: update?.type === "ArithmeticBinary" && update.operator === "+="
+				? number(update.right)
+				: undefined;
+	if (from === undefined || to === undefined || !by) return undefined;
+	return Math.max(0, Math.ceil((to - from + (test.operator === "<=" ? 1 : 0)) / by));
+}
 
 /** How many words a `for` list stands for; `undefined` where it depends on what runs (`$(ls)`, `"$@"`, `*.png`). */
 function count(words: readonly Word[]): number | undefined {
