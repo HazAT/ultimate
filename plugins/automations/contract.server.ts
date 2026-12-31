@@ -88,7 +88,7 @@ export type OwnNews = {
 /**
  * What a plugin's look answers. `news`: they go where its `to` says. `line`: what the run did, for people, as "12 new names
  * went to Hex"; a run with a line and no news is an update that tells nobody, one with neither is "nothing new".
- * `failed`: why it could not, in words for people; failing for a day is told once in the Inbox of whom it runs for, and
+ * `failed`: why it could not, in words for people; failing for a day is told once in the Inbox of whom it runs for and to its session, and
  * the card goes once a look works. A failed look is tried again within the hour.
  */
 export type OwnLooked = { readonly line: string; readonly news?: readonly OwnNews[] } | { readonly failed: string };
