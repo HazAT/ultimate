@@ -3,7 +3,7 @@
 import type { PiRoamPrincipal, StoreSelf } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type { Bell } from "./asking.ts";
-import { WakesLater } from "./contract.server.ts";
+import { Fallbacks, WakesLater } from "./contract.server.ts";
 import type { BranchId, SubmissionId } from "./contract.ts";
 import { newLog } from "./log.ts";
 import { Branches, Changes, Chats, Hues, Landings, Notes, Outputs, Repositories, Submissions } from "./tables.ts";
@@ -26,6 +26,7 @@ export function storeOf(self: StoreSelf<PiRoamPrincipal>) {
 	const log = newLog(logged, (write, ctx) => self.tx(write, ctx));
 	const runtime = self.registry(ServerRuntime);
 	const wakes = self.registry(WakesLater);
+	const fallbacks = self.registry(Fallbacks);
 
 	/** The questions to owners under way, told when a write here may concern them. */
 	const bells = new Map<SubmissionId | BranchId, Bell>();
@@ -54,6 +55,7 @@ export function storeOf(self: StoreSelf<PiRoamPrincipal>) {
 		log,
 		runtime,
 		wakes,
+		fallbacks,
 		bells,
 		ringing,
 	};

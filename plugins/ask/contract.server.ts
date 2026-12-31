@@ -1,5 +1,6 @@
 // For other plugins' server code: a card in words, and asking somebody to run a command or to read a note.
-import { method, obj, PersonId, type RequestId, SessionId, str, ThingId } from "@earendil-works/pi-roam/v1";
+import { arr, method, obj, oneOf, PersonId, type RequestId, SessionId, str, ThingId } from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { askPlugin } from "./plugin.ts";
 
 export { type AskedCard, cardText } from "./words.ts";
@@ -34,6 +35,18 @@ export const ToDos = askPlugin.local("to-dos", {
 		note: method(
 			obj({ session: SessionId, call: str({ min: 1, max: 200 }), title: str(), why: str(), to: PersonId }),
 			obj({ request: str<RequestId>() }),
+		),
+	},
+});
+
+/** What a conversation still waits for people for: its open questions and to-dos, in a line each. Trusted: no caller is checked here. */
+export const OpenAsks = askPlugin.local("open-asks", {
+	version: 1,
+	params: {},
+	members: {
+		of: method(
+			obj({ session: SessionId, conversation: ConversationKey }),
+			arr(obj({ kind: oneOf("question", "to-do"), text: str() })),
 		),
 	},
 });

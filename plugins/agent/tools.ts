@@ -24,6 +24,7 @@ import {
 	CoordinatorNow,
 	type GlobalKind,
 	ModelFields,
+	OverviewWanted,
 	OWN_REPOSITORY_SETTINGS,
 	ProjectReady,
 	ProjectSetup,
@@ -39,7 +40,7 @@ import {
 	StandingKind,
 } from "./contract.ts";
 import { indexLine, MEMORY_RULES, memoryText } from "./memory.ts";
-import { OverviewWanted, State } from "./own.ts";
+import { State } from "./own.ts";
 import { TASTE_INTRO, TASTE_RULE } from "./prompt.ts";
 
 export const REMEMBER = "remember";
@@ -232,6 +233,12 @@ const SETTINGS = {
 		described(
 			RepositoryFields.after,
 			"One command run in the project's folder after each landing, once the target moved and was pushed, such as a restart or a deploy. Empty: none",
+		),
+	),
+	files: opt(
+		described(
+			RepositoryFields.files,
+			"The whole list of files every coordinator gets whole in its context, relative to its worktree, read again before each turn, such as a maintainer's notes that `AGENTS.md` tells it to read first. Each costs its size in tokens on every turn; whoever may read a coordinator's chat reads them. Empty: none",
 		),
 	),
 };

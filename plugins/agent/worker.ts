@@ -29,15 +29,17 @@ import {
 	SessionHarness,
 	SessionSettings,
 	shownText,
+	switchesTools,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { isRewritten } from "../shared/rewritten.ts";
 import { followWindows, type Windows } from "../shared/windows.ts";
 import { compacting } from "./compact.ts";
 import { GlobalKind, type GlobalMemoryLine, type MemoryLine, StandingKind } from "./contract.ts";
+import { draftIdea } from "./feedback.ts";
 import { indexLine } from "./memory.ts";
 import { indexIn, placeNote } from "./note.ts";
-import { State } from "./own.ts";
+import { DRAFT, FeedbackKind, State } from "./own.ts";
 import { agentPlugin } from "./plugin.ts";
 import {
 	GLOBAL,
@@ -165,6 +167,10 @@ export default defineFacet((host) => {
 			}),
 		]);
 
+		// Whether this session is a project's @ultimate or the global one, for Feedback's part.
+		const standingHere = part.writable(false);
+		const globalHere = part.writable(false);
+
 		const followCompaction = async (_harness: unknown, context: Context) =>
 			followWindows(session, context, (windows) => compaction.set(compactionFor(windows)));
 
@@ -172,6 +178,7 @@ export default defineFacet((host) => {
 			// The nearest applies (`override`).
 			const held = things.at(-1);
 			const read = held === undefined ? undefined : withTicks(held.ref, "read");
+			standingHere.set(read !== undefined && isStanding(read.session.value));
 			if (held === undefined || read === undefined) return { tasks };
 			return {
 				tasks,
@@ -198,6 +205,7 @@ export default defineFacet((host) => {
 			// The same shape under another name; everything of it is its own session's alone.
 			const held = things.at(-1) as unknown as HeldThing<typeof StandingKind> | undefined;
 			const read = held === undefined ? undefined : withTicks(held.ref, "read");
+			globalHere.set(read !== undefined && isStanding(read.session.value));
 			if (held === undefined || read === undefined) return {};
 			return {
 				...(isStanding(read.session.value) && {
@@ -215,6 +223,31 @@ export default defineFacet((host) => {
 				}),
 				again: againWhen([read.session], isStanding),
 			};
+		});
+		// `draft_idea` for a project's @ultimate and the global one, while Feedback's switch is on. A direct tool, so
+		// the switch is followed here (`switchedTools` gives code mode's alone).
+		const feedback = draftIdea();
+		thingHarness(part, FeedbackKind, (things) => {
+			const nearest = things.at(-1);
+			const use = nearest && withTicks(nearest.ref, "use");
+			if (use === undefined) return {};
+			const switched = againWhen([use.disabled], (off) => off.join());
+			const standing = againWhen([standingHere, globalHere], (here) => here);
+			const again = (refresh: () => void) => {
+				const stops = [switched(refresh), standing(refresh)];
+				return () => {
+					for (const stop of stops) stop();
+				};
+			};
+			const off = use.disabled.value;
+			const own = off.includes("manage") ? ({ kindTools: "withheld" } as const) : {};
+			const given = !off.includes(DRAFT) && (standingHere.value || globalHere.value);
+			return { again, ...own, ...(given && { tools: [feedback] }) };
+		});
+		switchesTools(part, FeedbackKind, {
+			description: "Feedback: whether Ultimate may draft suggestions about itself for its GitHub Discussions.",
+			names: [DRAFT],
+			seed: "Feedback",
 		});
 	});
 });

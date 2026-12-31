@@ -19,7 +19,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Step } from "../shared/steps.ts";
+import { Step, Steps } from "../shared/steps.ts";
 import { BranchId, ListsBefore, RepositoryChanges, RepositoryId } from "./contract.ts";
 import { branchesPlugin } from "./plugin.ts";
 
@@ -65,21 +65,28 @@ export const BranchStarter = branchesPlugin.local("branch-starter", {
 
 /**
  * The steps of finished branches' archived sessions, tool calls too, as kept when each was archived (`chats.ts`), for server
- * code, which decides who reads them. `place`: where the session would come back, so that its readers can be told. Nothing
- * of a session archived again since, or archived before steps were kept.
+ * code, which decides who reads them: its main conversation's, and in `helpers` its helpers' and threads'. `place`: where
+ * the session would come back, so that its readers can be told. Nothing of a session archived again since, or archived
+ * before steps were kept.
  */
 export const KeptSteps = branchesPlugin.local("kept-steps", {
-	version: 1,
+	version: 2, // helpers' steps
 	params: {},
 	members: {
 		/** `null`: nothing is kept of `session` that counts now. */
-		read: method(obj({ session: SessionId }), union([obj({ place: WorkspaceId, steps: arr(Step) }), nul()])),
+		read: method(
+			obj({ session: SessionId }),
+			union([obj({ place: WorkspaceId, steps: arr(Step), helpers: arr(Steps) }), nul()]),
+		),
 		/** The same, without the steps: to look again once they are read. */
 		place: method(obj({ session: SessionId }), union([WorkspaceId, nul()])),
-		/** The steps that hold every one of `words` (any case), at most `limit`, newest archiving first. */
+		/**
+		 * The steps that hold every one of `words` (any case), at most `limit`, newest archiving first; `conversation`: a
+		 * helper's or a thread's key, empty for the main one.
+		 */
 		find: method(
 			obj({ words: arr(str({ min: 1 }), { min: 1 }), limit: int({ min: 1, max: 100 }) }),
-			arr(obj({ session: SessionId, place: WorkspaceId, step: Step })),
+			arr(obj({ session: SessionId, place: WorkspaceId, conversation: str(), step: Step })),
 		),
 	},
 });
@@ -95,6 +102,17 @@ export const OpenSessions = branchesPlugin.local("open-sessions", {
 export type Wakes = (session: SessionId, ctx: Ctx<PiRoamPrincipal>) => Promise<boolean>;
 
 export const WakesLater = branchesPlugin.registry<Wakes, readonly Wakes[]>("wakes-later", { version: 1 });
+
+/** A branch's session moved to another model, the names as people read them. */
+export type Moved = { readonly before: string; readonly now: string; readonly provider: string };
+
+/**
+ * Moves `session`, a branch's, whose run that ended at `active` failed as its model isn't available, to the model people
+ * chose for that, and tells it to go on; `undefined` where there is none, it isn't offered, or it is on that one already.
+ */
+export type Fallback = (session: SessionId, active: number, ctx: Ctx<PiRoamPrincipal>) => Promise<Moved | undefined>;
+
+export const Fallbacks = branchesPlugin.registry<Fallback, readonly Fallback[]>("fallbacks", { version: 1 });
 
 /** Why a file has no text here: it is no plain file, too large, or no text. */
 const LandedFile = obj({ name: str(), text: str(), why: oneOf("", "kind", "size", "text") });

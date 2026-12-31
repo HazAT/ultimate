@@ -1,11 +1,12 @@
 // A conversation as an agent reads it: what people and agents said, and each tool call with its arguments and result,
 // cut and without what looks like a secret. For a live conversation (`ultimate.crew`) and for the copy of a finished
 // branch's chat kept at its archiving (`ultimate.branches`).
-import { bool, EpochMs, epochOf, int, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
+import { arr, bool, EpochMs, epochOf, int, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import { type InputAuthor, inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import { type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { withoutSecrets } from "./secrets.ts";
+import { REPLY } from "./settled.ts";
 
 /** One thing said, or one tool call (`tool`) with its arguments and what it answered; `failed`: it answered an error. */
 export const Step = obj({
@@ -19,6 +20,10 @@ export const Step = obj({
 	failed: opt(bool()),
 });
 export type Step = Static<typeof Step>;
+
+/** The steps of a session's conversation other than its main one: a helper's or a thread's, by its key and name. */
+export const Steps = obj({ conversation: str(), name: str(), steps: arr(Step) });
+export type Steps = Static<typeof Steps>;
 
 /** The most characters of a tool call's arguments, and of its result. */
 export const CUT = 2_000;
@@ -117,7 +122,7 @@ export class StepReader {
 			this.#say(id, masked(`${author.name}, to the people there`, CUT), said);
 			return;
 		}
-		if (kind === "pi.things.reply") {
+		if (kind === REPLY) {
 			const { answer, status } = entry.data as { answer?: { text: string }; status: string };
 			this.#say(id, "answer to its question", answer?.text ?? status);
 			return;

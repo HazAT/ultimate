@@ -1,4 +1,4 @@
-// The page's side: a load that failed, as a card in @ultimate's session.
+// The page's side: what became of a load, as a card in @ultimate's session.
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type EntryRendererProps, entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -14,9 +14,18 @@ export default defineFacet((_host, self) => {
 
 function ProblemCard({ entry }: EntryRendererProps<LoadProblem>) {
 	const { t } = useMessages(messages);
-	const { kind, commit, lines, cut } = entry.data;
+	const { kind, commit, lines, cut, landed = "" } = entry.data;
+	if (kind === "loaded")
+		return (
+			<EventCard
+				data={{ "data-loader-problem": kind }}
+				lead={{ text: landed }}
+				state={t(kind, commit.slice(0, 7))}
+				tone="positive"
+			/>
+		);
 	const alone = cut?.alone === true;
-	const titles = cut?.sessions.flatMap(({ title }) => title || []) ?? [];
+	const titles = cut?.sessions.filter(({ title }) => title !== "") ?? [];
 	const lost = cut === undefined ? "" : t("lost", titles, cut.sessions.length - titles.length);
 	return (
 		<EventCard

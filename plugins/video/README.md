@@ -24,8 +24,10 @@ Its description teaches the way Codex's video understanding works: an overview o
 
 ## How it works
 
-- **Frames:** ffmpeg on the machine the conversation works on, through Pi Roam's environment of the call, so a session on another machine works as one on this one; that machine needs `ffmpeg` and `ffprobe`. `fps`, then
-  `crop`, then `mpdecimate` (a little stricter than its defaults), then the scale; `showinfo` gives each frame's time.
+- **Frames:** ffmpeg on the machine the conversation works on, through Pi Roam's environment of the call, so a session on another machine works as one on this one; that machine needs `ffmpeg` and `ffprobe`. The first frame
+  of each `1 / fps` s by its own time (`select`: `fps` would move it onto the tick), then `crop`, then `mpdecimate` (a little stricter than its defaults), then the scale; `showinfo` gives each frame's time.
+- **Recordings without a length:** a browser's recording (MediaRecorder, a screencast) is a WebM written as a stream, whose header has no length and no frame rate. ffprobe then reads its packets' times, nothing decoded
+  and no copy written: the last packet's end is the length, the picture's packets over it the frame rate. A remux would read the whole file just as well, and write it once more.
 - **Sound:** ffmpeg makes 16 kHz mono PCM and finds the stretches of speech by its silences. Each stretch goes to a copy of pi-speech of the worker's own, started from voice mode's files in the Pi's cache folder
   (`badlogic.voice/bin`, `badlogic.voice/models`) for one call and ended after it, as voice mode's own server keeps its token to itself. pi-speech's `/listen` gives texts but no times, hence the stretches. It holds about 1.2 GB
   of memory for those seconds.

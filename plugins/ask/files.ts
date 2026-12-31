@@ -83,7 +83,7 @@ const subscribe = (listener: () => void) => {
 const cards = new Map<AskId, CardFiles>();
 let waiting: readonly (Waiting & { readonly ask: AskId })[] = [];
 
-export type CardFiles = ReturnType<typeof cardFiles>;
+type CardFiles = ReturnType<typeof cardFiles>;
 
 function cardFiles(ask: AskId) {
 	const uploads = new Map<string, Upload>();

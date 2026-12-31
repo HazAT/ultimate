@@ -21,9 +21,10 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey, Location, ModelChoice, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { OverviewWanted } from "../agent/contract.ts";
 import { AutomationId } from "../automations/contract.ts";
 import { Step } from "../shared/steps.ts";
-import { Families, FamiliesKind, ROW_NAMES } from "./families.ts";
+import { FAMILY_NAMES, Families, FamiliesKind, ROW_NAMES } from "./families.ts";
 import { crewPlugin } from "./plugin.ts";
 import { RunId } from "./running.ts";
 
@@ -88,15 +89,17 @@ export const AgentsOf = crewPlugin.remote("agents-of", {
 	},
 });
 
-/** For session `session`'s own worker: the model its helpers start on. */
+/** For session `session`'s own worker: the model its helpers start on, and their family. */
 export const ModelOf = crewPlugin.remote("model-of", {
-	version: 1,
+	version: 2, // the family of a role
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
 		/** The one set for helper `role`; `null`: its starter's. Refused while the one set isn't offered to the session. */
 		model: method(obj({ role: str() }), union([ModelChoice, nul()])),
+		/** The family of helper `role`, `null` for none; refused for a role there is none of. */
+		family: method(obj({ role: str() }), union([oneOf(...FAMILY_NAMES), nul()])),
 	},
 });
 
@@ -114,6 +117,7 @@ const Change = opt(
 export const Wanted = obj({
 	ultimate: Change,
 	coordinator: Change,
+	coordinatorFallback: Change,
 	review: Change,
 	fast: Change,
 	tiny: Change,
@@ -198,13 +202,15 @@ const Call = { conversation: ConversationKey, task: int() };
 
 /** Which sessions session `session`'s agents may turn to, for its own worker. */
 export const Reach = crewPlugin.remote("reach", {
-	version: 2,
+	version: 3, // whether a session is a side chat of the global @ultimate
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
 		/** Whether the session is the global @ultimate's: then every call is asked about. */
 		isGlobal: method(obj({}), bool()),
+		/** Whether the session is a side chat beside the global @ultimate, which owners alone read. */
+		besideGlobal: method(obj({}), bool()),
 		/** Why the call may not do all of `targets`; empty when it may. */
 		refusal: method(obj({ ...Call, needs: Needs, targets: arr(Target) }), str()),
 		/**
@@ -233,15 +239,15 @@ export const Passing = crewPlugin.remote("passing", {
 	},
 });
 
-/** A conversation of a session: its main one, a helper's or a thread. */
-const Conversation = obj({ conversation: ConversationKey, name: str() });
+/** A conversation of a session: its main one, a helper's or a thread; `archived`: a helper that finished. */
+const Conversation = obj({ conversation: ConversationKey, name: str(), archived: opt(bool()) });
 
 /** A part of a chat as Ultimate reads it; `next`: there is more after that entry. */
 export const ChatRead = obj({
 	session: SessionId,
 	title: str(),
 	project: str(),
-	/** Empty for an archived one's kept copy: its main conversation alone. */
+	/** Empty for the main conversation of an archived one's kept copy, whose `conversations` are its helpers and threads alone. */
 	conversation: str(),
 	conversations: arr(Conversation),
 	archived: bool(),
@@ -249,7 +255,10 @@ export const ChatRead = obj({
 	next: opt(int()),
 });
 
-/** Where a search found its words. `archived`: in the copy kept of a finished branch, read with `read_chat` all the same. */
+/**
+ * Where a search found its words. `archived`: in the copy kept of a finished branch, read with `read_chat` all the same;
+ * `conversation` is empty there for its main one.
+ */
 export const ChatHit = obj({
 	session: SessionId,
 	title: str(),
@@ -264,7 +273,7 @@ export type ChatHit = Static<typeof ChatHit>;
 
 /** For session `session`'s own worker, a project's @ultimate or Ultimate above all projects: other chats to read (`read.ts`). */
 export const Reading = crewPlugin.remote("reading", {
-	version: 1,
+	version: 2, // helpers that finished, and those kept of a finished branch
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -282,5 +291,24 @@ export const Reading = crewPlugin.remote("reading", {
 			obj({ ...Call, query: str({ min: 1, max: QUERY_MAX }), limit: opt(int({ min: 1, max: 50 })) }),
 			arr(ChatHit),
 		),
+	},
+});
+
+/**
+ * For session `session`'s own worker, a side chat beside Ultimate above all projects that owners alone read: what Ultimate
+ * reads of this Pi, and the way to write to it (`beside.ts`). Each call is refused once that no longer holds.
+ */
+export const BesideGlobal = crewPlugin.remote("beside-global", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/** Ultimate's memory: its index, or with `read` those memories whole. */
+		memory: method(obj({ ...Call, read: opt(arr(str(), { min: 1 })) }), str()),
+		/** This Pi as a whole, or the part asked for, as Ultimate's `overview` answers it. */
+		overview: method(obj({ ...Call, wanted: OverviewWanted }), str()),
+		/** `message` to Ultimate's long chat, from this chat's agent, which wakes it; `task` places it once. */
+		report: method(obj({ ...Call, message: str({ min: 1, max: 100_000 }) }), obj({ to: SessionId })),
 	},
 });

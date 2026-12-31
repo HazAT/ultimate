@@ -55,8 +55,6 @@ export function serveTold(host: FacetHost<PiRoamPrincipal>): void {
 						const reader = project === undefined ? session : await ultimateOf(project, session, root);
 						return chatFor(reader, session, branch, after, runtime.value.host, root);
 					}, ctx),
-				global: (_args, ctx) =>
-					runtime.value.host.root(async (root) => (await globalNow(root))?.session ?? "", ctx),
 			};
 		},
 		{

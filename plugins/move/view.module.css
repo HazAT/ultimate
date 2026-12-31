@@ -1,0 +1,255 @@
+/* As the project memory and the transcript look (`ultimate.agent`, `ultimate.transcript`). */
+.view {
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 46rem;
+	margin-inline: auto;
+	padding: 1.5rem 1rem 3rem;
+	font: var(--semantic-typography-ui-secondary);
+	--semantic-typography-prose-primary-font-family: var(--semantic-font-family-ui);
+}
+
+.view p {
+	margin: 0;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+.search {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin-block: 0.75rem 1rem;
+}
+
+.steps {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.list {
+	margin: 0.25rem -0.5rem 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+	inline-size: 100%;
+	padding: 0.5rem;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.row:hover {
+	background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 40%, transparent);
+}
+
+.row:focus-visible,
+.worked:focus-visible,
+.whole:focus-visible {
+	outline: 1px solid var(--semantic-color-focus-ring);
+}
+
+.title,
+.where {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.title {
+	font-weight: 500;
+}
+
+.meta,
+.speaker,
+.said time,
+.worked,
+.who {
+	color: var(--semantic-color-text-secondary);
+	font: 400 0.6875rem / 1.5 var(--semantic-font-family-code);
+}
+
+.meta {
+	display: flex;
+	gap: 0.75rem;
+	min-inline-size: 0;
+}
+
+.meta > * {
+	flex: none;
+}
+
+.meta > .where {
+	flex: 0 1 auto;
+}
+
+.meta > :last-child {
+	margin-inline-start: auto;
+}
+
+.who {
+	color: var(--semantic-color-text-link);
+}
+
+.snippet {
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+.snippet mark {
+	background: none;
+	color: var(--semantic-color-text-link);
+	font-weight: 600;
+}
+
+.head {
+	display: flex;
+	flex-direction: column;
+	align-items: start;
+	gap: 0.5rem;
+	margin-block-end: 1rem;
+}
+
+.head h2 {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.talk {
+	display: flex;
+	flex-direction: column;
+	gap: 0.875rem;
+}
+
+.part {
+	min-inline-size: 0;
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.part[data-here] {
+	outline: 1px solid color-mix(in oklab, var(--semantic-color-text-link) 60%, transparent);
+	outline-offset: 0.5rem;
+}
+
+/* It has a frame of its own. */
+.part[data-here]:has(> .said:not([data-kind="agent"])) {
+	outline-offset: -1px;
+}
+
+.more {
+	display: flex;
+	justify-content: center;
+}
+
+.said {
+	overflow-wrap: anywhere;
+}
+
+.said[data-kind]:not([data-kind="agent"]) {
+	padding: 0.625rem 0.875rem;
+	border: 1px solid color-mix(in oklab, var(--semantic-color-border-secondary) 70%, transparent);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.said[data-kind="person"] {
+	background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 60%, transparent);
+}
+
+.speaker {
+	display: flex;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding-block-end: 0.25rem;
+}
+
+.folded {
+	max-block-size: 7.5rem;
+	overflow: hidden;
+	mask-image: linear-gradient(black 60%, transparent);
+}
+
+.whole {
+	padding: 0.25rem 0 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: inherit;
+	cursor: pointer;
+}
+
+.worked {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	inline-size: 100%;
+	min-inline-size: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	text-align: start;
+	cursor: pointer;
+}
+
+.worked svg {
+	flex: none;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	transition: rotate 200ms;
+}
+
+.worked[data-open] svg {
+	rotate: 90deg;
+}
+
+.worked span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.step {
+	padding: 0.5rem 0 0 1.125rem;
+}
+
+.step pre {
+	max-block-size: 20rem;
+	margin: 0.125rem 0 0;
+	overflow: auto;
+	font: 400 0.75rem / 1.5 var(--semantic-font-family-code);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.step .output {
+	color: var(--semantic-color-text-secondary);
+}
+
+.pictures {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin-block-start: 0.5rem;
+}
+
+.picture {
+	display: block;
+	max-inline-size: 100%;
+	max-block-size: 24rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+}

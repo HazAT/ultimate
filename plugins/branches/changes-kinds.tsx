@@ -10,6 +10,7 @@ import { guarded } from "../shared/guard.tsx";
 import { Section, SectionCard } from "../shared/section-card.tsx";
 import styles from "./changes.module.css";
 import { startFolded } from "./changes-folded.ts";
+import { WrapKey } from "./changes-wrap.tsx";
 import { KINDS, kindOf, placesOf } from "./kinds.ts";
 import { Lines } from "./lines-changed.tsx";
 import { messages } from "./messages.ts";
@@ -54,7 +55,12 @@ const InChanges = guarded("the kinds of changes", ({ session, value }: Conversat
 	return (
 		<>
 			<span hidden ref={at} />
-			{pane === undefined ? null : <Kinds conversation={value} key={value} pane={pane} session={session} />}
+			{pane === undefined ? null : (
+				<>
+					<Kinds conversation={value} key={value} pane={pane} session={session} />
+					<WrapKey pane={pane} />
+				</>
+			)}
 		</>
 	);
 });

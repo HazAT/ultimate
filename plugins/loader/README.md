@@ -33,6 +33,9 @@ project's @ultimate. On any other Pi it does nothing.
 - packages that could not be installed, and a load that has to wait or that Pi Roam could not do.
 
 **A session that was only cut off** by a load restarts by itself. If another session took the new code in the same load, the card says that there is nothing to repair; else it counts as a failure, since broken code looks the same. The patch lost-message (`upstream/README.md`), or Pi Roam 1.12, removes one cause of that.
+Such a card is news, not work: it is left in @ultimate's chat without waking it, and read with its next message. A coordinator that doesn't go on afterwards is told of by `ultimate.branches`, as any that stops. The card names each session with its project where that is another one.
+
+**Whose load it was:** what Pi Roam records of an apply's sessions and steps names no plugin, so it is told only to the @ultimate of the repository whose load began last, if that was before the apply ended, with the commit loaded then. Other repositories' @ultimates hear nothing of it; a plugin's own failure is still told by the repository it is in.
 
 **What it doesn't see:** code that loads and does the wrong thing, other plugins that load and refuse their data, an object of ours that is only waiting or failing for a while (Chord tries those again by
 itself), a failure of ours that mends itself without a load (it is told until the next load of that plugin or a restart), every object failure while the server runs without its log (`pi-roam server` in a terminal) or the log is
@@ -59,6 +62,13 @@ Each was tried once: the break loaded, the server started anew on it, then repai
 The status bar (`plugins/bar/README.md`) shows owners the newest load: coming, loading, loaded or failed, with its commits and the plugins they change. It is kept in the server's memory, where the code that a load puts in
 place goes on with it, and ends with the next good load; a restart forgets it, but for what fails since the start: that counts as a load. A load ended once Pi Roam records an apply that settled after it began. Failed means that something of the repository's plugins fails since, as
 @ultimate's card says, or that Pi Roam couldn't apply it or its packages couldn't be installed. A load that is only repeated after 3 minutes isn't shown anew.
+
+## When it loaded
+
+Each load is told to the project's @ultimate once, naming what it brought by title and commit: the newest five, then how many older ones. Once all of it runs, as when the
+`<now>` line below is gone, that is a note it reads with its next message, which wakes nobody: the landed message from `ultimate.branches` woke it already, and a load takes
+seconds. What fails instead is the card above, which wakes it, and a load that only cut sessions off is the note for those. What a restart loaded is
+told only where it fails.
 
 ## What @ultimate knows by itself
 

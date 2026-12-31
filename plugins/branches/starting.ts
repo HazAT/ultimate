@@ -1,5 +1,7 @@
 // Starting a branch, as a job that runs again after a crash or a reload. What is done already is read from the branch's
 // row and from the disk, so no step is done twice.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import {
 	BACKGROUND_CONTEXT,
 	type Ctx,
@@ -26,6 +28,8 @@ export type Starting = {
 	readonly branch: BranchId;
 	readonly folder: string;
 	readonly setup: readonly string[];
+	/** The files its session gets in its context, which have to be there once it is set up. */
+	readonly files: readonly string[];
 	readonly project: WorkspaceId;
 	readonly title: string;
 	readonly prompt: string;
@@ -124,6 +128,11 @@ async function prepare(row: Starting, signal: AbortSignal): Promise<void> {
 		const ran = await runCommand(command, { cwd: worktree, pidFile, signal });
 		if (!ran.ok) throw new Error(`the setup command failed: ${command}\n${ran.reason}\n${ran.output}`.trim());
 	}
+	const missing = row.files.filter((file) => !existsSync(join(worktree, file)));
+	if (missing.length > 0)
+		throw new Error(
+			`the new worktree lacks ${missing.join(", ")}, which the project's Repository settings give every coordinator (\`files\`): commit it, have \`setup\` make it, or take it out of \`files\``,
+		);
 }
 
 async function makeSession(row: Starting, ctx: Ctx<PiRoamPrincipal>): Promise<SessionId> {

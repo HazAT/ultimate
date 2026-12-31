@@ -3,6 +3,11 @@ import { unreadPlugin } from "./plugin.ts";
 export const messages = unreadPlugin.messages({
 	en: {
 		new: "New",
+		question: "Question",
+		marked: "Unread",
+		questionGo: "Go to the question that waits for you",
+		markedGo: "Go to the answer marked for you",
+		newGo: "Go to where what is new begins",
 		markAll: "Mark everything as read",
 		markAllAsk: "Mark everything as read?",
 		markAllText: "All answers in every project count as read. Questions stay until you answer or dismiss them.",
@@ -20,6 +25,11 @@ export const messages = unreadPlugin.messages({
 	},
 	de: {
 		new: "Neu",
+		question: "Frage",
+		marked: "Ungelesen",
+		questionGo: "Zur Frage, die auf dich wartet",
+		markedGo: "Zur Antwort, die für dich markiert ist",
+		newGo: "Dorthin, wo das Neue beginnt",
 		markAll: "Alles als gelesen markieren",
 		markAllAsk: "Alles als gelesen markieren?",
 		markAllText:

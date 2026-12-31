@@ -17,7 +17,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
-import { Step } from "../shared/steps.ts";
+import { Step, Steps } from "../shared/steps.ts";
 import {
 	Branch,
 	BranchHue,
@@ -48,6 +48,7 @@ const SETTINGS = {
 	push: str(),
 	preview: str(),
 	after: str(),
+	files: arr(str()),
 };
 /** A repository as its owner set it up, with the git folder all its worktrees share. */
 const REPOSITORY = { folder: str(), common: str(), ...SETTINGS };
@@ -69,7 +70,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 20, // who and why
+	version: 22, // files for coordinators
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -125,6 +126,7 @@ export const BranchesStore = branchesPlugin.local("store", {
 				push: opt(SETTINGS.push),
 				preview: opt(SETTINGS.preview),
 				after: opt(SETTINGS.after),
+				files: opt(SETTINGS.files),
 			}),
 		),
 		/** The branch call `call` of session `startedBy` started. */
@@ -148,7 +150,7 @@ export const BranchesStore = branchesPlugin.local("store", {
 				machineName: str(),
 				model: ModelChoiceOrNull,
 				startedBy: SessionId,
-				/** Who wrote in that session last before it; empty: not known. */
+				/** The people whose own words in that session started it, by name; empty: not known. */
 				askedBy: str(),
 				who: union([arr(WhoInput), nul()]),
 				why: str(),
@@ -204,18 +206,26 @@ export const BranchesStore = branchesPlugin.local("store", {
 		/** Who the owners are now: a yes of anyone else is void, also once they are one again. */
 		owned: method(obj({ owners: arr(PersonId) })),
 		/** Keeps what was said in branch's session `session` until it was archived at `archivedAt`; nothing once it was deleted. */
-		keepChat: method(obj({ session: SessionId, archivedAt: EpochMs, said: arr(Said), steps: arr(Step) })),
+		keepChat: method(
+			obj({ session: SessionId, archivedAt: EpochMs, said: arr(Said), steps: arr(Step), helpers: arr(Steps) }),
+		),
 		/** What was kept of session `session`. */
 		chat: method(obj({ session: SessionId }), union([obj({ archivedAt: EpochMs, said: arr(Said) }), nul()])),
-		/** The steps kept of session `session`, and where its branch was made; `null`: none kept, as before version 2 of the table. */
+		/**
+		 * The steps kept of session `session`, its other conversations' too, and where its branch was made; `null`: none kept,
+		 * as before version 2 of the table. No `helpers` were kept before version 3.
+		 */
 		steps: method(
 			obj({ session: SessionId }),
-			union([obj({ archivedAt: EpochMs, project: WorkspaceId, steps: arr(Step) }), nul()]),
+			union([obj({ archivedAt: EpochMs, project: WorkspaceId, steps: arr(Step), helpers: arr(Steps) }), nul()]),
 		),
-		/** The kept steps that hold every word of `words`, lower case, at most `limit`, newest session first. */
+		/**
+		 * The kept steps that hold every word of `words`, lower case, at most `limit`, newest session first; `conversation`:
+		 * a helper's or a thread's key, empty for the main one.
+		 */
 		findSteps: method(
 			obj({ words: arr(str()), limit: int() }),
-			arr(obj({ session: SessionId, project: WorkspaceId, archivedAt: EpochMs, step: Step })),
+			arr(obj({ session: SessionId, project: WorkspaceId, archivedAt: EpochMs, conversation: str(), step: Step })),
 		),
 		/** The note the branch of session `session` was concluded with, for its starter `reader` also one it wrote itself. */
 		note: method(obj({ session: SessionId, reader: SessionId }), union([obj({ at: EpochMs, note: str() }), nul()])),

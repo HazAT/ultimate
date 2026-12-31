@@ -1,10 +1,12 @@
-// Other chats, read by a project's @ultimate or Ultimate above all projects, on the server: with tool calls, their arguments
+// Other chats, read by a project's @ultimate, Ultimate above all projects or a side chat beside it, on the server: with tool calls, their arguments
 // and results, cut and without what looks like a secret. Checked at each call: no non-owner of this Pi had a hand in the run
 // (`ownersBehind`, `strangerBehind`); everybody who reads the reading chat may open the one read, as its answer stands there;
 // a Private one only where owners alone read the reading chat and may open it, and never for words that go on into another
 // session (`shared`), as that one's readers are not known when it is read; with `shared`, also everybody who may open the
 // reading chat's project, where a session made for those words stands, may read the one read. What a finished branch's archived session
-// said and did comes from the copy `ultimate.branches` kept at its archiving.
+// said and did comes from the copy `ultimate.branches` kept at its archiving, its helpers' and threads' too. A session's helpers
+// that finished are archived by Pi Roam, kept apart from its other conversations, and read all the same. Where a project's
+// @ultimate is refused and Ultimate above all projects may read it, the refusal says so.
 import {
 	type Ctx,
 	type FacetHost,
@@ -34,6 +36,7 @@ import { agentsOf, mainOf } from "../shared/agents.ts";
 import { isClosed, othersOpen, reads } from "../shared/closed.ts";
 import { masked, pageOf, type Step, StepReader, titleOf } from "../shared/steps.ts";
 import type { Asking } from "./asker.ts";
+import { isBesideGlobal } from "./global.ts";
 import { type ChatHit, Reading } from "./own.ts";
 import { isOwner, ownersBehind } from "./owners.ts";
 import { strangerBehind } from "./strangers.ts";
@@ -73,13 +76,23 @@ export function serveReading(host: FacetHost<PiRoamPrincipal>): void {
 			return {
 				read: ({ conversation, task, of, in: wanted, after = 0, shared = false }, ctx) =>
 					runtime.value.host.root(async (root) => {
-						await checkRun({ session, conversation }, task, runtime.value, root);
-						return readOf({ reader: session, shared, host: runtime.value.host }, of, wanted, after, root);
+						const again = await checkRun({ session, conversation }, task, runtime.value, root);
+						const found = await readOf(
+							{ reader: session, shared, host: runtime.value.host },
+							of,
+							wanted,
+							after,
+							root,
+						);
+						await again();
+						return found;
 					}, ctx),
 				search: ({ conversation, task, query, limit = 20 }, ctx) =>
 					runtime.value.host.root(async (root) => {
-						await checkRun({ session, conversation }, task, runtime.value, root);
-						return searched(session, query, limit, runtime.value, root);
+						const again = await checkRun({ session, conversation }, task, runtime.value, root);
+						const found = await searched(session, query, limit, runtime.value, root);
+						await again();
+						return found;
 					}, ctx),
 			};
 		},
@@ -87,24 +100,52 @@ export function serveReading(host: FacetHost<PiRoamPrincipal>): void {
 	);
 }
 
-/** Refuses unless `mine` is the main conversation of a project's @ultimate or of Ultimate, in a run of owners alone. */
+const NOT_READER =
+	"only a project's @ultimate, Ultimate above all projects and a side chat beside it that owners alone read read other chats. Tell the people here what you wanted to read";
+
+/**
+ * Refuses unless `mine` is the main conversation of a project's @ultimate, of Ultimate or of a side chat beside Ultimate that
+ * owners alone read now, in a run of owners alone. Answers what to look at again before anything read goes back: a side chat
+ * may be shared or moved meanwhile.
+ */
 async function checkRun(
 	mine: { readonly session: SessionId; readonly conversation: ConversationKey },
 	task: number,
 	runtime: Runtime,
 	root: Root,
-): Promise<void> {
+): Promise<() => Promise<void>> {
 	const global = await (await root.get(GlobalNow, {}, READY)).read({}, root);
-	if (global?.session !== mine.session && (await ultimateAt(mine.session, runtime, root)) !== mine.session)
-		throw refused("only a project's @ultimate and Ultimate above all projects read other chats");
+	const isUltimate =
+		global?.session === mine.session || (await ultimateAt(mine.session, runtime, root)) === mine.session;
+	const beside = async () => {
+		if (!(await isBesideGlobal(mine.session, root))) throw refused(NOT_READER);
+	};
+	if (!isUltimate) await beside();
+	await checkOwnersRun(mine, task, runtime, root);
+	return isUltimate ? async () => {} : beside;
+}
+
+/** What `checkOwnersRun` says is refused: reading other chats, or another deed. */
+export type Deed = { readonly does: string; readonly none: string; readonly instead: string };
+
+const READS: Deed = { does: "reads other chats", none: NOT_OWNERS, instead: "Read it" };
+
+/** Refuses unless `mine` is its session's main conversation, in a run of owners alone. */
+export async function checkOwnersRun(
+	mine: { readonly session: SessionId; readonly conversation: ConversationKey },
+	task: number,
+	runtime: Runtime,
+	root: Root,
+	{ does, none, instead }: Deed = READS,
+): Promise<void> {
 	if ((await mainOf(mine.session, root)) !== mine.conversation)
-		throw refused("only the main conversation reads other chats: ask in it, not in a helper or a thread");
+		throw refused(`only the main conversation ${does}: ask in it, not in a helper or a thread`);
 	const owners = await ownersBehind(mine, task, ASKING, root);
-	if (typeof owners === "string") throw refused(`${NOT_OWNERS}: ${owners}`);
+	if (typeof owners === "string") throw refused(`${none}: ${owners}`);
 	const from = await strangerBehind(mine, owners, runtime.host, root);
 	if (from !== undefined)
 		throw refused(
-			`${NOT_OWNERS}, by way of ${from === mine.session ? "a helper, a to-do or a question here" : `the agent of session ${from}`}. Read it in a run that answers an owner's own message alone`,
+			`${none}, by way of ${from === mine.session ? "a helper, a to-do or a question here" : `the agent of session ${from}`}. ${instead} in a run that answers an owner's own message alone`,
 		);
 }
 
@@ -168,11 +209,26 @@ const KEPT_ONWARD =
 const CLOSED_ONWARD =
 	"somebody who may open this project may not read that chat, and what is read here for `shared` goes on into a session they may read: nothing of it goes there";
 
-/** Refuses where `source`'s words may not stand in `reader`'s chat. */
+/**
+ * Refuses where `source`'s words may not stand in `reader`'s chat, and names Ultimate above all projects where it may read
+ * them; where others than owners read here, only that it may: whether it may tells something of who may open `source`.
+ */
 async function checkSource(reader: Reader, source: Source, root: Root): Promise<void> {
 	const why = await sourceRefusal(reader, source, root);
-	if (why !== "") throw refused(why);
+	if (why === "") return;
+	const global = (await (await root.get(GlobalNow, {}, READY)).read({}, root))?.session;
+	if (global === undefined || global === reader.reader) throw refused(why);
+	const owners = (await readersOf(reader.reader, root)).every(({ owner }) => owner);
+	if (!owners) throw refused(`${why.replace(/\.$/, "")}. ${MAYBE_ABOVE}`);
+	const above = (await sourceRefusal({ ...reader, reader: global, shared: false }, source, root)) === "";
+	throw refused(above ? `${why.replace(/\.$/, "")}. ${ABOVE}` : why);
 }
+
+const ABOVE =
+	"Ultimate above all projects may read it in its own chat: ask it with `report`, or pass a person's words on to it with `pass_on`";
+
+const MAYBE_ABOVE =
+	"Ultimate above all projects reads in its own chat, which owners alone read, and may be able to: ask it with `report`, or pass a person's words on to it with `pass_on`";
 
 /** A part of session `of`'s conversation `wanted` after entry `after`, for `reader`. */
 async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | undefined, after: number, root: Root) {
@@ -183,7 +239,13 @@ async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | u
 		const kept = await keeper.read({ session: of }, root);
 		if (kept === null) throw refused(UNKEPT);
 		await checkSource(reader, { place: kept.place }, root);
-		const { steps, next } = pageOf(kept.steps.map(again), after, PART);
+		const helper = kept.helpers.find(({ conversation }) => conversation === wanted);
+		if (wanted !== undefined && helper === undefined)
+			throw invalid(
+				"args",
+				`crew: the copy kept of session ${of} has no conversation ${wanted}; \`conversations\` names them`,
+			);
+		const { steps, next } = pageOf((helper ?? kept).steps.map(again), after, PART);
 		// Restored, archived again or deleted meanwhile, or who reads here changed.
 		if ((await keeper.place({ session: of }, root)) !== kept.place) throw refused(UNKEPT);
 		await checkSource(reader, { place: kept.place }, root);
@@ -191,8 +253,11 @@ async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | u
 			session: of,
 			title: "",
 			project: titleOf(await projectOf(kept.place, root)),
-			conversation: "",
-			conversations: [],
+			conversation: helper?.conversation ?? "",
+			conversations: kept.helpers.map(({ conversation, name }) => ({
+				conversation: conversation as ConversationKey,
+				name: titleOf(name),
+			})),
 			archived: true,
 			steps,
 			...(next !== undefined && { next }),
@@ -202,12 +267,22 @@ async function readOf(reader: Reader, of: SessionId, wanted: ConversationKey | u
 	const agent = await agentsOf(of, root);
 	const main = agent?.main.value ?? undefined;
 	if (agent === undefined || main === undefined) throw invalid("args", `crew: session ${of} has no agent to read`);
-	const listed = await agent.conversations.watch(root);
-	await listed.stop();
-	const conversations = listed.value.rows.map(({ conversation, name }) => ({
-		conversation,
-		name: conversation === main ? "main" : titleOf(name),
-	}));
+	// By key: a helper that finished between the two looks is in both, the later one counts. Followed only while watched.
+	const listed = new Map<ConversationKey, { conversation: ConversationKey; name: string; archived?: boolean }>();
+	for (const [list, archived] of [
+		[agent.conversations, false],
+		[agent.archivedSubagents, true],
+	] as const) {
+		const watched = await list.watch(root);
+		await watched.stop();
+		for (const { conversation, name } of watched.value.rows)
+			listed.set(conversation, {
+				conversation,
+				name: conversation === main ? "main" : titleOf(name),
+				...(archived && { archived }),
+			});
+	}
+	const conversations = [...listed.values()];
 	const conversation = wanted ?? main;
 	if (!conversations.some((each) => each.conversation === conversation))
 		throw invalid("args", `crew: session ${of} has no conversation ${conversation}; \`conversations\` names them`);
@@ -322,7 +397,7 @@ async function searched(
 		const keeper = await root.get(KeptSteps, {}, READY);
 		const kept = await keeper.find({ words, limit: 100 }, root);
 		const projects = new Map<WorkspaceId, string>();
-		for (const { session, place, step } of kept) {
+		for (const { session, place, conversation, step } of kept) {
 			if (hits.length >= limit) break;
 			if (!(await may({ place }))) continue;
 			if (!projects.has(place)) projects.set(place, titleOf(await projectOf(place, root)));
@@ -332,7 +407,7 @@ async function searched(
 					session,
 					title: "",
 					project: projects.get(place)!,
-					conversation: "",
+					conversation,
 					entry: step.entry,
 					who: step.who,
 					snippet: near(textOf(again(step)), words),
@@ -382,8 +457,8 @@ function near(text: string, words: readonly string[]): string {
 	return `${at > 0 ? "…" : ""}${text.slice(at, at + SNIPPET)}${at + SNIPPET < text.length ? "…" : ""}`;
 }
 
-/** The name of the project `workspace` is in; empty for none. */
-async function projectOf(workspace: WorkspaceId, root: Root): Promise<string> {
+/** The name of the project `workspace` is in; empty for none, as above all projects. */
+export async function projectOf(workspace: WorkspaceId, root: Root): Promise<string> {
 	for (let at: WorkspaceId | null = workspace; at !== null; ) {
 		const place: Reference<typeof Workspace> = await root.get(Workspace, { workspace: at });
 		const info = await until(place.info, () => true, root);

@@ -39,18 +39,6 @@ const OWN_AGAIN = 60 * 60_000;
 const OWN_FAILED = 24 * 60 * 60_000;
 
 type Fire = { automation: AutomationId; fire: number };
-/** What a look of version 1 ended as, in this version's words. */
-type LookedV1 =
-	| { kind: "over" }
-	| { kind: "stopped"; problem: Problem }
-	| { kind: "failed"; at: EpochMs; ms: number; why: string }
-	| { kind: "looked"; at: EpochMs; ms: number; known: string; news: News[]; more: number };
-function lookedV1(old: LookedV1) {
-	if (old.kind === "failed") return { ...old, signedOut: false };
-	return old.kind === "looked" ? { ...old, over: "", line: "" } : old;
-}
-type LookedV2 = ReturnType<typeof lookedV1> | (Extract<LookedV1, { kind: "looked" }> & { over: string });
-const lookedV2 = (old: LookedV2) => (old.kind === "looked" ? { line: "", ...old } : old);
 
 /** One look: runs the script, and with its end stores what it has seen, the run, and the order to pass news on. */
 const LookJob = automationsPlugin.job("look", {
@@ -71,10 +59,6 @@ const LookJob = automationsPlugin.job("look", {
 			line: str(),
 		}),
 	]),
-	accepts: {
-		1: { args: (old: Fire) => old, result: lookedV1 },
-		2: { args: (old: Fire) => old, result: lookedV2 },
-	},
 	persist: { resume: "rerun" },
 });
 

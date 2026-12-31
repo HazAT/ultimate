@@ -190,9 +190,7 @@ async function contentOf(cwd: string, own: string, nested: readonly Nested[]): P
 async function addTo(hash: Hash, path: string): Promise<void> {
 	// Read as another name than it has.
 	if (path.includes("\ufffd")) throw new Error(`the name of ${path} is no UTF-8`);
-	const stat = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-		if (error.code !== "ENOENT") throw error;
-	});
+	const stat = await lstat(path).catch(ignoring(isMissing));
 	hash.update(JSON.stringify([path, stat?.mode ?? 0]));
 	if (stat?.isSymbolicLink()) hash.update(await readlink(path));
 	else if (stat?.isFile()) for await (const chunk of createReadStream(path)) hash.update(chunk);

@@ -8,13 +8,15 @@ import {
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type SessionId,
+	until,
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { RolePersons, type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, type GlobalUltimate, isStanding } from "../agent/contract.server.ts";
 import { mainOf } from "../shared/agents.ts";
+import { reads } from "../shared/closed.ts";
 import { type Asking, hasWritten } from "./asker.ts";
 import type { Needs, Right } from "./own.ts";
 import { isOwner, ownersBehind } from "./owners.ts";
@@ -40,6 +42,33 @@ export async function globalAt(
 		if (await isAdmin(session, host, root)) throw error;
 		return undefined;
 	}
+}
+
+/**
+ * Whether `session` is a side chat of the global @ultimate: another session right below the Pi, where that one stands, that
+ * owners alone may read, as only owners are told of it.
+ */
+export async function isBesideGlobal(session: SessionId, root: Root): Promise<boolean> {
+	const global = await (await root.get(GlobalNow, {}, READY)).read({}, root);
+	if (global === null || global.session === session) return false;
+	const pi = await (await root.get(Things, {})).pi({}, root);
+	const [here, there] = await Promise.all([parentOf(session, root), parentOf(global.session, root)]);
+	// Both right below the Pi: a global one moved into a project has no side chats there.
+	if (here !== pi || there !== pi) return false;
+	return ownersAlone(session, root);
+}
+
+/** Whether nobody but owners of this Pi may read `session` now. */
+export async function ownersAlone(session: SessionId, root: Root): Promise<boolean> {
+	for (const person of (await root.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value)
+		if ((await reads(person, session, root)) && !(await isOwner(person, root))) return false;
+	return true;
+}
+
+/** Where `session` stands; none for one that is archived or gone. */
+async function parentOf(session: SessionId, root: Root) {
+	const info = await until((await root.get(Workspace, { workspace: session })).info, () => true, root);
+	return info.present ? info.parent : undefined;
 }
 
 /** Whether `session`'s agents are Admin of all of this Pi. */

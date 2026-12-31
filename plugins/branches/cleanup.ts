@@ -16,7 +16,6 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { Things } from "@earendil-works/pi-roam/v1/server";
 import { agentsOf } from "../shared/agents.ts";
 import { isLive } from "./asking.ts";
 import { ArchivedNow, chatOf } from "./chats.ts";
@@ -36,7 +35,6 @@ export type Finished = {
 	readonly target: string;
 	/** The branch landings go to now. */
 	readonly aim: string;
-	readonly project: WorkspaceId;
 	readonly session: SessionId | null;
 	/** Both empty for a branch that worked in `folder` itself. */
 	readonly gitBranch: string;
@@ -63,7 +61,7 @@ export type CleanupRows = {
 };
 
 /** What a cleanup does outside the store. Each may run again after it was done. */
-export const ACTS = { preview, idle, leftovers, archive, back, holds, aside, clear };
+export const ACTS = { preview, idle, leftovers, back, holds, aside, clear };
 
 /** Cleans up a branch, from wherever an earlier run got to. */
 export async function cleanUp(rows: CleanupRows, acts: typeof ACTS, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
@@ -150,7 +148,8 @@ async function idle({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrinc
 	}
 }
 
-async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+/** Archives the branch's session and keeps its chat readable, once it was readable long enough (`ArchiveJob`). */
+export async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	if (session === null || !(await isLive(session, ctx))) return;
 	const { parent } = (await ctx.get(Workspace, { workspace: session })).info.value;
 	if (parent === null) throw new Error(`session ${session} is in no project`);
@@ -160,7 +159,7 @@ async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPr
 		reportError(`branches: keeping the chat of session ${session}`, error, ctx);
 		return undefined;
 	};
-	const chat = await chatOf(session, ctx).catch(failed);
+	const chat = await chatOf(session, ctx, failed).catch(failed);
 	await setArchived(parent, session, true, ctx);
 	const by = epochNow();
 	if (chat === undefined) return;
@@ -171,18 +170,15 @@ async function archive({ session }: Pick<Finished, "session">, ctx: Ctx<PiRoamPr
 	await store.keepChat({ session, archivedAt: row.archivedAt, ...chat }, ctx).catch(failed);
 }
 
-/** Brings back what this cleanup put away of a branch that is kept after all. */
+/** Brings back what this cleanup put away of a branch that is kept after all. Its session it never archived. */
 async function back(row: Finished, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
-	const { session, project, folder, worktree, gitBranch, clone } = row;
+	const { folder, worktree, gitBranch, clone } = row;
 	try {
 		if (clone !== undefined) await clone.putBack();
 		else if (worktree !== "") await putBack(folder, { path: worktree, branch: gitBranch });
-		if (session === null) return;
-		const [found] = await (await ctx.get(Things, {})).archivedOf({ workspaces: [session] }, ctx);
-		if (found?.archived) await setArchived(project, session, false, ctx);
 	} catch (error) {
 		if (ctx.abortSignal?.aborted) throw error;
-		reportError(`branches: bringing back ${session ?? worktree}`, error, ctx);
+		reportError(`branches: bringing back ${worktree}`, error, ctx);
 	}
 }
 

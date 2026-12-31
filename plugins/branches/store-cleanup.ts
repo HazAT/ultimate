@@ -14,7 +14,7 @@ import {
 	type Tx,
 } from "@earendil-works/pi-roam/v1";
 import { processLock } from "@earendil-works/pi-roam/v1/server";
-import { ACTS, cleanUp, type Finished } from "./cleanup.ts";
+import { ACTS, archive, cleanUp, type Finished } from "./cleanup.ts";
 import { BranchId, READABLE_MS, type RepositoryId } from "./contract.ts";
 import { keptText } from "./news.ts";
 import { plainKept } from "./plain.ts";
@@ -123,7 +123,7 @@ export function serveCleanup(
 				return {};
 			// One archived meanwhile, by a person, stays as they left it, also once they restore it.
 			await ACTS.idle(row, ctx);
-			await ACTS.archive(row, ctx);
+			await archive(row, ctx);
 			await self.tx(async (tx) => {
 				const now = await tx.get(branches, { branch });
 				if (now?.cleanup !== "done" || now.archiveAt !== row.archiveAt) return;
@@ -161,13 +161,12 @@ export function serveCleanup(
 		// What landed is looked for where it landed, also once the owner chose another target.
 		const landed =
 			row.last?.outcome === "landed" ? await tx.get(submissions, { submission: row.last.submission }) : undefined;
-		const { branch, project, gitBranch, worktree, tip, discard } = row;
+		const { branch, gitBranch, worktree, tip, discard } = row;
 		return {
 			branch,
 			folder: repository.folder,
 			target: landed?.target ?? repository.target,
 			aim: repository.target,
-			project,
 			gitBranch,
 			worktree,
 			clone: await cloneOf(tx, row, ctx),

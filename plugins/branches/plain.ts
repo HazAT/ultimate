@@ -45,6 +45,8 @@ const PLAIN = [
 	/^(the check failed): /,
 	/^(the check changed tracked files): /,
 	/^(the setup command failed): /,
+	// The paths are those of the setting `files`, relative to the worktree.
+	/^(the new worktree lacks [\s\S]*)$/,
 	/^(it conflicts with [\s\S]*)$/,
 	/^(\S+ moved during each of \d+ attempts\. Submit again)$/,
 	/^(another lander held the landing lock for \S+ seconds, so nothing was moved)\./,

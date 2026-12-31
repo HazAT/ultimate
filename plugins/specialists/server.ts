@@ -15,7 +15,6 @@ import {
 	isChordError,
 	NO_TIME,
 	type PersonId,
-	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
@@ -31,7 +30,6 @@ import {
 	givesTo,
 	makeWorkspace,
 	OneThing,
-	RolePersons,
 	ServerRuntime,
 	SessionAccess,
 	Things,
@@ -48,11 +46,11 @@ import { OpenSessions, OwnCommits } from "../branches/contract.server.ts";
 import { workerOnly } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { type Asking, answeredBy, askersOf, type Place } from "../shared/asked.ts";
-import { isClosed } from "../shared/closed.ts";
+import { everyReader, isClosed, isPrivate } from "../shared/closed.ts";
 import { send } from "../shared/deliver.ts";
 import { AskStore, askIdOf, askRow, serveAsking } from "./asking.ts";
 import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
-import { ChatOwner } from "./contract.server.ts";
+import { ChatOwner, SpecialistsMove } from "./contract.server.ts";
 import { ChatSubject } from "./contract.subject.ts";
 import {
 	Asked,
@@ -156,6 +154,49 @@ export default defineFacet((host, self) => {
 				const known = (await store.known.all.page({}, ALL, ctx)).items;
 				const name = known.find((each) => each.project === project && each.id === id)?.is?.name ?? id;
 				return { project, id, name };
+			},
+		};
+	});
+	host.serve(SpecialistsMove, (_params, self) => {
+		const store = self.get(SpecialistsStore, {});
+		const linesOf = async (project: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) =>
+			(await store.lines.all.page({}, ALL, ctx)).items.filter((each) => each.project === project);
+		const modelsOf = async (project: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) =>
+			(await store.models.all.page({}, ALL, ctx)).items.filter((each) => each.project === project);
+		return {
+			export: async ({ project }, ctx) => {
+				const lines = await linesOf(project, ctx);
+				const models = await modelsOf(project, ctx);
+				const ids = new Set([...lines.map(({ id }) => id), ...models.map(({ id }) => id)]);
+				const found = [];
+				for (const id of ids) {
+					const slugs = lines.filter((each) => each.id === id).map(({ line }) => line.slug);
+					const memories = await store.memories({ project, id, slugs }, ctx);
+					found.push({
+						id,
+						memories: memories.map(({ slug, kind, line, body }) => ({ slug, kind, line, body })),
+						model: models.find((each) => each.id === id)?.model ?? null,
+					});
+				}
+				return found;
+			},
+			import: async ({ project, specialists }, ctx) => {
+				const lines = await linesOf(project, ctx);
+				const models = await modelsOf(project, ctx);
+				const done: string[] = [];
+				for (const { id, memories, model } of specialists) {
+					const here = new Set(lines.filter((each) => each.id === id).map(({ line }) => line.slug));
+					const added = memories.filter(({ slug }) => !here.has(slug));
+					if (added.length > 0) {
+						await store.remember({ project, id, ops: added.map((memory) => ({ op: "add", ...memory })) }, ctx);
+						done.push(`${id}: ${added.length} memories added`);
+					}
+					if (model !== null && !models.some((each) => each.id === id)) {
+						await store.setModel({ project, id, model }, ctx);
+						done.push(`${id}: its model set to ${model.model}`);
+					}
+				}
+				return done;
 			},
 		};
 	});
@@ -347,7 +388,9 @@ export default defineFacet((host, self) => {
 						const chat = await chatOf(caller, project, root);
 						const isUltimate = caller.kind === "agent" && caller.session === (await ultimateIn(project, root));
 						if (chat === undefined && !isUltimate)
-							throw refused("only a specialist's own chat and the project's @ultimate ask a specialist");
+							throw refused(
+								"only a specialist's own chat and the project's @ultimate ask a specialist. Tell the people here what you would ask it",
+							);
 						const from = chat ?? { session: (caller as Extract<Caller, { kind: "agent" }>).session, project };
 						return asking(from, args, thing, runtime.value.host, modelSet.value, root);
 					}),
@@ -486,12 +529,13 @@ async function asking(
 				);
 		to = await chatWith({ id, called: subject, person: asker, project, subject, fixed: true }, modelSet, host, root);
 	}
-	if (!(await everyReader(from, to, root)))
+	// Everybody who reads this chat may read the specialist's.
+	if (!(await everyReader(to, from, root)))
 		throw refused(
-			`somebody who reads this chat may not open ${name}'s chat about this, so its answer can't come here`,
+			`somebody who reads this chat may not open ${name}'s chat about this, so its answer can't come here. Tell the person what you would ask, so that they ask it there themselves`,
 		);
 	const there = await mainOf(to, root);
-	if (there === undefined) throw refused(`${name}'s chat has no agent now`);
+	if (there === undefined) throw refused(`${name}'s chat has no agent now: try again in a moment`);
 	const own = chat.id === undefined ? ULTIMATE_NAME : ((await knownAt(project, chat.id, root)).is?.name ?? chat.id);
 	const data: AskedData =
 		chat.id === undefined
@@ -536,19 +580,6 @@ async function may(person: PersonId, right: Right, session: SessionId, root: Roo
 async function givesUse(person: PersonId, project: WorkspaceId, thing: SpecialistsId, root: Root): Promise<boolean> {
 	const gives = await root.get(Gives, { workspace: project, callerKey: callerKeyOf({ kind: "person", person }) });
 	return gives.answers.value[thing]?.ticks.includes("use") === true;
-}
-
-async function isPrivate(session: SessionId, root: Root): Promise<boolean> {
-	const now = (await root.get(Workspace, { workspace: session })).info.value;
-	return !now.present || now.private;
-}
-
-/** Whether everybody with a role on the Pi who may read `from` may read `to` too, as things stand now. */
-async function everyReader(from: SessionId, to: SessionId, root: Root): Promise<boolean> {
-	const { persons } = await root.get(RolePersons, { workspace: PI_WORKSPACE });
-	for (const person of persons.value)
-		if ((await may(person, "read", from, root)) && !(await may(person, "read", to, root))) return false;
-	return true;
 }
 
 function shownOf({ id, is, fault, gone }: Known, chats: readonly Chat[]): Specialist {

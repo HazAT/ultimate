@@ -3,12 +3,6 @@ import { duration } from "../shared/duration.ts";
 import { costWords } from "../shared/subscriptions.ts";
 import { barPlugin } from "./plugin.ts";
 
-/** "Dec 26, 2026, 14:00". */
-const day = (at: number) =>
-	formatTime(at, {
-		...({ year: "numeric", month: "short", day: "numeric" } as const),
-		...({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const),
-	});
 const percent = (share: number) => formatNumber(share, { style: "percent", maximumFractionDigits: 0 });
 const DAY = 24 * 60 * 60_000;
 /** "Mon 14:00", and "Jan 9, 14:00" once a weekday alone could be the wrong one. */
@@ -86,22 +80,12 @@ export const messages = barPlugin.messages({
 				? "What one of them used before this bar came could not be read. It is added once it runs again."
 				: `What ${count} of them used before this bar came could not be read. It is added once they run again.`,
 		runsName: "What this Pi runs",
-		day,
 		patched: "patched",
 		edited: "edited",
-		build: (build: string) => `pi.dev's build ${build}`,
-		after: (count: number, tag: string) =>
-			count === 0
-				? `the release ${tag}`
-				: `${formatNumber(count)} ${count === 1 ? "commit" : "commits"} after ${tag}`,
-		onTop: (count: number) => (count === 1 ? "1 patch on top:" : `${formatNumber(count)} patches on top:`),
-		withPatches: "With Ultimate's patches",
-		older: (count: number) => `and ${formatNumber(count)} older`,
 		unknown: "unknown",
 		unknownRoam: (version: string) =>
 			`It calls itself ${version}. Its folder changed since the start, so the commit isn't known.`,
 		noGit: "Not from a git repository",
-		release: (commit: string) => `Release ${commit}`,
 		ranEdited: "Loaded with changes that weren't committed",
 		uncommitted: (count: number) =>
 			count === 1 ? "1 uncommitted file in its folder" : `${formatNumber(count)} uncommitted files in its folder`,
@@ -114,7 +98,6 @@ export const messages = barPlugin.messages({
 		copy: "Copy details",
 		copied: "Copied",
 		date,
-		clock: (at: number) => formatTime(at, CLOCK),
 		updating: "updating",
 		newer: "something newer",
 		runsRow: "Runs",
@@ -209,22 +192,12 @@ export const messages = barPlugin.messages({
 				? "Was eine davon vor dieser Leiste verbraucht hat, ließ sich nicht lesen. Es kommt dazu, sobald sie wieder läuft."
 				: `Was ${count} davon vor dieser Leiste verbraucht haben, ließ sich nicht lesen. Es kommt dazu, sobald sie wieder laufen.`,
 		runsName: "Was auf diesem Pi läuft",
-		day,
 		patched: "gepatcht",
 		edited: "geändert",
-		build: (build: string) => `Build ${build} von pi.dev`,
-		after: (count: number, tag: string) =>
-			count === 0
-				? `das Release ${tag}`
-				: `${formatNumber(count)} ${count === 1 ? "Commit" : "Commits"} nach ${tag}`,
-		onTop: (count: number) => (count === 1 ? "1 Patch darauf:" : `${formatNumber(count)} Patches darauf:`),
-		withPatches: "Mit den Patches von Ultimate",
-		older: (count: number) => `und ${formatNumber(count)} ältere`,
 		unknown: "unbekannt",
 		unknownRoam: (version: string) =>
 			`Es nennt sich ${version}. Der Ordner hat sich seit dem Start geändert, der Commit ist nicht bekannt.`,
 		noGit: "Nicht aus einem Git-Repository",
-		release: (commit: string) => `Release ${commit}`,
 		ranEdited: "Mit Änderungen geladen, die nicht committet waren",
 		uncommitted: (count: number) =>
 			count === 1
@@ -239,7 +212,6 @@ export const messages = barPlugin.messages({
 		copy: "Details kopieren",
 		copied: "Kopiert",
 		date,
-		clock: (at: number) => formatTime(at, CLOCK),
 		updating: "aktualisiert",
 		newer: "etwas Neueres",
 		runsRow: "Läuft",

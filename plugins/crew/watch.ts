@@ -49,7 +49,7 @@ const FIRST = 2 * 60_000;
 const WATCHDOG = { plugin: crewPlugin.name, name: "Watchdog" } as const;
 
 /** An agent without a sign of life for `QUIET` or longer. */
-export type Silent = {
+type Silent = {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	/** How agents know it, with its session's id, and how people do. */

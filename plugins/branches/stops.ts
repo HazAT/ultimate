@@ -49,7 +49,7 @@ import {
 	takeBack,
 	underLock,
 } from "./asking.ts";
-import type { Wakes } from "./contract.server.ts";
+import type { Fallback, Moved, Wakes } from "./contract.server.ts";
 import type { BranchId, Stopped } from "./contract.ts";
 import { NoteEntry } from "./news.ts";
 import { isOwner } from "./owners.ts";
@@ -122,6 +122,10 @@ export type AtWork = {
 type WatchRows = {
 	/** What other plugins know to wake a session (`WakesLater`). */
 	wakes(): readonly Wakes[];
+	/** What moves a session whose model isn't available to another (`Fallbacks`). */
+	fallbacks(): readonly Fallback[];
+	/** It was moved to another model and told to go on, after its run that ended at `active`: its starter hears. */
+	moved(branch: BranchId, moved: Moved, active: EpochMs, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	atWork(ctx: Ctx<PiRoamPrincipal>): Promise<readonly AtWork[]>;
 	/** Ends the waits for branches that are over, also those at work whose session is `archived`; who waited hears. */
 	endWaits(archived: ReadonlySet<SessionId>, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
@@ -134,6 +138,8 @@ type WatchRows = {
 };
 
 type Resting = Map<BranchId, { readonly as: string; at: number }>;
+/** When each branch was moved to another model, until its next run is seen. */
+type Moving = Map<BranchId, number>;
 /** The main conversation of a stopped branch's session, as read when its facts were `as`. */
 type Mains = Map<BranchId, { readonly as: string; readonly at: number; readonly main: Main | undefined }>;
 
@@ -142,10 +148,11 @@ export async function watchStops(rows: WatchRows, host: Host, ctx: Ctx<PiRoamPri
 	/** Since when each session rests as it does. */
 	const resting: Resting = new Map();
 	const mains: Mains = new Map();
+	const moving: Moving = new Map();
 	while (!ctx.abortSignal?.aborted) {
 		try {
 			// In a scope of its own: what a look holds is let go with it, not when the watch ends.
-			await host.root((as) => look(rows, resting, mains, host, as), ctx);
+			await host.root((as) => look(rows, resting, mains, moving, host, as), ctx);
 		} catch (error) {
 			if (ctx.abortSignal?.aborted) return;
 			reportError("branches: looking for branches that stopped; tried again", error, ctx);
@@ -158,6 +165,7 @@ async function look(
 	rows: WatchRows,
 	resting: Resting,
 	mains: Mains,
+	moving: Moving,
 	host: Host,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
@@ -165,6 +173,7 @@ async function look(
 	const ids = new Set(atWork.map(({ branch }) => branch));
 	for (const branch of resting.keys()) if (!ids.has(branch)) resting.delete(branch);
 	for (const branch of mains.keys()) if (!ids.has(branch)) mains.delete(branch);
+	for (const branch of moving.keys()) if (!ids.has(branch)) moving.delete(branch);
 	if (atWork.length === 0) return;
 	const things = await ctx.get(Things, {});
 	const awaited = atWork.flatMap(({ awaited }) => awaited ?? []);
@@ -182,7 +191,7 @@ async function look(
 		const summary = (seen?.summary ?? null) as SessionSummary | null;
 		if (seen === undefined || summary === null) continue;
 		try {
-			await lookAt(row, summary, seen.touchedAt, rows, resting, mains, host, ctx);
+			await lookAt(row, summary, seen.touchedAt, rows, resting, mains, moving, host, ctx);
 		} catch (error) {
 			// One that can't be read holds up no other.
 			if (ctx.abortSignal?.aborted) throw error;
@@ -198,12 +207,14 @@ async function lookAt(
 	rows: WatchRows,
 	resting: Resting,
 	mains: Mains,
+	moving: Moving,
 	host: Host,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const { branch, session, stop } = row;
 	if (summary.run === "busy") {
 		resting.delete(branch);
+		moving.delete(branch);
 		if (stop !== null) await rows.went(branch, ctx);
 		return;
 	}
@@ -245,6 +256,17 @@ async function lookAt(
 	if (main === undefined || main.run.kind === "busy") return;
 	// The refusal is still on its way to the session, and wakes it.
 	if (main.lastActivityAt < row.refusedAt && now - row.refusedAt < QUIET) return;
+	if (main.run.kind === "failed" && main.run.reason === "no_model") {
+		// Told to go on: its next run may take a look or two to show.
+		const since = moving.get(branch);
+		if (since !== undefined && now - since < QUIET) return;
+		moving.delete(branch);
+		const moved = await movedOn(session, main.lastActivityAt, rows.fallbacks(), ctx);
+		if (moved !== undefined) {
+			moving.set(branch, now);
+			return rows.moved(branch, moved, main.lastActivityAt, ctx);
+		}
+	}
 	const how = told(main.run, row);
 	const talk = how.kind === "idle" ? await lastTalk(session, ctx) : undefined;
 	const since = { at: epochNow(), active: main.lastActivityAt, answered: talk?.at ?? NEVER };
@@ -278,6 +300,15 @@ function told(run: RunState, { isolated, state }: AtWork): Pick<Stop, "kind" | "
 	if (run.kind !== "idle") return { kind: "aborted", reason: "its run was stopped by hand", detail: "", inbox: "no" };
 	const undone = !isolated ? "concluding" : state === "failed" ? "submitting again" : "submitting";
 	return { kind: "idle", reason: `it ended its turn without ${undone}`, detail: "", inbox: "later" };
+}
+
+/** Where one of `fallbacks` moved `session` to another model: the first that has one. */
+async function movedOn(session: SessionId, active: number, fallbacks: readonly Fallback[], ctx: Ctx<PiRoamPrincipal>) {
+	for (const each of fallbacks) {
+		const moved = await each(session, active, ctx);
+		if (moved !== undefined) return moved;
+	}
+	return undefined;
 }
 
 /** Whether something is under way that wakes `session` again: a question to a person, or what another plugin says does. */

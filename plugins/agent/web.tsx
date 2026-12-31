@@ -2,7 +2,16 @@
 // project that has none or an archived one.
 import { defineFacet, Pi, Translations } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { LayersIcon, NeurologyIcon, Recommended, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	CheckRow,
+	ForumIcon,
+	LayersIcon,
+	NeurologyIcon,
+	Recommended,
+	thingPage,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { composerPart, type EntryRendererProps, entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { EventCard } from "../shared/event-card.tsx";
 import { guarded, saying } from "../shared/guard.tsx";
@@ -10,6 +19,7 @@ import { summary } from "../shared/summary.ts";
 import { type BackData, BackEntry, GlobalKind, NoteEntry, StandingKind } from "./contract.ts";
 import { GlobalSettings, GlobalView, StandingSettings, StandingView } from "./memory-view.tsx";
 import { messages } from "./messages.ts";
+import { DRAFT, FeedbackKind } from "./own.ts";
 import { agentPlugin } from "./plugin.ts";
 import { GlobalMake, SESSION, StandingMake, StandingNote } from "./standing.tsx";
 
@@ -60,6 +70,15 @@ export default defineFacet((_host, self) => {
 	// The agent's own note, in the same words the page shows elsewhere: without this it would be somebody's message.
 	entryRenderer(self, NoteEntry, () => null);
 	entryRenderer(self, BackEntry, guarded("what follows a compaction", Back, broken));
+	switchesPage(self, FeedbackKind, {
+		title: messages.message("feedbackTitle"),
+		icon: ForumIcon,
+		makeRow: CheckRow,
+		note: messages.message("feedbackNote"),
+		hiddenLine: messages.message("feedbackHidden"),
+		switches: [DRAFT],
+		labels: { [DRAFT]: { label: messages.message("feedbackDraft"), line: messages.message("feedbackDraftLine") } },
+	});
 	self.contribute(Translations, messages.translations);
 });
 

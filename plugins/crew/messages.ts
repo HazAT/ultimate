@@ -48,20 +48,35 @@ export const messages = crewPlugin.messages({
 			"Without a model, Ultimate keeps the one it has; a coordinator or helper takes the model of whoever starts it.",
 		familiesChat:
 			"A model picked in a chat stays until the next change here. Another model costs a long chat more once: its prompt cache starts anew.",
-		talkCount: "2",
+		talkCount: "3",
 		familiesCount: (count: number) => `${count} families`,
 		coordinatorLine: "one per branch",
+		fallbackLine: "when theirs is gone",
+		familiesFallback:
+			"A coordinator whose model isn't available moves to the fallback and goes on; whoever started it hears of it. It stays on it until somebody moves it back. Without a fallback, or if that fails too, it stops.",
 		colWho: "who",
 		colModel: "model",
 		colThinking: "thinking",
 		colSet: "set",
+		colSpeed: "speed",
+		speedStandard: "Standard",
+		speedFast: "Fast",
+		speedUltrafast: "Ultrafast",
+		speedKey: (now: string, next: string) => `${now}. Press for ${next}.`,
+		speedUses: (speed: string, times: number) =>
+			`${speed} answers faster and uses the ChatGPT plan's limits ${times} times as fast`,
+		speedRow: (row: string, speed: string, times: number) => `${row} (${speed}, ${times}×)`,
+		speedsOn: (rows: string) =>
+			`${rows} answer faster, and use up the ChatGPT plan's limits that many times as fast.`,
+		familiesSpeed:
+			"Fast and Ultrafast: GPT models through OpenAI Codex answer faster, and use up the ChatGPT plan's limits faster: Fast 2 to 2.5 times, Ultrafast 6 times. Only models that offer it have the key, Ultrafast only on a plan that has it. An agent moved to another model runs at standard speed there.",
 		setNone: "not set",
 		setPi: "whole Pi",
 		setSame: "as whole Pi",
 		setChanged: "changed here",
 		setOwn: "this project",
 		familiesOwnNote:
-			"They replace all six of the whole Pi's, not single ones, until you delete them. One left empty here is empty, whatever the whole Pi has.",
+			"They replace all seven of the whole Pi's, not single ones, until you delete them. One left empty here is empty, whatever the whole Pi has.",
 		familiesOwn: "are set for this project, not for the whole Pi.",
 		familiesSee:
 			"A helper's model reads what the helper reads. Pick one from another company, and that company gets your code too: for the reviewer, every change it reviews.",
@@ -284,20 +299,35 @@ export const messages = crewPlugin.messages({
 			"Ohne Modell behält Ultimate seines; ein Coordinator oder Helfer nimmt das Modell dessen, der ihn startet.",
 		familiesChat:
 			"Ein in einem Chat gewähltes Modell bleibt bis zur nächsten Änderung hier. Ein anderes Modell kostet einen langen Chat einmal mehr: Sein Prompt-Cache beginnt neu.",
-		talkCount: "2",
+		talkCount: "3",
 		familiesCount: (count: number) => `${count} Familien`,
 		coordinatorLine: "einer je Branch",
+		fallbackLine: "wenn ihres fehlt",
+		familiesFallback:
+			"Ein Coordinator, dessen Modell nicht verfügbar ist, wechselt zum Fallback und macht weiter; wer ihn gestartet hat, erfährt es. Er bleibt darauf, bis ihn jemand zurückstellt. Ohne Fallback, oder wenn auch der ausfällt, hält er an.",
 		colWho: "wer",
 		colModel: "Modell",
 		colThinking: "Denken",
 		colSet: "gesetzt",
+		colSpeed: "Tempo",
+		speedStandard: "Standard",
+		speedFast: "Fast",
+		speedUltrafast: "Ultrafast",
+		speedKey: (now: string, next: string) => `${now}. Drücken für ${next}.`,
+		speedUses: (speed: string, times: number) =>
+			`${speed} antwortet schneller und verbraucht die Limits des ChatGPT-Plans ${times}-mal so schnell`,
+		speedRow: (row: string, speed: string, times: number) => `${row} (${speed}, ${times}×)`,
+		speedsOn: (rows: string) =>
+			`${rows} antworten schneller und verbrauchen die Limits des ChatGPT-Plans entsprechend schneller.`,
+		familiesSpeed:
+			"Fast und Ultrafast: GPT-Modelle über OpenAI Codex antworten schneller und verbrauchen die Limits des ChatGPT-Plans schneller: Fast 2- bis 2,5-mal, Ultrafast 6-mal. Nur Modelle, die es anbieten, haben die Taste, Ultrafast nur mit einem Plan, der es hat. Ein Agent, der auf ein anderes Modell wechselt, läuft dort im Standardtempo.",
 		setNone: "nicht gesetzt",
 		setPi: "ganzes Pi",
 		setSame: "wie ganzes Pi",
 		setChanged: "hier geändert",
 		setOwn: "dieses Projekt",
 		familiesOwnNote:
-			"Sie ersetzen alle sechs des ganzen Pi, nicht einzelne, bis du sie löschst. Was hier leer ist, bleibt leer, auch wenn das ganze Pi dafür ein Modell hat.",
+			"Sie ersetzen alle sieben des ganzen Pi, nicht einzelne, bis du sie löschst. Was hier leer ist, bleibt leer, auch wenn das ganze Pi dafür ein Modell hat.",
 		familiesOwn: "sind für dieses Projekt eingestellt, nicht für das ganze Pi.",
 		familiesSee:
 			"Das Modell eines Helfers liest, was der Helfer liest. Nimmst du eines von einer anderen Firma, bekommt auch sie deinen Code: beim Reviewer jede Änderung, die er prüft.",

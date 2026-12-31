@@ -25,7 +25,7 @@ import { ownWorker } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { thingIn } from "../shared/things.ts";
 import { type Asking, askerOf, owed } from "./asker.ts";
-import { globalAt, globalRefusal } from "./global.ts";
+import { globalAt, globalRefusal, isBesideGlobal } from "./global.ts";
 import { WRITE_LINKED } from "./linked.ts";
 import { isLinked } from "./links.ts";
 import { Reach, type Right, type Target } from "./own.ts";
@@ -94,6 +94,7 @@ export function serveReach(host: FacetHost<PiRoamPrincipal>): void {
 			return {
 				isGlobal: (_args, ctx) =>
 					asServer(ctx, async (root) => (await globalAt(session, runtime.value.host, root)) !== undefined),
+				besideGlobal: (_args, ctx) => asServer(ctx, (root) => isBesideGlobal(session, root)),
 				refusal: ({ conversation, task, needs, targets }, ctx) =>
 					asServer(ctx, async (root) => {
 						const mine = { session, conversation };

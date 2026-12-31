@@ -38,7 +38,6 @@ import {
 	defineExtension,
 	type EntryId,
 	type EntryRecord,
-	GenerationTask,
 	hook,
 	LiveDoc,
 	section,
@@ -72,7 +71,7 @@ import {
 import { messages } from "./messages.ts";
 import { threadsPlugin } from "./plugin.ts";
 import { refusal } from "./reports.ts";
-import { asToldToday, broughtText, noteText, startText, threadSection, titleOf } from "./words.ts";
+import { broughtText, noteText, startText, threadSection, titleOf } from "./words.ts";
 
 /** A thread as stored, with the entry its own part starts with. */
 type Row = Omit<Thread, "busy"> & { startEntry: number };
@@ -117,7 +116,9 @@ export default defineFacet((host) => {
 			execute: async ({ text: given }, api, context) => {
 				const row = await rowIn(api, api.conversationId, context);
 				if (row === undefined)
-					throw forbidden("threads: only a thread leaves the main chat a note, and this conversation is none");
+					throw forbidden(
+						"threads: only a thread leaves the main chat a note, and this conversation is none: say it in your answer here",
+					);
 				const text = given.trim();
 				if (text === "") throw invalid("args", "threads: the note is empty");
 				const known = settings.value;
@@ -162,19 +163,6 @@ export default defineFacet((host) => {
 					})),
 				],
 				hooks: [
-					hook(GenerationTask, {
-						beforeRequest: ({ messages: all }) => {
-							let changed = false;
-							const now = all.map((message) => {
-								if (message.role !== "user" || typeof message.content !== "string") return message;
-								const content = asToldToday(message.content);
-								if (content === message.content) return message;
-								changed = true;
-								return { ...message, content };
-							});
-							return changed ? { messages: now } : undefined;
-						},
-					}),
 					hook(ToolTask, {
 						beforeTool: async ({ name, arguments: args }, api, ctx) => {
 							const here = api.conversationId;

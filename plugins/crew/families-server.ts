@@ -15,9 +15,22 @@ import { type Applied, ServerRuntime, Things, thingServer } from "@earendil-work
 import { listOffers } from "@earendil-works/pi-roam/v1/server/providers";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type MainModel, MainModels } from "../agent/contract.server.ts";
+import { type Fallback, Fallbacks } from "../branches/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
-import { inEffectAt } from "./choose.ts";
-import { FAMILY_FIELDS, Families, FamiliesKind, familyOf, NO_FAMILIES, ROW_NAMES, type RowName } from "./families.ts";
+import { agentsOf } from "../shared/agents.ts";
+import { send } from "../shared/deliver.ts";
+import { inEffectAt, named } from "./choose.ts";
+import {
+	FAMILY_FIELDS,
+	Families,
+	FamiliesKind,
+	familyOf,
+	NO_FAMILIES,
+	NO_SPEEDS,
+	ROW_NAMES,
+	type RowName,
+	Speeds,
+} from "./families.ts";
 import { messages } from "./messages.ts";
 import { forgetMoved, serveMoved } from "./moved.ts";
 import { FamiliesStore, ModelOf } from "./own.ts";
@@ -27,10 +40,17 @@ import { crewPlugin } from "./plugin.ts";
 type Root = Ctx<PiRoamPrincipal>;
 
 export const Models = crewPlugin.thingValue(FamiliesKind, "family-models", {
-	version: 2, // Ultimate's and the coordinators' models
+	version: 3, // the coordinators' fallback
 	schema: Families,
 	empty: NO_FAMILIES,
 	migrate: (old) => ({ ...NO_FAMILIES, ...(old as Partial<Families>) }),
+});
+
+/** Fast or Ultrafast for each row, apart from its model: an older store has none, and all run at standard speed. */
+export const SpeedValues = crewPlugin.thingValue(FamiliesKind, "family-speeds", {
+	version: 1,
+	schema: Speeds,
+	empty: NO_SPEEDS,
 });
 
 export function serveFamilies(host: FacetHost<PiRoamPrincipal>): void {
@@ -41,13 +61,20 @@ export function serveFamilies(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, crewPlugin.id("main-model"), (self) => {
 		self.contribute(MainModels, mainModel);
 		self.contribute(SessionRemoved, forgetMoved);
+		self.contribute(Fallbacks, fallback);
 	});
 	thingServer(host, FamiliesKind, {
-		values: [Models],
+		values: [Models, SpeedValues],
 		implement: ({ thing, self }) => {
 			const models = Models.at(self, thing);
+			const speeds = SpeedValues.at(self, thing);
 			return {
 				families: () => models.value,
+				speeds: () => speeds.value,
+				setSpeed: async ({ family, speed }, ctx) => {
+					await speeds.update((now) => ({ ...now, [family]: speed }), ctx);
+					return null;
+				},
 				setFamily: async ({ family, model }, ctx) => {
 					await models.update((now) => ({ ...now, [family]: model }), ctx);
 					if (family === "ultimate") changed();
@@ -57,6 +84,7 @@ export function serveFamilies(host: FacetHost<PiRoamPrincipal>): void {
 		},
 		making: async ({ thing, input }, ctx) => {
 			await Models.start(thing, input.families, ctx);
+			await SpeedValues.start(thing, input.speeds ?? NO_SPEEDS, ctx);
 		},
 		made: async () => changed(),
 		deleted: async () => changed(),
@@ -101,7 +129,14 @@ export function serveFamilies(host: FacetHost<PiRoamPrincipal>): void {
 		ModelOf,
 		({ session }, _principal, _admitted, self) => {
 			const runtime = self.registry(ServerRuntime);
-			return { model: ({ role }, ctx) => runtime.value.host.root((root) => modelOf(role, session, root), ctx) };
+			return {
+				model: ({ role }, ctx) => runtime.value.host.root((root) => modelOf(role, session, root), ctx),
+				family: ({ role }, ctx) =>
+					runtime.value.host.root(
+						async (root) => familyOf(role) ?? (await helperAt(role, session, root)).family,
+						ctx,
+					),
+			};
 		},
 		{ admit: ownWorker },
 	);
@@ -144,6 +179,29 @@ async function modelOf(role: string, session: WorkspaceId, root: Root): Promise<
 		`crew: a ${role} runs on ${model.model}, the model people set for the family "${family}", and this session is not offered that model now. Nothing was started. Try once more in a minute. If it stays so, go on without the ${role} and tell the person: they sign in to its provider, or set another model under ${at}; an owner can also tell you which. Don't start it on another model yourself`,
 	);
 }
+
+/** Moves a branch's `session` to the coordinators' fallback, and tells it to go on. */
+const fallback: Fallback = async (session, active, root) => {
+	const { model } = await setAt("coordinatorFallback", session, root);
+	const agents = await agentsOf(session, root);
+	const main = agents?.main.value;
+	if (model === null || !agents || !main) return undefined;
+	const old = agents.model.value;
+	// On it already: the fallback failed too, and it stops.
+	if (old?.provider === model.provider && old.model === model.model) return undefined;
+	if (!(await isOffered(session, "own", model, root))) return undefined;
+	const own = withTicks(await root.get(SessionModels, { workspace: session, agents: "own" }), "worker")!;
+	const offered = await own.list({}, root);
+	const [before, now] = [named(old, offered), named(model, offered)!];
+	await agents.setModel!({ conversation: main, model }, root);
+	const text = `Your model is ${now.name} now, through ${now.providerName}${before === null ? "" : `; before, it was ${before.name}`}. Your last run failed: its model isn't available, and people chose this one for that under Model families. Go on where you were. Look first at what is done already, so that nothing is done twice.`;
+	await send(
+		{ session, id: `fallback:${session}:${active}`, text },
+		{ plugin: crewPlugin.name, name: "Ultimate" },
+		root,
+	);
+	return { before: before?.name ?? "the one it had", now: now.name, provider: now.providerName };
+};
 
 /** The model a new @ultimate, coordinator or agent of a family starts on at `place`; refused while the one set isn't there. */
 const mainModel: MainModel = async (who, place, root) => {

@@ -41,7 +41,6 @@ function InDock({ children }: { readonly children: ReactNode }) {
 		while (line && line.parentElement !== dock) line = line.parentElement;
 		if (!dock || !line) return;
 		const own = document.createElement("div");
-		own.dataset.ultimateUnderway = "";
 		line.after(own);
 		setPlace(own);
 		return () => own.remove();

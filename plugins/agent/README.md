@@ -49,7 +49,7 @@ For the Pi's owners. It knows the whole instance, helps run it, and passes proje
 - **Its memory has one more kind, taste:** how the owners like to work in every project (answers, tools, habits, where their code lives). Every project's @ultimate has those lines in its memory index, under "The owners' taste", reads them whole with `memory` (without the session they were learned in) and passes on in its briefs what a coordinator needs; a change reaches it as a note at its next run. So everyone who may read a project's @ultimate can read them, and its memory page says so. The other kinds stay the owners' alone; only Ultimate writes and only owners forget any of them. Its memory is in the sidebar under its row, and on its Settings page.
 - It reads every chat of the Pi with its tool calls, as each project's @ultimate does, under the checks of [crew](../crew/README.md#reading-every-chat): `search_chats`, then `read_chat`.
 - It has a memory of its own, `overview` (what waits for the owner, and a line a project; asked for it, one project whole, or only what works, waits or failed, across the Pi), and in code mode `ultimate__agent__global__set_up_project` (a project with its repository and @ultimate) and `…__repository_settings` (a project's checks, setup commands,
-  push and target). The last two work only when an owner asks for it ([setup](../setup/README.md)).
+  push and target). Setting up a project, and changing those settings, work only when an owner asks for it; reading them works in any run ([setup](../setup/README.md)).
 - **Each project's @ultimate writes to it** whenever that is worth it, with `ultimate__agent__standing__report`: work done or failed, something for the owner or another project. Each message wakes it, several in a row too; it answers only where needed.
   Pi Roam lets nobody else start with its Private session: they may only answer a message of its. Who may write to that @ultimate counts there as `ultimate.crew` says.
 - **Its session is Private and Admin of the whole Pi.** Every owner reads it, also one who becomes an owner later. So can a person who is Admin of the whole Pi
@@ -58,6 +58,16 @@ For the Pi's owners. It knows the whole instance, helps run it, and passes proje
 - **It updates the Pi,** Pi Roam and Ultimate, when an owner asks, with the installer's `ultimate update`, and goes back with `ultimate back`. Its steps are in [docs/update.md](docs/update.md) (`ultimate.agent:update`).
 - What it may do in a run is decided by `ultimate.crew` ("The global Ultimate"). **Without that plugin nothing limits it.** To take Ultimate off a Pi, use the installer's `undo`,
   which takes these rights away first. Taken off any other way, the session stays Admin. Its Admin row taken away alone, the setup gives it back at once ([setup](../setup/README.md#what-it-does)).
+
+## Suggestions for Ultimate
+
+- **Ask @ultimate or the global Ultimate** to suggest something about Ultimate itself. It writes a short draft and gives you two links: one searches the ideas already in
+  [Discussions](https://github.com/HazAT/ultimate/discussions/categories/ideas) (a 👍 there helps as much), the other opens GitHub's form for a new one in Ideas, filled in. Nothing is sent until you press
+  "Start discussion" there, with your own GitHub account; you can change the text first.
+- **Unasked,** it offers a draft only after you ran into a gap or a fault of Ultimate itself, once per topic, as one line with the link.
+- **What the draft holds:** what it is about, in plain words, and a last line with Ultimate's release (or "a checkout") and Pi Roam's version. No paths, names, ids or code of your project. A body too long for
+  GitHub's address (about 6,000 bytes) is cut, and the agent says so.
+- **Switch it off** under Settings, Agent tools, "Feedback": for the whole Pi, or for one project in its Settings. It is on where nobody switched it off. Its tool is `draft_idea`.
 
 ## Adopting a project of the older Ultimate
 

@@ -1,8 +1,19 @@
 {
-	"version": "2027.1.4",
-	"asOf": "68a813d15c6582d84be6d0f4c436d6a407a8b1e9",
-	"date": "2026-12-30T09:04:21.933Z",
+	"version": "2027.1.5",
+	"asOf": "1adaf3eb9c2368144f126407d167ec60800f4425",
+	"date": "2026-12-31T12:42:35.998Z",
 	"releases": [
+		{
+			"version": "2027.1.5",
+			"asOf": "1adaf3eb9c2368144f126407d167ec60800f4425",
+			"date": "2026-12-31T12:42:35.998Z",
+			"landings": 33,
+			"titles": [
+				"Move a project to another Pi",
+				"Secrets in tool output show masked",
+				"A fresh Ultimate hides New session"
+			]
+		},
 		{
 			"version": "2027.1.4",
 			"asOf": "68a813d15c6582d84be6d0f4c436d6a407a8b1e9",

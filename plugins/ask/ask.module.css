@@ -752,7 +752,6 @@
 
 .ask .send {
 	position: relative;
-	overflow: hidden;
 	border: 1px solid transparent;
 	background: var(--u-foreground, var(--semantic-color-text-primary));
 	color: var(--ground);

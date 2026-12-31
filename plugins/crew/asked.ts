@@ -111,13 +111,19 @@ const agentsOf = (row: RowName) =>
 		? "Ultimate, each @ultimate session"
 		: row === "coordinator"
 			? "coordinators, the agents of branches"
-			: `${helpersIn(row).join(", ")}, and a project's own helpers of the family ${row}`;
+			: row === "coordinatorFallback"
+				? "coordinators whose model isn't available"
+				: `${helpersIn(row).join(", ")}, and a project's own helpers of the family ${row}`;
 
 function countsFor(row: RowName, isEmpty: boolean): string {
 	if (row === "ultimate")
 		return isEmpty
 			? "each @ultimate keeps the model it has; a new one starts on the model of new sessions"
 			: "the @ultimate sessions there are move to it from their next answer on, once it is offered to them, and new ones start on it";
+	if (row === "coordinatorFallback")
+		return isEmpty
+			? "a coordinator whose model isn't available stops, as before"
+			: "a coordinator whose run fails because its model isn't available is moved to it and told to go on; its starter hears of it. It stays on it until somebody moves it back";
 	const who = row === "coordinator" ? "coordinators" : "helpers";
 	return `${who} started from now on${isEmpty ? " run on the model of whoever starts them" : ""}; those at work keep theirs`;
 }

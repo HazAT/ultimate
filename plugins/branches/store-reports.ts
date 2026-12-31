@@ -1,14 +1,5 @@
 // The store's reports: the job that tells a session something, and where a branch's clone is, which a report may need.
-import {
-	type Ctx,
-	type JobHandle,
-	obj,
-	type PiRoamPrincipal,
-	reportError,
-	SessionId,
-	str,
-	type Tx,
-} from "@earendil-works/pi-roam/v1";
+import { type Ctx, type JobHandle, obj, type PiRoamPrincipal, reportError, type Tx } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { SubmissionId } from "./contract.ts";
 import { Clone, newPatience, type Where } from "./elsewhere.ts";
@@ -20,17 +11,6 @@ import { RERUN, type Store } from "./store-context.ts";
 import type { BranchRow } from "./tables.ts";
 
 const ReportJob = branchesPlugin.job("tell", { version: 1, args: Report, result: obj({}), persist: RERUN });
-/**
- * Reports before 0.5.0, which named no conversation: one still on its way has to arrive. A job of its own, as a stored run of
- * an older version stays blocked at a server's start, whatever the job `accepts`.
- */
-export const OldReportJob = branchesPlugin.job("report", {
-	version: 1,
-	args: obj({ session: SessionId, id: str(), text: str() }),
-	result: obj({}),
-	persist: RERUN,
-});
-
 export function serveReports({ self, repositories, branches, submissions, runtime }: Store) {
 	const reporting = {
 		run: async (report: Report, ctx: Ctx<PiRoamPrincipal>) => {
@@ -44,7 +24,6 @@ export function serveReports({ self, repositories, branches, submissions, runtim
 		},
 	};
 	const reports: JobHandle<Report, unknown, undefined> = self.job(ReportJob, reporting);
-	self.job(OldReportJob, reporting);
 	const tell = (tx: Tx, report: Report) => void tx.start(reports, report, { key: report.id });
 	/** Where the clone of `row`'s branch is, if it works on another machine. */
 	const whereOf = async (tx: Tx, row: BranchRow): Promise<Where | undefined> => {

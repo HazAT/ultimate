@@ -22,10 +22,8 @@ export const coordinator = (
 - **Do most of it yourself.** A helper gets what is bounded, doesn't hang on a decision you haven't made, and is cheap to check. Two that touch the same files run one after the other. Never hand off requirements, architecture or the last review. When a second review round still finds a race or an ordering fault in machinery this branch added, stop patching and propose a smaller design.
 - **Tests:** commit those the project's own rules (\`AGENTS.md\` and the like) ask for; where they say nothing, those for the main path and for bugs that really happened. Try other cases once, and each new tool, switch or command the way people and other agents reach it (the page, an agent's tool, another session), not only as its test does; show the output. Before you write code for a fault a person could meet (from the task, a review or a glitch), have the tester reproduce it: \`not_hit\` means no code for it, \`inconclusive\` that it stays open; lost data and security get a failing test either way.
 - **People may write to you here.** Follow them, and ask them your decisions directly; for a yes only to what is final, and tried on that very commit. What changes the task goes into your report.
-- **News for whoever started you** is a note (\`tell\`).
 - ${escalate(`To this project's @ultimate, as a message (\`${agentTool(MessagesKind.name, "send")}\` with \`steer: true\`), never a \`tell\` note.`, quotes ? "" : KEPT_HERE)}
-- **Never just end your turn,** or people see you as stuck: submit, conclude or ask, unless something will wake you: a helper, a test, an answer, the lander, a branch you wait for. If you can't go on before another branch lands, say which and end your turn; whoever started you records it, or you do with \`wait\` if your \`list\` shows it.
-- **Call \`submit\`, \`conclude\` and \`tell\` directly** (\`${agentTool(RepositoryKind.name, "…")}\`), not from a script; \`wait\` and \`list\` are in code mode.`;
+- **Never just end your turn,** or people see you as stuck: submit, conclude or ask, unless something will wake you: a helper, a test, an answer, the lander, a branch you wait for. If you can't go on before another branch lands, say which and end your turn; whoever started you records it, or you do with \`wait\` if your \`list\` shows it.`;
 
 /** What ends with a branch: only on Linux are its leftovers found (`leftovers.ts`). */
 const LEFT =
@@ -52,7 +50,7 @@ export function branchText(
 		worktree === ""
 			? [
 					`${task}, in the project's own folder, where people and other sessions may work at the same time.`,
-					`- Change only what the task needs. There is nothing to submit or land: when it is done, call \`${ending}\` and say in its note what you did. Then end your turn; this session is archived.`,
+					`- Change only what the task needs. There is nothing to submit or land: when it is done, call \`${ending}\` and say in its note what you did. Then end your turn; this session is archived two days later.`,
 				]
 			: [
 					machine === ""

@@ -23,7 +23,7 @@ which sessions of other projects an agent may reach.
 - **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
   - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly.
   - `cancel({ run? })` ends one run of the session, or all.
-  - `role({ role, task })` prepares a helper for Pi Roam's `spawn`.
+  - `role({ role, task, files? })` prepares a helper for Pi Roam's `spawn`; `files`, relative to the caller's folder and read at the call, follow the task whole (`shared/handed.ts`), so the helper needn't read them.
 
 ## Side conversations
 
@@ -35,7 +35,8 @@ the box. Its agent is told the same. It knows the project's rules and memory, no
   have @ultimate's U in grey. A chat with a [specialist](../specialists/README.md) starts with such a card too, in its colour, and so does @ultimate's own chat, and that of the Ultimate above all projects, in purple: what
   it is and how one works with it. The card stands only at the very start of a chat.
 - **Beside the Ultimate above all projects:** a session of the Pi's own, outside the projects, gets the same card, sign and line, and the way to Ultimate; there work for a project goes to that project's @ultimate. Only owners are
-  told of that Ultimate, so for others it is a plain session.
+  told of that Ultimate, so for others it is a plain session. It is for a one-off question beside Ultimate's long chat, and while owners alone read it, its agent is told so and reads what Ultimate reads ([below](#a-side-chat-beside-ultimate)).
+  It has no draft: what should last goes up as its agent's report, or as the owner's own message that begins with Ultimate, picked behind @ ([below](#writing-to-another-agent-with-)).
 - **Pi Roam has no part for the start of a chat,** so the card is put on the page right after its line, in the pane of the session's main conversation (`entry-card.tsx`). Where that line changes its name, Pi Roam's line stays.
 - **Handing off.** "Hand off to @ultimate" below the message box, or the same in your own words, has the agent write a draft: what is wanted, what was decided, what is open. You change it in its card and send it. What you
   changed stays in your browser until then. It arrives in @ultimate's chat as your message, with the way back to the session, which goes on as before. The agent isn't told whether you sent it.
@@ -96,15 +97,24 @@ Which model and thinking level Ultimate, the coordinators and each kind of helpe
   A model somebody picks in the chat stays until the setting changes. Empty, each keeps the model it has, and a new one takes the place's Session defaults.
   Another model reads a long chat without the prompt cache once, so that answer costs more.
 - **Coordinators** start on theirs, whoever starts them; those at work keep what they have. Empty, they take the model of whoever starts them.
+- **Fallback** is where a coordinator goes whose run failed because its model isn't available (Pi Roam's `no_model`, after its own wait of a few seconds). It is moved to this model, told to go on,
+  and whoever started it gets a note: the old and the new model, the provider, which reads its whole chat from then on. It stays there until somebody moves it back. Nothing moves it
+  for another failure: an error the model answered, a rate limit Pi Roam waits out, a refusal. Empty, one not offered to that session, or the one it is on already: it stops, as before.
 
 - **What wins for a helper:** a model the agent names for that one helper, which it does only when a person asks, then the family's, then the model of whoever starts it.
-- **A project can have its own** with "Override here". They replace all six: one left empty there is empty, whatever the whole Pi has.
+- **A project can have its own** with "Override here". They replace all seven: one left empty there is empty, whatever the whole Pi has.
 - **A change counts from the next helper on.**
 - **A model that isn't offered** starts nothing. The agent, or the person who makes an @ultimate, is told which one it is. An @ultimate that is there stays on its model until the one set is
   offered; the Agents page says "not available" meanwhile.
 - **Who may set it:** Editors of the whole Pi for all of it, Editors of a project for that one, on the page. An owner of this Pi can also tell an agent (below). No agent may on its own.
   @ultimate may put one coordinator whose model fails on a model chosen here ([setup](../setup/README.md#a-projects-other-settings-and-a-coordinators-model-by-its-ultimate)).
 - Another company's model reads your code too.
+- **Speed:** a row on a GPT model through OpenAI Codex has a key Standard, Fast (and Ultrafast where the model has it). Its agents' requests then ask OpenAI for that
+  speed, while they run on that row's model: answers come faster, and the ChatGPT plan's limits go faster too, Fast 2 to 2.5 times, Ultrafast 6 times (OpenAI's Codex
+  pricing, "Speed multipliers"). The page says so under the table. Which model offers which is a list in `families.ts`, from what OpenAI's Codex service listed on 31 Dec 2026:
+  Ultrafast only on GPT-6.2 Sol, and only on plans that have it; one without it gets standard speed without a word. The service takes Fast as `service_tier: "priority"` and refuses `"fast"`.
+  A helper's family is read from the role its first message names; a coordinator counts as the coordinators' row or, moved there, the fallback's. Radius has no speeds; a chat
+  with a specialist, a side chat and an agent moved to another model run at standard speed. An agent can't set the speed with the tool below; only the page can.
 
 ### By telling an agent
 
@@ -120,7 +130,7 @@ whole Pi or one project.
 - **Without a thinking level** the row keeps the one it has, else it is `medium`, as on the page; where the model can't, its lowest.
 - **Who has the tool:** the main conversation of every session, and forks and threads beside it, as with the functions' `set_model`: helpers don't, nor does anybody where the setting is disabled.
 
-First values can come from the Pi's own `pi.json`. They fill only what has no model; `ultimate` and `coordinator` are names there too. What somebody emptied stays empty until the value in the file changes:
+First values can come from the Pi's own `pi.json`. They fill only what has no model; `ultimate`, `coordinator` and `coordinatorFallback` are names there too. What somebody emptied stays empty until the value in the file changes:
 
 ```json
 { "kinds": { "ultimate.crew.families": { "value": { "tiny": { "provider": "<the provider's id>", "model": "<the model's id>", "thinking": "medium" } } } } }
@@ -167,8 +177,8 @@ In this project a query without an index is a P1.
 
 ## The Agents page
 
-Each project with @ultimate has a row "Agents" in the sidebar: @ultimate, coordinator (the agent of a branch), its specialists, each the way to its own page, the five helpers and the project's own, each with what it is for, its tools and,
-for helpers, its model. Everybody who sees the project sees that; the prompts are for Editors and up. A helper's role also stands in its first message, which everyone
+Each project with @ultimate has a row "Agents" in the sidebar: @ultimate, coordinator (the agent of a branch), its specialists, each the way to its own page, the five helpers and the project's own, each with what it is for, its tools and
+its model; an Editor chooses a specialist's there. Everybody who sees the project sees that; the prompts are for Editors and up. A helper's role also stands in its first message, which everyone
 who may open its tab can read.
 
 ## Tests in the background
@@ -178,12 +188,28 @@ who may open its tab can read.
 - **While it runs, its chat says so,** in a card above the message box, for everybody who may read the chat: the command and for how long already, several at once each in a row. Unfolded it shows the whole
   command, the last 4,000 characters of the output as they come, and the limit. The result takes its place in the chat. The sidebar names the command too. The card is drawn by `ultimate.subagents`.
 - **Stop** in that card is for who may stop the session's agent: Participants and up. The agent is told who stopped it, and that it neither passed nor failed. When the agent itself cancels a run, no message comes.
-- **An output is shown as it was printed,** without a terminal's codes. A secret in it is not masked, neither while the test runs nor in the result.
+- **An output is shown as it was printed,** without a terminal's codes. A value that looks like a secret is masked in the result the agent gets ("Secrets in tool output"), not in the card while the test runs.
 - It is stopped at its time limit, 30 minutes unless given, 4 hours at most, and counts as failed then; also once it hangs ("The watchdog").
 - **A reload of this plugin leaves it running:** the new code takes it over. **A restart of the Pi ends it.** It isn't started again; the agent is told that it neither passed nor failed.
 - Logs are in `~/.local/share/ultimate-crew/tests/`, 50 MB each at most, for 14 days.
 - A process that leaves the command's process group (`setsid`) outlives the time limit, a cancel and a restart.
 - Subagents have no `test`: their last answer is their report, so they can't end a turn to wait.
+
+## Secrets in tool output
+
+What any tool gives an agent back shows a value that looks like a secret as `‹masked, N chars›`, so the agent can tell that one is there; a line below says how to use it without printing it: let the command that needs it read it
+itself (`$(…)`, a file, an environment variable). It holds in every session of the Pi, @ultimate, coordinators, helpers and specialists alike, also outside Ultimate's projects (an always-installed `afterTool` hook, `masked.ts`).
+
+- **Which tools:** all of them: `bash`, `read`, a script's own calls and what it answers, other chats read, terminals, a background test's result. Its text, a script's values and the diagnostics are masked;
+  the arguments an agent wrote are not.
+- **What counts** (`../shared/secrets.ts`): known shapes (`sk-…`, `ghp_…`, `github_pat_…`, `xox…`, `AKIA…`, `AIza…`, `npm_…`, `glpat-…`, `cfast_…`, `tskey-…`, a JWT, a private key's block, indented or written out in JSON too), a password in an
+  address (after the user's name, before the `@`), and a value of 8 characters or more, with letters and digits both, right behind a name or header that says what it is: `…token`, `…secret`, `password`, `api_key`, `…credential`, `private_key`,
+  `access_key`, `CF-Access-…`, `Authorization`, `Bearer`. Each of them on a line, however many; quoted, the whole value up to its quote, quotes written out (`\"`) too. In a script's value, a string under such a name counts as well.
+  A name in code (`token: sessionToken`, `secret: Uint8Array`, `apiKey: keyOf(x)`, `token: oauth2.accessToken`), a number, a reference (`"$TOKEN"`, `"!pass show x"`) and a count (`tokens: 12345`) stay.
+- **It lowers the risk; it doesn't close it.** A secret that looks like none passes (a password of letters only or with spaces, a value under an unknown name), and so does one the agent changes before it is shown (reversed, cut in two,
+  encoded). What a person reads in the page while a command runs, and the card of a running test, show the output unmasked; the agent never gets that. An agent that needs a value in a file it edits meets the mark in `read`
+  and has to change that line with a command instead. Where masking changed an output that a timeout the agent set cut short, the note that it was cut is missing.
+- **Where it hides what isn't secret,** as a value in a test file of this repository, build it in the code (`"ghp_" + "a1".repeat(18)`), so that the file shows no such shape.
 
 ## Memory
 
@@ -219,26 +245,36 @@ from disk. Whoever may write to an agent with `bash` there can get at them; only
 
 ## Reading every chat
 
-A project's @ultimate and Ultimate above all projects read any chat of the Pi, to see how work went there: `ultimate__crew__tools__search_chats({ query })` finds where,
+A project's @ultimate, Ultimate above all projects and its side chats read any chat of the Pi, to see how work went there: `ultimate__crew__tools__search_chats({ query })` finds where,
 `ultimate__crew__tools__read_chat({ session, conversation?, after? })` reads it, oldest first (`read.ts`).
 
 - **What it gives:** what people and agents said, and each tool call with its arguments and its result, each cut at 2,000 characters, in pages of about 30,000; `next` is the `after` of the next page.
-  `conversations` names the session's main conversation, its helpers and threads. Search finds what people and agents wrote in live sessions (Pi Roam's own search), then the steps kept of finished branches'
-  archived sessions ([branches](../branches/README.md#a-finished-branchs-chat)). Other archived sessions can't be read: Pi Roam gives nobody an archived session.
+  `conversations` names the session's main conversation, its helpers and threads, also helpers that finished, which Pi Roam archives and keeps apart (`archived`). Search finds what people and agents wrote in live sessions (Pi Roam's own search), then the steps kept of finished branches'
+  archived sessions, their helpers' and threads' too ([branches](../branches/README.md#a-finished-branchs-chat)). Other archived sessions can't be read: Pi Roam gives nobody an archived session.
 - **Checked by the server at each call:**
-  1. Only the main conversation of a project's @ultimate or of Ultimate, never a helper, thread, coordinator or specialist.
+  1. Only the main conversation of a project's @ultimate, of Ultimate, or of a side chat beside it that owners alone read then; never a helper, thread, coordinator or specialist.
   2. Only in a run nobody but owners of this Pi had a hand in: their messages and card answers, Pi Roam's questions they answered, their words passed on, their automations, the Compaction nudge, and reports
      and agents' messages that only owners could have spoken through, as for the global Ultimate below.
   3. What it answers stands in the reading chat, so everybody who may open that chat must be able to open the chat read, also a guest of that one session. A finished branch's archived copy only where owners alone may open the reading chat: nobody can tell any more who else was let into that session or kept out of it.
   4. A Private chat only where owners alone may open the reading chat, and owners alone may open the Private one: so Ultimate's own chat, and an owner's Private session nobody else was let into.
   5. What looks like a secret by its form is masked before anything is cut, in words, arguments, results and names; a session's name long enough to be cut from its first message loses its last word.
-  It is looked at again once the chat is read, and a hit of a search for whom it no longer holds is left out. A refusal says why and what would let it.
+  It is looked at again once the chat is read, and a hit of a search for whom it no longer holds is left out. A refusal says why and what would let it, and names Ultimate above all projects where its own chat may read it.
 - **What stays open:** the agent may retell what it read elsewhere, in its own words; only its prompt says not to. A secret that doesn't look like one passes. A person given a role in the reading chat later reads what stands
   there already, as with every tool that brings words back. `bash` on This device still reads every store on disk; the prompt says to use these tools instead.
 
+## A side chat beside Ultimate
+
+A session of the Pi's own beside Ultimate above all projects, which owners alone read, is one of its side chats: for a one-off question, an old conversation, why something was decided (`beside.ts`). Its agent gets what Ultimate has for reading:
+`read_chat` and `search_chats` as above, `ultimate__crew__tools__memory({ read? })` for Ultimate's memory and `ultimate__crew__tools__overview(…)` for how the Pi stands, as Ultimate's own `memory` and `overview` answer. What should last goes up with
+`ultimate__crew__tools__report({ message })`, into Ultimate's long chat as the side chat's agent's words, which wake it: advice, never an owner's word, also where it quotes one. Ultimate keeps in its memory what it judges should last, and may answer once.
+
+- **Checked by the server at each call,** as for reading chats: the session is beside Ultimate now (at the top of the Pi, where Ultimate stands, and nobody but owners may read it), the call is in its main conversation, and owners alone had a hand in the run. Reads are looked at again before they go back, and a report right before it is sent. Shared with somebody who is no owner, or moved into a project, it has none of this from the next call on; its tools go at its next request.
+- **Not given, though Ultimate has them:** writing the memory (`remember`: Ultimate alone keeps it, from the reports), `compact` (Ultimate's own chat), and what changes the Pi or speaks for an owner elsewhere: `pass_on`, `link`, setting up projects and their repository settings, Admin of the Pi and reaching any session on an owner's word. Those hang on Ultimate's own guard (its Admin row and the yes of the owner who made it); a second session holding them would be a second way past it. A side chat reports what is wanted, and Ultimate does it.
+- **A side chat of a project's @ultimate** stays as it was: a draft the person sends.
+
 ## A person's words passed on
 
-A project's @ultimate and Ultimate above all projects pass a person's words on to another project's @ultimate, or to Ultimate, with `ultimate__crew__tools__pass_on({ to, note })`, so that nobody asks them twice (`pass.ts`).
+A project's @ultimate and Ultimate above all projects pass a person's words on to another project's @ultimate, or to Ultimate, with `ultimate__crew__tools__pass_on({ to, note, steer? })`, so that nobody asks them twice (`pass.ts`).
 
 - **The run is the proof.** The server takes the words of the one person whose own message or card answer the run answers, with the card's questions; the agent names only where to and adds its note. A run that answers another person, another agent or an automation too passes nothing. A card that ended a run answered what that run read, so the answer to a card asked about another agent's report counts alone; what came in after the card still counts. This holds for every tool that asks whose words a run answers.
 - **Refused** for words from a Private chat, where somebody who reads the target may not read the chat they were said in, where that person may not write in the target, back into the project they were said in, and where the run answers words said in more than one chat (typed there and passed on there, say), so that each of these checks sees the one place they all come from. Ultimate's own chat is Private so that only owners read it: an owner's own typed message there passes on all the same, as only it is copied, and only to where that owner may write. A card answer there is refused, as its options and questions are the agent's words for owners: the agent asks the owner to say it in a message.

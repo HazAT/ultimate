@@ -28,12 +28,12 @@ How a chat looks: a run as one line that unfolds, a card for each tool call, fol
 - **What the chat showed** stands at its top right, where the chat is wide enough beside its column of text: each thing an agent showed beside it (`open`: a widget, a document, a board), once, the newest first, as a small
   live picture of the thing's own view with its name, its kind and when it was shown last. Of several things with one name only the newest stands, as an agent often makes a new one in place of the one before. A press opens it
   beside the chat, as its "Shown" row does. The key above them folds them, for this person on this device in every chat. Where the chat is narrower it is the key alone, which opens the list over the chat; on a phone that
-  key stands above the message box of the session's own chat, in other chats at their top. A coordinator's key to its changes stands beside it. A chat that showed nothing has neither, and takes no room.
+  key stands above the message box of the session's own chat, on the helpers' shelf (`ultimate.subagents`), with its sign and number alone where another key shares it; in other chats at their top. A coordinator's key to its changes stands beside it. A chat that showed nothing has neither, and takes no room.
   Each reader puts away what they no longer want there, with the key on a thing's corner (always there on a touch screen) or its menu (a right click, a long press): it leaves the strip for "Put away N" at its end, which
-  unfolds to their names, each to open or bring back. It is the reader's alone, in this session, on every device; the thing, its "Shown" row and the chat stay as they are. Nothing leaves the strip by itself.
+  unfolds to their names, each to open or bring back. Put away, it is gone from the chat's + too (`ultimate.shell`), until it is brought back. It is the reader's alone, in this session, on every device; the thing, its "Shown" row and the chat stay as they are. Nothing leaves the strip by itself.
 - **The share button** stands in the message box, beside the microphone, with who else is here, how many have access and the lock of a Private session. A long name is cut before anything else
   moves. Who may only read has no message box, and finds it above the foot of the chat.
-- **The arrow to the chat's end** shows once you scrolled up, at the right end of the helpers' line, or where that line isn't, at the text's right edge.
+- **The arrow to the chat's end** shows once you scrolled up, at the end of the helpers' shelf, which keeps room for it then, or where that line isn't, at the text's right edge.
 - "Interrupted, then went on by itself" is a restart of the Pi; "Stopped" is somebody's stop.
 
 **The run's line and the cards need the patch run-line (`upstream/README.md`) in Pi Roam.** Without it Pi Roam's own line stands there and opens the steps in a pane beside the chat. **Who is speaking needs the patch turn-head (`upstream/README.md`)**; without it nothing

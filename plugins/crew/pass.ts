@@ -16,27 +16,23 @@ import {
 	method,
 	obj,
 	PersonId,
-	PI_WORKSPACE,
 	type PiRoamPrincipal,
-	type Reference,
 	SessionId,
 	type Static,
 	str,
-	until,
-	Workspace,
-	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { People, RolePersons, ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
+import { People, ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, ultimateAt } from "../agent/contract.server.ts";
 import { type PassedData, PassedEntry } from "../agent/contract.ts";
 import { ownWorker } from "../shared/admit.ts";
+import { everyReader, isPrivate } from "../shared/closed.ts";
 import { deliver } from "../shared/deliver.ts";
 import { type Asking, askerOf } from "./asker.ts";
 import { Passing } from "./own.ts";
 import { isOwner } from "./owners.ts";
 import { crewPlugin } from "./plugin.ts";
 import { PASS_ON, passedText } from "./prompt.ts";
+import { projectOf } from "./read.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -212,31 +208,4 @@ const keyOf = ({ from, entry, to }: Pass) => `${from}:${entry}:${to}`;
 async function may(person: PersonId, session: SessionId, root: Root): Promise<boolean> {
 	const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
 	return access.answer.value?.ticks.includes("send") === true;
-}
-
-/** Whether everybody with a role on the Pi who may read `to` may read `from` too, as things stand now. */
-export async function everyReader(from: SessionId, to: SessionId, root: Root): Promise<boolean> {
-	const reads = async (person: PersonId, session: SessionId) => {
-		const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
-		return access.answer.value?.ticks.includes("read") === true;
-	};
-	const { persons } = await root.get(RolePersons, { workspace: PI_WORKSPACE });
-	for (const person of persons.value) if ((await reads(person, to)) && !(await reads(person, from))) return false;
-	return true;
-}
-
-export async function isPrivate(session: SessionId, root: Root): Promise<boolean> {
-	const now = (await root.get(Workspace, { workspace: session })).info.value;
-	return !now.present || now.private;
-}
-
-/** The name of the project `session` is in; empty for none, as above all projects. */
-async function projectOf(session: SessionId, root: Root): Promise<string> {
-	for (let at: WorkspaceId | null = session; at !== null; ) {
-		const place: Reference<typeof Workspace> = await root.get(Workspace, { workspace: at });
-		const info = await until(place.info, () => true, root);
-		if (info.kind === Project.name) return info.name;
-		at = info.parent;
-	}
-	return "";
 }

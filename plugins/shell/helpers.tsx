@@ -53,7 +53,6 @@ export function Helpers({ of, rows: placed, current, crowd, now }: HelpersProps)
 					aria-expanded={open}
 					aria-label={label}
 					className={tree.fold}
-					data-ultimate-helpers={rows.length}
 					onClick={() => setFold(open ? "folded" : "open")}
 					type="button"
 				>
@@ -120,7 +119,6 @@ function Helper({ of, row, now }: HelperProps) {
 		<li>
 			<a
 				className={tree.helper}
-				data-ultimate-helper={name}
 				data-ultimate-state={doing}
 				href={links.href(
 					{ kind: "workspace", workspace: of.workspace },

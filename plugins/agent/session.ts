@@ -40,7 +40,7 @@ import { AgentStore, type StandingRow } from "./store.ts";
 
 export const SESSION_NAME = "@ultimate";
 /** Where agents are listed by their session's name (Share, add people) it tells this one apart from each project's @ultimate. */
-export const GLOBAL_NAME = "Ultimate (all projects)";
+const GLOBAL_NAME = "Ultimate (all projects)";
 /** The global one's session's name before, renamed at its next `ensure` or `keep`; setup still makes its thing under it. */
 export const FORMER_GLOBAL_NAME = "Ultimate";
 

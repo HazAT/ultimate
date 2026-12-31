@@ -36,6 +36,7 @@ import {
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clock } from "../shared/duration.ts";
 import { guarded } from "../shared/guard.tsx";
 import { Shown as ShownContract, type ShownThing } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -51,6 +52,7 @@ const Folded = transcriptPlugin.pageSlot<boolean>("shown-folded", {
 });
 
 const THINGS = ["things", "away"] as const;
+const AWAY = ["away"] as const;
 
 /** The chat's width from which the list stands beside its column of text: 43rem of text, and 12 on either side. */
 const ROOMY_REM = 67;
@@ -85,6 +87,15 @@ export const ShownInBox = guarded(
 		return <Things at="box" conversation={main.main} session={session} />;
 	},
 );
+
+/** What the reader put away in session `session`'s strip, by the thing's id: none while it loads, or for an agent. */
+export function usePutAway(session: SessionId): ReadonlySet<string> {
+	const main = useMainConversation(session);
+	const conversation = main.kind === "ready" && main.main !== null ? main.main : undefined;
+	const hold = useHeld(ShownContract, conversation === undefined ? undefined : { session, conversation }, AWAY);
+	const away = hold.kind === "ready" ? hold.held.data.away : undefined;
+	return useMemo(() => new Set(away), [away]);
+}
 
 function InChat({ session, conversation, roomy }: Of & { readonly roomy: boolean }) {
 	const narrow = useNarrowViewport();
@@ -278,7 +289,7 @@ function KeyWords({ count }: { readonly count: number }) {
 	return (
 		<>
 			<DockToRightIcon />
-			<span>{t("shownKey")}</span>
+			<span className={styles.word}>{t("shownKey")}</span>
 			<span className={styles.count}>{count}</span>
 		</>
 	);
@@ -481,14 +492,4 @@ function Picture({ seen }: { readonly seen: Seen }) {
 			) : null}
 		</span>
 	);
-}
-
-function clock(at: number, locale: string | undefined): string {
-	const today = new Date(at).toDateString() === new Date().toDateString();
-	return new Date(at).toLocaleString(locale, {
-		hour: "2-digit",
-		minute: "2-digit",
-		hourCycle: "h23",
-		...(today ? {} : { day: "numeric", month: "short" }),
-	});
 }

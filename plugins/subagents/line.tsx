@@ -6,11 +6,12 @@ import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
 import { Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type OpenConversation, useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { ChangesKey } from "../branches/contract.web.ts";
 import { useTask } from "../crew/contract.web.ts";
 import { Chevron } from "../shared/icons.tsx";
 import { ShownInBox } from "../transcript/contract.web.ts";
+import { WaitingKey } from "../unread/contract.web.ts";
 import { SubagentList } from "./list.tsx";
 import { messages } from "./messages.ts";
 import { Role, Standing, Tile } from "./parts.tsx";
@@ -28,15 +29,49 @@ export const SubagentsDock = ({ session }: { readonly session: SessionId }) => (
 	</>
 );
 
-/** On a phone the keys to what the chat showed and to a coordinator's changes stand at its end. */
+/**
+ * The shelf over the chat's foot, in this order: the key to what waits for the reader further up, the helpers' line, then on a
+ * phone the keys to what the chat showed and to a coordinator's changes, as at a chat's top right on a desktop. What floats at
+ * its end gets room there (`subagents.module.css`).
+ */
 function SubagentsLine({ session }: { readonly session: SessionId }) {
+	const shelf = useRef<HTMLDivElement>(null);
+	const arrow = useArrowShown(shelf);
 	return (
-		<div className={styles.both}>
+		<div className={styles.shelf} data-arrow={arrow ? "" : undefined} data-ultimate-shelf="" ref={shelf}>
+			<WaitingKey session={session} />
 			<Subagents session={session} />
 			<ShownInBox session={session} />
 			<ChangesKey at="box" session={session} />
 		</div>
 	);
+}
+
+/**
+ * Whether Pi Roam's arrow to the chat's end shows, which `ultimate.transcript` puts at the shelf's end. It is the chat's list's
+ * own, so its attribute is watched: CSS could only ask the whole chat, anew with each word that comes in.
+ */
+function useArrowShown(shelf: RefObject<HTMLDivElement | null>): boolean {
+	const [shown, setShown] = useState(false);
+	useEffect(() => {
+		const element = shelf.current!;
+		// The chat's list may come after the shelf, and comes anew with another conversation: looked for at each change.
+		const look = () => {
+			let chat = element.parentElement;
+			while (chat !== null && chat.querySelector("[data-transcript]") === null) chat = chat.parentElement;
+			setShown(
+				chat?.querySelector("[data-transcript] [data-transcript-to-end]")?.hasAttribute("data-shown") === true,
+			);
+		};
+		look();
+		const observer = new MutationObserver(look);
+		observer.observe(element.closest("[data-frame]") ?? document.body, {
+			subtree: true,
+			attributeFilter: ["data-shown"],
+		});
+		return () => observer.disconnect();
+	}, [shelf]);
+	return shown;
 }
 
 function Subagents({ session }: { readonly session: SessionId }) {
@@ -90,7 +125,7 @@ function Line({ session, rows, open }: LineProps) {
 	return (
 		<div className={styles.line} data-subagents-bar="" ref={line}>
 			<Popover.Root popup={popup}>
-				<Popover.Trigger className={styles.button} data-subagents-summary="">
+				<Popover.Trigger className={styles.button} data-subagents-summary="" data-ultimate-key="">
 					<Summary rows={useSettled(rows)} session={session} />
 					<Chevron />
 				</Popover.Trigger>

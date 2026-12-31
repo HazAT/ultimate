@@ -27,6 +27,7 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { MainModels, ultimateAt } from "../agent/contract.server.ts";
 import { isClosed } from "../shared/closed.ts";
 import { repositoryAt } from "../shared/git.ts";
+import { insidePath } from "../shared/handed.ts";
 import { nameOf } from "./asking.ts";
 import { answered, conclude, isProject, seenBranch, start, submit, tell, wait } from "./branches.ts";
 import { serveChats } from "./chats.ts";
@@ -75,6 +76,7 @@ const DEFAULTS = {
 	push: "",
 	preview: "",
 	after: "",
+	files: [],
 };
 /** More than there are settings. */
 const MANY = 20;
@@ -122,6 +124,7 @@ export default defineFacet((host, self) => {
 				settings: () => self.derive([settings], ([{ rows }]) => rows[0] ?? NONE),
 				changed: () => self.derive([changed], ([{ rows }]) => rows),
 				target: () => self.derive([settings], ([{ rows }]) => rows[0]?.target ?? ""),
+				files: () => self.derive([settings], ([{ rows }]) => rows[0]?.files ?? []),
 				github: () => self.get(OnGithub, { repository }).github,
 				icon: () => self.get(LandedIcon, { workspace }).icon,
 				branches: () => self.list("branches", seen.branches).value,
@@ -177,11 +180,17 @@ export default defineFacet((host, self) => {
 							mine.state === "closed"
 						)
 							throw refused("only a branch at work has a preview, from its own session");
-						if (mine.machine !== "") throw refused("a preview runs only for a branch on This device");
+						if (mine.machine !== "")
+							throw refused(
+								"a preview runs only for a branch on This device: start the app on your machine yourself",
+							);
 						if (mine.worktree === "")
 							throw refused("this branch works in the project's own folder: start the app there yourself");
 						const settings = await store.repository({ repository }, root);
-						if (settings === null) throw refused("this repository was removed");
+						if (settings === null)
+							throw refused(
+								"this repository was removed: tell the people here; an owner sets one up again in the project's Repository settings",
+							);
 						if (settings.preview === "")
 							throw refused(
 								"this project has no preview command. Tell whoever started you how its app starts, so that it sets `preview` in the Repository settings",
@@ -201,7 +210,7 @@ export default defineFacet((host, self) => {
 				discard: async ({ branch, work }, ctx) => {
 					await usesDevice(workspace, caller, ctx);
 					if ((await seenBranch(repository, caller, branch, edit, ctx)) === undefined)
-						throw refused("there is no such branch");
+						throw refused("there is no such branch: `list` names those you see");
 					await usesDevice(workspace, caller, ctx, (await store.where({ branch }, ctx))?.machine);
 					const discarded = await store.discard({ branch, work }, ctx);
 					return answered(repository, caller, discarded, edit, ctx);
@@ -245,7 +254,10 @@ async function configure(
 	await usesDevice(workspace, caller, ctx);
 	const store = await ctx.get(BranchesStore, {});
 	const settings = await store.repository({ repository }, ctx);
-	if (settings === null) throw refused("this repository was removed");
+	if (settings === null)
+		throw refused(
+			"this repository was removed: tell the people here; an owner sets one up again in the project's Repository settings",
+		);
 	const given = await usable(checked(settings.folder, changes));
 	return store.configure({ repository, by: await callerName(caller, ctx), ...(from && { from }), ...given }, ctx);
 }
@@ -268,13 +280,15 @@ async function usesDevice(
 }
 
 /** The settings given, as stored; throws what git or the disk says about one that can't work in `folder`. */
-async function checked(folder: string, { checks, worktrees, ...given }: Omit<RepositoryInput, "folder">) {
+async function checked(folder: string, { checks, worktrees, files, ...given }: Omit<RepositoryInput, "folder">) {
 	if (given.target !== undefined) await checkBranch(folder, given.target);
 	if (given.prefix !== undefined) await checkPrefix(folder, given.prefix);
 	if (given.push) await checkRemote(folder, given.push);
 	return {
 		...given,
 		...(checks === undefined ? {} : { checks: checks.map(checkOf) }),
+		// Not looked for in `folder`: a coordinator's worktree may have them where the folder doesn't (setup makes them).
+		...(files === undefined ? {} : { files: [...new Set(files.map(insidePath))] }),
 		...(worktrees === undefined ? {} : { worktrees: worktrees && (await folderAt(worktrees)) }),
 	};
 }

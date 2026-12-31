@@ -19,7 +19,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
-import { Step as ChatStep } from "../shared/steps.ts";
+import { Step as ChatStep, Steps as HelperSteps } from "../shared/steps.ts";
 import { ApprovalColumn } from "./approval.ts";
 import {
 	type BranchHue,
@@ -124,9 +124,11 @@ export const RepositoriesV2 = evolveTable(RepositoriesV1, (t) =>
 		.add("removed", int({ default: 0 })),
 );
 /** Version 3: how a branch's app starts, and the command after a landing. */
-export const Repositories = evolveTable(RepositoriesV2, (t) =>
+export const RepositoriesV3 = evolveTable(RepositoriesV2, (t) =>
 	t.add("preview", str({ default: "" })).add("after", str({ default: "" })),
 );
+/** Version 4: the files every coordinator gets in its context; missing: none. */
+export const Repositories = evolveTable(RepositoriesV3, (t) => t.add("files", opt(json(arr(str()), { version: 1 }))));
 export type RepositoryRow = RowOf<ColumnsOf<typeof Repositories>>;
 
 /** Version 2: the cleanup. Branches finished before it wait for theirs. */
@@ -189,9 +191,9 @@ export const BranchesV7 = evolveTable(BranchesV6, (t) => t.add("waitsFor", str<B
  * Version 8: when its cleaned-up session is archived, as it stays readable a while after it finished; 0: not by this
  * plugin any more (archived already, or never to be). Those finished before keep 0: their sessions were archived at once.
  */
-export const BranchesV8 = evolveTable(BranchesV7, (t) => t.add("archiveAt", int({ default: 0 })));
+const BranchesV8 = evolveTable(BranchesV7, (t) => t.add("archiveAt", int({ default: 0 })));
 /** Version 9: without `guarded`: whether a landing needs an owner's yes is looked at anew at each submission and landing. */
-export const BranchesV9 = evolveTable(BranchesV8, (t) => t.drop("guarded"));
+const BranchesV9 = evolveTable(BranchesV8, (t) => t.drop("guarded"));
 /** Version 10: who and why, for its card. Those started before know neither: missing, and empty. */
 export const Branches = evolveTable(BranchesV9, (t) =>
 	t.add("who", opt(json(arr(WhoInput), { version: 1 }))).add("why", str({ default: "" })),
@@ -223,7 +225,9 @@ export const ChatsV1 = branchesPlugin.table("chats", {
 	key: ["session"],
 });
 /** Version 2: its steps, the tool calls too; missing where it was kept before. */
-export const Chats = evolveTable(ChatsV1, (t) => t.add("steps", opt(json(arr(ChatStep), { version: 1 }))));
+const ChatsV2 = evolveTable(ChatsV1, (t) => t.add("steps", opt(json(arr(ChatStep), { version: 1 }))));
+/** Version 3: its other conversations' steps, helpers' and threads', archived or not; missing where it was kept before. */
+export const Chats = evolveTable(ChatsV2, (t) => t.add("helpers", opt(json(arr(HelperSteps), { version: 1 }))));
 
 /**
  * The note a branch was concluded with last, by its session, with which it goes. A table of its own, no version of another:

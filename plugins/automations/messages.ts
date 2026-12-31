@@ -8,7 +8,7 @@ const DE: Record<Unit, readonly [string, string]> = {
 	second: ["jede Sekunde", "Sekunden"],
 };
 
-/** 411K, 1M; as the figures under the message box have them. */
+/** 411K, 1M: Intl's compact notation, which the figures under the message box (`shared/figures.ts`) don't use. */
 const tokens = (locale: string, count: number, digits: number) =>
 	new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: digits }).format(count);
 const percent = (locale: string, share: number) =>

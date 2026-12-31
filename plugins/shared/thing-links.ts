@@ -4,7 +4,7 @@
 import type { ThingId } from "@earendil-works/pi-roam/v1";
 
 /** A press on a link to a thing: the thing, and the link pressed. */
-export type PressedThing = { readonly thing: ThingId; readonly link: HTMLAnchorElement };
+type PressedThing = { readonly thing: ThingId; readonly link: HTMLAnchorElement };
 
 /**
  * The thing a plain press `event` (the main button, no key held, not taken yet) on a link names: `/at/w/<workspace>/t/<thing>`

@@ -125,7 +125,10 @@ export function endedAt({ branch, row }: Pick<Item, "branch" | "row">) {
 /** "Mark as read" in a row's menu: `rail.tsx` puts it first, and so it stays before @ultimate's own items. */
 export const MARK_READ = shellPlugin.id("mark-read");
 
-/** `model` for @ultimate's row, whose menu also opens its memory, and at the sidebar's least detail starts a session where its + is gone. */
+/**
+ * `model` for @ultimate's row, whose menu also opens its memory, and at the sidebar's least detail starts a session where its
+ * + is gone; the global one's + stays.
+ */
 export function useStandingModel(
 	model: RailModel,
 	workspace: WorkspaceId,
@@ -140,7 +143,10 @@ export function useStandingModel(
 	const listed = automations && links.href({ kind: "thing", workspace, thing: automations });
 	const facts = model.source.useFacts(workspace);
 	const starts =
-		model.thingsShown === "none" && facts.kind === "ready" && facts.value.makes.includes(SessionWorkspace.name);
+		title === "memory" &&
+		model.thingsShown === "none" &&
+		facts.kind === "ready" &&
+		facts.value.makes.includes(SessionWorkspace.name);
 	return useMemo(() => {
 		const { menus } = model;
 		const memory = {
@@ -295,7 +301,7 @@ export function Lead({
 	const { shown } = useStill(wanted);
 	const asks = shown ?? wanted;
 	return (
-		<p className={`${styles.below} ${styles.lead}`} data-ultimate-lead={state}>
+		<p className={`${styles.below} ${styles.lead}`}>
 			<span className={styles.said}>
 				<Word row={row} state={state} />
 				{asks === undefined ? null : <span className={styles.asks}>{asks}</span>}
@@ -319,7 +325,8 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 	const now = useContext(MinuteNow);
 	// While it works or tests, the minutes since it started stand where its age stands at rest.
 	const works = row !== undefined && !isFinished(branch.state) && state !== "landing" && isAtWork(state, row);
-	const span = minutes(now - branch.startedAt);
+	// In its first minute it has "started" rather than "0m".
+	const span = now - branch.startedAt < 60_000 ? undefined : minutes(now - branch.startedAt);
 	const working = works ? t("workingFor", span, branch.startedAt) : undefined;
 	const title = [name, working, useRowTitle(row, state)].filter(Boolean).join("\n");
 	const machine = useContext(MachinesNow).at(branch.machineId);
@@ -351,7 +358,9 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 		state === "landing" ? null : row === undefined || isFinished(branch.state) ? (
 			<TimeAgo at={endedAt(item)} className={styles.age} />
 		) : works ? (
-			<span className={styles.age}>{span}</span>
+			<span className={styles.age} data-working>
+				{span ?? t("started")}
+			</span>
 		) : (
 			<Since row={row} state={state} />
 		);
@@ -399,7 +408,7 @@ export function Coordinator({ item, model }: { readonly item: Item; readonly mod
 }
 
 /** Whole minutes, as the age writes them: "27m", "1h 5m". */
-const minutes = (ms: number) => (ms < 60_000 ? "0m" : duration(Math.floor(ms / 60_000) * 60_000));
+const minutes = (ms: number) => duration(Math.floor(ms / 60_000) * 60_000);
 
 /** The end of a coordinator's row: its age, and how much waits. */
 const AgeNow = createContext<ReactNode>(null);
@@ -546,5 +555,5 @@ export function Since({ row, state }: { readonly row: WorkspaceRow; readonly sta
 	return isAtWork(state, row) ? null : <Touched row={row} />;
 }
 
-export const Touched = ({ row }: { readonly row: WorkspaceRow }) =>
+const Touched = ({ row }: { readonly row: WorkspaceRow }) =>
 	row.presence.kind === "present" ? <TimeAgo at={row.presence.touchedAt} className={styles.age} /> : null;

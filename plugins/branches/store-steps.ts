@@ -1,6 +1,15 @@
 // The store's methods for a branch's own steps: its start, submit, waits, notes, conclusion, and its session's end.
-import { type Ctx, epochNow, type Implementation, type PiRoamPrincipal, uuidv7 } from "@earendil-works/pi-roam/v1";
-import { NOT_ASKED } from "./approval.ts";
+import {
+	type Ctx,
+	type EpochMs,
+	epochNow,
+	type Implementation,
+	type PersonId,
+	type PiRoamPrincipal,
+	uuidv7,
+} from "@earendil-works/pi-roam/v1";
+import { People } from "@earendil-works/pi-roam/v1/server";
+import { NOBODY, NOT_ASKED } from "./approval.ts";
 import type { SubmissionId } from "./contract.ts";
 import { concludedText, noteText } from "./news.ts";
 import { refused } from "./own.ts";
@@ -46,7 +55,9 @@ export function stepMethods(
 				const [known] = (await tx.page(branches, ofCall(args.startedBy, args.call), 1)).items;
 				if (known !== undefined) return branchOf(known);
 				if ((await tx.get(repositories, { repository: args.repository }))?.removed !== 0)
-					throw refused("this repository was removed");
+					throw refused(
+						"this repository was removed: tell the people here; an owner sets one up again in the project's Repository settings",
+					);
 				const now = epochNow();
 				const { who, ...rest } = args;
 				const row: BranchRow = {
@@ -96,7 +107,9 @@ export function stepMethods(
 					if (of === undefined || of.cleanup === "removing" || of.cleanup === "done") return null;
 					const { repository } = of;
 					if ((await tx.get(repositories, { repository }))?.removed !== 0)
-						throw refused("this repository was removed");
+						throw refused(
+							"this repository was removed: tell the people here; an owner sets one up again in the project's Repository settings",
+						);
 					if (before !== undefined) await drop(tx, before);
 					const submission = uuidv7() as string as SubmissionId;
 					const now = epochNow();
@@ -124,17 +137,21 @@ export function stepMethods(
 					return submittedOf(row);
 				}, ctx),
 			),
-		conclude: ({ branch, note, quiet }, ctx) =>
-			ringing(
+		conclude: async ({ branch, note, quiet }, ctx) => {
+			const done = await ringing(
 				self.tx(async (tx) => {
 					const row = await tx.get(branches, { branch });
 					if (row === undefined) throw refused("this branch was removed");
 					const { title, session, state, cleanup } = row;
 					let waiting: SubmissionRow | undefined;
-					for await (const item of tx.rows(submissions, ofBranch(branch))) if (isWaiting(item)) waiting = item;
+					let open: SubmissionRow | undefined;
+					for await (const item of tx.rows(submissions, ofBranch(branch))) {
+						if (isWaiting(item)) waiting = item;
+						else if (item.open === 1) open = item;
+					}
 					if (waiting !== undefined) await drop(tx, waiting);
 					else if (state === "starting" || state === "submitted" || state === "landing")
-						throw refused(`this branch is ${state}: wait for the outcome`);
+						return { busy: { state, since: row.changedAt, by: open?.approval?.by ?? NOBODY } };
 					if (state !== "landed" && state !== "closed") {
 						const at = epochNow();
 						tx.update(branches, { branch }, { state: "closed", stop: null, waitsFor: "", changedAt: at });
@@ -149,7 +166,10 @@ export function stepMethods(
 					if (cleanup === "none" || cleanup === "kept") clean(tx, row);
 					return branchOf((await tx.get(branches, { branch }))!);
 				}, ctx),
-			),
+			);
+			if ("busy" in done) throw refused(await busyWhy(done.busy, ctx));
+			return done;
+		},
 		wait: ({ branch, for: other, own }, ctx) =>
 			ringing(
 				self.tx(async (tx) => {
@@ -207,4 +227,25 @@ export function stepMethods(
 				}, ctx),
 			),
 	};
+}
+
+/**
+ * Why a branch can't be concluded yet, and what can be done instead: it is starting, queued or landing since `since`, on
+ * the yes of `by` where an owner's was asked.
+ */
+async function busyWhy(
+	{ state, since, by }: { state: "starting" | "submitted" | "landing"; since: EpochMs; by: PersonId },
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<string> {
+	const minutes = Math.max(0, Math.round((epochNow() - since) / 60_000));
+	const at = `${new Date(since).toISOString().slice(0, 16).replace("T", " ")} UTC, ${minutes} min ago`;
+	if (state === "starting")
+		return `this branch is still starting (since ${at}): conclude it once its session has its task; if it can't start, its starter hears so`;
+	const name = by === NOBODY ? "" : ((await (await ctx.get(People, {})).named({ person: by }, ctx))?.name ?? "");
+	const yes = by === NOBODY ? "" : `, on ${name === "" ? "an owner" : name}'s yes to its landing in the Inbox`;
+	const what = state === "landing" ? "is landing" : "is in the lander's queue";
+	return (
+		`this branch ${what} since ${at}${yes}, and a landing under way can't be stopped. ` +
+		"Let it land and take it back in a new branch with `git revert -m 1` of its merge commit; if it fails to land, conclude it then. Its starter hears either way"
+	);
 }

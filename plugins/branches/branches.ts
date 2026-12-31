@@ -25,6 +25,7 @@ import type { MainModel } from "../agent/contract.server.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { refOf, run, tipOf } from "../shared/git.ts";
+import { type HandedFile, handedText } from "../shared/handed.ts";
 import { thingsAt } from "../shared/things.ts";
 import type { Branch, BranchId, RepositoryId, Submitted, Waits, WhoInput } from "./contract.ts";
 import { Away, CLONES, Clone, Refused } from "./elsewhere.ts";
@@ -45,7 +46,7 @@ function sessionOfCaller(caller: Caller): SessionId {
 
 /** Said without the folder, which is not the agents' to know. */
 const unreadable = (target: string) =>
-	refused(`the target branch ${target} is missing, or the repository can't be read`);
+	refused(`the target branch ${target} is missing, or the repository can't be read: tell the people here`);
 
 /** The branch `session` works on, if it is one of `repository`. */
 async function ownBranch(
@@ -61,6 +62,8 @@ type StartInput = {
 	title: string;
 	topic?: string;
 	prompt: string;
+	/** Read where its starter works, each given whole after the prompt. */
+	files?: readonly HandedFile[];
 	why: string;
 	call: string;
 	conversation?: ConversationKey;
@@ -71,7 +74,7 @@ type StartInput = {
 export async function start(
 	repository: RepositoryId,
 	caller: Caller,
-	{ title: given, topic = "", prompt, why, call, conversation, machine: asked }: StartInput,
+	{ title: given, topic = "", prompt, files = [], why, call, conversation, machine: asked }: StartInput,
 	modelSet: MainModel,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Branch> {
@@ -83,11 +86,16 @@ export async function start(
 	if (known !== null) return { ...withoutPaths(known), who: whoUnlinked(known) };
 	const project = await projectOf(repository, session, ctx);
 	const settings = await store.repository({ repository }, ctx);
-	if (settings === null) throw refused("this repository was removed");
+	if (settings === null)
+		throw refused(
+			"this repository was removed: tell the people here; an owner sets one up again in the project's Repository settings",
+		);
 	const { folder, target, isolate, root, worktrees, prefix } = settings;
 	const elsewhere = asked === undefined ? undefined : await machineOf(asked, caller, session, project, ctx);
 	if (elsewhere !== undefined && !isolate)
-		throw refused("this project's branches work in its own folder on this device, not on another machine");
+		throw refused(
+			"this project's branches work in its own folder on this device, not on another machine: start it without `machine`",
+		);
 	const branch = uuidv7() as string as BranchId;
 	const name = `${slugOf(title)}-${branch.slice(-8)}`;
 	const place = isolate
@@ -110,7 +118,7 @@ export async function start(
 			title,
 			topic,
 			conversation: conversation === undefined || conversation === main ? "" : conversation,
-			prompt,
+			prompt: handedText(prompt, files),
 			...place,
 			machine: elsewhere?.thing ?? "",
 			machineName: elsewhere?.name ?? "",
@@ -193,8 +201,10 @@ async function projectOf(
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<WorkspaceId> {
 	const found = await repositoryOf(session, ctx);
-	if (found?.repository !== repository) throw refused("this repository is not your session's");
-	if (!(await isProject(found.place, ctx))) throw refused("this repository was moved out of its project");
+	if (found?.repository !== repository)
+		throw refused("this repository is not your session's: use the one in effect here, or tell the people here");
+	if (!(await isProject(found.place, ctx)))
+		throw refused("this repository was moved out of its project: tell the people here");
 	return found.place;
 }
 
@@ -232,13 +242,18 @@ export async function submit(
 	const mine = await ownBranch(repository, session, ctx);
 	const settings = await store.repository({ repository }, ctx);
 	if (mine === undefined || settings === null)
-		throw refused("your session is no branch of this repository: only a branch submits, and only itself");
+		throw refused(
+			"your session is no branch of this repository: only a branch submits, and only itself. Hand the change to a branch with `start`",
+		);
 	const { branch, worktree, gitBranch } = mine;
 	const known = await store.submitted({ branch, call }, ctx);
 	if (known !== null) return known;
 	if (worktree === "")
 		throw refused("there is nothing to land: you work in the project's own folder. Conclude when the task is done");
-	if (mine.cleanup.state === "done") throw refused("your worktree and git branch were removed after you finished");
+	if (mine.cleanup.state === "done")
+		throw refused(
+			"your worktree and git branch were removed after you finished, so nothing is left to land. Tell whoever started you what is still to do",
+		);
 	const { folder, target } = settings;
 	const where = await store.where({ branch }, ctx);
 	const clone = where === null ? undefined : new Clone(host, where, ctx);
@@ -247,8 +262,14 @@ export async function submit(
 	if (on !== gitBranch) throw refused(`your worktree is on ${on || "no branch"}: check out ${gitBranch} first`);
 	const { out: dirty, code, err } = await inIt(["status", "--porcelain"]);
 	if (code !== 0) throw new Error(`git status failed: ${err || `exit ${code}`}`);
-	if (dirty !== "") throw refused(`your worktree has changes that aren't committed:\n${dirty.slice(0, 2_000)}`);
-	const nothing = () => refused(`nothing to land: ${target} has all your commits`);
+	if (dirty !== "")
+		throw refused(
+			`your worktree has changes that aren't committed:\n${dirty.slice(0, 2_000)}\nCommit them, or take out what shouldn't land, then submit again`,
+		);
+	const nothing = () =>
+		refused(
+			`nothing to land: ${target} has all your commits. Commit your work first, or \`conclude\` if nothing should land`,
+		);
 	if (clone !== undefined && (await inIt(["rev-parse", refOf(gitBranch)])).out === where?.base) throw nothing();
 	const commit = await (clone === undefined
 		? tipOf(worktree, gitBranch)
@@ -266,7 +287,9 @@ export async function submit(
 		ctx,
 	);
 	if (submitted === null)
-		throw refused("an earlier submission of yours is still landing, or your branch is being cleaned up");
+		throw refused(
+			"an earlier submission of yours is still landing, or your branch is being cleaned up. Don't submit again: end your turn, and a message wakes you if it doesn't land",
+		);
 	return submitted;
 }
 
@@ -293,10 +316,17 @@ export async function conclude(
 	const mine = session === undefined ? undefined : await ownBranch(repository, session, ctx);
 	const branch = named === undefined ? mine : await seenBranch(repository, caller, named, edit, ctx);
 	if (branch === undefined)
-		throw refused(named === undefined ? "your session is no branch: name one" : "there is no such branch");
+		throw refused(
+			named === undefined
+				? "your session is no branch: name one"
+				: "there is no such branch: `list` names those you see",
+		);
 	const own = session !== undefined && branch.session === session;
 	const starter = session !== undefined && branch.startedBy === session;
-	if (session !== undefined && !own && !starter) throw refused("your session neither is this branch nor started it");
+	if (session !== undefined && !own && !starter)
+		throw refused(
+			"your session neither is this branch nor started it, and only those two may: ask the session that started it",
+		);
 	const concluded = await store.conclude({ branch: branch.branch, note, quiet: starter }, ctx);
 	if (!own && concluded.state === "closed" && branch.state !== "closed" && branch.session !== null)
 		await stop(branch.session, ctx);
@@ -315,9 +345,16 @@ export async function wait(
 	const mine = await ownBranch(repository, session, ctx);
 	const branch = named === undefined ? mine : await seenBranch(repository, caller, named, false, ctx);
 	if (branch === undefined)
-		throw refused(named === undefined ? "your session is no branch: name one" : "there is no such branch");
+		throw refused(
+			named === undefined
+				? "your session is no branch: name one"
+				: "there is no such branch: `list` names those you see",
+		);
 	const own = branch.session === session;
-	if (!own && branch.startedBy !== session) throw refused("your session neither is this branch nor started it");
+	if (!own && branch.startedBy !== session)
+		throw refused(
+			"your session neither is this branch nor started it, and only those two may: ask the session that started it",
+		);
 	if ((await seenBranch(repository, caller, other, false, ctx)) === undefined)
 		throw refused(
 			"you see no such branch to wait for. If you know that there is one, end your turn and say so: whoever started you can have you wait for it",
@@ -341,7 +378,7 @@ export async function tell(
 	const mine = await ownBranch(repository, session, ctx);
 	if (mine === undefined)
 		throw refused(
-			"your session is no branch of this repository: only a branch leaves a note, for whoever started it",
+			"your session is no branch of this repository: only a branch leaves a note, for whoever started it. Say it in your answer, or send the session a message",
 		);
 	if (text.trim() === "") throw refused("the note is empty");
 	return store.tell({ branch: mine.branch, call, text: text.trim() }, ctx);

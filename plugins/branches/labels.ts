@@ -4,7 +4,7 @@ import { unmarked } from "../shared/first-words.ts";
 import { type BranchHue, LABEL_LENGTH, TITLE_LENGTH, TITLE_LIMIT } from "./contract.ts";
 
 /** In the order they are given, neighbours far apart; drawn by `label.module.css`. None is a state's: red, amber, green, purple. */
-export const HUES: readonly BranchHue[] = ["sky", "orange", "teal", "pink", "lime", "indigo", "sand", "plum"];
+const HUES: readonly BranchHue[] = ["sky", "orange", "teal", "pink", "lime", "indigo", "sand", "plum"];
 
 /** `asked`, or where that is empty or one of `taken`, the first words of `title`; numbered where those are taken too. */
 export function labelFor(asked: string, title: string, taken: readonly string[]): string {

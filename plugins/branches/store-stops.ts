@@ -3,7 +3,7 @@
 import { type Context, epochNow, type JobHandle, obj, SessionId, sleep, type Tx } from "@earendil-works/pi-roam/v1";
 import { newBell } from "./asking.ts";
 import { BranchId } from "./contract.ts";
-import { againText, stoppedText, WAITED, waitedText } from "./news.ts";
+import { againText, noteText, stoppedText, WAITED, waitedText } from "./news.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { inState, isAtWork } from "./rows.ts";
 import { type AskedStop, type AtWork, askAboutStop, type Stop, watchStops } from "./stops.ts";
@@ -20,7 +20,7 @@ const StoppedJob = branchesPlugin.job("stopped", {
 });
 
 export function serveStops(
-	{ self, branches, runtime, wakes, bells, ringing, hearsOf, becameOf }: Store,
+	{ self, branches, runtime, wakes, fallbacks, bells, ringing, hearsOf, becameOf }: Store,
 	{ tell, tellStarter }: Pick<Reports, "tell" | "tellStarter">,
 ) {
 	/** In `tx`: branch `branch` while its session is to do the next step. */
@@ -101,6 +101,18 @@ export function serveStops(
 		watchStops(
 			{
 				wakes: () => wakes.value,
+				fallbacks: () => fallbacks.value,
+				moved: (branch, { before, now, provider }, active, at) =>
+					self.tx(async (tx) => {
+						const row = await atWork(tx, branch);
+						if (row === undefined) return;
+						const { title, session } = row;
+						const text = `Its model, ${before}, wasn't available, so it was moved to the fallback set under Model families: ${now}, through ${provider}, which reads its whole chat from now on, code included. It was told to go on, and stays on that model until somebody moves it back.`;
+						tellStarter(tx, row, {
+							id: `note:${branch}:fallback:${active}`,
+							text: noteText({ title, session, text }),
+						});
+					}, at),
 				atWork: (at) =>
 					self.tx(async (tx) => {
 						const found: AtWork[] = [];

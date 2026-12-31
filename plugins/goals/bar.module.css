@@ -4,6 +4,7 @@
 	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
 }
 
+/* A key as those on the helpers' shelf, as high, in the same colours. */
 .bar {
 	position: relative;
 	display: flex;
@@ -12,12 +13,12 @@
 	gap: 0.5rem;
 	inline-size: fit-content;
 	max-inline-size: 100%;
-	block-size: var(--semantic-dimension-size-small);
+	block-size: var(--u-cell, var(--semantic-dimension-size-small));
 	margin: 0;
 	padding: 0 0.5rem;
 	border: 1px solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-small);
-	background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 40%, transparent);
+	background: var(--semantic-color-background-surface);
 	color: var(--semantic-color-text-secondary);
 	font: 400 var(--semantic-typography-ui-tertiary-font-size) / 1.25rem var(--semantic-font-family-code);
 	font-variant-numeric: tabular-nums;
@@ -25,8 +26,8 @@
 	cursor: pointer;
 }
 
-/* As tall to a finger as the room around it. */
-.bar::after {
+/* As tall to a finger as the room around it; stronger than a key's own. */
+.line .bar.bar::after {
 	position: absolute;
 	inset-block: -0.375rem;
 	inset-inline: 0;
@@ -35,7 +36,7 @@
 
 .bar:hover,
 .bar[data-popup-open] {
-	background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 80%, transparent);
+	background: var(--semantic-color-background-fill-secondary-hover);
 }
 
 .bar:focus-visible {

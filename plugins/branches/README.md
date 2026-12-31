@@ -25,6 +25,7 @@ the outer one's, unless it gets its own. Its settings:
 | `isolate` | whether each branch gets a worktree of its own | on |
 | `worktrees` | where new worktrees go | `~/.local/share/ultimate-branches/<repository>/` |
 | `prefix` | what the git branches' names start with | `ultimate/` |
+| `files` | files every coordinator has whole in its context, paths relative to its worktree ([Files in the context](#files-in-the-context)) | none |
 
 A change of `isolate`, `worktrees` or `prefix` counts for branches started from then on. With **isolation off** a branch works in the repository's own
 folder. There is nothing to land then: it ends with a note of what it did.
@@ -35,15 +36,16 @@ on. **Save** sends only what was typed, so it takes back nothing that changed me
 ## Starting
 
 People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode. A branch's own session calls
-`submit`, `conclude` and `tell` directly, under the same names; a script can still call them:
+`submit`, `conclude`, `tell` and `preview` directly, under the same names; a script can still call them:
 
 | Tool | What it does |
 | --- | --- |
-| `start { title, topic?, prompt, why, machine? }` | starts a branch. It knows only its `prompt`; `why` is for people, on its card |
+| `start { title, topic?, prompt, why, machine?, files? }` | starts a branch. It knows only its `prompt` and its `files`; `why` is for people, on its card |
 | `submit { divergence }` | from the branch: hands its commit to the lander, and says how the result differs from the task |
 | `conclude { branch?, note }` | ends a branch that won't land. A branch that was only to assess something ends itself so, with its report as the note |
 | `wait { branch?, for }` | records that a branch can't go on before another one has landed |
 | `tell { text }` | from the branch: leaves its starter a note that wakes nobody |
+| `preview {}` | from the branch, where the project sets how its app starts: starts it from the branch's worktree and answers its address |
 | `list {}` | the branches, with the reason why one was refused, stopped or waits |
 | `settings {}` | for a coordinator: how the project lands, to read alone |
 | `chat { branch, after?, project? }` | for @ultimate, and with `project` for Ultimate above all projects: what was said in a finished branch |
@@ -59,6 +61,15 @@ People ask an agent, normally @ultimate. The agent has these tools, `ultimate__b
   by their name, their words passed on from another chat, an automation, another session's agent, a branch's news, a report; none: its starter went on by itself. Nothing of it is the agent's word.
   *Why* is the agent's `why`, in its words for people. The landing's card names as "asked by" the people whose own words *who* holds. Branches from before show neither.
 - **A call cut off by a restart** may have started its branch all the same: `list` before starting it again.
+
+## Files in the context
+
+An agent gets a file whole in its context, without a call to read it and without deciding to, in two ways:
+
+- **For every coordinator of a project:** the setting `files`. Each is read from the coordinator's own folder before each turn, like `AGENTS.md`: an edit counts from the next turn, and a compaction loses none. A heading names them with their size in tokens; the handoff card's system prompt shows each. A new branch whose worktree lacks one after `setup` doesn't start, and says so; one that goes missing later says so in its place in the context, with what to do.
+- **For one handoff:** `start` takes `files`, as crew's `role` does for a helper. They are read in the starter's folder at the call, and follow the brief once, each tagged with its path. A file that can't be read refuses the call; together they may have 200,000 characters. The handoff card shows each beside the brief, folded, with its size.
+
+Paths are relative to the folder they are read in, without `..`; a link inside it is followed. What a file holds stands in that chat: whoever may read the chat reads it, also what git ignores. Every listed file costs its tokens on each turn.
 
 ## Landing
 
@@ -98,7 +109,7 @@ nobody but owners has a role any more. Look over a branch they had a hand in bef
 
 - Every owner gets the question in their Inbox, with the commit, the changed files, the divergence, the commands that will run and the push. The first
   answer counts. An Admin who is no owner isn't asked, and no agent can answer.
-- It names those who had a role and were no owners when it was asked. It also names who wrote last in the session that started the branch. That is a hint, no proof of who asked.
+- It names those who had a role and were no owners when it was asked. It also names the people whose own words, in the session that started the branch, were in the run that started it: typed, a card they answered, or passed on.
 - A yes covers this commit, target, checks, setup, push and `after`. If one of them changes, or the branch submits again, the question is asked anew.
 - A no goes back to the branch in the owner's words. No answer within a week counts as a no.
 - Other submissions don't wait for it.
@@ -125,6 +136,8 @@ Changes pane beside the chat. It isn't there while nothing has changed, in a bra
 - **Every file in the pane starts folded** to its one line; a press on its chevron or on the line's empty room unfolds it, one on its name opens the file as before. Its diff is read only then. What was unfolded stays so, by its
   path, through refreshes, other scopes and layouts, until the pane is closed. New files come in folded; one picked in a list comes unfolded. The number of a file's comments stands in its line. Without this, as where Pi Roam changes a name
   it goes by (`changes-folded.ts`), files start unfolded. There is no key for all of them at once.
+- **Long lines wrap** in both layouts, the numbers and the sign at a line's first row. A key before the layout's turns that off and on again, remembered on that device (`changes-wrap.tsx`). Without
+  it, as where Pi Roam changes a name it goes by, its diffs scroll sideways as before.
 - **Read** when the chat is opened, when a run ends, and every 30 seconds while the agent works and the page is in sight: some git commands on the branch's machine. The pane below reads at the end of a run or with Refresh.
 - **Limits:** the pane opens on what isn't committed, if there is any; Branch in it shows all, and so does a file's press. One commit that merges the target shows all that came with it. After a landing the lander's log has the numbers.
 
@@ -140,11 +153,12 @@ A branch has stopped when its session works no more and nothing of it is on the 
 | A person stopped it | after a minute | nothing |
 | Its landing was refused and it works on that | nothing | nothing |
 
-- **Talking with a person** is no stop: a branch somebody brainstorms with lands nothing yet, and only they can move it. Its last input has to be a person's message, typed in its chat; an agent's, a plugin's, an answer to its question or words passed on from elsewhere don't count. Once its landing was refused it stops as above, also when a person wrote last.
+- **Talking with a person** is no stop: a branch somebody brainstorms with lands nothing yet, and only they can move it. Its last input has to be a person's message, typed in its chat; an agent's, a plugin's, an answer to its question or words passed on from elsewhere don't count. Once its landing was refused, its starter hears as above also when a person wrote last, and no owner is asked.
 - **No stop** is waiting for a person's answer, a test run of `ultimate.crew`, a subagent, a branch it started, or another branch it was said to wait for.
 - **In the Inbox**, **Try again** tells the branch to go on. **Leave it** changes nothing, and nobody is asked about this stop again.
 - **Settling it** is up to whoever started the branch: conclude it, tell its session what to do, or record with `wait` what it waits for. After 10 minutes without that the sidebar calls it stuck.
 - Each stop is told once, also after a restart.
+- **Its model isn't available:** where a plugin offers another (`Fallbacks`; crew's "Fallback" under Model families), the branch is moved to it and goes on instead, and its starter gets a note. If that one fails too, it stops as above.
 
 **Waiting for another branch.** The branch itself or its starter says so with `wait`. It then doesn't count as stopped, and it is woken once the
 other one landed, stopped, was concluded, could not start, or had its session archived or deleted. A refused landing doesn't end the wait, since that branch is trying its repair. Two
@@ -186,6 +200,7 @@ was concluded with. No tool calls, output or pictures, and nothing of its thread
 - A session that a person archived by hand can't be read, also after it was restored.
 - Beside the words its steps are kept too, each tool call with its arguments and result, each cut at 2,000 characters and without what looks like a secret: about 4 KB for each call. Only
   `read_chat` and `search_chats` of `ultimate.crew` read them, for a project's @ultimate and Ultimate, where owners alone read its chat. A chat kept before has none.
+- So are the steps of its helpers and threads, those that finished too: `read_chat` names them in `conversations`. A chat kept before has none.
 
 ## On another machine
 
@@ -210,7 +225,7 @@ By their role in the project:
 | Editor | also conclude those branches, and discard a kept one's work |
 | Admin | also make and configure the repository, and see its folder, worktrees, commands and their output |
 | Owner of the Pi | also say yes to a landing |
-| Ultimate, above the projects | read and change these settings for an owner who asks it to, in that owner's name ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) |
+| Ultimate, above the projects | read these settings, and change them for an owner who asks it to, in that owner's name ([setup](../setup/README.md#a-projects-repository-settings-through-ultimate)) |
 | The project's @ultimate | read and change these settings by itself; while somebody who is no owner has a role in the Pi, only for an owner's own words ([setup](../setup/README.md#a-projects-repository-settings-by-its-ultimate)) |
 | Coordinators | read these settings |
 | The project's agents | start branches; submit, conclude and leave notes from their own; conclude those they started, or have them wait |
@@ -243,7 +258,7 @@ code with the server's rights.
 - **Another program that lands on the same repository** has to take the same lock: SQLite's `BEGIN EXCLUSIVE` on `ultimate-landing.lock.db` in the repository's common git
   directory, held while it compares and moves the target. The lander waits two minutes for it, then the landing fails. Plain git commands don't take it; one in that same instant can leave files staged in
   the checkout. Never delete the file.
-- If a branch still `starting` or in the lander's queue should end, `conclude` says that it can't yet.
+- If a branch still `starting`, queued or landing should end, `conclude` refuses and says so: since when, on which owner's yes it lands where one was asked, and that a landing is taken back afterwards with a revert in a new branch.
 
 ## For other plugins
 

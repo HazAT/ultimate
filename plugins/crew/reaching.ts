@@ -11,9 +11,12 @@ const automation = (verb: string) => agentTool(ScheduleKind.name, verb);
 /** Pi Roam's list of the sessions an agent may write to, whose names are not everybody's. */
 export const LIST = message("list");
 
+/** Pi Roam's tool that writes to another session. */
+export const SEND = message("send");
+
 const RIGHTS: Readonly<Record<string, Right>> = {
 	[message("answer")]: "read",
-	[message("send")]: "send",
+	[SEND]: "send",
 	[message("stop")]: "stop",
 };
 /** An automation writes to its session later, so making, changing or running one is writing there. */

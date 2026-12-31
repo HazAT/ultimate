@@ -134,6 +134,7 @@ const s = sheet(
 }
 
 .table {
+	container-type: inline-size;
 	margin: 0;
 	padding: 0;
 	border: 1px solid var(--semantic-color-border-secondary);
@@ -163,6 +164,51 @@ const s = sheet(
 
 .row[data-columns="end"] {
 	grid-template-columns: 24px minmax(0, 1fr) auto auto;
+}
+
+/* A second value beside the picker, in a column of its own: a model's speed. */
+.row[data-columns="aside"] {
+	grid-template-columns: 24px minmax(9rem, 1fr) minmax(0, 2fr) 6rem 7rem;
+}
+
+.aside {
+	display: flex;
+	min-inline-size: 0;
+}
+
+.th .aside {
+	padding-inline: 8px;
+}
+
+/* A key that steps through a value's few choices; taken (not the first), in Ultimate's colour. */
+.step {
+	min-block-size: 24px;
+	padding: 0 8px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--u-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.step:hover {
+	background: color-mix(in oklab, var(--u-secondary) 70%, var(--semantic-color-text-primary));
+}
+
+.step[aria-pressed="true"] {
+	border-color: color-mix(in oklab, var(--u-brand) 40%, transparent);
+	background: color-mix(in oklab, var(--u-brand) 14%, transparent);
+	color: var(--u-brand);
+}
+
+.step[aria-pressed="true"]:hover {
+	background: color-mix(in oklab, var(--u-brand) 24%, transparent);
+}
+
+.step:disabled {
+	cursor: default;
 }
 
 .th {
@@ -302,6 +348,42 @@ const s = sheet(
 	border-block-start: 1px solid var(--semantic-color-border-secondary);
 }
 
+/* A table with a second value, too narrow for it (a phone, a settings pane): two lines a row, who and the mark, then the value
+ * and the second one; no header. */
+@container (width < 40rem) {
+	.row[data-columns="aside"] {
+		grid-template-columns: 24px minmax(0, 1fr) auto 6rem;
+		grid-template-rows: auto auto;
+		row-gap: 4px;
+		padding-block: 8px;
+	}
+
+	.row[data-columns="aside"] > .pick {
+		grid-row: 2;
+		grid-column: 2 / 4;
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.row[data-columns="aside"] > .aside {
+		grid-row: 2;
+		grid-column: 4;
+		justify-content: end;
+	}
+
+	.row[data-columns="aside"] > .mark {
+		grid-row: 1;
+		grid-column: 3 / 5;
+	}
+
+	.th[data-columns="aside"] {
+		display: none;
+	}
+
+	.th[data-columns="aside"] + .row {
+		border-block-start: 0;
+	}
+}
+
 /* A phone: two lines a row, who and the mark, then the value; no header. */
 @media (width < 48rem) {
 	.row {
@@ -418,8 +500,13 @@ export function Table({
 }: {
 	readonly title: ReactNode;
 	readonly hint?: ReactNode;
-	/** Who, value (model and thinking), where it is set; left out on a phone. */
-	readonly columns?: { readonly who: string; readonly value: readonly string[]; readonly set: string };
+	/** Who, value (model and thinking), the rows' `aside` where they have one, where it is set; left out on a phone. */
+	readonly columns?: {
+		readonly who: string;
+		readonly value: readonly string[];
+		readonly aside?: string;
+		readonly set: string;
+	};
 	readonly children: ReactNode;
 	readonly data?: Readonly<Record<`data-${string}`, string>>;
 }) {
@@ -431,7 +518,11 @@ export function Table({
 			</h3>
 			<ul className={s.table}>
 				{columns === undefined ? null : (
-					<li aria-hidden className={`${s.row} ${s.th}`}>
+					<li
+						aria-hidden
+						className={`${s.row} ${s.th}`}
+						data-columns={columns.aside === undefined ? undefined : "aside"}
+					>
 						<span />
 						<span>{columns.who}</span>
 						<span className={s.pick}>
@@ -439,6 +530,7 @@ export function Table({
 								<span key={each}>{each}</span>
 							))}
 						</span>
+						{columns.aside === undefined ? null : <span className={s.aside}>{columns.aside}</span>}
 						<span>{columns.set}</span>
 					</li>
 				)}
@@ -491,8 +583,8 @@ export function Line({
 export type SetAt = "pi" | "changed" | "none";
 
 /**
- * A row of a table: its sign, its name with a line in mono, then `value` (a picker in its column) and `set`, where it is
- * set; or `set` and `end` at its end, as a switch.
+ * A row of a table: its sign, its name with a line in mono, then `value` (a picker in its column), `aside` (a second value
+ * in a column of its own, where the table has one) and `set`, where it is set; or `set` and `end` at its end, as a switch.
  */
 export function Row({
 	Sign,
@@ -500,6 +592,7 @@ export function Row({
 	name,
 	line,
 	value,
+	aside,
 	set,
 	end,
 	data,
@@ -510,12 +603,18 @@ export function Row({
 	readonly name: ReactNode;
 	readonly line?: ReactNode;
 	readonly value?: ReactNode;
+	/** `null`: the table has the column, and this row nothing in it. */
+	readonly aside?: ReactNode;
 	readonly set?: { readonly at: SetAt; readonly text: string };
 	readonly end?: ReactNode;
 	readonly data?: Readonly<Record<`data-${string}`, string>>;
 }) {
 	return (
-		<li className={s.row} data-columns={end === undefined ? undefined : "end"} {...data}>
+		<li
+			className={s.row}
+			data-columns={end !== undefined ? "end" : aside !== undefined ? "aside" : undefined}
+			{...data}
+		>
 			<span className={s.sign} data-whole={whole ? "" : undefined}>
 				<Sign />
 			</span>
@@ -524,6 +623,7 @@ export function Row({
 				{line === undefined ? null : <span className={s.line}>{line}</span>}
 			</span>
 			{end === undefined ? <span className={s.pick}>{value}</span> : null}
+			{aside === undefined ? null : <span className={s.aside}>{aside}</span>}
 			{set === undefined ? (
 				<span />
 			) : (
@@ -533,5 +633,41 @@ export function Row({
 			)}
 			{end}
 		</li>
+	);
+}
+
+/**
+ * A key that steps through `choices` (two or three), showing the one taken; the first is the plain one, the others stay
+ * down. `title` says what is taken and what a press takes. None: read only.
+ */
+export function Step<T extends string>({
+	choices,
+	value,
+	label,
+	title,
+	onChange,
+	data,
+}: {
+	readonly choices: readonly T[];
+	readonly value: T;
+	readonly label: (choice: T) => string;
+	readonly title: (now: T, next: T) => string;
+	readonly onChange: ((next: T) => void) | undefined;
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+}) {
+	const next = choices[(choices.indexOf(value) + 1) % choices.length]!;
+	return (
+		<button
+			aria-pressed={value !== choices[0]}
+			className={s.step}
+			data-ultimate-key=""
+			disabled={onChange === undefined}
+			onClick={onChange && (() => onChange(next))}
+			title={title(value, next)}
+			type="button"
+			{...data}
+		>
+			{label(value)}
+		</button>
 	);
 }

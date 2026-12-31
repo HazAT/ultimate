@@ -14,11 +14,13 @@ import {
 	type Static,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { givesTo, ServerRuntime, SessionAccess, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, SessionAccess, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { isStanding } from "../agent/contract.server.ts";
+import { ownWorker } from "../shared/admit.ts";
 import { raise } from "../shared/raise.ts";
+import { OpenAsks } from "./contract.server.ts";
 import { ASK, Ask, type AskId, AskRequest, AskToolsKind, gist } from "./contract.ts";
 import { Asks } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
@@ -41,6 +43,19 @@ export default defineFacet((host, self) => {
 	serveToDos(host);
 	serveAsks(host);
 	serveAsk(host);
+	host.serve(OpenAsks, (_params, self) => {
+		const asks = self.get(AskStore, {});
+		const todos = self.get(TodoStore, {});
+		return {
+			of: async (mine, ctx) => [
+				...(await asks.open(mine, ctx)).map(({ asked }) => ({
+					kind: "question" as const,
+					text: gist(asked.text, asked.questions),
+				})),
+				...(await todos.open(mine, ctx)).map(({ title }) => ({ kind: "to-do" as const, text: title })),
+			],
+		};
+	});
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(AskStore, {})).forget({ session }, ctx);
 		await (await ctx.get(TodoStore, {})).forget({ session }, ctx);
@@ -175,14 +190,6 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 					}, ctx),
 			};
 		},
-		{
-			admit: ({ session }, principal, self) => {
-				const refused = deny("ask: a session's own agents only");
-				if (principal.kind !== "worker" || principal.session !== session) return constant(refused);
-				return self.derive([givesTo(self, session, { kind: "agent", session })], ([given]) =>
-					Object.hasOwn(given, session) ? allow({}) : refused,
-				);
-			},
-		},
+		{ admit: ownWorker },
 	);
 }

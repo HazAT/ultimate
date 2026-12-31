@@ -51,16 +51,18 @@ import { nearest } from "../shared/things.ts";
 import { serveCrossMentions, serveCrossWorker } from "./at-worker.ts";
 import { commandLimit } from "./command-limit.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
-import { FamiliesKind } from "./families.ts";
+import { FamiliesKind, familyOf, type RowName } from "./families.ts";
 import { serveHands } from "./hands-worker.ts";
 import { link, serveLinkWorker, unlink, writeLinked } from "./link-tools.ts";
+import { maskedOutput } from "./masked.ts";
 import { memoryWords } from "./memory.ts";
 import { needsOf } from "./needs.ts";
-import { AgentsOf, Reach, Working } from "./own.ts";
+import { AgentsOf, ModelOf, Reach, Working } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
 import {
 	EDITING_PRINCIPLES,
 	GLOBAL_PRINCIPLES,
+	GLOBAL_SIDE,
 	NO_EDITS,
 	ownHelpers,
 	PRINCIPLES,
@@ -69,12 +71,24 @@ import {
 	sideText,
 	TEST,
 	UNKNOWN_PROJECT,
+	UNREACHED,
 } from "./prompt.ts";
-import { LIST, targetsOf } from "./reaching.ts";
+import { LIST, SEND, targetsOf } from "./reaching.ts";
 import { EDIT } from "./roles.ts";
 import { draftForUltimate } from "./side-tool.ts";
+import { firstEntries, speedHook } from "./speed.ts";
 import { standingOf } from "./standing.ts";
-import { crewTools, passOn, readChat, searchChats, setFamilies } from "./tools.ts";
+import { taskOf } from "./told.ts";
+import {
+	crewTools,
+	passOn,
+	readChat,
+	reportUp,
+	searchChats,
+	setFamilies,
+	ultimateMemory,
+	ultimateOverview,
+} from "./tools.ts";
 
 const PRINCIPLES_KEY = "principles";
 const OWN_KEY = "project_helpers";
@@ -88,6 +102,9 @@ const LOAD_MS = 10_000;
 
 /** How long the server may take to say who asked and what they may do elsewhere, in ms. */
 const REACH_MS = 30_000;
+
+/** How Pi Roam's refusal of a message to a session that takes only replies reads. */
+const REPLIES_ONLY = "takes only replies";
 
 /** The call a hook is asked about, as the server looks it up. */
 const callOf = ({ conversationId, taskId }: HookApi) => ({
@@ -183,6 +200,29 @@ export default defineFacet((host, self) => {
 			return global;
 		};
 
+		/** Whether this session was a side chat beside the global @ultimate when last asked: its tools follow it. */
+		const beside = part.writable(false);
+		/** Whether it is one now: who reads it may change, so asked each time. The server asks again at each of its tools' calls. */
+		const besideGlobal = async (context: Context) => {
+			const now = await reach(async (at, ctx) => at.besideGlobal({}, ctx), context);
+			beside.set(now);
+			return now;
+		};
+		part.onLive(async (ctx) => {
+			try {
+				if ((await standing()) === "none") await besideGlobal(ctx);
+			} catch (error) {
+				if (!ctx.abortSignal?.aborted) reportError("crew: whether this is a side chat beside Ultimate", error, ctx);
+			}
+		});
+
+		/** The way on for a message Pi Roam refused, whose words name no reason; none unless it went to this project's @ultimate. */
+		const wayOn = (to: unknown) => {
+			const ultimate = ultimateOf(held.value)?.session.value;
+			if (ultimate === undefined || ultimate === null || to !== ultimate || ultimate === session) return undefined;
+			return UNREACHED;
+		};
+
 		/** The principles, for main conversations of a project with @ultimate. */
 		const principles = section(PRINCIPLES_KEY, async ({ conversationId, shown }, context) => {
 			if (isSubagent(conversationId)) return undefined;
@@ -224,7 +264,20 @@ export default defineFacet((host, self) => {
 			if (isSubagent(conversationId)) return undefined;
 			const now = await standing();
 			if (now === undefined) return shownText(shown, SIDE_KEY);
-			if (now !== "member") return undefined;
+			// Moved into a project: no longer beside Ultimate.
+			if (now !== "none") beside.set(false);
+			if (now !== "member" && now !== "none") return undefined;
+			if (now === "none") {
+				try {
+					return (await besideGlobal(context)) ? GLOBAL_SIDE : undefined;
+				} catch (error) {
+					// Told only where owners alone read it: not known, not told.
+					context.abortSignal?.throwIfAborted();
+					beside.set(false);
+					reportError("crew: whether this is a side chat beside Ultimate; not told", error, context);
+					return undefined;
+				}
+			}
 			try {
 				if (repository() === undefined) {
 					if (!(await listed(RepositoryKind.name))) return sideText(false);
@@ -239,8 +292,50 @@ export default defineFacet((host, self) => {
 			}
 		});
 
+		/** A helper's family's row, by its conversation: what it was started as stays. */
+		const helperRows = new Map<string, readonly RowName[]>();
+		/** The rows whose speed counts for a request: a helper's family, @ultimate's or a coordinator's. */
+		const rowsOf = async (api: HookApi, context: Context): Promise<readonly RowName[]> => {
+			if (isSubagent(api.conversationId)) {
+				const key = conversationKey(api.conversationId);
+				const known = helperRows.get(key);
+				if (known !== undefined) return known;
+				const role = taskOf(await firstEntries(api, context))?.role;
+				const family =
+					role === undefined
+						? null
+						: (familyOf(role) ??
+							(await runtime.host.root(
+								async (ctx) => (await ctx.get(ModelOf, { session })).family({ role }, ctx),
+								withAbortSignal(AbortSignal.timeout(LOAD_MS), context),
+							)));
+				const rows = family === null ? [] : [family];
+				helperRows.set(key, rows);
+				return rows;
+			}
+			const now = await standing();
+			if (now === "ultimate" || (now === "none" && (await isGlobal(context)))) return ["ultimate"];
+			const branch = branchHere();
+			// Moved to the fallback, it runs on that row's model.
+			return branch && isCoordinator(branch) ? ["coordinator", "coordinatorFallback"] : [];
+		};
+
 		part.contribute(HarnessPlugins, [
 			memoryWords(),
+			maskedOutput(),
+			defineExtension({
+				name: crewPlugin.id("speed"),
+				hooks: [
+					speedHook({
+						rows: rowsOf,
+						held: () => {
+							const at = nearestOf(held.value, FamiliesKind);
+							const read = at && withTicks(at.ref, "read");
+							return read && { families: read.families.value, speeds: read.speeds.value };
+						},
+					}),
+				],
+			}),
 			commandLimit((conversation) => {
 				const told = withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT);
 				runtime.host
@@ -275,7 +370,17 @@ export default defineFacet((host, self) => {
 							return why === "" ? undefined : { block: why };
 						},
 						// Pi Roam names every session of the agent network, whoever asks. A throw here would let them through.
-						afterTool: async ({ name }, result, api, context) => {
+						afterTool: async ({ name, arguments: args }, result, api, context) => {
+							if (name === SEND && result.isError === true) {
+								// Pi Roam's words where @ultimate takes only replies (`agent-to-agent/rules.ts`).
+								const refused = result.diagnostics?.some(({ message }) => message.includes(REPLIES_ONLY));
+								const way = refused ? wayOn(args.session) : undefined;
+								if (way === undefined) return undefined;
+								const diagnostics = result.diagnostics?.map((each) =>
+									each.message.includes(REPLIES_ONLY) ? { ...each, message: `${each.message}. ${way}` } : each,
+								);
+								return { ...result, diagnostics };
+							}
 							if (name !== LIST || result.isError === true) return undefined;
 							try {
 								const { sessions, ...rest } = result.structuredOutput as ListPage;
@@ -334,10 +439,20 @@ export default defineFacet((host, self) => {
 					...(mine ? [againWhen([mine], isCoordinator)] : []),
 					...(ultimate ? [againWhen([ultimate], passes)] : []),
 					...(global ? [againWhen([global], passes)] : []),
+					againWhen([beside], (now) => now),
 					...side,
 				),
 				tools: [
 					...draft,
+					...(beside.value && !passes()
+						? [
+								readChat(session),
+								searchChats(session),
+								ultimateMemory(session),
+								ultimateOverview(session),
+								reportUp(session),
+							].map((tool) => switched(tool, nearest, () => nearestOf(held.value, CrewToolsKind)?.thing))
+						: []),
 					...(passes()
 						? [
 								passOn(session),

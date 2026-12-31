@@ -22,7 +22,7 @@ By the role at @ultimate's session:
 | Start one, also hands-off | no | yes | yes |
 | End one, turn hands-off on or off | no | those they started or are hands-off for | all |
 
-- **Only a signed-in person starts a goal, turns hands-off on or ends one unfinished.** @ultimate can start one only for the person whose typed message it answers, and only if nobody else's words
+- **Only a signed-in person starts a goal, turns hands-off on or ends one unfinished.** @ultimate can start one only for the person whose typed message it answers, or whose words another session passed on, and only if nobody else's words
   are in that run: no automation, report, other session's message, answer to a question, or press. Else it proposes one.
 - **@ultimate alone** sets criteria, records decisions, pauses and finishes. It can finish a goal as met only once every criterion is.
 - **Hands-off gives no right.** A landing that needs an owner's yes still needs it.

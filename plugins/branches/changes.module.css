@@ -215,3 +215,39 @@
 		}
 	}
 }
+
+/* The key that wraps them: taken, it is filled as the layout's choice is. */
+.wrapKey:not([aria-pressed="true"]) {
+	color: var(--semantic-color-icon-secondary);
+}
+
+.wrapKey[aria-pressed="true"]::before {
+	--icon-button-fill: var(--semantic-color-background-fill-secondary);
+	--icon-button-fill-hover: var(--semantic-color-background-fill-secondary-hover);
+}
+
+/* Pi Roam's diffs wrapped (`changes-wrap.tsx`): a row as wide as the pane, its code wrapping in its own column, so a long line
+ * goes on under its text, and its numbers and sign stand at its first line. */
+[data-ultimate-wrap] [data-vcs-diff] {
+	& > span {
+		inline-size: 100%;
+	}
+
+	& [data-change] {
+		white-space: pre-wrap;
+
+		& > * {
+			align-self: start;
+		}
+
+		& > :last-child {
+			min-inline-size: 0;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	& [data-vcs-hunk] {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+}

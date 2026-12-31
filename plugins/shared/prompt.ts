@@ -37,6 +37,8 @@ export function shownSections(sections: readonly Part[]) {
 	const shown = sections.filter(({ name }) => name !== HEADING);
 	const files = shown.map(({ name }) => name).filter((name) => name.startsWith("/"));
 	return shown.map((part) => {
+		// A project's file for coordinators (`handed.ts`) is named by its path in the worktree.
+		if (part.name.startsWith("./")) return { part, label: part.name.slice(2), where: "" };
 		if (!part.name.startsWith("/")) return { part, label: part.name, where: "" };
 		const folders = part.name.split("/");
 		const label = folders.pop()!;

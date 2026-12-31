@@ -14,6 +14,7 @@ const SWITCHES = [
 	"pi__public_address__address",
 	"pi__sessions__defaults",
 	"pi__tools__coding",
+	"ultimate__agent__feedback",
 	"ultimate__ask__tools",
 	"ultimate__unread__tools",
 ];

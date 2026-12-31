@@ -24,6 +24,9 @@ Each step fills what is empty, once, and leaves alone what somebody chose. Cut o
 - **Ultimate can't be removed.** Archived, its session comes back; deleted, there is a new one with the same memory. An owner can switch the plugins off.
 - **It stays Admin of the whole Pi.** Each look, and every change of who is Admin there, gives the session of Ultimate above all projects (one made by hand too) that role back where it lost it, as the Pi's own owner; not after `ultimate undo`,
   and never to a project's @ultimate. Where that fails, it and every @ultimate are told in their `<now>`, with the fix: `ultimate repair` in a terminal, which runs the same now and says what it found and did.
+- **A Private @ultimate is named, never opened.** Pi Roam makes a session Private when its agents get a role or an Admin elevation outside it, and keeps it so after they are gone. While a
+  project's @ultimate is Private, it and Ultimate above all projects read in their `<now>` what still holds it (roles at places, elevations; a role on a single thing it can't see), and
+  the steps to open it after an owner's yes. Each reads it at its next run: nothing wakes either for it, and coordinators can't write to a Private @ultimate.
 
 ## The functions' model
 
@@ -153,8 +156,8 @@ push, target, isolation, `preview` and `after`, with `ultimate__agent__global__r
 **The server holds:**
 
 - Only Ultimate's own session reaches other projects' settings, and none of its helpers does.
-- The message or answered card this run answers is an owner's own, with nothing else among them: no other person's, session's or automation's message, and no report of a helper, a test or a branch either.
-  That goes for reading too. If one came in between, ask once more.
+- For a change, the message or answered card this run answers is an owner's own, with nothing else among them: no other person's, session's or automation's message, and no report of a helper, a test or a branch either.
+  If one came in between, ask once more. Reading needs none of that, as said above.
 - It is done as that owner, by the call the page makes: their Admin at the project and Use of This device count, and what the page refuses is refused, such as a branch or a remote that isn't there.
 - A project that owner can't open counts as not there. One without a repository of its own is refused, and so is a name several have.
 
@@ -181,7 +184,7 @@ sessions people start there. The project's own skills stay. Ultimate above all p
 
 ## Who may do what
 
-- Only an owner's own new project, or an owner's message in Ultimate's chat, sets one up. A schedule, a report, another session's message or somebody who is no owner can't.
+- Only an owner's own new project, or an owner's own message or answered card in Ultimate's chat, sets one up, as with the other setup tools. A schedule, a report, another session's message or somebody who is no owner can't; nor may any of them stand beside the owner's words in that run, except a report of Ultimate's own work.
 - It acts as that owner, through the same calls the page makes, so each plugin checks them as it does people.
 - The server doesn't check whether the message really named that folder. The answer names it.
 - **Ultimate's session is Admin of the whole Pi.** The installer's `undo` takes that away first, gives projects the home folder's skills again, and then removes the plugins. Its answer says whether the Pi's or a project's settings have a model provider of Claude Code's, whose plugin then stays. If its session is in an archived project, `undo` says so and stops: restore that project first.

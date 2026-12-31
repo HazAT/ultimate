@@ -1,0 +1,206 @@
+/* A group of projects: a row as a project's, one and a half cells, its sign the colours of its projects, then
+ * its projects as they stand anywhere else. On a phone two cells, one finger high. */
+.group {
+	display: flex;
+	flex-direction: column;
+}
+
+.head {
+	box-sizing: border-box;
+	display: grid;
+	grid-template-columns: var(--mark) minmax(0, 1fr) auto;
+	column-gap: 0.75rem;
+	align-items: center;
+	inline-size: 100%;
+	min-block-size: calc(1.5 * var(--u-cell));
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
+	border-block: 1px solid var(--u-line);
+	margin-block-end: -1px;
+	background: var(--u-sidebar);
+	color: var(--semantic-color-text-primary);
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.head[draggable]:hover {
+		background: color-mix(in oklab, var(--u-accent) 60%, var(--u-sidebar));
+	}
+}
+
+/* Its projects' colours, as large as a project's sign: two side by side, the first of three down the whole left. */
+.mosaic {
+	display: grid;
+	grid-auto-flow: column;
+	grid-template-rows: 1fr 1fr;
+	gap: 1px;
+	inline-size: 1.3125rem;
+	block-size: 1.3125rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	overflow: hidden;
+}
+
+.mosaic:is([data-count="1"], [data-count="2"]) {
+	grid-template-rows: 1fr;
+}
+
+.mosaic[data-count="3"] > :first-child {
+	grid-row: span 2;
+}
+
+.mosaic > span {
+	background: light-dark(oklch(0.48 0.12 var(--hue)), oklch(0.72 0.1 var(--hue)));
+}
+
+/* The fold, as a project's: Elanor's compact icon button on the sign's column, the sign at rest and the caret in its place
+ * while the row is hovered or the fold has the keyboard's focus. A finger has no pointer to bring it: the sign stays, and
+ * a press anywhere on the row folds. */
+.lead {
+	justify-self: center;
+	color: var(--semantic-color-icon-secondary);
+}
+
+span.lead {
+	display: inline-flex;
+}
+
+.caret {
+	display: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.caret > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.lead[aria-expanded="false"] > .caret {
+	rotate: -90deg;
+}
+
+.lead:focus-visible > .mosaic {
+	display: none;
+}
+
+.lead:focus-visible > .caret {
+	display: inline-flex;
+}
+
+@media (hover: hover) {
+	.head:hover .lead > .mosaic {
+		display: none;
+	}
+
+	.head:hover .lead > .caret {
+		display: inline-flex;
+	}
+}
+
+/* What somebody named: sans, in the weight of a project's name. */
+.name {
+	overflow: hidden;
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / 1.25rem var(--semantic-font-family-ui);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* As a project's end: its marks, then how many it holds where a project says its age, then the blue dot. */
+.end {
+	display: flex;
+	align-items: center;
+}
+
+/* At least as wide as ⋯, which takes its place: a number of one digit leaves the marks before it in sight. */
+.number {
+	min-inline-size: var(--semantic-dimension-size-icon);
+	color: var(--u-faint);
+	text-align: end;
+	font: 400 var(--semantic-typography-ui-tertiary-font-size) / var(--fact) var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+}
+
+/* ⋯ as on a project's row: with a pointer it shows on a hover, on the keyboard's focus or while its menu is open, in the
+ * place of the last of the end alone, or of the number and the blue dot after it; on a phone always, after them. */
+.more {
+	flex: none;
+}
+
+@media (hover: hover) and (width >= 48rem) {
+	.end {
+		display: grid;
+		justify-items: end;
+	}
+
+	.end > * {
+		grid-area: 1 / 1;
+	}
+
+	.more {
+		margin-inline-end: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
+		opacity: 0;
+	}
+
+	.head:is(:hover, :has(:focus-visible)) .more,
+	.more[data-popup-open] {
+		opacity: 1;
+	}
+
+	.head:is(:hover, :has(:focus-visible), :has([data-popup-open]))
+		.end
+		> :first-child
+		> :is(:last-child, .number:has(+ :last-child)) {
+		opacity: 0;
+	}
+}
+
+@media (hover: none), (width < 48rem) {
+	.more {
+		min-block-size: var(--semantic-dimension-size-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		margin-inline-end: calc(-1 * var(--rail-row-end));
+	}
+}
+
+/* Remove group, as a row menu's removal: the danger colour, its icon too. */
+.danger,
+.danger svg {
+	color: var(--semantic-color-text-negative);
+}
+
+/* As a square at a project's name: its size is given there, by the row of them. */
+.working {
+	--dot: var(--semantic-color-text-secondary);
+	--square: 0.4375rem;
+}
+
+.field {
+	box-sizing: border-box;
+	min-inline-size: 0;
+	block-size: 1.5rem;
+	margin: 0;
+	padding: 0 0.25rem;
+	border: 1px solid var(--u-brand);
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: none;
+	background: var(--u-background);
+	color: var(--semantic-color-text-primary);
+	font: 600 var(--semantic-typography-ui-secondary-font-size) / 1.25rem var(--semantic-font-family-ui);
+}
+
+.head:has(> .field) {
+	grid-template-columns: var(--mark) minmax(0, 1fr);
+}
+
+@media (width < 48rem) {
+	.head {
+		min-block-size: calc(2 * var(--u-cell));
+	}
+
+	.field {
+		block-size: 2rem;
+		font-size: 1rem;
+	}
+}

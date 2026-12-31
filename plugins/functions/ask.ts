@@ -11,8 +11,10 @@ import {
 	until,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
+	type ClassifierAnswer,
 	type ClassifierModel,
 	type ClassifierQuestion,
 	type Model,
@@ -22,7 +24,6 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { Holding, InterfaceHeld, OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { ModelProviderRequests } from "@earendil-works/pi-roam/v1/worker/providers";
-import type { FunctionAnswer, FunctionCall } from "./contract.worker.ts";
 import { mask } from "./mask.ts";
 import { type Plan, Plans } from "./own.ts";
 import { functionsPlugin } from "./plugin.ts";
@@ -34,6 +35,20 @@ const SLOW = 20_000;
 const SENT = 4_000;
 /** How much a model without thinking may write, in tokens. */
 const TOKENS = 1_000;
+
+/** A call of a function on a session's worker. */
+export type FunctionCall = {
+	readonly name: string;
+	/** What it is about: secrets are blanked, and only the start is sent. */
+	readonly input: string;
+	/** Whose cost it is, and whose provider counts for a Private session. */
+	readonly conversation: ConversationKey;
+	/** What the calling plugin adds to the function's prompt; never another's words, as those of `input` may be. */
+	readonly about?: string;
+};
+export type FunctionAnswer =
+	| { readonly kind: "text"; readonly text: string }
+	| { readonly kind: "classify"; readonly answer: ClassifierAnswer };
 
 type Asked = Omit<FunctionCall, "conversation"> & {
 	readonly chat: string | undefined;
@@ -54,7 +69,7 @@ function sent(input: string): string {
 
 export const asking =
 	({ session, held, code }: Around) =>
-	async ({ name, input, about, choices, chat, record }: Asked, ctx: Ctx<PiRoamPrincipal>): Promise<FunctionAnswer> => {
+	async ({ name, input, about, chat, record }: Asked, ctx: Ctx<PiRoamPrincipal>): Promise<FunctionAnswer> => {
 		const plans = await ctx.get(Plans, { session });
 		const plan = await plans.plan({ name, ...(chat === undefined ? {} : { chat: chat as never }) }, ctx);
 		if (plan.kind === "refused") throw refusal(plan.why);
@@ -66,7 +81,7 @@ export const asking =
 		// Until the session has the model, a failure says nothing of it: other sessions may well get their answer.
 		let isOfModel = false;
 		try {
-			const { answer, usage, key } = await request(plan, input, choices, signal);
+			const { answer, usage, key } = await request(plan, input, signal);
 			await ended(null);
 			if (usage !== undefined)
 				await record.durable.commit((tx) => recordUsage(tx, record.id, "models", key, usage), ctx);
@@ -79,14 +94,7 @@ export const asking =
 			throw refusal(why);
 		}
 
-		async function request(
-			plan: Exclude<Plan, { kind: "refused" }>,
-			input: string,
-			choices: FunctionCall["choices"],
-			signal: AbortSignal,
-		) {
-			if (plan.kind === "classify" && choices !== undefined && plan.question.type !== "choice")
-				throw new Error("Only a function that chooses takes choices.");
+		async function request(plan: Exclude<Plan, { kind: "refused" }>, input: string, signal: AbortSignal) {
 			const bounded = withAbortSignal(signal, ctx);
 			// Nothing is held yet in a session that was only just woken for this.
 			const holds = await until(held, (now) => now !== undefined, bounded);
@@ -116,10 +124,7 @@ export const asking =
 			};
 			if (plan.kind === "classify") {
 				if (by.classify === undefined) throw new Error("The model's provider classifies nothing.");
-				const { question } = plan;
-				const asked = (
-					question.type === "choice" ? { ...question, criteria: { ...question.criteria, ...choices } } : question
-				) as ClassifierQuestion;
+				const asked = plan.question as ClassifierQuestion;
 				const result = await by.classify(
 					{ ...(found as unknown as ClassifierModel<string>), ...place },
 					{ state: { input: sent(input) }, questions: { answer: asked } },

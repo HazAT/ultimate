@@ -16,7 +16,6 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import {
 	People,
-	RequestOutcomeOf,
 	ServerRuntime,
 	serveRequestTypes,
 	thingServer,
@@ -138,13 +137,6 @@ export default defineFacet((host, self) => {
 						// Moved to another project since: its automations go along.
 						if (list !== null) await store.rehome({ session, list }, root);
 						return list;
-					}, ctx),
-				answerers: ({ request }, ctx) =>
-					runtime.value.host.root(async (root) => {
-						const { value } = (await root.get(RequestOutcomeOf, { request })).outcome;
-						if (value.kind !== "resolved")
-							throw forbidden("automations: nobody can say who answered this question");
-						return value.answers.map(({ person }) => person);
 					}, ctx),
 				nudge: (_args, ctx) =>
 					runtime.value.host.root(async (root) => {

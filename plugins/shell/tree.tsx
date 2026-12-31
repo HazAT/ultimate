@@ -38,6 +38,7 @@ import { messages } from "./messages.ts";
 import type { Fold } from "./on-top.ts";
 import { byNeed, foldedOf, helpersOf } from "./order.ts";
 import { useOwnNames } from "./own-names.ts";
+import { useTellGroup } from "./project-groups.tsx";
 import {
 	type Global,
 	type Ours,
@@ -95,6 +96,8 @@ type BlockProps = {
 	readonly here: boolean;
 	readonly fold: Fold;
 	readonly turn: (project: WorkspaceId) => void;
+	/** Hidden in its folded group. */
+	readonly shut?: boolean;
 };
 
 /** Memoized: a session that says something new draws only its own project again. */
@@ -106,6 +109,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 	here,
 	fold,
 	turn,
+	shut = false,
 }: BlockProps) {
 	const { t } = useMessages(messages);
 	const { row, look, ultimate, memory, github, branches, lander, goal, specialists, specialistsThing } = project;
@@ -339,6 +343,16 @@ export const ProjectBlock = memo(function ProjectBlock({
 		0,
 		...seen.map(({ presence }) => (presence.kind === "present" ? presence.touchedAt : 0)),
 	);
+	useTellGroup(row.workspace, {
+		working: atWorkNow.some(({ working }) => working),
+		waits: atWorkNow.reduce((sum, { waits }) => sum + waits, 0),
+		news:
+			leadNew ||
+			forYouIn(
+				unreads,
+				seen.map(({ workspace }) => workspace),
+			).news > 0,
+	});
 	const head = {
 		forYou: { waits: 0, news: rest.news + (leadNew ? (leadForYou?.news ?? 0) : 0) },
 		fresh: leadNew,
@@ -364,7 +378,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 		);
 	};
 	const line = itemsOf(shown.flying);
-	// Not at the sidebar's least detail, as the global Ultimate's.
+	// Not at the sidebar's least detail; the global Ultimate's are.
 	const sessions = model.thingsShown === "none" ? [] : shown.others.flatMap((session) => others.get(session) ?? []);
 	const landing = itemsOf(shown.handed);
 	const landed = itemsOf(shown.landed);
@@ -398,9 +412,11 @@ export const ProjectBlock = memo(function ProjectBlock({
 					className={styles.project}
 					data-ultimate-here={here ? "" : undefined}
 					data-ultimate-project={row.workspace}
+					hidden={shut}
 				>
 					<div
 						className={styles.projectRow}
+						data-ultimate-project-head=""
 						data-ultimate-lead={lead === undefined || (quiet && !marked) ? undefined : ""}
 						data-ultimate-tree={open && !bare ? "" : undefined}
 						style={{ "--hue": look.hue } as CSSProperties}
@@ -685,9 +701,9 @@ export function GlobalRow({
 	const standingModel = useStandingModel(model, pi, memory, "globalMemory", automations);
 	const level = places.source.useLevel(places.root, places.rootPath);
 	const pins = useShownPins();
-	// As a project's sessions: not at the sidebar's least detail.
+	// At every detail, unlike a project's sessions: one-off questions beside its long chat (its memory still waits for more).
 	const loose =
-		level.kind !== "ready" || places.thingsShown === "none"
+		level.kind !== "ready"
 			? []
 			: places
 					.level(level.value)
@@ -700,7 +716,7 @@ export function GlobalRow({
 		<AskingNow value={asking}>
 			<div className={styles.global} data-ultimate-global={row.workspace}>
 				<Standing
-					add={<NewSession className={tree.inHead} model={places} project={pi} />}
+					add={<NewSession className={tree.inHead} everyDetail model={places} project={pi} />}
 					model={standingModel}
 					row={row}
 				/>

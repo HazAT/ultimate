@@ -56,9 +56,8 @@ import {
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { Judges } from "../automations/contract.worker.ts";
 import { readCommand } from "../shared/command-words.ts";
-import { asking } from "./ask.ts";
+import { asking, type FunctionAnswer, type FunctionCall } from "./ask.ts";
 import { FunctionsKind, Lines, NO_SETTINGS, type Settings } from "./contract.ts";
-import { type CallFunction, type FunctionCall, Functions } from "./contract.worker.ts";
 import { cutCommand, cutScript } from "./cut.ts";
 import { Asked, ModelSet, Plans, SET_MODEL, Wanted } from "./own.ts";
 import { functionsPlugin } from "./plugin.ts";
@@ -108,7 +107,6 @@ function toExplain({ name, arguments: args, parent }: ToolHookCall): string | un
 }
 
 export default defineFacet((host) => {
-	host.serve(Functions, { compose: (table) => [...table][0]?.value });
 	contribute(host, functionsPlugin.id("agent"), (part) => {
 		const { session, host: chord } = part.registry(WorkerRuntime).value;
 		const harness = part.registry(SessionHarness);
@@ -131,7 +129,6 @@ export default defineFacet((host) => {
 				context,
 			);
 		};
-		part.contribute(Functions, call);
 		part.contribute(Judges, async ({ question, news, conversation }, context) => {
 			const about = `What matters to them:\n${question}`;
 			const answer = await call({ name: "judge", input: news, about, conversation }, context);
@@ -333,6 +330,9 @@ const setModelTool = (
 			return answered(await host.root(async (ctx) => (await asked(ctx)).setModel({ ...call, model }, ctx), context));
 		},
 	});
+
+/** Answers a call; a throw says why there is no answer: no model, switched off, paused, too slow or failed. */
+type CallFunction = (call: FunctionCall, context: Context) => Promise<FunctionAnswer>;
 
 const runTool = (
 	call: CallFunction,

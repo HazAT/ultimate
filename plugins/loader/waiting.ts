@@ -20,11 +20,12 @@ export const WAITS = {
 /** The most commits a line names. */
 const NAMED = 5;
 
-/** `all`, those that landed on `target`, by title and hash. */
-function namesOf(all: readonly Landed[], target: string): string {
+/** `all`, those that landed on `target`, by title and hash, and `older` ones not in it. */
+export function namesOf(all: readonly Landed[], target: string, older = 0): string {
 	const open = all.filter(({ title }) => title !== unnamedLanding(target));
 	const named = open.slice(0, NAMED).map(({ commit, title }) => `"${title}" ${commit}`);
-	if (open.length > NAMED) named.push(`${open.length - NAMED} older ones`);
+	const more = Math.max(open.length - NAMED, 0) + older;
+	if (more > 0) named.push(`${more} older ones`);
 	const closed = all.length - open.length;
 	if (closed > 0) named.push(`${closed} from private branches, not to be named here`);
 	return named.join("; ");

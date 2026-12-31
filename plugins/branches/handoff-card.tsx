@@ -30,6 +30,7 @@ import type { EntryRendererProps } from "@earendil-works/pi-roam/v1/web/transcri
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StandingKind } from "../agent/contract.ts";
 import { about, short, tokensIn } from "../shared/figures.ts";
+import { splitHanded } from "../shared/handed.ts";
 import { CapIcon, MailIcon } from "../shared/icons.tsx";
 import { fillInPlace } from "../shared/in-place.ts";
 import { type Prompt, shownSections } from "../shared/prompt.ts";
@@ -52,6 +53,7 @@ export function HandoffCard({ task, committed, session, conversation }: Props) {
 	const own = useBranchOf(session, session);
 	const branch = own === "loading" ? undefined : own;
 	const at = committed?.model?.[0]?.timestamp;
+	const { brief, files } = splitHanded(task);
 	return (
 		<div className={styles.handoff} data-ultimate-handoff="">
 			{own === undefined ? null : (
@@ -80,19 +82,38 @@ export function HandoffCard({ task, committed, session, conversation }: Props) {
 				<StartedWith after={committed?.id} conversation={conversation} session={session}>
 					<Section
 						detail={`· ${t("inFull")}`}
-						end={<Tokens count={tokensIn(task.length)} />}
+						end={<Tokens count={tokensIn(brief.length)} />}
 						Icon={MailIcon}
 						label={t("brief")}
 					>
 						<div className={styles.brief}>
-							<Markdown text={task} />
+							<Markdown text={brief} />
 						</div>
 					</Section>
+					{files.map(({ path, text }) => (
+						<Section
+							detail={`· ${t("withBrief")}`}
+							end={<Tokens count={tokensIn(text.length)} />}
+							Icon={DescriptionIcon}
+							key={path}
+							label={path}
+						>
+							<div className={styles.brief} data-ultimate-handed={path}>
+								<Markdown text={/\.md$/i.test(path) ? text : fenced(text)} />
+							</div>
+						</Section>
+					))}
 				</StartedWith>
 			</SectionCard>
 		</div>
 	);
 }
+
+/** A file that isn't Markdown, shown as it is. */
+const fenced = (text: string) => {
+	const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(([marks]) => marks.length + 1)));
+	return `${fence}\n${text}\n${fence}`;
+};
 
 type StartProps = {
 	readonly session: SessionId;

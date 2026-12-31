@@ -11,6 +11,7 @@ import { TranscriptColumn, type TranscriptProps, useOpenConversation } from "@ea
 import { type ComponentType, useLayoutEffect } from "react";
 import { ChangesKey, Starter, TiledLabel, useBranchOf } from "../branches/contract.web.ts";
 import { useTask } from "../crew/contract.web.ts";
+import { clock } from "../shared/duration.ts";
 import { EventCode } from "../shared/event-card.tsx";
 import { failureWords } from "../shared/failure.ts";
 import { firstWords } from "../shared/first-words.ts";
@@ -183,14 +184,4 @@ function Back({ session, main }: { readonly session: SessionId; readonly main: C
 			<Return />
 		</button>
 	);
-}
-
-function clock(at: number, locale: string | undefined): string {
-	const today = new Date(at).toDateString() === new Date().toDateString();
-	return new Date(at).toLocaleString(locale, {
-		hour: "2-digit",
-		minute: "2-digit",
-		hourCycle: "h23",
-		...(today ? {} : { day: "numeric", month: "short" }),
-	});
 }

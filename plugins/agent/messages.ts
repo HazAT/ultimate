@@ -2,6 +2,12 @@ import { agentPlugin } from "./plugin.ts";
 
 export const messages = agentPlugin.messages({
 	en: {
+		feedbackTitle: "Feedback",
+		feedbackNote:
+			"@ultimate and Ultimate draft suggestions about Ultimate itself as a link to a filled-in form in its GitHub Discussions, beside one that searches the ideas there are. Nothing is sent until a person presses its button on GitHub, with their own account.",
+		feedbackHidden: "Disabled here: agents here and below draft no suggestions.",
+		feedbackDraft: "Draft a suggestion",
+		feedbackDraftLine: "When a person asks, or once after they ran into a gap or a fault of Ultimate",
 		kindTitle: "@ultimate",
 		standingLine: "This project's @ultimate and what it remembers",
 		kindGlobal: "Ultimate",
@@ -85,6 +91,13 @@ export const messages = agentPlugin.messages({
 		broken: "This part of Ultimate failed. The rest of the page works.",
 	},
 	de: {
+		feedbackTitle: "Feedback",
+		feedbackNote:
+			"@ultimate und Ultimate entwerfen Vorschläge zu Ultimate selbst als Link auf ein ausgefülltes Formular in seinen GitHub Discussions, neben einem, der die vorhandenen Ideen durchsucht. Gesendet wird erst, wenn eine Person dort auf den Knopf drückt, mit ihrem eigenen Konto.",
+		feedbackHidden: "Hier ausgeschaltet: Agenten hier und darunter entwerfen keine Vorschläge.",
+		feedbackDraft: "Einen Vorschlag entwerfen",
+		feedbackDraftLine:
+			"Wenn eine Person darum bittet, oder einmal, nachdem ihr eine Lücke oder ein Fehler von Ultimate begegnet ist",
 		kindTitle: "@ultimate",
 		standingLine: "Das @ultimate dieses Projekts und was es sich merkt",
 		kindGlobal: "Ultimate",

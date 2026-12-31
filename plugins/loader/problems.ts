@@ -47,6 +47,24 @@ function cutOff(step: string, hosts: readonly AppliedHost[]): ReadonlySet<Applie
 	return new Set(hosts.filter((host) => host.kind === "failed" && CUT.test(host.lines.join("\n"))));
 }
 
+/**
+ * Whether `lastApply` was the load of `folder`: the newest of all repositories' loads (`loads`, each by its folder and when
+ * it began), begun before it settled. Its sessions and steps are no plugin's, so they are that repository's alone to tell:
+ * another one's @ultimate would hear of a load it had nothing to do with, under its own older commit. One that began a
+ * load since has told them already, or never will: nobody else takes them over.
+ */
+export function ownApply(
+	lastApply: ApplyRecord | null,
+	folder: string,
+	loads: readonly { readonly folder: string; readonly at: EpochMs }[],
+): boolean {
+	const newest = loads.reduce<(typeof loads)[number] | undefined>(
+		(a, b) => (a === undefined || b.at > a.at ? b : a),
+		undefined,
+	);
+	return lastApply !== null && newest?.folder === folder && newest.at <= lastApply.appliedAt;
+}
+
 /** Where a plugin fails, by the kind of host. */
 const WHERE = { server: "on the server", web: "on the page", session: "in sessions" };
 
@@ -75,13 +93,15 @@ export function failingOf(
 }
 
 /**
- * What fails of `plugins` (Pi Roam's names of them, with ours) since they were loaded at `since`.
+ * What fails of `plugins` (Pi Roam's names of them, with ours) since they were loaded at `since`; the last apply's sessions
+ * and steps, which name no plugin, only where it was this repository's load (`own`, see `ownApply`).
  * Of a page's errors only those an owner's page hit while drawing: the text is the page's, and an agent reads it.
  */
 export function problemsOf(
 	{ failures, pageErrors, lastApply, silent, objects }: Seen,
 	plugins: ReadonlyMap<string, string>,
 	since: EpochMs,
+	own = true,
 ): readonly Problem[] {
 	const found = new Map<string, string>();
 	const cut: Problem[] = [];
@@ -98,7 +118,7 @@ export function problemsOf(
 	};
 	for (const { host, failed } of failures) fails(WHERE[host.kind], failed);
 	fails(WHERE.session, unbuilt(lastApply, since));
-	if (lastApply !== null && lastApply.appliedAt >= since) {
+	if (own && lastApply !== null && lastApply.appliedAt >= since) {
 		for (const { name, hosts } of lastApply.steps) {
 			const lost = cutOff(name, hosts);
 			// Most sessions say the same, but not all.
@@ -119,8 +139,10 @@ export function problemsOf(
 			add(`${name} drawing`, `${name} on the page, while drawing: ${message}${where === null ? "" : ` (${where})`}`);
 	}
 	const ours = new Set(plugins.values());
+	// A Pi Roam that names the server's broken objects lists their plugin as failing there already, with their words.
 	for (const { object, plugin, where, error } of objects)
-		if (ours.has(plugin)) add(`${object} ${where}`, objectLine({ object, plugin, where, error }));
+		if (ours.has(plugin) && !found.has(`${plugin} ${WHERE[where]}`))
+			add(`${object} ${where}`, objectLine({ object, plugin, where, error }));
 	for (const [name, said] of silent)
 		if (ours.has(name) && !failing.has(name))
 			add(`${name} silent`, `${name} is loaded and does not answer:\n${said}`);
@@ -153,7 +175,10 @@ export const CUT_LINES =
 	"A session lost its connection during the load and restarts by itself. There is nothing to repair.";
 
 /** What @ultimate in session `own` reads (English: prompts are never translated). */
-export function problemText({ kind, commit, lines, cut }: LoadProblem, copy: string, own: string): string {
+export function problemText({ kind, commit, lines, cut, landed }: LoadProblem, copy: string, own: string): string {
+	const what = landed === undefined ? commit : `${commit} (${landed})`;
+	if (kind === "loaded")
+		return `What landed as ${what} is loaded into this Pi, and all of it runs. There is nothing to do about it.`;
 	if (kind === "restart")
 		return [
 			`What landed as ${commit} brought other versions of npm packages, and not every plugin may run with them yet:`,
@@ -163,14 +188,14 @@ export function problemText({ kind, commit, lines, cut }: LoadProblem, copy: str
 	const lost = cut === undefined ? [] : [cutText(cut.sessions, own)];
 	if (cut?.alone)
 		return [
-			`What landed as ${commit} was loaded into this Pi.`,
+			`What landed as ${what} was loaded into this Pi.`,
 			...lost,
 			"Plugins still marked as changed are applied once more after some minutes, by themselves.",
 		].join("\n\n");
 	const head =
 		kind === "waiting"
 			? `What landed as ${commit} is not loaded into this Pi: the old code runs. It is loaded once this is solved:`
-			: `What landed as ${commit} was loaded into this Pi and something fails. Where new code fails to load, the old one runs on until a restart:`;
+			: `What landed as ${what} was loaded into this Pi and something fails. Where new code fails to load, the old one runs on until a restart:`;
 	return [
 		head,
 		lines,
@@ -181,9 +206,10 @@ export function problemText({ kind, commit, lines, cut }: LoadProblem, copy: str
 }
 
 function cutText(sessions: readonly CutSession[], own: string): string {
-	const names = sessions.map(({ session, title }) => {
+	const names = sessions.map(({ session, title, project }) => {
 		if (session === "") return "- a session that not everyone who reads here may open: say no more of it here";
-		return session === own ? "- this session, yours" : `- "${title}", session ${session}`;
+		if (session === own) return "- this session, yours";
+		return `- "${title}", session ${session}${project === undefined ? "" : `, in another project, "${project}"`}`;
 	});
 	return [
 		"These sessions lost their connection during the load and restart by themselves; a tool call under way there may have been cut off:",

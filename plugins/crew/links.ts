@@ -35,12 +35,12 @@ import { GlobalNow, type ProjectHere, projectsHere } from "../agent/contract.ser
 import { ToDos } from "../ask/contract.server.ts";
 import { ownWorker, peopleWith } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
+import { everyReader, isPrivate } from "../shared/closed.ts";
 import { send } from "../shared/deliver.ts";
 import { unlessEnded } from "../shared/errors.ts";
 import type { Asking } from "./asker.ts";
 import { LINK, LineData, LinkedEntry, Linking, LinksOf, LinkWorker, UNLINK, WRITE_LINKED } from "./linked.ts";
 import { isOwner, ownerAsking } from "./owners.ts";
-import { everyReader, isPrivate } from "./pass.ts";
 import { crewPlugin } from "./plugin.ts";
 import { lineText, linkedText } from "./prompt.ts";
 

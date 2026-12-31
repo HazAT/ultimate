@@ -26,6 +26,7 @@ import { agentsOf } from "../shared/agents.ts";
 import { serveAgents } from "./agents-server.ts";
 import { serveAsked } from "./asked.ts";
 import { CrossStore, serveCrossings } from "./at-server.ts";
+import { serveBeside } from "./beside.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
 import { serveFamilies } from "./families-server.ts";
 import { serveLinks } from "./links.ts";
@@ -54,6 +55,7 @@ export default defineFacet((host, self) => {
 	serveCrossings(host);
 	servePass(host);
 	serveReading(host);
+	serveBeside(host);
 	const links = serveLinks(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(TestRuns, {})).cancel({ session }, ctx);
