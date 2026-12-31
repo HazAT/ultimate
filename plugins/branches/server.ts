@@ -25,6 +25,7 @@ import {
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { MainModels, ultimateAt } from "../agent/contract.server.ts";
+import { agentsOf } from "../shared/agents.ts";
 import { isClosed } from "../shared/closed.ts";
 import { repositoryAt } from "../shared/git.ts";
 import { insidePath } from "../shared/handed.ts";
@@ -188,6 +189,13 @@ export default defineFacet((host, self) => {
 							ultimate !== undefined &&
 							!(await isClosed({ session, project: ultimate }, runtime.value.host, root))
 						);
+					}, ctx),
+				rests: ({ conversation }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						if (caller.kind !== "agent") throw refused("only a session's own agents ask this of it");
+						// A helper's run, or a thread's, ends into its main conversation.
+						const main = (await agentsOf(caller.session, root))?.main.value;
+						return main === conversation && store.resting({ session: caller.session }, root);
 					}, ctx),
 				preview: ({ conversation }, ctx) =>
 					runtime.value.host.root(async (root) => {

@@ -39,6 +39,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		return {
 			...reads(store, reports),
 			checkNow: ({ repository, why }, ctx) => checkNow(repository, why, ctx),
+			resting: ({ session }, ctx) => stops.resting(session, ctx),
 			...repositoryMethods(store, { ...cleanup, ...lander }),
 			...stepMethods(store, { ...hues, ...starts, ...stops, ...reports, ...cleanup, ...approval, ...lander }),
 		};

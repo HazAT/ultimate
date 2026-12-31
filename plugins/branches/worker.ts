@@ -23,7 +23,7 @@ import {
 	str,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationKey, conversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import { chord, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againAll,
@@ -65,7 +65,7 @@ import { asideText, isAside, NoteEntry, newsKindOf, newsOf } from "./news.ts";
 import { Chat, ChatArgs, LastChecks, LISTED, Listed, Notes, refused, repositoryOf, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { branchText } from "./prompt.ts";
-import { RULES } from "./rules.ts";
+import { coordinatorRules, SESSION_RULES } from "./rules.ts";
 import { serveStartPrompt } from "./start-prompt.worker.ts";
 
 export default defineFacet((host, self) => {
@@ -79,41 +79,50 @@ export default defineFacet((host, self) => {
 		tools: others,
 	});
 	// Registries are read from an object's `self`.
-	contribute(host, branchesPlugin.id("rules"), (part) => {
-		part.contribute(HarnessPlugins, [rulesExtension(branchesPlugin.name, RULES, part.registry(RuleHelpers))]);
-	});
-	thingHarness(self, RepositoryKind, (things) => {
-		const nearest = things.at(-1);
-		if (nearest === undefined) return {};
-		const { ref } = nearest;
-		const work = withTicks(ref, "work");
-		const branch = work?.mine;
-		const coordinates = isCoordinator(branch?.value ?? null);
-		return {
-			tools: [
-				...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
-				...(coordinates ? [settings(), { ...preview(), direct: true as const }] : []),
-			].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
-			...(work &&
-				branch && {
-					again: againAll(
-						againWhen([branch], isCoordinator),
-						againWhen([work.files], (files) => files.join("\n")),
-					),
-				}),
-			prompt: [
-				{
-					key: "branch",
-					render: async (_input, context) => {
-						const work = withTicks(ref, "work");
-						const mine = work?.mine.value ?? null;
-						if (work === undefined || mine === null) return undefined;
-						return branchText(mine, work.target.value, await quotes(() => work.quotes({}, context), context));
+	contribute(host, branchesPlugin.id("harness"), (part) => {
+		const help = part.registry(RuleHelpers);
+		part.contribute(HarnessPlugins, [rulesExtension(branchesPlugin.name, SESSION_RULES, help)]);
+		/** The rules' hooks over the repository held last: made once for it, as they remember what they did. */
+		let rules: { readonly of: object; readonly hooks: ReturnType<typeof rulesExtension>["hooks"] } | undefined;
+		thingHarness(part, RepositoryKind, (things) => {
+			const nearest = things.at(-1);
+			if (nearest === undefined) return {};
+			const { ref } = nearest;
+			const work = withTicks(ref, "work");
+			const branch = work?.mine;
+			const coordinates = isCoordinator(branch?.value ?? null);
+			if (rules?.of !== ref) {
+				const rests = async (conversation: ConversationKey, context: Context) =>
+					(await withTicks(ref, "work")?.rests({ conversation }, context)) ?? false;
+				rules = { of: ref, hooks: rulesExtension(branchesPlugin.name, coordinatorRules(rests), help).hooks };
+			}
+			return {
+				...(coordinates && rules && { hooks: rules.hooks }),
+				tools: [
+					...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
+					...(coordinates ? [settings(), { ...preview(), direct: true as const }] : []),
+				].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
+				...(work &&
+					branch && {
+						again: againAll(
+							againWhen([branch], isCoordinator),
+							againWhen([work.files], (files) => files.join("\n")),
+						),
+					}),
+				prompt: [
+					{
+						key: "branch",
+						render: async (_input, context) => {
+							const work = withTicks(ref, "work");
+							const mine = work?.mine.value ?? null;
+							if (work === undefined || mine === null) return undefined;
+							return branchText(mine, work.target.value, await quotes(() => work.quotes({}, context), context));
+						},
 					},
-				},
-				...(coordinates && work ? projectFiles(work.files.value) : []),
-			],
-		};
+					...(coordinates && work ? projectFiles(work.files.value) : []),
+				],
+			};
+		});
 	});
 });
 
