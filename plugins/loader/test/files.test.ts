@@ -26,7 +26,7 @@ it("copies a store that is being written, and drops only copies of its own", asy
 	const writing = setInterval(() => insert.run("more"), 1);
 	try {
 		let copy = "";
-		for (let made = 0; made <= KEPT; made++) copy = await copyStores(data, into, "0123456789");
+		for (let made = 0; made <= KEPT; made++) copy = await copyStores(data, into, "0123456789", () => {});
 		// All of them until the load is certain: one that is called off then takes back only its own.
 		assert.equal(readdirSync(into).length, KEPT + 2);
 		await dropOldCopies(into);

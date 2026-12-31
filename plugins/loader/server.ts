@@ -435,6 +435,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const without = await lacking(tops);
 			if (await blocked(without.length > 0)) return;
 			why.set(folder, WAITS.load);
+			if (without.length > 0) reload.preparing(folder, "packages");
 			for (const top of without) if (!(await install(row, top, names, marks, ctx))) return;
 			// Installing took a while.
 			if (without.length > 0 && (await blocked())) return;
@@ -442,7 +443,12 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const stores =
 				more || changed === undefined || changed.some((path) => /\.ts$/.test(path) && !/\/test\//.test(path));
 			try {
-				if (stores && row.copy === "") row.copy = await copyStores(runtime.value.dataDir, copies(), commit);
+				if (stores && row.copy === "") {
+					reload.preparing(folder, "copy", 0);
+					row.copy = await copyStores(runtime.value.dataDir, copies(), commit, (done) =>
+						reload.preparing(folder, "copy", done),
+					);
+				}
 			} catch (error) {
 				ctx.abortSignal?.throwIfAborted();
 				rests.set(folder, Date.now() + AGAIN);
