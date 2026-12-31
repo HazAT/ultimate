@@ -11,11 +11,17 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import * as harness from "@earendil-works/pi-roam/v1/harness";
-import { type Conversation, defineExtension, section, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
+import {
+	type Conversation,
+	defineExtension,
+	InboxDoc,
+	section,
+	WorkerRuntime,
+} from "@earendil-works/pi-roam/v1/worker";
 import * as worker from "@earendil-works/pi-roam/v1/worker/harness";
 import { Sends } from "./contract.ts";
 import { stampPlugin } from "./plugin.ts";
-import { type Asides, stampLine } from "./stamp.ts";
+import { type Asides, type Queued, stampLine } from "./stamp.ts";
 
 type InputAside = (
 	input: {
@@ -37,7 +43,7 @@ const ASK_MS = 3_000;
 
 /** In the prompt once, the same for every agent: it costs the cache nothing. */
 const SECTION =
-	"A person's input may carry a `<sent>` line after its sender block: when they sent it, in the time zone it names; how long the chat was idle before (`idle`); and the kind of device (`device`), only when it changed. Without one, little time has passed since the last input and the device is the same. It is context for you, not a topic: mention it only where it matters.";
+	"A person's input may carry a `<sent>` line after its sender block: when they sent it, in the time zone it names; how long the chat was idle before (`idle`); and the kind of device (`device`), only when it changed. While a person's inputs carry these lines, one without a line came within the hour, on the same day and from the same kind of device; a person may turn the lines off, and then you don't know. It is context for you, not a topic: mention it only where it matters.";
 
 export default defineFacet((host) => {
 	if (InputAsides === undefined || asideParts === undefined) return;
@@ -52,7 +58,17 @@ export default defineFacet((host) => {
 			);
 			if (!tell) return undefined;
 			const seen = await conversation.context(context);
-			return stampLine(seen, asideParts, author.person, sentAt as never, device, zone);
+			// Read inside the commit: what it answers is a view of that commit alone.
+			const queued = await conversation.commit(
+				async (tx) =>
+					(await tx.doc(InboxDoc, conversation.id)).items.flatMap((item): Queued[] =>
+						item.mode === "write" || item.entry === undefined || typeof item.content === "string"
+							? []
+							: [{ entry: structuredClone(item.entry), parts: structuredClone(item.content) }],
+					),
+				context,
+			);
+			return stampLine(seen, queued, asideParts, author.person, sentAt, device, zone);
 		});
 		part.contribute(worker.HarnessPlugins, [
 			defineExtension({ name: stampPlugin.id("sent"), sections: [section("sent", () => SECTION)] }),
