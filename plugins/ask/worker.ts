@@ -49,6 +49,7 @@ import {
 import { leave } from "../shared/leave.ts";
 import { answer } from "./answer.ts";
 import { ASK, AskToolsKind, ClosedEntry, type Picture } from "./contract.ts";
+import { CommandPickers } from "./contract.worker.ts";
 import { Asks, Notes } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
 import { Question } from "./questions.ts";
@@ -82,6 +83,7 @@ const Asked = defineTask<null, { phase: "done" }, AfterToolsDecision>({
 });
 
 export default defineFacet((host) => {
+	host.serve(CommandPickers, { compose: (table) => [...table][0]?.value });
 	host.serve(
 		Notes,
 		(_params, _principal, _admitted, self) => {
@@ -167,11 +169,17 @@ export default defineFacet((host) => {
 		});
 
 		const harness = part.registry(SessionHarness);
-		const askToDo = todoTool(session, async (conversation, context) => {
-			const place = await harness.value?.location(conversationKey(conversation), context);
-			if (place === undefined) throw invalid("args", "ask: you work in no folder, so name `machine` and `folder`");
-			return place;
-		});
+		const pickers = part.registry(CommandPickers);
+		const askToDo = todoTool(
+			session,
+			async (conversation, context) => {
+				const place = await harness.value?.location(conversationKey(conversation), context);
+				if (place === undefined)
+					throw invalid("args", "ask: you work in no folder, so name `machine` and `folder`");
+				return place;
+			},
+			() => pickers.value,
+		);
 
 		const lookAtToDo = lookTool(session);
 

@@ -553,13 +553,13 @@ export async function answerModel(request, response, log) {
 }
 
 /**
- * The lab Pi's models.json: the scripted model, and with `codexAuth` (`lab up --real`) OpenAI's models through the Codex
- * CLI's ChatGPT sign-in, whose token `codex-token.mjs` reads from that file per request: it never lies in the lab.
+ * The lab Pi's models.json: the scripted model, and with `real` (`lab up --real`) OpenAI's models through the Codex CLI's
+ * ChatGPT sign-in, whose token `sign-ins.mjs` reads from that file per request: it never lies in the lab.
  */
-export const modelsJson = (port, codexAuth) => ({
+export const modelsJson = (port, real) => ({
 	providers: {
-		...(codexAuth && {
-			"openai-codex": { apiKey: `!${process.execPath} ${import.meta.dirname}/codex-token.mjs ${codexAuth}` },
+		...(real && {
+			"openai-codex": { apiKey: `!${process.execPath} ${import.meta.dirname}/sign-ins.mjs codex ${real.codexAuth}` },
 		}),
 		scripted: {
 			name: "Scripted",

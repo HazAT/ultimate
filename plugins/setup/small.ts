@@ -15,7 +15,7 @@ import {
 import { RadiusModels } from "@earendil-works/pi-roam/v1/radius";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { ClaudeModels } from "../claude-code/contract.ts";
-import { FirstModel } from "../functions/contract.server.ts";
+import { FirstClassifier, FirstModel } from "../functions/contract.server.ts";
 import { FunctionsKind } from "../functions/contract.ts";
 import { thingIn } from "../shared/things.ts";
 import type { Chosen } from "./contract.ts";
@@ -128,6 +128,31 @@ export async function setSmall(
 	// Its own choice goes with the provider: not while that only fails, and not where a person chose meanwhile.
 	const isRemoved = (await things.kindOf({ thing: now.provider }, root)) === null;
 	return isRemoved && (await first.offer({ model: null, instead: now }, root)) ? "none" : null;
+}
+
+/** The classifier Ultimate starts with: Radius's decision model. */
+const JEV = "jev";
+
+/**
+ * Chooses the classifier where there is none and no person ever chose one: Jev, where Radius offers it to new sessions.
+ * Answers the model it set, or `null`.
+ */
+export async function setClassifier(pi: WorkspaceId, root: Root): Promise<string | null> {
+	const row = await thingIn(pi, FunctionsKind.name, root);
+	const thing = row && idOf(FunctionsKind, row);
+	if (thing === undefined) return null;
+	const functions = withTicks(await root.get(FunctionsKind.contract, { workspace: pi, thing }), "read")!;
+	if (functions.settings.value.classifier !== null) return null;
+	const offered = await root.get(SessionModels, { workspace: pi, agents: "new" });
+	if (!offered.complete.value) return null;
+	const things = await root.get(Things, {});
+	for (const { provider, models } of await withTicks(offered, "worker")!.typed({ type: "classifier" }, root)) {
+		if (!models.some(({ model }) => model === JEV)) continue;
+		if (!RADIUS.includes((await things.kindOf({ thing: provider }, root)) ?? "")) continue;
+		const first = await root.get(FirstClassifier, { thing });
+		return (await first.offer({ classifier: { provider, model: JEV as never } }, root)) ? JEV : null;
+	}
+	return null;
 }
 
 /** How long a Radius that was just connected may take to list its models, in ms: nothing tells the setup when they come. */

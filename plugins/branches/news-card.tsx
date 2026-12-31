@@ -111,6 +111,14 @@ function Card({ news }: { readonly news: Exclude<BranchNews, { readonly kind: "t
 			return (
 				<Shell lead={news.reason} output={news.output} state={t("notStarted")} title={news.title} tone="negative" />
 			);
+		case "background":
+			return (
+				<Shell
+					lead={news.text}
+					state={t(news.failed ? "backgroundFailedNews" : "backgroundNews")}
+					tone={news.failed ? "negative" : "neutral"}
+				/>
+			);
 		default:
 			return <Shell Icon={Mail} lead={news.text} state={t("message")} tone="link" />;
 	}

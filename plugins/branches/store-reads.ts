@@ -30,6 +30,7 @@ import {
 	storedOf,
 	submittedOf,
 } from "./rows.ts";
+import { runOf, runsOf } from "./store-background.ts";
 import type { Store } from "./store-context.ts";
 import type { Reports } from "./store-reports.ts";
 import type { BranchesStore } from "./stored.ts";
@@ -44,6 +45,7 @@ type Reads =
 	| "branches"
 	| "queue"
 	| "landings"
+	| "backgroundRuns"
 	| "record"
 	| "repository"
 	| "underWay"
@@ -60,7 +62,7 @@ type Reads =
 	| "note";
 
 export function reads(
-	{ self, repositories, branches, changes, submissions, chats, notes, hues, landings, outputs }: Store,
+	{ self, repositories, branches, changes, submissions, chats, notes, hues, landings, outputs, background }: Store,
 	{ whereOf }: Pick<Reports, "whereOf">,
 ): Pick<Members, Reads> {
 	return {
@@ -80,6 +82,7 @@ export function reads(
 					"preview",
 					"after",
 					"files",
+					"background",
 				],
 			},
 			{
@@ -125,6 +128,11 @@ export function reads(
 				open: ({ repository }: { repository: RepositoryId }) => loggedIn(repository, 1),
 				settled: ({ repository }: { repository: RepositoryId }) => loggedIn(repository, 0),
 			},
+		),
+		backgroundRuns: self.queries(
+			background,
+			{ map: runOf },
+			{ ofRepository: ({ repository }: { repository: RepositoryId }) => runsOf(repository) },
 		),
 		record: ({ repository, submission }, ctx) =>
 			self.tx(async (tx) => {

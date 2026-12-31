@@ -39,6 +39,7 @@ import { about, tokensIn } from "../shared/figures.ts";
 import { projectFileText, type Read, readHanded, readInside } from "../shared/handed.ts";
 import { leave } from "../shared/leave.ts";
 import {
+	BackgroundRun,
 	BranchState,
 	Cleanup,
 	ConcludeArgs,
@@ -154,7 +155,7 @@ type PromptInput = Parameters<PromptSection["render"]>[0];
  * a name that `thingTools` has is refused to the part, even while its tools are withheld.
  */
 const own = () => [submit(), conclude(), tell()];
-const others = () => [start(), wait(), list(), chat()];
+const others = () => [start(), wait(), list(), chat(), checkNow()];
 
 /** Notes are left as the plugin's inputs are, with its name in front, but start no run. */
 function serveNotes(host: FacetHost<PiRoamPrincipal>): void {
@@ -380,6 +381,21 @@ function settings() {
 					return setup.repository({ ...call, wanted: {} }, ctx);
 				}, context),
 			),
+	});
+}
+
+function checkNow() {
+	return defineTool({
+		name: "check-now",
+		description:
+			"For @ultimate: runs this project's background checks on the target's newest commit as soon as the lander is idle, as after a fix of what failed there. " +
+			"One that waits or runs already is answered instead. Answers the run; you are woken if it fails where the last passed, and get a note when they pass again.",
+		parameters: obj({}),
+		structuredOutputSchema: BackgroundRun,
+		scope: "main",
+		replay: "safe",
+		execute: async (_args, _api, context) =>
+			answered(await chord(async (ctx) => (await mine(ctx)).checkNow({}, ctx), context)),
 	});
 }
 

@@ -58,7 +58,8 @@ A plugin is done only when verified end to end in a running Pi: installed, and a
 gets the right result. The commit message records how it was verified (the call, the answer), without ids or names; READMEs don't.
 `scripts/lab run roam-e2e --model scripted/scripted --prompt '...'` does that run headless in your lab and prints the session, the
 tool calls with their results and the answer as JSON. Where the change depends on how a real model behaves, try it once with one:
-`scripts/lab up --real` lends the lab OpenAI's models through the Codex CLI's sign-in (`scripts/README.md`, "A real model"); it is off by default, and no other sign-in goes into a lab.
+`scripts/lab up --real` lends the lab OpenAI's models through the Codex CLI's sign-in and Radius's through a Radius API key, which also answer the agent functions (Haiku) and those that classify (Jev) (`scripts/README.md`, "A real model"). It is off by default; no other sign-in goes into a lab.
+Scripted models are for steps that need no judgement. Where a feature depends on how a real model or a real agent function (a summary, a project's own) behaves, it is tried with the real one: a result that only passes against a stand-in isn't done.
 
 A change to the UI, or one that several people see, is shown with `scripts/lab look`: look at its pictures yourself.
 

@@ -1,6 +1,7 @@
 // The server side: which model answers, what the functions are, and the pause after failures. Nothing is sent from here: a
 // session's worker does that, after it asked for a plan.
 import {
+	bool,
 	type Ctx,
 	contribute,
 	defineFacet,
@@ -26,12 +27,12 @@ import { ownWorker } from "../shared/admit.ts";
 import { FILES } from "../shared/project-files.ts";
 import { nearest } from "../shared/things.ts";
 import { serveAsked } from "./asked.ts";
-import { FirstModel, Switches } from "./contract.server.ts";
+import { FirstClassifier, FirstModel, Switches } from "./contract.server.ts";
 import { Fired, FunctionsKind, type Kind, NO_SETTINGS, type Own, Settings, switched } from "./contract.ts";
 import { FOLDER, type FunctionFile, functionsIn } from "./files.ts";
 import { NoteFired, type Plan, Plans } from "./own.ts";
 import { functionsPlugin } from "./plugin.ts";
-import { isShipped, SHIPPED } from "./shipped.ts";
+import { CLASSIFIES, isClassify, isShipped, SHIPPED } from "./shipped.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -48,6 +49,12 @@ const ChosenBy = functionsPlugin.thingValue(FunctionsKind, "chosen-by", {
 	empty: "nobody",
 });
 
+/** Whether a person ever chose the classifier; the setup offers its first only where none did. */
+const ClassifierChosen = functionsPlugin.thingValue(FunctionsKind, "classifier-chosen", {
+	version: 1,
+	schema: bool(),
+	empty: false,
+});
 /** Each rule's firings at the sessions below, kept with the thing. */
 const KeptFired = functionsPlugin.thingValue(FunctionsKind, "fired", { version: 1, schema: Fired, empty: {} });
 /** The newest lines kept of each rule. */
@@ -117,11 +124,12 @@ export default defineFacet((host) => {
 	};
 
 	thingServer(host, FunctionsKind, {
-		values: [Stored, ChosenBy, KeptFired],
+		values: [Stored, ChosenBy, ClassifierChosen, KeptFired],
 		implement: ({ thing, workspace, self }) => {
 			const stored = Stored.at(self, thing);
 			const fired = KeptFired.at(self, thing);
 			const chosenBy = ChosenBy.at(self, thing);
+			const classifierChosen = ClassifierChosen.at(self, thing);
 			const { failing: health } = self.get(Health, {});
 			const runtime = self.registry(ServerRuntime);
 			return {
@@ -166,7 +174,10 @@ export default defineFacet((host) => {
 					await chosenBy.update(() => "person", ctx);
 					return stored.update((now) => ({ ...now, model }), ctx);
 				},
-				setClassifier: ({ classifier }, ctx) => stored.update((now) => ({ ...now, classifier }), ctx),
+				setClassifier: async ({ classifier }, ctx) => {
+					await classifierChosen.update(() => true, ctx);
+					return stored.update((now) => ({ ...now, classifier }), ctx);
+				},
 				setOn: ({ name, on }, ctx) => stored.update((now) => switched(now, { [name]: on }), ctx),
 			};
 		},
@@ -178,6 +189,22 @@ export default defineFacet((host) => {
 	host.serve(Switches, ({ thing }, self) => {
 		const stored = Stored.at(self, thing);
 		return { set: ({ on }, ctx) => stored.update((now) => switched(now, on), ctx) };
+	});
+
+	host.serve(FirstClassifier, ({ thing }, self) => {
+		const stored = Stored.at(self, thing);
+		const chosen = ClassifierChosen.at(self, thing);
+		return {
+			offer: async ({ classifier }, ctx) => {
+				if (chosen.value.value) return false;
+				let isSet = false;
+				await stored.update((now) => {
+					isSet = now.classifier === null;
+					return isSet ? { ...now, classifier } : now;
+				}, ctx);
+				return isSet;
+			},
+		};
 	});
 
 	host.serve(FirstModel, ({ thing }, self) => {
@@ -233,11 +260,18 @@ export default defineFacet((host) => {
 		const settings = await settingsAt(session, root);
 		if (settings === undefined) return refused("Functions are disabled here.");
 		const found = (await filesOf(session, root)).find((own) => own.name === name);
-		const asked = found?.asked ?? (isShipped(name) ? { kind: "text" as const, ...SHIPPED[name] } : undefined);
+		const asked =
+			found?.asked ??
+			(isShipped(name)
+				? { kind: "text" as const, ...SHIPPED[name] }
+				: isClassify(name)
+					? { kind: "classify" as const, question: CLASSIFIES[name].question }
+					: undefined);
 		if (asked === undefined && found?.fault)
 			return refused(`${FOLDER}/${name}.md, as it landed, can't be used: ${found.fault.en}`);
 		if (asked === undefined) return refused(`There is no function ${name}. Call without a name for the list.`);
-		if (settings.off.includes(name)) return refused(`The function ${name} is switched off here.`);
+		const switched = isClassify(name) && found === undefined ? CLASSIFIES[name].switchedBy : name;
+		if (settings.off.includes(switched)) return refused(`The function ${switched} is switched off here.`);
 		const model = asked.kind === "text" ? settings.model : settings.classifier;
 		if (model === null)
 			return refused(

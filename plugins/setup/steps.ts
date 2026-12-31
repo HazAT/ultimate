@@ -29,7 +29,7 @@ import { leftBehind } from "./folder.ts";
 import { folderOf, setUpProject } from "./project.ts";
 import { as, defaultsIn, type Host, type Root } from "./roots.ts";
 import { dropSkills, ownSkills } from "./skills.ts";
-import { setSmall } from "./small.ts";
+import { setClassifier, setSmall } from "./small.ts";
 import { SetupStore, STEPS } from "./store.ts";
 
 /**
@@ -136,6 +136,12 @@ export async function setUp(host: Host, root: Root): Promise<void> {
 		const isKnown = small === "none" && steps.find(({ step }) => step === STEPS.small)?.chosen === null;
 		if (small !== null && !isKnown)
 			await store.chose({ step: STEPS.small, chosen: small === "none" ? null : small }, root);
+	} catch (error) {
+		root.abortSignal?.throwIfAborted();
+		failed.push(error);
+	}
+	try {
+		await setClassifier(pi, root);
 	} catch (error) {
 		root.abortSignal?.throwIfAborted();
 		failed.push(error);
