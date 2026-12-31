@@ -2,6 +2,7 @@ import type { ClassifierQuestion } from "@earendil-works/pi-roam/v1/worker";
 
 // The functions Ultimate ships, as prompts. `judge` is called for automations (`../automations/judge.ts` reads its answer),
 // `command` for a to-do (`../ask/todo-command.ts` takes only what stands in the to-do), once `terminal` says it is for one.
+// `repeats` for the rule that a person isn't asked one thing twice (`../ask/rules.ts`).
 
 export const SHIPPED = {
 	explain: {
@@ -46,7 +47,7 @@ export const SHIPPED = {
 } as const;
 export type ShippedName = keyof typeof SHIPPED;
 
-/** Those that classify, asked of the classifier model; each is switched with the function it serves. Agents don't get them. */
+/** Those that classify, asked of the classifier model; each is switched with the function it serves, if any. Agents don't get them. */
 export const CLASSIFIES = {
 	terminal: {
 		switchedBy: "command",
@@ -60,7 +61,20 @@ export const CLASSIFIES = {
 			},
 		},
 	},
-} as const satisfies Record<string, { switchedBy: ShippedName; question: ClassifierQuestion }>;
+	repeats: {
+		// A rule's: only switching the classifier off turns it off.
+		switchedBy: undefined,
+		question: {
+			type: "bool",
+			instructions:
+				'The input is a question an agent is about to put to a person ("New:"), then the questions and tasks already waiting for that person\'s answer ("Waiting:"), one per line. Does the new one ask the person about the same matter as one of those waiting, in the same or other words, so that they would be asked the same thing twice?',
+			criteria: {
+				true: "The new question asks about the same matter or decision as one that is waiting, in the same or other words",
+				false: "The new question is about another matter than every one that is waiting, even where they share a project or words",
+			},
+		},
+	},
+} as const satisfies Record<string, { switchedBy: ShippedName | undefined; question: ClassifierQuestion }>;
 export type ClassifyName = keyof typeof CLASSIFIES;
 export const isClassify = (name: string): name is ClassifyName => Object.hasOwn(CLASSIFIES, name);
 

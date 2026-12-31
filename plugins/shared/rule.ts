@@ -14,8 +14,11 @@ import {
 	ToolTask,
 } from "@earendil-works/pi-roam/v1/worker";
 
-/** What a check saw, as a short line for the record, never others' words; `undefined`: nothing. */
-type Found = string | undefined;
+/**
+ * What a check saw, as a short line for the record, never others' words; `undefined`: nothing. With `told`, what a refusal
+ * tells the agent beside its own words, as what the check found: it goes to the agent alone.
+ */
+type Found = string | { readonly line: string; readonly told: string } | undefined;
 
 type Rule<Seen> = {
 	/** Short, unique on this Pi: `no-sleep`. */
@@ -23,8 +26,12 @@ type Rule<Seen> = {
 	/** Words of a prompt or of AGENTS.md this rule makes needless; `plugins/rules.mjs` fails while one still stands. */
 	readonly replaces: readonly string[];
 	readonly check: (seen: Seen, api: HookApi, context: Context) => Found | Promise<Found>;
-	/** Asked only about what the check found: a function that answers yes or no, and the least probability that acts. */
-	readonly classify?: { readonly name: string; readonly input: (seen: Seen) => string; readonly least: number };
+	/** Asked only about what the check found (`told` too): a function that answers yes or no, and the least probability that acts. */
+	readonly classify?: {
+		readonly name: string;
+		readonly input: (seen: Seen, told: string) => string;
+		readonly least: number;
+	};
 };
 
 export type ToolRule = Rule<ToolHookCall> & {
@@ -69,11 +76,12 @@ export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: 
 	async function fires<Seen>(rule: Rule<Seen>, seen: Seen, api: HookApi, context: Context) {
 		const conversation = conversationKey(api.conversationId);
 		const key = `${conversation} ${rule.name}`;
-		const found = await rule.check(seen, api, context);
-		if (found === undefined) {
+		const checked = await rule.check(seen, api, context);
+		if (checked === undefined) {
 			once.delete(key);
 			return undefined;
 		}
+		const [found, told] = typeof checked === "string" ? [checked, ""] : [checked.line, checked.told];
 		// Awaited: a refused call's invocation ends with its answer, and what it started with it.
 		const note = (did: string) =>
 			(
@@ -82,7 +90,7 @@ export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: 
 		if (rule.classify !== undefined) {
 			const { name, input, least } = rule.classify;
 			const yes = await (
-				help.value?.classify({ name, input: input(seen), conversation }, context) ??
+				help.value?.classify({ name, input: input(seen, told), conversation }, context) ??
 				Promise.reject(new Error("no plugin offers a model for it"))
 			).catch((error: unknown) => {
 				return note(
@@ -91,6 +99,8 @@ export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: 
 			});
 			if (yes === undefined) return undefined;
 			if (yes < least) {
+				// Nothing it acts on: the next call it does act on is refused anew.
+				once.delete(key);
 				await note(`let pass, its model said ${yes.toFixed(2)}`);
 				return undefined;
 			}
@@ -98,7 +108,7 @@ export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: 
 		const again = once.has(key);
 		if (again) once.delete(key);
 		else once.add(key);
-		return { again, note };
+		return { again, note, told };
 	}
 
 	const toolRules = rules.filter((rule): rule is ToolRule => rule.tool !== undefined);
@@ -154,7 +164,7 @@ export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: 
 			return { pass: true };
 		}
 		await fired.note("refused");
-		return { block: rule.act.refuse };
+		return { block: fired.told === "" ? rule.act.refuse : `${rule.act.refuse}\n\n${fired.told}` };
 	}
 
 	/** A rule that fails lets the agent's work go on: its fault is reported. */
