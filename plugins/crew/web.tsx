@@ -68,7 +68,7 @@ export default defineFacet((host, self) => {
 		icon: GroupIcon,
 		views: [],
 		configuration: true,
-		settings: { component: Families, read: ["families"] },
+		settings: { component: Families, read: ["families", "speeds"] },
 		make: { component: OwnFamilies },
 		hiddenLine: messages.message("familiesHidden"),
 	});

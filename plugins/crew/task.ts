@@ -1,10 +1,12 @@
 // What a helper was started with, read from its first message; nothing is stored, and what can't be read is left out.
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import { type EntryRecord, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
-import { told } from "./told.ts";
+import { taskOf } from "./told.ts";
+
+export { wordsOf } from "./told.ts";
 
 export type Task = {
 	readonly role: string | undefined;
@@ -51,16 +53,6 @@ export function useFound<T>(
 		};
 	}, [read, overlap, known, key]);
 	return key === undefined ? undefined : known.get(key);
-}
-
-export const wordsOf = (parts: readonly { readonly type: string; readonly text?: string }[]) =>
-	parts.map(({ text }) => text ?? "").join("");
-
-function taskOf(entries: readonly EntryRecord[]): Task | null {
-	const first = entries.find((entry) => inputAuthor(entry) !== undefined);
-	const message = first?.model?.[0];
-	if (first === undefined || message?.role !== "user" || typeof message.content === "string") return null;
-	return { ...told(wordsOf(saidParts(message.content, first)).trim()), at: message.timestamp, entry: first.id };
 }
 
 /** What `of` was started with; `null` where it can't be told. */

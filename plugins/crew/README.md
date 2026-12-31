@@ -109,6 +109,12 @@ Which model and thinking level Ultimate, the coordinators and each kind of helpe
 - **Who may set it:** Editors of the whole Pi for all of it, Editors of a project for that one, on the page. An owner of this Pi can also tell an agent (below). No agent may on its own.
   @ultimate may put one coordinator whose model fails on a model chosen here ([setup](../setup/README.md#a-projects-other-settings-and-a-coordinators-model-by-its-ultimate)).
 - Another company's model reads your code too.
+- **Speed:** a row on a GPT model through OpenAI Codex has a key Standard, Fast (and Ultrafast where the model has it). Its agents' requests then ask OpenAI for that
+  speed, while they run on that row's model: answers come faster, and the ChatGPT plan's limits go faster too, Fast 2 to 2.5 times, Ultrafast 6 times (OpenAI's Codex
+  pricing, "Speed multipliers"). The page says so under the table. Which model offers which is a list in `families.ts`, from what OpenAI's Codex service listed on 31 Dec 2026:
+  Ultrafast only on GPT-6.2 Sol, and only on plans that have it; one without it gets standard speed without a word. The service takes Fast as `service_tier: "priority"` and refuses `"fast"`.
+  A helper's family is read from the role its first message names; a coordinator counts as the coordinators' row or, moved there, the fallback's. Radius has no speeds; a chat
+  with a specialist, a side chat and an agent moved to another model run at standard speed. An agent can't set the speed with the tool below; only the page can.
 
 ### By telling an agent
 
