@@ -441,11 +441,12 @@ async function paceOf(repository: RepositoryId, root: Root): Promise<string[]> {
 				checks.set(at, [...(checks.get(at) ?? []), step.took]);
 		const slowest = [...checks]
 			.map(([at, times]) => ({ at, took: times.sort((a, b) => a - b)[Math.floor(times.length / 2)]! }))
+			.filter(({ took }) => took >= 10_000)
 			.sort((a, b) => b.took - a.took)
 			.slice(0, 3)
 			.map(({ at, took }) => `check ${at + 1} ${duration(took)}`);
 		lines.push(
-			`Landings are slow: ${duration(median)} at the median of the last ${landed.length}, by the lander's log; slowest: ${slowest.join(", ")}. Under a minute is the aim. Propose to the people here which checks to move to background checks (\`background\` in your repository settings): what each would no longer catch before landing, and how often it should run.`,
+			`Landings are slow: ${duration(median)} at the median of the last ${landed.length}, by the lander's log${slowest.length === 0 ? "" : `; slowest: ${slowest.join(", ")}`}. Under a minute is the aim. Propose to the people here which checks to move to background checks (\`background\` in your repository settings): what each would no longer catch before landing, and how often it should run.`,
 		);
 	}
 	const [last] = (await store.backgroundRuns.ofRepository.page({ repository }, 3, root)).items.filter(
