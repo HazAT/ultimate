@@ -60,6 +60,9 @@ export const messages = functionsPlugin.messages({
 		none: "No model",
 		gone: (model: string) => `${model} · not available`,
 		paused: (time: string, why: string) => `Paused until ${time}, after three failures in a row: ${why}`,
+		rules: "Rules",
+		rulesHint: "what the harness held agents to, instead of a prompt",
+		firedTimes: (count: number) => (count === 1 ? "once" : `${count} times`),
 	},
 	de: {
 		title: "Funktionen",
@@ -121,5 +124,8 @@ export const messages = functionsPlugin.messages({
 		none: "Kein Modell",
 		gone: (model) => `${model} · nicht verfügbar`,
 		paused: (time, why) => `Pause bis ${time}, nach drei Fehlern hintereinander: ${why}`,
+		rules: "Regeln",
+		rulesHint: "woran der Harness Agenten hielt, statt eines Prompts",
+		firedTimes: (count) => (count === 1 ? "einmal" : `${count}-mal`),
 	},
 });

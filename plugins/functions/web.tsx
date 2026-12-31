@@ -24,7 +24,7 @@ export default defineFacet((_host, self) => {
 		icon: AutoAwesomeIcon,
 		views: [],
 		configuration: true,
-		settings: { component: Settings, read: ["settings", "pauses"] },
+		settings: { component: Settings, read: ["settings", "pauses", "fired"] },
 		make: { component: OwnSettings },
 		hiddenLine: messages.message("hidden"),
 	});

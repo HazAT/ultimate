@@ -28,9 +28,9 @@ import { FILES } from "../shared/project-files.ts";
 import { nearest } from "../shared/things.ts";
 import { serveAsked } from "./asked.ts";
 import { FirstClassifier, FirstModel, Switches } from "./contract.server.ts";
-import { FunctionsKind, type Kind, NO_SETTINGS, type Own, Settings, switched } from "./contract.ts";
+import { Fired, FunctionsKind, type Kind, NO_SETTINGS, type Own, Settings, switched } from "./contract.ts";
 import { FOLDER, type FunctionFile, functionsIn } from "./files.ts";
-import { type Plan, Plans } from "./own.ts";
+import { NoteFired, type Plan, Plans } from "./own.ts";
 import { functionsPlugin } from "./plugin.ts";
 import { CLASSIFIES, isClassify, isShipped, SHIPPED } from "./shipped.ts";
 
@@ -55,6 +55,10 @@ const ClassifierChosen = functionsPlugin.thingValue(FunctionsKind, "classifier-c
 	schema: bool(),
 	empty: false,
 });
+/** Each rule's firings at the sessions below, kept with the thing. */
+const KeptFired = functionsPlugin.thingValue(FunctionsKind, "fired", { version: 1, schema: Fired, empty: {} });
+/** The newest lines kept of each rule. */
+const LINES = 10;
 
 /** After this many failures in a row a model isn't asked for this long, in ms. */
 const PAUSE = { after: 3, ms: 10 * 60_000 };
@@ -120,15 +124,17 @@ export default defineFacet((host) => {
 	};
 
 	thingServer(host, FunctionsKind, {
-		values: [Stored, ChosenBy, ClassifierChosen],
+		values: [Stored, ChosenBy, ClassifierChosen, KeptFired],
 		implement: ({ thing, workspace, self }) => {
 			const stored = Stored.at(self, thing);
+			const fired = KeptFired.at(self, thing);
 			const chosenBy = ChosenBy.at(self, thing);
 			const classifierChosen = ClassifierChosen.at(self, thing);
 			const { failing: health } = self.get(Health, {});
 			const runtime = self.registry(ServerRuntime);
 			return {
 				settings: () => stored.value,
+				fired: () => fired.value,
 				pauses: () =>
 					self.derive([stored.value, health], ([{ model, classifier }, now]) =>
 						[
@@ -223,10 +229,28 @@ export default defineFacet((host) => {
 		};
 	});
 
+	host.serve(NoteFired, ({ thing }, self) => {
+		const fired = KeptFired.at(self, thing);
+		return {
+			note: ({ rule, line }, ctx) =>
+				fired.update((now) => {
+					const { count = 0, lines = [] } = now[rule] ?? {};
+					return {
+						...now,
+						[rule]: { count: count + 1, lines: [...lines, { at: Date.now(), line }].slice(-LINES) },
+					};
+				}, ctx),
+		};
+	});
+
+	/** The functions' thing that holds at `session`; `undefined` where they are disabled. */
+	const thingAt = async (session: SessionId, root: Root) => {
+		const row = await nearest(session, FunctionsKind.name, "", root);
+		return row && idOf(FunctionsKind, row);
+	};
 	/** The settings in effect at `session`; `undefined` where the functions are disabled. */
 	const settingsAt = async (session: SessionId, root: Root) => {
-		const row = await nearest(session, FunctionsKind.name, "", root);
-		const thing = row && idOf(FunctionsKind, row);
+		const thing = await thingAt(session, root);
 		if (thing === undefined) return undefined;
 		return withTicks(await root.get(FunctionsKind.contract, { workspace: session, thing }), "read")!.settings.value;
 	};
@@ -295,6 +319,12 @@ export default defineFacet((host) => {
 								.map(({ name, kind, description }) => ({ name, kind, description })),
 						ctx,
 					),
+				fired: ({ rule, line }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const thing = await thingAt(session, root);
+						if (thing !== undefined) await (await root.get(NoteFired, { thing })).note({ rule, line }, root);
+						return null;
+					}, ctx),
 				rename: ({ from, to }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const at = await root.get(Workspace, { workspace: session });

@@ -23,7 +23,7 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
   comes to need another one of ours leaves that list. Its `exports` are the contracts a plugin in another repository can depend on; copies of older versions are out there, so a changed one has to serve those too. The whole of Ultimate is installed from `plugins/`.
 - **Code from another project** (`plugins/claude-code/cli`) keeps its licence, its formatting and a README that says where it is from and what was changed.
 - `plugins/shared/`: code several plugins import by relative path (each gets its own copy at build): running commands
-  and git, their memory limit, telling a session something, who may hold what the server serves about a session (its own agents, its own worker, people with a right there), whose words a run answers and whose rights it borrows (`asked.ts`, read by the server for crew and automations alike), the page's error boundary (every part of ours on a page stands in one), what puts a part of ours in place of Pi Roam's, its notes and its card of sections. Its style sheets go through `sheet.ts`, which gives them to the page once, not once for each plugin. No
+  and git, their memory limit, telling a session something, who may hold what the server serves about a session (its own agents, its own worker, people with a right there), whose words a run answers and whose rights it borrows (`asked.ts`, read by the server for crew and automations alike), the page's error boundary (every part of ours on a page stands in one), rules the harness holds agents to instead of a prompt (`rule.ts`: a plugin's `rules.ts` lists its own), what puts a part of ours in place of Pi Roam's, its notes and its card of sections. Its style sheets go through `sheet.ts`, which gives them to the page once, not once for each plugin. No
   plugin itself.
 - **Packages** come from npm. `package.json` and the lock files name Pi Roam's published release; a Pi may run an older 1.x, so use nothing newer than
   `peerDependencies` says.
@@ -32,7 +32,7 @@ isn't there, you need nothing from it, and what this file says of it doesn't con
   and npm's package `ultimate` of each release (`scripts/README.md`). `ultimate.setup` does the rest in the Pi. A release, and a publish on npm, are the maintainer's decision.
 - `scripts/check.sh`: who uses whom among the plugins (`plugins/boundaries.mjs` holds the order: another plugin only through its
   `contract*.ts`, `shared` knows none), stored data raised above version 1 without a way up from an older store (`plugins/versions.mjs`:
-  Chord would refuse that store while the plugin still lists as loaded), types and lint of all of `plugins/`, then the core tests of the plugins a change touches; the lander runs it.
+  Chord would refuse that store while the plugin still lists as loaded), prompt words a rule made needless (`plugins/rules.mjs`), types and lint of all of `plugins/`, then the core tests of the plugins a change touches; the lander runs it.
   A change that picks no test takes seconds; one that does may wait for another run: give `bash` a `timeout` of 1800.
 
 ## References (read-only, never edit)
