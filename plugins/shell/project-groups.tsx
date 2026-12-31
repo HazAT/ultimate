@@ -1,5 +1,5 @@
 // Groups of projects in the sidebar, each person's own (a preference: the same on all their devices), folded on each
-// device by itself. A group is a row as a project's is, its sign the colours of its projects. A project is dragged onto
+// device by itself. A group is a row as a project's is, its sign its projects' tiles. A project is dragged onto
 // another to make a group of the two, onto a group to join it, onto "Projects" to leave it; a group is dragged up or
 // down among the groups. On a phone, where the page gets no drag, the project's ⋯ has "Group…" instead.
 import { IconButton } from "@earendil-works/elanor-react";
@@ -24,7 +24,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import {
-	type CSSProperties,
 	createContext,
 	type ReactNode,
 	type RefObject,
@@ -35,6 +34,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { ProjectSign } from "../branches/contract.web.ts";
 import { Count, NewsDot } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import { shellPlugin } from "./plugin.ts";
@@ -169,7 +169,7 @@ export function GroupBlock({ group, groups, members, here, block }: GroupProps) 
 				folded={folded}
 				group={group}
 				groups={groups}
-				hues={members.map(({ look }) => look.hue)}
+				members={members}
 				onFold={setFolded}
 				sum={{
 					working: all.some(({ working }) => working),
@@ -187,26 +187,25 @@ export function GroupBlock({ group, groups, members, here, block }: GroupProps) 
 type HeadProps = {
 	readonly group: Group;
 	readonly groups: Groups;
-	readonly hues: readonly number[];
+	readonly members: readonly Ours[];
 	readonly folded: boolean;
 	readonly onFold: (folded: boolean) => void;
 	readonly sum: { readonly working: boolean; readonly waits: number; readonly news: number };
 };
 
 /**
- * A group's row, laid out as a project's: its sign the colours of its projects, the caret in its place on a hover; its
+ * A group's row, laid out as a project's: its sign its projects' tiles, the caret in its place on a hover; its
  * name; at its end, folded, what its projects have for this person, then how many it holds, and ⋯ in that number's place
  * on a hover (on a phone always, after it). A press anywhere but ⋯ folds it.
  */
-function GroupHead({ group, groups, hues, folded, onFold, sum }: HeadProps) {
+function GroupHead({ group, groups, members, folded, onFold, sum }: HeadProps) {
 	const { t } = useMessages(messages);
 	const renaming = groups?.renaming === group.id;
-	const shown = hues.slice(0, 4);
+	const shown = members.slice(0, 4);
 	const mosaic = (
 		<span aria-hidden className={styles.mosaic} data-count={shown.length}>
-			{shown.map((hue, at) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: a colour's place, which another project may take.
-				<span key={at} style={{ "--hue": hue } as CSSProperties} />
+			{shown.map(({ row, look }) => (
+				<ProjectSign key={row.workspace} look={look} name={row.name} small />
 			))}
 		</span>
 	);
@@ -272,7 +271,7 @@ function GroupHead({ group, groups, hues, folded, onFold, sum }: HeadProps) {
 						/>
 					) : null}
 					{folded ? <Count of={sum.waits} /> : null}
-					<span className={styles.number}>{hues.length}</span>
+					<span className={styles.number}>{members.length}</span>
 					{folded && sum.news > 0 ? <NewsDot label={t("toRead", sum.news)} /> : null}
 				</span>
 				<GroupMore group={group} groups={groups} />
