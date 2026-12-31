@@ -4,6 +4,7 @@
 import { mkdir, open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { endLeftover, runCommand } from "../shared/command.ts";
+import { ignoring, isMissing } from "../shared/errors.ts";
 import type { News } from "./contract.ts";
 
 /** How long a script may take, in ms. */
@@ -70,11 +71,8 @@ function whyIn(ended: string, said: string): string {
 
 /** At most one byte more than allowed, also where the script wrote the file itself; nothing where there is none. */
 async function printed(path: string): Promise<Buffer> {
-	const file = await open(path, "r").catch((error: NodeJS.ErrnoException) => {
-		// It never began, or took the file away: how it ended says more.
-		if (error.code === "ENOENT") return undefined;
-		throw error;
-	});
+	// It never began, or took the file away: how it ended says more.
+	const file = await open(path, "r").catch(ignoring(isMissing));
 	if (file === undefined) return Buffer.alloc(0);
 	try {
 		const { buffer, bytesRead } = await file.read(Buffer.alloc(PRINTED + 1), 0, PRINTED + 1, 0);

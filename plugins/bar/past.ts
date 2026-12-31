@@ -18,26 +18,23 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { ignoring, isMissing } from "../shared/errors.ts";
 import { type Ledger, sum, usedOf } from "./ledger.ts";
 import { projectOn } from "./live.ts";
 import type { ByProvider } from "./own.ts";
 
 /** The sessions that have a folder. */
 export async function sessionsWithFiles(dataDir: string): Promise<SessionId[]> {
-	const found = await readdir(join(dataDir, "workers"), { withFileTypes: true }).catch(ifThere);
+	const found = await readdir(join(dataDir, "workers"), { withFileTypes: true }).catch(ignoring(isMissing));
 	return (found ?? []).filter((each) => each.isDirectory()).map(({ name }) => name as SessionId);
 }
 
 const fileOf = (session: SessionId, dataDir: string) => join(dataDir, "workers", session, "store.sqlite");
 
-function ifThere(error: NodeJS.ErrnoException): undefined {
-	if (error.code !== "ENOENT") throw error;
-}
-
 /** When `session`'s file changed last; 0: it has none. */
 export async function changedAt(session: SessionId, dataDir: string): Promise<number> {
 	const file = fileOf(session, dataDir);
-	const found = await Promise.all([file, `${file}-wal`].map((each) => stat(each).catch(ifThere)));
+	const found = await Promise.all([file, `${file}-wal`].map((each) => stat(each).catch(ignoring(isMissing))));
 	return Math.max(0, ...found.map((each) => each?.mtimeMs ?? 0));
 }
 
@@ -56,7 +53,7 @@ export async function readPast(
 }
 
 async function usedIn(file: string, cacheDir: string): Promise<ByProvider> {
-	if (!(await stat(`${file}-wal`).catch(ifThere))?.size) {
+	if (!(await stat(`${file}-wal`).catch(ignoring(isMissing)))?.size) {
 		const url = pathToFileURL(file);
 		// SQLite then takes no lock and leaves no files of its own beside it.
 		url.searchParams.set("immutable", "1");

@@ -34,6 +34,7 @@ import {
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { GlobalNow, ultimateAt } from "../agent/contract.server.ts";
+import { ownWorker } from "../shared/admit.ts";
 import { NOWHERE, raise } from "../shared/raise.ts";
 import { ToDos } from "./contract.server.ts";
 import { askedBy } from "./raise.ts";
@@ -241,15 +242,7 @@ export function serveTodo(host: FacetHost<PiRoamPrincipal>): void {
 				open: ({ conversation }, ctx) => store.open({ session, conversation }, ctx),
 			};
 		},
-		{
-			admit: ({ session }, principal, self) => {
-				const refused = deny("ask: a session's own agents only");
-				if (principal.kind !== "worker" || principal.session !== session) return constant(refused);
-				return self.derive([givesTo(self, session, { kind: "agent", session })], ([given]) =>
-					Object.hasOwn(given, session) ? allow({}) : refused,
-				);
-			},
-		},
+		{ admit: ownWorker },
 	);
 }
 

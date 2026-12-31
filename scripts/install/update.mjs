@@ -10,7 +10,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, 
 import { dirname, join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { buildOf, current, installOf, isCopy, NoPatches, originalOf, switchTo } from "./patches.mjs";
+import { alive, buildOf, current, installOf, isCopy, NoPatches, originalOf, switchTo } from "./patches.mjs";
 
 const OURS = dirname(fileURLToPath(import.meta.url));
 /** pi.dev's installer and where it downloads from; both can point elsewhere for a trial. */
@@ -93,14 +93,6 @@ function write(journal) {
 	writeFileSync(`${JOURNAL}.new`, `${JSON.stringify(journal, null, "\t")}\n`, { mode: 0o600, flush: true });
 	renameSync(`${JOURNAL}.new`, JOURNAL);
 }
-const alive = (pid) => {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return error.code === "EPERM";
-	}
-};
 const isRunning = (journal) => journal !== undefined && journal.outcome === null && alive(journal.pid);
 
 function pi() {

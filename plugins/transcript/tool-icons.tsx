@@ -1,6 +1,6 @@
 // The signs of the tools. Some move while their tool works. Lucide, https://lucide.dev, ISC licence.
 import type { ComponentType, ReactNode } from "react";
-import { lucide, Merge as MergeIcon } from "../shared/icons.tsx";
+import { CapIcon, lucide, Merge as MergeIcon } from "../shared/icons.tsx";
 import styles from "./tool-icons.module.css";
 
 /** A tool's sign, and the one it has while it works. */
@@ -38,9 +38,7 @@ export const FilePlus = still(
 export const FilePen = still(
 	"M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z",
 );
-export const Cap = still(
-	"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0zM22 10v6M6 12.5V16a6 3 0 0 0 12 0v-3.5",
-);
+export const Cap: ToolSign = { Icon: CapIcon };
 export const Bot = still(
 	"M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2",
 );

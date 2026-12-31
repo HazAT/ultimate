@@ -30,6 +30,7 @@ import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { type AskedCard, cardText } from "../ask/contract.server.ts";
 import { ASK } from "../ask/contract.ts";
 import { agentsOf, mainOf } from "../shared/agents.ts";
+import { REPLY } from "../shared/settled.ts";
 import { type Step, StepReader, type Steps } from "../shared/steps.ts";
 import { KeptSteps } from "./contract.server.ts";
 import type { Said } from "./own.ts";
@@ -218,7 +219,7 @@ function saidIn(entries: readonly EntryRecord[]): Said[] {
 		}
 		if (kind === "pi.things.request")
 			return say("agent, asking people", questions.get((entry.data as { toolCall: string }).toolCall) ?? "");
-		if (kind === "pi.things.reply") {
+		if (kind === REPLY) {
 			const { answer, status } = entry.data as { answer?: { text: string }; status: string };
 			return say("answer to its question", answer?.text ?? status);
 		}

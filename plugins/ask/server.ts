@@ -14,10 +14,11 @@ import {
 	type Static,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { givesTo, ServerRuntime, SessionAccess, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, SessionAccess, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { isStanding } from "../agent/contract.server.ts";
+import { ownWorker } from "../shared/admit.ts";
 import { raise } from "../shared/raise.ts";
 import { ASK, Ask, type AskId, AskRequest, AskToolsKind, gist } from "./contract.ts";
 import { Asks } from "./own.ts";
@@ -175,14 +176,6 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 					}, ctx),
 			};
 		},
-		{
-			admit: ({ session }, principal, self) => {
-				const refused = deny("ask: a session's own agents only");
-				if (principal.kind !== "worker" || principal.session !== session) return constant(refused);
-				return self.derive([givesTo(self, session, { kind: "agent", session })], ([given]) =>
-					Object.hasOwn(given, session) ? allow({}) : refused,
-				);
-			},
-		},
+		{ admit: ownWorker },
 	);
 }

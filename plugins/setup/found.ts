@@ -4,7 +4,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { FoundInFolder } from "../agent/contract.ts";
 import { MASKED, mask } from "../functions/contract.server.ts";
-import { ignoring, isMissing } from "../shared/errors.ts";
+import { codeOf, ignoring, isMissing } from "../shared/errors.ts";
 import { run } from "../shared/git.ts";
 import { topOf } from "./folder.ts";
 
@@ -62,7 +62,7 @@ async function landingIn(folder: string): Promise<Landing> {
 			return nothing(`${FILE} is no file of a usual size, so it was not read.`);
 		text = await readFile(path, "utf8");
 	} catch (error) {
-		const { code } = error as NodeJS.ErrnoException;
+		const code = codeOf(error);
 		return code === "ENOENT" || code === "ENOTDIR" ? nothing() : nothing(`${FILE} can't be read (${code}).`);
 	}
 	try {

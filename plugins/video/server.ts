@@ -7,6 +7,7 @@ import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { ownWorker } from "../shared/admit.ts";
+import { ignoring, isMissing } from "../shared/errors.ts";
 import { VIEW, VideoToolsKind } from "./contract.ts";
 import { Speech } from "./own.ts";
 import { videoPlugin } from "./plugin.ts";
@@ -33,8 +34,8 @@ export default defineFacet((host) => {
 async function speechFiles(folder: string) {
 	const models = join(folder, "models");
 	const bin = join(folder, "bin");
-	const listed = await readdir(bin).catch(missing);
-	const parakeet = await readdir(join(models, "parakeet")).catch(missing);
+	const listed = await readdir(bin).catch(ignoring(isMissing));
+	const parakeet = await readdir(join(models, "parakeet")).catch(ignoring(isMissing));
 	if (listed === undefined || parakeet === undefined || parakeet.length === 0) return { missing: NO_VOICE };
 	const files = await Promise.all(
 		listed
@@ -43,10 +44,4 @@ async function speechFiles(folder: string) {
 	);
 	const newest = files.sort((a, b) => b.at - a.at)[0];
 	return newest === undefined ? { missing: NO_VOICE } : { file: newest.file, models };
-}
-
-/** A folder that isn't there is `undefined`; any other failure goes on. */
-function missing(error: unknown): undefined {
-	if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-	throw error;
 }
