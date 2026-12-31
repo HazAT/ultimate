@@ -51,12 +51,12 @@ import { nearest } from "../shared/things.ts";
 import { serveCrossMentions, serveCrossWorker } from "./at-worker.ts";
 import { commandLimit } from "./command-limit.ts";
 import { CREW_SWITCHES, CrewToolsKind } from "./contract.ts";
-import { FamiliesKind } from "./families.ts";
+import { FamiliesKind, familyOf, type RowName } from "./families.ts";
 import { serveHands } from "./hands-worker.ts";
 import { link, serveLinkWorker, unlink, writeLinked } from "./link-tools.ts";
 import { memoryWords } from "./memory.ts";
 import { needsOf } from "./needs.ts";
-import { AgentsOf, Reach, Working } from "./own.ts";
+import { AgentsOf, ModelOf, Reach, Working } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
 import {
 	EDITING_PRINCIPLES,
@@ -75,7 +75,9 @@ import {
 import { LIST, SEND, targetsOf } from "./reaching.ts";
 import { EDIT } from "./roles.ts";
 import { draftForUltimate } from "./side-tool.ts";
+import { firstEntries, speedHook } from "./speed.ts";
 import { standingOf } from "./standing.ts";
+import { taskOf } from "./told.ts";
 import {
 	crewTools,
 	passOn,
@@ -289,8 +291,49 @@ export default defineFacet((host, self) => {
 			}
 		});
 
+		/** A helper's family's row, by its conversation: what it was started as stays. */
+		const helperRows = new Map<string, readonly RowName[]>();
+		/** The rows whose speed counts for a request: a helper's family, @ultimate's or a coordinator's. */
+		const rowsOf = async (api: HookApi, context: Context): Promise<readonly RowName[]> => {
+			if (isSubagent(api.conversationId)) {
+				const key = conversationKey(api.conversationId);
+				const known = helperRows.get(key);
+				if (known !== undefined) return known;
+				const role = taskOf(await firstEntries(api, context))?.role;
+				const family =
+					role === undefined
+						? null
+						: (familyOf(role) ??
+							(await runtime.host.root(
+								async (ctx) => (await ctx.get(ModelOf, { session })).family({ role }, ctx),
+								withAbortSignal(AbortSignal.timeout(LOAD_MS), context),
+							)));
+				const rows = family === null ? [] : [family];
+				helperRows.set(key, rows);
+				return rows;
+			}
+			const now = await standing();
+			if (now === "ultimate" || (now === "none" && (await isGlobal(context)))) return ["ultimate"];
+			const branch = branchHere();
+			// Moved to the fallback, it runs on that row's model.
+			return branch && isCoordinator(branch) ? ["coordinator", "coordinatorFallback"] : [];
+		};
+
 		part.contribute(HarnessPlugins, [
 			memoryWords(),
+			defineExtension({
+				name: crewPlugin.id("speed"),
+				hooks: [
+					speedHook({
+						rows: rowsOf,
+						held: () => {
+							const at = nearestOf(held.value, FamiliesKind);
+							const read = at && withTicks(at.ref, "read");
+							return read && { families: read.families.value, speeds: read.speeds.value };
+						},
+					}),
+				],
+			}),
 			commandLimit((conversation) => {
 				const told = withAbortSignal(AbortSignal.timeout(LOAD_MS), BACKGROUND_CONTEXT);
 				runtime.host

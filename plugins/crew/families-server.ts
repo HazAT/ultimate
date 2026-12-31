@@ -20,7 +20,17 @@ import { ownWorker } from "../shared/admit.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { send } from "../shared/deliver.ts";
 import { inEffectAt, named } from "./choose.ts";
-import { FAMILY_FIELDS, Families, FamiliesKind, familyOf, NO_FAMILIES, ROW_NAMES, type RowName } from "./families.ts";
+import {
+	FAMILY_FIELDS,
+	Families,
+	FamiliesKind,
+	familyOf,
+	NO_FAMILIES,
+	NO_SPEEDS,
+	ROW_NAMES,
+	type RowName,
+	Speeds,
+} from "./families.ts";
 import { messages } from "./messages.ts";
 import { forgetMoved, serveMoved } from "./moved.ts";
 import { FamiliesStore, ModelOf } from "./own.ts";
@@ -36,6 +46,13 @@ export const Models = crewPlugin.thingValue(FamiliesKind, "family-models", {
 	migrate: (old) => ({ ...NO_FAMILIES, ...(old as Partial<Families>) }),
 });
 
+/** Fast or Ultrafast for each row, apart from its model: an older store has none, and all run at standard speed. */
+export const SpeedValues = crewPlugin.thingValue(FamiliesKind, "family-speeds", {
+	version: 1,
+	schema: Speeds,
+	empty: NO_SPEEDS,
+});
+
 export function serveFamilies(host: FacetHost<PiRoamPrincipal>): void {
 	const changed = serveMoved(host, {
 		set: async (place, root) => (await setAt("ultimate", place, root)).model,
@@ -47,11 +64,17 @@ export function serveFamilies(host: FacetHost<PiRoamPrincipal>): void {
 		self.contribute(Fallbacks, fallback);
 	});
 	thingServer(host, FamiliesKind, {
-		values: [Models],
+		values: [Models, SpeedValues],
 		implement: ({ thing, self }) => {
 			const models = Models.at(self, thing);
+			const speeds = SpeedValues.at(self, thing);
 			return {
 				families: () => models.value,
+				speeds: () => speeds.value,
+				setSpeed: async ({ family, speed }, ctx) => {
+					await speeds.update((now) => ({ ...now, [family]: speed }), ctx);
+					return null;
+				},
 				setFamily: async ({ family, model }, ctx) => {
 					await models.update((now) => ({ ...now, [family]: model }), ctx);
 					if (family === "ultimate") changed();
@@ -61,6 +84,7 @@ export function serveFamilies(host: FacetHost<PiRoamPrincipal>): void {
 		},
 		making: async ({ thing, input }, ctx) => {
 			await Models.start(thing, input.families, ctx);
+			await SpeedValues.start(thing, input.speeds ?? NO_SPEEDS, ctx);
 		},
 		made: async () => changed(),
 		deleted: async () => changed(),
@@ -105,7 +129,14 @@ export function serveFamilies(host: FacetHost<PiRoamPrincipal>): void {
 		ModelOf,
 		({ session }, _principal, _admitted, self) => {
 			const runtime = self.registry(ServerRuntime);
-			return { model: ({ role }, ctx) => runtime.value.host.root((root) => modelOf(role, session, root), ctx) };
+			return {
+				model: ({ role }, ctx) => runtime.value.host.root((root) => modelOf(role, session, root), ctx),
+				family: ({ role }, ctx) =>
+					runtime.value.host.root(
+						async (root) => familyOf(role) ?? (await helperAt(role, session, root)).family,
+						ctx,
+					),
+			};
 		},
 		{ admit: ownWorker },
 	);

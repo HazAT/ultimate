@@ -24,7 +24,7 @@ import { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { OverviewWanted } from "../agent/contract.ts";
 import { AutomationId } from "../automations/contract.ts";
 import { Step } from "../shared/steps.ts";
-import { Families, FamiliesKind, ROW_NAMES } from "./families.ts";
+import { FAMILY_NAMES, Families, FamiliesKind, ROW_NAMES } from "./families.ts";
 import { crewPlugin } from "./plugin.ts";
 import { RunId } from "./running.ts";
 
@@ -89,15 +89,17 @@ export const AgentsOf = crewPlugin.remote("agents-of", {
 	},
 });
 
-/** For session `session`'s own worker: the model its helpers start on. */
+/** For session `session`'s own worker: the model its helpers start on, and their family. */
 export const ModelOf = crewPlugin.remote("model-of", {
-	version: 1,
+	version: 2, // the family of a role
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
 		/** The one set for helper `role`; `null`: its starter's. Refused while the one set isn't offered to the session. */
 		model: method(obj({ role: str() }), union([ModelChoice, nul()])),
+		/** The family of helper `role`, `null` for none; refused for a role there is none of. */
+		family: method(obj({ role: str() }), union([oneOf(...FAMILY_NAMES), nul()])),
 	},
 });
 

@@ -58,6 +58,18 @@ export const messages = crewPlugin.messages({
 		colModel: "model",
 		colThinking: "thinking",
 		colSet: "set",
+		colSpeed: "speed",
+		speedStandard: "Standard",
+		speedFast: "Fast",
+		speedUltrafast: "Ultrafast",
+		speedKey: (now: string, next: string) => `${now}. Press for ${next}.`,
+		speedUses: (speed: string, times: number) =>
+			`${speed} answers faster and uses the ChatGPT plan's limits ${times} times as fast`,
+		speedRow: (row: string, speed: string, times: number) => `${row} (${speed}, ${times}×)`,
+		speedsOn: (rows: string) =>
+			`${rows} answer faster, and use up the ChatGPT plan's limits that many times as fast.`,
+		familiesSpeed:
+			"Fast and Ultrafast: GPT models through OpenAI Codex answer faster, and use up the ChatGPT plan's limits faster: Fast 2 to 2.5 times, Ultrafast 6 times. Only models that offer it have the key, Ultrafast only on a plan that has it. An agent moved to another model runs at standard speed there.",
 		setNone: "not set",
 		setPi: "whole Pi",
 		setSame: "as whole Pi",
@@ -297,6 +309,18 @@ export const messages = crewPlugin.messages({
 		colModel: "Modell",
 		colThinking: "Denken",
 		colSet: "gesetzt",
+		colSpeed: "Tempo",
+		speedStandard: "Standard",
+		speedFast: "Fast",
+		speedUltrafast: "Ultrafast",
+		speedKey: (now: string, next: string) => `${now}. Drücken für ${next}.`,
+		speedUses: (speed: string, times: number) =>
+			`${speed} antwortet schneller und verbraucht die Limits des ChatGPT-Plans ${times}-mal so schnell`,
+		speedRow: (row: string, speed: string, times: number) => `${row} (${speed}, ${times}×)`,
+		speedsOn: (rows: string) =>
+			`${rows} antworten schneller und verbrauchen die Limits des ChatGPT-Plans entsprechend schneller.`,
+		familiesSpeed:
+			"Fast und Ultrafast: GPT-Modelle über OpenAI Codex antworten schneller und verbrauchen die Limits des ChatGPT-Plans schneller: Fast 2- bis 2,5-mal, Ultrafast 6-mal. Nur Modelle, die es anbieten, haben die Taste, Ultrafast nur mit einem Plan, der es hat. Ein Agent, der auf ein anderes Modell wechselt, läuft dort im Standardtempo.",
 		setNone: "nicht gesetzt",
 		setPi: "ganzes Pi",
 		setSame: "wie ganzes Pi",
