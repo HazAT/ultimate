@@ -128,7 +128,7 @@ Each one can be switched off on Pi Roam's Plugins page. Chats and the other plug
 
 ### Ultimate's core and what needs it
 
-Together these make Ultimate. On the Plugins page they carry its U. Switch the core off, and Pi Roam offers to switch the twelve others off with it.
+Together these make Ultimate. On the Plugins page they carry its U. Switch the core off, and Pi Roam offers to switch the thirteen others off with it.
 
 | Plugin | What it does | Without it |
 | --- | --- | --- |
@@ -139,6 +139,7 @@ Together these make Ultimate. On the Plugins page they carry its U. Switch the c
 | [goals](plugins/goals/README.md) | One goal per project with criteria and a report, also while you are away | No goals |
 | [specialists](plugins/specialists/README.md) | Agents that use what was built in a project, each for one kind of work, with its own skills, tools and memory | No rows for them; their chats are ordinary sessions |
 | [setup](plugins/setup/README.md) | The first page, and @ultimate for each new project | New projects are set up by hand, and agents can neither read nor change a project's settings or a coordinator's model |
+| [move](plugins/move/README.md) | Moves a project to another Pi: one file with its settings, memory, a handoff and every chat, kept there as read-only, searchable Old conversations | No moves; a moved project's old chats can't be read |
 | [loader](plugins/loader/README.md) | Only for those who work on Ultimate with Ultimate: loads a change once it landed | You load it yourself, on the Plugins page |
 | [shell](plugins/shell/README.md) | The sidebar, the tabs, colours and type | Pi Roam's own look |
 | [transcript](plugins/transcript/README.md) | How a chat looks: runs, tool calls, messages between agents | Pi Roam's own look |

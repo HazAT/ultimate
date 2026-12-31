@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ultimate.move",
+	"version": "0.1.0",
+	"title": "Move",
+	"description": "Moves a project to another Pi: one file with its settings, memory, a handoff and every conversation, which the other Pi keeps as a read-only, searchable archive.",
+	"icon": "archive",
+	"requires": ["pi.sessions", "ultimate.agent"]
+}

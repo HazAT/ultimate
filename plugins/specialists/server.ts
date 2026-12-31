@@ -50,7 +50,7 @@ import { everyReader, isClosed, isPrivate } from "../shared/closed.ts";
 import { send } from "../shared/deliver.ts";
 import { AskStore, askIdOf, askRow, serveAsking } from "./asking.ts";
 import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
-import { ChatOwner } from "./contract.server.ts";
+import { ChatOwner, SpecialistsMove } from "./contract.server.ts";
 import { ChatSubject } from "./contract.subject.ts";
 import {
 	Asked,
@@ -154,6 +154,49 @@ export default defineFacet((host, self) => {
 				const known = (await store.known.all.page({}, ALL, ctx)).items;
 				const name = known.find((each) => each.project === project && each.id === id)?.is?.name ?? id;
 				return { project, id, name };
+			},
+		};
+	});
+	host.serve(SpecialistsMove, (_params, self) => {
+		const store = self.get(SpecialistsStore, {});
+		const linesOf = async (project: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) =>
+			(await store.lines.all.page({}, ALL, ctx)).items.filter((each) => each.project === project);
+		const modelsOf = async (project: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) =>
+			(await store.models.all.page({}, ALL, ctx)).items.filter((each) => each.project === project);
+		return {
+			export: async ({ project }, ctx) => {
+				const lines = await linesOf(project, ctx);
+				const models = await modelsOf(project, ctx);
+				const ids = new Set([...lines.map(({ id }) => id), ...models.map(({ id }) => id)]);
+				const found = [];
+				for (const id of ids) {
+					const slugs = lines.filter((each) => each.id === id).map(({ line }) => line.slug);
+					const memories = await store.memories({ project, id, slugs }, ctx);
+					found.push({
+						id,
+						memories: memories.map(({ slug, kind, line, body }) => ({ slug, kind, line, body })),
+						model: models.find((each) => each.id === id)?.model ?? null,
+					});
+				}
+				return found;
+			},
+			import: async ({ project, specialists }, ctx) => {
+				const lines = await linesOf(project, ctx);
+				const models = await modelsOf(project, ctx);
+				const done: string[] = [];
+				for (const { id, memories, model } of specialists) {
+					const here = new Set(lines.filter((each) => each.id === id).map(({ line }) => line.slug));
+					const added = memories.filter(({ slug }) => !here.has(slug));
+					if (added.length > 0) {
+						await store.remember({ project, id, ops: added.map((memory) => ({ op: "add", ...memory })) }, ctx);
+						done.push(`${id}: ${added.length} memories added`);
+					}
+					if (model !== null && !models.some((each) => each.id === id)) {
+						await store.setModel({ project, id, model }, ctx);
+						done.push(`${id}: its model set to ${model.model}`);
+					}
+				}
+				return done;
 			},
 		};
 	});
