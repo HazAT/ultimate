@@ -40,7 +40,7 @@ scripts/lab look chat --size desktop --step 'fault kill-server' --step 'shot off
 - **Exit code 1** when a step failed, a plugin of ours fails in the Pi, or the console, the network or the Pi's server reported an error you didn't name
   with `--expect '<words of it>'`. All of them are in `errors`.
 - **`busy` is the place to show a visible change in:** a long chat with long model names, hundreds of millions of tokens, German prices, long titles, helpers, news, a question and failures, all made up
-  (`lab-parts/busy-script.mjs`). Its sidebar has every kind of row: branches that work, test, ask, rest and are stuck, one landing for as long as the lab runs, and two specialists, one at work and one asking.
+  (`lab-parts/busy-script.mjs`). Its sidebar has every kind of row: branches that work, test, ask, rest and are stuck, one concluded but kept with its commit, one landing for as long as the lab runs, and two specialists, one at work and one asking.
   Without steps `look busy` also takes a picture of its lander's page (the place `lander`). The first command that names it makes it, in under a minute; it is a project of its own, so the other places stay as they are.
 - **`prints` has specialists:** a project of its own with two, their chats, and a tool that one asked @ultimate for, built, landed and told back (`lab-parts/prints-script.mjs`), made in half a minute.
 - **`phone` is 360 x 614** at 3 pixels per CSS pixel, what a page gets on a real one between the browser's bars. `--size` also takes any `<width>x<height>`; narrower than 768 it is a phone, with touch.
