@@ -14,13 +14,14 @@ import {
 	obj,
 	type PiRoamPrincipal,
 	reportError,
+	type Static,
 	str,
 	type Tx,
 	union,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { AutomationId, News, Problem } from "./contract.ts";
-import { standing } from "./delivery.ts";
+import { deliver, failingOf, standing } from "./delivery.ts";
 import type { Verdict } from "./judge.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { mayLook, stillMay } from "./rights.ts";
@@ -62,10 +63,57 @@ const LookJob = automationsPlugin.job("look", {
 	persist: { resume: "rerun" },
 });
 
+/** What wakes an automation's session once its failures are told to a person; `mark`: the row's `told` it is for. */
+const Failing = obj({
+	automation: AutomationId,
+	mark: int(),
+	why: str(),
+	count: int(),
+	since: EpochMs,
+	signedOut: bool(),
+});
+type Failing = Static<typeof Failing>;
+/** Wakes it: once per stretch, and for a sign-in that is gone. */
+const FailingJob = automationsPlugin.job("failing", {
+	version: 1,
+	args: Failing,
+	result: obj({}),
+	persist: { resume: "rerun" },
+});
+
 export function serveLooks(
-	{ self, rows, runs, runtime, wake, inTurn, looked, ownLooked, forget }: Store,
+	{ self, rows, runs, runtime, wake, inTurn, looked, ownLooked, forget, rehome, pausedBy }: Store,
 	{ tell, quiet, settled, passNews }: { tell: Tell } & Pick<NewsParts, "quiet" | "settled" | "passNews">,
 ) {
+	const failingJobs: JobHandle<Failing, unknown, undefined> = self.job(FailingJob, {
+		run: async (failing, ctx) => {
+			const { automation, mark } = failing;
+			await deliver(
+				{ automation },
+				{
+					// A look that worked, or a pause, since: there is nothing to tell any more.
+					get: (at) =>
+						self.tx(async (tx) => {
+							const row = await tx.get(rows, { automation });
+							return row?.told === mark && row.state !== "paused" ? automationOf(row) : undefined;
+						}, at),
+					gone: (session, at) => forget(session, at),
+					settled: rehome,
+					sent: async () => {},
+					paused: (problem, at) => pausedBy(automation, problem, at),
+				},
+				(now) => failingOf(now, failing),
+				runtime.value.host,
+				ctx,
+			);
+			return {};
+		},
+		finish: (outcome, tx) => {
+			// Cut off by a crash, which says nothing about the failure: it still has to arrive.
+			if (outcome.kind === "failed")
+				tx.start(failingJobs, outcome.args, { key: `${outcome.args.automation}:${outcome.args.mark}` });
+		},
+	});
 	const lookJobs: JobHandle<Fire, unknown, undefined> = self.job(LookJob, {
 		run: async ({ automation, fire }, ctx) => {
 			const first = await self.tx((tx) => tx.get(rows, { automation }), ctx);
@@ -143,6 +191,9 @@ export function serveLooks(
 					set.told = signedOut ? -fire : fire;
 					const says = { run: kept.run, line, count: failures };
 					tell(tx, row, signedOut ? "signedOut" : "failed", set.told, says);
+					const since = await failingSince(tx, runs, automation);
+					const told = { automation, mark: set.told, why: line, count: failures, since, signedOut };
+					tx.start(failingJobs, told, { key: `${automation}:${set.told}` });
 				}
 				return void tx.update(rows, { automation }, set);
 			}
