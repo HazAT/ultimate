@@ -17,6 +17,7 @@ import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions
 import { type PagePerson, person } from "@earendil-works/pi-roam/v1/testing";
 import { isClosed } from "../../shared/closed.ts";
 import { nearest } from "../../shared/things.ts";
+import { MASKED_NOTE } from "../masked.ts";
 import { answered, code, resultsOf, World } from "./world.ts";
 
 const w = new World();
@@ -38,7 +39,8 @@ async function asked(who: PagePerson, ...calls: string[]): Promise<string[]> {
 	await w.setModel(ultimate, await w.model(script));
 	await w.say(ultimate, "Please", who);
 	const entries = await w.entries(ultimate, end, answered(end));
-	const text = (JSON.parse(resultsOf(entries).at(-1)!) as { text: string }[]).map((part) => part.text).join("");
+	const parts = JSON.parse(resultsOf(entries).at(-1)!) as { text: string }[];
+	const text = parts.flatMap((part) => (part.text === MASKED_NOTE ? [] : [part.text])).join("");
 	return text.slice(text.indexOf("Output:\n") + "Output:\n".length).split("\n---\n");
 }
 
@@ -74,7 +76,8 @@ it("reads another project's chat with its tool calls, without the secret, in an 
 	assert.ok(steps.some(({ who, text }) => who.includes("(person)") && text === "Look into it"));
 	const call = steps.find(({ tool }) => tool === "codemode");
 	assert.match(call?.args ?? "", /found \[removed: looked like a secret\] and more/);
-	assert.match(call?.result ?? "", /found \[removed: looked like a secret\] and more/);
+	// The agent got it masked already, as every tool result.
+	assert.match(call?.result ?? "", /found ‹masked, 40 chars› and more/);
 	assert.doesNotMatch(page!, new RegExp(SECRET));
 	assert.ok((JSON.parse(found!) as { session: string }[]).some(({ session }) => session === there));
 });

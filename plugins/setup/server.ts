@@ -34,7 +34,7 @@ import { setupPlugin } from "./plugin.ts";
 import { folderOf } from "./project.ts";
 import { type Alone, inTurn, projectsIn, redo, repair, setUp, undo, usesClaude } from "./steps.ts";
 import { SetupStore, STEPS, serveStore } from "./store.ts";
-import { adminLine, checksLine } from "./told.ts";
+import { adminLine, checksLine, ownPrivateLine, privateLines } from "./told.ts";
 import { serveProjectSetup } from "./wanted.ts";
 
 /** The most steps kept in view: a project each. */
@@ -175,8 +175,12 @@ function serveSetup(host: FacetHost<PiRoamPrincipal>, alone: Alone): void {
 		});
 		self.contribute(NowParts, {
 			name: setupPlugin.name,
-			lines: async (session: SessionId, ctx) => [...(await adminLine(ctx)), ...(await checksLine(session, ctx))],
-			above: adminLine,
+			lines: async (session: SessionId, ctx) => [
+				...(await adminLine(ctx)),
+				...(await ownPrivateLine(session, runtime.value.host, ctx)),
+				...(await checksLine(session, ctx)),
+			],
+			above: async (ctx) => [...(await adminLine(ctx)), ...(await privateLines(runtime.value.host, ctx))],
 		});
 	});
 }

@@ -59,6 +59,16 @@ For the Pi's owners. It knows the whole instance, helps run it, and passes proje
 - What it may do in a run is decided by `ultimate.crew` ("The global Ultimate"). **Without that plugin nothing limits it.** To take Ultimate off a Pi, use the installer's `undo`,
   which takes these rights away first. Taken off any other way, the session stays Admin. Its Admin row taken away alone, the setup gives it back at once ([setup](../setup/README.md#what-it-does)).
 
+## Suggestions for Ultimate
+
+- **Ask @ultimate or the global Ultimate** to suggest something about Ultimate itself. It writes a short draft and gives you two links: one searches the ideas already in
+  [Discussions](https://github.com/HazAT/ultimate/discussions/categories/ideas) (a 👍 there helps as much), the other opens GitHub's form for a new one in Ideas, filled in. Nothing is sent until you press
+  "Start discussion" there, with your own GitHub account; you can change the text first.
+- **Unasked,** it offers a draft only after you ran into a gap or a fault of Ultimate itself, once per topic, as one line with the link.
+- **What the draft holds:** what it is about, in plain words, and a last line with Ultimate's release (or "a checkout") and Pi Roam's version. No paths, names, ids or code of your project. A body too long for
+  GitHub's address (about 6,000 bytes) is cut, and the agent says so.
+- **Switch it off** under Settings, Agent tools, "Feedback": for the whole Pi, or for one project in its Settings. It is on where nobody switched it off. Its tool is `draft_idea`.
+
 ## Adopting a project of the older Ultimate
 
 Before these plugins, Ultimate was an app of its own. "Adopt the old project <name>." has @ultimate take over such a project: its memories, and a list of its extensions with the decisions behind them. The

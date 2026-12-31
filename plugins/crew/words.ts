@@ -1,5 +1,6 @@
 // How a run's end reads: its duration, for people and agents alike, and the message its agent gets.
 import { duration } from "../shared/duration.ts";
+import { masked } from "../shared/secrets.ts";
 import type { TestEnd } from "./contract.ts";
 
 /** What the agent that started the run reads (English: prompts are never translated). */
@@ -19,6 +20,6 @@ export function endText({ outcome, reason, command, folder, ms, tail, log }: Tes
 		log === "" ? "There is no log file: it could not be written." : `Full output: ${log}`,
 		...(outcome === "cut-off" && reason === ""
 			? []
-			: [tail === "" ? "It printed nothing." : `The end of its output:\n${tail}`]),
+			: [tail === "" ? "It printed nothing." : `The end of its output:\n${masked(tail)}`]),
 	].join("\n");
 }

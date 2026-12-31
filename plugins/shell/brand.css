@@ -10,9 +10,11 @@ svg[viewBox="0 0 4 4"][shape-rendering="crispEdges"]:has(
 	}
 }
 
-/* "Show me around": its outline in our purple instead of the logo's colours. An image, as Pi Roam's own is one. */
-a[data-onboarding-show-around] {
-	--chip-edge: linear-gradient(var(--u-brand), var(--u-brand));
+/* "Show me around", Pi Roam's tour under a new session's message box, shows Pi Roam and nothing of Ultimate: hidden, and
+ * the row under the box with it when the tour is all it holds. */
+[data-composer-below] > :has(> a[data-onboarding-show-around]),
+[data-composer-below]:has(> :only-child > a[data-onboarding-show-around]) {
+	display: none;
 }
 
 /* The Plugins page: the mark's U after the title of Ultimate's core and of each plugin that needs it, those `boundaries.mjs`
