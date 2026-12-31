@@ -76,7 +76,7 @@ More on all of this, and on updates, is in [scripts/install/README.md](scripts/i
 
 ### Only some of the plugins
 
-Some plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, read aloud, screen recordings, Claude Code, reader mode and video ([the list](#independent-plugins)). To add only them to a Pi Roam, run this on its machine:
+Some plugins need nothing else of Ultimate: ask, automations, threads, context, sounds, time and device, read aloud, screen recordings, Claude Code, reader mode and video ([the list](#independent-plugins)). To add only them to a Pi Roam, run this on its machine:
 
 ```sh
 pi-roam plugin install git:github.com/HazAT/ultimate@roam
@@ -158,6 +158,7 @@ They work on any Pi Roam, also with the core switched off.
 | [threads](plugins/threads/README.md) | Takes one answer further in a side conversation | No side conversations |
 | [context](plugins/context/README.md) | How full a chat's context is and what it cost | Pi Roam's own figures |
 | [sounds](plugins/sounds/README.md) | Soft tones for questions, answers and landings; off until you switch them on | Silence |
+| [stamp](plugins/stamp/README.md) | Agents learn when you write and from which kind of device, after an hour of quiet, on a new day and when you change device; each person can turn it off. Needs the patch input-asides | Agents don't know the time, nor phone from computer |
 | [aloud](plugins/aloud/README.md) | A key under an answer that reads it aloud again in your voice of voice mode ([badlogic.voice](https://github.com/badlogic/pi-roam-voice)), where that is installed | No key |
 | [recordings](plugins/recordings/README.md) | A screen recording from Hex, pasted as one file, is a card with its pictures and words | It is attached as any other file |
 | [claude-code](plugins/claude-code/README.md) | Claude's models through the `claude` command on your machine, with that command's own login | No Claude Code to choose; sessions that use it need another model |
@@ -173,6 +174,7 @@ They work on any Pi Roam, also with the core switched off.
   - Your own messages don't say how full the context was, and nothing above an answer says which agent is speaking.
   - The instructions an agent works by are sent, unshown, to the browser of everyone who may read its chat. They include one line for each thing @ultimate remembered.
   - Loading plugins while agents work can end a run.
+  - Agents don't learn when you write, nor from which kind of device.
   - Text you typed can be lost in a few cases, such as sending without a connection.
   - GPT-6 Astra, 6.2 Astra and 6.3 Astra under a ChatGPT login have 272,000 tokens of context, not 872,000.
   - The message box takes files of up to 25 MB, and an upload is cut off after 5 minutes.

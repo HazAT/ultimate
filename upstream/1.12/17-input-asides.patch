@@ -1,0 +1,517 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Thu, 31 Dec 2026 22:30:34 +0100
+Subject: [PATCH] feat(pi-roam): a plugin may add an aside to an input for the
+ model
+
+A plugin's worker facet contributes an InputAside to InputAsides: at each
+send it is given the conversation, the author, the sign-in a person sent
+from and the send's time, and answers a text block for the model or none.
+The harness places it after the sender block and the chat digest, counts
+it in the input's entry, and saidParts leaves it out of what was said.
+One that fails is reported, and the input goes without it.
+
+No plugin can do this: the sign-in is known only in the send, and a context
+edit of the run's first input by two plugins replaces one by the other.
+---
+ apps/roam/docs/harness.md                     |  6 +-
+ apps/roam/docs/target-api.md                  |  5 ++
+ apps/roam/plugins/harness/contract.ts         | 54 +++++++++++---
+ apps/roam/plugins/harness/contract.worker.ts  | 36 ++++++++-
+ apps/roam/plugins/harness/runtime.ts          | 36 ++++++++-
+ .../plugins/harness/test/contract.test.ts     | 31 +++++++-
+ .../plugins/harness/test/input-asides.test.ts | 74 +++++++++++++++++++
+ apps/roam/plugins/harness/worker.ts           | 11 ++-
+ .../plugins/sessions/agent-conversation.ts    |  4 +
+ 9 files changed, 237 insertions(+), 20 deletions(-)
+ create mode 100644 apps/roam/plugins/harness/test/input-asides.test.ts
+
+diff --git a/apps/roam/docs/harness.md b/apps/roam/docs/harness.md
+index 25e0d7da31..4c55b827b9 100644
+--- a/apps/roam/docs/harness.md
++++ b/apps/roam/docs/harness.md
+@@ -384,7 +384,11 @@ A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`)
+ `undefined` omits it. Durable sends only what changed since the last request, so the text must change only when its
+ content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
+ starts with a sender block, and that a person's input may carry a `<chat>` block right after it (chat mode: what people
+-said to each other since the agent last heard, `OpenHarness.submit`'s `chat`; `sessions.md`, "Chat mode"). The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
++said to each other since the agent last heard, `OpenHarness.submit`'s `chat`; `sessions.md`, "Chat mode"). A plugin
++may add a line of its own to an input as the model reads it, an aside (`InputAsides`, `/v1/worker/harness`: given the
++conversation, the author, the sign-in a person sent from and the send's time, it answers a text or none), placed after
++the digest and before the said text, never shown to people (`saidParts` drops it, `asideParts` reads it); the plugin's
++own section says how to read it. An aside that fails is reported and the input goes without it. The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
+ tells it how to read the `<mention>` blocks after an input's said text, and how to name a file, a person or a thing in
+ its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). The docs plugin's `identity`
+ section (`plugins/docs/identity-section.ts`, also always installed) tells it what it is (Pi, the agent of Pi Roam, in
+diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
+index 59de4df494..41f065c397 100644
+--- a/apps/roam/docs/target-api.md
++++ b/apps/roam/docs/target-api.md
+@@ -2113,6 +2113,11 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
+   (`inputAuthor`) and what was said from the parts after the block and before the mentions' expansions
+   (`saidParts(parts, entry)`: by position, never by parsing, so words a person typed that look like a block stay
+   theirs).
++- **Asides:** a plugin's worker facet may contribute an `InputAside` to `InputAsides` (`/v1/worker/harness`): at each
++  send but a drawn one it gets `{ conversation, author, from, sentAt }` (`from`: the sign-in a person's send came
++  from, passed by `AgentConversation.submit`) and answers a text block for the model or `undefined`. The harness places
++  the answers after the sender block and the chat digest, counts them in the entry (`InputData.asides`), and readers
++  skip them by position (`saidParts`; `asideParts` gives them). One that throws is reported and left out.
+ - **The prompt:** the harness's own extension `pi.harness.inputs` gives the section `senders`, installed
+   right after code mode and before every part's sections; its text is fixed, so it costs no prompt cache: Pi Roam starts
+   each input from a person, an agent or a plugin's code with a sender block (kind, stable id and name), to attribute the
+diff --git a/apps/roam/plugins/harness/contract.ts b/apps/roam/plugins/harness/contract.ts
+index 35a40f5328..e4070c3ad3 100644
+--- a/apps/roam/plugins/harness/contract.ts
++++ b/apps/roam/plugins/harness/contract.ts
+@@ -197,12 +197,15 @@ export type SentMention = Static<typeof SentMention>;
+ 
+ /**
+  * An input entry's data. Later fields come beside `author`, optional, so entries written before them stay valid:
+- * `chat`, the chat digest the input carries (its message count; its text block right after the sender block).
++ * `chat`, the chat digest the input carries (its message count; its text block right after the sender block);
++ * `asides`, how many plugins' asides it carries (`InputAside`: their text blocks right after the digest, or after the
++ * sender block where there is none).
+  */
+ type InputData = {
+ 	readonly author: InputAuthor;
+ 	readonly mentions?: readonly SentMention[];
+ 	readonly chat?: { readonly messages: number };
++	readonly asides?: number;
+ };
+ 
+ /**
+@@ -250,11 +253,11 @@ type DrawnData = { readonly harness: "drawn"; readonly author: InputAuthor; read
+ 
+ /**
+  * An input by `author` as Durable takes it: the model's user message (the sender block, then `chat`'s digest when
+- * given, then `said`, then each mention's expansion blocks in order) and the entry it is placed as: the harness's input
+- * entry (the author, the mentions with their block counts, none: no `mentions` field; the digest's message count, none:
+- * no `chat` field), or `drawn`'s kind with its data beside the author (no mentions, no digest). The one writer of both,
+- * so the sender block is always the message's first part, the digest right after it and the expansions its last
+- * (`saidParts`). A subagent's report, a plugin's news or a widget's send (a drawn input) is kept through a Stop
++ * given, then each of `asides`, then `said`, then each mention's expansion blocks in order) and the entry it is placed
++ * as: the harness's input entry (the author, the mentions with their block counts, none: no `mentions` field; the
++ * digest's message count, none: no `chat` field; the asides' count, none: no `asides` field), or `drawn`'s kind with
++ * its data beside the author (no mentions, no digest, no asides). The one writer of both, so the sender block is always
++ * the message's first part, the digest and the asides right after it and the expansions its last (`saidParts`). A subagent's report, a plugin's news or a widget's send (a drawn input) is kept through a Stop
+  * (Durable's `onAbort: "keep"`): nobody could send it again, so a Stop leaves it queued for the next run. A person's
+  * typed message is withdrawn, and the Stop keeps it for its sender's composer to take back (the sessions plugin's
+  * `ReturnsDoc`). Another session's agent's message is withdrawn too, and dropped: its sender can send again, so a
+@@ -266,20 +269,23 @@ export function inputDraft(
+ 	expansions: readonly ExpandedMention[],
+ 	drawn?: DrawnEntry,
+ 	chat?: ChatDigest,
++	asides: readonly string[] = [],
+ ): {
+ 	readonly type: "input";
+ 	readonly content: Exclude<UserInput, string>;
+ 	readonly entry: InputEntry;
+ 	readonly onAbort?: "keep";
+ } {
+-	// A drawn input's data is the plugin's: no digest has a place there.
++	// A drawn input's data is the plugin's: no digest and no aside has a place there.
+ 	const digest = drawn === undefined ? chat : undefined;
++	const added = drawn === undefined ? asides : [];
+ 	const data: InputData = {
+ 		author,
+ 		...(expansions.length === 0
+ 			? {}
+ 			: { mentions: expansions.map(({ mention, content }) => ({ ...mention, blocks: content.length })) }),
+ 		...(digest === undefined ? {} : { chat: { messages: digest.messages } }),
++		...(added.length === 0 ? {} : { asides: added.length }),
+ 	};
+ 	// Casts: the data is plain JSON (a mention's subject is JSON its type's schema checked, an author is a schema's
+ 	// value), which Durable stores as it is; TypeScript can't see `unknown` subjects or readonly arrays as JSON.
+@@ -299,6 +305,7 @@ export function inputDraft(
+ 		content: [
+ 			{ type: "text", text: senderText(author) },
+ 			...(digest === undefined ? [] : [{ type: "text" as const, text: digest.text }]),
++			...added.map((text) => ({ type: "text" as const, text })),
+ 			{ type: "text", text: said },
+ 			...expansions.flatMap(({ content }) => content),
+ 		],
+@@ -344,9 +351,10 @@ function drawnOf(entry: { readonly kind: string; readonly data?: unknown } | und
+ 
+ /**
+  * What the sender of input `entry` (a committed entry, or a queued input's `entry`) said: the parts of its user message
+- * after the sender block, which `inputDraft` always puts first, and its chat digest right after it (the entry's
+- * `chat`), and before its mentions' expansion blocks, which it always puts last (their `blocks` in the entry's data).
+- * By position, never by reading text: words a person typed that look like a sender block stay theirs.
++ * after the sender block, which `inputDraft` always puts first, its chat digest right after it (the entry's `chat`) and
++ * its asides after that (the entry's `asides`), and before its mentions' expansion blocks, which it always puts last
++ * (their `blocks` in the entry's data). By position, never by reading text: words a person typed that look like a
++ * sender block stay theirs.
+  */
+ export function saidParts<P>(
+ 	parts: readonly P[],
+@@ -354,7 +362,31 @@ export function saidParts<P>(
+ ): readonly P[] {
+ 	let expansions = 0;
+ 	for (const mention of inputMentions(entry)) expansions += mention.blocks;
+-	return parts.slice(inputChat(entry) === undefined ? 1 : 2, parts.length - expansions);
++	return parts.slice(asidesAt(entry) + asidesOf(entry), parts.length - expansions);
++}
++
++/**
++ * The asides input `entry` (a committed entry, or a queued input's `entry`) carries (`InputAside`): the parts of its
++ * user message right after the sender block and the chat digest, by position (the entry's `asides`); none for any other
++ * entry and for an input without any.
++ */
++export function asideParts<P>(
++	parts: readonly P[],
++	entry: { readonly kind: string; readonly data?: unknown } | undefined,
++): readonly P[] {
++	const at = asidesAt(entry);
++	return parts.slice(at, at + asidesOf(entry));
++}
++
++/** Where input `entry`'s asides start: after the sender block, and after its chat digest when it carries one. */
++function asidesAt(entry: { readonly kind: string; readonly data?: unknown } | undefined): number {
++	return inputChat(entry) === undefined ? 1 : 2;
++}
++
++/** How many asides input `entry` carries; none for any other entry. */
++function asidesOf(entry: { readonly kind: string; readonly data?: unknown } | undefined): number {
++	// Cast: only the harness writes this kind, always with `InputData` (`inputDraft`).
++	return entry?.kind === INPUT_ENTRY ? ((entry.data as InputData).asides ?? 0) : 0;
+ }
+ 
+ /**
+diff --git a/apps/roam/plugins/harness/contract.worker.ts b/apps/roam/plugins/harness/contract.worker.ts
+index 2c15c7c48d..2f5e6f3e6b 100644
+--- a/apps/roam/plugins/harness/contract.worker.ts
++++ b/apps/roam/plugins/harness/contract.worker.ts
+@@ -4,6 +4,7 @@
+ 
+ import type {
+ 	CompactionSettings,
++	Conversation,
+ 	HarnessSettings as DurableSettings,
+ 	EntryId,
+ 	Extension,
+@@ -17,6 +18,7 @@ import type {
+ 	EpochMs,
+ 	NativeWatchable,
+ 	Reference,
++	SignInId,
+ 	TableItem,
+ 	Watchable,
+ 	Workspace,
+@@ -104,6 +106,27 @@ export const HarnessPlugins = harnessPlugin.registry<readonly Extension[], Reado
+ 	{ version: 1 },
+ );
+ 
++/**
++ * What a plugin adds to an input as the model reads it, beside what was said: a text block of its own that the harness
++ * places at send (`OpenHarness.submit`) right after the sender block and the chat digest, before the said text, and
++ * that people never see (`saidParts` drops it by position; `asideParts` reads it). Given the conversation the input
++ * goes to, its author, the sign-in a person sent it from (`undefined` for any other sender and for a send that names
++ * none) and when it was sent; answers its text, or `undefined` for none. The send waits for it, so it keeps to what it
++ * can tell quickly. One that fails is reported and left out: an aside never stops a send. A drawn input carries none.
++ */
++export type InputAside = (
++	input: {
++		readonly conversation: Conversation;
++		readonly author: InputAuthor;
++		readonly from: SignInId | undefined;
++		readonly sentAt: EpochMs;
++	},
++	context: Context,
++) => Promise<string | undefined>;
++
++/** Every plugin's aside (see `InputAside`), one per facet, placed in the order of the plugins' names. */
++export const InputAsides = harnessPlugin.registry<InputAside, readonly InputAside[]>("asides", { version: 1 });
++
+ /**
+  * The text tagged section `key` showed last (`shown`, Durable's sections in effect: each as `<key>\n…\n</key>`), its
+  * tags taken off; `undefined` when it shows none. What a section renders while what it reads is not there yet (a cold
+@@ -288,8 +311,9 @@ export type OpenHarness = {
+ 	 * as an input entry with the sender block first and the expansions last (`inputDraft`); with `entry`, placed as that
+ 	 * kind with its data beside the author instead (another plugin's kind, drawn by its `entryRenderer`: a page's send),
+ 	 * the model's message the same, and no mentions (the types take one or the other). `chat`, the chat digest people's
+-	 * talk since the agent last heard makes, is placed right after the sender block (not with `entry`). While the conversation works, `whenBusy`
+-	 * says how the input reaches it (Durable's: `steer`, at its next step; `followUp`, the default, once the run ended).
++	 * talk since the agent last heard makes, is placed right after the sender block (not with `entry`), then every
++	 * plugin's aside (`InputAsides`), told `from`, the sign-in a person's send came from. While the conversation works,
++	 * `whenBusy` says how the input reaches it (Durable's: `steer`, at its next step; `followUp`, the default, once the run ended).
+ 	 * One readiness per send; the end of the session's work is checked again at the write.
+ 	 */
+ 	submit(
+@@ -303,9 +327,15 @@ export type OpenHarness = {
+ 			| {
+ 					readonly mentions?: (deadline: EpochMs, context: Context) => Promise<ExpandedInput>;
+ 					readonly chat?: ChatDigest;
++					readonly from?: SignInId;
+ 					readonly entry?: undefined;
+ 			  }
+-			| { readonly entry: DrawnEntry; readonly mentions?: undefined; readonly chat?: undefined }
++			| {
++					readonly entry: DrawnEntry;
++					readonly mentions?: undefined;
++					readonly chat?: undefined;
++					readonly from?: undefined;
++			  }
+ 		),
+ 		context: Context,
+ 	): Promise<SubmissionId>;
+diff --git a/apps/roam/plugins/harness/runtime.ts b/apps/roam/plugins/harness/runtime.ts
+index 4dc4221bf7..3f5e669342 100644
+--- a/apps/roam/plugins/harness/runtime.ts
++++ b/apps/roam/plugins/harness/runtime.ts
+@@ -58,6 +58,8 @@ import {
+ 	HarnessSettings,
+ 	HeldThings,
+ 	type Holding,
++	type InputAside,
++	InputAsides,
+ 	type OpenHarness,
+ 	type RunSettings,
+ 	SessionHarness,
+@@ -116,6 +118,7 @@ export function harnessRuntime(self: StoreSelf<PiRoamPrincipal>): void {
+ 	const holding = self.registry(HeldThings);
+ 	const settings = self.registry(SessionSettings);
+ 	const run = self.registry(HarnessSettings);
++	const asides = self.registry(InputAsides);
+ 	const active = self.writable(false);
+ 	/**
+ 	 * Counts the changes the settings follower takes, of the settings or of the composed models (a model a choice
+@@ -340,11 +343,12 @@ export function harnessRuntime(self: StoreSelf<PiRoamPrincipal>): void {
+ 		locations,
+ 		env: (location, context) => opened.value.parts.env(location, context),
+ 		ready,
+-		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry, chat }, context) => {
++		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry, chat, from }, context) => {
+ 			if (entry !== undefined && RESERVED_KINDS.has(entry.kind))
+ 				throw invalid("args", `harness: ${entry.kind} is an entry kind the transcript draws itself`);
++			const sentAt = epochNow();
+ 			// The send's one deadline: readiness and the mentions' expansion share the ready bound.
+-			const deadline = epochPlus(epochNow(), READY_MS);
++			const deadline = epochPlus(sentAt, READY_MS);
+ 			await ready(context);
+ 			refuseEnded();
+ 			const expanded = mentions === undefined ? { text, mentions: NO_MENTIONS } : await mentions(deadline, context);
+@@ -354,16 +358,42 @@ export function harnessRuntime(self: StoreSelf<PiRoamPrincipal>): void {
+ 			const target = await durable.conversation(conversationId(key), context);
+ 			if (target === undefined) throw invalid("args", `harness: no conversation ${key}`);
+ 			const placed = await fittedImages(expanded.mentions, target, parts, runtime.value.images, context);
++			const added =
++				entry === undefined
++					? await asidesOf(asides.value, { conversation: target, author, from, sentAt }, context)
++					: [];
+ 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
+ 			// send submitted before the end is frozen with the rest of the work.
+ 			refuseEnded();
+-			const draft = inputDraft(author, expanded.text, placed, entry, chat);
++			const draft = inputDraft(author, expanded.text, placed, entry, chat, added);
+ 			return (await target.submit({ ...draft, requestId, whenBusy }, context)).id;
+ 		},
+ 	};
+ 	self.contribute(SessionHarness, harness);
+ }
+ 
++/**
++ * What `asides` add to an input (`InputAside`), in their order; one that fails is reported and left out, as a send
++ * never fails for want of an aside. The send's own cancel still ends it.
++ */
++async function asidesOf(
++	asides: readonly InputAside[],
++	input: Parameters<InputAside>[0],
++	context: Context,
++): Promise<readonly string[]> {
++	const texts: string[] = [];
++	for (const aside of asides) {
++		try {
++			const text = await aside(input, context);
++			if (text !== undefined && text !== "") texts.push(text);
++		} catch (error) {
++			context.abortSignal?.throwIfAborted();
++			reportError("pi-roam harness: an input's aside failed; the input goes without it", error, context);
++		}
++	}
++	return texts;
++}
++
+ /** Entry kinds no drawn input takes: Durable's own and the harness's input, which the transcript draws itself. */
+ const RESERVED_KINDS: ReadonlySet<string> = new Set([
+ 	INPUT_ENTRY,
+diff --git a/apps/roam/plugins/harness/test/contract.test.ts b/apps/roam/plugins/harness/test/contract.test.ts
+index c7891031e0..c6671b4b85 100644
+--- a/apps/roam/plugins/harness/test/contract.test.ts
++++ b/apps/roam/plugins/harness/test/contract.test.ts
+@@ -3,7 +3,8 @@
+ // checks; an input by an author is its sender block, its said text and its mentions' expansions, placed as a
+ // pi.harness.input entry with the mentions' places and block counts; the sender block escapes every value and orders
+ // its attributes per kind; readers take the author and the mentions from the entry and drop the block and the
+-// expansions by position; a chat digest stands right after the sender block, counted in the entry, and is dropped too.
++// expansions by position; a chat digest stands right after the sender block, counted in the entry, and is dropped too;
++// plugins' asides stand after it, counted in the entry, dropped from the said text and read by position.
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+@@ -11,6 +12,7 @@ import { type Brand, checkValue } from "@earendil-works/pi-roam/v1";
+ import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
+ import { type ConversationId, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
+ import {
++	asideParts,
+ 	ConversationKey,
+ 	conversationKey,
+ 	drawnInput,
+@@ -274,4 +276,31 @@ describe("reading an input", () => {
+ 		const drawn = inputDraft(author, "{}", [], { kind: "acme.send", data: {} }, chat);
+ 		assert.equal(drawn.content.length, 2, "a drawn input carries no digest");
+ 	});
++
++	it("places asides after the digest, counts them in the entry, and keeps them out of the said text", () => {
++		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
++		const chat = { text: "<chat>\nBen: lunch?\n</chat>", messages: 1 };
++		const aside = '<sent at="Thu 1 Jan 2027 09:12 CET"/>';
++		const { content, entry } = inputDraft(author, "@Ideas please", [LEO], undefined, chat, [aside]);
++		assert.deepEqual(
++			content.slice(0, 4),
++			[
++				{ type: "text", text: senderText(author) },
++				{ type: "text", text: chat.text },
++				{ type: "text", text: aside },
++				{ type: "text", text: "@Ideas please" },
++			],
++			"the sender block, the digest, the aside, the said text, then the expansions",
++		);
++		assert.deepEqual(saidParts(content, entry), [{ type: "text", text: "@Ideas please" }], "only the said text");
++		assert.deepEqual(asideParts(content, entry), [{ type: "text", text: aside }]);
++		const alone = inputDraft(author, "hi", [], undefined, undefined, [aside]);
++		assert.deepEqual(saidParts(alone.content, alone.entry), [{ type: "text", text: "hi" }], "without a digest too");
++		assert.deepEqual(asideParts(alone.content, alone.entry), [{ type: "text", text: aside }]);
++		const plain = inputDraft(author, "hi", []);
++		assert.deepEqual(asideParts(plain.content, plain.entry), [], "none for an input without any");
++		assert.equal("asides" in (plain.entry.data as object), false, "no field for none");
++		const drawn = inputDraft(author, "{}", [], { kind: "acme.send", data: {} }, undefined, [aside]);
++		assert.equal(drawn.content.length, 2, "a drawn input carries no aside");
++	});
+ });
+diff --git a/apps/roam/plugins/harness/test/input-asides.test.ts b/apps/roam/plugins/harness/test/input-asides.test.ts
+new file mode 100644
+index 0000000000..eb0324627b
+--- /dev/null
++++ b/apps/roam/plugins/harness/test/input-asides.test.ts
+@@ -0,0 +1,74 @@
++// Plugins' asides (`InputAsides`): each is asked at a send with the conversation, the author, the sign-in it came from
++// and when it was sent, and its text is placed right after the sender block, out of the said text; one that fails is
++// left out and the input is placed all the same; a drawn input asks none.
++
++import assert from "node:assert/strict";
++import { afterEach, describe, it } from "node:test";
++import { BACKGROUND_CONTEXT as context, defineFacet, type SignInId } from "@earendil-works/pi-roam/v1";
++import { fauxAssistantMessage, fauxText, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
++import { asideParts, saidParts } from "../contract.ts";
++import { type InputAside, InputAsides } from "../contract.worker.ts";
++import {
++	FAUX,
++	type HarnessWorld,
++	harnessWorld,
++	holdingOf,
++	ModelProviderKind,
++	PROVIDER,
++	SENDER,
++	SETTINGS,
++} from "./world.ts";
++
++let world: HarnessWorld | undefined;
++
++afterEach(async () => {
++	await world?.close(context);
++	world = undefined;
++});
++
++const asked: Parameters<InputAside>[0][] = [];
++
++const asides = (name: string, aside: InputAside) => ({
++	name,
++	facet: defineFacet((_host, self) => self.contribute(InputAsides, aside)),
++});
++
++describe("input asides", () => {
++	it("places each plugin's aside after the sender block; a failing one is left out", async () => {
++		world = await harnessWorld(context, {
++			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
++			settings: SETTINGS,
++			facets: [
++				asides("acme.broken", async () => {
++					throw new Error("broken on purpose");
++				}),
++				asides("acme.when", async (input) => {
++					asked.push(input);
++					return input.from === undefined ? undefined : `<sent from="${input.from}"/>`;
++				}),
++			],
++		});
++		const harness = await world.harness(context);
++		FAUX.setResponses([fauxAssistantMessage([fauxText("ok")])]);
++		const from = "s1" as SignInId;
++		const id = await harness.submit(undefined, { text: "go", requestId: "r1", author: SENDER, from }, context);
++		assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
++		const conversation = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
++		const input = (await conversation.entries({ order: "ascending" }, 1, undefined, context)).items[0]!;
++		const content = input.model![0]!.content as readonly { type: string; text?: string }[];
++		assert.deepEqual(asideParts(content, input), [{ type: "text", text: '<sent from="s1"/>' }]);
++		assert.deepEqual(saidParts(content, input), [{ type: "text", text: "go" }]);
++		assert.equal(asked.length, 1);
++		assert.deepEqual(asked[0]!.author, SENDER);
++		assert.equal(asked[0]!.conversation.id, ROOT_CONVERSATION_ID);
++		assert.equal(typeof asked[0]!.sentAt, "number");
++		FAUX.setResponses([fauxAssistantMessage([fauxText("ok")])]);
++		const drawn = await harness.submit(
++			undefined,
++			{ text: "{}", requestId: "r2", author: SENDER, entry: { kind: "acme.send", data: {} } },
++			context,
++		);
++		await (await harness.durable.submission(drawn, context))!.wait(context);
++		assert.equal(asked.length, 1, "a drawn input asks none");
++	});
++});
+diff --git a/apps/roam/plugins/harness/worker.ts b/apps/roam/plugins/harness/worker.ts
+index efe7672bfe..26d6cff2eb 100644
+--- a/apps/roam/plugins/harness/worker.ts
++++ b/apps/roam/plugins/harness/worker.ts
+@@ -5,7 +5,14 @@ import { WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
+ import { PLACES_NAMESPACE, placesTools, serveAgentTools, WORKSPACE_TOOLS } from "./agent-tools.ts";
+ import { codemodePart, codemodeTools } from "./codemode-tools.ts";
+ import { onlyContribution, pluginsByName, runSettings } from "./compose.ts";
+-import { HarnessPlugins, HarnessSettings, HeldThings, SessionHarness, SessionSettings } from "./contract.worker.ts";
++import {
++	HarnessPlugins,
++	HarnessSettings,
++	HeldThings,
++	InputAsides,
++	SessionHarness,
++	SessionSettings,
++} from "./contract.worker.ts";
+ import { PLACES_SWITCHES, PlacesToolsKind } from "./places-kind.ts";
+ import { harnessPlugin } from "./plugin.ts";
+ import { harnessRuntime } from "./runtime.ts";
+@@ -16,6 +23,8 @@ import { switchedTools, switchesTools } from "./tool-switches-worker.ts";
+ export default defineFacet((host, self) => {
+ 	host.serve(HarnessPlugins, { compose: pluginsByName });
+ 	host.serve(HarnessSettings, { compose: runSettings });
++	// In the order of the plugins' names, as the table comes.
++	host.serve(InputAsides, { compose: (table) => table.map(({ value }) => value) });
+ 	host.serve(HeldThings, { compose: onlyContribution });
+ 	host.serve(SessionSettings, { compose: onlyContribution });
+ 	// The harness object is the one contributor.
+diff --git a/apps/roam/plugins/sessions/agent-conversation.ts b/apps/roam/plugins/sessions/agent-conversation.ts
+index 403b49984a..71e4edcf3f 100644
+--- a/apps/roam/plugins/sessions/agent-conversation.ts
++++ b/apps/roam/plugins/sessions/agent-conversation.ts
+@@ -151,6 +151,10 @@ export function serveAgentConversation(host: FacetHost<PiRoamPrincipal>): void {
+ 							author,
+ 							whenBusy,
+ 							...(chat === undefined ? {} : { chat: chat.digest }),
++							// The sign-in it came from, for the plugins' asides (`InputAsides`): the call's own.
++							...(ctx.principal?.kind === "person" && ctx.principal.signIn !== undefined
++								? { from: ctx.principal.signIn }
++								: {}),
+ 							// Expanded inside the submit, once ready: one readiness and one deadline for the send.
+ 							...(expansion === undefined
+ 								? {}
+-- 
+2.56.1
+
