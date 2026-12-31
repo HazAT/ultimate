@@ -143,8 +143,9 @@ const told = ({
 	preview,
 	after,
 	files,
+	background,
 }: RepositorySettings): RepositoryShown => ({
-	checks: checks.map(({ command, minutes }) => ({ command: shown(command), minutes })),
+	checks: shownChecks(checks),
 	setup: setup.map(shown),
 	push: shown(push),
 	target: shown(target),
@@ -152,14 +153,18 @@ const told = ({
 	preview: shown(preview),
 	after: shown(after),
 	files,
+	background: { ...background, checks: shownChecks(background.checks) },
 });
+
+const shownChecks = (checks: RepositorySettings["checks"]) =>
+	checks.map(({ command, minutes }) => ({ command: shown(command), minutes }));
 
 /**
  * `wanted` as the page would send it, and what was to be removed and isn't there. A command that comes back as it was told is the
  * one that stands there.
  */
 function meant(
-	{ checks, setup, add, remove, push, target, isolate, preview, after, files }: Wanted,
+	{ checks, setup, add, remove, push, target, isolate, preview, after, files, background }: Wanted,
 	old: RepositorySettings,
 ): { readonly changes: RepositoryChanges; readonly absent: string[] } {
 	for (const [list, given] of [["checks", checks] as const, ["setup", setup] as const])
@@ -178,9 +183,9 @@ function meant(
 			);
 		return [...those][0]!;
 	};
-	const commands = old.checks.map(({ command }) => command);
-	/** Each keeps its limit once, as the same command may stand there twice. */
-	const left = [...old.checks];
+	const commands = [...old.checks, ...old.background.checks].map(({ command }) => command);
+	/** Each keeps its limit once, as the same command may stand there twice; one moved keeps it too. */
+	const left = [...old.checks, ...old.background.checks];
 	const limitOf = (command: string) => {
 		const at = left.findIndex((each) => each.command === command);
 		return at < 0 ? undefined : left.splice(at, 1)[0]?.minutes;
@@ -224,6 +229,24 @@ function meant(
 		}
 		changes.checks = list;
 	}
+	if (background) {
+		const { every, landings, quiet } = background;
+		if (every !== undefined && (every < 0 || every > 168))
+			throw refused("Background checks run every 0 to 168 hours. Nothing was changed");
+		if (landings !== undefined && (landings < 0 || landings > 100))
+			throw refused("Background checks run after 0 to 100 landings. Nothing was changed");
+		if (quiet !== undefined) checked(quiet);
+		const given = background.checks?.map(({ command: typed, minutes }) => {
+			const command = whole(typed, commands);
+			return { command, minutes: checked(minutes ?? limitOf(command) ?? CHECK_MINUTES) };
+		});
+		changes.background = {
+			...(given && { checks: given }),
+			...(every !== undefined && { every }),
+			...(landings !== undefined && { landings }),
+			...(quiet !== undefined && { quiet }),
+		};
+	}
 	if (setup || add?.setup || remove?.setup) {
 		const given = setup?.map((command) => whole(command, old.setup));
 		const list = without(given ?? old.setup, remove?.setup, (command) => command);
@@ -240,7 +263,7 @@ function meant(
 async function notesOn(
 	changed: readonly (keyof RepositoryShown)[],
 	old: RepositoryShown,
-	{ target, push, checks, isolate, preview, after, files }: RepositoryShown,
+	{ target, push, checks, isolate, preview, after, files, background }: RepositoryShown,
 	folder: string,
 	landings: readonly ("queued" | "waiting" | "landing")[],
 ): Promise<string[]> {
@@ -266,6 +289,14 @@ async function notesOn(
 				: "Branches from now on work in the folder itself and land nothing, so checks and push don't count for them.",
 		);
 	if (has("checks") && checks.length === 0) notes.push(`Branches now land on ${target} untested.`);
+	if (has("background"))
+		notes.push(
+			background.checks.length === 0
+				? "No background checks are set."
+				: background.every === 0 && background.landings === 0
+					? "The background checks run only when started with check_now: neither the clock nor landings start them."
+					: `The background checks run on ${target}${background.every > 0 ? ` every ${background.every} hours once something landed` : ""}${background.every > 0 && background.landings > 0 ? " and" : ""}${background.landings > 0 ? ` after ${background.landings === 1 ? "each landing" : `${background.landings} landings`}` : ""}, while the lander is idle; check_now runs them at once. You are woken when they begin to fail.`,
+		);
 	if (has("preview"))
 		notes.push(
 			preview === ""

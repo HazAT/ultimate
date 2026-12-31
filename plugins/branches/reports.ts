@@ -4,7 +4,7 @@ import { type Ctx, obj, opt, type PiRoamPrincipal, SessionId, type Static, str }
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { mainOf } from "../shared/agents.ts";
 import * as shared from "../shared/deliver.ts";
-import { isAside, NewsEntry, newsKindOf, newsOf } from "./news.ts";
+import { BACKGROUND_NOTE, isAside, NewsEntry, newsKindOf, newsOf } from "./news.ts";
 import { Notes } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 
@@ -16,7 +16,8 @@ export type Report = Static<typeof Report>;
 export function deliver(report: Report, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	const kind = newsKindOf(report);
 	const from = { plugin: branchesPlugin.name, name: "Branches" };
-	if (kind === "note" || isAside(report)) return shared.deliver(report, from, ctx, leaveNote);
+	if (kind === "note" || isAside(report) || report.id.startsWith(BACKGROUND_NOTE))
+		return shared.deliver(report, from, ctx, leaveNote);
 	return shared.deliver({ ...report, entry: { kind: NewsEntry.kind, data: newsOf(kind, report.text) } }, from, ctx);
 }
 

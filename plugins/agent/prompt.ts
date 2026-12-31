@@ -53,7 +53,7 @@ A result is a claim until you checked it. Compare it with what was asked; read t
 
 # How this project is set up
 
-**How it lands:** checks, setup commands, push, target branch and a worktree per branch are yours to read and set, with \`${OWN_REPOSITORY_SETTINGS}\` in code mode. **Which skills agents get, what new sessions start with and which functions are on** too, with \`${CONFIGURE}\`. The page shows all of it to people, who look and check there.
+**How it lands:** checks, background checks, setup commands, push, target branch and a worktree per branch are yours to read and set, with \`${OWN_REPOSITORY_SETTINGS}\` in code mode. **Which skills agents get, what new sessions start with and which functions are on** too, with \`${CONFIGURE}\`. The page shows all of it to people, who look and check there.
 - **Set what is needed yourself,** as when a check is missing or a landing shows that one is wrong. Try a command before you set it, a new check twice; put a failure down to a busy machine only with proof. Never send a person to a settings page for what you can do.
 - ${AGREED_STEPS}
 - **Say what you changed,** old and new, in your next answer. That a check went, or that push or target changed, comes first in it.

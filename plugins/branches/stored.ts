@@ -19,6 +19,8 @@ import {
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
 import { Step, Steps } from "../shared/steps.ts";
 import {
+	Background,
+	BackgroundRun,
 	Branch,
 	BranchHue,
 	BranchId,
@@ -49,6 +51,7 @@ const SETTINGS = {
 	preview: str(),
 	after: str(),
 	files: arr(str()),
+	background: Background,
 };
 /** A repository as its owner set it up, with the git folder all its worktrees share. */
 const REPOSITORY = { folder: str(), common: str(), ...SETTINGS };
@@ -70,7 +73,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 22, // files for coordinators
+	version: 23, // background checks
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -127,8 +130,13 @@ export const BranchesStore = branchesPlugin.local("store", {
 				preview: opt(SETTINGS.preview),
 				after: opt(SETTINGS.after),
 				files: opt(SETTINGS.files),
+				background: opt(SETTINGS.background),
 			}),
 		),
+		/** A repository's background runs, newest first. */
+		backgroundRuns: queries(BackgroundRun, { ofRepository: obj({ repository: RepositoryId }) }),
+		/** Queues a run of the background checks, asked for by `why`; one that waits or runs already is answered. */
+		checkNow: method(obj({ repository: RepositoryId, why: str() }), BackgroundRun),
 		/** The branch call `call` of session `startedBy` started. */
 		started: method(obj({ startedBy: SessionId, call: str() }), union([Branch, nul()])),
 		/** Records a branch and starts it; the same call again answers the branch it made. */

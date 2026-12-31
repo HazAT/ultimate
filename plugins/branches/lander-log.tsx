@@ -9,6 +9,7 @@ import { duration } from "../shared/duration.ts";
 import { Elapsed } from "../shared/elapsed.tsx";
 import { EventCard, EventCode } from "../shared/event-card.tsx";
 import { Alert, Check, Chevron, Cross, Merge } from "../shared/icons.tsx";
+import { BackgroundChecks } from "./background-card.tsx";
 import type { Branch, Logged, QueueItem, RepositoryKind } from "./contract.ts";
 import { TiledLabel } from "./label.tsx";
 import styles from "./lander-log.module.css";
@@ -19,8 +20,8 @@ import { useEnds } from "./submit-card.tsx";
 import { type Changed, useLines } from "./use-lines.ts";
 import { useRecord } from "./use-record.ts";
 
-export const LANDER_READ = ["target", "branches", "queue", "log"] as const;
-type Props = ThingViewProps<typeof RepositoryKind, typeof LANDER_READ>;
+export const LANDER_READ = ["target", "branches", "queue", "log", "background"] as const;
+export type Props = ThingViewProps<typeof RepositoryKind, typeof LANDER_READ>;
 
 /** The lander's sign in its green, as on its tile in the sidebar. */
 const LanderSign = () => (
@@ -80,6 +81,7 @@ export function LanderLog({ held, workspace, thing }: Props) {
 					</div>
 				</>
 			)}
+			<BackgroundChecks held={held} />
 			<h2 className={styles.heading}>{t("landerLog")}</h2>
 			{lines.length === 0 ? (
 				<RowNote>{t("landerNone")}</RowNote>

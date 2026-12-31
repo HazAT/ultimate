@@ -24,7 +24,13 @@ import type { RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useContext, useMemo } from "react";
 import { AboveAll, GlobalKind, StandingKind } from "../agent/contract.ts";
 import { ScheduleKind } from "../automations/contract.ts";
-import { type Branch, type GithubRepository, type QueueItem, RepositoryKind } from "../branches/contract.ts";
+import {
+	type BackgroundRun,
+	type Branch,
+	type GithubRepository,
+	type QueueItem,
+	RepositoryKind,
+} from "../branches/contract.ts";
 import { type ProjectLook, useProjectLooks } from "../branches/contract.web.ts";
 import { GoalsKind, type Waits } from "../goals/contract.ts";
 import { type Specialist, SpecialistsKind } from "../specialists/contract.ts";
@@ -49,6 +55,8 @@ export type Ours = {
 	readonly branches: readonly OurBranch[];
 	/** Its repository, whose page is the lander's: the row of that. */
 	readonly lander: ThingRow | undefined;
+	/** How the last run of its background checks stands; `null`: none. */
+	readonly background: BackgroundRun["state"] | null;
 	/** Whom its open goal waits for; nobody without `ultimate.goals`. */
 	readonly goal: Waits;
 	/** Its specialists and the thing they are; none where it has no file of one. */
@@ -68,7 +76,7 @@ export type OurBranch = Branch & {
 
 const LIST = ["list"] as const;
 const SESSION = ["session"] as const;
-const BRANCHES = ["github", "branches", "queue"] as const;
+const BRANCHES = ["github", "branches", "queue", "background"] as const;
 const WAITS = ["waits"] as const;
 const ROWS = ["children"] as const;
 const SPECIALISTS = ["specialists"] as const;
@@ -152,6 +160,7 @@ export function useOurs(model: RailModel): OurProjects {
 						ultimate: standing.held.data.session,
 						memory: standings[at]!.thing,
 						lander: found && landerRow(row, found),
+						background: data?.background.runs[0]?.state ?? null,
 						github: data?.github ?? null,
 						branches: (data?.branches.rows ?? []).map((branch, _at, all) => {
 							const place = queue?.findIndex((each) => each.branch === branch.branch) ?? -1;

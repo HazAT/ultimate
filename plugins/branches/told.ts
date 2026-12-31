@@ -17,6 +17,7 @@ import { type Doing, GlobalNow, NowParts, projectsHere } from "../agent/contract
 import { type StandingId, StandingKind } from "../agent/contract.ts";
 import { workerOnly } from "../shared/admit.ts";
 import { isClosed, othersOpen } from "../shared/closed.ts";
+import { duration } from "../shared/duration.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { asksPeople } from "../shared/questions.ts";
 import { nearest } from "../shared/things.ts";
@@ -412,7 +413,50 @@ async function linesFor(session: SessionId, host: Host, root: Root): Promise<str
 						.join("; ")}`,
 				]),
 		...(closed === undefined ? [] : [`Concluded last without landing: "${closed.listed.title}"`]),
+		...(await paceOf(repository, root)),
 	];
+}
+
+/** How many of the last landings the lander's pace is read from. */
+const PACED = 5;
+/** Landings that take longer, at the median, are slow. */
+const SLOW = 60_000;
+
+/**
+ * What @ultimate should know of how fast the lander is: only when the median of its last landings took over a minute, with
+ * the slowest checks by their place; and the background checks while they fail.
+ */
+async function paceOf(repository: RepositoryId, root: Root): Promise<string[]> {
+	const store = await root.get(BranchesStore, {});
+	const landed = (await store.landings.settled.page({ repository }, PACED * 4, root)).items
+		.filter(({ outcome, steps }) => outcome === "landed" && steps.length > 0)
+		.slice(0, PACED);
+	const lines: string[] = [];
+	const took = landed.map(({ startedAt, endedAt }) => endedAt - startedAt).sort((a, b) => a - b);
+	const median = took[Math.floor(took.length / 2)] ?? 0;
+	if (landed.length >= 3 && median > SLOW) {
+		const checks = new Map<number, number[]>();
+		for (const { steps } of landed)
+			for (const [at, step] of steps.filter(({ kind }) => kind === "check").entries())
+				checks.set(at, [...(checks.get(at) ?? []), step.took]);
+		const slowest = [...checks]
+			.map(([at, times]) => ({ at, took: times.sort((a, b) => a - b)[Math.floor(times.length / 2)]! }))
+			.filter(({ took }) => took >= 10_000)
+			.sort((a, b) => b.took - a.took)
+			.slice(0, 3)
+			.map(({ at, took }) => `check ${at + 1} ${duration(took)}`);
+		lines.push(
+			`Landings are slow: ${duration(median)} at the median of the last ${landed.length}, by the lander's log${slowest.length === 0 ? "" : `; slowest: ${slowest.join(", ")}`}. Under a minute is the aim. Propose to the people here which checks to move to background checks (\`background\` in your repository settings): what each would no longer catch before landing, and how often it should run.`,
+		);
+	}
+	const [last] = (await store.backgroundRuns.ofRepository.page({ repository }, 3, root)).items.filter(
+		({ state }) => state === "passed" || state === "failed",
+	);
+	if (last?.state === "failed")
+		lines.push(
+			`Background checks fail since ${new Date(last.endedAt).toISOString()} at ${last.commit.slice(0, 7)}: ${last.reason}.`,
+		);
+	return lines;
 }
 
 /** What starts or lands now, in every project. */

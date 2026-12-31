@@ -271,6 +271,13 @@ export const RepositoryFields = {
 	after: str({ max: 4_000 }),
 	/** Relative to the worktree, given whole to every coordinator; the whole list. */
 	files: arr(str({ min: 1, max: 500 }), { max: 20 }),
+	/** Checks no landing waits for; what is left out stays. */
+	background: obj({
+		checks: opt(arr(Check, { max: 50 })),
+		every: opt(int()),
+		landings: opt(int()),
+		quiet: opt(int()),
+	}),
 };
 /** What to change of a project's, which only the global @ultimate names; nothing: it is only read. */
 export const RepositoryWanted = obj({
@@ -285,11 +292,14 @@ export const RepositoryWanted = obj({
 	preview: opt(RepositoryFields.preview),
 	after: opt(RepositoryFields.after),
 	files: opt(RepositoryFields.files),
+	background: opt(RepositoryFields.background),
 });
 export type RepositoryWanted = Static<typeof RepositoryWanted>;
 
 /** How a project lands, as an agent is told it: what looks like a secret is blanked. */
-const LANDING = { checks: arr(obj({ command: str(), minutes: int() })), setup: arr(str()), push: str() };
+const Checks = arr(obj({ command: str(), minutes: int() }));
+const LANDING = { checks: Checks, setup: arr(str()), push: str() };
+const BackgroundShown = obj({ checks: Checks, every: int(), landings: int(), quiet: int() });
 export const RepositoryShown = obj({
 	...LANDING,
 	target: str(),
@@ -297,6 +307,7 @@ export const RepositoryShown = obj({
 	preview: str(),
 	after: str(),
 	files: arr(str()),
+	background: BackgroundShown,
 });
 export type RepositoryShown = Static<typeof RepositoryShown>;
 
@@ -323,6 +334,7 @@ export const RepositoryNow = obj({
 		preview: opt(str()),
 		after: opt(str()),
 		files: opt(arr(str())),
+		background: opt(BackgroundShown),
 	}),
 	now: RepositoryShown,
 	/** What a change means for what lands and works there, in sentences. */
