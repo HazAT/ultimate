@@ -14,6 +14,17 @@ if ! flock --nonblock 9; then
 	until flock --timeout 30 9; do echo "Waiting for the whole test run of another checkout to finish."; done
 	echo "Took the whole test run lock."
 fi
+# What the tests make in the temporary folder (copies of the plugins, servers' data, browsers' profiles) goes into one folder of
+# this run, removed when this script ends, also after a failed test or the time limit below: cases that time out or are cut
+# off never reach their own cleanup. A run killed outright leaves its folder; the next one removes it, as while it holds the
+# lock no other run uses one.
+rm -rf /tmp/ultimate-roam-tests-"$(id -u)".*
+TMPDIR=$(mktemp -d /tmp/ultimate-roam-tests-"$(id -u)".XXXXXX)
+export TMPDIR
+trap 'rm -rf "$TMPDIR"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # Each test file starts a server of its own: 8 at once took about 6 GB, 16 over 10. So one per GB that this run may use, less one,
 # where that is fewer than Node starts by itself.
 AT_ONCE=$(node -p 'Math.max(1, Math.min(os.availableParallelism() - 1, Math.floor(Math.min(process.constrainedMemory() || Infinity, os.totalmem()) / 2 ** 30) - 1))')
