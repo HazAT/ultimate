@@ -7,6 +7,7 @@ import {
 	type Context,
 	type Ctx,
 	constant,
+	contribute,
 	defineFacet,
 	deny,
 	described,
@@ -22,7 +23,7 @@ import {
 	str,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationKey, conversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import { chord, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againAll,
@@ -34,10 +35,12 @@ import {
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { RuleHelpers } from "../agent/contract.rules.ts";
 import { ProjectSetup, RepositoryNow } from "../agent/contract.ts";
 import { about, tokensIn } from "../shared/figures.ts";
 import { projectFileText, type Read, readHanded, readInside } from "../shared/handed.ts";
 import { leave } from "../shared/leave.ts";
+import { rulesExtension } from "../shared/rule.ts";
 import {
 	BackgroundRun,
 	BranchState,
@@ -61,6 +64,7 @@ import { asideText, isAside, NoteEntry, newsKindOf, newsOf } from "./news.ts";
 import { Chat, ChatArgs, LISTED, Listed, Notes, refused, repositoryOf, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { branchText } from "./prompt.ts";
+import { rulesOf } from "./rules.ts";
 import { serveStartPrompt } from "./start-prompt.worker.ts";
 
 export default defineFacet((host, self) => {
@@ -73,38 +77,50 @@ export default defineFacet((host, self) => {
 			"You hear by yourself when a branch you started landed, stopped, was concluded or could not start: never poll or wait for it. The new session knows only its prompt, so say everything it needs.",
 		tools: others,
 	});
-	thingHarness(self, RepositoryKind, (things) => {
-		const nearest = things.at(-1);
-		if (nearest === undefined) return {};
-		const { ref } = nearest;
-		const work = withTicks(ref, "work");
-		const branch = work?.mine;
-		const coordinates = isCoordinator(branch?.value ?? null);
-		return {
-			tools: [
-				...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
-				...(coordinates ? [settings(), { ...preview(), direct: true as const }] : []),
-			].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
-			...(work &&
-				branch && {
-					again: againAll(
-						againWhen([branch], isCoordinator),
-						againWhen([work.files], (files) => files.join("\n")),
-					),
-				}),
-			prompt: [
-				{
-					key: "branch",
-					render: async (_input, context) => {
-						const work = withTicks(ref, "work");
-						const mine = work?.mine.value ?? null;
-						if (work === undefined || mine === null) return undefined;
-						return branchText(mine, work.target.value, await quotes(() => work.quotes({}, context), context));
+	// A registry is read from an object's `self`.
+	contribute(host, branchesPlugin.id("harness"), (part) => {
+		const help = part.registry(RuleHelpers);
+		/** The rules' hooks over the repository held last: made once for it, as they remember what they did. */
+		let rules: { readonly of: object; readonly hooks: ReturnType<typeof rulesExtension>["hooks"] } | undefined;
+		thingHarness(part, RepositoryKind, (things) => {
+			const nearest = things.at(-1);
+			if (nearest === undefined) return {};
+			const { ref } = nearest;
+			const work = withTicks(ref, "work");
+			const branch = work?.mine;
+			const coordinates = isCoordinator(branch?.value ?? null);
+			if (rules?.of !== ref) {
+				const rests = async (conversation: ConversationKey, context: Context) =>
+					(await withTicks(ref, "work")?.rests({ conversation }, context)) ?? false;
+				rules = { of: ref, hooks: rulesExtension(branchesPlugin.name, rulesOf(rests), help).hooks };
+			}
+			return {
+				...(coordinates && rules && { hooks: rules.hooks }),
+				tools: [
+					...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
+					...(coordinates ? [settings(), { ...preview(), direct: true as const }] : []),
+				].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
+				...(work &&
+					branch && {
+						again: againAll(
+							againWhen([branch], isCoordinator),
+							againWhen([work.files], (files) => files.join("\n")),
+						),
+					}),
+				prompt: [
+					{
+						key: "branch",
+						render: async (_input, context) => {
+							const work = withTicks(ref, "work");
+							const mine = work?.mine.value ?? null;
+							if (work === undefined || mine === null) return undefined;
+							return branchText(mine, work.target.value, await quotes(() => work.quotes({}, context), context));
+						},
 					},
-				},
-				...(coordinates && work ? projectFiles(work.files.value) : []),
-			],
-		};
+					...(coordinates && work ? projectFiles(work.files.value) : []),
+				],
+			};
+		});
 	});
 });
 

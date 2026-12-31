@@ -447,7 +447,7 @@ export type ListsBefore = Static<typeof ListsBefore>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 18, // background checks
+	version: 19, // rests
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.
@@ -527,6 +527,11 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		 */
 		quotes: method(obj({}), bool()),
 		/**
+		 * Whether the calling branch's session rests once the run of `conversation`, its main one, ends: at work, and nothing
+		 * wakes it (a branch, a question, a test, a helper), nor did a person speak to it last.
+		 */
+		rests: method(obj({ conversation: ConversationKey }), bool()),
+		/**
 		 * Runs the background checks as soon as the lander is idle; one that waits or runs already is answered instead. For
 		 * a person with `edit`, and for the project's @ultimate.
 		 */
@@ -552,6 +557,7 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 				"tell",
 				"preview",
 				"quotes",
+				"rests",
 				"checkNow",
 			],
 			atLeast: participant,

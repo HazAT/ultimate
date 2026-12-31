@@ -73,7 +73,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 23, // background checks
+	version: 24, // resting
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -112,6 +112,8 @@ export const BranchesStore = branchesPlugin.local("store", {
 		repository: method(obj({ repository: RepositoryId }), union([StoredRepository, nul()])),
 		/** The branches being started or landed now, in every repository. */
 		underWay: method(obj({}), arr(obj({ title: str(), session: SessionId }))),
+		/** Whether the branch of `session` is at work and nothing wakes it once the run of its main conversation ends. */
+		resting: method(obj({ session: SessionId }), bool()),
 		/** Keeps a new repository and makes the plugin's folder for it. */
 		add: method(obj({ repository: RepositoryId, ...REPOSITORY })),
 		/** Changes the fields given, and keeps that `by` changed those that differ. Refused where a list given isn't as in `from` any more. */

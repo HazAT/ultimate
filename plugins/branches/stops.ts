@@ -345,6 +345,23 @@ async function waits(
 	return false;
 }
 
+/**
+ * Whether `session`, whose branch is at work and hears of no branch, rests once its main conversation's run ends: no
+ * question to a person, nothing another plugin knows to wake it, no helper at work, and no person spoke to it last.
+ */
+export async function rests(
+	session: SessionId,
+	wakes: readonly Wakes[],
+	host: Host,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	if (await waits(session, wakes, host, ctx)) return false;
+	const [fact] = await (await ctx.get(Things, {})).factsOf({ rows: [session] }, ctx);
+	// Its main conversation is busy with the run that asks; another one busy is a helper, whose report wakes it.
+	if (((fact?.summary as SessionSummary | undefined)?.busy ?? 0) > 1) return false;
+	return (await lastTalk(session, ctx))?.person !== true;
+}
+
 const isAway = (error: unknown) => isChordError(error, "unavailable") || isChordError(error, "not_ready");
 
 /** Whom `session`, whose run ended, spoke to last, and when (`talkIn`). */
