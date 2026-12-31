@@ -3,8 +3,9 @@
 //
 // The time is written on the person's first message the model sees, on the first after a summary or a handoff, after an
 // hour of quiet (since the newest entry: an input, a step, an answer) and on a new day. The device is written when its
-// kind differs from the last one the model was told for this person, or will be told by a message of theirs that still
-// waits in the queue, so it is told again after a summary too. Once there is a line, it holds the time. Only the person's
+// kind differs from the last one the model was told for this person, so it is told again after a summary too, and
+// always while another message of theirs waits in the queue: the order the model reads those in isn't known yet, and a
+// device said twice costs less than one left out. Once there is a line, it holds the time. Only the person's
 // own typed messages count as telling: a card's answer or a widget's send (drawn inputs) gets no line.
 
 import type { PersonId } from "@earendil-works/pi-roam/v1";
@@ -35,21 +36,21 @@ type Known = { readonly lastAt: number | undefined; readonly told: boolean; read
 /** The line for `person`'s message sent at `sentAt` from `device` (`null`: not known), or none. */
 export function stampLine(
 	seen: Seen,
-	queued: readonly Queued[],
+	queued: boolean,
 	asides: Asides,
 	person: PersonId,
 	sentAt: number,
 	device: Device | null,
 	zone: string,
 ): string | undefined {
-	const known = knownOf(seen, queued, asides, person);
+	const known = knownOf(seen, asides, person);
 	const idle = known.lastAt === undefined ? undefined : sentAt - known.lastAt;
 	const time =
 		!known.told ||
 		known.lastAt === undefined ||
 		(idle !== undefined && idle >= HOUR) ||
 		dayOf(known.lastAt, zone) !== dayOf(sentAt, zone);
-	const changed = device !== null && device !== known.device;
+	const changed = device !== null && (queued || device !== known.device);
 	if (!time && !changed) return undefined;
 	return [
 		`<sent at="${when(sentAt, zone)}"`,
@@ -59,46 +60,27 @@ export function stampLine(
 	].join("");
 }
 
-function knownOf(seen: Seen, queued: readonly Queued[], asides: Asides, person: PersonId): Known {
+function knownOf(seen: Seen, asides: Asides, person: PersonId): Known {
 	const { head, entries } = seen;
-	const typedBy = (entry: Queued["entry"]) => {
-		const author = entry.kind === INPUT_ENTRY ? inputAuthor(entry) : undefined;
-		return author?.kind === "person" && author.person === person;
-	};
-	// What waits is newer than every entry, and the model reads it before this message.
-	let told = false;
-	for (let at = queued.length - 1; at >= 0; at--) {
-		const { entry, parts } = queued[at]!;
-		if (!typedBy(entry)) continue;
-		told = true;
-		const device = deviceIn(asides(parts, entry));
-		if (device !== undefined) return { lastAt: newestIn(entries, head), told, device };
-	}
 	let lastAt: number | undefined;
-	let newest = true;
+	let told: boolean | undefined;
 	for (let at = entries.length - 1; at >= 0; at--) {
 		const entry = entries[at]!;
 		if (head !== undefined && entry.id === head.id) continue;
 		lastAt ??= newestOf(entry);
-		if (!typedBy(entry)) continue;
+		if (!typedBy(entry, person)) continue;
 		// Its newest message tells whether one came after the summary: the entries a summary kept come before it.
-		if (newest) told ||= head === undefined || Number(entry.id) > Number(head.id);
-		newest = false;
+		told ??= head === undefined || Number(entry.id) > Number(head.id);
 		const device = deviceIn(asides(entry.model?.[0]?.content as readonly unknown[], entry));
 		if (device !== undefined) return { lastAt, told, device };
 	}
-	return { lastAt, told, device: undefined };
+	return { lastAt, told: told ?? false, device: undefined };
 }
 
-/** The newest time among `entries` but the head marker. */
-function newestIn(entries: readonly EntryRecord[], head: EntryRecord | undefined): number | undefined {
-	for (let at = entries.length - 1; at >= 0; at--) {
-		const entry = entries[at]!;
-		if (head !== undefined && entry.id === head.id) continue;
-		const time = newestOf(entry);
-		if (time !== undefined) return time;
-	}
-	return undefined;
+/** Whether `entry` is a message `person` typed: a card's answer or a widget's send (a drawn input) gets no line. */
+export function typedBy(entry: { readonly kind: string; readonly data?: unknown }, person: PersonId): boolean {
+	const author = entry.kind === INPUT_ENTRY ? inputAuthor(entry) : undefined;
+	return author?.kind === "person" && author.person === person;
 }
 
 /** The newest time of an entry's messages; none for one the model doesn't read. */

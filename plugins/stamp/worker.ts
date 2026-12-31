@@ -21,7 +21,7 @@ import {
 import * as worker from "@earendil-works/pi-roam/v1/worker/harness";
 import { Sends } from "./contract.ts";
 import { stampPlugin } from "./plugin.ts";
-import { type Asides, type Queued, stampLine } from "./stamp.ts";
+import { type Asides, stampLine, typedBy } from "./stamp.ts";
 
 type InputAside = (
 	input: {
@@ -58,13 +58,11 @@ export default defineFacet((host) => {
 			);
 			if (!tell) return undefined;
 			const seen = await conversation.context(context);
-			// Read inside the commit: what it answers is a view of that commit alone.
+			// Decided inside the commit: what it reads is a view of that commit alone.
 			const queued = await conversation.commit(
 				async (tx) =>
-					(await tx.doc(InboxDoc, conversation.id)).items.flatMap((item): Queued[] =>
-						item.mode === "write" || item.entry === undefined || typeof item.content === "string"
-							? []
-							: [{ entry: structuredClone(item.entry), parts: structuredClone(item.content) }],
+					(await tx.doc(InboxDoc, conversation.id)).items.some(
+						(item) => item.mode !== "write" && item.entry !== undefined && typedBy(item.entry, author.person),
 					),
 				context,
 			);

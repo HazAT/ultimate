@@ -8,7 +8,7 @@ Agents learn when a person writes and from which kind of device. A short line be
 
 - **When:** the time on the person's first message the model sees, on the first one after a summary or a handoff, after an hour of quiet (since the
   newest input, step or answer in the chat) and on a new day. `idle` only after that hour. The device (phone, tablet or computer) when it differs from
-  the last one the model was told for that person, a message of theirs still in the queue included. While the lines are on, a message without one came within the hour, on the same day, from the same kind of device; the prompt says so once, and that a person may have turned them off. A card's answer or a widget's send gets no line.
+  the last one the model was told for that person, and always while another message of theirs waits in the queue (the order the model reads them in isn't known yet). While the lines are on, a message without one came within the hour, on the same day, from the same kind of device; the prompt says so once, and that a person may have turned them off. A card's answer or a widget's send gets no line.
 - **For whom:** people's messages alone, in every session: @ultimate, coordinators, specialists, plain chats. Agents, helpers and plugins get none.
 - **Time zone:** the one of the machine the Pi runs on, named in the line.
 - **Device:** from the sign-in's label, which Pi Roam reads once from the browser: Android or iPhone is a phone, iPad a tablet, Mac, Windows, Linux
