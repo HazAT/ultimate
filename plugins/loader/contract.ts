@@ -3,9 +3,14 @@ import { arr, EpochMs, int, nul, obj, oneOf, Server, type Static, str, union } f
 import { loaderPlugin } from "./plugin.ts";
 
 export type LoadProblem = {
-	/** `waiting`: nothing was loaded, the old code runs. `restart`: plugins may run with older packages until one. */
-	readonly kind: "failed" | "waiting" | "restart";
+	/**
+	 * `waiting`: nothing was loaded, the old code runs. `restart`: plugins may run with older packages until one. `loaded`:
+	 * all of it runs.
+	 */
+	readonly kind: "failed" | "waiting" | "restart" | "loaded";
 	readonly commit: string;
+	/** The landings the load brought, by title and hash, where this is the first word of that load. */
+	readonly landed?: string;
 	/** What failed where, as Pi Roam says it. */
 	readonly lines: string;
 	/** The sessions the load cut off. `alone`: nothing else happened, and there is nothing to repair. */

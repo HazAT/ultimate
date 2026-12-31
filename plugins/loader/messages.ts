@@ -44,6 +44,7 @@ export const messages = loaderPlugin.messages({
 		},
 		waiting: (commit: string) => `What landed as ${commit} isn't loaded yet`,
 		restart: (commit: string) => `What landed as ${commit} needs a restart of this Pi`,
+		loaded: (commit: string) => `What landed as ${commit} is loaded and runs`,
 		broken: "This part of Ultimate failed. The rest of the page works.",
 	},
 	de: {
@@ -59,6 +60,7 @@ export const messages = loaderPlugin.messages({
 		},
 		waiting: (commit: string) => `Was als ${commit} gelandet ist, ist noch nicht geladen`,
 		restart: (commit: string) => `Was als ${commit} gelandet ist, braucht einen Neustart dieses Pi`,
+		loaded: (commit: string) => `Was als ${commit} gelandet ist, ist geladen und läuft`,
 		broken: "Dieser Teil von Ultimate ist ausgefallen. Der Rest der Seite geht.",
 	},
 });

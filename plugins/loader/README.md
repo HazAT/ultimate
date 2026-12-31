@@ -63,6 +63,13 @@ The status bar (`plugins/bar/README.md`) shows owners the newest load: coming, l
 place goes on with it, and ends with the next good load; a restart forgets it, but for what fails since the start: that counts as a load. A load ended once Pi Roam records an apply that settled after it began. Failed means that something of the repository's plugins fails since, as
 @ultimate's card says, or that Pi Roam couldn't apply it or its packages couldn't be installed. A load that is only repeated after 3 minutes isn't shown anew.
 
+## When it loaded
+
+Each load is told to the project's @ultimate once, naming what it brought by title and commit: the newest five, then how many older ones. Once all of it runs, as when the
+`<now>` line below is gone, that is a note it reads with its next message, which wakes nobody: the landed message from `ultimate.branches` woke it already, and a load takes
+seconds. What fails instead is the card above, which wakes it, and a load that only cut sessions off is the note for those. What a restart loaded is
+told only where it fails.
+
 ## What @ultimate knows by itself
 
 The `<now>` before its messages has a line on what landed and doesn't run yet: each commit's title and hash, and what the load waits for or which plugins fail to load or don't answer, and which objects of ours
