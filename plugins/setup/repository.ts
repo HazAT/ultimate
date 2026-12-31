@@ -295,7 +295,7 @@ async function notesOn(
 				? "No background checks are set."
 				: background.every === 0 && background.landings === 0
 					? "The background checks run only when started with check_now: neither the clock nor landings start them."
-					: `The background checks run on ${target}${background.every > 0 ? ` every ${background.every} hours once something landed` : ""}${background.every > 0 && background.landings > 0 ? " and" : ""}${background.landings > 0 ? ` after ${background.landings === 1 ? "each landing" : `${background.landings} landings`}` : ""}, while the lander is idle. The first run comes within a minute; you are woken when they begin to fail.`,
+					: `The background checks run on ${target}${background.every > 0 ? ` every ${background.every} hours once something landed` : ""}${background.every > 0 && background.landings > 0 ? " and" : ""}${background.landings > 0 ? ` after ${background.landings === 1 ? "each landing" : `${background.landings} landings`}` : ""}, while the lander is idle; check_now runs them at once. You are woken when they begin to fail.`,
 		);
 	if (has("preview"))
 		notes.push(

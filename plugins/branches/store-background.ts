@@ -111,7 +111,7 @@ export function serveBackground(
 		};
 		tx.put(background, row);
 		await startIfIdle(tx, repository);
-		return row;
+		return (await tx.get(background, { run: row.run })) ?? row;
 	};
 
 	/** In `tx`: the run that waits starts, unless the lander is at work. */
