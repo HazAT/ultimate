@@ -250,7 +250,7 @@ function test(session: SessionId, where: Where) {
 		description:
 			"Runs a long command (a test suite, a build) in the background, in your folder, with bash. Answers `{ run, log }` " +
 			"at once; then end your turn. A message wakes you with passed or failed, the exit code, the duration, the end of " +
-			"the output and the log file. Never wait or poll for it. For anything under a minute use bash.",
+			"the output and the log file. For anything under a minute use bash.",
 		parameters: obj({
 			command: described(TestArgs.command, "The command, as you would give it to bash"),
 			timeout: opt(
