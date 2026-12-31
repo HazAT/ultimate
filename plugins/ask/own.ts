@@ -20,7 +20,7 @@ import { Mentions } from "./said.ts";
 
 /** Session `session`'s questions, for its own worker. */
 export const Asks = askPlugin.remote("asks", {
-	version: 3, // what waits for the people a new card asks
+	version: 4, // a stand-in for the one asked
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -33,10 +33,15 @@ export const Asks = askPlugin.remote("asks", {
 				text: str(),
 				questions: arr(Question, { min: 1, max: 20 }),
 				pictures: arr(Picture, { max: 20 }),
+				/** Where the pictures are, as whole paths where the conversation's folder is known: for a stand-in to read. */
+				paths: arr(str(), { max: 20 }),
 				to: opt(arr(PersonId)),
 			}),
-			/** `to`: whom it was sent to, by name; `replaced`: how many of its open questions it took the place of. */
-			obj({ ask: AskId, to: arr(str()), replaced: arr(str()) }),
+			/**
+			 * `to`: whom it was sent to, by name; `replaced`: how many of its open questions it took the place of. `standIn`: what
+			 * stands in for the one asked, who is hands-off, by name; empty: nobody. `untold`: why it couldn't be told.
+			 */
+			obj({ ask: AskId, to: arr(str()), replaced: arr(str()), standIn: str(), untold: str() }),
 		),
 		/**
 		 * Somebody wrote to the agent of `conversation`, `said` by people: closes its questions to one of those, but none of

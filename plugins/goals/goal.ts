@@ -3,7 +3,7 @@ import { epochNow, invalid } from "@earendil-works/pi-roam/v1";
 import type { Criterion, Goal, Press, Someone, Step } from "./contract.ts";
 
 const TRIES = 3;
-const DECISIONS_MAX = 300;
+export const DECISIONS_MAX = 300;
 
 const wrong = (why: string) => invalid("args", `goals: ${why}`);
 

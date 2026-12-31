@@ -46,13 +46,17 @@ export type Picture = Static<typeof Picture>;
 
 export const AskState = union([
 	obj({ kind: lit("open") }),
-	/** `after`: what had already become of it when the answer came. */
+	/**
+	 * `after`: what had already become of it when the answer came. `by`: the session that answered in the place of the one
+	 * person asked, who was hands-off (`StandIns`); left out: they answered themselves.
+	 */
 	obj({
 		kind: lit("answered"),
 		at: EpochMs,
 		...Someone,
 		reply: Reply,
 		after: opt(oneOf("replaced", "talked", "dismissed", "expired")),
+		by: opt(obj({ session: SessionId, name: str() })),
 	}),
 	obj({ kind: lit("dismissed"), at: EpochMs, ...Someone }),
 	/** Its agent asked anew: this one waits on nobody, and whoever was asked may still answer it. */
@@ -101,7 +105,7 @@ export const UNDO_MS = 3_000;
 
 /** A question of session `session`, for everybody who may read its chat. */
 export const Ask = askPlugin.remote("ask", {
-	version: 2, // typed words with mentions
+	version: 3, // answered by a stand-in
 	params: { session: SessionId, ask: AskId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -149,7 +153,14 @@ export const gist = (text: string, questions: readonly Question[]): string =>
 	(questions.length === 1 ? "" : firstSentence(text)) || firstSentence(questions[0]!.text) || questions[0]!.text;
 
 /** What an answer leaves in the transcript: the words are the model's too. */
-export type AnswerData = { readonly ask: AskId; readonly reply: Reply; readonly questions: Question[] };
+/** `by`, `for`: who answered in whose place, by name, where a stand-in did. */
+export type AnswerData = {
+	readonly ask: AskId;
+	readonly reply: Reply;
+	readonly questions: Question[];
+	readonly by?: string;
+	readonly for?: string;
+};
 export const AnswerEntry = askPlugin.entry<AnswerData>("answer");
 /** What a question closed without an answer on its card leaves: read by the agent with its next input, starting no run. */
 export type ClosedData = {

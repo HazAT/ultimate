@@ -368,6 +368,10 @@ export async function askersOf(
 		} else if (entry.kind === kinds.answer && author?.kind === "person") {
 			add(author.person);
 			questions.add((drawn as Answered).ask);
+		} else if (entry.kind === kinds.answer) {
+			// Given in a person's place, as by whoever stands in while they are away: it lends nothing, as another agent's message.
+			lends = false;
+			begun = true;
 		} else if (entry.kind === kinds.fired && drawn !== undefined) {
 			const { person, also = [] } = drawn as FiredWords;
 			if (person !== null) add(person);

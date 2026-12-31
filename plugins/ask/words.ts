@@ -13,21 +13,23 @@ const AFTER = {
 
 /** Tells the agent who answered its question, and what. */
 function answeredText(
-	{ name, reply, after }: Extract<AskState, { kind: "answered" }>,
+	{ name, reply, after, by }: Extract<AskState, { kind: "answered" }>,
 	text: string,
 	questions: readonly Question[],
 ): string {
-	const who = name || "Somebody";
+	const who = by === undefined ? name || "Somebody" : `${by.name}, standing in for ${name} who is hands-off,`;
 	const did = after === undefined ? `${who} answered` : `${who} answered ${AFTER[after]} (${gist(text, questions)})`;
+	const counts =
+		by === undefined ? "" : `\n\nThis is ${name}'s answer to your card, given in their place: go by it as by theirs.`;
 	const [only] = reply.answers;
 	if (questions.length === 1 && only !== undefined && reply.note === undefined)
-		return `${did}: ${[only.answer].flat().join(", ")}`;
+		return `${did}: ${[only.answer].flat().join(", ")}${counts}`;
 	const skipped = questions.filter(({ text }) => !reply.answers.some(({ question }) => question === text));
 	const left =
 		reply.answers.length > 0 && skipped.length > 0
 			? [`Not answered: ${skipped.map(({ text }) => text).join("; ")}`]
 			: [];
-	return `${did}:\n${[...replyLines(reply, questions), ...left].join("\n\n")}`;
+	return `${did}:\n${[...replyLines(reply, questions), ...left].join("\n\n")}${counts}`;
 }
 
 /** What `answeredText` says, with the mentions of the answer where they stand in it; none: left out. */

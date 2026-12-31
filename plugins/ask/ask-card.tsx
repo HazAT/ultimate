@@ -155,7 +155,9 @@ function Settled({ view: { state, questions, to } }: { readonly view: AskView })
 			{state.kind === "answered" ? (
 				<div className={styles.who} data-ask-answered={state.person}>
 					<Reply />
-					<span className={styles.name}>{t("answered", state.name)}</span>
+					<span className={styles.name}>
+						{state.by ? t("answeredFor", state.by.name, state.name) : t("answered", state.name)}
+					</span>
 					<Time at={state.at} />
 				</div>
 			) : state.kind === "open" ? (

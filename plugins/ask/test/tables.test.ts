@@ -54,6 +54,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.ask.asks 1": "258f2470a5633de7",
 	"ultimate.ask.asks 2": "359c90e927e8dfae",
 	"ultimate.ask.asks 3": "d235f32cc5a3e737",
+	"ultimate.ask.asks 4": "bc8b232a939ea961",
 	"ultimate.ask.drafts 1": "c89e24a720db1b1e",
 	"ultimate.ask.drafts 2": "8f160661123fd864",
 	"ultimate.ask.drafts 3": "3c584031b7453c80",

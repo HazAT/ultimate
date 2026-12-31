@@ -44,7 +44,8 @@ const WORK = [
 const HANDS_OFF = [
 	"",
 	"While hands-off, don't ask {name} anything: pick what you would recommend, record it with `decide`, and go on.",
-	"- It gives you no right you didn't have. A landing, a role or anything else that needs a person's approval still needs it: never approve in {name}'s place or get around it. If all that is left waits for one, `pause`.",
+	"- Other chats' cards for {name} alone reach you in that chat's name, sent by the server: answer them in their place with `answer`, which refuses any card that isn't one.",
+	"- It gives you no right you didn't have. What only {name} may decide (an owner's approval of a landing, settings, roles, money, publishing, deleting for good, sign-ins) still waits for them: never decide it in their place or get around it. If all that is left waits for that, `pause`. A report names first what waits for {name}.",
 	"- Others who write here decide only for themselves.",
 ];
 const REMINDED =
@@ -73,3 +74,14 @@ const NEWS: Record<What, string> = {
 /** The message that tells @ultimate `what`; it says whose the goal's words are, as whoever pressed may not have written them. */
 export const newsText = (what: What, { text, by, proposed }: Goal): string =>
 	`${NEWS[what]}\n\nThe goal, ${proposed ? `in your words (${by.name} started it)` : `in ${by.name}'s words`}:\n${text}`;
+
+/** What tells @ultimate of `place`'s card for `name`, whose words are `words`: it stands in for them. */
+export const standInText = (place: string, name: string, request: string, words: string): string =>
+	[
+		`Sent by the server in the name of the chat ${place}: it asks ${name}, who is hands-off, so you answer in their place. Its card, in its agent's words:`,
+		words,
+		`Answer with \`answer({ request: "${request}", answers, reason })\` (\`ultimate__goals__goals\`, code mode): one answer per question, in order, an option's label as it stands or your own words; "" skips one. It goes to that chat as ${name}'s answer, \`reason\` beside it, and is recorded among the goal's decisions.`,
+		`- A yes to something people will see only after you looked at it yourself: its pictures, and its preview where it has one.`,
+		`- What only ${name} may decide (an owner's approval of a landing, settings, roles, money, publishing, deleting for good, sign-ins): don't answer it. The card waits in their Inbox; name it first in the goal's report.`,
+		`- ${name} may answer it themselves meanwhile: then yours is refused.`,
+	].join("\n\n");

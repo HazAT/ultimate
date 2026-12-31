@@ -96,6 +96,14 @@ const Asked = obj({
 /** The tool that sends it. */
 export const START_TOOL = "start";
 
+/** @ultimate's answer, hands-off, to a question of another session of the project to the person it stands in for. */
+export const Answers = arr(union([str(), arr(str(), { min: 1 })]), { min: 1, max: 20 });
+export const AskedRequest = str({ min: 1, max: 200 });
+export const Answer = obj({ request: AskedRequest, answers: Answers, reason: Line });
+export type Answer = Static<typeof Answer>;
+/** The tool that sends it. */
+export const ANSWER_TOOL = "answer";
+
 /** What a person changes by a press. */
 export const Press = union([obj({ kind: lit("handsOff"), on: bool() }), obj({ kind: lit("end") })]);
 export type Press = Static<typeof Press>;
@@ -126,7 +134,7 @@ export type Waits = Static<typeof Waits>;
 
 /** One per project. The ticks open it; what a caller may do is decided by their role at @ultimate's session, per call. */
 export const GoalsKind = goalsPlugin.thing("goals", {
-	version: 3, // `waits`, for a sidebar
+	version: 4, // `answer`, hands-off
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
@@ -145,6 +153,8 @@ export const GoalsKind = goalsPlugin.thing("goals", {
 		startAsked: method(Asked, Goal),
 		/** For @ultimate's session alone: on the open goal. */
 		step: method(Step, Goal),
+		/** For @ultimate's session alone, while the open goal is hands-off: answers a question in that person's place. */
+		answer: method(Answer, Goal),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), for: "people", gives: ["board", "waits"], atLeast: viewer },
@@ -157,7 +167,7 @@ export const GoalsKind = goalsPlugin.thing("goals", {
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["desk", "step", "startAsked"],
+			gives: ["desk", "step", "startAsked", "answer"],
 			atLeast: participant,
 		},
 	},
