@@ -49,7 +49,10 @@ export type Checked = Progress & ({ readonly ok: true } | { readonly ok: false; 
 export const backgroundIn = (root: string) => join(root, "background");
 const logsIn = (root: string) => join(root, "background-logs");
 
-/** Runs `asked`'s checks on the target's tip, one after the other, until one fails. */
+/**
+ * Runs `asked`'s checks on the target's tip, one after the other. A failed check doesn't stop the others, so that one shaky
+ * check hides none below it; only a failed setup, or a check that moved the worktree to another commit, ends the run.
+ */
 export async function runBackground(asked: Asked, hooks: Hooks, signal: AbortSignal): Promise<Checked> {
 	const { run, folder, root, target, setup, checks, quiet } = asked;
 	const worktree = backgroundIn(root);
@@ -93,6 +96,7 @@ export async function runBackground(asked: Asked, hooks: Hooks, signal: AbortSig
 		return { ...now(), ok: false, reason: unprepared.reason };
 	}
 	end(0, true, "");
+	const failed: string[] = [];
 	for (const [index, { command, minutes }] of checks.entries()) {
 		const at = setting + 1 + index;
 		begin(at);
@@ -120,14 +124,21 @@ export async function runBackground(asked: Asked, hooks: Hooks, signal: AbortSig
 				},
 			});
 			end(at, ran.ok, ran.output);
-			if (!ran.ok) return { ...now(), ok: false, reason: `${command} (${ran.reason})` };
+			if (!ran.ok) failed.push(`${command} (${ran.reason})`);
 		} finally {
 			clearInterval(looks);
 		}
 		const head = await git(worktree, ["rev-parse", "HEAD"], signal);
-		if (head !== commit) return { ...now(), ok: false, reason: `${command} moved the worktree to another commit` };
+		if (head !== commit) {
+			steps[at] = { ...steps[at]!, state: "failed" };
+			return {
+				...now(),
+				ok: false,
+				reason: [...failed, `${command} moved the worktree to another commit`].join("; "),
+			};
+		}
 	}
-	return { ...now(), ok: true };
+	return failed.length === 0 ? { ...now(), ok: true } : { ...now(), ok: false, reason: failed.join("; ") };
 }
 
 /** Removes the background worktree of a repository that goes. */
