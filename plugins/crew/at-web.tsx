@@ -94,7 +94,6 @@ import {
 	type CrossEnd,
 	Crossings,
 	HeardEntry,
-	OWN_LABEL,
 	SEND_MS,
 	SpecialistMention,
 	type SpecialistSubject,
@@ -248,7 +247,7 @@ function useUltimates(place: WorkspaceId): readonly Found[] | undefined {
 		return [
 			{
 				session,
-				label: isOwn ? OWN_LABEL : name,
+				label: name,
 				hint: t(isOwn ? "crossOwn" : "crossUltimate"),
 				is: isOwn ? "own" : "other",
 				icon: tileOf(workspace),
@@ -257,7 +256,13 @@ function useUltimates(place: WorkspaceId): readonly Found[] | undefined {
 	});
 	const globalAt = global?.kind === "ready" ? global.held.data.session : null;
 	if (globalAt !== null)
-		found.push({ session: globalAt, label: "Ultimate", hint: t("crossGlobal"), is: "global", icon: tileOf(null) });
+		found.push({
+			session: globalAt,
+			label: t("crossGlobalName"),
+			hint: t("crossGlobal"),
+			is: "global",
+			icon: tileOf(null),
+		});
 	// In a coordinator's chat or a side conversation, the project's own comes first.
 	found.sort((a, b) => Number(b.is === "own") - Number(a.is === "own"));
 	const writable = useWritable(found.map(({ session }) => session));
@@ -467,6 +472,29 @@ function SpecialistChip({ subject, label, WithTooltip }: ChipProps<SpecialistSub
 		</WithTooltip>
 	);
 }
+
+/** An @ultimate by the sign of its project, or the U of the one above all: the type's own sign is the latter's. */
+function AgentChip({ subject, label, WithTooltip }: ChipProps<AgentSubject>) {
+	const { t } = useMessages(messages);
+	const Icon = useAgentIcon(subject.session, subject.is);
+	return (
+		<WithTooltip render={<Chip.Root density="compact" variant="soft" />} tooltip={t(hintOf[subject.is])}>
+			<Chip.Icon>
+				<span className={styles.sign}>
+					<Icon />
+				</span>
+			</Chip.Icon>
+			<Chip.Label>{label}</Chip.Label>
+		</WithTooltip>
+	);
+}
+const hintOf = {
+	own: "crossOwn",
+	other: "crossUltimate",
+	global: "crossGlobal",
+	coordinator: "crossCoordinator",
+	specialist: "crossSpecialist",
+} as const satisfies Readonly<Record<Which, string>>;
 
 /** A chat's name for who may read it: one may see a session and not its chat. */
 function ChatName({ session }: { readonly session: SessionId }) {
@@ -1000,7 +1028,14 @@ export function crossingParts(host: FacetHost<PiRoamPrincipal>, self: FacetSelf)
 		{
 			type: AgentMention,
 			group: "people",
-			page: { title: messages.message("crossAgents"), icon: Tile, source: Ultimates, open, describe },
+			page: {
+				title: messages.message("crossAgents"),
+				icon: Tile,
+				chip: AgentChip,
+				source: Ultimates,
+				open,
+				describe,
+			},
 		},
 		{
 			type: SpecialistMention,
