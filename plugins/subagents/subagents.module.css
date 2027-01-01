@@ -90,15 +90,27 @@
 	--dot: var(--semantic-color-text-negative);
 }
 
+/* A layer of what lies behind over the dot, fading in and out: opacity alone is left to the compositor, where an animated
+ * background restyles and paints the page each frame. */
 @media (prefers-reduced-motion: no-preference) {
-	.tile:is([data-state="working"], [data-state="starting"])::after {
+	.tile:is([data-state="working"], [data-state="starting"])::before {
+		position: absolute;
+		z-index: 1;
+		inset-block-end: -0.125rem;
+		inset-inline-end: -0.125rem;
+		inline-size: 0.4375rem;
+		block-size: 0.4375rem;
+		border-radius: 0.125rem;
+		background: var(--behind, var(--semantic-color-background-canvas));
+		opacity: 0;
+		content: "";
 		animation: pulse 1.2s ease-in-out infinite;
 	}
 }
 
 @keyframes pulse {
 	50% {
-		background: color-mix(in oklab, var(--dot) 35%, var(--behind, var(--semantic-color-background-canvas)));
+		opacity: 0.65;
 	}
 }
 

@@ -84,9 +84,10 @@
 	}
 }
 
+/* The orb is its colour alone, so its opacity is the same as a fainter colour, and left to the compositor. */
 @keyframes voice-pulse {
 	50% {
-		background: color-mix(in oklab, var(--voice) 45%, transparent);
+		opacity: 0.45;
 	}
 }
 

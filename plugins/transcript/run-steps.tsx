@@ -85,12 +85,24 @@ export function CurrentStep({
 	);
 }
 
+/** Words of something under way, with a light that passes over them. */
+export function Shimmer({ words, className }: { readonly words: string; readonly className?: string }) {
+	return (
+		<span className={`${styles.shimmer} ${className ?? ""}`}>
+			{words}
+			<span aria-hidden className={styles.shine}>
+				<span>{words}</span>
+			</span>
+		</span>
+	);
+}
+
 function StepLine(
 	props: OfStep & { readonly step: RunStep | undefined; readonly done: boolean; readonly told: boolean },
 ) {
 	const { t } = useMessages(messages);
 	const { step, done, told } = props;
-	if (step === undefined) return <span className={styles.shimmer}>{t("stepStarting")}</span>;
+	if (step === undefined) return <Shimmer words={t("stepStarting")} />;
 	const running = step.kind === "call" && !step.streaming && step.call.status === "running";
 	return (
 		<>
@@ -234,9 +246,7 @@ function Thought({ step }: { readonly step: Extract<RunStep, { readonly text: st
 		<Collapsible.Root className={styles.unfolded} data-ultimate-step="thought">
 			<Collapsible.Trigger className={styles.thoughtHead}>
 				<Chevron />
-				<span className={step.streaming ? styles.shimmer : undefined}>
-					{t(step.streaming ? "reasoning" : "thought")}
-				</span>
+				{step.streaming ? <Shimmer words={t("reasoning")} /> : <span>{t("thought")}</span>}
 				<span className={styles.preview}>{plainThought(step.text).split("\n")[0]}</span>
 			</Collapsible.Trigger>
 			<Collapsible.Panel className={styles.thoughtBody}>

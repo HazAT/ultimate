@@ -12,7 +12,7 @@ import { messages } from "./messages.ts";
 import styles from "./run-line.module.css";
 import { nameOf, type Run, type RunLineProps, type RunStep } from "./run-line-part.ts";
 import { RunPictures } from "./run-pictures.tsx";
-import { CurrentStep, Thoughts, UnfoldedStep } from "./run-steps.tsx";
+import { CurrentStep, Shimmer, Thoughts, UnfoldedStep } from "./run-steps.tsx";
 import { categoryOf, countsOf, currentStep, hasFailed, plainThought } from "./run-words.ts";
 
 export const OurRunLine = (props: RunLineProps) => (
@@ -113,7 +113,7 @@ export function RunWords({ run, without = {} }: WordsProps) {
 	return (
 		<span className={styles.words}>
 			{working ? (
-				<span className={`${styles.shimmer} ${styles.phase}`}>{t("phase", phase)}</span>
+				<Shimmer className={styles.phase} words={t("phase", phase)} />
 			) : (
 				<span className={styles.worked}>{t("runWorked")}</span>
 			)}
