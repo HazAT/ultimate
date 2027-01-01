@@ -46,7 +46,7 @@ The pictures show a made-up project with scripted answers, on a Pi Roam as the i
 
 **This is early.** Everything is version 0.x and changes often. Its maker works with it on Linux. The installer was tried there, and in fresh Debian containers on Linux:
 the curl line from zero, as an update over an older release and taken off again with `undo --all`, and `npx ultimate` from zero. Nobody has tried it on a Mac, on an ARM machine or on a
-rented server yet. If something breaks, open an issue: [CONTRIBUTING.md](CONTRIBUTING.md#issues-pull-requests-and-ideas) says where. This branch changes many times a day; the install brings the last release, not the newest commit here.
+rented server yet. If something breaks, [CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-ideas) says where to tell. This branch changes many times a day; the install brings the last release, not the newest commit here.
 
 ## Before you install
 
@@ -197,10 +197,10 @@ repository the GitHub topic `ultimate-plugin` (on npm the keyword): Ultimate loo
 
 ## Contributing
 
-This is my daily driver, shared as my way of working with agents: take from it what works for you. Bugs go to issues, and pull requests with fixes are
-welcome; feature pull requests get a label and are rarely merged. Fork it, add what you need, and cherry-pick or pull in from mine. Ideas and votes go to
+This is my daily driver, shared as my way of working with agents: take from it what works for you. Pull requests with fixes are welcome, and a bug without
+a fix goes to Discussions; feature pull requests get a label and are rarely merged. Fork it, add what you need, and cherry-pick or pull in from mine. Ideas and votes go to
 [Discussions](https://github.com/HazAT/ultimate/discussions), with no promise that I answer; to reach me, write to me on X
-([CONTRIBUTING.md](CONTRIBUTING.md#issues-pull-requests-and-ideas) has the handle). Releases come irregularly,
+([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-ideas) has the handle). Releases come irregularly,
 whenever there is something worth sharing, so their numbers are CalVer. I keep it up to date for as long as I use it every day.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says more, and how to check a change and try it on a throwaway Pi Roam; [scripts/README.md](scripts/README.md) explains
