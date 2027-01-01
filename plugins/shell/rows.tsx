@@ -84,12 +84,13 @@ export function Lander({ row, model, handed, background }: LanderProps) {
 	const named = useMemo(() => ({ ...row, name }), [row, name]);
 	const lands = handed.some(({ state }) => state === "landing");
 	const waiting = handed.filter(({ state }) => state === "submitted").length;
+	// What failed is main's, not the landing's: it gets a line of its own, as the Ultimate above all projects' state does.
 	const failing = background === "failed";
-	const now = useMemo(() => ({ lands, waiting, failing }), [lands, waiting, failing]);
+	const now = useMemo(() => ({ lands, waiting }), [lands, waiting]);
 	return (
 		<div className={`${styles.standing} ${styles.lander}`}>
 			<div
-				className={`${styles.entry} ${styles.oneLine}`}
+				className={`${styles.entry} ${failing ? "" : styles.oneLine}`}
 				data-ultimate-row="lander"
 				data-ultimate-state={lands ? "landing" : "idle"}
 			>
@@ -98,6 +99,13 @@ export function Lander({ row, model, handed, background }: LanderProps) {
 						<RailRowView model={shown} row={named} />
 					</LanderNow>
 				</LandingAt>
+				{failing ? (
+					<p className={styles.below}>
+						<span className={styles.state} data-state="background-failed">
+							{t("backgroundFailed")}
+						</span>
+					</p>
+				) : null}
 			</div>
 		</div>
 	);
@@ -105,18 +113,13 @@ export function Lander({ row, model, handed, background }: LanderProps) {
 const LANDER_MARK = { kind: "row", component: LanderTile } as const;
 
 /** What the lander does now, at the end of its row. */
-const LanderNow = createContext({ lands: false, waiting: 0, failing: false });
+const LanderNow = createContext({ lands: false, waiting: 0 });
 function LanderEnd() {
 	const { t } = useMessages(messages);
-	const { lands, waiting, failing } = useContext(LanderNow);
-	if (!lands && waiting === 0 && !failing) return null;
+	const { lands, waiting } = useContext(LanderNow);
+	if (!lands && waiting === 0) return null;
 	return (
 		<span className={tree.end}>
-			{failing ? (
-				<span className={styles.state} data-state="background-failed">
-					{t("backgroundFailed")}
-				</span>
-			) : null}
 			{lands ? <Word state="landing" /> : null}
 			{waiting === 0 ? null : <span className={styles.age}>{t("queue", waiting)}</span>}
 		</span>

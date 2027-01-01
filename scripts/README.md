@@ -185,8 +185,8 @@ container. Sign-ins are 0600 files in that folder and are never printed.
 These work with a Pi that runs from a checkout, and take their client from there, so that both are of one version. `scripts/lab run <script> …` takes your lab's. For another one name `ROAM_PI` (its name), `ROAM_ORIGIN` (its address) and `ROAM_SOURCE` (the checkout; without it as for a lab, above). Where no Pi is named they stop and say so:
 
 - `roam-e2e`: sends an agent a prompt and prints what it called and answered (below).
-- `ultimate-project --name <name> --folder <repository> [--target main] [--check <command>]… [--minutes 30] [--setup <command>]… [--push <remote>] [--model <provider>/<model>]`: makes a project
-  with its repository and @ultimate, as the owner. `--status <project name>` prints its session, memory, branches and queue as JSON.
+- `ultimate-project --name <name> --folder <repository> [--target main] [--check <command>]… [--minutes 30] [--setup <command>]… [--background <command>]… [--push <remote>] [--model <provider>/<model>]`: makes a project
+  with its repository and @ultimate, as the owner; `--background` sets background checks that run after each landing. `--status <project name>` prints its session, memory, branches and queue as JSON.
 - `owner.mjs`, `session.mjs`, `project.mjs`, `contracts.mjs`, `named-pi.mjs`, `scratch.mjs`: parts these scripts and the lab share.
 
 ## install, release: how people get Ultimate

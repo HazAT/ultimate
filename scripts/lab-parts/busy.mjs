@@ -80,7 +80,7 @@ async function make(lab) {
 		const made = JSON.parse(
 			execFileSync(
 				process.execPath,
-				["--disable-warning=ExperimentalWarning", join(WORKTREE, "scripts/ultimate-project"), "--name", PROJECT, "--folder", folder, "--check", "node check.mjs", "--minutes", "600", "--model", `scripted/${OPUS}`],
+				["--disable-warning=ExperimentalWarning", join(WORKTREE, "scripts/ultimate-project"), "--name", PROJECT, "--folder", folder, "--check", "node check.mjs", "--background", "node links.mjs", "--minutes", "600", "--model", `scripted/${OPUS}`],
 				{ env: { ...process.env, ...labEnv(lab) }, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
 			),
 		);
