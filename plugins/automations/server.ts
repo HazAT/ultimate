@@ -1,17 +1,14 @@
 // The server side: the list's kind over the store, the way from a session to its list, and the contract for plugins.
 import { isDeepStrictEqual } from "node:util";
 import {
-	type Ctx,
 	constant,
 	defineFacet,
 	forbidden,
 	invalid,
 	keyedEntries,
 	PI_WORKSPACE,
-	type PiRoamPrincipal,
 	type RolePlaceRow,
 	RolePlaces,
-	type SessionId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
@@ -23,7 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { GlobalNow, isStanding, NowParts } from "../agent/contract.server.ts";
+import { isUltimate, NowParts } from "../agent/contract.server.ts";
 import { AnswerEntry, ASK } from "../ask/contract.ts";
 import { peopleWith, workerOnly } from "../shared/admit.ts";
 import { type Asking, askersOf } from "../shared/asked.ts";
@@ -65,15 +62,6 @@ const PRESSED = {
 	compact: "Compact now.",
 	later: null,
 } as const;
-
-/** Whether `session` is a project's @ultimate or Ultimate above the projects, which both get the nudge. */
-async function isUltimate(session: SessionId, runtime: ServerRuntime, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
-	if (await isStanding(session, runtime, root)) return true;
-	// Its plugin may be off: then there is none.
-	// biome-ignore lint/plugin/empty-fallback: its plugin may be off: then there is no Ultimate above the projects.
-	const global = await root.get(GlobalNow, {}, { readyTimeout: 2_000 }).catch(() => undefined);
-	return (await global?.read({}, root))?.session === session;
-}
 
 /** What a holder of an older version gives or gets, where nothing in it changed. */
 const same = <T>(value: T): T => value;

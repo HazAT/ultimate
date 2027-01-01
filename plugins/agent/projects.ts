@@ -48,16 +48,21 @@ export async function projectsHere(root: Root): Promise<ProjectHere[]> {
 }
 
 /**
- * The session of the @ultimate in effect at `session`; there is none while this plugin is off or gone. Pi Roam's list of
- * plugins says that, not a short wait: a plugin that only takes long to reload has its @ultimate still.
+ * Whether this plugin is on. Pi Roam's list of plugins says that, not a short wait: a plugin that only takes long to
+ * reload has its @ultimate still.
  */
+export function isOn({ plugins }: ServerRuntime): boolean {
+	const own = plugins.rows().byName(agentPlugin.name);
+	return own !== undefined && !switchedOff(own.switch);
+}
+
+/** The session of the @ultimate in effect at `session`; there is none while this plugin is off or gone. */
 export async function ultimateAt(
 	session: SessionId,
-	{ plugins }: ServerRuntime,
+	runtime: ServerRuntime,
 	root: Root,
 ): Promise<SessionId | undefined> {
-	const own = plugins.rows().byName(agentPlugin.name);
-	if (own === undefined || switchedOff(own.switch)) return undefined;
+	if (!isOn(runtime)) return undefined;
 	const row = await nearest(session, StandingKind.name, "", root);
 	const thing = row && idOf(StandingKind, row);
 	if (row === undefined || thing === undefined) return undefined;

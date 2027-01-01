@@ -30,7 +30,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { isStanding } from "../agent/contract.server.ts";
+import { isUltimate } from "../agent/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { everyReader, isPrivate } from "../shared/closed.ts";
 import { raise } from "../shared/raise.ts";
@@ -194,7 +194,7 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 							);
 						});
 						const asked = { ...given, questions, to: await askedBy(ask, runtime.value.host, root) };
-						const alone = !(await isStanding(session, runtime.value, root));
+						const alone = !(await isUltimate(session, runtime.value, root));
 						const { replaced } = await store.put({ ask, session, call, asked, alone }, root);
 						const [only, another] = asked.to;
 						const standIn =
@@ -224,8 +224,8 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 						const answers = said.length - people.length;
 						const open = await store.open({ session, conversation }, root);
 						if (open.length === 0) return { closed: [], open: [], answers };
-						// @ultimate's stand side by side, and people write to it about anything.
-						const closes = !(await isStanding(session, runtime.value, root));
+						// @ultimate's stand side by side, the global one's too, and people write to it about anything.
+						const closes = !(await isUltimate(session, runtime.value, root));
 						const closed: string[] = [];
 						const left: { ask: AskId; gist: string }[] = [];
 						for (const { ask, asked } of open) {
@@ -243,7 +243,7 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 				waiting: ({ to, question }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const host = runtime.value.host;
-						const replaces = question && !(await isStanding(session, runtime.value, root));
+						const replaces = question && !(await isUltimate(session, runtime.value, root));
 						const people = await root.get(People, {});
 						const found = new Map<string, { request: string; place: string; names: string[]; gist: string }>();
 						/** Whether what `other` asks may stand here: not where a reader here couldn't open it. */

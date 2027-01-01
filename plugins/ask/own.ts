@@ -45,7 +45,7 @@ export const Asks = askPlugin.remote("asks", {
 		),
 		/**
 		 * Somebody wrote to the agent of `conversation`, `said` by people: closes its questions to one of those, but none of
-		 * @ultimate's. An answer with mentions looks like a message: `answers` of them were one, and close nothing. Answers what the agent has to know: those `closed` now, in its words, and those still `open`.
+		 * @ultimate's or the global one's. An answer with mentions looks like a message: `answers` of them were one, and close nothing. Answers what the agent has to know: those `closed` now, in its words, and those still `open`.
 		 */
 		wrote: method(
 			obj({ conversation: ConversationKey, said: arr(obj({ person: PersonId, text: str(), mentions: bool() })) }),
