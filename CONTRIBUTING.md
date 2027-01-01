@@ -6,9 +6,10 @@ works well, as I rely on it every day.
 
 It isn't meant to last forever. If I move on, I'll say so here.
 
-## Issues, pull requests and ideas
+## Pull requests and ideas
 
-- **Bugs:** open an [issue](https://github.com/HazAT/ultimate/issues).
+- **Bugs:** send the fix as a pull request, or describe the bug in [Discussions → Ideas](https://github.com/HazAT/ultimate/discussions/categories/ideas)
+  (issues are off).
 - **Fixes:** pull requests are welcome.
 - **Features:** you may open a pull request, but it gets the label `feature` and is rarely merged. I keep it open as a reference to borrow from.
 - **Ideas,** and votes on them, go to [Discussions → Ideas](https://github.com/HazAT/ultimate/discussions/categories/ideas), with no promise that I
