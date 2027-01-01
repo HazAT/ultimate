@@ -344,8 +344,8 @@ async function endOf({ steps, logs, outputs }: Checked, at: number, most: number
 		const text = await readFile(log, "utf8");
 		const lines = text.split("\n").length;
 		return `${head}the whole output is in ${log} (${lines} lines)${text.length > most ? "; its end:" : ":"}\n${text.slice(-most)}`;
-		// biome-ignore lint/plugin/silent-catch: a log that is gone leaves the end the run kept, which follows.
 	} catch {
+		// A log that is gone leaves the end the run kept.
 		return `${head}\n${kept.slice(-most)}`;
 	}
 }
