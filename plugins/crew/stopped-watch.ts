@@ -149,13 +149,14 @@ async function look(host: Host, root: Root): Promise<Card | undefined> {
 	if (global === null) return undefined;
 	const store = await root.get(CardStore, {});
 	for (const card of await store.all({}, root)) {
-		// One raised in another's name, before Ultimate was made anew: taken back there.
-		if (card.global !== global.session && (card.state === "open" || card.state === "raising")) {
-			const open = card.state === "raising" ? await raised(card, host, root) : card;
-			await withdraw(open, host, root);
-			await settle(open, host, root);
+		// One of an Ultimate made anew since: its requests closed with it, or are taken back; a yes on it counts here.
+		if (card.global !== global.session && card.state === "raising")
+			await store.put({ ...card, state: "replaced", at: epochNow() }, root);
+		else if (card.global !== global.session && card.state === "open") {
+			await withdraw(card, host, root);
+			await settle(card, global.session, host, root);
 		} else if (card.state === "raising") await raised(card, host, root);
-		else if (card.state === "open") await settle(card, host, root);
+		else if (card.state === "open") await settle(card, global.session, host, root);
 	}
 	const cards = await store.all({}, root);
 	const now = Date.now();
@@ -184,7 +185,7 @@ async function look(host: Host, root: Root): Promise<Card | undefined> {
 	if (still !== undefined) {
 		await withdraw(still, host, root);
 		// Answered this very moment: that counts, and the next look starts from it.
-		if ((await settle(still, host, root)) !== "replaced") return undefined;
+		if ((await settle(still, global.session, host, root)) !== "replaced") return undefined;
 	}
 	if (agents.length === 0) return undefined;
 	const card: Card = {
@@ -240,34 +241,38 @@ async function raised(card: Card, host: Host, root: Root): Promise<Card> {
 const started = Date.now();
 
 /**
- * Settles `card` by its owners' answers, the first that decides: a yes tells Ultimate in that owner's name; a decline
- * leaves them, as no answer in time does; taken back, or its place gone, it asked nobody. The others are taken back.
+ * Settles `card` by its owners' answers, the first that decides: a yes tells Ultimate `to` in that owner's name; a decline
+ * leaves them, as no answer in time does; taken back, or its place gone, it asked nobody. The others are taken back first.
  * Answers its state now.
  */
-async function settle(card: Card, host: Host, root: Root): Promise<State> {
+async function settle(card: Card, to: SessionId, host: Host, root: Root): Promise<State> {
 	if (card.state !== "open") return card.state;
 	const outcomes = [];
 	for (const request of card.requests) outcomes.push((await root.get(RequestOutcomeOf, { request })).outcome.value);
-	let yes: { person: PersonId; name: string } | undefined;
-	let no = false;
+	const decided: { at: number; yes: boolean; person: PersonId; name: string }[] = [];
 	for (const outcome of outcomes) {
-		const [answer] = outcome.kind === "resolved" ? outcome.answers : [];
-		if (answer !== undefined && (await isOwner(answer.person, root)))
-			yes ??= { person: answer.person, name: answer.name ?? "" };
-		if (outcome.kind === "declined" && (await isOwner(outcome.by, root))) no = true;
+		if (outcome.kind === "resolved")
+			for (const { person, name = "" } of outcome.answers) decided.push({ at: outcome.at, yes: true, person, name });
+		if (outcome.kind === "declined") decided.push({ at: outcome.at, yes: false, person: outcome.by, name: "" });
 	}
+	let first: (typeof decided)[number] | undefined;
+	for (const each of decided.toSorted((a, b) => a.at - b.at))
+		if (await isOwner(each.person, root)) {
+			first = each;
+			break;
+		}
 	const open = outcomes.some(({ kind }) => kind === "open");
-	if (yes === undefined && !no && open) return "open";
-	if (yes !== undefined) {
+	if (first === undefined && open) return "open";
+	// Taken back before it counts as settled: a load meanwhile finds it open, and settles it again.
+	if (open) await withdraw(card, host, root);
+	if (first?.yes === true) {
 		// Their own press on the card, so in their own name; the same card again is placed once.
-		const told = { session: card.global, id: `stopped-agents:${card.id}`, text: yesText(card) };
-		await send({ ...told, whenBusy: "followUp" }, { kind: "person", ...yes }, root);
+		const told = { session: to, id: `stopped-agents:${card.id}`, text: yesText(card) };
+		await send({ ...told, whenBusy: "followUp" }, { kind: "person", person: first.person, name: first.name }, root);
 	}
 	const expired = outcomes.some(({ kind }) => kind === "expired");
-	const state: State = yes !== undefined ? "yes" : no || expired ? "no" : "replaced";
-	const settled = { ...card, state, at: epochNow() };
-	await (await root.get(CardStore, {})).put(settled, root);
-	if (open) await withdraw(settled, host, root);
+	const state: State = first !== undefined ? (first.yes ? "yes" : "no") : expired ? "no" : "replaced";
+	await (await root.get(CardStore, {})).put({ ...card, state, at: epochNow() }, root);
 	return state;
 }
 
@@ -292,7 +297,7 @@ async function withdraw(card: Card, host: Host, root: Root): Promise<void> {
 				const { withdraw } = await as.get(SessionRequestWrites, { session: card.global });
 				await withdraw({ request }, as).catch((error) => {
 					// Settled this moment, or gone with its session: settled by its outcome.
-					if (!isChordError(error, "invalid") && !isChordError(error, "forbidden")) throw error;
+					if (!["invalid", "forbidden", "gone"].some((code) => isChordError(error, code as never))) throw error;
 				});
 			},
 			root,
