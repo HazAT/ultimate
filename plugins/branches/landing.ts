@@ -347,8 +347,8 @@ async function whileAt<T>(
  * Puts the integration worktree on `base` with nothing of an earlier landing but ignored files (installed packages).
  * It is made anew, and set up, when there is none, its setup changed or never ended, or git can't reset it.
  */
-async function prepare(
-	{ folder, setup }: Landing,
+export async function prepare(
+	{ folder, setup }: Pick<Landing, "folder" | "setup">,
 	integration: string,
 	base: string,
 	pidFile: string,
@@ -376,6 +376,12 @@ async function prepare(
 	await reset(integration, base, signal);
 	writeFileSync(ready, wanted);
 	return undefined;
+}
+
+/** Removes worktree `tried`, one `prepare` made, with its mark. */
+export async function removeTried(folder: string, tried: string): Promise<void> {
+	await removeWorktree(folder, tried);
+	await rm(`${tried}.ready`, { force: true });
 }
 
 async function reset(integration: string, base: string, signal: AbortSignal): Promise<undefined> {

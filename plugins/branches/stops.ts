@@ -135,7 +135,14 @@ type WatchRows = {
 	went(branch: BranchId, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	/** Nobody took care of it meanwhile. */
 	ask(branch: BranchId, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
+	/** Concluded branches whose worktree is kept, each with its session and since when it is kept. */
+	kept(ctx: Ctx<PiRoamPrincipal>): Promise<readonly Kept[]>;
+	/** A kept one works again: it is at work as before it was concluded. Nothing once it moved on. */
+	resumed(branch: BranchId, since: EpochMs, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 };
+
+/** A concluded branch whose worktree is kept: its session may work again. */
+export type Kept = { readonly branch: BranchId; readonly session: SessionId; readonly since: EpochMs };
 
 type Resting = Map<BranchId, { readonly as: string; at: number }>;
 /** When each branch was moved to another model, until its next run is seen. */
@@ -170,11 +177,12 @@ async function look(
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const atWork = await rows.atWork(ctx);
+	const kept = await rows.kept(ctx);
 	const ids = new Set(atWork.map(({ branch }) => branch));
 	for (const branch of resting.keys()) if (!ids.has(branch)) resting.delete(branch);
 	for (const branch of mains.keys()) if (!ids.has(branch)) mains.delete(branch);
 	for (const branch of moving.keys()) if (!ids.has(branch)) moving.delete(branch);
-	if (atWork.length === 0) return;
+	if (atWork.length === 0 && kept.length === 0) return;
 	const things = await ctx.get(Things, {});
 	const awaited = atWork.flatMap(({ awaited }) => awaited ?? []);
 	if (awaited.length > 0) {
@@ -182,7 +190,15 @@ async function look(
 		const archived = known.filter((each) => each.archived).map(({ workspace }) => workspace as SessionId);
 		await rows.endWaits(new Set(archived), ctx);
 	}
-	const facts = await things.factsOf({ rows: atWork.map(({ session }) => session) }, ctx);
+	const facts = await things.factsOf({ rows: [...atWork, ...kept].map(({ session }) => session) }, ctx);
+	// It is kept only once its session was idle: a run now, or an answer since, is new work. A short run may come and go
+	// between two looks; a busy summary may lag, so its own worker confirms it.
+	for (const { branch, session, since } of kept) {
+		const summary = facts.find((fact) => (fact.row as string) === session)?.summary as SessionSummary | undefined;
+		if (summary === undefined) continue;
+		if (summary.answeredAt > since || (summary.run === "busy" && (await mainOf(session, ctx))?.run.kind === "busy"))
+			await rows.resumed(branch, since, ctx);
+	}
 	const live = new Set(facts.map(({ row }) => row as string));
 	for (const each of atWork) {
 		const row = { ...each, waits: each.waits || each.waitsFor.some((session) => live.has(session)) };
@@ -327,6 +343,23 @@ async function waits(
 			if (ctx.abortSignal?.aborted || !isAway(error)) throw error;
 		}
 	return false;
+}
+
+/**
+ * Whether `session`, whose branch is at work and hears of no branch, rests once its main conversation's run ends: no
+ * question to a person, nothing another plugin knows to wake it, no helper at work, and no person spoke to it last.
+ */
+export async function rests(
+	session: SessionId,
+	wakes: readonly Wakes[],
+	host: Host,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	if (await waits(session, wakes, host, ctx)) return false;
+	const [fact] = await (await ctx.get(Things, {})).factsOf({ rows: [session] }, ctx);
+	// Its main conversation is busy with the run that asks; another one busy is a helper, whose report wakes it.
+	if (((fact?.summary as SessionSummary | undefined)?.busy ?? 0) > 1) return false;
+	return (await lastTalk(session, ctx))?.person !== true;
 }
 
 const isAway = (error: unknown) => isChordError(error, "unavailable") || isChordError(error, "not_ready");

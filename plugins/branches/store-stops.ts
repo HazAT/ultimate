@@ -1,12 +1,22 @@
 // The store's watch over branches at work: what stopped, whom that is told, the job that asks the owners about it, and
 // the end of waits for another branch.
-import { type Context, epochNow, type JobHandle, obj, SessionId, sleep, type Tx } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	type Ctx,
+	epochNow,
+	type JobHandle,
+	obj,
+	type PiRoamPrincipal,
+	SessionId,
+	sleep,
+	type Tx,
+} from "@earendil-works/pi-roam/v1";
 import { newBell } from "./asking.ts";
 import { BranchId } from "./contract.ts";
 import { againText, noteText, stoppedText, WAITED, waitedText } from "./news.ts";
 import { branchesPlugin } from "./plugin.ts";
-import { inState, isAtWork } from "./rows.ts";
-import { type AskedStop, type AtWork, askAboutStop, type Stop, watchStops } from "./stops.ts";
+import { cleaning, inState, isAtWork, ofSession } from "./rows.ts";
+import { type AskedStop, type AtWork, askAboutStop, type Kept, rests, type Stop, watchStops } from "./stops.ts";
 import { RERUN, type Store } from "./store-context.ts";
 import type { Reports } from "./store-reports.ts";
 import { type BranchRow, NO_SESSION } from "./tables.ts";
@@ -171,6 +181,21 @@ export function serveStops(
 							if ((await atWork(tx, branch)) !== undefined) tx.update(branches, { branch }, { stop: null });
 						}, at),
 					),
+				kept: (at) =>
+					self.tx(async (tx) => {
+						const found: Kept[] = [];
+						for await (const { branch, state, session, changedAt } of tx.rows(branches, cleaning("kept")))
+							if (state === "closed" && session !== NO_SESSION)
+								found.push({ branch, session, since: changedAt });
+						return found;
+					}, at),
+				resumed: (branch, since, at) =>
+					self.tx(async (tx) => {
+						const row = await tx.get(branches, { branch });
+						if (row?.state !== "closed" || row.cleanup !== "kept" || row.changedAt !== since) return;
+						const working = { cleanup: "none", kept: "", work: "", discard: "" } as const;
+						tx.update(branches, { branch }, { state: "working", stop: null, ...working, changedAt: epochNow() });
+					}, at),
 				ask: (branch, at) =>
 					self.tx(async (tx) => {
 						const row = await atWork(tx, branch);
@@ -184,6 +209,17 @@ export function serveStops(
 		),
 	);
 
-	return { waited };
+	/** Whether `session`'s branch is at work and nothing wakes its session once the run of its main conversation ends. */
+	const resting = async (session: SessionId, ctx: Ctx<PiRoamPrincipal>) => {
+		const alone = await self.tx(async (tx) => {
+			const [row] = (await tx.page(branches, ofSession(session), 1)).items;
+			if (row === undefined || !isAtWork(row) || row.waitsFor !== "") return false;
+			const heard = await hearsOf(tx, row);
+			return !heard.waits && heard.waitsFor.length === 0;
+		}, ctx);
+		return alone && rests(session, wakes.value, runtime.value.host, ctx);
+	};
+
+	return { waited, resting };
 }
 export type Stops = ReturnType<typeof serveStops>;

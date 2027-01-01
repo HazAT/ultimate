@@ -1,8 +1,19 @@
 {
-	"version": "2027.1.5",
-	"asOf": "1adaf3eb9c2368144f126407d167ec60800f4425",
-	"date": "2026-12-31T12:42:35.998Z",
+	"version": "2027.1.6",
+	"asOf": "0ce63d2dc19762bd799b88ea37d711c38ee1b8a9",
+	"date": "2027-01-01T08:59:01.357Z",
 	"releases": [
+		{
+			"version": "2027.1.6",
+			"asOf": "0ce63d2dc19762bd799b88ea37d711c38ee1b8a9",
+			"date": "2027-01-01T08:59:01.357Z",
+			"landings": 29,
+			"titles": [
+				"Contributing guide without issues",
+				"CONTRIBUTING.md asks for fixes",
+				"While hands-off, coordinators ask"
+			]
+		},
 		{
 			"version": "2027.1.5",
 			"asOf": "1adaf3eb9c2368144f126407d167ec60800f4425",

@@ -34,7 +34,7 @@ type Kept = {
 	/** The commit whose load @ultimate was told of: one message per load. */
 	told?: string;
 };
-const KEPT = Symbol.for("ultimate.loader.reload.1");
+const KEPT = Symbol.for("ultimate.loader.reload.2");
 const kept = globalThis as { [KEPT]?: Kept };
 kept[KEPT] ??= { folder: "", now: null, done: null, to: "", started: 0, refusal: "" };
 const state = kept[KEPT];
@@ -68,6 +68,8 @@ export function serveReloads(host: FacetHost<PiRoamPrincipal>): void {
 }
 
 const empty = { at: NO_TIME, waits: "", failed: [], lines: "" };
+/** No step under way. */
+const still = { step: "", done: -1 } as const;
 
 /** Commit `to` of `folder` landed and waits to be loaded, for `waits`; `landed` since what runs, newest first. */
 export async function coming(
@@ -78,12 +80,21 @@ export async function coming(
 ): Promise<void> {
 	if (state.now?.state === "loading" && state.folder === folder) return;
 	const was = state.folder === folder && state.now?.state === "coming" ? state.now : undefined;
-	if (was !== undefined && state.to === to) return tell({ ...was, waits });
+	if (was !== undefined && state.to === to) return tell({ ...was, waits, ...still });
 	const { commits, plugins } = await landed();
 	Object.assign(state, { folder, to, refusal: "" });
 	const named = commits.slice(0, NAMED).map(({ commit, title }) => ({ commit, title }));
 	const since = was?.since ?? epochNow();
-	tell({ state: "coming", since, commits: named, count: commits.length, plugins: [...plugins], ...empty, waits });
+	tell({
+		state: "coming",
+		since,
+		commits: named,
+		count: commits.length,
+		plugins: [...plugins],
+		...empty,
+		...still,
+		waits,
+	});
 }
 
 /** What was coming in `folder` is called off: nothing of it is to be loaded. */
@@ -95,13 +106,30 @@ export function calledOff(folder: string) {
 export function loading(folder: string) {
 	if (state.folder !== folder || state.now === null || state.now.state !== "coming") return;
 	state.started = Date.now();
-	tell({ ...state.now, state: "loading", waits: "" });
+	tell({ ...state.now, state: "loading", waits: "", step: "apply", done: -1 });
+}
+
+/**
+ * What is coming in `folder` gets ready to load: `step`, `done` of it from 0 to 1 (`undefined`: nobody can say). Told in
+ * whole percents, so a copy's many steps tell the pages a hundred times at most.
+ */
+export function preparing(folder: string, step: "packages" | "copy", done?: number) {
+	if (state.folder !== folder || state.now?.state !== "coming") return;
+	tell({ ...state.now, step, done: done === undefined ? -1 : Math.floor(done * 100) });
 }
 
 /** The load ended at `at`; `lines`: it failed, so. */
 function ended(at: EpochMs, lines = "") {
 	const now = state.now!;
-	const done: Reload = { ...now, state: lines === "" ? "loaded" : "failed", at, waits: "", lines, failed: [] };
+	const done: Reload = {
+		...now,
+		state: lines === "" ? "loaded" : "failed",
+		at,
+		waits: "",
+		lines,
+		failed: [],
+		...still,
+	};
 	state.done = done;
 	tell(done);
 }
@@ -139,7 +167,7 @@ export function check(
 	// Nothing loaded since the start, and something of what started fails: the start counts as the load.
 	if (state.now === null && failing.lines !== "") {
 		const at = (epochNow() - Math.round(process.uptime() * 1_000)) as EpochMs;
-		const start: Reload = { state: "loaded", since: at, commits: [], count: 0, plugins: [], ...empty, at };
+		const start: Reload = { state: "loaded", since: at, commits: [], count: 0, plugins: [], ...empty, ...still, at };
 		Object.assign(state, { folder, done: start, now: start });
 	}
 	const { now } = state;
@@ -156,5 +184,5 @@ export function check(
 
 /** What is coming in `folder` waits for `waits` now. */
 export function waiting(folder: string, waits: string) {
-	if (state.folder === folder && state.now?.state === "coming") tell({ ...state.now, waits });
+	if (state.folder === folder && state.now?.state === "coming") tell({ ...state.now, waits, ...still });
 }

@@ -61,6 +61,9 @@ export const messages = barPlugin.messages({
 		limitsNote: "As each provider last reported it.",
 		notRenewed: "The last check didn't work.",
 		closed: "Its limits can't be read: it has settings of its own in Pi Roam, such as a changed model.",
+		limitsUnknown: "limits unknown",
+		untold: "OpenAI tells no app how much of a ChatGPT plan is used.",
+		usagePage: "ChatGPT shows it under Settings, Usage.",
 		usedName: "Tokens and cost",
 		sent: "sent",
 		written: "written",
@@ -139,6 +142,16 @@ export const messages = barPlugin.messages({
 		reloadName: "Reload of what landed",
 		reloadComingSince: (at: number) => `Landed at ${when(at)}, about to load`,
 		reloadingSince: (at: number) => `Loading since ${formatTime(at, { ...CLOCK, second: "2-digit" })}`,
+		reloadCopy: (done: number) => `Copying data ${percent(done / 100)}`,
+		reloadDone: (done: number) => percent(done / 100),
+		reloadPackages: "Installing packages",
+		reloadApply: "Applying",
+		reloadCopyLong: (done: number) =>
+			`Loading: first a copy of the stored data, ${percent(done / 100)} done. Then Pi Roam applies it.`,
+		reloadPackagesLong:
+			"Loading: first its npm packages are installed. Then the stored data is copied, and Pi Roam applies it.",
+		reloadApplyLong:
+			"Pi Roam applies it: builds the plugins, then starts them anew on the server, in each session and in the pages.",
 		reloadedAt: (at: number, ms: number) =>
 			`Loaded ${isToday(at) ? "today at" : "on"} ${when(at)}, in ${duration(ms)}`,
 		reloadFailedAt: (at: number) => `Loaded ${isToday(at) ? "today at" : "on"} ${when(at)}, and something fails`,
@@ -174,6 +187,9 @@ export const messages = barPlugin.messages({
 		notRenewed: "Die letzte Abfrage hat nicht geklappt.",
 		closed:
 			"Die Limits lassen sich nicht lesen: Der Anbieter hat in Pi Roam eigene Einstellungen, etwa ein geändertes Modell.",
+		limitsUnknown: "Limits unbekannt",
+		untold: "OpenAI sagt keiner App, wie viel eines ChatGPT-Abos verbraucht ist.",
+		usagePage: "ChatGPT zeigt es unter Einstellungen, Nutzung.",
 		usedName: "Tokens und Kosten",
 		sent: "gesendet",
 		written: "geschrieben",
@@ -255,6 +271,16 @@ export const messages = barPlugin.messages({
 		reloadName: "Neu laden, was gelandet ist",
 		reloadComingSince: (at: number) => `Gelandet um ${when(at)}, wird gleich geladen`,
 		reloadingSince: (at: number) => `Lädt seit ${formatTime(at, { ...CLOCK, second: "2-digit" })}`,
+		reloadCopy: (done: number) => `Kopiert Daten ${percent(done / 100)}`,
+		reloadDone: (done: number) => percent(done / 100),
+		reloadPackages: "Installiert Pakete",
+		reloadApply: "Wendet an",
+		reloadCopyLong: (done: number) =>
+			`Lädt: zuerst eine Kopie der gespeicherten Daten, ${percent(done / 100)} fertig. Dann wendet Pi Roam es an.`,
+		reloadPackagesLong:
+			"Lädt: zuerst werden die npm-Pakete installiert. Dann werden die gespeicherten Daten kopiert, und Pi Roam wendet es an.",
+		reloadApplyLong:
+			"Pi Roam wendet es an: baut die Plugins und startet sie neu auf dem Server, in jeder Sitzung und in den Seiten.",
 		reloadedAt: (at: number, ms: number) =>
 			`Geladen ${isToday(at) ? "heute um" : "am"} ${when(at)}, in ${duration(ms)}`,
 		reloadFailedAt: (at: number) => `Geladen ${isToday(at) ? "heute um" : "am"} ${when(at)}, und etwas scheitert`,

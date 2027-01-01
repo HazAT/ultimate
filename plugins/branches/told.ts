@@ -13,10 +13,11 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { type Doing, GlobalNow, NowParts, projectsHere } from "../agent/contract.server.ts";
+import { type Doing, GlobalNow, isStanding, NowParts, projectsHere } from "../agent/contract.server.ts";
 import { type StandingId, StandingKind } from "../agent/contract.ts";
 import { workerOnly } from "../shared/admit.ts";
 import { isClosed, othersOpen } from "../shared/closed.ts";
+import { duration } from "../shared/duration.ts";
 import { unmarked } from "../shared/first-words.ts";
 import { asksPeople } from "../shared/questions.ts";
 import { nearest } from "../shared/things.ts";
@@ -48,8 +49,20 @@ export function serveTold(host: FacetHost<PiRoamPrincipal>): void {
 					runtime.value.host.root(async (root) => {
 						const all = await toldTo(session, root);
 						const branches = await listOf(session, all.slice(0, LISTED), runtime.value.host, root);
-						return { branches, more: all.length > LISTED };
+						const found = await repositoryOf(session, root);
+						const background =
+							found !== undefined && (await isStanding(session, runtime.value, root))
+								? await (await root.get(BranchesStore, {})).lastChecks({ repository: found.repository }, root)
+								: null;
+						return { branches, more: all.length > LISTED, ...(background === null ? {} : { background }) };
 					}, ctx),
+				started: ({ session: other }, ctx) =>
+					runtime.value.host.root(
+						async (root) =>
+							(await (await root.get(BranchesStore, {})).workedOn({ session: other }, root))?.branch
+								.startedBy === session,
+						ctx,
+					),
 				chat: ({ branch, after = 0, project }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const reader = project === undefined ? session : await ultimateOf(project, session, root);
@@ -412,7 +425,56 @@ async function linesFor(session: SessionId, host: Host, root: Root): Promise<str
 						.join("; ")}`,
 				]),
 		...(closed === undefined ? [] : [`Concluded last without landing: "${closed.listed.title}"`]),
+		...(await paceOf(repository, root)),
 	];
+}
+
+/** How many of the last landings the lander's pace is read from. */
+const PACED = 5;
+/** Landings that take longer, at the median, are slow. */
+const SLOW = 60_000;
+
+/**
+ * What @ultimate should know of how fast the lander is: only when the median of its last landings since the checks last
+ * changed took over a minute, with the slowest checks by their place; and the background checks while they fail.
+ */
+async function paceOf(repository: RepositoryId, root: Root): Promise<string[]> {
+	const store = await root.get(BranchesStore, {});
+	// Landings from before the checks last changed say nothing of the checks now.
+	const changed = (await store.changed.ofRepository.page({ repository }, ALL, root)).items.find(
+		({ setting }) => setting === "checks",
+	);
+	const landed = (await store.landings.settled.page({ repository }, PACED * 4, root)).items
+		.filter(
+			({ outcome, steps, startedAt }) => outcome === "landed" && steps.length > 0 && startedAt > (changed?.at ?? 0),
+		)
+		.slice(0, PACED);
+	const lines: string[] = [];
+	const took = landed.map(({ startedAt, endedAt }) => endedAt - startedAt).sort((a, b) => a - b);
+	const median = took[Math.floor(took.length / 2)] ?? 0;
+	if (landed.length >= 3 && median > SLOW) {
+		const checks = new Map<number, number[]>();
+		for (const { steps } of landed)
+			for (const [at, step] of steps.filter(({ kind }) => kind === "check").entries())
+				checks.set(at, [...(checks.get(at) ?? []), step.took]);
+		const slowest = [...checks]
+			.map(([at, times]) => ({ at, took: times.sort((a, b) => a - b)[Math.floor(times.length / 2)]! }))
+			.filter(({ took }) => took >= 10_000)
+			.sort((a, b) => b.took - a.took)
+			.slice(0, 3)
+			.map(({ at, took }) => `check ${at + 1} ${duration(took)}`);
+		lines.push(
+			`Landings are slow: ${duration(median)} at the median of the last ${landed.length}, by the lander's log${slowest.length === 0 ? "" : `; slowest: ${slowest.join(", ")}`}. Under a minute is the aim. Propose to the people here which checks to move to background checks (\`background\` in your repository settings): what each would no longer catch before landing, and how often it should run.`,
+		);
+	}
+	const [last] = (await store.backgroundRuns.ofRepository.page({ repository }, 3, root)).items.filter(
+		({ state }) => state === "passed" || state === "failed",
+	);
+	if (last?.state === "failed")
+		lines.push(
+			`Background checks fail since ${new Date(last.endedAt).toISOString()} at ${last.commit.slice(0, 7)}: ${last.reason}.`,
+		);
+	return lines;
 }
 
 /** What starts or lands now, in every project. */

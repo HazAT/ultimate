@@ -7,6 +7,7 @@ import {
 	type Context,
 	type Ctx,
 	constant,
+	contribute,
 	defineFacet,
 	deny,
 	described,
@@ -22,7 +23,7 @@ import {
 	str,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationKey, conversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import { chord, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againAll,
@@ -30,15 +31,19 @@ import {
 	answered,
 	defineTool,
 	getThingWith,
+	HarnessPlugins,
 	SessionHarness,
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { RuleHelpers } from "../agent/contract.rules.ts";
 import { ProjectSetup, RepositoryNow } from "../agent/contract.ts";
 import { about, tokensIn } from "../shared/figures.ts";
 import { projectFileText, type Read, readHanded, readInside } from "../shared/handed.ts";
 import { leave } from "../shared/leave.ts";
+import { rulesExtension } from "../shared/rule.ts";
 import {
+	BackgroundRun,
 	BranchState,
 	Cleanup,
 	ConcludeArgs,
@@ -57,9 +62,10 @@ import {
 } from "./contract.ts";
 import { titleFor } from "./labels.ts";
 import { asideText, isAside, NoteEntry, newsKindOf, newsOf } from "./news.ts";
-import { Chat, ChatArgs, LISTED, Listed, Notes, refused, repositoryOf, Told } from "./own.ts";
+import { Chat, ChatArgs, LastChecks, LISTED, Listed, Notes, refused, repositoryOf, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { branchText } from "./prompt.ts";
+import { coordinatorRules, SESSION_RULES } from "./rules.ts";
 import { serveStartPrompt } from "./start-prompt.worker.ts";
 
 export default defineFacet((host, self) => {
@@ -72,38 +78,51 @@ export default defineFacet((host, self) => {
 			"You hear by yourself when a branch you started landed, stopped, was concluded or could not start: never poll or wait for it. The new session knows only its prompt, so say everything it needs.",
 		tools: others,
 	});
-	thingHarness(self, RepositoryKind, (things) => {
-		const nearest = things.at(-1);
-		if (nearest === undefined) return {};
-		const { ref } = nearest;
-		const work = withTicks(ref, "work");
-		const branch = work?.mine;
-		const coordinates = isCoordinator(branch?.value ?? null);
-		return {
-			tools: [
-				...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
-				...(coordinates ? [settings(), { ...preview(), direct: true as const }] : []),
-			].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
-			...(work &&
-				branch && {
-					again: againAll(
-						againWhen([branch], isCoordinator),
-						againWhen([work.files], (files) => files.join("\n")),
-					),
-				}),
-			prompt: [
-				{
-					key: "branch",
-					render: async (_input, context) => {
-						const work = withTicks(ref, "work");
-						const mine = work?.mine.value ?? null;
-						if (work === undefined || mine === null) return undefined;
-						return branchText(mine, work.target.value, await quotes(() => work.quotes({}, context), context));
+	// Registries are read from an object's `self`.
+	contribute(host, branchesPlugin.id("harness"), (part) => {
+		const help = part.registry(RuleHelpers);
+		part.contribute(HarnessPlugins, [rulesExtension(branchesPlugin.name, SESSION_RULES, help)]);
+		/** The rules' hooks over the repository held last: made once for it, as they remember what they did. */
+		let rules: { readonly of: object; readonly hooks: ReturnType<typeof rulesExtension>["hooks"] } | undefined;
+		thingHarness(part, RepositoryKind, (things) => {
+			const nearest = things.at(-1);
+			if (nearest === undefined) return {};
+			const { ref } = nearest;
+			const work = withTicks(ref, "work");
+			const branch = work?.mine;
+			const coordinates = isCoordinator(branch?.value ?? null);
+			if (rules?.of !== ref) {
+				const rests = async (conversation: ConversationKey, context: Context) =>
+					(await withTicks(ref, "work")?.rests({ conversation }, context)) ?? false;
+				rules = { of: ref, hooks: rulesExtension(branchesPlugin.name, coordinatorRules(rests), help).hooks };
+			}
+			return {
+				...(coordinates && rules && { hooks: rules.hooks }),
+				tools: [
+					...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
+					...(coordinates ? [settings(), { ...preview(), direct: true as const }] : []),
+				].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
+				...(work &&
+					branch && {
+						again: againAll(
+							againWhen([branch], isCoordinator),
+							againWhen([work.files], (files) => files.join("\n")),
+						),
+					}),
+				prompt: [
+					{
+						key: "branch",
+						render: async (_input, context) => {
+							const work = withTicks(ref, "work");
+							const mine = work?.mine.value ?? null;
+							if (work === undefined || mine === null) return undefined;
+							return branchText(mine, work.target.value, await quotes(() => work.quotes({}, context), context));
+						},
 					},
-				},
-				...(coordinates && work ? projectFiles(work.files.value) : []),
-			],
-		};
+					...(coordinates && work ? projectFiles(work.files.value) : []),
+				],
+			};
+		});
 	});
 });
 
@@ -154,7 +173,7 @@ type PromptInput = Parameters<PromptSection["render"]>[0];
  * a name that `thingTools` has is refused to the part, even while its tools are withheld.
  */
 const own = () => [submit(), conclude(), tell()];
-const others = () => [start(), wait(), list(), chat()];
+const others = () => [start(), wait(), list(), chat(), checkNow()];
 
 /** Notes are left as the plugin's inputs are, with its name in front, but start no run. */
 function serveNotes(host: FacetHost<PiRoamPrincipal>): void {
@@ -326,9 +345,9 @@ function list() {
 		description:
 			`Lists the branches this session started, its own and others it may open, newest first (${LISTED} at most; ` +
 			"`more` says there are others). `reason` and `output` say why one was refused, stopped or waits (for people, for another), with the check's last lines. One " +
-			"that is `private` can't be opened by everyone who reads here: don't name it or its work.",
+			"that is `private` can't be opened by everyone who reads here: don't name it or its work. For @ultimate, `background` is the newest run of the background checks: its state, each step's time in ms and its whole log.",
 		parameters: obj({}),
-		structuredOutputSchema: obj({ branches: arr(Listed), more: bool() }),
+		structuredOutputSchema: obj({ branches: arr(Listed), more: bool(), background: opt(LastChecks) }),
 		scope: "main",
 		replay: "safe",
 		execute: async (_args, _api, context) =>
@@ -380,6 +399,21 @@ function settings() {
 					return setup.repository({ ...call, wanted: {} }, ctx);
 				}, context),
 			),
+	});
+}
+
+function checkNow() {
+	return defineTool({
+		name: "check-now",
+		description:
+			"For @ultimate: runs this project's background checks on the target's newest commit as soon as the lander is idle, as after a fix of what failed there. " +
+			"One that waits or runs already is answered instead. Answers the run; when it ends you are woken if it failed, and get a note with each check's time and log if it passed. `list`'s `background` shows how the newest run stands.",
+		parameters: obj({}),
+		structuredOutputSchema: BackgroundRun,
+		scope: "main",
+		replay: "safe",
+		execute: async (_args, _api, context) =>
+			answered(await chord(async (ctx) => (await mine(ctx)).checkNow({}, ctx), context)),
 	});
 }
 

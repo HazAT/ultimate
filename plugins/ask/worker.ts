@@ -46,12 +46,16 @@ import {
 	switchesTools,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { RuleHelpers } from "../agent/contract.rules.ts";
 import { leave } from "../shared/leave.ts";
+import { rulesExtension } from "../shared/rule.ts";
 import { answer } from "./answer.ts";
 import { ASK, AskToolsKind, ClosedEntry, type Picture } from "./contract.ts";
+import { CommandPickers } from "./contract.worker.ts";
 import { Asks, Notes } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
 import { Question } from "./questions.ts";
+import { RULES } from "./rules.ts";
 import { Todos } from "./todo-own.ts";
 import { lookTool, todoTool } from "./todo-tool.ts";
 import { todosText } from "./todo-words.ts";
@@ -82,6 +86,7 @@ const Asked = defineTask<null, { phase: "done" }, AfterToolsDecision>({
 });
 
 export default defineFacet((host) => {
+	host.serve(CommandPickers, { compose: (table) => [...table][0]?.value });
 	host.serve(
 		Notes,
 		(_params, _principal, _admitted, self) => {
@@ -108,6 +113,7 @@ export default defineFacet((host) => {
 	contribute(host, askPlugin.id("agent"), (part) => {
 		const { session } = part.registry(WorkerRuntime).value;
 		const settings = part.registry(SessionSettings);
+		const harness = part.registry(SessionHarness);
 		const isSubagent = (conversation: Parameters<typeof conversationKey>[0]) => {
 			const now = settings.value;
 			return now?.known === true && now.conversations.get(conversationKey(conversation))?.name !== undefined;
@@ -150,30 +156,51 @@ export default defineFacet((host) => {
 				const pictures = await picturesOf(images, api, context);
 				const conversation = conversationKey(api.conversationId);
 				const call = String(api.taskId);
-				const { ask, to, replaced } = await chord(
+				const folder =
+					images.length === 0 ? undefined : (await harness.value?.location(conversation, context))?.folder;
+				const paths = images.map((path) =>
+					folder === undefined || path.startsWith("/") ? path : `${folder}/${path}`,
+				);
+				const { ask, to, replaced, standIn, untold } = await chord(
 					async (ctx) =>
-						(await ctx.get(Asks, { session })).ask({ ...args, text, conversation, call, pictures }, ctx),
+						(await ctx.get(Asks, { session })).ask({ ...args, text, conversation, call, pictures, paths }, ctx),
 					context,
 				);
 				const instead = replaced.length === 0 ? "" : ` It replaces your open question (${replaced.join("; ")}).`;
 				const back = `${agentTool(Workspace.name, "withdraw")}({ request: "${ask}" }) takes it back.`;
+				const away =
+					standIn === ""
+						? ""
+						: untold === ""
+							? ` ${to[0]} is hands-off, so ${standIn} answers in their place; they may still answer themselves.`
+							: ` ${to[0]} is hands-off, but ${standIn} couldn't be told (${untold}): the card waits for ${to[0]}.`;
 				return {
 					output: [
-						{ type: "text", text: `Asked ${to.join(", ")}.${instead} Your run ends with this step. ${back}` },
+						{
+							type: "text",
+							text: `Asked ${to.join(", ")}.${away}${instead} Your run ends with this step. ${back}`,
+						},
 					],
 					details: { ask },
 				};
 			},
 		});
 
-		const harness = part.registry(SessionHarness);
-		const askToDo = todoTool(session, async (conversation, context) => {
-			const place = await harness.value?.location(conversationKey(conversation), context);
-			if (place === undefined) throw invalid("args", "ask: you work in no folder, so name `machine` and `folder`");
-			return place;
-		});
+		const pickers = part.registry(CommandPickers);
+		const askToDo = todoTool(
+			session,
+			async (conversation, context) => {
+				const place = await harness.value?.location(conversationKey(conversation), context);
+				if (place === undefined)
+					throw invalid("args", "ask: you work in no folder, so name `machine` and `folder`");
+				return place;
+			},
+			() => pickers.value,
+		);
 
 		const lookAtToDo = lookTool(session);
+		/** Made once: they remember what they refused. */
+		const rules = rulesExtension(askPlugin.name, RULES, part.registry(RuleHelpers)).hooks ?? [];
 
 		thingHarness(part, AskToolsKind, (things) => {
 			const nearest = things.at(-1);
@@ -189,6 +216,7 @@ export default defineFacet((host) => {
 				tools: [ask, askToDo, lookAtToDo],
 				tasks: [Asked],
 				hooks: [
+					...rules,
 					hook(ToolTask, {
 						beforeTool: async ({ name }, api) => {
 							if (name !== PLAIN_ASK) return undefined;

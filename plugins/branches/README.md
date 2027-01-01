@@ -17,7 +17,8 @@ the outer one's, unless it gets its own. Its settings:
 | --- | --- | --- |
 | `folder` | the repository on This device; can't be changed later | |
 | `target` | the branch to land on | `main` |
-| `checks` | shell commands run in order on the merged result, each with a limit in minutes | none; 30 minutes |
+| `checks` | shell commands run in order on the merged result, each with a limit in minutes. Every landing waits for them: under a minute in all is best | none; 30 minutes |
+| `background` | checks no landing waits for, and when they run ([Background checks](#background-checks)) | none |
 | `setup` | shell commands run in each new worktree, such as installing packages; the lander's own worktree gets them too | none |
 | `push` | a remote the target is pushed to after each landing, never by force | none |
 | `after` | one command run in `folder` after each landing, once the target moved and was pushed, such as a restart; at most 10 minutes | none |
@@ -98,6 +99,18 @@ Git needs a name and an email in its settings. The repository's git hooks don't 
 **After a crash or a restart** a start goes on where it was, a landing begins again from what git says, and no message is lost or sent twice. After
 five crashes in a row the submission fails. **A reload of this plugin** leaves a check running, and the landing goes on with it while the target stays where it was.
 
+## Background checks
+
+Slow checks, a whole test suite or a live test, belong here: landings stay fast, and the target is still checked as a whole.
+
+- **When:** every so many hours, but only once something landed since the last run; after so many landings (1: after each); and when asked: **Run now** on the lander's page, for who may change the Repository settings, or @ultimate's tool `check-now`, which an automation can have it call. Neither the clock nor landings: only when asked.
+- **How:** on the target's newest commit, in a worktree of their own beside the lander's, set up as that one is. A run starts only while the lander is idle; a landing that comes meanwhile isn't held up, and gets ten times the processor and disk weight of the run's commands (systemd's `CPUWeight` and `IOWeight`). Each command has its limit in minutes and the memory limit of every check, but no stop for silence: a check silent for longer than `quiet` minutes (5) gives @ultimate a note and goes on. Each command's whole output goes to a log in the plugin's folder for the repository; the last 20 runs keep theirs.
+- **Who hears:** the project's @ultimate is woken once they begin to fail, with the check, the landings since they last passed (`git log --first-parent`), the end of the log, about 150 lines, and the log's path. While they keep failing nobody is told again; once they pass, @ultimate gets a note. A run asked for by hand always ends with word to @ultimate: the same wake when it failed, a note when it passed, each with every check's time and log. Its `<now>` says so too while they fail, and its `list` has the newest run under `background`. Only a project right below the Pi is found: one further down hears nothing.
+- **Where people see it:** the lander's page shows the last run with its steps and output, when the next comes and **Run now**; the lander's row in the sidebar says "background failed".
+- **Slow landings:** where the median of the last five landings since the landing checks last changed took over a minute, by the lander's log, @ultimate's `<now>` says so, with the slowest checks by their place, and asks it to propose which to move here.
+
+A restart or a reload of this plugin begins a run under way anew. The owner's yes to a landing doesn't cover them: they run the commands the owner set on what landed already.
+
 ## Approvals: an owner's yes
 
 Pi Roam doesn't say which person caused an agent's run. So a submission lands by itself only if nobody but owners has a role anywhere in the Pi when it is
@@ -155,6 +168,7 @@ A branch has stopped when its session works no more and nothing of it is on the 
 
 - **Talking with a person** is no stop: a branch somebody brainstorms with lands nothing yet, and only they can move it. Its last input has to be a person's message, typed in its chat; an agent's, a plugin's, an answer to its question or words passed on from elsewhere don't count. Once its landing was refused, its starter hears as above also when a person wrote last, and no owner is asked.
 - **No stop** is waiting for a person's answer, a test run of `ultimate.crew`, a subagent, a branch it started, or another branch it was said to wait for.
+- **Before it stops:** a rule of the harness (`rules.ts`, `no-idle-end`) catches most of these first. When a coordinator's final answer would leave it with none of the above and no person spoke to it last, its run goes on once with what to do: submit, conclude, ask, or `wait`. The next answer stands, so a coordinator that knows better ends its turn after one more turn.
 - **In the Inbox**, **Try again** tells the branch to go on. **Leave it** changes nothing, and nobody is asked about this stop again.
 - **Settling it** is up to whoever started the branch: conclude it, tell its session what to do, or record with `wait` what it waits for. After 10 minutes without that the sidebar calls it stuck.
 - Each stop is told once, also after a restart.

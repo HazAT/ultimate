@@ -67,6 +67,22 @@ export type CheckInput = Static<typeof CheckInput>;
 export const Check = obj({ command: str(), minutes: int() });
 export type Check = Static<typeof Check>;
 
+/**
+ * Checks that don't hold up a landing: run on the target's tip by the clock, after landings, or when asked, while the
+ * lander is idle and with less of the processor than a landing.
+ */
+export const Background = obj({
+	checks: arr(Check),
+	/** Hours from one run to the next; 0: none by the clock. A run comes only once something landed since the last. */
+	every: int(),
+	/** A run once this many landings came since the last; 0: none for landings. */
+	landings: int(),
+	/** Minutes a check may print nothing before @ultimate gets a note; it goes on until its own limit. */
+	quiet: int(),
+});
+export type Background = Static<typeof Background>;
+export const NO_BACKGROUND: Background = { checks: [], every: 0, landings: 0, quiet: 5 };
+
 /** All a landing's commit says of a branch whose session is closed to somebody. */
 export const unnamedLanding = (target: string) => `Merge a branch into ${target}`;
 
@@ -93,6 +109,7 @@ export const RepositorySettings = obj({
 	after: str(),
 	/** Files every coordinator gets whole in its context, read from its folder before each turn, relative to it. */
 	files: arr(str()),
+	background: Background,
 });
 export type RepositorySettings = Static<typeof RepositorySettings>;
 
@@ -108,6 +125,7 @@ export const SettingName = oneOf(
 	"preview",
 	"after",
 	"files",
+	"background",
 );
 export type SettingName = Static<typeof SettingName>;
 /** Who changed a setting last, by their name then, and when. */
@@ -294,6 +312,39 @@ export const LandingRecord = obj({
 });
 export type LandingRecord = Static<typeof LandingRecord>;
 
+/** A run of the background checks, or one that waits for the lander to be idle. */
+export const BackgroundRun = obj({
+	run: str(),
+	/** The target's commit it checks; empty while it waits. */
+	commit: str(),
+	/** Why it runs: `clock`, `landings`, or the name of who asked. */
+	why: str(),
+	state: oneOf("waiting", "running", "passed", "failed"),
+	/** Why it failed; commands and paths for `edit` only. */
+	reason: str(),
+	/** Its setup and checks; a check's `command` for `edit` only. */
+	steps: arr(Step),
+	/** The end of what each step printed, by its place in `steps`; for `edit` only. */
+	outputs: arr(obj({ step: int(), text: str() })),
+	queuedAt: EpochMs,
+	/** 0 before it started, and while it runs. */
+	startedAt: EpochMs,
+	endedAt: EpochMs,
+});
+export type BackgroundRun = Static<typeof BackgroundRun>;
+
+/** What the background checks did lately, newest first, and when they run next. */
+export const BackgroundState = obj({
+	/** Whether any are set. */
+	set: bool(),
+	runs: arr(BackgroundRun),
+	/** When the clock has the next one due; 0: none by the clock. One comes only once something landed. */
+	next: EpochMs,
+	/** Landings still to come before the next run for landings; 0: none for landings. */
+	landingsLeft: int(),
+});
+export type BackgroundState = Static<typeof BackgroundState>;
+
 /** The step of a submission that waits for an owner. */
 export const WAITING = "waiting for an owner's approval";
 
@@ -370,6 +421,15 @@ const SETTINGS = {
 	preview: opt(str({ max: 4_000 })),
 	after: opt(str({ max: 4_000 })),
 	files: opt(Files),
+	/** What is left out stays. */
+	background: opt(
+		obj({
+			checks: opt(arr(CheckInput, { max: 50 })),
+			every: opt(int({ min: 0, max: 168 })),
+			landings: opt(int({ min: 0, max: 100 })),
+			quiet: opt(Minutes),
+		}),
+	),
 };
 /** What a new repository starts from; `folder` has no default. */
 export const RepositoryInput = obj({ folder: TypedPath, ...SETTINGS });
@@ -387,7 +447,7 @@ export type ListsBefore = Static<typeof ListsBefore>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 17, // files for coordinators
+	version: 19, // rests
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.
@@ -413,6 +473,8 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		mine: union([Branch, nul()]),
 		/** For a branch's own agents: the files it gets in its context, relative to its folder. */
 		files: arr(str()),
+		/** The background checks' runs. */
+		background: BackgroundState,
 	},
 	methods: {
 		/**
@@ -464,23 +526,46 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		 * everybody who may open @ultimate's chat may open it too, as things stand now.
 		 */
 		quotes: method(obj({}), bool()),
+		/**
+		 * Whether the calling branch's session rests once the run of `conversation`, its main one, ends: at work, and nothing
+		 * wakes it (a branch, a question, a test, a helper), nor did a person speak to it last.
+		 */
+		rests: method(obj({ conversation: ConversationKey }), bool()),
+		/**
+		 * Runs the background checks as soon as the lander is idle; one that waits or runs already is answered instead. For
+		 * a person with `edit`, and for the project's @ultimate.
+		 */
+		checkNow: method(obj({}), BackgroundRun),
 	},
 	ticks: {
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["target", "github", "icon", "branches", "queue", "log", "record"],
+			gives: ["target", "github", "icon", "branches", "queue", "log", "record", "background"],
 			atLeast: viewer,
 		},
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["read", "mine", "files", "start", "submit", "conclude", "wait", "tell", "preview", "quotes"],
+			gives: [
+				"read",
+				"mine",
+				"files",
+				"start",
+				"submit",
+				"conclude",
+				"wait",
+				"tell",
+				"preview",
+				"quotes",
+				"rests",
+				"checkNow",
+			],
 			atLeast: participant,
 		},
 		edit: {
 			label: messages.message("tickEdit"),
 			for: "people",
-			gives: ["read", "settings", "changed", "configure"],
+			gives: ["read", "settings", "changed", "configure", "checkNow"],
 			atLeast: admin,
 		},
 		// It archives a session, which asks for the same rung.

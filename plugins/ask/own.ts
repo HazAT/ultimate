@@ -20,7 +20,7 @@ import { Mentions } from "./said.ts";
 
 /** Session `session`'s questions, for its own worker. */
 export const Asks = askPlugin.remote("asks", {
-	version: 2, // what was written, to tell an answer from a message
+	version: 4, // a stand-in for the one asked
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -33,10 +33,15 @@ export const Asks = askPlugin.remote("asks", {
 				text: str(),
 				questions: arr(Question, { min: 1, max: 20 }),
 				pictures: arr(Picture, { max: 20 }),
+				/** Where the pictures are, as whole paths where the conversation's folder is known: for a stand-in to read. */
+				paths: arr(str(), { max: 20 }),
 				to: opt(arr(PersonId)),
 			}),
-			/** `to`: whom it was sent to, by name; `replaced`: how many of its open questions it took the place of. */
-			obj({ ask: AskId, to: arr(str()), replaced: arr(str()) }),
+			/**
+			 * `to`: whom it was sent to, by name; `replaced`: how many of its open questions it took the place of. `standIn`: what
+			 * stands in for the one asked, who is hands-off, by name; empty: nobody. `untold`: why it couldn't be told.
+			 */
+			obj({ ask: AskId, to: arr(str()), replaced: arr(str()), standIn: str(), untold: str() }),
 		),
 		/**
 		 * Somebody wrote to the agent of `conversation`, `said` by people: closes its questions to one of those, but none of
@@ -45,6 +50,16 @@ export const Asks = askPlugin.remote("asks", {
 		wrote: method(
 			obj({ conversation: ConversationKey, said: arr(obj({ person: PersonId, text: str(), mentions: bool() })) }),
 			obj({ closed: arr(str()), open: arr(obj({ ask: AskId, gist: str() })), answers: int({ min: 0 }) }),
+		),
+		/**
+		 * What waits for an answer of `to` (left out: everybody who may write here), the newest first: questions and to-dos of
+		 * this session, but its own questions where a new `question` takes their place, and of sessions whose chat is no Private one
+		 * and everybody who reads here may read. `place`: that session's name, empty for this one; `names`: of those of `to`
+		 * it waits for.
+		 */
+		waiting: method(
+			obj({ to: opt(arr(PersonId)), question: bool() }),
+			arr(obj({ request: str(), place: str(), names: str(), gist: str() })),
 		),
 	},
 });

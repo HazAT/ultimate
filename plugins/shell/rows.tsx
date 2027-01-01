@@ -49,13 +49,15 @@ type LanderProps = {
 	readonly model: RailModel;
 	/** What it has. */
 	readonly handed: readonly Item[];
+	/** How the last run of the background checks stands; `null`: none. */
+	readonly background: "waiting" | "running" | "passed" | "failed" | null;
 };
 
 /**
  * The lander, the project's landing line: one line, its name and at its end what it does now (landing, how many wait);
  * nothing at rest, as "Landed" below says when it last landed something. It opens its log.
  */
-export function Lander({ row, model, handed }: LanderProps) {
+export function Lander({ row, model, handed, background }: LanderProps) {
 	const { t } = useMessages(messages);
 	const shown = useMemo<RailModel>(() => {
 		const { menus } = model;
@@ -82,7 +84,8 @@ export function Lander({ row, model, handed }: LanderProps) {
 	const named = useMemo(() => ({ ...row, name }), [row, name]);
 	const lands = handed.some(({ state }) => state === "landing");
 	const waiting = handed.filter(({ state }) => state === "submitted").length;
-	const now = useMemo(() => ({ lands, waiting }), [lands, waiting]);
+	const failing = background === "failed";
+	const now = useMemo(() => ({ lands, waiting, failing }), [lands, waiting, failing]);
 	return (
 		<div className={`${styles.standing} ${styles.lander}`}>
 			<div
@@ -102,13 +105,18 @@ export function Lander({ row, model, handed }: LanderProps) {
 const LANDER_MARK = { kind: "row", component: LanderTile } as const;
 
 /** What the lander does now, at the end of its row. */
-const LanderNow = createContext({ lands: false, waiting: 0 });
+const LanderNow = createContext({ lands: false, waiting: 0, failing: false });
 function LanderEnd() {
 	const { t } = useMessages(messages);
-	const { lands, waiting } = useContext(LanderNow);
-	if (!lands && waiting === 0) return null;
+	const { lands, waiting, failing } = useContext(LanderNow);
+	if (!lands && waiting === 0 && !failing) return null;
 	return (
 		<span className={tree.end}>
+			{failing ? (
+				<span className={styles.state} data-state="background-failed">
+					{t("backgroundFailed")}
+				</span>
+			) : null}
 			{lands ? <Word state="landing" /> : null}
 			{waiting === 0 ? null : <span className={styles.age}>{t("queue", waiting)}</span>}
 		</span>

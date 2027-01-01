@@ -3,6 +3,7 @@
 import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { Fallbacks, WakesLater } from "./contract.server.ts";
 import { serveApproval } from "./store-approval.ts";
+import { serveBackground } from "./store-background.ts";
 import { serveCleanup } from "./store-cleanup.ts";
 import { storeOf } from "./store-context.ts";
 import { sweepDeleted } from "./store-deleted.ts";
@@ -34,8 +35,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			land: (tx, repository) => lander.land(tx, repository),
 		});
 		const lander = serveLanding(store, { ...reports, ...cleanup, ...approval });
+		const { checkNow } = serveBackground(store, reports);
 		return {
 			...reads(store, reports),
+			checkNow: ({ repository, why }, ctx) => checkNow(repository, why, ctx),
+			resting: ({ session }, ctx) => stops.resting(session, ctx),
 			...repositoryMethods(store, { ...cleanup, ...lander }),
 			...stepMethods(store, { ...hues, ...starts, ...stops, ...reports, ...cleanup, ...approval, ...lander }),
 		};

@@ -17,6 +17,11 @@ or import runs without an owner's own message.
 1. **On the old Pi**, an owner tells Ultimate to open the move (`tool: "export"`), then tells the project's @ultimate to export it. It writes a handoff for the @ultimate that goes on
    there and calls `ultimate__move__tools__export`. The file lands in `~/ultimate-moves/` on This device, for the owner alone.
 2. **The owner pushes** the branches the answer names (`unpushed`): the repository travels by git, not in the file.
+   **and copies by hand** the files it lists (`copy`): those git ignores in the project's folder, such as a program's data,
+   which neither git nor the file carries. Each with its size, largest first, an ignored folder as one line, and their total.
+   Left out are folders a build or an install makes again (`node_modules`, `dist`, `build`, `target`, `.venv`, caches: the
+   list in `files.ts`), wherever they lie. A file named like a secret (`.env`, a key) is named only, never measured or read.
+   Nothing is copied or refused for them. Files that are neither ignored nor committed refuse the export, as other work does.
 3. **The owner downloads** the file (open its path, Download), and **uploads** it in the chat of Ultimate above all projects
    on the new Pi, saying where the project goes.
 4. **Ultimate there** opens the import, reads it (`ultimate__move__tools__import` without `project`), sets the project up from its remote with

@@ -1,6 +1,7 @@
 // The server side: who may see and who may answer a question, and the way from a session's agents to people.
 import {
 	allow,
+	type Ctx,
 	callerKeyOf,
 	constant,
 	defineFacet,
@@ -10,17 +11,30 @@ import {
 	invalid,
 	isChordError,
 	NO_TIME,
+	type PersonId,
+	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	type RequestId,
+	RequestInbox,
+	type SessionId,
 	type Static,
+	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { ServerRuntime, SessionAccess, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
+import {
+	People,
+	RolePersons,
+	ServerRuntime,
+	SessionAccess,
+	serveRequestTypes,
+} from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { isStanding } from "../agent/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
+import { everyReader, isPrivate } from "../shared/closed.ts";
 import { raise } from "../shared/raise.ts";
-import { OpenAsks } from "./contract.server.ts";
+import { OpenAsks, StandIns, StoodIn } from "./contract.server.ts";
 import { ASK, Ask, type AskId, AskRequest, AskToolsKind, gist } from "./contract.ts";
 import { Asks } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
@@ -30,7 +44,7 @@ import { type AskRow, AskStore, serveStore, takesAnswer } from "./store.ts";
 import { DoRequest, NoteRequest, PluginRunRequest, RunRequest } from "./todo.ts";
 import { serveToDos, serveTodo } from "./todo-server.ts";
 import { serveTodoStore, TodoStore } from "./todo-store.ts";
-import { closedText } from "./words.ts";
+import { cardText, closedText } from "./words.ts";
 
 const Switches = askPlugin.thingValue(AskToolsKind, "switches", switchesValue([ASK]));
 
@@ -43,6 +57,8 @@ export default defineFacet((host, self) => {
 	serveToDos(host);
 	serveAsks(host);
 	serveAsk(host);
+	serveStoodIn(host);
+	host.serve(StandIns, { compose: (table) => [...table][0]?.value });
 	host.serve(OpenAsks, (_params, self) => {
 		const asks = self.get(AskStore, {});
 		const todos = self.get(TodoStore, {});
@@ -61,6 +77,25 @@ export default defineFacet((host, self) => {
 		await (await ctx.get(TodoStore, {})).forget({ session }, ctx);
 	});
 });
+
+/** The most requests read of each person's Inbox, the newest first, before those that may not stand here are left out. */
+const WAITING = 1_000;
+/** What an agent waits for of people: a note waits for nobody, and what a plugin asks stands in the Inbox alone. */
+const WAITS = [AskRequest.name, RunRequest.name, DoRequest.name];
+
+/** Everybody with a role on this Pi who may write in `session`'s chat: whom a card without `to` may reach. */
+async function writersOf(session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<PersonId[]> {
+	const writers: PersonId[] = [];
+	for (const person of (await root.get(RolePersons, { workspace: PI_WORKSPACE })).persons.value) {
+		const access = await root.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
+		try {
+			if (access.answer.value?.ticks.includes("send") === true) writers.push(person);
+		} finally {
+			access.release();
+		}
+	}
+	return writers;
+}
 
 const NOT_GIVEN = deny("ask: only people who may read this chat see its questions");
 
@@ -130,12 +165,14 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 		({ session }, _principal, _admitted, self) => {
 			const runtime = self.registry(ServerRuntime);
 			const store = self.get(AskStore, {});
+			const standIns = self.registry(StandIns);
 			return {
-				ask: ({ call, to, ...given }, ctx) =>
+				ask: ({ call, to, paths, ...given }, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const names = (asked: { to: { name: string }[] }) => asked.to.map(({ name }) => name);
 						const before = await store.called({ session, call }, root);
-						if (before !== null) return { ask: before.ask, to: names(before.asked), replaced: [] };
+						if (before !== null)
+							return { ask: before.ask, to: names(before.asked), replaced: [], standIn: "", untold: "" };
 						const questions = checkQuestions(given.questions);
 						const raised = raise(
 							{
@@ -159,7 +196,22 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 						const asked = { ...given, questions, to: await askedBy(ask, runtime.value.host, root) };
 						const alone = !(await isStanding(session, runtime.value, root));
 						const { replaced } = await store.put({ ask, session, call, asked, alone }, root);
-						return { ask, to: names(asked), replaced };
+						const [only, another] = asked.to;
+						const standIn =
+							another === undefined && only && (await standIns.value?.of(session, only.person, root));
+						if (!standIn) return { ask, to: names(asked), replaced, standIn: "", untold: "" };
+						const place = (await root.get(Workspace, { workspace: session })).info.value.name;
+						const pictures = paths.length === 0 ? "" : `\n\nIts pictures, to read: ${paths.join(", ")}`;
+						const words = `${cardText({ text: given.text, questions })}${pictures}`;
+						// The card waits for its person all the same: a stand-in that can't be told only leaves it there.
+						const untold = await standIns.value!.tell({ session, place, ask, person: only, words }, root).then(
+							() => "",
+							(error: unknown) => {
+								if (root.abortSignal?.aborted) throw error;
+								return error instanceof Error ? error.message : String(error);
+							},
+						);
+						return { ask, to: names(asked), replaced, standIn: standIn.name, untold };
 					}, ctx),
 				wrote: ({ conversation, said }, ctx) =>
 					runtime.value.host.root(async (root) => {
@@ -188,8 +240,91 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 						}
 						return { closed, open: left, answers };
 					}, ctx),
+				waiting: ({ to, question }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const host = runtime.value.host;
+						const replaces = question && !(await isStanding(session, runtime.value, root));
+						const people = await root.get(People, {});
+						const found = new Map<string, { request: string; place: string; names: string[]; gist: string }>();
+						/** Whether what `other` asks may stand here: not where a reader here couldn't open it. */
+						const shown = new Map<SessionId, Promise<boolean>>();
+						const mayShow = async (other: SessionId) =>
+							other === session ||
+							(!(await isPrivate(other, root)) && (await everyReader(other, session, root)));
+						for (const person of to ?? (await writersOf(session, root))) {
+							const name = (await people.named({ person }, root))?.name ?? "";
+							const rows = await host.root(
+								async (as) => {
+									const inbox = await as.get(RequestInbox, {});
+									const all = [];
+									let after: RequestId | undefined;
+									do {
+										const page = await inbox.actionablePage({ limit: 100, ...(after && { after }) }, as);
+										all.push(...page.rows);
+										after = page.next;
+									} while (after !== undefined && all.length < WAITING);
+									return all;
+								},
+								root,
+								{ principal: { kind: "person", person, name } },
+							);
+							for (const { request, type, workspace, description } of rows) {
+								const known = found.get(request);
+								if (known !== undefined) {
+									known.names.push(name);
+									continue;
+								}
+								if (!WAITS.includes(type)) continue;
+								const other = workspace as SessionId;
+								if (other === session && replaces && type === AskRequest.name) continue;
+								if (!shown.has(other)) shown.set(other, mayShow(other));
+								if (!(await shown.get(other))) continue;
+								const place =
+									other === session ? "" : (await root.get(Workspace, { workspace: other })).info.value.name;
+								found.set(request, { request, place, names: [name], gist: description });
+							}
+						}
+						return [...found.values()].map(({ names, ...each }) => ({ ...each, names: names.join(", ") }));
+					}, ctx),
 			};
 		},
 		{ admit: ownWorker },
 	);
+}
+
+/** Answers in the place of the one person a question asks, for the plugin that says who stands in for whom (`StandIns`). */
+function serveStoodIn(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(StoodIn, (_params, self) => {
+		const store = self.get(AskStore, {});
+		const standIns = self.registry(StandIns);
+		return {
+			answer: async ({ ask, by, answers, note }, ctx) => {
+				const [row] = (await store.asks.one.page({ ask }, 1, ctx)).items;
+				if (row === undefined) throw invalid("args", "ask: there is no such question");
+				const { session, asked } = row;
+				const [only, another] = asked.to;
+				const now = only && another === undefined ? await standIns.value?.of(session, only.person, ctx) : undefined;
+				if (now?.session !== by.session || only === undefined)
+					throw forbidden("ask: you stand in for nobody this question asks, or no longer");
+				// Pi Roam's request asks this no more once it is withdrawn: whose place is taken has to have it now.
+				if (!(await writersOf(session, ctx)).includes(only.person))
+					throw forbidden(`ask: ${only.name} may no longer answer here, so nobody answers in their place`);
+				if (answers.length !== asked.questions.length)
+					throw invalid(
+						"args",
+						`ask: give one answer per question, ${asked.questions.length} in order; an empty one skips it`,
+					);
+				const reply = {
+					answers: asked.questions.flatMap(({ text: question }, at) => {
+						const answer = answers[at]!;
+						return [answer].flat().every((one) => one.trim() === "") ? [] : [{ question, answer }];
+					}),
+					...(note === undefined || note.trim() === "" ? {} : { note }),
+				};
+				await store.stoodIn({ ask, by, reply }, ctx);
+				const place = (await ctx.get(Workspace, { workspace: session })).info.value.name;
+				return { place, gist: gist(asked.text, asked.questions), name: only.name };
+			},
+		};
+	});
 }

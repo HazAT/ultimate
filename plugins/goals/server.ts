@@ -20,6 +20,7 @@ import {
 import {
 	makeThing,
 	People,
+	processLock,
 	ServerRuntime,
 	serveRequestTypes,
 	Things,
@@ -27,24 +28,29 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { StandingKind } from "../agent/contract.ts";
+import { type StandIn, StandIns, StoodIn } from "../ask/contract.server.ts";
 import { type Asking, askerOf } from "../crew/contract.server.ts";
 import { workerOnly } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
+import { everyReader, isPrivate } from "../shared/closed.ts";
+import { send } from "../shared/deliver.ts";
 import { nearest } from "../shared/things.ts";
 import {
 	type Board,
 	type Goal,
 	GoalsKind,
+	LINE_MAX,
 	type May,
 	Proposal,
 	type Someone,
 	START_TOOL,
 	type Waits,
 } from "./contract.ts";
-import { needsPerson } from "./goal.ts";
+import { DECISIONS_MAX, decidesFor, needsPerson } from "./goal.ts";
 import { messages } from "./messages.ts";
 import { GoalsOf } from "./own.ts";
 import { goalsPlugin } from "./plugin.ts";
+import { standInText } from "./prompt.ts";
 import { GoalsStore, mayOf, serveStore } from "./store.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -75,8 +81,55 @@ async function ultimateAt(workspace: WorkspaceId, from: "" | "here", root: Root)
 /** `text` with every run of white space as one space. */
 const plain = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** How @ultimate is named where it stands in for a person. */
+const ULTIMATE = "@ultimate";
+
+/** `text` in a line of a goal: plain, and cut to fit. */
+const lineOf = (text: string) => {
+	const one = plain(text);
+	return one.length <= LINE_MAX ? one : `${one.slice(0, LINE_MAX - 1)}…`;
+};
+
+/** The open goal of the project whose @ultimate is `ultimate`, its hands-off person's right looked at now; `undefined`: none is open. */
+async function openGoal(ultimate: { project: WorkspaceId }, root: Root) {
+	const row = await nearest(ultimate.project, GoalsKind.name, "here", root);
+	const goals = row && idOf(GoalsKind, row);
+	if (goals === undefined) return undefined;
+	const store = await root.get(GoalsStore, {});
+	await store.look({ goals }, root);
+	const [newest] = (await store.goals.of.page({ goals }, 1, root)).items;
+	return newest?.end === null ? newest : undefined;
+}
+
+/** While a goal is hands-off for a person, its project's @ultimate answers the questions other sessions there ask them alone. */
+const standIn: StandIn = {
+	of: async (session, person, root) => {
+		const ultimate = await ultimateAt(session, "", root);
+		const at = ultimate?.session;
+		if (ultimate === undefined || at == null || at === session) return undefined;
+		const goal = await openGoal(ultimate, root);
+		if (goal === undefined || decidesFor(goal)?.person !== person) return undefined;
+		// The card goes into @ultimate's chat: only where nobody reads it who couldn't read the card's. What @ultimate
+		// answers it writes for that chat, as it writes a brief.
+		if ((await isPrivate(session, root)) || !(await everyReader(session, at, root))) return undefined;
+		return { person, name: ULTIMATE, session: at };
+	},
+	tell: async ({ session, place, ask, person, words }, root) => {
+		const at = (await ultimateAt(session, "", root))?.session;
+		if (at == null) throw refused("this chat is in no project with @ultimate");
+		const text = standInText(place, person.name, ask, words);
+		// The card's words are that chat's agent's, and so is the message: as another agent's, it lends nobody's rights.
+		await send(
+			{ session: at, id: `stand-in:${ask}`, text, whenBusy: "followUp" },
+			{ kind: "agent", session, name: place },
+			root,
+		);
+	},
+};
+
 export default defineFacet((host, self) => {
 	serveStore(host);
+	self.contribute(StandIns, standIn);
 	serveRequestTypes(self, [Proposal]);
 	host.serve(
 		GoalsOf,
@@ -223,6 +276,33 @@ export default defineFacet((host, self) => {
 						// Nobody decides for a person who lost their right a moment ago.
 						await store.look({ goals }, root);
 						return store.step({ goals, step }, root);
+					}),
+				answer: ({ request, answers, reason }, ctx) =>
+					acting(ctx, async (session, root) => {
+						ultimateOnly(session);
+						// One at a time: nothing is answered that the goal can't record.
+						const lock = await processLock(`${goalsPlugin.name}:answer:${goals}`, root);
+						try {
+							await store.look({ goals }, root);
+							const [open] = (await store.goals.of.page({ goals }, 1, root)).items;
+							if (open?.end !== null || open.decisions.length >= DECISIONS_MAX)
+								throw refused(`no open goal, or it holds ${DECISIONS_MAX} decisions already`);
+							// Asked anew of the question's own place there, which looks at this goal.
+							const stood = await (await root.get(StoodIn, {})).answer(
+								{ ask: request as never, by: { session, name: ULTIMATE }, answers, note: reason },
+								root,
+							);
+							const picked = lineOf(
+								answers
+									.flat()
+									.filter((one) => one.trim() !== "")
+									.join(", ") || "Skipped",
+							);
+							const question = lineOf(`${stood.place}: ${stood.gist}`);
+							return await store.step({ goals, step: { kind: "decide", question, picked, reason } }, root);
+						} finally {
+							await lock.release();
+						}
 					}),
 			};
 		},

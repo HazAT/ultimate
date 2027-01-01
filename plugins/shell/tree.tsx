@@ -112,7 +112,8 @@ export const ProjectBlock = memo(function ProjectBlock({
 	shut = false,
 }: BlockProps) {
 	const { t } = useMessages(messages);
-	const { row, look, ultimate, memory, github, branches, lander, goal, specialists, specialistsThing } = project;
+	const { row, look, ultimate, memory, github, branches, lander, background, goal, specialists, specialistsThing } =
+		project;
 	const open = fold === "open";
 	const answer = model.source.useRowLevel(row.workspace, row.path);
 	const level = answer.kind === "ready" ? model.level(answer.value) : undefined;
@@ -468,7 +469,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 								)}
 								{lander === undefined ? null : (
 									<div>
-										<Lander handed={handed} model={rowModel} row={lander} />
+										<Lander background={background} handed={handed} model={rowModel} row={lander} />
 										{landing.length === 0 ? null : (
 											<ul aria-label={t("handed")} className={tree.line}>
 												{branchRows(landing)}
@@ -508,7 +509,7 @@ export const ProjectBlock = memo(function ProjectBlock({
 									<Places model={things} root={row.workspace} />
 								</div>
 							)}
-							{ultimate === null ? null : <Links ultimate={ultimate} />}
+							{ultimate === null ? null : <Links part={group("links")} ultimate={ultimate} />}
 							{github && <Repo {...github} />}
 						</div>
 					)}

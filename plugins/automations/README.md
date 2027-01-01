@@ -32,7 +32,7 @@ An automation without a model is no less: all its news counts. The agent that ma
 | Update | the model: worth a line, nothing to do | no |
 | Relevant | the model: you want to know, or have to do something | yes |
 | News | no model judged it: none was asked, or it gave no usable answer, and then the run says why | yes |
-| Could not look | the script failed, with its reason. The next look starts from the same point | no |
+| Could not look | the script failed, with its reason. The next look starts from the same point | after four in a row, below |
 
 - **Its page** shows what counts as news, what the model is asked, the script, and every run, opened with what others wrote. An agent changes any of it when you ask.
 - **A model can be wrong.** What it held back stands in the runs with its reason and never folds away.
@@ -42,7 +42,9 @@ An automation without a model is no less: all its news counts. The agent that ma
 
 ### The cards in your Inbox
 
-They reach the person the automation runs for, whoever set it last, and nobody else. No chat shows them, and no agent hears of them unless you say so.
+They reach the person the automation runs for, whoever set it last, and nobody else. No chat shows them, and no agent hears of them unless you say so, but for one that can't look or a sign-in that is gone:
+those wake the automation's session too, once for each stretch of failures, with why the last look failed, since when and how many looks. A message of the plugin's, in nobody's name; its agent finds out why and tells you what it would change,
+as changing a script takes your word.
 
 | Card | When | Its keys |
 | --- | --- | --- |

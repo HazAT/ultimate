@@ -1,9 +1,9 @@
 {
 	"build": "202612251826",
 	"sha": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
-	"patches": "bf1d7459637ce7568ba31b2ad4bdfdf0d0d9e036e833f60b2aedaa738c3a7594",
+	"patches": "24ec75f5cb84cf4f2aeba461acf26640babdbec581d13cd4b129eba5afeeb582",
 	"before": "e4ed1df6c4c2438ee99de5d30fbd96437b8eef83b130ee381ebd8cebf514b6f2",
-	"after": "fd09fa87bbbddd106925278ad02a164407b277d7e5e1dff5a342b3e616e992ac",
+	"after": "e20f40a2665ed74d283461813e43734bd875b73a4be7211c899cf52bf554f3ef",
 	"files": {
 		"node_modules/@earendil-works/chord/dist/host/host.d.ts": {
 			"before": "85b44d5aa0f31455a8f46749e18e5022f1284134441a9f930b80d47cccb026a1",
@@ -169,6 +169,30 @@
 			"before": "d99fe8e2b4628c67c8eb7499a10846c2ab97aedce0f1a656e3f05cbb058ea91a",
 			"after": "217f9e5d8e4fff9fdadc2f81ffdafcc53c0bf06af989af41ae7d4374ac980960"
 		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/contract.d.ts": {
+			"before": "26e4d41501b537ddb291bfcfa3a9c818482faf13b8bbbcaa0f289364f1f1e8b0",
+			"after": "87663bc2e52ab9c784a7292580d0c992e22e866ed8e9d5ea88a52a49ba63bd8f"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/contract.d.ts.map": {
+			"before": "1928caaf27f2329527dbe413edb3b6f33e05a940560adfdeb39179bf221c62ec",
+			"after": "d91f71372e0c1a0c62ec78a35830dd6cd8fd747ebc7198c0232434e89551eae6"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/contract.js": {
+			"before": "bb6dee5413fd0efef95fc92e70a48f621bc488b9b13b61d8fa052d6b8647d718",
+			"after": "e32da4fed56fe596713147f884eb70ecf309bb8629e03a1c8226f8a8b4792c1c"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/contract.worker.d.ts": {
+			"before": "b821690d51aeb3a233a8595e1b3d841ffaee9f103587d0b51e0321f11d9a9524",
+			"after": "644f7047596d4b47b63e53a975350eddba0f5d5d0572cb26b71613e420b37ad6"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/contract.worker.d.ts.map": {
+			"before": "ec62c075ed3eeee1c3189fa71a415173e1fe55a97120044ff5f51b09ad25c037",
+			"after": "4570d9c180cb77eaa1f40f529cacdf9cbd1e225908049c7d96c4d33c94dbb179"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/contract.worker.js": {
+			"before": "582dae94d8e497542fe56291ec755569054ed2aed5572b66c06df87eb8dcdafb",
+			"after": "c0b9bd6ad58b969b10ecf0e044eaf7e3a7e65585796b4de909d844048e03d721"
+		},
 		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/messages.d.ts": {
 			"before": "894c88f7fb02a55b8c1af37d3f8cf473482fd6ed9280729e2dd97d5853f51e33",
 			"after": "b229b28e6b44451aa671c17967c24746a63563542c1c9cd0d2a2497b2e26aa1a"
@@ -181,6 +205,14 @@
 			"before": "e6ebc7790edb34fc08ae43f422b554f7f70d41625315cfbdc98b2a92a0dd62bb",
 			"after": "bb81886f9ba0df4176e31f542c3bf20ae0fd1a35ebc9a9ec098c8970dc69e6d4"
 		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/runtime.d.ts.map": {
+			"before": "c7b9942956363d01420e5b4ffe92befd0abfc64a7f8457d921716fda63d51292",
+			"after": "2004b743589383913fd795a63222cc632f08b1455bd1b124a479dc6d414549f1"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/runtime.js": {
+			"before": "cb7ba255b54c6901c990c12ec7359b5cf38a905331a0e0eb3a93b15d513cac05",
+			"after": "ed0c3f311b21fe40d2d65a34803db14981ab362d1760b83321d9958925ce13ba"
+		},
 		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/tool-switches-page.d.ts": {
 			"before": "219828fa9ac1503a9cad3e6336e7077a4d089d5ec25973094a19694caa4d392c",
 			"after": "9310c99d3567699081fd0467e29b1bed63fd8fe6e0b6d1e8b2d851a60b4ef8c3"
@@ -192,6 +224,14 @@
 		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/tool-switches-page.js": {
 			"before": "5b6ac297fd1258a03222699c6da50f5952df9c5ad1d498d036dfbd090ad0026f",
 			"after": "167b7bcc322d91d10ef572192dfbf3bfd529da7f90935217af0fe06df7c2c301"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/worker.d.ts.map": {
+			"before": "e0d4a1dbf52e4aff9d60ccaab616b658171f119212065f18f9f9b3f427123c24",
+			"after": "84fbe4555860bb53c130beb23cb5a4c726964faa690b53c4ced00db6b294339a"
+		},
+		"node_modules/@earendil-works/pi-roam/dist/plugins/harness/worker.js": {
+			"before": "c355cbf8162c213df9933bd7702c349cd89f601b83fa599e8f0d2f64b48e24ce",
+			"after": "d7af3c9098d9720d665e5bde13b6ccf42fe3152102cd81c0dd6419c1e7aeb0ab"
 		},
 		"node_modules/@earendil-works/pi-roam/dist/plugins/html-widgets/messages.d.ts": {
 			"before": "b0fb8217576d934acfc3a491358ae43559d58a1f3429bf7a3809a28ce8ab9938",
@@ -505,9 +545,21 @@
 			"before": "4b68e3cad6bfec84d0b38ccac4134dead7887630092b783c7632c352546d99a3",
 			"after": "306a681b4900b6cbd3cc3539e14db53aac9880087a4e97b71449334cf2411e46"
 		},
+		"node_modules/@earendil-works/pi-roam/plugins/harness/contract.ts": {
+			"before": "d1b52538189640150ef4eaf7dc0468dfafb008a44a1405fe776fa3fb73dfa57f",
+			"after": "50d3d2083e02010e6cd750a74702d1acaa9954a7de1ef1e3c6e2693415d9cdae"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/harness/contract.worker.ts": {
+			"before": "90a418fcdfac09161e8f76e7b61c4a34e2d0af6e75d5f99b8f4ad264017a92db",
+			"after": "f304ba5daeccf0a8229a709f1997f310152bd391e0e4d70efb96c48956a7564f"
+		},
 		"node_modules/@earendil-works/pi-roam/plugins/harness/messages.ts": {
 			"before": "302c5996b9c87c1a156de2155c88d93abb60524657dad7131df2c7b64a0f370b",
 			"after": "6b43d25dbbc1017c77fd6fbbfbc883c18958a5de3f058877ad2cb93b6edd8d83"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/harness/runtime.ts": {
+			"before": "adba633070a6cb0beb1e6e50a9808539f912446d9ea0c079635ed86734180606",
+			"after": "ea6145a2016268d138397ac5d62289b59ba9e4b49bf0d81cf497bb6311204c13"
 		},
 		"node_modules/@earendil-works/pi-roam/plugins/harness/tool-switches-page.tsx": {
 			"before": "3e816a97e975faa8af5c4a32c94eec1d907b3000460ea5d19f7cfc70569e5877",
@@ -516,6 +568,10 @@
 		"node_modules/@earendil-works/pi-roam/plugins/harness/web.tsx": {
 			"before": "52913d9183bf3fe653f30162aa4c1f2918e356cee1eda05879d3ff01f58235d1",
 			"after": "434582615a629fb93d5fcd59a0144b1e588452c85864986c42b5e5fa88975ae8"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/harness/worker.ts": {
+			"before": "41cbd87ccd26a86403fc30f13fe46362b7dae339b9225cf4fe8538f6b0a18ca4",
+			"after": "61a98b1b14ffc4ff64424f06a521ccfe141af424a84ae9ea33bcd38dc934390c"
 		},
 		"node_modules/@earendil-works/pi-roam/plugins/html-widgets/messages.ts": {
 			"before": "97252e1916df410a5ddf6a759ffeb27ce8d6cabd15840981ed856cb8729432ca",
@@ -589,6 +645,10 @@
 			"before": "db69f47b6340a51d2b7dbf93f75a1e7615f576a3d209d5b2eda8be4ae8f5ed30",
 			"after": "9045079b3de68e0183e0e8e7e6140656a11344a32e2368f328a912cd19706bc3"
 		},
+		"node_modules/@earendil-works/pi-roam/plugins/sessions/agent-conversation.ts": {
+			"before": "4a59e2e9b56e2aa34873af2a3d026079d61b096c9ecdc75847280ce5ee9feada",
+			"after": "6dd16211739e285768abd2e7c0eacd31e453de52b98238ca9f5e3403ca89db6f"
+		},
 		"node_modules/@earendil-works/pi-roam/plugins/sessions/contract.ts": {
 			"before": "a7ad0af45c741acc1cb35152603d3f200e292a35b269e72b0f4b6bda66d8fcaa",
 			"after": "9ac8bb47794e202a5c1335a334392edf0d265294626f6c1101a9f2350a291159"
@@ -644,6 +704,10 @@
 		"node_modules/@earendil-works/pi-roam/plugins/things/page-messages.ts": {
 			"before": "6877da5632dc2807bd214b8f7a3090d6e0dfc0d17e0fa93038b2380e0027eab7",
 			"after": "4c993dcf6b1e7b1e9678c3025566adf0b4d93cdfbebcd2c795a14986d0b9b0ae"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/things/question-form.tsx": {
+			"before": "53b388dff94c1e6cf268111f7fe48828b80595ec2fca47c8590fa86597ebe2d6",
+			"after": "d3550f27693500dbd33f09faad5ca4739d7731d5b89e227246d7c33fa1cf5c72"
 		},
 		"node_modules/@earendil-works/pi-roam/plugins/things/thing-settings.module.css": {
 			"before": "6571e94cb60d4430eb23db75f297ed44f8da36e3574475e136d00d5d02d31b4d",

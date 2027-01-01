@@ -427,6 +427,10 @@
 	color: var(--semantic-color-text-positive);
 }
 
+.state[data-state="background-failed"] {
+	color: var(--semantic-color-text-negative);
+}
+
 .state[data-state="testing"] {
 	color: var(--u-brand);
 }

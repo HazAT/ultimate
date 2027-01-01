@@ -24,6 +24,7 @@
 			"shell",
 			"sounds",
 			"specialists",
+			"stamp",
 			"subagents",
 			"threads",
 			"transcript",
@@ -33,6 +34,7 @@
 	},
 	"exports": {
 		"./agent/contract": "./agent/contract.ts",
+		"./agent/contract.now": "./agent/contract.now.ts",
 		"./automations/contract": "./automations/contract.ts",
 		"./automations/contract.server": "./automations/contract.server.ts",
 		"./bar/contract.web": "./bar/contract.web.ts",

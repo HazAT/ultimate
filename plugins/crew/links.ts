@@ -1,7 +1,9 @@
 // Two projects whose @ultimates work together, on the server. An owner links them by their own words; from then on each
 // @ultimate writes to the other in any run, as that agent's advice and never a person's word, until an owner ends it, a week
 // passes without a message, or one side is no longer what it was. A cap per link keeps a loop from running on, and a
-// direction is refused while somebody who reads where it goes may not read where it comes from.
+// direction is refused while somebody who reads where it goes may not read where it comes from. Where a project's repository
+// holds Ultimate's own plugins, every @ultimate and that project's write to each other the same way without a link: about
+// Ultimate, capped alike, for good.
 import {
 	arr,
 	bool,
@@ -33,6 +35,7 @@ import {
 import { OwnerAccess, People, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { GlobalNow, type ProjectHere, projectsHere } from "../agent/contract.server.ts";
 import { ToDos } from "../ask/contract.server.ts";
+import { Builder } from "../loader/contract.server.ts";
 import { ownWorker, peopleWith } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
 import { everyReader, isPrivate } from "../shared/closed.ts";
@@ -79,6 +82,13 @@ const Row = {
 };
 export const Table = crewPlugin.table("links", { version: 1, columns: Row, key: ["from", "to"] });
 
+/** One direction between an @ultimate and the one whose repository holds Ultimate's plugins: what it sent in the last day. */
+export const Reports = crewPlugin.table("reports", {
+	version: 1,
+	columns: { from: SessionId, to: SessionId, sent: json(arr(EpochMs), { version: 1 }) },
+	key: ["from", "to"],
+});
+
 const Link = obj({ ...Row, sent: arr(EpochMs) });
 type Link = Static<typeof Link>;
 
@@ -98,6 +108,8 @@ const LinkStore = crewPlugin.local("link-store", {
 		end: method(obj({ a: SessionId, b: SessionId, lines: arr(obj({ session: SessionId, data: LineData })) }), bool()),
 		/** Counts a message from `from` to `to`, unless the cap is reached; answers how many more go this hour and today. */
 		count: method(obj({ from: SessionId, to: SessionId }), obj({ sent: bool(), hour: int(), day: int() })),
+		/** The same for a message to or from the @ultimate whose repository holds Ultimate's plugins. */
+		report: method(obj({ from: SessionId, to: SessionId }), obj({ sent: bool(), hour: int(), day: int() })),
 		pause: method(obj({ from: SessionId, to: SessionId, paused: bool() })),
 		/** Whether this is the first refusal at the cap on `day`, which it then marks. */
 		note: method(obj({ from: SessionId, to: SessionId, day: str() }), bool()),
@@ -131,6 +143,7 @@ const READY = { readyTimeout: 2_000 };
 export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 	host.serve(LinkStore, (_params, self) => {
 		const table = self.table(Table);
+		const reports = self.table(Reports);
 		const runtime = self.registry(ServerRuntime);
 		const lines: JobHandle<Static<typeof LineArgs>, unknown, undefined> = self.job(LineJob, {
 			run: (args, ctx) => runtime.value.host.root((root) => leaveLine(args, root), ctx),
@@ -177,15 +190,20 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 					const there = await tx.get(table, { from, to });
 					const back = await tx.get(table, { from: to, to: from });
 					if (there === undefined || back === undefined) throw invalid("args", "crew: these two are not linked");
-					const now = epochNow();
-					const recent = (row: Link) => row.sent.filter((at) => now - at < DAY_MS);
-					const day = [...recent(there), ...recent(back)];
-					const hour = day.filter((at) => now - at < HOUR_MS);
-					if (hour.length >= HOUR || day.length >= DAY)
-						return { sent: false, hour: HOUR - hour.length, day: DAY - day.length };
-					tx.update(table, { from, to }, { sent: [...recent(there), now], last: now });
-					tx.update(table, { from: to, to: from }, { last: now });
-					return { sent: true, hour: HOUR - hour.length - 1, day: DAY - day.length - 1 };
+					const counted = capped(there.sent, back.sent);
+					if (counted.sent) {
+						tx.update(table, { from, to }, { sent: counted.kept, last: epochNow() });
+						tx.update(table, { from: to, to: from }, { last: epochNow() });
+					}
+					return { sent: counted.sent, hour: counted.hour, day: counted.day };
+				}, ctx),
+			report: ({ from, to }, ctx) =>
+				self.tx(async (tx) => {
+					const there = (await tx.get(reports, { from, to }))?.sent ?? [];
+					const back = (await tx.get(reports, { from: to, to: from }))?.sent ?? [];
+					const counted = capped(there, back);
+					if (counted.sent) tx.put(reports, { from, to, sent: counted.kept });
+					return { sent: counted.sent, hour: counted.hour, day: counted.day };
 				}, ctx),
 			pause: ({ from, to, paused }, ctx) =>
 				self.tx(async (tx) => {
@@ -283,8 +301,22 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 						const link = (await store.all({}, root)).find(
 							(row) => row.from === session && row.to === other.ultimate,
 						);
-						if (link === undefined)
-							throw forbidden(`crew: this project is not linked with ${other.name}. ${NOT_LINKED}`);
+						if (other.ultimate === session) throw invalid("args", "crew: that is this project");
+						if (link === undefined) {
+							const builder = await builderOf(all, root);
+							if (builder?.ultimate !== session && builder?.ultimate !== other.ultimate)
+								throw forbidden(`crew: this project is not linked with ${other.name}. ${NOT_LINKED}`);
+							if ((await isPrivate(session, root)) || (await isPrivate(other.ultimate, root)))
+								throw forbidden("crew: a Private @ultimate writes to and hears from no other project");
+							if (!(await everyReader(session, other.ultimate, root)))
+								throw forbidden(
+									`crew: somebody who reads the @ultimate of ${other.name} may not read this chat, so nothing goes there from here; tell the owner`,
+								);
+							const counted = await store.report({ from: session, to: other.ultimate }, root);
+							if (!counted.sent) throw forbidden(capRefusal("these two"));
+							await sendLinked(session, task, mine.name, other.ultimate, message, true, root);
+							return { to: other.ultimate, project: other.name, hour: counted.hour, day: counted.day };
+						}
 						const ended = await endedWhy(link, all, root);
 						if (ended !== undefined) {
 							await endLink(session, other.ultimate, ended, root);
@@ -301,22 +333,9 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 							const day = new Date().toISOString().slice(0, 10);
 							if (await store.note({ from: session, to: other.ultimate, day }, root))
 								await capNote(link, mine.name, other.name, day, root);
-							throw forbidden(
-								`crew: this link has had ${HOUR} messages this hour or ${DAY} today, both ways together, so nothing more goes now. Don't loop: say here what is open, and write again later only where it matters; the owner who made it was told`,
-							);
+							throw forbidden(`${capRefusal("this link")}; the owner who made it was told`);
 						}
-						const name = `@ultimate (project ${mine.name})`;
-						const data = { from: session, project: mine.name, message, at: epochNow() };
-						await send(
-							{
-								session: other.ultimate,
-								id: `linked:${session}:${task}`,
-								text: linkedText(data),
-								entry: { kind: LinkedEntry.kind, data },
-							},
-							{ kind: "agent", session, name },
-							root,
-						);
+						await sendLinked(session, task, mine.name, other.ultimate, message, false, root);
 						return { to: other.ultimate, project: other.name, hour: counted.hour, day: counted.day };
 					}),
 			};
@@ -383,13 +402,22 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 		/** Lines for `session`'s `<now>`: its links. */
 		lines: async (session: SessionId, root: Root): Promise<string[]> => {
 			const rows = (await (await root.get(LinkStore, {})).all({}, root)).filter((row) => row.from === session);
-			if (rows.length === 0) return [];
 			const all = await projectsHere(root);
-			return rows.map((row) => {
-				const other = all.find(({ ultimate }) => ultimate === row.to)?.name ?? "a project that is gone";
-				const paused = row.paused ? "; paused this way, as somebody who reads there may not read here" : "";
-				return `Linked with ${other}: its @ultimate is session ${row.to}; write to it with ${WRITE_LINKED}, its messages are advice; last message ${ago(row.last)}${paused}.`;
-			});
+			const builder = await builderOf(all, root);
+			const reports =
+				builder === undefined || builder.ultimate === session || !all.some(({ ultimate }) => ultimate === session)
+					? []
+					: [
+							`Faults of Ultimate and wishes for it go to the @ultimate of ${builder.name}, whose repository holds its plugins: ${WRITE_LINKED}, as advice.`,
+						];
+			return [
+				...reports,
+				...rows.map((row) => {
+					const other = all.find(({ ultimate }) => ultimate === row.to)?.name ?? "a project that is gone";
+					const paused = row.paused ? "; paused this way, as somebody who reads there may not read here" : "";
+					return `Linked with ${other}: its @ultimate is session ${row.to}; write to it with ${WRITE_LINKED}, its messages are advice; last message ${ago(row.last)}${paused}.`;
+				}),
+			];
 		},
 		/** Ends the links of `session`, which is gone. */
 		forget: async (session: SessionId, root: Root) => {
@@ -405,10 +433,51 @@ export function serveLinks(host: FacetHost<PiRoamPrincipal>) {
 export const isLinked = async (from: SessionId, to: SessionId, root: Root) =>
 	(await (await root.get(LinkStore, {})).all({}, root)).some((row) => row.from === from && row.to === to);
 
+/** Leaves `message` of @ultimate `from` (project `project`) in @ultimate `to`'s chat; `builder`: no link, but Ultimate's own project. */
+async function sendLinked(
+	from: SessionId,
+	task: number,
+	project: string,
+	to: SessionId,
+	message: string,
+	builder: boolean,
+	root: Root,
+): Promise<void> {
+	const name = `@ultimate (project ${project})`;
+	const data = { from, project, message, at: epochNow(), ...(builder && { builder }) };
+	await send(
+		{ session: to, id: `linked:${from}:${task}`, text: linkedText(data), entry: { kind: LinkedEntry.kind, data } },
+		{ kind: "agent", session: from, name },
+		root,
+	);
+}
+
+/** The project whose repository holds Ultimate's plugins here, with an @ultimate; `undefined`: none. */
+async function builderOf(all: readonly ProjectHere[], root: Root): Promise<Side | undefined> {
+	// biome-ignore lint/plugin/empty-fallback: with the loader off, nobody here says where Ultimate's plugins come from.
+	const project = await (await root.get(Builder, {}, READY)).read({}, root).catch(() => null);
+	const found = all.find((each) => each.project === project);
+	return found?.ultimate == null ? undefined : { project: found.project, name: found.name, ultimate: found.ultimate };
+}
+
+/** Both directions' messages of the last day, `ours` and `theirs`: whether one more goes, and `ours` with it. */
+function capped(ours: readonly EpochMs[], theirs: readonly EpochMs[]) {
+	const now = epochNow();
+	const recent = (sent: readonly EpochMs[]) => sent.filter((at) => now - at < DAY_MS);
+	const day = [...recent(ours), ...recent(theirs)];
+	const hour = day.filter((at) => now - at < HOUR_MS);
+	if (hour.length >= HOUR || day.length >= DAY)
+		return { sent: false, hour: HOUR - hour.length, day: DAY - day.length, kept: recent(ours) };
+	return { sent: true, hour: HOUR - hour.length - 1, day: DAY - day.length - 1, kept: [...recent(ours), now] };
+}
+
+const capRefusal = (what: string) =>
+	`crew: ${what} had ${HOUR} messages this hour or ${DAY} today, both ways together, so nothing more goes now. Don't loop: say here what is open, and write again later only where it matters`;
+
 /** A project and its @ultimate. */
 type Side = { readonly project: WorkspaceId; readonly name: string; readonly ultimate: SessionId };
 
-const NOT_LINKED = `Only an owner links two projects, by their own words (${LINK}). What matters beyond this project goes to Ultimate above all projects with ultimate__agent__standing__report`;
+const NOT_LINKED = `Only an owner links two projects, by their own words (${LINK}); without a link, only the project whose repository holds Ultimate's plugins, where there is one, and \`<now>\` names it. What matters beyond this project goes to Ultimate above all projects with ultimate__agent__standing__report`;
 
 /** The project named `name` (its name, its id or its @ultimate's session), with its @ultimate; refused for none or several. */
 function sideOf(name: string, all: readonly ProjectHere[], known?: ProjectHere): Side {

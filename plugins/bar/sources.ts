@@ -43,6 +43,12 @@ export const SOURCES: Readonly<Record<string, Source>> = {
 	},
 };
 
+/**
+ * By provider type: plans whose service tells nobody how much is used. OpenAI's "Sign in with ChatGPT" sends its token
+ * to the public API alone, which names no such address, and asks apps to point to ChatGPT's settings instead.
+ */
+export const UNTOLD: ReadonlySet<string> = new Set(["openai"]);
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const share = (percent: number) => Math.min(1, Math.max(0, percent / 100));

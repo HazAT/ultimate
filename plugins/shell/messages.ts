@@ -96,6 +96,7 @@ export const messages = shellPlugin.messages({
 			span === undefined ? `Started ${when(at)}` : `Working for ${span} · started ${when(at)}`,
 		memory: "Project memory",
 		onGithub: (name: string) => `Open ${name} on GitHub`,
+		linksTitle: "Links",
 		worksWith: (name: string) => `works with ${name}`,
 		linkOpen: (name: string) => `Open the chat of ${name}'s @ultimate`,
 		linkPaused: "paused",
@@ -112,6 +113,7 @@ export const messages = shellPlugin.messages({
 		waitForYou: (count: number) => `${count} ${count === 1 ? "waits" : "wait"} for you`,
 		ultimateWorks: "Ultimate working",
 		landerWorks: "landing",
+		backgroundFailed: "background failed",
 		coordinatorsWork: (count: number) =>
 			count === 0 ? "" : `${count} ${count === 1 ? "coordinator" : "coordinators"} working`,
 		specialistsWork: (count: number) =>
@@ -248,6 +250,7 @@ export const messages = shellPlugin.messages({
 			span === undefined ? `Begonnen ${when(at)}` : `Arbeitet seit ${span} · begonnen ${when(at)}`,
 		memory: "Projektgedächtnis",
 		onGithub: (name: string) => `${name} auf GitHub öffnen`,
+		linksTitle: "Verknüpfungen",
 		worksWith: (name: string) => `arbeitet mit ${name}`,
 		linkOpen: (name: string) => `Den Chat des @ultimate von ${name} öffnen`,
 		linkPaused: "pausiert",
@@ -265,6 +268,7 @@ export const messages = shellPlugin.messages({
 		waitForYou: (count: number) => `${count} ${count === 1 ? "wartet" : "warten"} auf dich`,
 		ultimateWorks: "Ultimate arbeitet",
 		landerWorks: "landet",
+		backgroundFailed: "Hintergrund gescheitert",
 		coordinatorsWork: (count: number) =>
 			count === 0 ? "" : `${count} ${count === 1 ? "Koordinator arbeitet" : "Koordinatoren arbeiten"}`,
 		specialistsWork: (count: number) =>

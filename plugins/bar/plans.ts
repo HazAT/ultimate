@@ -31,7 +31,7 @@ import { ownWorker } from "../shared/admit.ts";
 import { Plans, Reading } from "./contract.ts";
 import { Answered } from "./own.ts";
 import { barPlugin } from "./plugin.ts";
-import { SOURCES, type Told } from "./sources.ts";
+import { SOURCES, type Told, UNTOLD } from "./sources.ts";
 
 /** Between two questions about one provider, however many sessions use it. */
 const EVERY = 5 * 60_000;
@@ -66,9 +66,9 @@ const Asking = barPlugin.local("asking", {
 	},
 });
 
-/** The kinds whose service can be asked, each with its type. A Pi Roam that doesn't know a service has no kind for it. */
+/** The kinds whose plan is shown, each with its type. A Pi Roam that doesn't know a service has no kind for it. */
 const TYPES: ReadonlyMap<KindName, string> = new Map(
-	Object.keys(SOURCES).flatMap((type) => {
+	[...Object.keys(SOURCES), ...UNTOLD].flatMap((type) => {
 		const kind = builtInKindOf(type);
 		return kind === undefined ? [] : [[kind.name, type] as const];
 	}),
@@ -122,7 +122,7 @@ export function servePlans(host: FacetHost<PiRoamPrincipal>): void {
 					} else {
 						const known = of[thing];
 						const before = known?.reading ?? { thing, plan: "", at: NO_TIME, check: "told", limits: [] };
-						const check = told === CLOSED ? "closed" : "failed";
+						const check = told === CLOSED || told === TELLS_NOBODY ? "closed" : "failed";
 						if (before.check !== check) console.warn(`ultimate.bar: no new limits of ${type}: ${told}`);
 						const reading = { ...before, limits: [...before.limits], check: check as Reading["check"] };
 						of[thing] = { type, account: known?.account ?? "", askedAt, reading };
@@ -238,18 +238,21 @@ const isConfigured = async (asked: Asked, ctx: Ctx<PiRoamPrincipal>) =>
 	withTicks(await providerOf(asked, ctx), "configure")?.config.value.revision !== NO_CONFIG;
 
 const CLOSED = "Pi Roam hands out no sign-in of a provider that has a configuration";
+const TELLS_NOBODY = "its service tells nobody how much of the plan is used";
 
 /** Why a service told nothing, in words of our own. */
 class Refused extends Error {}
 
 /** What the service says of the plan that `thing` is signed in to. */
 async function tell(asked: Asked, ctx: Ctx<PiRoamPrincipal>): Promise<Told & { readonly account: string }> {
-	const { url, headers, account, read } = SOURCES[asked.type]!;
 	const provider = await providerOf(asked, ctx);
 	const { method, status } = provider.info.value;
 	if (method !== "oauth") throw new Refused("it is signed in without a plan");
 	if (await isConfigured(asked, ctx)) throw new Refused(CLOSED);
 	if (status !== "signedIn") throw new Refused("nobody is signed in");
+	const source = SOURCES[asked.type];
+	if (source === undefined) throw new Refused(TELLS_NOBODY);
+	const { url, headers, account, read } = source;
 	// Pi Roam refuses it for a configured one too, so a sign-in never goes to a service it isn't for.
 	const allowed = await withTicks(provider, "use")
 		?.authorize({}, ctx)

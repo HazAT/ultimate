@@ -4,6 +4,7 @@ import { unmarked } from "../shared/first-words.ts";
 import {
 	type Branch,
 	type BranchId,
+	NO_BACKGROUND,
 	type QueueItem,
 	type RepositoryId,
 	type RepositorySettings,
@@ -59,7 +60,7 @@ export const isAtWork = ({ state, session, problem, cleanup }: BranchRow) =>
 export const AWAY_KEPT = `${AWAY}. It is tried again`;
 
 export function settingsOf(row: Pick<RepositoryRow, keyof RepositorySettings>): RepositorySettings {
-	const { folder, target, checks, setup, isolate, worktrees, prefix, push, preview, after, files } = row;
+	const { folder, target, checks, setup, isolate, worktrees, prefix, push, preview, after, files, background } = row;
 	return {
 		folder,
 		target,
@@ -72,6 +73,7 @@ export function settingsOf(row: Pick<RepositoryRow, keyof RepositorySettings>): 
 		preview,
 		after,
 		files: files ?? [],
+		background: background ?? NO_BACKGROUND,
 	};
 }
 

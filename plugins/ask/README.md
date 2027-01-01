@@ -12,6 +12,8 @@ chat sees the question, the answer and who gave it. What only a person can do, a
 - **Send** becomes **Undo** for 3 seconds. Hold it for a second to send at once. Closing the page changes nothing: the answer goes once the time is over.
 - **Dismiss** closes it without an answer. The agent reads that with its next message. You can open the card again and still answer.
 - **Several people asked:** the first answer closes it for all. Whoever wasn't asked sees who is.
+- **Asked while you are hands-off:** a card for you alone, from a chat of a project whose goal is hands-off for you, still comes to you, and that project's @ultimate is told of it. Its answer
+  in your place closes it, says so on the card, and comes to the agent from Questions, not in your name ([Goals](../goals/README.md)).
 - **Written in the chat instead:** a message to the agent from somebody who was asked closes the card, whatever it says. The agent is told to take it as the
   answer or to ask anew. In @ultimate's chat, where several questions may be open, it is only reminded of them. A message sent just before the card
   appeared closes it too.
@@ -19,7 +21,8 @@ chat sees the question, the answer and who gave it. What only a person can do, a
   you typed and the files that had arrived stay.
 - **Your draft** is yours alone, and is there on your other devices too. If the card closes while you type, your words stay below it to copy.
 - **Keys:** 1–9 or an option's letter chooses, ↑ and ↓ move, Enter goes on or sends, Shift+Enter sends at once, `/` goes to the note, Esc clears an answer. While Undo
-  fills, Esc or `u` takes the answer back. The newest open card takes them, while no field has the focus. In the note, Enter breaks a line and Ctrl or ⌘ with Enter sends.
+  fills, Esc or `u` takes the answer back. The newest open card takes them, while no field has the focus. In each field, the note too, Enter goes on or sends and Shift+Enter breaks a line, on a phone's keyboard too.
+  A card whose open question wants words takes the focus as it comes, unless somebody types elsewhere or it is a phone: words typed or dictated next, and the Enter after them, answer it.
 
 ## For agents
 
@@ -31,6 +34,7 @@ The tool `ask`, called directly: `ask({ text, questions, images?, to? })`. It en
 - **`to`** are people's ids. Left out, Pi Roam chooses: those with a role of their own at the place, owners only where there are none.
 - **One open question per conversation:** the next takes its place, and an answer to the old one still arrives, marked as such. @ultimate keeps several.
 - **To take one back:** `tools.pi__things__workspace__withdraw({ request })`.
+- **Asked twice:** where something already waits for the people a new card or to-do is for, the classifier of [the functions](../functions/README.md) is asked whether it is the same matter (`repeats`). If so, the call is refused once with what waits: the agent's own questions with their request to take back, the others with their chat's name. The same call again goes. What waits counts from the agent's own chat, but its own question where the new one replaces it, and from every chat that is no Private one and that everybody who reads the agent's chat may read: the Inbox of each person in `to`, or where it is left out, of everybody who may write in the chat. A note waits for nobody. Without a classifier model nothing is refused.
 - **Main conversations only.** A subagent puts its question into its report.
 - **Pi Roam's own `ask`** is refused where this one is given. The switch "Questions" under Agent tools turns this one off for a place, and Pi Roam's works again there.
 
@@ -49,13 +53,16 @@ Inbox's History, also once their role is gone.
 
 The tool `ask_to_do({ title, why, command?, sees?, folder?, machine?, message?, chat?, note?, to? })`, called directly. It doesn't end the run, several stand side by side, and a message in the chat closes none.
 
-- **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal in a tab beside the chat and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**. **Done quietly** closes any of them as done without waking the agent; a small line below the keys says so. Above the keys a field takes words for the agent: they go with Dismiss or Done (with Done quietly too, read only when the agent looks), stand in the closed card for its readers, and wait on that device, across a reload, until they are sent.
+- **The card**, in the chat and in the Inbox, has in one frame what to do and why, the whole command, the machine and the folder, and what the agent will get. In the chat it folds to a line once nobody has to do it any more. **Run** opens a terminal in a tab beside the chat and runs the command in it. **Already done** and **Dismiss** close it. Without a command there is **Done**. **Done quietly** closes any of them as done without waking the agent; a small line below the keys says so. Above the keys a field takes words for the agent: they go with Dismiss or Done (Enter in the field is Done, or Already done; Shift+Enter breaks a line) (with Done quietly too, read only when the agent looks), stand in the closed card for its readers, and wait on that device, across a reload, until they are sent.
 - **Nothing runs before somebody presses Run**, and it runs once: who presses first has it, everybody else sees who that is. If the machine's name or the folder is another one by then, nothing runs and the card shows the new one.
   If the server is cut off in the moment it starts, it never starts a second time by itself: where its terminal is gone, the card and the agent say that nobody knows how it ended.
 - **The terminal** is a program of its own on that machine. Its tab stands below the chat, where Pi Roam's Terminals open, and is moved, resized and closed as theirs; on a phone it is a tab like theirs too. From the Inbox, Run goes to the chat.
   With the tab closed, the page reloaded or the server restarted, it goes on, and "Show terminal" in the card brings it back. Only **End it** at its foot, pressed twice, ends it. It can be looked at for 10 minutes after its end.
   Several stand in the one tab, each by its name at the top, as far as they were opened on that device.
   On a phone a line to type in stands below it, hidden as a password field until its eye is pressed, with the keys a phone lacks. The last web address it shows is a link.
+- **A command written into `why` instead of `command`** gets its Run key all the same (`todo-command.ts`): a single block of a shell is taken as it stands. Where the words may ask for a command in another way, code in a line or "run" among them, [the function `command`](../functions/README.md) picks it out,
+  where a model is chosen, after a classifier said it is for a terminal, where there is one; what it answers counts only where each line stands in the words as written, so it invents nothing. The agent hears which command the card runs, and where. It gets `sees: ending` where the command looks like a sign-in or a key, else `output`. Not for a note or a message for another chat.
+  It runs where the agent works, also where the words name another computer: the card says where, and whoever reads it may dismiss it.
 - **A message for another chat** (`message`, `chat`) shows whole in the card, with that chat's name. **Put in chat** opens the chat with the text in its message box, below what somebody had typed there; pressed again it adds no second copy.
   Nothing is sent by that press: whoever sends it there, as it is or changed, says it in their own name, so it counts as their words, also where an owner's own message is asked for.
   `chat` is `@ultimate` (the project's), `global` (the one above all projects) or a session's id. A to-do has a command or a message, not both: each is done with a press of its own.

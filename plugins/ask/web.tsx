@@ -158,7 +158,7 @@ function InboxCard({ request, input }: RequestFormProps<Asked, Static<typeof Ask
 function Answered({ entry, committed }: EntryRendererProps<AnswerData>) {
 	const { t } = useMessages(messages);
 	const labelOf = useLabels();
-	const { ask, reply, questions } = entry.data;
+	const { ask, reply, questions, by, for: away } = entry.data;
 	const words = reply.answers.map(({ question, answer }) => {
 		const asked = questions.find(({ text }) => text === question);
 		return [answer]
@@ -170,7 +170,9 @@ function Answered({ entry, committed }: EntryRendererProps<AnswerData>) {
 	return (
 		<div className={styles.reply} data-ask-reply={ask} data-ultimate-event="">
 			<Back />
-			<span>{t("answered", author?.kind === "person" ? author.name : "")}</span>
+			<span>
+				{by && away ? t("answeredFor", by, away) : t("answered", author?.kind === "person" ? author.name : "")}
+			</span>
 			<span className={styles.gist}>
 				{[...words, ...(reply.note === undefined ? [] : [reply.note])].join(" · ")}
 			</span>

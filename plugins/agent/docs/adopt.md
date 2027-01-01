@@ -131,7 +131,7 @@ First write one more memory, a fact with the slug `adopted-<name>`, the name in 
 summary of this conversation that is what remains, and a later pass starts from it. Then tell whoever asked, in this order and short:
 
 1. What the memory has now that it hadn't: how many came over, were merged and left out, and those that spoke against one here.
-2. The extensions and surfaces to rebuild, the most useful first: what each did, the decisions that shaped it, its size in words. Then what is here
+2. The extensions and surfaces to rebuild, the most useful first: what each did, the decisions that shaped it, its size by complexity, in words. Then what is here
    already, and what you would drop.
 3. What was still open, which settings or landing checks differ, and what you couldn't read or are unsure of.
 4. Which one you would rebuild first. Once somebody says yes, each is a branch of its own, with what you found in its brief and the folder of its old

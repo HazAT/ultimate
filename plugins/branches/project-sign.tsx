@@ -57,21 +57,25 @@ type SignProps = {
 	readonly look: ProjectLook;
 	/** Of one that isn't open, beside one that is. */
 	readonly quiet?: boolean;
+	/** A tile of a group's sign: as large as its place there, its colour alone where it has no icon. */
+	readonly small?: boolean;
 };
 
-export function ProjectSign({ name, look: { hue, icon }, quiet = false }: SignProps) {
+export function ProjectSign({ name, look: { hue, icon }, quiet = false, small = false }: SignProps) {
 	const [broken, setBroken] = useState<string>();
 	const address = icon === null || icon === broken ? undefined : `data:image/svg+xml,${encodeURIComponent(icon)}`;
+	const letters = small ? null : lettersOf(name);
 	return (
 		<span
 			aria-hidden
 			className={styles.sign}
 			data-quiet={quiet ? "" : undefined}
+			data-small={small ? "" : undefined}
 			data-ultimate-project-sign={address === undefined ? "letters" : "icon"}
 			style={{ "--hue": hue } as CSSProperties}
 		>
 			{address === undefined ? (
-				lettersOf(name)
+				letters
 			) : (
 				<>
 					{icon !== null && isDrawn(icon) ? null : (

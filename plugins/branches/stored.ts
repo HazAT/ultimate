@@ -19,6 +19,8 @@ import {
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
 import { Step, Steps } from "../shared/steps.ts";
 import {
+	Background,
+	BackgroundRun,
 	Branch,
 	BranchHue,
 	BranchId,
@@ -34,7 +36,7 @@ import {
 	Waits,
 	WhoInput,
 } from "./contract.ts";
-import { Said } from "./own.ts";
+import { LastChecks, Said } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 
 /** What an owner may change of a repository. */
@@ -49,6 +51,7 @@ const SETTINGS = {
 	preview: str(),
 	after: str(),
 	files: arr(str()),
+	background: Background,
 };
 /** A repository as its owner set it up, with the git folder all its worktrees share. */
 const REPOSITORY = { folder: str(), common: str(), ...SETTINGS };
@@ -70,7 +73,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 22, // files for coordinators
+	version: 24, // resting
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -109,6 +112,8 @@ export const BranchesStore = branchesPlugin.local("store", {
 		repository: method(obj({ repository: RepositoryId }), union([StoredRepository, nul()])),
 		/** The branches being started or landed now, in every repository. */
 		underWay: method(obj({}), arr(obj({ title: str(), session: SessionId }))),
+		/** Whether the branch of `session` is at work and nothing wakes it once the run of its main conversation ends. */
+		resting: method(obj({ session: SessionId }), bool()),
 		/** Keeps a new repository and makes the plugin's folder for it. */
 		add: method(obj({ repository: RepositoryId, ...REPOSITORY })),
 		/** Changes the fields given, and keeps that `by` changed those that differ. Refused where a list given isn't as in `from` any more. */
@@ -127,8 +132,15 @@ export const BranchesStore = branchesPlugin.local("store", {
 				preview: opt(SETTINGS.preview),
 				after: opt(SETTINGS.after),
 				files: opt(SETTINGS.files),
+				background: opt(SETTINGS.background),
 			}),
 		),
+		/** A repository's background runs, newest first. */
+		backgroundRuns: queries(BackgroundRun, { ofRepository: obj({ repository: RepositoryId }) }),
+		/** Queues a run of the background checks, asked for by `why`; one that waits or runs already is answered. */
+		checkNow: method(obj({ repository: RepositoryId, why: str() }), BackgroundRun),
+		/** How a repository's newest background run stands, with its logs; `null`: none ran. */
+		lastChecks: method(obj({ repository: RepositoryId }), union([LastChecks, nul()])),
 		/** The branch call `call` of session `startedBy` started. */
 		started: method(obj({ startedBy: SessionId, call: str() }), union([Branch, nul()])),
 		/** Records a branch and starts it; the same call again answers the branch it made. */

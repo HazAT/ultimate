@@ -30,6 +30,7 @@ import {
 	storedOf,
 	submittedOf,
 } from "./rows.ts";
+import { runOf, runsOf } from "./store-background.ts";
 import type { Store } from "./store-context.ts";
 import type { Reports } from "./store-reports.ts";
 import type { BranchesStore } from "./stored.ts";
@@ -44,6 +45,8 @@ type Reads =
 	| "branches"
 	| "queue"
 	| "landings"
+	| "backgroundRuns"
+	| "lastChecks"
 	| "record"
 	| "repository"
 	| "underWay"
@@ -60,7 +63,7 @@ type Reads =
 	| "note";
 
 export function reads(
-	{ self, repositories, branches, changes, submissions, chats, notes, hues, landings, outputs }: Store,
+	{ self, repositories, branches, changes, submissions, chats, notes, hues, landings, outputs, background }: Store,
 	{ whereOf }: Pick<Reports, "whereOf">,
 ): Pick<Members, Reads> {
 	return {
@@ -80,6 +83,7 @@ export function reads(
 					"preview",
 					"after",
 					"files",
+					"background",
 				],
 			},
 			{
@@ -126,6 +130,25 @@ export function reads(
 				settled: ({ repository }: { repository: RepositoryId }) => loggedIn(repository, 0),
 			},
 		),
+		backgroundRuns: self.queries(
+			background,
+			{ map: runOf },
+			{ ofRepository: ({ repository }: { repository: RepositoryId }) => runsOf(repository) },
+		),
+		lastChecks: ({ repository }, ctx) =>
+			self.tx(async (tx) => {
+				const [row] = (await tx.page(background, runsOf(repository), 1)).items;
+				if (row === undefined) return null;
+				const { state, why, commit, reason, queuedAt, endedAt, logs } = row;
+				const steps = row.steps.map(({ kind, command, state, took }, at) => ({
+					kind,
+					command,
+					state,
+					took,
+					log: logs.find((file) => file.endsWith(`-${at}.log`)) ?? "",
+				}));
+				return { state, why, commit, reason, queuedAt, endedAt, steps };
+			}, ctx),
 		record: ({ repository, submission }, ctx) =>
 			self.tx(async (tx) => {
 				const row = await tx.get(submissions, { submission });

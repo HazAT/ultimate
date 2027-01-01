@@ -201,6 +201,12 @@ const SETTINGS = {
 		),
 	),
 	setup: opt(described(RepositoryFields.setup, "The whole list of commands that run first in every new worktree")),
+	background: opt(
+		described(
+			RepositoryFields.background,
+			"Background checks: no landing waits for them. They run on the target's newest commit while the lander is idle, `every` so many hours (0: not by the clock; only once something landed) and after so many `landings` (0: not for them; 1: after each), and wake you when they begin to fail. `checks` is their whole list, as `checks` above; `quiet`: minutes of silence before you get a note (1 to 600, default 5). To move a check here, give both lists whole. The tool `ultimate__branches__repository__check_now` runs them at once",
+		),
+	),
 	add: opt(
 		described(
 			RepositoryFields.add,

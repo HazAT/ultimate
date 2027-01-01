@@ -54,6 +54,10 @@ export const switched = (settings: Settings, on: Readonly<Record<string, boolean
 /** Why a kind's model isn't asked until `until`: it failed several times in a row. */
 const Pause = obj({ kind: Kind, until: num(), why: str() });
 
+/** How often each rule of `../shared/rule.ts` fired in sessions below, by its name, with its newest lines. */
+export const Fired = map(obj({ count: int(), lines: arr(obj({ at: num(), line: str() })) }));
+export type Fired = Static<typeof Fired>;
+
 /** A file of the project's repository that says a function. */
 export const OwnFunction = obj({
 	/** The file's, without its ending; a shipped function's when it adds to that one. */
@@ -77,7 +81,7 @@ export const FunctionsKind = functionsPlugin.thing("tools", {
 	make: { atLeast: editor, for: "people" },
 	appliesOnlyBelow: true,
 	placeAtLeast: { people: editor, agents: admin },
-	state: { settings: Settings, pauses: arr(Pause) },
+	state: { settings: Settings, pauses: arr(Pause), fired: Fired },
 	methods: {
 		/** The project's own, as they landed. */
 		own: method(obj({}), Own),
@@ -90,7 +94,7 @@ export const FunctionsKind = functionsPlugin.thing("tools", {
 	ticks: {
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["settings", "pauses", "own", "classifiers"],
+			gives: ["settings", "pauses", "fired", "own", "classifiers"],
 			atLeast: viewer,
 		},
 		use: { label: messages.message("tickUse"), for: "agents", gives: ["settings"], atLeast: viewer },

@@ -29,7 +29,9 @@ export type BranchNews =
 	| { readonly kind: "not-started"; readonly title: string; readonly reason: string; readonly output: string }
 	/** From a branch at work, for its starter; both names empty for one not to be named there. It wakes nobody. */
 	| (Named & { readonly kind: "note"; readonly text: string })
-	| { readonly kind: "message"; readonly text: string };
+	| { readonly kind: "message"; readonly text: string }
+	/** What the background checks did: `failed` wakes @ultimate, the others are notes. */
+	| { readonly kind: "background"; readonly failed: boolean; readonly text: string };
 
 type News<K extends BranchNews["kind"]> = Omit<Extract<BranchNews, { readonly kind: K }>, "kind">;
 
@@ -122,11 +124,18 @@ const KINDS: Readonly<Record<string, BranchNews["kind"]>> = {
 	again: "again",
 	kept: "kept",
 	note: "note",
+	background: "background",
+	"background-note": "background",
 };
 
 /** What the report with `id` tells. */
 export const newsKindOf = ({ id }: { readonly id: string }): BranchNews["kind"] =>
 	KINDS[id.replace(ASIDE, "").split(":")[0]!] ?? "message";
+
+/** How the message that the background checks failed begins. */
+export const BACKGROUND_FAILED = "The background checks failed on ";
+/** Goes before the id of what the background checks tell as a note. */
+export const BACKGROUND_NOTE = "background-note:";
 
 const NAMED = '^The branch "([\\s\\S]*?)" ';
 const SESSION = `${NAMED}\\(session (\\S*)\\) `;
@@ -143,6 +152,7 @@ type Kind = BranchNews["kind"];
 const READERS: { readonly [K in Kind]: (text: string) => BranchNews | undefined } = {
 	task: (text) => ({ kind: "task", text }),
 	message: (text) => ({ kind: "message", text }),
+	background: (text) => ({ kind: "background", failed: text.startsWith(BACKGROUND_FAILED), text }),
 	landed: (text) => {
 		const [found, title = "", session = "", target = "", sha = "", rest = ""] = LANDED.exec(text) ?? [];
 		if (found === undefined) return undefined;
