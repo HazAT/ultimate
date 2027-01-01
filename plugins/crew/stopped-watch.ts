@@ -71,7 +71,7 @@ const Row = {
 	state: str<State>(),
 	at: EpochMs,
 };
-const Table = crewPlugin.table("stopped-cards", { version: 1, columns: Row, key: ["id"] });
+export const Table = crewPlugin.table("stopped-cards", { version: 1, columns: Row, key: ["id"] });
 // As the members take it: a table's json column is no schema of a call.
 const Card = obj({ ...Row, requests: arr(str<RequestId>()), input: StoppedAgentsInput });
 type Card = Static<typeof Card>;

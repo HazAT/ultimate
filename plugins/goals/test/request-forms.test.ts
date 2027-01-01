@@ -8,6 +8,7 @@ import { AskRequest } from "../../ask/contract.ts";
 import { DoRequest, NoteRequest, PluginRunRequest, RunRequest } from "../../ask/todo.ts";
 import { ReportRequest } from "../../automations/report.ts";
 import { LandingApproval, StoppedRequest } from "../../branches/request.ts";
+import { StoppedAgents } from "../../crew/stopped-request.ts";
 import { Proposal } from "../contract.ts";
 
 /** What Pis have stored. A line here never changes: a changed schema gets a higher version, `migrate`, and a line of its own. */
@@ -21,6 +22,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.automations.report 1": "ba0cc59271a7c117:771c84358225172c",
 	"ultimate.branches.landing 3": "0b4198c71cc4c97c:baa283d15d59bf94",
 	"ultimate.branches.stopped 1": "d99f640b0e86f2ba:baa283d15d59bf94",
+	"ultimate.crew.stopped-agents 1": "da8f47aba360784a:baa283d15d59bf94",
 	"ultimate.goals.proposal 1": "2bf2d1ae2e40e405:baa283d15d59bf94",
 };
 
@@ -34,6 +36,7 @@ it("raises a request type's version with its schemas", () => {
 		ReportRequest,
 		LandingApproval,
 		StoppedRequest,
+		StoppedAgents,
 		Proposal,
 	];
 	for (const { name, version, fingerprint } of types)
