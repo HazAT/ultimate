@@ -41,6 +41,9 @@ export const FILES = {
 		'for (let at = 1; at <= 900; at++) console.log(`2026-11-${String((at % 30) + 1).padStart(2, "0")}T08:14:02Z  invoice INV-2026-${String(at).padStart(6, "0")}  customer 48-${20000 + at}-DE  total ${(at * 1234.56).toLocaleString("de-DE")} EUR`);\n',
 	"src/billing/invoices/recalculate-totals-with-reverse-charge.mjs":
 		"export const total = (lines) => lines.reduce((sum, { amount, quantity }) => sum + amount * quantity, 0);\n",
+	// The background check: it fails before the last landing begins, so the lander's row shows both.
+	"links.mjs":
+		'import { execFileSync } from "node:child_process";\nimport { writeFileSync } from "node:fs";\n// Lets the branch that lands last know that this ran.\nwriteFileSync(`${execFileSync("git", ["rev-parse", "--git-common-dir"], { encoding: "utf8" }).trim()}/links-checked`, "");\nconsole.error("3 links in the customer portal point nowhere: /invoices/archive, /help/vat, /terms/2025");\nprocess.exit(1);\n',
 	".pi/specialists/tax-adviser.md": "---\nname: Tax adviser\ndescription: VAT, reverse charge and the tax rules of Germany, Austria and Switzerland\nsign: chart\ntools: read, bash\n---\nYou answer questions of tax law about invoices, with the paragraph that says so.\n",
 	".pi/specialists/translator.md": "---\nname: Translator\ndescription: Letters to customers in German, French and Italian\nsign: book\ntools: read, bash\n---\nYou translate letters to customers, and keep their amounts and dates as they are.\n",
 };
@@ -267,6 +270,8 @@ export const BUSY = [
 			// After the two that land: the lander lands one at a time, and this one's check takes as long as the lab runs.
 			// The harness refuses a loop that sleeps once, and lets the same call run when made again.
 			...Array.from({ length: 2 }, () => ({ calls: [bash("until [ $(git log main --oneline | grep -cE 'Count the tax|Continue an export') = 2 ]; do sleep 1; done")] })),
+			// And after the background check that fails.
+			...Array.from({ length: 2 }, () => ({ calls: [bash('until [ -e "$(git rev-parse --git-common-dir)/links-checked" ]; do sleep 1; done')] })),
 			{ calls: [bash(`printf '%s\\n' 'setTimeout(() => {}, ${LONG * 1000});' > check.mjs && git commit -qam 'Check VAT numbers' && git log --oneline | head -3`)] },
 			{ calls: [submit("None")] },
 			{ say: "Submitted." },
@@ -304,6 +309,7 @@ export const BUSY = [
 			{ say: "Thank you, I use that." },
 		],
 	},
+	{ match: /The background checks failed on main at/, steps: () => [{ say: "The background link check fails on main: 3 links of the customer portal point nowhere. It doesn't hold up the landing under way." }] },
 	{ match: new RegExp(`"(${LANDS}|${NOTES})"[^\\n]* landed on`), steps: ([, title]) => [{ say: `**${title}** is on main.` }] },
 	{ match: new RegExp(`"${STUCK}"[^\\n]* stopped before`), steps: () => [{ say: `**${STUCK}** stands still: the account has reached its spending limit. It goes on once you raise it.` }] },
 	{ match: new RegExp(`"${ASSESSED}"[^\\n]* concluded`), steps: () => [{ say: "One ledger for all three countries is possible, **Austria first**. The report has two decisions for you." }] },

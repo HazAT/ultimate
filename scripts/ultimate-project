@@ -13,6 +13,7 @@ const { values: args } = parseArgs({
 		minutes: { type: "string", default: "30" },
 		setup: { type: "string", multiple: true, default: [] },
 		push: { type: "string", default: "" },
+		background: { type: "string", multiple: true, default: [] },
 		model: { type: "string", default: "Radius/claude-haiku-5-5" },
 		status: { type: "string" },
 	},
@@ -34,6 +35,9 @@ async function make(ctx) {
 	const place = withTicks(await ctx.get(Workspace, { workspace }), "make");
 	const checks = args.check.map((command) => ({ command, minutes: Number(args.minutes) }));
 	const repository = { folder: args.folder, target: args.target, checks, setup: args.setup, push: args.push };
+	// Background checks run after each landing; without any given, those there stay.
+	if (args.background.length > 0)
+		repository.background = { checks: args.background.map((command) => ({ command, minutes: Number(args.minutes) })), landings: 1 };
 	// One that is there already is brought in line.
 	const own = async (Kind, name, input) => {
 		try {
@@ -51,7 +55,7 @@ async function make(ctx) {
 }
 
 if (args.status === undefined && (args.name === undefined || args.folder === undefined))
-	throw new Error("usage: ultimate-project --name <name> --folder <repository> [--check <command>]… [--minutes <each check's limit>] [--setup <command>]… [--push <remote>] [--model <provider>/<model>] | --status <project name>");
+	throw new Error("usage: ultimate-project --name <name> --folder <repository> [--check <command>]… [--minutes <each check's limit>] [--setup <command>]… [--background <command>]… [--push <remote>] [--model <provider>/<model>] | --status <project name>");
 const browser = await chromium.launch({ executablePath: CHROMIUM, headless: true });
 let token;
 try {

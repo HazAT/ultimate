@@ -113,7 +113,7 @@ export const messages = shellPlugin.messages({
 		waitForYou: (count: number) => `${count} ${count === 1 ? "waits" : "wait"} for you`,
 		ultimateWorks: "Ultimate working",
 		landerWorks: "landing",
-		backgroundFailed: "background failed",
+		backgroundFailed: "background checks failed",
 		coordinatorsWork: (count: number) =>
 			count === 0 ? "" : `${count} ${count === 1 ? "coordinator" : "coordinators"} working`,
 		specialistsWork: (count: number) =>
@@ -268,7 +268,7 @@ export const messages = shellPlugin.messages({
 		waitForYou: (count: number) => `${count} ${count === 1 ? "wartet" : "warten"} auf dich`,
 		ultimateWorks: "Ultimate arbeitet",
 		landerWorks: "landet",
-		backgroundFailed: "Hintergrund gescheitert",
+		backgroundFailed: "Hintergrundprüfungen gescheitert",
 		coordinatorsWork: (count: number) =>
 			count === 0 ? "" : `${count} ${count === 1 ? "Koordinator arbeitet" : "Koordinatoren arbeiten"}`,
 		specialistsWork: (count: number) =>
