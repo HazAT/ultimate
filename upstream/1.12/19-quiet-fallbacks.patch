@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Fri, 1 Jan 2027 21:20:25 +0100
+Subject: [PATCH] fix(chord): a fallback is reported only for a gap in a
+ translation
+
+A page in a language that a plugin isn't translated into logged one
+`fallback` report per key of that plugin: about seventy console errors per
+load in French with a few plugins written in English and German. Nothing is
+missing there. A fallback is now reported only where a catalog of the
+namespace earlier in the reader's chain (contributed or the plugin's own)
+lacks the key; a `pt-BR` reader of a namespace with a `pt` catalog alone, or
+a `ja` reader of one without Japanese, reports nothing.
+---
+ packages/chord/docs/design.md                 |  7 ++++---
+ packages/chord/docs/i18n/book.md              |  3 ++-
+ packages/chord/src/surfaces/messages.ts       | 13 +++++++++++--
+ packages/chord/test/surfaces/messages.test.ts | 13 +++++++------
+ 4 files changed, 24 insertions(+), 12 deletions(-)
+
+diff --git a/packages/chord/docs/design.md b/packages/chord/docs/design.md
+index 97cbaf747d..4edb4a18fe 100644
+--- a/packages/chord/docs/design.md
++++ b/packages/chord/docs/design.md
+@@ -4923,9 +4923,10 @@ draft.notice = messages.message("saved", note.title, note.at);   // { namespace:
+   a nested plain `t` or `formatTime` follows it), and outside one in the first catalog (servers, tests, logs). No
+   module-level current language: one process runs many hosts, and a server renders per recipient.
+ - **Rendering a key:** down the language's chain (`pt-BR`, `pt`): the host's `Translations` catalog for the namespace
+-  and locale, else the plugin's own; else the first catalog. Each key found further down is reported (`fallback`), a
+-  contributed message that throws is reported (`failed`, naming its plugin) and the chain goes on (use sites guard
+-  contributions, §17).
++  and locale, else the plugin's own; else the first catalog. Each key found further down is reported (`fallback`),
++  where a catalog of the namespace earlier in the chain lacks it: a namespace not translated into the language has no
++  gap, and reports nothing. A contributed message that throws is reported (`failed`, naming its plugin) and the chain
++  goes on (use sites guard contributions, §17).
+ - **A message of any namespace** (ERNDL-1320): a page renders other plugins' messages (a denial's, a tick's label, an
+   author line) with `renderMessage(message, language)`: the bound `t.render` over the declaration the namespace's
+   `defineMessages` made (its own catalogs and its first, `MessagesSource`), which its first entry in `t.translations`
+diff --git a/packages/chord/docs/i18n/book.md b/packages/chord/docs/i18n/book.md
+index e6652c2414..826750bf67 100644
+--- a/packages/chord/docs/i18n/book.md
++++ b/packages/chord/docs/i18n/book.md
+@@ -112,7 +112,8 @@ export default defineFacet((_host, self) => {
+ - `MessagesOf<typeof t>` gives a translation plugin the exact keys and signatures to fill, from the plugin it
+   translates (an imported type, erased at build).
+ - A catalog may be partial: a missing key falls back to the plugin's own catalog for that language's base (`pt-BR` to
+-  `pt`), then to the first catalog (`en`), key by key. A fallback is reported once in the logs, so gaps are visible.
++  `pt`), then to the first catalog (`en`), key by key. A fallback is reported once in the logs, so gaps are visible;
++  a namespace not translated into the language at all has no gaps, and its fallbacks aren't reported.
+ - Two contributions for the same namespace and locale: the first by plugin name wins, the other is reported (the
+   registry rule for conflicts).
+ - A plugin's own catalogs are its built-in contributions; a translation plugin can also override one of them (a
+diff --git a/packages/chord/src/surfaces/messages.ts b/packages/chord/src/surfaces/messages.ts
+index a74f3f0ea7..9ff9656dd6 100644
+--- a/packages/chord/src/surfaces/messages.ts
++++ b/packages/chord/src/surfaces/messages.ts
+@@ -164,9 +164,18 @@ function renderKey(
+ 	});
+ }
+ 
+-/** `text`, found at `index` in `language`'s chain (its length: the first catalog), a fallback reported past the first. */
++/**
++ * `text`, found at `index` in `language`'s chain (its length: the first catalog), a fallback reported past the first
++ * where a catalog of the namespace before it lacks the key: a gap in a translation. A namespace with no catalog that
++ * far down the chain isn't translated into the language, nothing is missing, and none is reported (a page in French
++ * would report each key of every plugin not translated into French).
++ */
+ function found(language: Language, source: MessagesSource, key: string, index: number, text: string): string {
+-	if (index > 0) {
++	const contributed = language.translations.catalogs.get(source.namespace);
++	const lacked = language.chain
++		.slice(0, index)
++		.some((locale) => source.own.has(locale) || contributed?.has(locale) === true);
++	if (lacked) {
+ 		const used = language.chain[index];
+ 		language.report({ kind: "fallback", namespace: source.namespace, locale: language.locale, key, used });
+ 	}
+diff --git a/packages/chord/test/surfaces/messages.test.ts b/packages/chord/test/surfaces/messages.test.ts
+index 3cc220bc88..28cb9e6892 100644
+--- a/packages/chord/test/surfaces/messages.test.ts
++++ b/packages/chord/test/surfaces/messages.test.ts
+@@ -135,9 +135,13 @@ describe("rendering in a language", () => {
+ 		expect(reports).toEqual([]);
+ 	});
+ 
+-	it("falls back to the first catalog when no catalog of the chain has the key", () => {
++	it("falls back to the first catalog when no catalog of the chain has the key, reported only for a gap", () => {
+ 		const reports: MessagesReport[] = [];
+ 		expect(notes.in(language("ja", [], reports))("newNote")).toBe("New note");
++		expect(notes.in(language("pt-BR", [], reports))("newNote")).toBe("Nova nota");
++		expect(reports).toEqual([]);
++		const partial = [{ namespace: "notes", locale: "ja", messages: { empty: "ノートなし" } }];
++		expect(notes.in(language("ja", partial, reports))("newNote")).toBe("New note");
+ 		expect(reports).toEqual([
+ 			{ kind: "fallback", namespace: "notes", locale: "ja", key: "newNote", used: undefined },
+ 		]);
+@@ -259,7 +263,7 @@ describe("a message of any namespace (renderMessage)", () => {
+ 		);
+ 	});
+ 
+-	it("falls back down the chain to the first catalog, never to a pack that sorts first, reported", () => {
++	it("falls back down the chain to the first catalog, never to a pack that sorts first, a gap reported", () => {
+ 		const reports: MessagesReport[] = [];
+ 		const french: Translation = { namespace: "stamped", locale: "fr", messages: { title: "Notes (fr)" } };
+ 		const partial: Translation = { namespace: "stamped", locale: "de-AT", messages: {} };
+@@ -267,10 +271,7 @@ describe("a message of any namespace (renderMessage)", () => {
+ 		expect(renderMessage(stamped.message("title"), austria)).toBe("Notizen");
+ 		const japan = page("ja", { "@a/fr": [french], "@b/stamped": stamped.translations }, reports);
+ 		expect(renderMessage(stamped.message("title"), japan)).toBe("Notes");
+-		expect(reports).toEqual([
+-			{ kind: "fallback", namespace: "stamped", locale: "de-AT", key: "title", used: "de" },
+-			{ kind: "fallback", namespace: "stamped", locale: "ja", key: "title", used: undefined },
+-		]);
++		expect(reports).toEqual([{ kind: "fallback", namespace: "stamped", locale: "de-AT", key: "title", used: "de" }]);
+ 	});
+ 
+ 	it("reports a contributed message that throws and goes on down the chain, as `t` does", () => {
+-- 
+2.56.1
+
