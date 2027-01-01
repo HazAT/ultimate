@@ -16,6 +16,9 @@ const HELP = `lab <command>, JSON on stdout. A command takes this worktree's new
                                 functions answered by Haiku and Jev as on a real Pi (README.md, "A real model")
   look [place] [options]        opens a page as people see it: pictures, errors, steps (\`lab help look\`)
   check [flow…]                 the main flows, as a table; exit 1 when one fails
+  fuzz [--as Owner,Participant,Viewer] [--minutes 3] [--rounds 1] [--out <folder>]
+                                Bombadil walks the pages at random as each person, each run on a fresh lab of its own, and
+                                holds them to fuzz-spec.js; exit 1 when it found something (README.md, "Fuzz")
   preview [place] [--title <words>] [--hours 24]
                                 an address for the owner's own devices to try the lab; prints its link (README.md, "Preview")
   apply                         loads an edit of plugins/ into the lab's Pi
@@ -141,6 +144,14 @@ const COMMANDS = {
 		const { check } = await import("./check.mjs");
 		await (await import("./turns.mjs")).browserTurn();
 		return (await check(lab, positionals)) ? 0 : 1;
+	},
+	async fuzz() {
+		const { values } = parse({ as: { type: "string", default: "Owner,Participant,Viewer" }, minutes: { type: "string", default: "3" }, rounds: { type: "string", default: "1" }, out: { type: "string" } });
+		useClient();
+		const { fuzz } = await import("./fuzz.mjs");
+		const found = await fuzz({ people: values.as, minutes: Number(values.minutes), rounds: Number(values.rounds), out: values.out });
+		print(found);
+		return found.ok ? 0 : 1;
 	},
 	async prompt() {
 		const { values, positionals } = parse({ timeout: { type: "string", default: "120" } });

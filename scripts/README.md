@@ -9,6 +9,7 @@ costs nothing, several run side by side, and everything stays on this machine un
 scripts/lab up                      # about 25 s; prints the places: home (`/`), project, chat, ultimate
 scripts/lab look busy               # pictures on desktop and phone, light and dark: read the "sheet" picture
 scripts/lab check                   # the main flows as a table, about 5 minutes; exit 1 when one fails
+scripts/lab fuzz                    # a random walk through the pages as three people, about 10 minutes ("Fuzz")
 scripts/lab apply                   # after an edit in plugins/
 scripts/lab down                    # ends it and removes everything
 ```
@@ -136,6 +137,26 @@ The `claude` command of a lab is a stand-in too (`plugins/claude-code/test/fake-
   `lab prompt new 'MACHINE Lab container /home/lab uname -a'` lets an agent work there.
 - `lab log` is the server's log, `lab log model` what the model was asked. `lab run roam-e2e --model scripted/scripted --prompt hi`
   runs another script of this folder against the lab's Pi.
+
+### Fuzz: pages nobody scripted
+
+```sh
+scripts/lab fuzz                                   # Owner, Participant, Viewer: 3 min each on a fresh lab, about 10 min
+scripts/lab fuzz --as Viewer --minutes 10 --rounds 2
+```
+
+[Bombadil](https://github.com/antithesishq/bombadil) clicks, types, scrolls and goes back at random as one person and holds every page it reaches to the properties
+of `lab-parts/fuzz-spec.js`: no raw envelope (`<sent`, `<sender`, …) in a message, the sidebar or the title; no console error, uncaught exception or 5xx; for a guest, nothing only an owner sees,
+and the addresses only an owner may open tried straight away; every working mark gone again within three minutes, while the walk itself starts runs of the scripted model (`WORK`, `HELPERS`,
+`START ok` …) at most every 90 s. Properties named `walk…` guard the walk: their violation means it signed out or changed the language past the blocklist, which keeps it off
+Sign out, Sign-ins, Language and Restart.
+
+- **Each run gets a lab of its own,** brought up and taken down by the command: a walk presses everything it may (it deletes, renames, switches plugins off) and leaves the lab changed for the next.
+- **It costs** about 0.5 GB for Bombadil and its Chromium, held under 4 GB, beside the lab's 1.8 GB. Never in `check.sh`, a landing's or the background checks: it takes minutes and finds what no example names.
+- **Bombadil** is the pinned release in `fuzz.mjs`, downloaded once into `~/.cache/ultimate-roam/bombadil/` and checked against the release's sha256; nothing of it is committed. It is before 1.0: a
+  newer one may break the specification, so raise the version on its own and run the command once.
+- **What it found** is in `dist/fuzz/<time>/` (`--out` names another folder): for each run `bombadil.log`, with every action and each violation with the values it read, and `trace.bin`, whose pages
+  `bombadil trace --screenshots <folder> trace.bin` writes out. The JSON on stdout counts the violations by property; exit 1 when there are any, or a run broke.
 
 ### Add your flow to the check
 
