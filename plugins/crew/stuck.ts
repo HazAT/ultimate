@@ -8,7 +8,9 @@ import {
 	epochOf,
 	type FacetHost,
 	forbidden,
+	idOf,
 	invalid,
+	isChordError,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	RolePlaces,
@@ -16,20 +18,16 @@ import {
 	sessionOf,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import {
-	AgentConversation,
-	ROOT_MAIN,
-	type SessionSummary,
-	SessionWorkspace,
-} from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { ownWorker } from "../shared/admit.ts";
-import { agentsOf } from "../shared/agents.ts";
-import { send } from "../shared/deliver.ts";
+import { agentsOf, mainOf } from "../shared/agents.ts";
 import { masked, StepReader, titleOf } from "../shared/steps.ts";
 import { stopOf } from "../shared/stopped.ts";
+import { nearest } from "../shared/things.ts";
 import { globalAt } from "./global.ts";
 import { Stuck, type StuckSession } from "./own.ts";
 import { checkOwnersRun, type Deed, projectOf, sourceRefusal } from "./read.ts";
@@ -40,7 +38,7 @@ type Host = ServerRuntime["host"];
 /** The most characters of a failure's text and of the last words. */
 const QUOTED = 300;
 /** The newest entries read for the last words. */
-const PAGE = 40;
+const PAGE = 50;
 
 const LISTS: Deed = {
 	does: "lists stopped sessions",
@@ -72,7 +70,9 @@ export function serveStuck(host: FacetHost<PiRoamPrincipal>): void {
 					runtime.value.host.root(async (root) => {
 						await checked(conversation, task, LISTS, root);
 						const found = await stuckOf(session, project, runtime.value.host, root);
-						return Promise.all(found.map((each) => quoted(each, session, runtime.value.host, root)));
+						const read = await Promise.all(found.map((each) => quoted(each, session, runtime.value.host, root)));
+						// Who reads here, and whether one is Private, can have changed while they were read.
+						return Promise.all(read.map((each) => quoted(each, session, runtime.value.host, root, false)));
 					}, ctx),
 				goOn: ({ conversation, task, sessions, cause, project, note }, ctx) =>
 					runtime.value.host.root(async (root) => {
@@ -88,7 +88,9 @@ export function serveStuck(host: FacetHost<PiRoamPrincipal>): void {
 						const went = [];
 						for (const each of chosen) {
 							const stuck = found.find((one) => one.session === each);
-							if (stuck === undefined) {
+							// Looked at again right before: it may have gone on, or stopped anew, since the list.
+							const now = stuck && (await stoppedNow(each, root));
+							if (stuck === undefined || now?.code !== stuck.code || now.since !== stuck.since) {
 								went.push({
 									session: each,
 									told: false,
@@ -96,18 +98,66 @@ export function serveStuck(host: FacetHost<PiRoamPrincipal>): void {
 								});
 								continue;
 							}
-							await send(
-								{ session: each, id: `go-on:${each}:${stuck.since}`, text: goOnText(stuck, note) },
-								{ kind: "agent", session, name: "Ultimate" },
+							const why = await sendAs(
+								session,
+								each,
+								goOnText(stuck, note),
+								`go-on:${each}:${stuck.since}`,
+								runtime.value.host,
 								root,
 							);
-							went.push({ session: each, told: true, why: "" });
+							went.push({ session: each, told: why === "", why });
 						}
 						return went;
 					}, ctx),
 			};
 		},
 		{ admit: ownWorker },
+	);
+}
+
+/** How `session` stands stopped now, by its main conversation's own row; none where it works or rests. */
+async function stoppedNow(
+	session: SessionId,
+	root: Root,
+): Promise<Pick<StuckSession, "code" | "reason" | "since" | "detail"> | undefined> {
+	const main = await mainRow(session, root);
+	const stopped = main && stopOf(main.run);
+	if (main === undefined || stopped === undefined) return undefined;
+	const since = epochOf(main.lastActivityAt);
+	if (stopped.kind === "aborted") return { code: "stopped", reason: "its run was stopped by hand", since, detail: "" };
+	const detail = main.run.kind === "failed" ? (main.run.detail ?? "") : "";
+	return { code: stopped.code, reason: `its run failed: ${stopped.why}`, since, detail };
+}
+
+/**
+ * Sends `message` to `to` as Pi Roam's agent to agent `send` of `global`'s agent does, under all its rules (its tools thing in
+ * effect, its switches, the target's); `call` places it once. Empty when sent, else why not.
+ */
+function sendAs(
+	global: SessionId,
+	to: SessionId,
+	message: string,
+	call: string,
+	host: Host,
+	root: Root,
+): Promise<string> {
+	return host.root(
+		async (as) => {
+			const row = await nearest(global, MessagesKind.name, "", as);
+			const thing = row && idOf(MessagesKind, row);
+			const network = thing && withTicks(await as.get(MessagesKind.contract, { workspace: global, thing }), "use");
+			if (network === undefined) return "your Agent to agent tools are not given here, so you can write to nobody";
+			try {
+				await network.send({ session: to, message, call }, as);
+				return "";
+			} catch (error) {
+				if (!isChordError(error, "forbidden") && !isChordError(error, "invalid")) throw error;
+				return error.message;
+			}
+		},
+		root,
+		{ principal: { kind: "worker", session: global } },
 	);
 }
 
@@ -147,19 +197,15 @@ async function stuckOf(
 		const run = (summary as SessionSummary | undefined)?.run;
 		if (run !== "failed" && run !== "stopped") continue;
 		// The summary says what the main conversation does; its own row has the detail.
-		const main = await mainRow(session, root);
-		const stopped = main && stopOf(main.run);
-		if (main === undefined || stopped === undefined) continue;
+		const stopped = await stoppedNow(session, root);
+		if (stopped === undefined) continue;
 		const where = await projectOf(session, root);
 		if (wanted !== undefined && wanted !== "" && where.toLowerCase() !== wanted) continue;
 		found.push({
 			session,
 			title: titleOf(sessions.get(session) ?? ""),
 			project: titleOf(where),
-			code: stopped.kind === "failed" ? stopped.code : "stopped",
-			reason: stopped.kind === "failed" ? `its run failed: ${stopped.why}` : "its run was stopped by hand",
-			since: epochOf(main.lastActivityAt),
-			detail: main.run.kind === "failed" ? (main.run.detail ?? "") : "",
+			...stopped,
 			said: "",
 			hidden: "",
 		});
@@ -167,10 +213,20 @@ async function stuckOf(
 	return found.sort((a, b) => a.since - b.since);
 }
 
-/** `stuck` with the start of its failure's text and its agent's last words, where they may stand in `reader`'s chat. */
-async function quoted(stuck: StuckSession, reader: SessionId, host: Host, root: Root): Promise<StuckSession> {
+/**
+ * `stuck` with the start of its failure's text and its agent's last words where they may stand in `reader`'s chat, read
+ * anew with `read`; else without them, and `hidden` says why.
+ */
+async function quoted(
+	stuck: StuckSession,
+	reader: SessionId,
+	host: Host,
+	root: Root,
+	read = true,
+): Promise<StuckSession> {
 	const hidden = await sourceRefusal({ reader, shared: false, host }, { session: stuck.session }, root);
-	if (hidden !== "") return { ...stuck, detail: "", hidden };
+	if (hidden !== "") return { ...stuck, detail: "", said: "", hidden };
+	if (!read) return stuck;
 	return { ...stuck, detail: masked(stuck.detail, QUOTED), said: await lastSaid(stuck.session, root) };
 }
 
@@ -184,15 +240,25 @@ async function mainRow(session: SessionId, root: Root) {
 	return listed.value.rows.find(({ conversation }) => conversation === main);
 }
 
-/** What the agent of `session` said last in its main conversation, cut. */
+/** What the agent of `session` said last in its main conversation, cut; empty where it said nothing yet. */
 async function lastSaid(session: SessionId, root: Root): Promise<string> {
-	const held = await root.get(AgentConversation, { session, conversation: ROOT_MAIN });
+	const conversation = await mainOf(session, root);
+	if (conversation === undefined) return "";
+	const held = await root.get(AgentConversation, { session, conversation });
 	try {
-		const page = await withTicks(held, "read")!.entries({ limit: PAGE }, root);
-		const reader = new StepReader();
-		for (const entry of page.items as EntryRecord[]) reader.add(entry);
-		const last = reader.steps.findLast(({ who, text }) => who === "agent" && text !== "");
-		return last === undefined ? "" : masked(last.text, QUOTED);
+		const feed = withTicks(held, "read")!;
+		// Back a page at a time: a run of tool calls alone may fill the newest ones.
+		for (let before = {}; ; ) {
+			const page = await feed.entries({ ...before, limit: PAGE }, root);
+			const entries = page.items as EntryRecord[];
+			const reader = new StepReader();
+			for (const entry of entries) reader.add(entry);
+			const last = reader.steps.findLast(({ who, text }) => who === "agent" && text !== "");
+			if (last !== undefined) return masked(last.text, QUOTED);
+			const oldest = entries[0]?.id;
+			if (!page.more || oldest === undefined) return "";
+			before = { maxEntry: oldest - 1 };
+		}
 	} finally {
 		held.release();
 	}
