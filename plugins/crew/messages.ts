@@ -252,6 +252,22 @@ export const messages = crewPlugin.messages({
 		cardLink: "Linked two projects",
 		cardUnlink: "Ended a link",
 		cardLinked: "Wrote to a linked project",
+		stoppedTitle: "Agents stopped",
+		stoppedOne: (title: string) => `“${title}” stopped`,
+		stoppedMany: (count: number) => `${count} agents stopped`,
+		stoppedIn: (project: string) => `in ${project}`,
+		stoppedAbove: "above all projects",
+		stoppedSince: (time: string) => `since ${time}`,
+		stoppedLine: "Their runs failed, and they don't go on by themselves.",
+		stoppedYesLine:
+			"Start them again has Ultimate look whether the cause is gone, and then wake them; if it isn't, Ultimate tells you. Leave them keeps them as they are.",
+		stoppedBranches: (count: number) =>
+			count === 1
+				? "One branch that stopped has a card of its own."
+				: `${count} branches that stopped have cards of their own.`,
+		stoppedYes: "Start them again",
+		stoppedLeave: "Leave them",
+		stoppedFailed: "Your answer was not sent.",
 	},
 	de: {
 		kindTitle: "Crew",
@@ -513,5 +529,21 @@ export const messages = crewPlugin.messages({
 		cardLink: "Zwei Projekte verknüpft",
 		cardUnlink: "Eine Verknüpfung beendet",
 		cardLinked: "An ein verknüpftes Projekt geschrieben",
+		stoppedTitle: "Agenten stehen still",
+		stoppedOne: (title: string) => `„${title}“ steht still`,
+		stoppedMany: (count: number) => `${count} Agenten stehen still`,
+		stoppedIn: (project: string) => `in ${project}`,
+		stoppedAbove: "über allen Projekten",
+		stoppedSince: (time: string) => `seit ${time}`,
+		stoppedLine: "Ihre Läufe sind gescheitert, und sie machen nicht von selbst weiter.",
+		stoppedYesLine:
+			"Wieder starten lässt Ultimate nachsehen, ob die Ursache behoben ist, und sie dann wecken; wenn nicht, sagt Ultimate es dir. Lassen lässt sie, wie sie sind.",
+		stoppedBranches: (count: number) =>
+			count === 1
+				? "Ein Branch, der stillsteht, hat eine eigene Karte."
+				: `${count} Branches, die stillstehen, haben eigene Karten.`,
+		stoppedYes: "Wieder starten",
+		stoppedLeave: "Lassen",
+		stoppedFailed: "Deine Antwort wurde nicht gesendet.",
 	},
 });

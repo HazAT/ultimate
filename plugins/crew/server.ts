@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { type Location, switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { OneThing, ServerRuntime, serveRequestTypes, Things } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
@@ -39,6 +39,8 @@ import { serveRunning } from "./running-server.ts";
 import { serveRuns, TestRuns } from "./runs.ts";
 import { HandoffStore, serveSide } from "./side-server.ts";
 import { TestsNow } from "./sidebar.ts";
+import { StoppedAgents } from "./stopped-request.ts";
+import { serveStoppedWatch } from "./stopped-watch.ts";
 import { serveStuck } from "./stuck.ts";
 import { serveWatch } from "./watch.ts";
 
@@ -58,6 +60,8 @@ export default defineFacet((host, self) => {
 	serveReading(host);
 	serveBeside(host);
 	serveStuck(host);
+	serveRequestTypes(self, [StoppedAgents]);
+	const stopped = serveStoppedWatch(host);
 	const links = serveLinks(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(TestRuns, {})).cancel({ session }, ctx);
@@ -75,7 +79,7 @@ export default defineFacet((host, self) => {
 			...(await watch.lines(session)),
 		],
 		everywhere: async (ctx) => [...(await testsNow(ctx)), ...(await watch.everywhere())],
-		above: watch.above,
+		above: async () => [...(await watch.above()), ...(await stopped.above())],
 	});
 	// Registries are read from an object's `self`.
 	contribute(host, crewPlugin.id("wakes"), (part) => {

@@ -172,7 +172,7 @@ const goOnText = ({ reason, since }: StuckSession, note: string) =>
 	`Ultimate above all projects, in a run an owner of this Pi asked for: go on where you stopped. Your run ${reason.replace(/^its run /, "")}, at ${new Date(since).toISOString()}. Why it stopped and what changed since: ${note}`;
 
 /** The sessions the agents of `global` may open that stand stopped, without what they said; in project `project` alone where given. */
-async function stuckOf(
+export async function stuckOf(
 	global: SessionId,
 	project: string | undefined,
 	host: Host,
@@ -223,7 +223,7 @@ async function stuckOf(
  * `stuck` with the start of its failure's text and its agent's last words where they may stand in `reader`'s chat, read
  * anew with `read`; else without them, and `hidden` says why.
  */
-async function quoted(
+export async function quoted(
 	stuck: StuckSession,
 	reader: SessionId,
 	host: Host,
