@@ -23,7 +23,8 @@ import { asksPeople } from "../shared/questions.ts";
 import { nearest } from "../shared/things.ts";
 import { ArchivedNow, chatOf } from "./chats.ts";
 import { BranchStarter, Coordinators } from "./contract.server.ts";
-import type { Branch, BranchId, RepositoryId } from "./contract.ts";
+import type { Branch, BranchId, Logged, RepositoryId } from "./contract.ts";
+import { SETTLED_KEPT } from "./log.ts";
 import { type Chat, LISTED, type Listed, refused, repositoryOf, type Said, Told } from "./own.ts";
 import { branchesPlugin } from "./plugin.ts";
 import { isPrivate, readersOf } from "./readers.ts";
@@ -433,6 +434,47 @@ async function linesFor(session: SessionId, host: Host, root: Root): Promise<str
 const PACED = 5;
 /** Landings that take longer, at the median, are slow. */
 const SLOW = 60_000;
+/** Once people changed the checks while landings were slow, how much slower they have to grow again to be told of anew. */
+const GROWN = 1.5;
+
+/** The median time of `landed`, 0 for none. */
+const medianOf = (landed: readonly { startedAt: number; endedAt: number }[]) =>
+	landed.map(({ startedAt, endedAt }) => endedAt - startedAt).sort((a, b) => a - b)[Math.floor(landed.length / 2)] ??
+	0;
+
+/**
+ * The line on slow landings, of the landings `settled` in the log, newest first, when the checks or the background checks
+ * last changed at `changed` (0: never). Landings from before that change say nothing of the checks now. A change made
+ * while landings were slow is what people decided about it: from then on only a median clearly above the one that change
+ * left is told.
+ */
+export function slowness(
+	changed: number,
+	settled: readonly Pick<Logged, "outcome" | "steps" | "startedAt" | "endedAt">[],
+): string | undefined {
+	const timed = settled.filter(({ outcome, steps }) => outcome === "landed" && steps.length > 0);
+	const since = timed.filter(({ startedAt }) => startedAt > changed);
+	const before = timed.filter(({ startedAt }) => startedAt <= changed).slice(0, PACED);
+	// Slow before the change, or so long ago that the log no longer reaches back to it.
+	const decided =
+		changed > 0 &&
+		(before.length >= 3 ? medianOf(before) > SLOW : before.length === 0 && settled.length >= SETTLED_KEPT);
+	const after = decided ? medianOf(since.slice(-PACED)) : 0;
+	const landed = since.slice(0, PACED);
+	const median = medianOf(landed);
+	if (landed.length < 3 || median <= Math.max(SLOW, after * GROWN)) return undefined;
+	const checks = new Map<number, number[]>();
+	for (const { steps } of landed)
+		for (const [at, step] of steps.filter(({ kind }) => kind === "check").entries())
+			checks.set(at, [...(checks.get(at) ?? []), step.took]);
+	const slowest = [...checks]
+		.map(([at, times]) => ({ at, took: times.sort((a, b) => a - b)[Math.floor(times.length / 2)]! }))
+		.filter(({ took }) => took >= 10_000)
+		.sort((a, b) => b.took - a.took)
+		.slice(0, 3)
+		.map(({ at, took }) => `check ${at + 1} ${duration(took)}`);
+	return `Landings are slow: ${duration(median)} at the median of the last ${landed.length}, by the lander's log${after === 0 ? "" : `, up from ${duration(after)} after the checks last changed`}${slowest.length === 0 ? "" : `; slowest: ${slowest.join(", ")}`}. Under a minute is the aim. Propose to the people here which checks to move to background checks (\`background\` in your repository settings): what each would no longer catch before landing, and how often it should run.`;
+}
 
 /**
  * What @ultimate should know of how fast the lander is: only when the median of its last landings since the checks last
@@ -440,33 +482,14 @@ const SLOW = 60_000;
  */
 async function paceOf(repository: RepositoryId, root: Root): Promise<string[]> {
 	const store = await root.get(BranchesStore, {});
-	// Landings from before the checks last changed say nothing of the checks now.
-	const changed = (await store.changed.ofRepository.page({ repository }, ALL, root)).items.find(
-		({ setting }) => setting === "checks",
+	const changed = Math.max(
+		0,
+		...(await store.changed.ofRepository.page({ repository }, ALL, root)).items
+			.filter(({ setting }) => setting === "checks" || setting === "background")
+			.map(({ at }) => at),
 	);
-	const landed = (await store.landings.settled.page({ repository }, PACED * 4, root)).items
-		.filter(
-			({ outcome, steps, startedAt }) => outcome === "landed" && steps.length > 0 && startedAt > (changed?.at ?? 0),
-		)
-		.slice(0, PACED);
-	const lines: string[] = [];
-	const took = landed.map(({ startedAt, endedAt }) => endedAt - startedAt).sort((a, b) => a - b);
-	const median = took[Math.floor(took.length / 2)] ?? 0;
-	if (landed.length >= 3 && median > SLOW) {
-		const checks = new Map<number, number[]>();
-		for (const { steps } of landed)
-			for (const [at, step] of steps.filter(({ kind }) => kind === "check").entries())
-				checks.set(at, [...(checks.get(at) ?? []), step.took]);
-		const slowest = [...checks]
-			.map(([at, times]) => ({ at, took: times.sort((a, b) => a - b)[Math.floor(times.length / 2)]! }))
-			.filter(({ took }) => took >= 10_000)
-			.sort((a, b) => b.took - a.took)
-			.slice(0, 3)
-			.map(({ at, took }) => `check ${at + 1} ${duration(took)}`);
-		lines.push(
-			`Landings are slow: ${duration(median)} at the median of the last ${landed.length}, by the lander's log${slowest.length === 0 ? "" : `; slowest: ${slowest.join(", ")}`}. Under a minute is the aim. Propose to the people here which checks to move to background checks (\`background\` in your repository settings): what each would no longer catch before landing, and how often it should run.`,
-		);
-	}
+	const slow = slowness(changed, (await store.landings.settled.page({ repository }, ALL, root)).items);
+	const lines = slow === undefined ? [] : [slow];
 	const [last] = (await store.backgroundRuns.ofRepository.page({ repository }, 3, root)).items.filter(
 		({ state }) => state === "passed" || state === "failed",
 	);
