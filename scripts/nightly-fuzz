@@ -1,0 +1,150 @@
+#!/usr/bin/env -S node --disable-warning=ExperimentalWarning
+// nightly-fuzz <look|start>: `lab fuzz --rounds 2` on what landed last, at night, for an automation whose script may take only two minutes.
+// `start` updates a checkout of its own under ~/.cache/ultimate-roam/nightly-fuzz to this repository's `roam` and starts the fuzz there as a
+// systemd user unit, so it outlives whoever started it; a night is skipped while a fuzz, a test run, a `check.sh` (a landing's or the
+// background check) runs, or memory is short. The results stay in ~/.cache/ultimate-roam/fuzz-results/<date>/ for 14 days.
+// `look` is the automation's script: it reads `{ seen }` on stdin and prints `{ seen, news }`; it starts the fuzz in the hours 3 and 4,
+// and its news is every finished night that found something or broke. A branch's worktree would be gone by then, hence the checkout.
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+const CACHE = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "ultimate-roam");
+const RESULTS = join(CACHE, "fuzz-results");
+const CHECKOUT = join(CACHE, "nightly-fuzz", "checkout");
+const UNIT = "ultimate-nightly-fuzz";
+/** Results older than this many days are removed. */
+const KEEP_DAYS = 14;
+/** Local hours in which `look` starts a night's fuzz: the automation looks at 3:00, and once more at 4:00 for a night skipped at 3. */
+const HOURS = [3, 4];
+/** A fresh lab takes about 1.8 GB, Bombadil with its Chromium up to 4 GB: below this much free memory the night is skipped. */
+const MEMORY_NEEDED = 7 * 2 ** 30;
+/** Six walks of 3 minutes, each on a fresh lab, take about 21 minutes; a fuzz still running after this is ended. */
+const RUNTIME_MAX = 3600;
+/** This repository: its `roam` is what landed. */
+const REPOSITORY = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: import.meta.dirname, encoding: "utf8" }).trim();
+
+const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD in local time
+const run = (command, args, options = {}) => execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options }).trim();
+const active = () => spawnSync("systemctl", ["--user", "is-active", "--quiet", `${UNIT}.service`]).status === 0;
+
+/** Why tonight's fuzz may not start now, or undefined. */
+function busy() {
+	if (active()) return "a fuzz still runs";
+	const lock = join(CACHE, "test-run.lock");
+	if (existsSync(lock) && spawnSync("flock", ["--nonblock", lock, "true"]).status !== 0) return "a test run holds the test lock";
+	if (checking()) return "scripts/check.sh runs (a landing or a background check)";
+	const available = Number(/^MemAvailable:\s+(\d+) kB/m.exec(readFileSync("/proc/meminfo", "utf8"))?.[1]) * 1024;
+	if (available < MEMORY_NEEDED) return `only ${(available / 2 ** 30).toFixed(1)} GB of memory are free`;
+	return undefined;
+}
+
+/** Whether this repository's `scripts/check.sh` runs in one of its worktrees; other projects have a check.sh of their own. */
+function checking() {
+	const pids = spawnSync("pgrep", ["-f", "scripts/check\\.sh"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+	return pids.some((pid) => {
+		const cwd = spawnSync("readlink", [`/proc/${pid}/cwd`], { encoding: "utf8" }).stdout.trim();
+		const common = cwd === "" ? "" : spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, encoding: "utf8" }).stdout?.trim();
+		return common === REPOSITORY;
+	});
+}
+
+function prune() {
+	if (!existsSync(RESULTS)) return;
+	const oldest = new Date(Date.now() - KEEP_DAYS * 86_400_000).toLocaleDateString("sv-SE");
+	for (const name of readdirSync(RESULTS)) if (/^\d{4}-\d{2}-\d{2}$/.test(name) && name < oldest) rmSync(join(RESULTS, name), { recursive: true, force: true });
+}
+
+/** Starts tonight's fuzz: `{ started, commit }`, or `{ skipped }` with the reason. */
+function start() {
+	prune();
+	const date = today();
+	const folder = join(RESULTS, date);
+	if (existsSync(folder)) return { skipped: `${folder} is there already: one fuzz a night` };
+	const why = busy();
+	if (why !== undefined) return { skipped: why };
+	// A checkout of its own, kept from night to night for its installed packages: `git clean` without -x leaves what git ignores.
+	if (!existsSync(join(CHECKOUT, ".git"))) {
+		mkdirSync(dirname(CHECKOUT), { recursive: true });
+		run("git", ["clone", "--quiet", "--no-checkout", REPOSITORY, CHECKOUT]);
+	}
+	run("git", ["fetch", "--quiet", "--no-tags", REPOSITORY, "roam"], { cwd: CHECKOUT });
+	run("git", ["checkout", "--quiet", "--force", "--detach", "FETCH_HEAD"], { cwd: CHECKOUT });
+	run("git", ["clean", "--quiet", "-fd"], { cwd: CHECKOUT });
+	const commit = run("git", ["rev-parse", "--short", "HEAD"], { cwd: CHECKOUT });
+	mkdirSync(folder, { recursive: true, mode: 0o700 });
+	writeFileSync(join(folder, "commit"), `${commit}\n`);
+	// `exit` is written only once the fuzz ended by itself: a folder without it, and no unit running, is a fuzz that was cut off.
+	const script = 'scripts/lab fuzz --rounds 2 --out "$1" > "$1/result.json" 2> "$1/run.log"; echo $? > "$1/exit"';
+	run("systemd-run", [
+		"--user",
+		"--quiet",
+		"--collect",
+		`--unit=${UNIT}`,
+		`--working-directory=${CHECKOUT}`,
+		`--property=RuntimeMaxSec=${RUNTIME_MAX}`,
+		// The Node that runs this first, as lab needs one and a user unit has a bare PATH.
+		`--setenv=PATH=${dirname(process.execPath)}:${process.env.PATH}`,
+		"bash",
+		"-c",
+		script,
+		"nightly-fuzz",
+		folder,
+	]);
+	return { started: date, commit, folder };
+}
+
+/** A finished night's news, or undefined when it found nothing. */
+function night(date) {
+	const folder = join(RESULTS, date);
+	const commit = readFileSync(join(folder, "commit"), "utf8").trim();
+	const log = join(folder, "run.log");
+	const tail = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").slice(-15).join("\n") : "no run.log");
+	if (!existsSync(join(folder, "exit"))) return { title: `The night's page fuzz of ${date} (${commit}) was cut off`, text: `It ran past ${RUNTIME_MAX / 60} minutes or was stopped. ${log}:\n${tail()}` };
+	const exit = readFileSync(join(folder, "exit"), "utf8").trim();
+	let result;
+	try {
+		result = JSON.parse(readFileSync(join(folder, "result.json"), "utf8"));
+	} catch {
+		return { title: `The night's page fuzz of ${date} (${commit}) broke (exit ${exit})`, text: `${log}:\n${tail()}` };
+	}
+	if (result.ok === true) return undefined;
+	const counts = {};
+	for (const { violations } of result.runs) for (const [name, n] of Object.entries(violations)) counts[name] = (counts[name] ?? 0) + n;
+	const found = Object.entries(counts).map(([name, n]) => `${name} ${n}`);
+	const runs = result.runs.map(({ as, ended, violations, log }) => `${as}: ${ended}, ${Object.entries(violations).map(([name, n]) => `${name} ${n}`).join(", ") || "nothing found"}; ${log}`);
+	return {
+		title: `The night's page fuzz of ${date} (${commit}) ${found.length > 0 ? `found ${found.join(", ")}` : "had a run that broke"}`.slice(0, 300),
+		text: `${runs.join("\n")}\nAll of it: ${folder}`.slice(0, 2000),
+	};
+}
+
+/** The automation's look: starts tonight's fuzz in its hours, and tells of each finished night that found something or broke. */
+function look(seen) {
+	const told = new Set(seen?.told ?? []);
+	let started;
+	if (seen !== null && HOURS.includes(new Date().getHours())) started = start();
+	else prune();
+	const news = [];
+	const nights = existsSync(RESULTS) ? readdirSync(RESULTS).filter((name) => /^\d{4}-\d{2}-\d{2}$/.test(name)) : [];
+	for (const date of nights.sort()) {
+		if (told.has(date) || active()) continue;
+		told.add(date);
+		// The first look only notes what there is.
+		const one = seen === null ? undefined : night(date);
+		if (one !== undefined) news.push(one);
+	}
+	const kept = [...told].filter((date) => nights.includes(date));
+	return { seen: { told: kept, ...(started === undefined ? {} : { last: started }) }, news };
+}
+
+const [command] = process.argv.slice(2);
+if (command === "start") console.log(JSON.stringify(start()));
+else if (command === "look") {
+	const { seen } = JSON.parse(readFileSync(0, "utf8"));
+	console.log(JSON.stringify(look(seen)));
+} else {
+	console.error("nightly-fuzz look|start: `look` reads { seen } on stdin, as an automation's script; `start` starts tonight's fuzz now, unless something else runs");
+	process.exit(2);
+}
