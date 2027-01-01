@@ -63,7 +63,8 @@ const Row = {
 	at: EpochMs,
 };
 const Table = crewPlugin.table("stopped-cards", { version: 1, columns: Row, key: ["request"] });
-const Card = obj(Row);
+// As the members take it: a table's json column is no schema of a call.
+const Card = obj({ ...Row, input: StoppedAgentsInput });
 type Card = Static<typeof Card>;
 
 /** Server code of this plugin only: it checks no caller. */
