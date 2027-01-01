@@ -131,15 +131,36 @@
 }
 
 .shimmer {
+	position: relative;
 	flex: none;
-	background:
-		linear-gradient(90deg, transparent calc(50% - 0.875rem), var(--u-foreground), transparent calc(50% + 0.875rem))
-		no-repeat 100% center / 250% 100%,
-		linear-gradient(var(--u-muted), var(--u-muted));
-	background-clip: text;
-	color: transparent;
+	color: var(--u-muted);
 	line-height: 1;
-	animation: shimmer 1.6s linear infinite;
+}
+
+/* The light that passes over the words: their copy in the foreground's colour, seen through a window that moves across them
+ * while the copy moves back as far, so it stands still. Both move by transform, which the compositor does alone; an animated
+ * background restyles and paints the page each frame. */
+.shine {
+	display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.shine {
+		position: absolute;
+		inset: 0;
+		display: block;
+		color: var(--u-foreground);
+		mask-image: linear-gradient(90deg, transparent calc(50% - 0.875rem), #000, transparent calc(50% + 0.875rem));
+		user-select: none;
+		pointer-events: none;
+		animation: shine 1.6s linear infinite;
+
+		& > span {
+			display: block;
+			white-space: nowrap;
+			animation: shine 1.6s linear infinite reverse;
+		}
+	}
 }
 
 /* Room for the longest word, so that the counts behind it stand still. The room parts them, no dot. */
@@ -580,16 +601,12 @@
 	}
 }
 
-@keyframes shimmer {
+@keyframes shine {
 	from {
-		background-position:
-			100% center,
-			0 0;
+		transform: translateX(-75%);
 	}
 	to {
-		background-position:
-			0% center,
-			0 0;
+		transform: translateX(75%);
 	}
 }
 
