@@ -24,8 +24,16 @@ export default sheet(
 	background: none;
 }
 
-:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .handoff) > :not([data-transcript-drawn]) {
-	display: none;
+/* What stands beside the card takes that it is there as a value: a rule that ended below the \`:has()\` would have the page
+ * styled anew with each element that comes in. The attribute twice below: as specific as with the \`:has()\`. */
+:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .handoff) {
+	--ultimate-handoff: 1;
+}
+
+@container style(--ultimate-handoff: 1) {
+	:is([data-transcript-user][data-transcript-user] > *) > :not([data-transcript-drawn]) {
+		display: none;
+	}
 }
 
 .card {

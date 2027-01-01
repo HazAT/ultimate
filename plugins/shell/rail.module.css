@@ -193,7 +193,9 @@
 	grid-template-columns: var(--mark) minmax(0, 1fr) auto;
 }
 
-.projectRow:has(.under) > :first-child {
+/* The `:has()` on the line it styles: after one on the row, a rule that ends on a line named by nothing would have the page
+ * styled anew with each element that comes in. */
+.projectRow > :first-child:has(~ .under) {
 	min-block-size: calc(2 * var(--u-cell) - var(--fact) - var(--pad));
 	padding-block-start: 0.25rem;
 }
@@ -357,7 +359,7 @@
 	outline-offset: -1px;
 }
 
-:is(.entry, .projectRow):has([data-coding-row]:focus-visible) > :first-child {
+:is(.entry, .projectRow) > :first-child:has([data-coding-row]:focus-visible) {
 	outline: none;
 }
 
@@ -605,10 +607,16 @@
 		opacity: 1;
 	}
 
-	:is(.projectRow > :first-child):is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open]))
-		.headEnd
-		> :is(:last-child, .age:has(+ .news:last-child)) {
-		opacity: 0;
+	/* What is in the line takes it as a value: after a `:has()` there, a rule that ends on what no class names would have the
+	 * page styled anew with each element that comes in. */
+	:is(.projectRow > :first-child):is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open])) {
+		--rail-gives-way: 1;
+	}
+
+	@container style(--rail-gives-way: 1) {
+		.projectRow > :first-child .headEnd > :is(:last-child, .age:has(+ .news:last-child)) {
+			opacity: 0;
+		}
 	}
 }
 
@@ -1216,7 +1224,7 @@
 		min-block-size: calc(2 * var(--u-cell));
 	}
 
-	.projectRow:has(.under) > :first-child {
+	.projectRow > :first-child:has(~ .under) {
 		min-block-size: calc(2.5 * var(--u-cell) - var(--fact) - var(--pad));
 	}
 
