@@ -111,10 +111,10 @@ index ffe0d861cd..cf35f90c2f 100644
  
  	/**
 diff --git a/apps/roam/src/server.ts b/apps/roam/src/server.ts
-index a7aa9bdf20..f89e37d954 100644
+index 423d4d0445..505baf4ba9 100644
 --- a/apps/roam/src/server.ts
 +++ b/apps/roam/src/server.ts
-@@ -474,6 +474,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
+@@ -481,6 +481,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
  		// The plugins excluded on purpose, read at each report from the installed discovery (once the plugins exist): what
  		// other plugins contribute to their registries or wait for of their types is expected, never reported.
  		let excluded = (): ReadonlySet<PluginName> => NO_NAMES;
@@ -128,7 +128,7 @@ index a7aa9bdf20..f89e37d954 100644
  		const host = createHost<PiRoamPrincipal>({
  			address: Server(),
  			principal: SERVER,
-@@ -490,6 +497,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
+@@ -497,6 +504,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
  				options.onError({ kind: "host", error });
  				if (error.kind === "storage_failed") options.onStop({ kind: "failed", error: error.error });
  			},
@@ -136,7 +136,7 @@ index a7aa9bdf20..f89e37d954 100644
  		});
  		closers.push((ctx) => host.close(ctx));
  		// The composed hook, read at each link (a read composes the current table).
-@@ -530,13 +538,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
+@@ -538,13 +546,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
  		);
  		// Closed before the host: it drains the requests the host's close would seal.
  		closers.push((ctx) => http.close(ctx));
@@ -189,7 +189,7 @@ index d7b9e19801..f1fb4e3e12 100644
  		const failures = new PluginFailures();
  		const [one, two] = [1, 2];
 diff --git a/packages/chord/src/host/host.ts b/packages/chord/src/host/host.ts
-index 9dafcb489c..d327aa53f2 100644
+index ae4b95a17c..955dc9c620 100644
 --- a/packages/chord/src/host/host.ts
 +++ b/packages/chord/src/host/host.ts
 @@ -125,6 +125,11 @@ export type HostOptions<P extends Principal = Principal, R extends JsonValue = J

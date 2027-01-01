@@ -166,13 +166,13 @@ No plugin can do it: the face's rows and its list are the things plugin's own.
  147 files changed, 390 insertions(+), 16 deletions(-)
 
 diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
-index e84d21b..13527d4 100644
+index 09cf1bec7a..ea5f57b73b 100644
 --- a/apps/roam/docs/target-api.md
 +++ b/apps/roam/docs/target-api.md
 @@ -156,7 +156,7 @@ options, the stylesheet modules' types; no `customConditions`: types come from P
  | `/v1/worker` | worker only: the worker's process values (`WorkerRuntime`) and what keeps it alive (`WorkerBusy`), `chord` and `hold` (a tool's Chord scope, section 6), `admitBySessionAccess`, `loadProvider`, `piEnvDaemons`, `placedFolder` (the server's placing, for a worker's make that takes a placed folder), `PI_ROAM_CODE` (where Pi Roam's code is on this machine, as `/v1/server`'s). Re-exported: Durable's and pi-ai's roots whole (but pi-ai's `uuidv7`: `/v1`'s, Chord's, takes its place) with Durable's store storage, environments, image fitting and code mode, pi-codemode's sandbox, pi-env's client, pi-mcp's tool helpers, its client over a program's pipes and over HTTP (the servers of `mcp.json` files: a program, or an address reached through the machine's fetch with tokens from the server) and its check of an `mcpServers` entry, Chord's sync uploads, pi-ai's lazy request code of the APIs a compatible endpoint
  speaks. Its own names: `admitBySessionAccess`, `anthropicMessagesApi`, `chord`, `CODEMODE_TOOL_NAME`, `CodemodeSandbox`, `Connection`, `connectionFetch`, `createCodemodeExtension`, `createCodingTools`, `createFitImagesExtension`, `createMcpResultSchema`, `createMcpToolName`, `DaemonCommandsExecutionEnv`, `FileSyncStateStore`, `fitImages`, `FlushScheduler`, `googleGenerativeAIApi`, `hold`, `imageLimits`, `isMcpServerOverride`, `loadProvider`, `LocalExecutionEnv`, `McpAuthRequiredError`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `McpAuthProvider` (a type), `mcpNamespace`, `McpOAuthAuthorizationRequiredError`, `mcpServerSummary`, `McpSessionExpiredError`, `McpTimeoutError`, `mistralConversationsApi`, `namespacesOf`, `NodeExecutionEnv`, `normalizeMcpInputSchema`, `openAICompletionsApi`, `openAIResponsesApi`, `openProcess`, `PI_ROAM_CODE`, `piEnvDaemons`, `PipeTransport`, `PiRoamCode` (a type), `placedFolder`, `RemoteExecutionEnv`, `sshConnection`, `STATELESS_PROTOCOL_VERSION`, `StoreStorage`, `StreamableHttpTransport`, `toCodemodeIdentifier`, `toMcpModelContent`, `uploadSession`, `validateMcpServerConfig`, `withChordHost`, `WorkerBusy`, `WorkerRuntime`. |
- | `/v1/web` | page only, what a plugin's pages use (the page host's own parts are `/v1/web/kit`'s): component tokens (`plugin(...).component`, `Components`, `useComponent`), page slots (`plugin(...).pageSlot`, `usePageSlot`, `slotOf`), named contexts (`namedContext`: one context per name, whichever copy of a contract asks; its fallback data, `JsonValue` or `undefined`), the page's address (`homePath`, `navigate`, `ViewRoute`, `RouteShape`, ...), links and moves to a target (`useLinks`), the things layer's page side (`thingPage`, `workspacePage`, `appView` with `frame`, the view host, the hooks, the row components and sheets of section 18), sheets, popups (Elanor's `Menu`, `ContextMenu` and `Popover` with the page's rules), commands and their keys (section 21, "Commands and keys"), the viewport, code colored by its language, a translated sentence with parts of the page among its words (`slot(index)` as a message's value, `Sentence { text, slots }` putting each part in its slot's place, `sentenceParts` cutting the text into words and slots), a shared text's session and editor (`useCollabText`, `TextEditor`) and the icon set. Re-exported: Chord's React bindings a page uses (`useWatch`, `useEvents`, `useHost`, `useRegistry`, `useMessages`; no raw-reference hooks; their host provider is the base's own; not `useSettled`: Chord's reader hooks and the base's held store settle after a plugin apply by themselves, and the page mounts its UI anew at each apply's end, section 21 "Plugins"), React DOM's `createPortal`, the transcript's message types and Durable's client-side transcript (types). Its own names (icons left out): `Access`, `Action`, `ActionRow`, `AddThing`, `AppCannotShow`, `AppProps`, `Apps`, `appView`, `CheckRow`, `ChoiceRow`, `CodeColors`, `codeLanguage`, `CodeLines`, `CodeText`, `CollabText`, `Command`, `command`, `CommandResult`, `CommandScope`, `componentOf`, `Components`, `ConfirmPopover`, `ConfirmSheet`, `ContextMenu`, `Destination`, `ErrorLine`, `GroupedRows`, `groupRows`, `groupView`, `GroupViewProps`, `Held`, `HereRows`, `Hold`, `homePath`, `HostedView`, `inEffectOf`, `InputRow`, `InterfaceHeading`, `interfaceHeading`, `Invite`, `KeyBinding`, `KindGrouping`, `kindGrouping`, `LinkBase`, `Links`, `locatedThing`, `MakeElsewhere`, `MakeProps`, `MakeState`, `ManageDialog`, `Menu`, `messageOf`, `MoveDialog`, `MoveOfferArgs`, `MoveOption`, `moveOption`, `namedContext`, `Names`, `navigate`, `NotAvailable`, `OnPiece`, `OverriddenStart`, `overrideStateOf`, `Owned`, `PageConnection`, `PagedHold`, `pageHold`, `PageSlot`, `PageSlotOptions`, `PageView`, `PersonDetails`, `personView`, `PersonViewProps`, `PickerShell`, `PickRow`, `PiMark`, `PiSetting`, `PiSettings`, `PlainAccess`, `plugin`, `PluginTexts`, `PluginTextsEntry`, `Popover`, `Popup`, `PopupRootProps`, `PreHold`, `preHoldLocate`, `PrivateChoice`, `Read`, `ReadData`, `Recommended`, `redirect`, `RegisteredApp`, `RegisteredApps`, `Result`, `RouteShape`, `RowHeading`, `RowList`, `RowNote`, `RowSheet`, `SearchField`, `Sentence`, `SentencePart`, `sentenceParts`, `SentenceProps`, `Settings`, `SettingsManage`, `SettingsSection`, `SettingsSections`, `SettingsTarget`, `Share`, `Sheet`, `SheetFrame`, `ShownLines`, `SidePartToken`, `slot`, `SlotHandle`, `slotOf`, `SlotStorage`, `SlotValue`, `StoredSlotValue`, `SwitchRow`, `Target`, `TargetNamesAnswer`, `TextEditor`, `TextEditorProps`, `TextRow`, `thingPage`, `ThingPart`, `ThingSettingsProps`, `ThingViewProps`, `TitleRow`, `useAction`, `useArchived`, `useCodeColors`, `useCollabText`, `useCommand`, `useCommandKeys`, `useCommandTakes`, `useComponent`, `useErrorText`, `useHeld`, `useHeldEach`, `useHostedRoute`, `useKeyMatch`, `useKindGrouping`, `useKindIcon`, `useLinkHref`, `useLinks`, `useLocate`, `useMakeIn`, `useMakeState`, `useManagedThings`, `useMe`, `useMessageText`, `useNames`, `useNarrowViewport`, `useOverriddenStart`, `usePageCommands`, `usePageSlot`, `usePageView`, `usePreHold`, `usePeople`, `usePerson`, `usePopup`, `usePublicHref`, `useRolePlaces`, `useScreenId`, `useSelection`, `useSheet`, `useTargetNames`, `useThing`, `useThings`, `useWarmCodeColors`, `useWorkspace`, `ValueOf`, `ValueRow`, `ViewHost`, `ViewHostProvider`, `ViewRoute`, `WebPlugin`, `WholeHold`, `workspacePage`, `workspaceView`, `WorkspaceViewProps`. |
+ | `/v1/web` | page only, what a plugin's pages use (the page host's own parts are `/v1/web/kit`'s): component tokens (`plugin(...).component`, `Components`, `useComponent`), page slots (`plugin(...).pageSlot`, `usePageSlot`, `slotOf`), named contexts (`namedContext`: one context per name, whichever copy of a contract asks; its fallback data, `JsonValue` or `undefined`), the page's address (`useRoute`, `currentAddress`, `homePath`, `navigate`, `ViewRoute`, `RouteShape`, ...), links and moves to a target (`useLinks`), the things layer's page side (`thingPage`, `workspacePage`, `appView` with `frame`, the view host, the hooks, the row components and sheets of section 18), sheets, popups (Elanor's `Menu`, `ContextMenu` and `Popover` with the page's rules), commands and their keys (section 21, "Commands and keys"), the viewport, code colored by its language, a translated sentence with parts of the page among its words (`slot(index)` as a message's value, `Sentence { text, slots }` putting each part in its slot's place, `sentenceParts` cutting the text into words and slots), a shared text's session and editor (`useCollabText`, `TextEditor`) and the icon set. Re-exported: Chord's React bindings a page uses (`useWatch`, `useEvents`, `useHost`, `useRegistry`, `useMessages`; no raw-reference hooks; their host provider is the base's own; not `useSettled`: Chord's reader hooks and the base's held store settle after a plugin apply by themselves, and the page mounts its UI anew at each apply's end, section 21 "Plugins"), React DOM's `createPortal`, the transcript's message types and Durable's client-side transcript (types). Its own names (icons left out): `Access`, `Action`, `ActionRow`, `AddThing`, `AppCannotShow`, `AppProps`, `Apps`, `appView`, `CheckRow`, `ChoiceRow`, `CodeColors`, `codeLanguage`, `CodeLines`, `CodeText`, `CollabText`, `Command`, `command`, `CommandResult`, `CommandScope`, `componentOf`, `Components`, `ConfirmPopover`, `ConfirmSheet`, `ContextMenu`, `currentAddress`, `Destination`, `ErrorLine`, `GroupedRows`, `groupRows`, `groupView`, `GroupViewProps`, `Held`, `HereRows`, `Hold`, `homePath`, `HostedView`, `inEffectOf`, `InputRow`, `InterfaceHeading`, `interfaceHeading`, `Invite`, `KeyBinding`, `KindGrouping`, `kindGrouping`, `LinkBase`, `Links`, `locatedThing`, `MakeElsewhere`, `MakeProps`, `MakeState`, `ManageDialog`, `Menu`, `messageOf`, `MoveDialog`, `MoveOfferArgs`, `MoveOption`, `moveOption`, `namedContext`, `Names`, `navigate`, `NotAvailable`, `OnPiece`, `OverriddenStart`, `overrideStateOf`, `Owned`, `PageConnection`, `PagedHold`, `pageHold`, `PageSlot`, `PageSlotOptions`, `PageView`, `PersonDetails`, `personView`, `PersonViewProps`, `PickerShell`, `PickRow`, `PiMark`, `PiSetting`, `PiSettings`, `PlainAccess`, `plugin`, `PluginTexts`, `PluginTextsEntry`, `Popover`, `Popup`, `PopupRootProps`, `PreHold`, `preHoldLocate`, `PrivateChoice`, `Read`, `ReadData`, `Recommended`, `redirect`, `RegisteredApp`, `RegisteredApps`, `Result`, `Route`, `RouteShape`, `RowHeading`, `RowList`, `RowNote`, `RowSheet`, `SearchField`, `Sentence`, `SentencePart`, `sentenceParts`, `SentenceProps`, `Settings`, `SettingsManage`, `SettingsSection`, `SettingsSections`, `SettingsTarget`, `Share`, `Sheet`, `SheetFrame`, `ShownLines`, `SidePartToken`, `slot`, `SlotHandle`, `slotOf`, `SlotStorage`, `SlotValue`, `StoredSlotValue`, `SwitchRow`, `Target`, `TargetNamesAnswer`, `TextEditor`, `TextEditorProps`, `TextRow`, `thingPage`, `ThingPart`, `ThingSettingsProps`, `ThingViewProps`, `TitleRow`, `useAction`, `useArchived`, `useCodeColors`, `useCollabText`, `useCommand`, `useCommandKeys`, `useCommandTakes`, `useComponent`, `useErrorText`, `useHeld`, `useHeldEach`, `useHostedRoute`, `useKeyMatch`, `useKindGrouping`, `useKindIcon`, `useLinkHref`, `useLinks`, `useLocate`, `useMakeIn`, `useMakeState`, `useManagedThings`, `useMe`, `useMessageText`, `useNames`, `useNarrowViewport`, `useOverriddenStart`, `usePageCommands`, `usePageSlot`, `usePageView`, `usePreHold`, `usePeople`, `usePerson`, `usePopup`, `usePublicHref`, `useRolePlaces`, `useRoute`, `useScreenId`, `useSelection`, `useSheet`, `useTargetNames`, `useThing`, `useThings`, `useWarmCodeColors`, `useWorkspace`, `ValueOf`, `ValueRow`, `ViewHost`, `ViewHostProvider`, `ViewRoute`, `WebPlugin`, `WholeHold`, `workspacePage`, `workspaceView`, `WorkspaceViewProps`. |
 -| `/v1/web/kit` | page only, beside `/v1/web` (one instance per page): what only the base's component implementations and the page host use (the things and chrome plugins, coding's Settings face, a third party replacing a token): the registries of kinds' pages, faces and headings, the page host's parts (`PageRoot`, `PageShown`, `usePageStep`, ...), the modal routes and their host's parts (`modalRouteView`, `useModalRouteView`, `useModalRouteHref`, `openModalRoute`, `closeModalRoute`), the view order, the pickers' and the owners' lists, the things plugin's own dialogs and moves. A plugin drawing its own pages never needs it. Its own names: `ActionRowProps`, `Added`, `AppChoice`, `appleDevice`, `Bindings`, `bindingsOf`, `BoundKey`, `CheckRowProps`, `ChoiceRowProps`, `closeModalRoute`, `CommandMenu`, `CommandMenuValue`, `Commands`, `commandsAt`, `CommandScopeMark`, `CommandScopeProvider`, `comparePersonRoles`, `ComponentEntry`, `ComponentToken`, `ConfirmPopoverProps`, `ConfirmSheetProps`, `DeclaredCommands`, `ElementCommandScope`, `EVERY_MANAGE`, `FromLabel`, `HandledCommand`, `Handler`, `headingOf`, `HostedViewProps`, `IndexedKey`, `InHostedView`, `InputRowProps`, `InterfaceHeadings`, `isConfiguration`, `isModifierKey`, `isTextField`, `KeyChange`, `KeyDecision`, `keyLabel`, `KeyLayer`, `KeyLog`, `KeyLogValue`, `KeyPress`, `KeyProblem`, `KeyRules`, `KeyRulesValue`, `KindGroup`, `KindMake`, `ListKind`, `MakeElsewhereEntry`, `ManifestWords`, `ModalRouteProps`, `ModalRoutes`, `ModalRouteShown`, `modalRouteView`, `ModalRouteView`, `More`, `Move`, `MoveDialogProps`, `MoveOffer`, `MoveRead`, `NamedCommandScope`, `openModalRoute`, `PageContent`, `PageCurrent`, `PageHolds`, `pageOf`, `PageRoot`, `PageShown`, `Pending`, `PersonName`, `PickerShellProps`, `PickOption`, `PickRowProps`, `pluginIcon`, `PluginTextsIndex`, `Pressed`, `pressedOf`, `pressedStep`, `qrCode`, `recommendedAt`, `Refusal`, `RegisteredModalRoute`, `RegisteredModalRouteProps`, `Route`, `RowData`, `RowListProps`, `RowNoteProps`, `RowSheetProps`, `runCommand`, `Scope`, `ScopeKind`, `SearchFieldProps`, `SheetFrameProps`, `Shown`, `ShownPlugin`, `stepIndexKey`, `stepParts`, `StepParts`, `SwitchRowProps`, `takeResult`, `targetKey`, `TextRowProps`, `thingFaceOf`, `ThingFaceShown`, `ThingPages`, `TitleRowProps`, `useAgentsPicker`, `useAllGroups`, `useAllInviteLinks`, `useAllPeople`, `useCommandScopeMark`, `useCommandsVersion`, `useDefaultCommandScope`, `useDialog`, `useDrawingApp`, `useDrawnPage`, `useHostedView`, `useInviteLink`, `useInviteLinks`, `useKeyedCommandScopes`, `useMainCommandScope`, `useModalRouteHref`, `useModalRouteView`, `useMove`, `useMoveRead`, `useOpensWith`, `useOpenThing`, `useOverlayCommandScope`, `usePageStep`, `usePersonRoles`, `usePicker`, `usePlaceAt`, `usePluginInfo`, `usePluginWords`, `usePrivatePreview`, `useRoute`, `useThingFaces`, `useViewChoices`, `useViewOrder`, `ValueRowProps`, `ViewChoice`, `ViewPick`, `workspaceFaceOf`, `WorkspaceFaceShown`, `WorkspacePages`. |
 +| `/v1/web/kit` | page only, beside `/v1/web` (one instance per page): what only the base's component implementations and the page host use (the things and chrome plugins, coding's Settings face, a third party replacing a token): the registries of kinds' pages, faces and headings, the page host's parts (`PageRoot`, `PageShown`, `usePageStep`, ...), the modal routes and their host's parts (`modalRouteView`, `useModalRouteView`, `useModalRouteHref`, `openModalRoute`, `closeModalRoute`), the view order, the pickers' and the owners' lists, the things plugin's own dialogs and moves. A plugin drawing its own pages never needs it. Its own names: `ActionRowProps`, `Added`, `AppChoice`, `appleDevice`, `Bindings`, `bindingsOf`, `BoundKey`, `CheckRowProps`, `ChoiceRowProps`, `closeModalRoute`, `CommandMenu`, `CommandMenuValue`, `Commands`, `commandsAt`, `CommandScopeMark`, `CommandScopeProvider`, `comparePersonRoles`, `ComponentEntry`, `ComponentToken`, `ConfirmPopoverProps`, `ConfirmSheetProps`, `DeclaredCommands`, `ElementCommandScope`, `EVERY_MANAGE`, `FromLabel`, `HandledCommand`, `Handler`, `headingOf`, `HostedViewProps`, `IndexedKey`, `InHostedView`, `InputRowProps`, `InterfaceHeadings`, `isConfiguration`, `isModifierKey`, `isTextField`, `KeyChange`, `KeyDecision`, `keyLabel`, `KeyLayer`, `KeyLog`, `KeyLogValue`, `KeyPress`, `KeyProblem`, `KeyRules`, `KeyRulesValue`, `KindGroup`, `KindMake`, `ListKind`, `MakeElsewhereEntry`, `ManifestWords`, `ModalRouteProps`, `ModalRoutes`, `ModalRouteShown`, `modalRouteView`, `ModalRouteView`, `More`, `Move`, `MoveDialogProps`, `MoveOffer`, `MoveRead`, `NamedCommandScope`, `openModalRoute`, `PageContent`, `PageCurrent`, `PageHolds`, `pageOf`, `PageRoot`, `PageShown`, `Pending`, `PersonName`, `PickerShellProps`, `PickOption`, `PickRowProps`, `pluginIcon`, `PluginTextsIndex`, `Pressed`, `pressedOf`, `pressedStep`, `qrCode`, `recommendedAt`, `Refusal`, `RegisteredModalRoute`, `RegisteredModalRouteProps`, `Route`, `RowData`, `RowListProps`, `RowNoteProps`, `RowSheetProps`, `runCommand`, `Scope`, `ScopeKind`, `SearchFieldProps`, `SheetFrameProps`, `Shown`, `ShownPlugin`, `stepIndexKey`, `stepParts`, `StepParts`, `SwitchRowProps`, `takeResult`, `targetKey`, `TextRowProps`, `thingFaceOf`, `ThingFaceShown`, `ThingPages`, `TitleRowProps`, `useAgentsPicker`, `useAllGroups`, `useAllInviteLinks`, `useAllPeople`, `useCommandScopeMark`, `useCommandsVersion`, `useDefaultCommandScope`, `useDialog`, `useDrawingApp`, `useDrawnPage`, `useHostedView`, `useInviteLink`, `useInviteLinks`, `useKeyedCommandScopes`, `useKindSummary`, `useMainCommandScope`, `useModalRouteHref`, `useModalRouteView`, `useMove`, `useMoveRead`, `useOpensWith`, `useOpenThing`, `useOverlayCommandScope`, `usePageStep`, `usePersonRoles`, `usePicker`, `usePlaceAt`, `usePluginInfo`, `usePluginWords`, `usePrivatePreview`, `useRoute`, `useThingFaces`, `useViewChoices`, `useViewOrder`, `ValueRowProps`, `ViewChoice`, `ViewPick`, `workspaceFaceOf`, `WorkspaceFaceShown`, `WorkspacePages`. |
  | `/v1/testing` | a plugin's tests (tests never reload, so this entry may run built-in plugins' code): `testPlugin`, `testServer`, `workerScripts`, `testHarness`, `testModelProvider` with `TEST_MODEL_PROVIDER`, `person`, `owner`, `openPage` with `Browser`, `ids`, `within` (a named wait), a kind's server tier (`kindServer` with `refused`, `runTool`, `toolNames`), the things layer as server code (`thingsStore`: `TestThings` and its rows), a page test's world (`pageWorld`), an open request of a session's agent (`agentAsks`), the places test plugin (`Place`, `TEST_PLACES`), another plugin's facet built as a Pi builds it (`pluginFacet`, `builtInPlugin`), the contract test kits of the interfaces plugins implement (`machineConnectorCases`, `modelProviderCases`, `vaultBackendCases`: cases a plugin's test runs against its own implementation), and the hot-swap probe (`hotSwapProbe`: a plugin applied again and again on a real server, worker and page, every replaced generation collected, a retained one reported with what holds it; testing.md "Hot swap"), the agents' places and things tools as a worker makes them (`placesTools`, for a test world assembling a harness), and the base's policy registry (`PolicySnapshots`, for a host served without the things plugin's facet). Its own names: `agentAsks`, `Browser`, `BROWSER_SKIP`, `builtInPlugin`, `callAnswer`, `callsAnswer`, `DESKTOP`, `HotSwapProbeOptions`, `hotSwapProbe`, `HotSwapReport`, `ids`, `kindServer`, `machineConnectorCases`, `modelProviderCases`, `openPage`, `owner`, `pageWorld`, `person`, `PHONE`, `Place`, `placesTools`, `pluginFacet`, `PolicySnapshots`, `refused`, `ROOT_CONVERSATION`, `runTool`, `SHOTS`, `TEST_MODEL_PROVIDER`, `TEST_PLACES`, `testHarness`, `testModelProvider`, `testPlugin`, `testServer`, `thingsStore`, `toolNames`, `vaultBackendCases`, `within`, `workerScripts`. |
@@ -186,7 +186,7 @@ index e84d21b..13527d4 100644
  | `views` | `{ id, title, area, component, route?, read?, keepMounted? }`, the kind's views in order: this registration is its one list (section 3); `area` `"main"` (beside the navigation) or `"page"` (whole page); `route` its piece of the address (section 21); `read` the kind's state members the view reads (below); `keepMounted: true` for a view whose state lives only in the page (an HTML widget's frame): a pane grid keeps it mounted, hidden, while its pane is open and another pane shows, at the cost of what it costs while hidden (section 21, "The pane grid"). The first is the default |
  | `settings` | `{ component, read? }`, its part in the thing's Settings view, `read` the members every reader of it has (a member only some readers have is watched through `held.can.<tick>?.member`); its props are `ThingSettingsProps`: a view's, `readOnly` (section 18, `ThingPart`) and `kept` (who keeps the thing from which config file, `null`: nobody; a kept thing's part shows the fields its file declares read only, its other controls, a sign-in, as for any thing: section 8, "Kept things"); optional |
  | `status` | `{ component, read? }`, a one-line status under the thing's name on its Settings face ("Signed in", "Last backup 5 min ago"); optional |
-@@ -2570,7 +2571,7 @@ contract, checked in the types and again at runtime, in the declaration and in e
+@@ -2575,7 +2576,7 @@ contract, checked in the types and again at runtime, in the declaration and in e
    all applied, a plugin's second for one interface reported. A kind keeps one part per kind. When a kind goes away its
    things leave every part's list.
  - **Page:** the group's heading in the add dialog comes only from the owner, `interfaceHeading(self, Machine, { title,
@@ -195,7 +195,7 @@ index e84d21b..13527d4 100644
    In the group's step or a sheet narrowed to that interface, `sortKey?: (offer: InterfaceOffer) => number` orders the
    offered kinds by increasing key, ties by title. Without it the order is by title. It does not change Recommended
    or the all-kinds search. Its
-@@ -8549,7 +8550,9 @@ Manage (`codingManage`: a thing has a rail row only with things shown, so its fa
+@@ -8569,7 +8570,9 @@ Manage (`codingManage`: a thing has a rail row only with things shown, so its fa
     Rows sort alphabetically by displayed name: a group with one thing shows the thing, one with more one row named by
     the kind or heading as is ("Model provider"), their count and ▾ at its end ("2 ▾"), that folds open in place (▴, the
     count gone) to its things indented a step below it, by name (each with its kind's icon, and its kind's title at its
@@ -206,7 +206,7 @@ index e84d21b..13527d4 100644
     another row shares, ignoring case, ends with its kind's title (a document "plan" beside a board
     "Plan"). Which groups are open is the
     face's own state: not stored, not in the address, gone when the face goes. A thing's row opens the thing's
-@@ -8564,7 +8567,10 @@ Manage (`codingManage`: a thing has a rail row only with things shown, so its fa
+@@ -8584,7 +8587,10 @@ Manage (`codingManage`: a thing has a rail row only with things shown, so its fa
     **Inherit things**, then **Disabled here** with a count: each thing disabled from above, with Enable for a Hide
     holder. The face reads the place's management listing whole
     (`useManagedThings(place)`, section 14), as the rail reads it, and groups, counts and filters those rows on the
@@ -219,7 +219,7 @@ index e84d21b..13527d4 100644
     order) stand above Things, each under its `title` (its `Icon` before it, its short `note` muted after it): a thing whose kind a section `holds` is listed there instead, as
     Things lists it (grouped, sorted, its row and ⋯), in the first section that holds it; a section with no thing shows
 diff --git a/apps/roam/plugins/backup/messages.ts b/apps/roam/plugins/backup/messages.ts
-index b5dcafd..2041b9e 100644
+index b5dcafd91a..2041b9e26e 100644
 --- a/apps/roam/plugins/backup/messages.ts
 +++ b/apps/roam/plugins/backup/messages.ts
 @@ -13,6 +13,7 @@ const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
@@ -231,7 +231,7 @@ index b5dcafd..2041b9e 100644
  		enabled: "Back up this Pi",
  		// Under the switch while backups are off: they can't be turned on yet.
 diff --git a/apps/roam/plugins/backup/web.tsx b/apps/roam/plugins/backup/web.tsx
-index 2952e32..70d75bd 100644
+index 2952e32811..70d75bdecd 100644
 --- a/apps/roam/plugins/backup/web.tsx
 +++ b/apps/roam/plugins/backup/web.tsx
 @@ -11,6 +11,7 @@ import { RestoreCard } from "./restore-card.tsx";
@@ -243,7 +243,7 @@ index 2952e32..70d75bd 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/canvas/messages.ts b/apps/roam/plugins/canvas/messages.ts
-index d233530..f3049a6 100644
+index d2335304de..f3049a6ee8 100644
 --- a/apps/roam/plugins/canvas/messages.ts
 +++ b/apps/roam/plugins/canvas/messages.ts
 @@ -8,6 +8,7 @@ import { canvasPlugin } from "./plugin.ts";
@@ -255,7 +255,7 @@ index d233530..f3049a6 100644
  		tickDraw: "Draw",
  		tickWipe: "Clear the board",
 diff --git a/apps/roam/plugins/canvas/web.tsx b/apps/roam/plugins/canvas/web.tsx
-index 0662162..beb840d 100644
+index 0662162d48..beb840dae5 100644
 --- a/apps/roam/plugins/canvas/web.tsx
 +++ b/apps/roam/plugins/canvas/web.tsx
 @@ -18,6 +18,7 @@ import { boardToolCards } from "./tool-cards.tsx";
@@ -267,7 +267,7 @@ index 0662162..beb840d 100644
  		views: [
  			{
 diff --git a/apps/roam/plugins/context/web.tsx b/apps/roam/plugins/context/web.tsx
-index 5cfe2e0..8a637d5 100644
+index 5cfe2e09fd..8a637d563d 100644
 --- a/apps/roam/plugins/context/web.tsx
 +++ b/apps/roam/plugins/context/web.tsx
 @@ -13,6 +13,7 @@ import { ContextToolsMake, ContextToolsSettings } from "./switches.tsx";
@@ -279,7 +279,7 @@ index 5cfe2e0..8a637d5 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/environments/messages.ts b/apps/roam/plugins/environments/messages.ts
-index cdb51ae..3ee1f14 100644
+index cdb51ae344..3ee1f14be1 100644
 --- a/apps/roam/plugins/environments/messages.ts
 +++ b/apps/roam/plugins/environments/messages.ts
 @@ -9,7 +9,9 @@ export const messages = environmentsPlugin.messages({
@@ -293,7 +293,7 @@ index cdb51ae..3ee1f14 100644
  		noUse: "You may not use this machine here.",
  		noWork: "Agents may not work on this machine here.",
 diff --git a/apps/roam/plugins/environments/web.tsx b/apps/roam/plugins/environments/web.tsx
-index 13a8f8c..d35654a 100644
+index 13a8f8c531..d35654aa7d 100644
 --- a/apps/roam/plugins/environments/web.tsx
 +++ b/apps/roam/plugins/environments/web.tsx
 @@ -16,9 +16,15 @@ import { messages } from "./messages.ts";
@@ -314,7 +314,7 @@ index 13a8f8c..d35654a 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/harness/messages.ts b/apps/roam/plugins/harness/messages.ts
-index f3e7f4d..98acbd8 100644
+index f3e7f4dc31..98acbd8ea0 100644
 --- a/apps/roam/plugins/harness/messages.ts
 +++ b/apps/roam/plugins/harness/messages.ts
 @@ -10,6 +10,7 @@ export const messages = harnessPlugin.messages({
@@ -326,7 +326,7 @@ index f3e7f4d..98acbd8 100644
  		tickSwitchesRead: "See which tools are on",
  		tickSwitchesUse: "Use the tools that are on",
 diff --git a/apps/roam/plugins/harness/tool-switches-page.tsx b/apps/roam/plugins/harness/tool-switches-page.tsx
-index d90deaf..a2f1127 100644
+index d90deaf8f8..a2f1127425 100644
 --- a/apps/roam/plugins/harness/tool-switches-page.tsx
 +++ b/apps/roam/plugins/harness/tool-switches-page.tsx
 @@ -34,7 +34,8 @@ export type SwitchLabel = {
@@ -348,7 +348,7 @@ index d90deaf..a2f1127 100644
  		configuration: true,
  		make: { component: (props: Props) => <SwitchesMake {...props} Kind={Kind} row={page.makeRow} words={words} /> },
 diff --git a/apps/roam/plugins/harness/web.tsx b/apps/roam/plugins/harness/web.tsx
-index 8edffde..b8df291 100644
+index 8edffdeb72..b8df2910fc 100644
 --- a/apps/roam/plugins/harness/web.tsx
 +++ b/apps/roam/plugins/harness/web.tsx
 @@ -53,11 +53,13 @@ export default defineFacet((_host, self) => {
@@ -366,7 +366,7 @@ index 8edffde..b8df291 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/html-widgets/messages.ts b/apps/roam/plugins/html-widgets/messages.ts
-index ba0ccf4..c0f1a9c 100644
+index ba0ccf4d64..c0f1a9c2ba 100644
 --- a/apps/roam/plugins/html-widgets/messages.ts
 +++ b/apps/roam/plugins/html-widgets/messages.ts
 @@ -7,6 +7,7 @@ import { htmlWidgetsPlugin } from "./plugin.ts";
@@ -378,7 +378,7 @@ index ba0ccf4..c0f1a9c 100644
  		tickRead: "Read",
  		tickWrite: "Write",
 diff --git a/apps/roam/plugins/html-widgets/web.tsx b/apps/roam/plugins/html-widgets/web.tsx
-index 727bb35..ad05a3b 100644
+index 727bb3575d..ad05a3bbbb 100644
 --- a/apps/roam/plugins/html-widgets/web.tsx
 +++ b/apps/roam/plugins/html-widgets/web.tsx
 @@ -15,6 +15,7 @@ import { WIDGET_READ, WidgetScreen } from "./widget-view.tsx";
@@ -390,7 +390,7 @@ index 727bb35..ad05a3b 100644
  		make: { component: WidgetMake },
  		views: [
 diff --git a/apps/roam/plugins/markdown-documents/messages.ts b/apps/roam/plugins/markdown-documents/messages.ts
-index faeb159..f836e3f 100644
+index faeb1593c1..f836e3fff1 100644
 --- a/apps/roam/plugins/markdown-documents/messages.ts
 +++ b/apps/roam/plugins/markdown-documents/messages.ts
 @@ -7,6 +7,7 @@ import { markdownDocumentsPlugin } from "./plugin.ts";
@@ -402,7 +402,7 @@ index faeb159..f836e3f 100644
  		tickWrite: "Write",
  		view: "Document",
 diff --git a/apps/roam/plugins/markdown-documents/web.tsx b/apps/roam/plugins/markdown-documents/web.tsx
-index 47d382a..817bdd6 100644
+index 47d382aefc..817bdd65ea 100644
 --- a/apps/roam/plugins/markdown-documents/web.tsx
 +++ b/apps/roam/plugins/markdown-documents/web.tsx
 @@ -15,6 +15,7 @@ import { DocumentCommentsBody } from "./send-row.tsx";
@@ -414,7 +414,7 @@ index 47d382a..817bdd6 100644
  		views: [
  			{
 diff --git a/apps/roam/plugins/mcp/messages.ts b/apps/roam/plugins/mcp/messages.ts
-index 5a545b3..44f7d64 100644
+index 5a545b3b57..44f7d64693 100644
 --- a/apps/roam/plugins/mcp/messages.ts
 +++ b/apps/roam/plugins/mcp/messages.ts
 @@ -6,6 +6,7 @@ import { mcpPlugin } from "./plugin.ts";
@@ -434,7 +434,7 @@ index 5a545b3..44f7d64 100644
  		filesTickEdit: "Change which files' servers run",
  		filesNote:
 diff --git a/apps/roam/plugins/mcp/web.tsx b/apps/roam/plugins/mcp/web.tsx
-index 25eeb41..5f24e79 100644
+index 25eeb414e9..5f24e79940 100644
 --- a/apps/roam/plugins/mcp/web.tsx
 +++ b/apps/roam/plugins/mcp/web.tsx
 @@ -24,6 +24,7 @@ import { McpSignInRequest } from "./sign-in-request.ts";
@@ -454,7 +454,7 @@ index 25eeb41..5f24e79 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/model-tools/web.tsx b/apps/roam/plugins/model-tools/web.tsx
-index dee2932..ffa906e 100644
+index dee293273a..ffa906e974 100644
 --- a/apps/roam/plugins/model-tools/web.tsx
 +++ b/apps/roam/plugins/model-tools/web.tsx
 @@ -11,6 +11,7 @@ import { ModelToolsMake, ModelToolsSettings } from "./switches.tsx";
@@ -466,7 +466,7 @@ index dee2932..ffa906e 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/prompt/messages.ts b/apps/roam/plugins/prompt/messages.ts
-index 1f1f75c..2b72fc5 100644
+index 1f1f75cbd1..2b72fc5aab 100644
 --- a/apps/roam/plugins/prompt/messages.ts
 +++ b/apps/roam/plugins/prompt/messages.ts
 @@ -6,6 +6,7 @@ import { promptPlugin } from "./plugin.ts";
@@ -502,7 +502,7 @@ index 1f1f75c..2b72fc5 100644
  		templatesHidden: "Disabled here: no prompt templates are offered here and below.",
  		templatesNote:
 diff --git a/apps/roam/plugins/prompt/web.tsx b/apps/roam/plugins/prompt/web.tsx
-index 4a6c7ad..f8347d7 100644
+index 4a6c7ad5ad..f8347d7fa5 100644
 --- a/apps/roam/plugins/prompt/web.tsx
 +++ b/apps/roam/plugins/prompt/web.tsx
 @@ -31,6 +31,7 @@ import { TemplatesMake, TemplatesSettings } from "./templates-form.tsx";
@@ -538,7 +538,7 @@ index 4a6c7ad..f8347d7 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/providers/messages.ts b/apps/roam/plugins/providers/messages.ts
-index 440055b..b621b78 100644
+index 440055b757..b621b785c6 100644
 --- a/apps/roam/plugins/providers/messages.ts
 +++ b/apps/roam/plugins/providers/messages.ts
 @@ -25,6 +25,7 @@ const LIST = new Intl.ListFormat("en", { type: "conjunction" });
@@ -550,7 +550,7 @@ index 440055b..b621b78 100644
  		tickUse: "Use",
  		tickManage: "Manage",
 diff --git a/apps/roam/plugins/providers/web.tsx b/apps/roam/plugins/providers/web.tsx
-index 8815fcc..22fb3df 100644
+index 8815fcc625..22fb3dff27 100644
 --- a/apps/roam/plugins/providers/web.tsx
 +++ b/apps/roam/plugins/providers/web.tsx
 @@ -37,6 +37,7 @@ export default defineFacet((_host, self) => {
@@ -562,7 +562,7 @@ index 8815fcc..22fb3df 100644
  		sortKey: ({ kind }) => preferred.get(kind) ?? PREFERRED_PROVIDER_IDS.length,
  		face: { share: false },
 diff --git a/apps/roam/plugins/public-address/messages.ts b/apps/roam/plugins/public-address/messages.ts
-index 52fbe29..979807b 100644
+index 52fbe297aa..979807be02 100644
 --- a/apps/roam/plugins/public-address/messages.ts
 +++ b/apps/roam/plugins/public-address/messages.ts
 @@ -6,6 +6,7 @@ import { publicAddressPlugin } from "./plugin.ts";
@@ -574,7 +574,7 @@ index 52fbe29..979807b 100644
  		tickEdit: "Edit",
  		help: "The host names this Pi answers on besides localhost: the one a reverse proxy or tunnel forwards to it.",
 diff --git a/apps/roam/plugins/public-address/web.tsx b/apps/roam/plugins/public-address/web.tsx
-index a564731..a2a546c 100644
+index a564731c64..a2a546cff4 100644
 --- a/apps/roam/plugins/public-address/web.tsx
 +++ b/apps/roam/plugins/public-address/web.tsx
 @@ -13,6 +13,7 @@ import { publicAddressPlugin } from "./plugin.ts";
@@ -586,7 +586,7 @@ index a564731..a2a546c 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/radius/messages.ts b/apps/roam/plugins/radius/messages.ts
-index 0af5155..40f8b34 100644
+index 0af5155e45..40f8b34655 100644
 --- a/apps/roam/plugins/radius/messages.ts
 +++ b/apps/roam/plugins/radius/messages.ts
 @@ -12,7 +12,9 @@ export const messages = radiusPlugin.messages({
@@ -608,7 +608,7 @@ index 0af5155..40f8b34 100644
  		modelsSignedOut: "Global → Radius connection needs a sign-in",
  		modelsSignIn: "Radius models use this Pi's sign-in: sign in under Global → Radius connection.",
 diff --git a/apps/roam/plugins/radius/web.tsx b/apps/roam/plugins/radius/web.tsx
-index 7f57402..1cd32be 100644
+index 7f574023b1..1cd32be727 100644
 --- a/apps/roam/plugins/radius/web.tsx
 +++ b/apps/roam/plugins/radius/web.tsx
 @@ -27,6 +27,7 @@ import { ThisDevicePart } from "./this-device-part.tsx";
@@ -636,7 +636,7 @@ index 7f57402..1cd32be 100644
  		views: [],
  		settings: { component: RadiusModelsSettings, read: SETTINGS_READ },
 diff --git a/apps/roam/plugins/secrets/messages.ts b/apps/roam/plugins/secrets/messages.ts
-index 22828c6..67696c0 100644
+index 22828c6889..67696c0927 100644
 --- a/apps/roam/plugins/secrets/messages.ts
 +++ b/apps/roam/plugins/secrets/messages.ts
 @@ -19,6 +19,7 @@ export const messages = secretsPlugin.messages({
@@ -648,7 +648,7 @@ index 22828c6..67696c0 100644
  		thing: "Thing",
  		kind: "Kind",
 diff --git a/apps/roam/plugins/secrets/web.ts b/apps/roam/plugins/secrets/web.ts
-index b7de3a8..7530557 100644
+index b7de3a8b37..7530557a4c 100644
 --- a/apps/roam/plugins/secrets/web.ts
 +++ b/apps/roam/plugins/secrets/web.ts
 @@ -12,6 +12,7 @@ export default defineFacet((_host, self) => {
@@ -660,7 +660,7 @@ index b7de3a8..7530557 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/sessions/messages.ts b/apps/roam/plugins/sessions/messages.ts
-index 8b759b4..fecbc51 100644
+index 8b759b4de3..fecbc51b14 100644
 --- a/apps/roam/plugins/sessions/messages.ts
 +++ b/apps/roam/plugins/sessions/messages.ts
 @@ -7,7 +7,9 @@ import { sessionsPlugin } from "./plugin.ts";
@@ -674,7 +674,7 @@ index 8b759b4..fecbc51 100644
  		defaultsFolderNotPlaced: "The folder couldn't be found on its machine.",
  		// What hiding the session defaults from above means at a place (`thingPage`'s `hiddenLine`).
 diff --git a/apps/roam/plugins/sessions/web.tsx b/apps/roam/plugins/sessions/web.tsx
-index 0ad4e5c..8ad7210 100644
+index 0ad4e5cc80..8ad72107e6 100644
 --- a/apps/roam/plugins/sessions/web.tsx
 +++ b/apps/roam/plugins/sessions/web.tsx
 @@ -48,12 +48,14 @@ import { sessionMentionPage } from "./session-mention-web.ts";
@@ -693,7 +693,7 @@ index 0ad4e5c..8ad7210 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/ssh/messages.ts b/apps/roam/plugins/ssh/messages.ts
-index c7e0bf5..0b03f89 100644
+index c7e0bf5886..0b03f89a71 100644
 --- a/apps/roam/plugins/ssh/messages.ts
 +++ b/apps/roam/plugins/ssh/messages.ts
 @@ -6,6 +6,7 @@ import { sshPlugin } from "./plugin.ts";
@@ -705,7 +705,7 @@ index c7e0bf5..0b03f89 100644
  		connection: "Connection",
  		connectionAndSignIn: "Connection and sign-in",
 diff --git a/apps/roam/plugins/ssh/web.tsx b/apps/roam/plugins/ssh/web.tsx
-index 461d7e1..f78827a 100644
+index 461d7e15c7..f78827a4b6 100644
 --- a/apps/roam/plugins/ssh/web.tsx
 +++ b/apps/roam/plugins/ssh/web.tsx
 @@ -10,6 +10,7 @@ import { SshHostSettings } from "./ssh-host-settings.tsx";
@@ -717,7 +717,7 @@ index 461d7e1..f78827a 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/subagents/web.tsx b/apps/roam/plugins/subagents/web.tsx
-index 04a4d62..7cccdf1 100644
+index 04a4d62838..7cccdf15b3 100644
 --- a/apps/roam/plugins/subagents/web.tsx
 +++ b/apps/roam/plugins/subagents/web.tsx
 @@ -17,6 +17,7 @@ import { SubagentToolsMake, SubagentToolsSettings } from "./switch.tsx";
@@ -729,7 +729,7 @@ index 04a4d62..7cccdf1 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/things/page-messages.ts b/apps/roam/plugins/things/page-messages.ts
-index 9882df7..8dfb0c2 100644
+index 48ba91f60e..001527e76a 100644
 --- a/apps/roam/plugins/things/page-messages.ts
 +++ b/apps/roam/plugins/things/page-messages.ts
 @@ -172,6 +172,10 @@ export const page = thingsPlugin.messages(
@@ -744,7 +744,7 @@ index 9882df7..8dfb0c2 100644
  			overrideHere: "Override here",
  			nothingToAdd: "Nothing to add here.",
 diff --git a/apps/roam/plugins/things/test/workspace-settings.component.test.tsx b/apps/roam/plugins/things/test/workspace-settings.component.test.tsx
-index 57669f1..03f9bc3 100644
+index 57669f17be..03f9bc30d5 100644
 --- a/apps/roam/plugins/things/test/workspace-settings.component.test.tsx
 +++ b/apps/roam/plugins/things/test/workspace-settings.component.test.tsx
 @@ -11,7 +11,8 @@
@@ -818,7 +818,7 @@ index 57669f1..03f9bc3 100644
  const sections = plugin("roam-test-sections");
  const SECTION = sections.id("bells");
 diff --git a/apps/roam/plugins/things/thing-settings.module.css b/apps/roam/plugins/things/thing-settings.module.css
-index 43c1e27..2c48e93 100644
+index 43c1e276c8..2c48e93602 100644
 --- a/apps/roam/plugins/things/thing-settings.module.css
 +++ b/apps/roam/plugins/things/thing-settings.module.css
 @@ -169,3 +169,11 @@
@@ -834,7 +834,7 @@ index 43c1e27..2c48e93 100644
 +	-webkit-line-clamp: 2;
 +}
 diff --git a/apps/roam/plugins/things/workspace-settings.tsx b/apps/roam/plugins/things/workspace-settings.tsx
-index e3d396a..70f2ecf 100644
+index e3d396aefe..70f2ecfa1d 100644
 --- a/apps/roam/plugins/things/workspace-settings.tsx
 +++ b/apps/roam/plugins/things/workspace-settings.tsx
 @@ -10,6 +10,7 @@ import {
@@ -992,7 +992,7 @@ index e3d396a..70f2ecf 100644
  function kindOfRow(row: ManagedRow): KindName {
  	return row.kind;
 diff --git a/apps/roam/plugins/tools/web.tsx b/apps/roam/plugins/tools/web.tsx
-index 153b3ff..e7588a1 100644
+index 153b3ff91b..e7588a161b 100644
 --- a/apps/roam/plugins/tools/web.tsx
 +++ b/apps/roam/plugins/tools/web.tsx
 @@ -12,6 +12,7 @@ import { CodingToolsMake, CodingToolsSettings } from "./switches.tsx";
@@ -1004,7 +1004,7 @@ index 153b3ff..e7588a1 100644
  		views: [],
  		configuration: true,
 diff --git a/apps/roam/plugins/translations/catalogs/de/backup.ts b/apps/roam/plugins/translations/catalogs/de/backup.ts
-index 8424fea..e965389 100644
+index 8424fea93e..e96538909b 100644
 --- a/apps/roam/plugins/translations/catalogs/de/backup.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/backup.ts
 @@ -14,6 +14,7 @@ export const catalog = {
@@ -1016,7 +1016,7 @@ index 8424fea..e965389 100644
  		enabled: "Dieses Pi sichern",
  		enabledSoon: "Kommt bald: Sicherungen lassen sich noch nicht einschalten.",
 diff --git a/apps/roam/plugins/translations/catalogs/de/canvas.ts b/apps/roam/plugins/translations/catalogs/de/canvas.ts
-index 582e657..af8a156 100644
+index 582e657aa2..af8a1566fd 100644
 --- a/apps/roam/plugins/translations/catalogs/de/canvas.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/canvas.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1028,7 +1028,7 @@ index 582e657..af8a156 100644
  		tickDraw: "Zeichnen",
  		tickWipe: "Board leeren",
 diff --git a/apps/roam/plugins/translations/catalogs/de/environments.ts b/apps/roam/plugins/translations/catalogs/de/environments.ts
-index 7c269aa..8e5402e 100644
+index 7c269aaa4a..8e5402e300 100644
 --- a/apps/roam/plugins/translations/catalogs/de/environments.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/environments.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -1042,7 +1042,7 @@ index 7c269aa..8e5402e 100644
  		noUse: "Du darfst diesen Rechner hier nicht verwenden.",
  		noWork: "Agenten dürfen hier nicht auf diesem Rechner arbeiten.",
 diff --git a/apps/roam/plugins/translations/catalogs/de/harness.ts b/apps/roam/plugins/translations/catalogs/de/harness.ts
-index 562055a..73eb1b7 100644
+index 562055a3f2..73eb1b7fa0 100644
 --- a/apps/roam/plugins/translations/catalogs/de/harness.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/harness.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -1054,7 +1054,7 @@ index 562055a..73eb1b7 100644
  		tickSwitchesUse: "Die aktiven Werkzeuge verwenden",
  		tickSwitchesEdit: "Werkzeuge ein- und ausschalten",
 diff --git a/apps/roam/plugins/translations/catalogs/de/html-widgets.ts b/apps/roam/plugins/translations/catalogs/de/html-widgets.ts
-index 5d0bb41..123c4bd 100644
+index 5d0bb41b1d..123c4bde97 100644
 --- a/apps/roam/plugins/translations/catalogs/de/html-widgets.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/html-widgets.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1066,7 +1066,7 @@ index 5d0bb41..123c4bd 100644
  		tickRead: "Lesen",
  		tickWrite: "Schreiben",
 diff --git a/apps/roam/plugins/translations/catalogs/de/markdown-documents.ts b/apps/roam/plugins/translations/catalogs/de/markdown-documents.ts
-index 8e778c1..c985ddd 100644
+index 8e778c1efe..c985ddd12d 100644
 --- a/apps/roam/plugins/translations/catalogs/de/markdown-documents.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/markdown-documents.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1078,7 +1078,7 @@ index 8e778c1..c985ddd 100644
  		tickWrite: "Schreiben",
  		view: "Dokument",
 diff --git a/apps/roam/plugins/translations/catalogs/de/mcp.ts b/apps/roam/plugins/translations/catalogs/de/mcp.ts
-index fef09ed..6ff3157 100644
+index fef09ed6bf..6ff3157dc7 100644
 --- a/apps/roam/plugins/translations/catalogs/de/mcp.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/mcp.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1098,7 +1098,7 @@ index fef09ed..6ff3157 100644
  		filesTickEdit: "Ändern, welche Dateien ihre Server starten",
  		filesNote:
 diff --git a/apps/roam/plugins/translations/catalogs/de/prompt.ts b/apps/roam/plugins/translations/catalogs/de/prompt.ts
-index 2e6eece..72689f3 100644
+index 2e6eece815..72689f30c6 100644
 --- a/apps/roam/plugins/translations/catalogs/de/prompt.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/prompt.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1134,7 +1134,7 @@ index 2e6eece..72689f3 100644
  		templatesNote:
  			"Gib am Anfang einer Nachricht / ein, um eine Vorlage vom Rechner der Sitzung zu wählen. Bei gleichem Namen haben Vorlagen des Projekts Vorrang.",
 diff --git a/apps/roam/plugins/translations/catalogs/de/providers.ts b/apps/roam/plugins/translations/catalogs/de/providers.ts
-index 3e21ebe..4c57de1 100644
+index 3e21ebe88d..4c57de1d28 100644
 --- a/apps/roam/plugins/translations/catalogs/de/providers.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/providers.ts
 @@ -26,6 +26,7 @@ export const catalog = {
@@ -1146,7 +1146,7 @@ index 3e21ebe..4c57de1 100644
  		tickUse: "Verwenden",
  		tickManage: "Verwalten",
 diff --git a/apps/roam/plugins/translations/catalogs/de/public-address.ts b/apps/roam/plugins/translations/catalogs/de/public-address.ts
-index 2a077fe..1f6e4ec 100644
+index 2a077fe5ee..1f6e4ece2d 100644
 --- a/apps/roam/plugins/translations/catalogs/de/public-address.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/public-address.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1158,7 +1158,7 @@ index 2a077fe..1f6e4ec 100644
  		tickEdit: "Bearbeiten",
  		help: "Die Hostnamen, unter denen dieses Pi außer localhost antwortet: der Name, den ein Reverse Proxy oder Tunnel an dieses Pi weiterleitet.",
 diff --git a/apps/roam/plugins/translations/catalogs/de/radius.ts b/apps/roam/plugins/translations/catalogs/de/radius.ts
-index 2df12fc..0593848 100644
+index 2df12fc3da..0593848e88 100644
 --- a/apps/roam/plugins/translations/catalogs/de/radius.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/radius.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -1180,7 +1180,7 @@ index 2df12fc..0593848 100644
  		modelsSignedOut: "Global → Radius-Verbindung braucht eine Anmeldung",
  		modelsSignIn: "Radius-Modelle nutzen die Anmeldung dieses Pi: Melde es unter Global → Radius-Verbindung an.",
 diff --git a/apps/roam/plugins/translations/catalogs/de/secrets.ts b/apps/roam/plugins/translations/catalogs/de/secrets.ts
-index bf9c81a..017837e 100644
+index bf9c81ad03..017837ee20 100644
 --- a/apps/roam/plugins/translations/catalogs/de/secrets.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/secrets.ts
 @@ -22,6 +22,7 @@ export const catalog = {
@@ -1192,7 +1192,7 @@ index bf9c81a..017837e 100644
  		thing: "Ding",
  		kind: "Art",
 diff --git a/apps/roam/plugins/translations/catalogs/de/sessions.ts b/apps/roam/plugins/translations/catalogs/de/sessions.ts
-index cc243ac..4917fb3 100644
+index cc243acdea..4917fb3f2e 100644
 --- a/apps/roam/plugins/translations/catalogs/de/sessions.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/sessions.ts
 @@ -8,7 +8,9 @@ export const catalog = {
@@ -1206,7 +1206,7 @@ index cc243ac..4917fb3 100644
  		defaultsHidden:
  			"Ohne geerbte Vorgaben starten neue Sitzungen geteilt, ohne Modell und mit einem neuen Scratch-Ordner auf „Dieses Gerät“.",
 diff --git a/apps/roam/plugins/translations/catalogs/de/ssh.ts b/apps/roam/plugins/translations/catalogs/de/ssh.ts
-index 06d9f1e..1cf673b 100644
+index 06d9f1e414..1cf673b26b 100644
 --- a/apps/roam/plugins/translations/catalogs/de/ssh.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/ssh.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1218,7 +1218,7 @@ index 06d9f1e..1cf673b 100644
  		connection: "Verbindung",
  		connectionAndSignIn: "Verbindung und Anmeldung",
 diff --git a/apps/roam/plugins/translations/catalogs/de/things-page.ts b/apps/roam/plugins/translations/catalogs/de/things-page.ts
-index 1768269..77a64de 100644
+index a17e16614f..86591d2d2e 100644
 --- a/apps/roam/plugins/translations/catalogs/de/things-page.ts
 +++ b/apps/roam/plugins/translations/catalogs/de/things-page.ts
 @@ -158,6 +158,9 @@ export const catalog = {
@@ -1232,7 +1232,7 @@ index 1768269..77a64de 100644
  		nothingToAdd: "Hier gibt es nichts hinzuzufügen.",
  		remove: "Von hier entfernen",
 diff --git a/apps/roam/plugins/translations/catalogs/es/backup.ts b/apps/roam/plugins/translations/catalogs/es/backup.ts
-index e722c53..5a9712a 100644
+index e722c53f47..5a9712a7a4 100644
 --- a/apps/roam/plugins/translations/catalogs/es/backup.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/backup.ts
 @@ -14,6 +14,7 @@ export const catalog = {
@@ -1244,7 +1244,7 @@ index e722c53..5a9712a 100644
  		enabled: "Hacer copia de seguridad de este Pi",
  		enabledSoon: "Próximamente: aún no se pueden activar las copias de seguridad.",
 diff --git a/apps/roam/plugins/translations/catalogs/es/canvas.ts b/apps/roam/plugins/translations/catalogs/es/canvas.ts
-index 8a6601c..5b52943 100644
+index 8a6601c614..5b52943da0 100644
 --- a/apps/roam/plugins/translations/catalogs/es/canvas.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/canvas.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1256,7 +1256,7 @@ index 8a6601c..5b52943 100644
  		tickDraw: "Dibujar",
  		tickWipe: "Vaciar el tablero",
 diff --git a/apps/roam/plugins/translations/catalogs/es/environments.ts b/apps/roam/plugins/translations/catalogs/es/environments.ts
-index 7debaec..7268395 100644
+index 7debaec207..726839537e 100644
 --- a/apps/roam/plugins/translations/catalogs/es/environments.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/environments.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -1270,7 +1270,7 @@ index 7debaec..7268395 100644
  		noUse: "No puedes usar este equipo aquí.",
  		noWork: "Los agentes no pueden trabajar en este equipo aquí.",
 diff --git a/apps/roam/plugins/translations/catalogs/es/harness.ts b/apps/roam/plugins/translations/catalogs/es/harness.ts
-index a39d2ec..153af14 100644
+index a39d2ec742..153af14066 100644
 --- a/apps/roam/plugins/translations/catalogs/es/harness.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/harness.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -1282,7 +1282,7 @@ index a39d2ec..153af14 100644
  		tickSwitchesUse: "Usar las herramientas activadas",
  		tickSwitchesEdit: "Activar y desactivar herramientas",
 diff --git a/apps/roam/plugins/translations/catalogs/es/html-widgets.ts b/apps/roam/plugins/translations/catalogs/es/html-widgets.ts
-index 92167aa..b3992f6 100644
+index 92167aa3e9..b3992f6594 100644
 --- a/apps/roam/plugins/translations/catalogs/es/html-widgets.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/html-widgets.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1294,7 +1294,7 @@ index 92167aa..b3992f6 100644
  		tickRead: "Leer",
  		tickWrite: "Escribir",
 diff --git a/apps/roam/plugins/translations/catalogs/es/markdown-documents.ts b/apps/roam/plugins/translations/catalogs/es/markdown-documents.ts
-index 0d1f646..a209cfb 100644
+index 0d1f646495..a209cfb14c 100644
 --- a/apps/roam/plugins/translations/catalogs/es/markdown-documents.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/markdown-documents.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1306,7 +1306,7 @@ index 0d1f646..a209cfb 100644
  		tickWrite: "Escribir",
  		view: "Documento",
 diff --git a/apps/roam/plugins/translations/catalogs/es/mcp.ts b/apps/roam/plugins/translations/catalogs/es/mcp.ts
-index 3ea10eb..51191b9 100644
+index 3ea10ebbf4..51191b9565 100644
 --- a/apps/roam/plugins/translations/catalogs/es/mcp.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/mcp.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1326,7 +1326,7 @@ index 3ea10eb..51191b9 100644
  		filesTickEdit: "Cambiar qué archivos mcp.json ejecutan sus servidores",
  		filesNote:
 diff --git a/apps/roam/plugins/translations/catalogs/es/prompt.ts b/apps/roam/plugins/translations/catalogs/es/prompt.ts
-index 4521add..ffb8068 100644
+index 4521addc88..ffb8068e1a 100644
 --- a/apps/roam/plugins/translations/catalogs/es/prompt.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/prompt.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1362,7 +1362,7 @@ index 4521add..ffb8068 100644
  		templatesNote:
  			"Escribe / al principio de un mensaje para elegir una plantilla del equipo de la sesión. Si los nombres coinciden, tienen prioridad las plantillas del proyecto.",
 diff --git a/apps/roam/plugins/translations/catalogs/es/providers.ts b/apps/roam/plugins/translations/catalogs/es/providers.ts
-index 15994da..ad4cdf3 100644
+index 15994da82d..ad4cdf3185 100644
 --- a/apps/roam/plugins/translations/catalogs/es/providers.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/providers.ts
 @@ -26,6 +26,7 @@ export const catalog = {
@@ -1374,7 +1374,7 @@ index 15994da..ad4cdf3 100644
  		tickUse: "Usar",
  		tickManage: "Gestionar",
 diff --git a/apps/roam/plugins/translations/catalogs/es/public-address.ts b/apps/roam/plugins/translations/catalogs/es/public-address.ts
-index ef69948..9dc1196 100644
+index ef69948701..9dc119623a 100644
 --- a/apps/roam/plugins/translations/catalogs/es/public-address.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/public-address.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1386,7 +1386,7 @@ index ef69948..9dc1196 100644
  		tickEdit: "Editar",
  		help: "Los nombres de host en los que responde este Pi además de localhost: el que le reenvía un proxy inverso o un túnel.",
 diff --git a/apps/roam/plugins/translations/catalogs/es/radius.ts b/apps/roam/plugins/translations/catalogs/es/radius.ts
-index 4d5adab..cce936e 100644
+index 4d5adabd09..cce936e5c3 100644
 --- a/apps/roam/plugins/translations/catalogs/es/radius.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/radius.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -1408,7 +1408,7 @@ index 4d5adab..cce936e 100644
  		modelsSignedOut: "Falta iniciar sesión en Global → Conexión con Radius",
  		modelsSignIn:
 diff --git a/apps/roam/plugins/translations/catalogs/es/secrets.ts b/apps/roam/plugins/translations/catalogs/es/secrets.ts
-index a8bb39c..8061aa4 100644
+index a8bb39c093..8061aa4315 100644
 --- a/apps/roam/plugins/translations/catalogs/es/secrets.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/secrets.ts
 @@ -22,6 +22,7 @@ export const catalog = {
@@ -1420,7 +1420,7 @@ index a8bb39c..8061aa4 100644
  		thing: "Elemento",
  		kind: "Tipo",
 diff --git a/apps/roam/plugins/translations/catalogs/es/sessions.ts b/apps/roam/plugins/translations/catalogs/es/sessions.ts
-index cbc7348..0fce966 100644
+index cbc7348060..0fce96635b 100644
 --- a/apps/roam/plugins/translations/catalogs/es/sessions.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/sessions.ts
 @@ -8,7 +8,9 @@ export const catalog = {
@@ -1434,7 +1434,7 @@ index cbc7348..0fce966 100644
  		defaultsHidden:
  			"Sin valores predeterminados heredados, las sesiones nuevas empiezan compartidas, sin modelo y con una carpeta temporal nueva en Este dispositivo.",
 diff --git a/apps/roam/plugins/translations/catalogs/es/ssh.ts b/apps/roam/plugins/translations/catalogs/es/ssh.ts
-index 96cd105..35ce0d2 100644
+index 96cd105d9d..35ce0d2cdd 100644
 --- a/apps/roam/plugins/translations/catalogs/es/ssh.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/ssh.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1446,7 +1446,7 @@ index 96cd105..35ce0d2 100644
  		connection: "Conexión",
  		connectionAndSignIn: "Conexión e inicio de sesión",
 diff --git a/apps/roam/plugins/translations/catalogs/es/things-page.ts b/apps/roam/plugins/translations/catalogs/es/things-page.ts
-index a69a0bf..b8783c1 100644
+index f8fab16d7b..3706c5a8e4 100644
 --- a/apps/roam/plugins/translations/catalogs/es/things-page.ts
 +++ b/apps/roam/plugins/translations/catalogs/es/things-page.ts
 @@ -159,6 +159,9 @@ export const catalog = {
@@ -1460,7 +1460,7 @@ index a69a0bf..b8783c1 100644
  		nothingToAdd: "No hay nada que añadir aquí.",
  		remove: "Quitar de aquí",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/backup.ts b/apps/roam/plugins/translations/catalogs/fr/backup.ts
-index d7e30ba..ce7e889 100644
+index d7e30ba857..ce7e889f66 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/backup.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/backup.ts
 @@ -14,6 +14,7 @@ export const catalog = {
@@ -1472,7 +1472,7 @@ index d7e30ba..ce7e889 100644
  		enabled: "Sauvegarder ce Pi",
  		enabledSoon: "Bientôt disponible : les sauvegardes ne peuvent pas encore être activées.",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/canvas.ts b/apps/roam/plugins/translations/catalogs/fr/canvas.ts
-index a05739c..01d6e5e 100644
+index a05739c306..01d6e5e06a 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/canvas.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/canvas.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1484,7 +1484,7 @@ index a05739c..01d6e5e 100644
  		tickDraw: "Dessiner",
  		tickWipe: "Vider le tableau",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/environments.ts b/apps/roam/plugins/translations/catalogs/fr/environments.ts
-index 3fd3532..5e0c96f 100644
+index 3fd35325e1..5e0c96f56c 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/environments.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/environments.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -1498,7 +1498,7 @@ index 3fd3532..5e0c96f 100644
  		noUse: "Vous ne pouvez pas utiliser cette machine ici.",
  		noWork: "Les agents ne peuvent pas travailler sur cette machine ici.",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/harness.ts b/apps/roam/plugins/translations/catalogs/fr/harness.ts
-index 67b38dd..6b99694 100644
+index 67b38dd342..6b9969493a 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/harness.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/harness.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -1510,7 +1510,7 @@ index 67b38dd..6b99694 100644
  		tickSwitchesUse: "Utiliser les outils activés",
  		tickSwitchesEdit: "Activer et désactiver des outils",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/html-widgets.ts b/apps/roam/plugins/translations/catalogs/fr/html-widgets.ts
-index fe37255..70f0896 100644
+index fe372551eb..70f0896e85 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/html-widgets.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/html-widgets.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1522,7 +1522,7 @@ index fe37255..70f0896 100644
  		tickRead: "Lire",
  		tickWrite: "Écrire",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/markdown-documents.ts b/apps/roam/plugins/translations/catalogs/fr/markdown-documents.ts
-index f223528..e87746d 100644
+index f223528a81..e87746d586 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/markdown-documents.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/markdown-documents.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1534,7 +1534,7 @@ index f223528..e87746d 100644
  		tickWrite: "Écrire",
  		view: "Document",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/mcp.ts b/apps/roam/plugins/translations/catalogs/fr/mcp.ts
-index 973ec1b..95d58b8 100644
+index 973ec1ba14..95d58b8c12 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/mcp.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/mcp.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1554,7 +1554,7 @@ index 973ec1b..95d58b8 100644
  		filesTickEdit: "Choisir les fichiers dont les serveurs s’exécutent",
  		filesNote:
 diff --git a/apps/roam/plugins/translations/catalogs/fr/prompt.ts b/apps/roam/plugins/translations/catalogs/fr/prompt.ts
-index 8e3ddf3..f878dbd 100644
+index 8e3ddf36ed..f878dbd309 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/prompt.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/prompt.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1590,7 +1590,7 @@ index 8e3ddf3..f878dbd 100644
  		templatesNote:
  			"Tapez / au début d’un message pour choisir un modèle sur la machine de la session. À nom égal, les modèles du projet sont prioritaires.",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/providers.ts b/apps/roam/plugins/translations/catalogs/fr/providers.ts
-index 4e4602b..9596e33 100644
+index 4e4602ba45..9596e33155 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/providers.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/providers.ts
 @@ -26,6 +26,7 @@ export const catalog = {
@@ -1602,7 +1602,7 @@ index 4e4602b..9596e33 100644
  		tickUse: "Utiliser",
  		tickManage: "Gérer",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/public-address.ts b/apps/roam/plugins/translations/catalogs/fr/public-address.ts
-index d446fd0..0cf7316 100644
+index d446fd0d49..0cf7316c40 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/public-address.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/public-address.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1614,7 +1614,7 @@ index d446fd0..0cf7316 100644
  		tickEdit: "Modifier",
  		help: "Les noms d’hôte auxquels ce Pi répond en plus de localhost : celui pour lequel un proxy inverse ou un tunnel lui transmet les requêtes.",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/radius.ts b/apps/roam/plugins/translations/catalogs/fr/radius.ts
-index 0fc8138..9e6d434 100644
+index 0fc8138631..9e6d4340a7 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/radius.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/radius.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -1636,7 +1636,7 @@ index 0fc8138..9e6d434 100644
  		modelsSignedOut: "Connexion requise dans Global → Connexion Radius",
  		modelsSignIn:
 diff --git a/apps/roam/plugins/translations/catalogs/fr/secrets.ts b/apps/roam/plugins/translations/catalogs/fr/secrets.ts
-index 923f34d..b0b549c 100644
+index 923f34d19f..b0b549c1bc 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/secrets.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/secrets.ts
 @@ -22,6 +22,7 @@ export const catalog = {
@@ -1648,7 +1648,7 @@ index 923f34d..b0b549c 100644
  		thing: "Élément",
  		kind: "Type",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/sessions.ts b/apps/roam/plugins/translations/catalogs/fr/sessions.ts
-index 7aaf8e2..786779b 100644
+index 7aaf8e2e2f..786779b4a9 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/sessions.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/sessions.ts
 @@ -8,7 +8,9 @@ export const catalog = {
@@ -1662,7 +1662,7 @@ index 7aaf8e2..786779b 100644
  		defaultsHidden:
  			"Sans valeurs par défaut héritées, les nouvelles sessions démarrent partagées, sans modèle et avec un nouveau dossier temporaire sur « Cet appareil ».",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/ssh.ts b/apps/roam/plugins/translations/catalogs/fr/ssh.ts
-index 978ac75..a1deff7 100644
+index 978ac755db..a1deff7d2f 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/ssh.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/ssh.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1674,7 +1674,7 @@ index 978ac75..a1deff7 100644
  		connection: "Connexion",
  		connectionAndSignIn: "Connexion et authentification",
 diff --git a/apps/roam/plugins/translations/catalogs/fr/things-page.ts b/apps/roam/plugins/translations/catalogs/fr/things-page.ts
-index d02faf8..8fc494e 100644
+index 4bdc45df10..19fb4bc5f3 100644
 --- a/apps/roam/plugins/translations/catalogs/fr/things-page.ts
 +++ b/apps/roam/plugins/translations/catalogs/fr/things-page.ts
 @@ -162,6 +162,9 @@ export const catalog = {
@@ -1688,7 +1688,7 @@ index d02faf8..8fc494e 100644
  		nothingToAdd: "Rien à ajouter ici.",
  		remove: "Retirer d’ici",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/backup.ts b/apps/roam/plugins/translations/catalogs/ja/backup.ts
-index 90eafc0..47b13c2 100644
+index 90eafc03dc..47b13c2865 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/backup.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/backup.ts
 @@ -14,6 +14,7 @@ export const catalog = {
@@ -1700,7 +1700,7 @@ index 90eafc0..47b13c2 100644
  		enabled: "このPiをバックアップ",
  		enabledSoon: "近日対応：バックアップはまだオンにできません。",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/canvas.ts b/apps/roam/plugins/translations/catalogs/ja/canvas.ts
-index 2003fd1..d4516c5 100644
+index 2003fd11b2..d4516c5a3d 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/canvas.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/canvas.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1712,7 +1712,7 @@ index 2003fd1..d4516c5 100644
  		tickDraw: "描画",
  		tickWipe: "ボードを消去",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/environments.ts b/apps/roam/plugins/translations/catalogs/ja/environments.ts
-index 15f28c1..27876fb 100644
+index 15f28c132a..27876fb64b 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/environments.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/environments.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -1726,7 +1726,7 @@ index 15f28c1..27876fb 100644
  		noUse: "ここではこのマシンを使用する権限がありません。",
  		noWork: "ここではエージェントがこのマシンで作業することは許可されていません。",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/harness.ts b/apps/roam/plugins/translations/catalogs/ja/harness.ts
-index ce38953..552b608 100644
+index ce38953708..552b60873c 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/harness.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/harness.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -1738,7 +1738,7 @@ index ce38953..552b608 100644
  		tickSwitchesUse: "オンのツールを使用",
  		tickSwitchesEdit: "ツールのオン/オフを切り替え",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/html-widgets.ts b/apps/roam/plugins/translations/catalogs/ja/html-widgets.ts
-index f53f4e2..8be5dc4 100644
+index f53f4e2c1c..8be5dc477f 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/html-widgets.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/html-widgets.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1750,7 +1750,7 @@ index f53f4e2..8be5dc4 100644
  		tickRead: "読み取り",
  		tickWrite: "書き込み",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/markdown-documents.ts b/apps/roam/plugins/translations/catalogs/ja/markdown-documents.ts
-index f1abf02..a732247 100644
+index f1abf02174..a732247454 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/markdown-documents.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/markdown-documents.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1762,7 +1762,7 @@ index f1abf02..a732247 100644
  		tickWrite: "書き込み",
  		view: "ドキュメント",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/mcp.ts b/apps/roam/plugins/translations/catalogs/ja/mcp.ts
-index 9ff407e..61e97bc 100644
+index 9ff407edeb..61e97bc8a4 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/mcp.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/mcp.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1782,7 +1782,7 @@ index 9ff407e..61e97bc 100644
  		filesTickEdit: "どのファイルのサーバーを実行するかを変更",
  		filesNote:
 diff --git a/apps/roam/plugins/translations/catalogs/ja/prompt.ts b/apps/roam/plugins/translations/catalogs/ja/prompt.ts
-index dd0cfe2..3ea8884 100644
+index dd0cfe2341..3ea8884995 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/prompt.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/prompt.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1818,7 +1818,7 @@ index dd0cfe2..3ea8884 100644
  		templatesNote:
  			"メッセージの先頭で/を入力すると、セッションのマシンにあるテンプレートを選択できます。名前が重複する場合は、プロジェクトのテンプレートが優先されます。",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/providers.ts b/apps/roam/plugins/translations/catalogs/ja/providers.ts
-index 8c262a4..d8f5797 100644
+index 8c262a4cc9..d8f5797ad5 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/providers.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/providers.ts
 @@ -21,6 +21,7 @@ export const catalog = {
@@ -1830,7 +1830,7 @@ index 8c262a4..d8f5797 100644
  		tickUse: "使用",
  		tickManage: "管理",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/public-address.ts b/apps/roam/plugins/translations/catalogs/ja/public-address.ts
-index eec969c..57d3275 100644
+index eec969cea3..57d3275b76 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/public-address.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/public-address.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1842,7 +1842,7 @@ index eec969c..57d3275 100644
  		tickEdit: "編集",
  		help: "このPiがlocalhost以外で応答するホスト名です。リバースプロキシやトンネルがこのPiに転送するホスト名を指定します。",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/radius.ts b/apps/roam/plugins/translations/catalogs/ja/radius.ts
-index fc217bf..c5953ca 100644
+index fc217bf766..c5953caa6c 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/radius.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/radius.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -1864,7 +1864,7 @@ index fc217bf..c5953ca 100644
  		modelsSignedOut: "「グローバル → Radius接続」でサインインが必要",
  		modelsSignIn:
 diff --git a/apps/roam/plugins/translations/catalogs/ja/secrets.ts b/apps/roam/plugins/translations/catalogs/ja/secrets.ts
-index 2782051..6c4cd58 100644
+index 2782051f76..6c4cd58b55 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/secrets.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/secrets.ts
 @@ -22,6 +22,7 @@ export const catalog = {
@@ -1876,7 +1876,7 @@ index 2782051..6c4cd58 100644
  		thing: "アイテム",
  		kind: "種類",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/sessions.ts b/apps/roam/plugins/translations/catalogs/ja/sessions.ts
-index 55814cf..2971510 100644
+index 55814cf6f8..29715108bf 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/sessions.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/sessions.ts
 @@ -8,7 +8,9 @@ export const catalog = {
@@ -1890,7 +1890,7 @@ index 55814cf..2971510 100644
  		defaultsHidden:
  			"継承した既定値がない場合、新しいセッションは共有された状態で開始し、モデルは未設定、作業用フォルダーはこのデバイス上に新しく作成されます。",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/ssh.ts b/apps/roam/plugins/translations/catalogs/ja/ssh.ts
-index bb17aa9..c9d9133 100644
+index bb17aa9913..c9d91331f1 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/ssh.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/ssh.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1902,7 +1902,7 @@ index bb17aa9..c9d9133 100644
  		connection: "接続",
  		connectionAndSignIn: "接続とサインイン",
 diff --git a/apps/roam/plugins/translations/catalogs/ja/things-page.ts b/apps/roam/plugins/translations/catalogs/ja/things-page.ts
-index e2db238..158d09f 100644
+index 1f6132c560..001c79108f 100644
 --- a/apps/roam/plugins/translations/catalogs/ja/things-page.ts
 +++ b/apps/roam/plugins/translations/catalogs/ja/things-page.ts
 @@ -148,6 +148,9 @@ export const catalog = {
@@ -1916,7 +1916,7 @@ index e2db238..158d09f 100644
  		nothingToAdd: "ここに追加できるものはありません。",
  		remove: "ここから外す",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/backup.ts b/apps/roam/plugins/translations/catalogs/ko/backup.ts
-index 819a2d3..4acf9f1 100644
+index 819a2d3ceb..4acf9f12ce 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/backup.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/backup.ts
 @@ -14,6 +14,7 @@ export const catalog = {
@@ -1928,7 +1928,7 @@ index 819a2d3..4acf9f1 100644
  		enabled: "이 Pi 백업",
  		enabledSoon: "곧 제공됩니다. 아직 백업을 켤 수 없습니다.",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/canvas.ts b/apps/roam/plugins/translations/catalogs/ko/canvas.ts
-index a1b742c..8396df2 100644
+index a1b742c535..8396df2aaf 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/canvas.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/canvas.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1940,7 +1940,7 @@ index a1b742c..8396df2 100644
  		tickDraw: "그리기",
  		tickWipe: "보드 비우기",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/environments.ts b/apps/roam/plugins/translations/catalogs/ko/environments.ts
-index 159736c..bcab548 100644
+index 159736c40b..bcab54886d 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/environments.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/environments.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -1954,7 +1954,7 @@ index 159736c..bcab548 100644
  		noUse: "여기서 이 머신을 사용할 권한이 없습니다.",
  		noWork: "여기서는 에이전트가 이 머신에서 작업할 수 없습니다.",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/harness.ts b/apps/roam/plugins/translations/catalogs/ko/harness.ts
-index d302090..20cc4b1 100644
+index d302090355..20cc4b1697 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/harness.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/harness.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -1966,7 +1966,7 @@ index d302090..20cc4b1 100644
  		tickSwitchesUse: "켜진 도구 사용",
  		tickSwitchesEdit: "도구 켜고 끄기",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/html-widgets.ts b/apps/roam/plugins/translations/catalogs/ko/html-widgets.ts
-index 88345ae..c4f389c 100644
+index 88345ae689..c4f389c0ee 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/html-widgets.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/html-widgets.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1978,7 +1978,7 @@ index 88345ae..c4f389c 100644
  		tickRead: "읽기",
  		tickWrite: "쓰기",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/markdown-documents.ts b/apps/roam/plugins/translations/catalogs/ko/markdown-documents.ts
-index 0332423..3290580 100644
+index 0332423838..3290580062 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/markdown-documents.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/markdown-documents.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -1990,7 +1990,7 @@ index 0332423..3290580 100644
  		tickWrite: "쓰기",
  		view: "문서",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/mcp.ts b/apps/roam/plugins/translations/catalogs/ko/mcp.ts
-index bc93326..03a9a88 100644
+index bc93326292..03a9a880b4 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/mcp.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/mcp.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2010,7 +2010,7 @@ index bc93326..03a9a88 100644
  		filesTickEdit: "어떤 파일의 서버를 실행할지 변경",
  		filesNote:
 diff --git a/apps/roam/plugins/translations/catalogs/ko/prompt.ts b/apps/roam/plugins/translations/catalogs/ko/prompt.ts
-index f35ca25..ae14f44 100644
+index f35ca25bb2..ae14f44475 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/prompt.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/prompt.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2046,7 +2046,7 @@ index f35ca25..ae14f44 100644
  		templatesNote:
  			"메시지 맨 앞에 /를 입력하면 세션의 머신에 있는 템플릿을 고를 수 있습니다. 이름이 같으면 프로젝트 템플릿이 우선합니다.",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/providers.ts b/apps/roam/plugins/translations/catalogs/ko/providers.ts
-index 28f33aa..ed0f8be 100644
+index 28f33aad6f..ed0f8be76e 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/providers.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/providers.ts
 @@ -26,6 +26,7 @@ export const catalog = {
@@ -2058,7 +2058,7 @@ index 28f33aa..ed0f8be 100644
  		tickUse: "사용",
  		tickManage: "관리",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/public-address.ts b/apps/roam/plugins/translations/catalogs/ko/public-address.ts
-index 59e1956..0327902 100644
+index 59e1956cc6..03279029c5 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/public-address.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/public-address.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2070,7 +2070,7 @@ index 59e1956..0327902 100644
  		tickEdit: "편집",
  		help: "이 Pi가 localhost 외에 응답하는 호스트 이름입니다. 리버스 프록시나 터널이 이 Pi로 전달하는 이름이 여기에 해당합니다.",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/radius.ts b/apps/roam/plugins/translations/catalogs/ko/radius.ts
-index 3daf5ff..417e8fd 100644
+index 3daf5ff614..417e8fd9db 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/radius.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/radius.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -2092,7 +2092,7 @@ index 3daf5ff..417e8fd 100644
  		modelsSignedOut: "전역 → Radius 연결에서 로그인 필요",
  		modelsSignIn: "Radius 모델은 이 Pi의 로그인을 사용합니다. 전역 → Radius 연결에서 로그인하세요.",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/secrets.ts b/apps/roam/plugins/translations/catalogs/ko/secrets.ts
-index e5dfe40..a9dae9f 100644
+index e5dfe405d5..a9dae9f841 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/secrets.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/secrets.ts
 @@ -21,6 +21,7 @@ export const catalog = {
@@ -2104,7 +2104,7 @@ index e5dfe40..a9dae9f 100644
  		thing: "항목",
  		kind: "종류",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/sessions.ts b/apps/roam/plugins/translations/catalogs/ko/sessions.ts
-index c94cde6..ee2017e 100644
+index c94cde6c6a..ee2017e3f6 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/sessions.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/sessions.ts
 @@ -8,7 +8,9 @@ export const catalog = {
@@ -2118,7 +2118,7 @@ index c94cde6..ee2017e 100644
  		defaultsHidden:
  			"상속된 기본값이 없으면 새 세션은 공유된 상태로, 모델 없이 이 기기의 새 임시 폴더에서 시작합니다.",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/ssh.ts b/apps/roam/plugins/translations/catalogs/ko/ssh.ts
-index ba1fd51..115cb95 100644
+index ba1fd511eb..115cb95cb2 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/ssh.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/ssh.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2130,7 +2130,7 @@ index ba1fd51..115cb95 100644
  		connection: "연결",
  		connectionAndSignIn: "연결 및 로그인",
 diff --git a/apps/roam/plugins/translations/catalogs/ko/things-page.ts b/apps/roam/plugins/translations/catalogs/ko/things-page.ts
-index 082efc0..e882b6f 100644
+index 6cc52e0fc9..fd29051e46 100644
 --- a/apps/roam/plugins/translations/catalogs/ko/things-page.ts
 +++ b/apps/roam/plugins/translations/catalogs/ko/things-page.ts
 @@ -146,6 +146,9 @@ export const catalog = {
@@ -2144,7 +2144,7 @@ index 082efc0..e882b6f 100644
  		nothingToAdd: "여기에 추가할 항목이 없습니다.",
  		remove: "여기서 제거",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/backup.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/backup.ts
-index e3dbc2e..78c2a0a 100644
+index e3dbc2e89a..78c2a0a310 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/backup.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/backup.ts
 @@ -15,6 +15,7 @@ export const catalog = {
@@ -2156,7 +2156,7 @@ index e3dbc2e..78c2a0a 100644
  		enabled: "备份此 Pi",
  		enabledSoon: "即将推出：暂时还不能开启备份。",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/canvas.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/canvas.ts
-index e863532..da71d87 100644
+index e8635324dc..da71d8743f 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/canvas.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/canvas.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -2168,7 +2168,7 @@ index e863532..da71d87 100644
  		tickDraw: "绘制",
  		tickWipe: "清空白板",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/environments.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/environments.ts
-index 4fb3b4c..5d58f5a 100644
+index 4fb3b4c045..5d58f5ae63 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/environments.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/environments.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -2182,7 +2182,7 @@ index 4fb3b4c..5d58f5a 100644
  		noUse: "你没有在此处使用此机器的权限。",
  		noWork: "此处的 Agent 无权在此机器上工作。",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/harness.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/harness.ts
-index ac64444..2102098 100644
+index ac6444403e..21020989fc 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/harness.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/harness.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -2194,7 +2194,7 @@ index ac64444..2102098 100644
  		tickSwitchesUse: "使用已开启的工具",
  		tickSwitchesEdit: "开启或关闭工具",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/html-widgets.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/html-widgets.ts
-index 2ad8344..cb0ad13 100644
+index 2ad8344975..cb0ad13520 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/html-widgets.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/html-widgets.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2206,7 +2206,7 @@ index 2ad8344..cb0ad13 100644
  		tickRead: "读取",
  		tickWrite: "写入",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/markdown-documents.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/markdown-documents.ts
-index 4f0c1a9..7dfd351 100644
+index 4f0c1a9adb..7dfd351244 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/markdown-documents.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/markdown-documents.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2218,7 +2218,7 @@ index 4f0c1a9..7dfd351 100644
  		tickWrite: "写入",
  		view: "文档",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/mcp.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/mcp.ts
-index 75d6ac3..a7b543d 100644
+index 75d6ac3820..a7b543d63d 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/mcp.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/mcp.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -2238,7 +2238,7 @@ index 75d6ac3..a7b543d 100644
  		filesTickEdit: "更改运行哪些文件中的服务器",
  		filesNote: "会话从 Agent 工作所在的机器上启动程序并连接服务器。请只使用你信任的文件。",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/prompt.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/prompt.ts
-index 56384c7..465e97e 100644
+index 56384c7a39..465e97e648 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/prompt.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/prompt.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -2274,7 +2274,7 @@ index 56384c7..465e97e 100644
  		templatesNote: "在消息开头输入 / 即可从会话所在机器上选择模板。名称相同时，项目模板优先。",
  		templatesUser: "主目录模板",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/providers.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/providers.ts
-index 77b143d..37e74d6 100644
+index 77b143d225..37e74d6d05 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/providers.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/providers.ts
 @@ -26,6 +26,7 @@ export const catalog = {
@@ -2286,7 +2286,7 @@ index 77b143d..37e74d6 100644
  		tickUse: "使用",
  		tickManage: "管理",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/public-address.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/public-address.ts
-index a96f48b..9213c1d 100644
+index a96f48b998..9213c1d0e4 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/public-address.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/public-address.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2298,7 +2298,7 @@ index a96f48b..9213c1d 100644
  		tickEdit: "编辑",
  		help: "除 localhost 外，此 Pi 还会响应的主机名：即反向代理或隧道转发到它的主机名。",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/radius.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/radius.ts
-index cb167d7..69701a7 100644
+index cb167d7d52..69701a75da 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/radius.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/radius.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -2320,7 +2320,7 @@ index cb167d7..69701a7 100644
  		modelsSignedOut: "“全局 → Radius 连接”需要登录",
  		modelsSignIn: "Radius 模型使用此 Pi 的登录：请在“全局 → Radius 连接”中登录。",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/secrets.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/secrets.ts
-index d8cae49..e24a8b7 100644
+index d8cae49dc1..e24a8b76ad 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/secrets.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/secrets.ts
 @@ -22,6 +22,7 @@ export const catalog = {
@@ -2332,7 +2332,7 @@ index d8cae49..e24a8b7 100644
  		thing: "条目",
  		kind: "类型",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/sessions.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/sessions.ts
-index 187f697..86ae492 100644
+index 187f697d18..86ae4926e3 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/sessions.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/sessions.ts
 @@ -9,7 +9,9 @@ export const catalog = {
@@ -2346,7 +2346,7 @@ index 187f697..86ae492 100644
  		defaultsHidden: "没有继承的默认值时，新会话开始时为共享状态、未设置模型，并使用本设备上的新临时文件夹。",
  		sessionTitle: "会话",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/ssh.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/ssh.ts
-index 8f82a87..605d0f6 100644
+index 8f82a87d20..605d0f6293 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/ssh.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/ssh.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2358,7 +2358,7 @@ index 8f82a87..605d0f6 100644
  		connection: "连接",
  		connectionAndSignIn: "连接和登录",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hans/things-page.ts b/apps/roam/plugins/translations/catalogs/zh-Hans/things-page.ts
-index 0af3cbc..5b8b30b 100644
+index 8f50f80b84..3e52062085 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hans/things-page.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hans/things-page.ts
 @@ -144,6 +144,9 @@ export const catalog = {
@@ -2372,7 +2372,7 @@ index 0af3cbc..5b8b30b 100644
  		nothingToAdd: "此处没有可添加的内容。",
  		remove: "从此处移除",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/backup.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/backup.ts
-index f632cb0..ec6e34a 100644
+index f632cb0a83..ec6e34ac5c 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/backup.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/backup.ts
 @@ -15,6 +15,7 @@ export const catalog = {
@@ -2384,7 +2384,7 @@ index f632cb0..ec6e34a 100644
  		enabled: "備份此 Pi",
  		enabledSoon: "即將推出：目前還無法開啟備份。",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/canvas.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/canvas.ts
-index 2cd4b48..c856b46 100644
+index 2cd4b48072..c856b46d7d 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/canvas.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/canvas.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -2396,7 +2396,7 @@ index 2cd4b48..c856b46 100644
  		tickDraw: "繪圖",
  		tickWipe: "清除白板",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/environments.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/environments.ts
-index 6273edc..2947352 100644
+index 6273edc8d4..2947352017 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/environments.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/environments.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -2410,7 +2410,7 @@ index 6273edc..2947352 100644
  		noUse: "您沒有在此使用這台機器的權限。",
  		noWork: "此處的 Agent 沒有在這台機器上工作的權限。",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/harness.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/harness.ts
-index 0a45d73..81ebd61 100644
+index 0a45d73564..81ebd61985 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/harness.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/harness.ts
 @@ -10,6 +10,7 @@ export const catalog = {
@@ -2422,7 +2422,7 @@ index 0a45d73..81ebd61 100644
  		tickSwitchesUse: "使用已開啟的工具",
  		tickSwitchesEdit: "開啟或關閉工具",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/html-widgets.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/html-widgets.ts
-index c39af7f..a3f350d 100644
+index c39af7f66d..a3f350daac 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/html-widgets.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/html-widgets.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2434,7 +2434,7 @@ index c39af7f..a3f350d 100644
  		tickRead: "讀取",
  		tickWrite: "寫入",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/markdown-documents.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/markdown-documents.ts
-index d4d5432..0397fa8 100644
+index d4d543205e..0397fa8b15 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/markdown-documents.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/markdown-documents.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2446,7 +2446,7 @@ index d4d5432..0397fa8 100644
  		tickWrite: "寫入",
  		view: "文件",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/mcp.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/mcp.ts
-index 1f9c1bd..77a3e65 100644
+index 1f9c1bd2c6..77a3e65768 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/mcp.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/mcp.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -2466,7 +2466,7 @@ index 1f9c1bd..77a3e65 100644
  		filesTickEdit: "變更哪些檔案的伺服器會執行",
  		filesNote: "工作階段會從 Agent 工作的機器啟動程式並連線到伺服器。請只使用您信任的檔案。",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/prompt.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/prompt.ts
-index 27f45d0..81ba29e 100644
+index 27f45d02fb..81ba29e3a4 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/prompt.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/prompt.ts
 @@ -9,6 +9,7 @@ export const catalog = {
@@ -2502,7 +2502,7 @@ index 27f45d0..81ba29e 100644
  		templatesNote: "在訊息開頭輸入 / 即可從工作階段所在的機器選擇範本。名稱相同時，以專案範本為優先。",
  		templatesUser: "家目錄範本",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/providers.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/providers.ts
-index 7baa044..69e704f 100644
+index 7baa0444a3..69e704f84c 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/providers.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/providers.ts
 @@ -27,6 +27,7 @@ export const catalog = {
@@ -2514,7 +2514,7 @@ index 7baa044..69e704f 100644
  		tickUse: "使用",
  		tickManage: "管理",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/public-address.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/public-address.ts
-index 2aa8c8d..6d1e340 100644
+index 2aa8c8d319..6d1e340df1 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/public-address.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/public-address.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2526,7 +2526,7 @@ index 2aa8c8d..6d1e340 100644
  		tickEdit: "編輯",
  		help: "除了 localhost 之外，此 Pi 會回應的主機名稱：也就是反向 Proxy 或通道轉送到它的主機名稱。",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/radius.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/radius.ts
-index 5dd94d4..f5b8de8 100644
+index 5dd94d49b8..f5b8de8dcf 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/radius.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/radius.ts
 @@ -11,7 +11,9 @@ export const catalog = {
@@ -2548,7 +2548,7 @@ index 5dd94d4..f5b8de8 100644
  		modelsSignedOut: "需要在「全域 → Radius 連線」登入",
  		modelsSignIn: "Radius 模型使用此 Pi 的登入：請在「全域 → Radius 連線」登入。",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/secrets.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/secrets.ts
-index a5c3d2c..4249529 100644
+index a5c3d2c00c..4249529e9a 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/secrets.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/secrets.ts
 @@ -22,6 +22,7 @@ export const catalog = {
@@ -2560,7 +2560,7 @@ index a5c3d2c..4249529 100644
  		thing: "項目",
  		kind: "類型",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/sessions.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/sessions.ts
-index 8949509..7a36dd0 100644
+index 8949509326..7a36dd00e1 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/sessions.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/sessions.ts
 @@ -9,7 +9,9 @@ export const catalog = {
@@ -2574,7 +2574,7 @@ index 8949509..7a36dd0 100644
  		defaultsHidden: "沒有繼承的預設值時，新的工作階段一開始為共用、沒有模型，並在這部裝置上使用新的暫存資料夾。",
  		sessionTitle: "工作階段",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/ssh.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/ssh.ts
-index 0edd0b0..9159f9e 100644
+index 0edd0b0369..9159f9ef3e 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/ssh.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/ssh.ts
 @@ -8,6 +8,7 @@ export const catalog = {
@@ -2586,7 +2586,7 @@ index 0edd0b0..9159f9e 100644
  		connection: "連線",
  		connectionAndSignIn: "連線與登入",
 diff --git a/apps/roam/plugins/translations/catalogs/zh-Hant/things-page.ts b/apps/roam/plugins/translations/catalogs/zh-Hant/things-page.ts
-index 155e041..5e8f494 100644
+index 8f5d4e5823..febe056576 100644
 --- a/apps/roam/plugins/translations/catalogs/zh-Hant/things-page.ts
 +++ b/apps/roam/plugins/translations/catalogs/zh-Hant/things-page.ts
 @@ -145,6 +145,9 @@ export const catalog = {
@@ -2600,7 +2600,7 @@ index 155e041..5e8f494 100644
  		nothingToAdd: "此處沒有可新增的項目。",
  		remove: "從此處移除",
 diff --git a/apps/roam/src/api/v1/web-kit.ts b/apps/roam/src/api/v1/web-kit.ts
-index f468e52..1ad6e61 100644
+index fd55162504..528fa445c9 100644
 --- a/apps/roam/src/api/v1/web-kit.ts
 +++ b/apps/roam/src/api/v1/web-kit.ts
 @@ -105,6 +105,7 @@ export {
@@ -2612,7 +2612,7 @@ index f468e52..1ad6e61 100644
  	type WorkspaceFaceShown,
  	WorkspacePages,
 diff --git a/apps/roam/src/things/kind-groups.ts b/apps/roam/src/things/kind-groups.ts
-index 46b358f..4e27d70 100644
+index 46b358f37e..4e27d70ee2 100644
 --- a/apps/roam/src/things/kind-groups.ts
 +++ b/apps/roam/src/things/kind-groups.ts
 @@ -15,6 +15,8 @@ export type KindGroup = {
@@ -2640,10 +2640,10 @@ index 46b358f..4e27d70 100644
  			return group;
  		},
 diff --git a/apps/roam/src/things/thing-page.ts b/apps/roam/src/things/thing-page.ts
-index 39ab2e8..c43164c 100644
+index 114576b12c..7e9e25ab07 100644
 --- a/apps/roam/src/things/thing-page.ts
 +++ b/apps/roam/src/things/thing-page.ts
-@@ -35,6 +35,7 @@ import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
+@@ -36,6 +36,7 @@ import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
  import type { AnyKind, IdOf, InputOf, KindInfo } from "./kind.ts";
  import { ThingKindsView } from "./kinds-view.ts";
  import { thingsPlugin } from "./plugin.ts";
@@ -2651,7 +2651,7 @@ index 39ab2e8..c43164c 100644
  import {
  	drawn,
  	entryOf,
-@@ -151,6 +152,11 @@ export type ThingPageParts<
+@@ -152,6 +153,11 @@ export type ThingPageParts<
  > = {
  	readonly title: MessageData;
  	readonly icon: ComponentType;
@@ -2663,7 +2663,7 @@ index 39ab2e8..c43164c 100644
  	readonly views: Vs & ThingViews<K, Vs>;
  	readonly settings?: SettingsPart<K, SR>;
  	/** A one-line status under the thing's name on its Settings face ("Signed in", "Last backup 5 min ago"). */
-@@ -231,6 +237,23 @@ export function workspaceFaceOf(page: WorkspacePage | undefined): WorkspaceFaceS
+@@ -232,6 +238,23 @@ export function workspaceFaceOf(page: WorkspacePage | undefined): WorkspaceFaceS
  /** Every Manage row: what a host offers when it names none. */
  export const EVERY_MANAGE: readonly SettingsManage[] = ["opensWith", "inheritThings", "move", "archive", "delete"];
  
@@ -2687,7 +2687,7 @@ index 39ab2e8..c43164c 100644
  /** Each thing kind's face on the page (`thingFaceOf`): one function while the registries and the kinds stay. */
  export function useThingFaces(): (kind: KindName) => ThingFaceShown {
  	const pages = useRegistry(ThingPages);
-@@ -267,6 +290,7 @@ export type ThingPage = {
+@@ -268,6 +291,7 @@ export type ThingPage = {
  	readonly reads: ReadonlyMap<string, readonly string[]>;
  	readonly title?: MessageData;
  	readonly icon?: ComponentType;
@@ -2695,7 +2695,7 @@ index 39ab2e8..c43164c 100644
  	readonly views: readonly HostedEntry<HostedThingProps>[];
  	readonly settings?: ComponentType<SettingsPartTarget>;
  	readonly status?: ComponentType<SettingsPartTarget>;
-@@ -308,7 +332,7 @@ export function thingPage<
+@@ -309,7 +333,7 @@ export function thingPage<
  		]);
  		return;
  	}
@@ -2704,7 +2704,7 @@ index 39ab2e8..c43164c 100644
  	// `ThingViews` checked each entry against its own piece and read set.
  	const views = parts.views as unknown as readonly ThingView<K, unknown>[];
  	const reads = new Map<string, readonly string[]>();
-@@ -320,6 +344,7 @@ export function thingPage<
+@@ -321,6 +345,7 @@ export function thingPage<
  		reads,
  		title,
  		icon,
@@ -2712,7 +2712,7 @@ index 39ab2e8..c43164c 100644
  		views: views.map((view) =>
  			entryOf(view, holding(Kind, view.component, view.read ?? NO_READ, `${Kind.name}'s view ${view.id}`)),
  		),
-@@ -581,6 +606,8 @@ export type InterfaceHeading = {
+@@ -585,6 +610,8 @@ export type InterfaceHeading = {
  	readonly sortKey?: InterfaceSortKey;
  	readonly title: MessageData;
  	readonly icon: ComponentType;
@@ -2722,10 +2722,10 @@ index 39ab2e8..c43164c 100644
  };
  
 diff --git a/apps/roam/test/entry-points.test.ts b/apps/roam/test/entry-points.test.ts
-index 2382449..e9d5f64 100644
+index d33682cd9a..2e0dc7075c 100644
 --- a/apps/roam/test/entry-points.test.ts
 +++ b/apps/roam/test/entry-points.test.ts
-@@ -959,6 +959,7 @@ describe("the entry points", () => {
+@@ -973,6 +973,7 @@ describe("the entry points", () => {
  			"useInviteLink",
  			"useInviteLinks",
  			"useKeyedCommandScopes",

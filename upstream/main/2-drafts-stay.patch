@@ -11,7 +11,6 @@ Three ways to lose what was written in the message box:
 - Words an input method was still composing (a phone's dictation too): the editor hands them out only once composed. They are now stored as they are composed.
 
 All of it is in the transcript plugin; the page's base is unchanged.
-
 ---
  apps/roam/docs/page.md                        |   3 +-
  apps/roam/docs/sessions.md                    |   6 +-
@@ -37,10 +36,10 @@ All of it is in the transcript plugin; the page's base is unchanged.
  21 files changed, 568 insertions(+), 54 deletions(-)
 
 diff --git a/apps/roam/docs/page.md b/apps/roam/docs/page.md
-index 50e0052b2c..edf104a0d3 100644
+index 3b4b9ea9f2..a142dfc3d2 100644
 --- a/apps/roam/docs/page.md
 +++ b/apps/roam/docs/page.md
-@@ -545,7 +545,8 @@ slotOf(host, DocumentEditing, document).set(false); // the same outside React: r
+@@ -579,7 +579,8 @@ slotOf(host, DocumentEditing, document).set(false); // the same outside React: r
    its value whatever the new code declares: change its shape under a new name.
  - **Every piece of browser state is a page slot** (sizes, switches, things put off, recent choices, layouts, drafts),
    never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full storage where it writes,
@@ -51,10 +50,10 @@ index 50e0052b2c..edf104a0d3 100644
    - the theme a page draws before its connection and `Me` answer (chrome's `remembered-theme.ts`) and the text size
      (chrome's `text-size.tsx`, its own key per browser, followed across tabs): both drawn in the page's first paint,
 diff --git a/apps/roam/docs/sessions.md b/apps/roam/docs/sessions.md
-index ac0d69dd70..a1ddf613b0 100644
+index 9dad97f9e2..2bdef2f506 100644
 --- a/apps/roam/docs/sessions.md
 +++ b/apps/roam/docs/sessions.md
-@@ -572,7 +572,11 @@ left to keep them by.
+@@ -575,7 +575,11 @@ left to keep them by.
    and Queue with their keys, just above Send. Its `draft` key (`<session>/<conversation>`) keeps the draft per person
    and device across page loads: its words are the transcript's stored page slot `draft` (`draft.ts`, `evict: "last"`: a
    full storage gives up every layout and width before them), the failure, the sends put back and the send count a page
@@ -68,10 +67,10 @@ index ac0d69dd70..a1ddf613b0 100644
    shows above the field, in Elanor's `Composer.Header` before the composer's own notices (its notices among it, Elanor's
    `Notice`s; the placing view memoizes it); `notice` an event with a × after it. Its handle's `fill(text)` replaces the
 diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
-index d2a1362aa6..81c3593b82 100644
+index 1a9591b399..421787bf7d 100644
 --- a/apps/roam/docs/target-api.md
 +++ b/apps/roam/docs/target-api.md
-@@ -6546,8 +6546,8 @@ order (section 2, "Names": by `PluginPath`, the folder path).
+@@ -6649,8 +6649,8 @@ order (section 2, "Names": by `PluginPath`, the folder path).
  | `LocationPicker { workspace, takes?, value, onChange?, empty?, look }` | where a session works, the one folder picker wherever a machine and folder are chosen (a project's make step, session defaults, the coding app's start composer in its sentence, its pick for one session's make only: it never changes the Defaults it starts from, where backups go): its words as the trigger, `look` `"pill"` (a ghost pill, machine first: "🖥 This device · ~/code/pi ▾") or `"phrase"` (the same pill in a sentence at its type, the folder's path below the home, "at <machine>" after it off This device: "~/code/pi ▾", "~/code/pi at build-box ▾", a scratch folder "a scratch folder", "a scratch folder at build-box" off This device; the start composer's "Work on webshop in …", and read only inside Where's trigger with no project, "Work in …"; the folder's full path its tooltip and its description, read-only too) or `"row"` (a settings row's value, folder first: "~/code/pi · This device ›") or `"line"` (a session header's line, machine first, on This device the folder alone: `SessionLocation`'s); a folder below the machine's home as `~` or `~/…` once `Files`' followed `home` is in, a machine no row names said so; `null` is This device's home ("~"), or `empty`'s words where `null` is nothing chosen yet (a project's "Choose", no Home marked current). With `takes: "choice"` (the start composer, session defaults) its value is a `LocationChoice`, `null` a scratch folder on This device, worded "Scratch folder" ("a scratch folder" in a phrase), and the page offers "Scratch folder" first on the machine shown (marked current where it is the choice); `preset` (a place's own location: the start screen's project folder, a session's place's default folder for its moves, never a scratch folder there) shows above the machine's folders in a group of its own, checked while chosen, a pick going back to it; a session's move, a project's folder and where backups go take folders only. A press opens the command menu on the location page (`useOpenCommandMenu`, its chip "Change location"; Change location… and Change default location… answer the same page): the machine a chip in the field (the value's machine while usable and online, else This device, else the first online; Backspace in the empty field takes it away, listing the machines the person may use there (`useMachines`: This device first, then by name; an offline one shown, not picked), a pick of one its chip again); below an empty query Home with its full path, the person's recent folders there (`RecentFolders`, up to five, newest first), Browse… (the query set to the current folder's path: its subfolders) and the other machines; words rank the recent folders and search the machine's folders below its home (`Files.search` with `only: "folders"`); a path typed (`~/code/`, `/srv/x`, one holding a separator: read in the home) lists the subfolders of the folder it names starting with the name after its last separator (`Files.complete`) under "Use <path>", or, for a person with Use on the machine (`Files.access`) and a path the machine says isn't there (`Files.nearestFolder`, asked beside the listing: only the machine knows how it spells a name and where `..` and links lead), after them "Create <path>", with how many folders it makes as its hint where that is more than one ("2 new folders"), whose pick makes them (`Files.makeFolder`, its refusal the menu's failure notice) and hands it over; Tab on a folder, a press on Browse… or a machine goes on (the folder's path typed with a separator after it). A pick of a folder hands its `Location` (with `takes: "choice"`, a folder choice; New scratch folder a scratch choice on that machine) to `onChange` and closes the menu, a path typed or found placed by the machine first (`Files.folder`; a refusal shows as the menu's failure notice). Read-only without `onChange`, or while the commands plugin is off: the words as text |
  | `SessionLocation { session, conversation? }` | where a session runs, the line beside its title in the coding app's session header on a desktop (under it on a phone): its main conversation's chosen location (its own, else the session's; live, whoever moved it), or with `conversation` a subagent's (its own, else the main conversation's: a subagent's view, section 9 "Subagents"), in the folder picker's words ("slayer · ~/code/webshop"; on This device the folder alone), one line. With Configure on the agent thing it is the folder picker (`LocationPicker` with `look: "line"`): a pick moves the session's default and its main conversation (`moveLocation`, its checks; a person's recent folder), from the agent's next tool call or request (section 9). Without Configure a press opens it whole, read only, in the picker's look (a popover on a desktop, a sheet on a phone that Back closes): the machine and the folder as settings rows, the full path under them; nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing |
  | `FromLabel { from }` (`/v1/web/kit`) | where a row comes from in words: "Set here" for `null`, else "from Team" ("from Global" for the root), naming the workspace `from` (an id on the reader's own path) through `useTargetNames`, "inherited" while it loads; a screen that located the path already names it from there |
@@ -1177,5 +1176,5 @@ index c38e82e0d1..4f17e6d3bd 100644
  		suggestions: "建議",
  		nothingFound: "找不到結果",
 -- 
-2.56.0
+2.56.1
 

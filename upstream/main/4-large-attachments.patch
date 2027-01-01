@@ -22,10 +22,10 @@ A file still goes up in one request: cut off, it starts anew with Retry. docs/ta
  8 files changed, 23 insertions(+), 13 deletions(-)
 
 diff --git a/apps/roam/docs/sessions.md b/apps/roam/docs/sessions.md
-index a1ddf613b0..3a9ca61607 100644
+index 2bdef2f506..d023d75e00 100644
 --- a/apps/roam/docs/sessions.md
 +++ b/apps/roam/docs/sessions.md
-@@ -592,7 +592,7 @@ left to keep them by.
+@@ -595,7 +595,7 @@ left to keep them by.
    dropped, picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into
    the session's uploads folder on the conversation's machine): each an upload chip at the caret at once, uploading at
    once (`uploads.ts`: how each goes is data in a page slot per draft beside the draft's, so an upload goes on while the
@@ -128,10 +128,10 @@ index 3e2711bf42..73b5ac2742 100644
  /** The uploads of `person`'s draft `draft`, over its store `store`: one per draft and running code. */
  export function useDraftUploads(person: PersonId, draft: string, store: DraftStore): DraftUploads {
 diff --git a/packages/chord/src/node/http/README.md b/packages/chord/src/node/http/README.md
-index 442327695b..63c831fe2a 100644
+index ce8d104c1f..03fc40487a 100644
 --- a/packages/chord/src/node/http/README.md
 +++ b/packages/chord/src/node/http/README.md
-@@ -160,8 +160,9 @@ await http.close(ctx);   // before host.close
+@@ -168,8 +168,9 @@ await http.close(ctx);   // before host.close
    `closeTimeout`), running requests and upgrades waited for up to `closeTimeout` (30 s; an aborted `ctx`: not at all),
    then sealed. Run it before `host.close`: the host's close seals every request's scope first, so the listener's native
    close (which runs it too, then closes its connections) only seals.

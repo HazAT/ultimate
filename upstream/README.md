@@ -38,7 +38,7 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 - **`1.12/`** fits the release 1.12.0 (the tag `v1.12.0`, commit `145f6b3a1f`), which pi.dev's installer brings since 2026-12-25 as build 202612251826. All nineteen fit whole, with docs and tests, in the order of their numbers.
   In 1.12.0 a kind of thing added while a page is open reaches it, and an Apply on the Plugins page takes "Needs install" away once the packages are there. So lost-message and needs-install are not needed.
   What lost-message mends is still in Chord there: its diff throws on a field left `undefined`. Only the list of kinds, where it hurt, holds none any more.
-- **`main/`** is for a Pi that runs from a checkout of Pi Roam's `main`, checked against `746c6e14f4`, `62dbe67f45`, `d6296ed4e3`, `0c50accd93` and `0bf1039d21`; it moves on every day. The first five of the table are in it since 2026-12-25,
+- **`main/`** is for a Pi that runs from a checkout of Pi Roam's `main`, checked against `746c6e14f4`, `62dbe67f45`, `d6296ed4e3`, `0c50accd93`, `0bf1039d21` and `1f7a5ff524`; it moves on every day. The first five of the table are in it since 2026-12-25,
   turn-head under the name `RunHead`. `scripts/patches` and a release don't look into that folder. Once a version with them is released, its folder starts from this one.
 
 astra-window changes the list Pi Roam shows, not pi-ai's data file, because pi.dev's published list is laid over that file and names 272,000 too; a plugin can't change that list.

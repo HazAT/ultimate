@@ -1,4 +1,4 @@
-From 5430338476f6e57eeb78eaf9f4a477f248c999c5 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Daniel Griesser <daniel.griesser.86@gmail.com>
 Date: Sat, 26 Dec 2026 00:25:12 +0100
 Subject: [PATCH] feat(pi-roam): Astra has its whole context window under a
@@ -16,10 +16,10 @@ The window is set where Pi Roam lists a provider's models, not in pi-ai's catalo
  3 files changed, 48 insertions(+), 2 deletions(-)
 
 diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
-index d2a1362aa6..ed677a5860 100644
+index 421787bf7d..30c3220b91 100644
 --- a/apps/roam/docs/target-api.md
 +++ b/apps/roam/docs/target-api.md
-@@ -3039,7 +3039,9 @@ with no usable model, pi.dev not reached, a file not written) keeps the file and
+@@ -3070,7 +3070,9 @@ with no usable model, pi.dev not reached, a file not written) keeps the file and
  quarter of an hour while there is no catalog at all, else after 4 h, a background one reported. Models Pi Roam can't use
  (no id, no summary: `ModelInfo`'s fields, or a malformed `thinkingLevelMap`) are left out of pi.dev's answer and of the
  file, each id listed once. A provider that cuts an account's models (`filterModels`, Copilot's) cuts them from the live
@@ -106,5 +106,5 @@ index 0f3ffff893..b36af67b17 100644
  		await save(fresh());
  		await holdingCatalog(async (ref) => {
 -- 
-2.56.0
+2.56.1
 
