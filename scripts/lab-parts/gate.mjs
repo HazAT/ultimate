@@ -90,6 +90,8 @@ export async function openGate({ lab, signInLink, who = whois }) {
 	/** `request` as the lab's own server gets it. This host name's cookies belong to other services on it, so none pass. */
 	const onward = (request) => {
 		const headers = Object.fromEntries(Object.entries(request.headers).filter(([key]) => !/^(cookie|forwarded|x-forwarded-.*|tailscale-.*)$/.test(key)));
+		// Who asks, as `tailscale serve` tells a Pi: its devices are named from it (ultimate.stamp).
+		headers["x-forwarded-for"] = request.socket.remoteAddress;
 		return send({ host: "127.0.0.1", port: lab().port, method: request.method, path: request.url, headers, agent: false });
 	};
 

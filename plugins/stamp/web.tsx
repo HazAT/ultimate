@@ -1,12 +1,15 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, SwitchRow, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { type PreferenceControlProps, preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
+import { MessageTag } from "../context/contract.web.ts";
 import { guarded } from "../shared/guard.tsx";
 import { Mine, Tell } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SentTag } from "./tag.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	self.contribute(MessageTag, guarded("what a message told the agent", SentTag));
 	preferenceView(self, {
 		preference: Tell,
 		title: messages.message("tell"),

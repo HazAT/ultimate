@@ -40,7 +40,7 @@ import {
 	Models as SpecialistModels,
 	Specialists,
 } from "../../specialists/store.ts";
-import { Quiet } from "../../stamp/server.ts";
+import { Devices, Quiet } from "../../stamp/server.ts";
 import { Marks } from "../../unread/store.ts";
 import { Asks, Drafts } from "../store.ts";
 import { TodoTable } from "../todo-store.ts";
@@ -121,6 +121,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.specialists.memories 1": "416b392fe94ba3fc",
 	"ultimate.specialists.models 1": "0134d0cda681d2b0",
 	"ultimate.specialists.specialists 1": "44ba5628de0dc831",
+	"ultimate.stamp.devices 1": "c867736791b16f5a",
 	"ultimate.stamp.quiet 1": "f98e40cd15715690",
 	"ultimate.unread.marks 1": "1c6572b9be091ef4",
 };
@@ -132,7 +133,7 @@ it("keeps every version of every table as it was recorded", () => {
 		BackgroundRuns,
 		...[Crossings, Links, Moved, Handoffs, Passes, Reports, Boards, Goals, Loaded, Ran, Steps],
 		...[SpecialistAsks, Claims, Homes, SpecialistMemories, SpecialistModels, Specialists],
-		...[SpecialistChats, Marks, Quiet],
+		...[SpecialistChats, Marks, Quiet, Devices],
 	];
 	const versions: TableDefinition[] = [];
 	for (const table of newest) {

@@ -4,7 +4,7 @@ import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { answerLayer } from "../shared/answer-foot.tsx";
 import { guarded } from "../shared/guard.tsx";
 import { NextBelow } from "./changes.tsx";
-import { CardFigures, ContextHint, SkillsWhy } from "./contract.web.ts";
+import { CardFigures, ContextHint, MessageTag, SkillsWhy } from "./contract.web.ts";
 import { AnswerFigures, CardFigures as CardFiguresImpl, MessageFigures } from "./message.tsx";
 import { MessageFoot } from "./message-foot-part.ts";
 import { messages } from "./messages.ts";
@@ -15,6 +15,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
 	host.serve(ContextHint, { compose: ([first]) => first?.value });
 	host.serve(SkillsWhy, { compose: ([first]) => first?.value });
+	host.serve(MessageTag, { compose: ([first]) => first?.value });
 	// A part of the row, not a replacement of it: `ultimate.threads` replaces that (`ComposerFooterView`).
 	composerPart(self, {
 		slot: "footer",
