@@ -198,8 +198,8 @@ repository the GitHub topic `ultimate-plugin` (on npm the keyword): Ultimate loo
 ## Contributing
 
 This is my daily driver, shared as my way of working with agents: take from it what works for you. Pull requests with fixes are welcome, and a bug without
-a fix goes to Discussions; feature pull requests get a label and are rarely merged. Fork it, add what you need, and cherry-pick or pull in from mine. Ideas and votes go to
-[Discussions](https://github.com/HazAT/ultimate/discussions), with no promise that I answer; to reach me, write to me on X
+a fix goes to Discussions, as issues are off; feature pull requests get a label and are rarely merged. Fork it, add what you need, and cherry-pick or pull in from mine. Ideas and votes go to
+[Discussions → Ideas](https://github.com/HazAT/ultimate/discussions/categories/ideas), with no promise that I answer; to reach me, write to me on X
 ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-ideas) has the handle). Releases come irregularly,
 whenever there is something worth sharing, so their numbers are CalVer. I keep it up to date for as long as I use it every day.
 
