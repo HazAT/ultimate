@@ -32,6 +32,7 @@ import { AnswerEntry } from "../ask/contract.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { ignoring, unlessEnded } from "../shared/errors.ts";
 import { asksPeople } from "../shared/questions.ts";
+import { stopOf } from "../shared/stopped.ts";
 import { ThreadNote } from "../threads/contract.ts";
 import {
 	type AskedOwner,
@@ -297,20 +298,11 @@ async function lookAt(
 	await rows.stopped(branch, { ...found, starter: "told" }, ctx);
 }
 
-/** The words for Pi Roam's code of why a run failed; it gives the detail apart. */
-const CODES: Readonly<Record<string, string>> = {
-	model_error: "the model answered with an error",
-	no_model: "its model isn't available",
-	interrupted: "it was cut off",
-	restart_limit: "it was cut off by restarts again and again",
-	turn_limit: "it took more steps than allowed",
-};
-
 function told(run: RunState, { isolated, state }: AtWork): Pick<Stop, "kind" | "reason" | "detail" | "inbox"> {
-	if (run.kind === "failed" && run.reason !== "reset") {
-		const why = CODES[run.reason] ?? run.reason.replaceAll("_", " ");
+	const stopped = stopOf(run);
+	if (stopped?.kind === "failed" && run.kind === "failed") {
 		const detail = plain((run.detail ?? "").slice(0, DETAIL));
-		return { kind: "failed", reason: `its run failed: ${line(why)}`, detail, inbox: "open" };
+		return { kind: "failed", reason: `its run failed: ${line(stopped.why)}`, detail, inbox: "open" };
 	}
 	// Whoever stopped it knows, and may want it so.
 	if (run.kind !== "idle") return { kind: "aborted", reason: "its run was stopped by hand", detail: "", inbox: "no" };

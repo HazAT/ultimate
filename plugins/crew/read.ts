@@ -38,7 +38,7 @@ import { masked, pageOf, type Step, StepReader, titleOf } from "../shared/steps.
 import type { Asking } from "./asker.ts";
 import { isBesideGlobal } from "./global.ts";
 import { type ChatHit, Reading } from "./own.ts";
-import { isOwner, ownersBehind } from "./owners.ts";
+import { isOwner, type Owners, ownersBehind } from "./owners.ts";
 import { strangerBehind } from "./strangers.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -137,7 +137,7 @@ export async function checkOwnersRun(
 	runtime: Runtime,
 	root: Root,
 	{ does, none, instead }: Deed = READS,
-): Promise<void> {
+): Promise<Owners> {
 	if ((await mainOf(mine.session, root)) !== mine.conversation)
 		throw refused(`only the main conversation ${does}: ask in it, not in a helper or a thread`);
 	const owners = await ownersBehind(mine, task, ASKING, root);
@@ -147,6 +147,7 @@ export async function checkOwnersRun(
 		throw refused(
 			`${none}, by way of ${from === mine.session ? "a helper, a to-do or a question here" : `the agent of session ${from}`}. ${instead} in a run that answers an owner's own message alone`,
 		);
+	return owners;
 }
 
 /** Everybody with a role on this Pi who may read the chats of `session` now, and whether each is an owner. */
@@ -161,10 +162,10 @@ async function readersOf(session: SessionId, root: Root): Promise<{ person: Pers
 type Source = { readonly session: SessionId } | { readonly place: WorkspaceId };
 
 /** Who reads: `reader`'s chat, and with `shared` also a session others may read, where what is read goes on. */
-type Reader = { readonly reader: SessionId; readonly shared: boolean; readonly host: Runtime["host"] };
+export type Reader = { readonly reader: SessionId; readonly shared: boolean; readonly host: Runtime["host"] };
 
 /** Why what is said in `source` may not stand in `reader`'s chat; empty: it may. */
-async function sourceRefusal({ reader, shared, host }: Reader, source: Source, root: Root): Promise<string> {
+export async function sourceRefusal({ reader, shared, host }: Reader, source: Source, root: Root): Promise<string> {
 	const here = await readersOf(reader, root);
 	if ("place" in source) {
 		// Who was let into the archived session alone, or kept out of it, nobody can ask: owners may open it all the same.

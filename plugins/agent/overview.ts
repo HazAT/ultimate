@@ -148,6 +148,7 @@ export async function overviewOf(
 		return [
 			...(show === "waits" ? [section(`Waits for the owner you work for${where}`, waiting)] : []),
 			section(`Sessions${where} ${SHOWN[show]}`, lines),
+			...(show === "failed" ? [STUCK] : []),
 		].join("\n\n");
 	}
 	if (only !== undefined)
@@ -209,6 +210,10 @@ export async function overviewOf(
 		MORE,
 	].join("\n\n");
 }
+
+/** Where failed runs are told of more, with those stopped by hand, and woken again. */
+const STUCK =
+	"ultimate__crew__tools__stuck lists these with the start of each error and the last words, those stopped by hand too; ultimate__crew__tools__go_on wakes them once the cause is mended.";
 
 /** How to ask for more, said where something is left out. */
 const MORE =

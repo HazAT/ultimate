@@ -37,9 +37,12 @@ import {
 	Reading,
 	SET_FAMILIES,
 	Started,
+	Stuck,
+	StuckSession,
 	TestArgs,
 	Tests,
 	Wanted,
+	WentOn,
 } from "./own.ts";
 import { PASS_ON, SIDE_MEMORY, SIDE_OVERVIEW, SIDE_REPORT, SPAWN } from "./prompt.ts";
 import { ROLES, type Role } from "./roles.ts";
@@ -383,5 +386,62 @@ export function setFamilies(session: SessionId) {
 				),
 			);
 		},
+	});
+}
+
+/** For Ultimate above all projects alone: every session that stands stopped. */
+export function stuck(session: SessionId) {
+	return defineTool({
+		name: tool("stuck"),
+		description:
+			"Lists every session of this Pi whose run failed or was stopped by hand and that stands so: coordinators, each " +
+			"project's @ultimate, specialists and side chats, oldest stop first. Each with `project`, `title`, `code` (Pi " +
+			"Roam's reason: model_error, interrupted (cut off), faulted, no_model, …, or \"stopped\" for a person's Stop), " +
+			"`reason` in words, `since`, and the start of the failure's text (`detail`) and its agent's last words (`said`), " +
+			"left out with `hidden` saying why where they may not stand in this chat. Only in a run of owners alone. Answers " +
+			"`[{ session, title, project, code, reason, since, detail, said, hidden }]`.",
+		parameters: obj({ project: opt(described(str({ max: 200 }), "Only this project, by its name")) }),
+		structuredOutputSchema: arr(StuckSession),
+		scope: "main",
+		replay: "safe",
+		execute: async ({ project }, api, context) =>
+			answered(
+				await chord(
+					async (ctx) =>
+						(await ctx.get(Stuck, { session })).list({ ...callOf(api), ...(project && { project }) }, ctx),
+					context,
+				),
+			),
+	});
+}
+
+/** For Ultimate above all projects alone: tells sessions that stand stopped to go on. */
+export function goOn(session: SessionId) {
+	return defineTool({
+		name: tool("go_on"),
+		description:
+			"Tells sessions that stand stopped (as `stuck` lists them) to go on where they stopped: a message from you into " +
+			"each one's chat, with `note`, which wakes it. Name them with `sessions`, or all of one `cause` (a `code` of " +
+			"`stuck`, within `project` where given). Only once the cause is gone, and in a run that answers an owner's word: " +
+			"never on your own. One a person stopped by hand only where an owner says so. Answers " +
+			"`[{ session, told, why }]`: `why` says why one wasn't told.",
+		parameters: obj({
+			sessions: opt(described(arr(SessionId, { min: 1, max: 100 }), "The sessions, from `stuck`")),
+			cause: opt(described(str({ min: 1, max: 200 }), "Instead of `sessions`: every one stopped for this `code`")),
+			project: opt(described(str({ max: 200 }), "With `cause`: only in this project, by its name")),
+			note: described(
+				str({ min: 1, max: 2_000 }),
+				"Why they stopped and what changed since, in a sentence or two: each one reads it",
+			),
+		}),
+		structuredOutputSchema: arr(WentOn),
+		scope: "main",
+		execute: async (args, api, context) =>
+			answered(
+				await chord(
+					async (ctx) => (await ctx.get(Stuck, { session })).goOn({ ...callOf(api), ...args }, ctx),
+					context,
+				),
+			),
 	});
 }

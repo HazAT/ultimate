@@ -1,0 +1,36 @@
+.whole {
+	min-inline-size: 0;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+.agents {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.agent {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+	min-inline-size: 0;
+}
+
+.name {
+	overflow-wrap: anywhere;
+}
+
+.meta {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.answers {
+	justify-content: flex-end;
+}
