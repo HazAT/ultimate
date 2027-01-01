@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { failingPlugins } from "./labs.mjs";
 import { launch, PEOPLE, personNamed } from "./people.mjs";
+import { restyle } from "./restyle.mjs";
 import { contactSheet, openScene, serverErrors, sizeOf, sorted, THEMES } from "./scene.mjs";
 import { newSession } from "./world.mjs";
 
@@ -56,13 +57,28 @@ export async function look(lab, { place, as, size, theme, lang, first, step, exp
 			if (step.length === 0) await Promise.all(scenes.map((each) => scene(each, place === "busy" ? LANDER : [], true)));
 			else for (const each of scenes) await scene(each, step, true);
 		}
+		// Where visible changes are looked at, what one word streaming in costs: see restyle.mjs.
+		let restyled;
+		if (place === "busy" && failures.length === 0) {
+			const opened = await openScene(browser, lab, { place: at, folder, lang, people: people.slice(0, 1), size: "desktop", theme: "dark" });
+			try {
+				restyled = await restyle(opened.page(people[0]));
+			} finally {
+				await opened.close();
+			}
+			errors.push(...opened.errors);
+			if (restyled.restyled > restyled.budget)
+				failures.push(
+					`one element coming into the chat styles ${restyled.restyled} elements anew, more than ${restyled.budget}: a \`:has()\` in a place AGENTS.md ("How it looks") warns of. "restyle" names the rules that do it`,
+				);
+		}
 		const order = scenes.flatMap(({ people: who, theme: t, size: s }) => who.map((person) => `${person}${t}${s}`));
 		pictures.sort((a, b) => order.indexOf(a.person + a.theme + a.size) - order.indexOf(b.person + b.theme + b.size));
 		const sheet = pictures.length > 0 ? await contactSheet(browser, pictures, join(folder, "sheet.png")) : undefined;
 		const failing = failingPlugins(lab);
 		if (failing !== undefined) errors.push({ from: "server", text: `plugins that fail in this Pi: ${failing}` });
 		const found = sorted([...errors, ...fromServer()], expect);
-		return { ok: failures.length === 0 && found.errors.length === 0, sheet, failures, ...found, ...(measured.length > 0 && { measured }), pictures: pictures.map(({ file, stillChanging }) => (stillChanging ? `${file} (still changing)` : file)), videos };
+		return { ok: failures.length === 0 && found.errors.length === 0, sheet, failures, ...found, ...(restyled && { restyle: restyled }), ...(measured.length > 0 && { measured }), pictures: pictures.map(({ file, stillChanging }) => (stillChanging ? `${file} (still changing)` : file)), videos };
 	} finally {
 		await browser.close();
 	}

@@ -14,8 +14,16 @@
 	display: contents;
 }
 
-[data-subagent-card]:has(> [data-ultimate-subagent-now]:not(:empty)) > [class*="file-card-module_description"] {
-	display: none;
+/* What else is on the card takes that as a value: a rule that ended below the `:has()` on what only a class names would have
+ * the page styled anew with each element that comes in. The attribute again: as specific as with the `:has()`. */
+[data-subagent-card]:has(> [data-ultimate-subagent-now]:not(:empty)) {
+	--subagent-now: 1;
+}
+
+@container style(--subagent-now: 1) {
+	[data-subagent-card][data-subagent-card][data-subagent-card] > [class*="file-card-module_description"] {
+		display: none;
+	}
 }
 
 /* A press anywhere on it opens the tab: Pi Roam's title reaches over its first line only. */
@@ -24,12 +32,26 @@
 	inset-block-end: 0;
 }
 
-/* Our card in place of the line, while there is something on it. */
+/* Our card in place of the line, while there is something on it. A row in a row takes it anew. */
 [data-ultimate-subagent-waits]:empty,
-:not([data-status="running"]) > [data-ultimate-subagent-waits],
+:not([data-status="running"]) > [data-ultimate-subagent-waits] {
+	display: none;
+}
+
+:is([data-transcript-shown], [data-transcript-call]) {
+	--subagent-waits: 0;
+}
+
 :is([data-transcript-shown], [data-transcript-call])[data-status="running"]:has(
 		> [data-ultimate-subagent-waits]:not(:empty)
-	)
-	> :not([data-ultimate-subagent-waits]) {
-	display: none;
+	) {
+	--subagent-waits: 1;
+}
+
+/* What else is in the row takes it as a value, as above. */
+@container style(--subagent-waits: 1) {
+	:is([data-transcript-shown], [data-transcript-call])[data-status="running"][data-status][data-status]
+		> :not([data-ultimate-subagent-waits]) {
+		display: none;
+	}
 }

@@ -5,13 +5,21 @@
 	display: none;
 }
 
-/* What stood beside them loses the text it was lined up with. */
-[data-composer-footer]:has(.row) :has(> [data-composer-figures]) {
-	position: relative;
-	inset-inline-start: var(--context-unused, 0);
-	order: -1;
-	align-items: center;
-	align-self: center;
+/* What stands in the footer takes that ours are there as a value: a rule that ended below the `:has()` would have the page
+ * styled anew with each element that comes in. */
+[data-composer-footer]:has(.row) {
+	--context-ours: 1;
+}
+
+/* What stood beside them loses the text it was lined up with. The attribute again: as specific as with the `:has()`. */
+@container style(--context-ours: 1) {
+	[data-composer-footer] :has(> [data-composer-figures][data-composer-figures]) {
+		position: relative;
+		inset-inline-start: var(--context-unused, 0);
+		order: -1;
+		align-items: center;
+		align-self: center;
+	}
 }
 
 /* Filled from its end and upwards: when all of it doesn't fit, the figures and the place where the chat works stay
@@ -21,8 +29,10 @@
 	align-items: center;
 }
 
-[data-composer-footer]:has(.row) > :not(.row, :has(> [data-composer-figures])) {
-	margin-inline-end: auto;
+@container style(--context-ours: 1) {
+	[data-composer-footer][data-composer-footer] > :not(.row, :has(> [data-composer-figures])) {
+		margin-inline-end: auto;
+	}
 }
 
 /* At the row's end, after Pi Roam's place where the chat works. It asks for the room of what always stays, and takes

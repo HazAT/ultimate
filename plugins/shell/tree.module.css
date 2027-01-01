@@ -566,17 +566,25 @@
 	[data-ultimate-global]
 		[data-ultimate-row="standing"]
 		> :first-child:first-child:is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open])) {
-		& :has(> .end) {
-			opacity: 1;
-		}
+		--tree-gives-way: 1;
+	}
 
-		& .end > :last-child:not([data-coding-new]) {
-			opacity: 0;
-		}
+	/* What is in the line takes it as a value: after a `:has()` there, a rule that ends on what no class names would have the
+	 * page styled anew with each element that comes in. The attribute again: as specific as with the `:has()`. */
+	@container style(--tree-gives-way: 1) {
+		[data-ultimate-global] [data-ultimate-row="standing"][data-ultimate-row] > :first-child:first-child {
+			& :has(> .end) {
+				opacity: 1;
+			}
 
-		/* While it works it has no age there: ⋯ comes after the + instead. */
-		& .end:has(> [data-coding-new]:last-child) {
-			padding-inline-end: 1.5rem;
+			& .end > :last-child:not([data-coding-new]) {
+				opacity: 0;
+			}
+
+			/* While it works it has no age there: ⋯ comes after the + instead. */
+			& .end:has(> [data-coding-new]:last-child) {
+				padding-inline-end: 1.5rem;
+			}
 		}
 	}
 }

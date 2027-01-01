@@ -182,21 +182,28 @@
 
 /* Who asks, in up to two lines (inbox-askers.tsx): the sign and the time stand beside the first. */
 :root [data-coding-inbox-item] [class*="_inbox_rowHeader"]:has([data-ultimate-asker]) {
+	--ultimate-askers: 1;
 	align-items: start;
+}
 
-	& :is([data-coding-inbox-icon], [class*="_inbox_actions"]) {
-		align-self: start;
-		min-block-size: 1.3125rem;
-		align-items: center;
-	}
+/* What is in that row takes it as a value: a rule that ended below the `:has()` would have the page styled anew with each
+ * element that comes in. The attribute again: as specific as with the `:has()`. */
+@container style(--ultimate-askers: 1) {
+	:root [data-coding-inbox-item] [class*="_inbox_rowHeader"][class*="_inbox_rowHeader"] {
+		& :is([data-coding-inbox-icon], [class*="_inbox_actions"]) {
+			align-self: start;
+			min-block-size: 1.3125rem;
+			align-items: center;
+		}
 
-	& :is([class*="_inbox_sourceText"], [data-coding-inbox-title]) {
-		flex: 1;
-	}
+		& :is([class*="_inbox_sourceText"], [data-coding-inbox-title]) {
+			flex: 1;
+		}
 
-	/* ⋯ is 2 rem high. */
-	& [class*="_inbox_actions"]:has([class*="_inbox_more"]) {
-		margin-block-start: -0.34375rem;
+		/* ⋯ is 2 rem high. */
+		& [class*="_inbox_actions"]:has([class*="_inbox_more"]) {
+			margin-block-start: -0.34375rem;
+		}
 	}
 }
 
@@ -266,7 +273,14 @@
 		}
 	}
 
-	&:has([data-ask-away]) header {
+	&:has([data-ask-away]) {
+		--ultimate-ask-away: 1;
+	}
+}
+
+/* Its head takes that as a value, as the row above. The attribute again: as specific as with the `:has()`. */
+@container style(--ultimate-ask-away: 1) {
+	:root [data-coding-inbox-detail][data-coding-inbox-detail] header {
 		& > * {
 			gap: 0;
 		}
