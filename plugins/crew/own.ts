@@ -3,6 +3,7 @@ import {
 	agentTool,
 	arr,
 	bool,
+	EpochMs,
 	int,
 	lit,
 	map,
@@ -310,5 +311,52 @@ export const BesideGlobal = crewPlugin.remote("beside-global", {
 		overview: method(obj({ ...Call, wanted: OverviewWanted }), str()),
 		/** `message` to Ultimate's long chat, from this chat's agent, which wakes it; `task` places it once. */
 		report: method(obj({ ...Call, message: str({ min: 1, max: 100_000 }) }), obj({ to: SessionId })),
+	},
+});
+
+/**
+ * A session whose main conversation stands stopped: its run failed (`code`: Pi Roam's reason), or a person stopped it
+ * (`code` "stopped"). `reason` in words; `since`: its last step; `detail` and `said` (the start of the failure's own text,
+ * and the last words of its agent) are empty where they may not stand in the asking chat, and `hidden` says why.
+ */
+export const StuckSession = obj({
+	session: SessionId,
+	title: str(),
+	project: str(),
+	code: str(),
+	reason: str(),
+	since: EpochMs,
+	detail: str(),
+	said: str(),
+	hidden: str(),
+});
+export type StuckSession = Static<typeof StuckSession>;
+
+/** What `go_on` did with each session: told it, or why not. */
+export const WentOn = obj({ session: SessionId, told: bool(), why: str() });
+
+/** For Ultimate above all projects' own worker: every session that stands stopped, and telling chosen ones to go on (`stuck.ts`). */
+export const Stuck = crewPlugin.remote("stuck", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/** Those the run of call `task` may see, in project `project` (its name) alone where given. */
+		list: method(obj({ ...Call, project: opt(str({ max: 200 })) }), arr(StuckSession)),
+		/**
+		 * Tells `sessions`, or every one that stands stopped for `cause` (a `code`), to go on, with `note`, the cause in the
+		 * asking agent's words. Only in a run an owner asked for.
+		 */
+		goOn: method(
+			obj({
+				...Call,
+				sessions: opt(arr(SessionId, { min: 1, max: 100 })),
+				cause: opt(str({ min: 1, max: 200 })),
+				project: opt(str({ max: 200 })),
+				note: str({ min: 1, max: 2_000 }),
+			}),
+			arr(WentOn),
+		),
 	},
 });

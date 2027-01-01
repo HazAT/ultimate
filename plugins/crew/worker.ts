@@ -84,11 +84,13 @@ import { standingOf } from "./standing.ts";
 import { taskOf } from "./told.ts";
 import {
 	crewTools,
+	goOn,
 	passOn,
 	readChat,
 	reportUp,
 	searchChats,
 	setFamilies,
+	stuck,
 	ultimateMemory,
 	ultimateOverview,
 } from "./tools.ts";
@@ -465,6 +467,7 @@ export default defineFacet((host, self) => {
 								link(session),
 								unlink(session),
 								...(ultimate?.value === session ? [writeLinked(session)] : []),
+								...(global?.value === session ? [stuck(session), goOn(session)] : []),
 							].map((tool) => switched(tool, nearest, () => nearestOf(held.value, CrewToolsKind)?.thing))
 						: []),
 					...tools

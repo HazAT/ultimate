@@ -39,6 +39,7 @@ import { serveRunning } from "./running-server.ts";
 import { serveRuns, TestRuns } from "./runs.ts";
 import { HandoffStore, serveSide } from "./side-server.ts";
 import { TestsNow } from "./sidebar.ts";
+import { serveStuck } from "./stuck.ts";
 import { serveWatch } from "./watch.ts";
 
 const Switches = crewPlugin.thingValue(CrewToolsKind, "switches", switchesValue(CREW_SWITCHES));
@@ -56,6 +57,7 @@ export default defineFacet((host, self) => {
 	servePass(host);
 	serveReading(host);
 	serveBeside(host);
+	serveStuck(host);
 	const links = serveLinks(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(TestRuns, {})).cancel({ session }, ctx);

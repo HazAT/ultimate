@@ -16,6 +16,10 @@ const STOPS: Readonly<Record<string, string>> = {
 		"sein Lauf ist gescheitert: Neustarts haben ihn immer wieder unterbrochen",
 	"its run failed: it took more steps than allowed":
 		"sein Lauf ist gescheitert: Er brauchte mehr Schritte als erlaubt",
+	"its run failed: it broke off with an error it can't go on from by itself":
+		"sein Lauf ist gescheitert: Er brach mit einem Fehler ab, nach dem er nicht von selbst weitermachen kann",
+	"its run failed: its task could not run any more":
+		"sein Lauf ist gescheitert: Seine Aufgabe konnte nicht mehr laufen",
 	"its run was stopped by hand": "sein Lauf wurde von Hand gestoppt",
 	"it ended its turn without submitting": "er hörte auf, ohne einzureichen",
 	"it ended its turn without submitting again": "er hörte auf, ohne neu einzureichen",

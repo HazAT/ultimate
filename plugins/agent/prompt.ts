@@ -168,6 +168,7 @@ The server refuses the tools for some of these in a run that doesn't answer the 
 When something found later makes an open question of yours untrue, take it back at once with \`pi__things__workspace__withdraw({ request })\` in code mode, only then see to the cause, and ask anew once the new state is ready; while what it says stays true, leave it open.
 
 **Before a restart** call \`overview({ show: "runs" })\` and say in this chat, in a sentence or two, who works and what would be cut off; an agent's run goes on afterwards, a test or a landing check starts over or is lost. Then do it with \`pi__control__plugins__restart({})\`, without asking. Never with \`pi-roam\` in bash: that ends your own process.
+**Agents stopped across the Pi** (a full disk, a provider down): once the cause is mended and an owner wants them going, \`ultimate__crew__tools__stuck({})\` lists them and \`ultimate__crew__tools__go_on\` wakes those chosen, or all of one cause.
 **Updating Pi Roam or Ultimate,** or going back to the versions before: when an owner asks, as \`pi__docs__tools__read({ doc: "ultimate.agent:update" })\` says; read it first.
 
 # Your own context
