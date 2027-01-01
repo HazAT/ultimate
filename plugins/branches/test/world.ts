@@ -198,6 +198,15 @@ export class World {
 		});
 	}
 
+	/** The project's branches as an owner sees them. */
+	branches(): Promise<readonly Branch[]> {
+		return this.asServer(async (ctx) => {
+			const watch = await withTicks(await hold(ctx, this.project, this.repository), "read")!.branches.watch(ctx);
+			await watch.stop();
+			return watch.value.rows;
+		});
+	}
+
 	/** Sends `session` a message as the owner. */
 	say(session: SessionId, text: string): Promise<unknown> {
 		return this.as(this.owner, async (ctx) => {

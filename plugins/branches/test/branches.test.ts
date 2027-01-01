@@ -1,30 +1,22 @@
-// Branches from start to landing, on a real server and real git repositories. A check waits on files the test writes,
-// so what happens during one is exact.
+// Branches from start to landing, on a real server and real git repositories: what the model of `landings.test.ts` leaves
+// out, a start, refusals and what git refuses.
 import assert from "node:assert/strict";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { appears, commit, git, read, World } from "./world.ts";
+import { commit, git, read, World } from "./world.ts";
 
 let w: World;
 /** `main` before anything lands. */
 let before: string;
 const main = () => git(w.source, "rev-parse", "main");
 
-/** The check: counts its runs, holds while `hold` is there, and fails for a file saying "bad". */
-const CHECK = [
-	'echo run >> "$BASE/runs"',
-	'while [ -e "$BASE/hold" ]; do sleep 0.05; done',
-	'! grep -q bad file.txt || { echo "file.txt is bad"; exit 1; }',
-	// Its last pipeline: `yes` ends by SIGPIPE once `head` has read a line, which passes; a `false` before a pipe fails.
-	"if grep -q piped file.txt; then false | tail -1; else yes | head -1; fi",
-].join("; ");
-const runs = () => (existsSync(join(w.base, "runs")) ? read(w.base, "runs").trim().split("\n").length : 0);
+/** The check: its last pipeline, where `yes` ends by SIGPIPE once `head` has read a line, which passes; a `false` before a pipe fails. */
+const CHECK = "if grep -q piped file.txt; then false | tail -1; else yes | head -1; fi";
 
 beforeEach(async () => {
 	w = new World();
-	await w.open([`BASE='${w.base}'; ${CHECK}`]);
+	await w.open([CHECK]);
 	before = main();
 });
 afterEach(() => w.close());
@@ -54,25 +46,6 @@ describe("start", () => {
 });
 
 describe("submit", () => {
-	it("lands the submitted commit and tells the starter once", async () => {
-		const { session, worktree } = await w.started();
-		writeFileSync(join(w.base, "hold"), "");
-		const submitted = commit(worktree, "file.txt", "two\n");
-		assert.equal((await w.submit(session)).commit, submitted);
-		await appears(join(w.base, "runs"));
-		await assert.rejects(w.submit(session, "submit-2"), /still landing/);
-		// Committed after the submission: not part of it.
-		commit(worktree, "later.txt", "later\n");
-		rmSync(join(w.base, "hold"));
-		const { last } = await w.branch("the landing", ({ state }) => state === "landed");
-		assert.equal(main(), last?.landed);
-		assert.equal(git(w.source, "rev-parse", "main^2"), submitted);
-		assert.equal(read(w.source, "file.txt"), "two\n");
-		assert.equal(git(w.source, "status", "--porcelain"), "");
-		const told = await w.inputs(w.starter, /landed on main/);
-		assert.equal(told.length, 1);
-	});
-
 	it("refuses uncommitted work, nothing new, and a session that is no branch", async () => {
 		const { session, worktree } = await w.started();
 		await assert.rejects(w.submit(session, "a"), /nothing to land/);
@@ -87,45 +60,12 @@ describe("submit", () => {
 		await assert.rejects(w.submit(session), /the folder .* isn't there/);
 	});
 
-	it("leaves main alone when a check fails, and tells the branch with its output", async () => {
-		const { session, worktree } = await w.started();
-		commit(worktree, "file.txt", "bad\n");
-		await w.submit(session);
-		await notLanded(session, /the check failed/);
-		await w.inputs(session, /file\.txt is bad/);
-	});
-
 	it("leaves main alone when a command before a pipe fails", async () => {
 		const { session, worktree } = await w.started();
 		commit(worktree, "file.txt", "piped\n");
 		await w.submit(session);
 		await notLanded(session, /the check failed/);
 		await w.inputs(session, /A command before a pipe failed \(exit 1\)/);
-	});
-
-	it("leaves main alone on a conflict, and tells the branch", async () => {
-		const { session, worktree } = await w.started();
-		commit(worktree, "file.txt", "theirs\n");
-		before = commit(w.source, "file.txt", "ours\n");
-		await w.submit(session);
-		await notLanded(session, /conflicts with main in file\.txt/);
-	});
-
-	it("stops a check once another lander moved main, and lands on the new main", async () => {
-		const { session, worktree } = await w.started();
-		commit(worktree, "file.txt", "two\n");
-		writeFileSync(join(w.base, "hold"), "");
-		await w.submit(session);
-		await appears(join(w.base, "runs"));
-		const theirs = commit(w.source, "theirs.txt", "theirs\n");
-		// The first check never ends by itself: it is held until the second one runs.
-		while (runs() < 2) await new Promise((next) => setTimeout(next, 50));
-		rmSync(join(w.base, "hold"));
-		const { last } = await w.branch("the landing", ({ state }) => state === "landed");
-		assert.equal(main(), last?.landed);
-		git(w.source, "merge-base", "--is-ancestor", theirs, "main");
-		assert.equal(runs(), 2);
-		assert.equal(git(w.source, "status", "--porcelain"), "");
 	});
 
 	it("never overwrites an uncommitted change in the source checkout", async () => {
@@ -152,21 +92,5 @@ describe("submit", () => {
 		const told = (await w.inputs(session, /could not be moved/)).join();
 		assert.equal(told.includes("owners-other-tree"), false);
 		assert.equal(read(other, "file.txt"), "mine\n");
-	});
-});
-
-describe("a server restart", () => {
-	it("during a check lands the submission once", async () => {
-		const { session, worktree } = await w.started();
-		commit(worktree, "file.txt", "two\n");
-		writeFileSync(join(w.base, "hold"), "");
-		await w.submit(session);
-		await appears(join(w.base, "runs"));
-		w.server = await w.server.restart(context);
-		rmSync(join(w.base, "hold"));
-		await w.branch("the landing", ({ state }) => state === "landed");
-		assert.equal(runs(), 2);
-		assert.equal(read(w.source, "file.txt"), "two\n");
-		assert.equal((await w.inputs(w.starter, /landed on main/)).length, 1);
 	});
 });
