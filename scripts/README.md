@@ -157,6 +157,9 @@ Sign out, Sign-ins, Language and Restart.
   newer one may break the specification, so raise the version on its own and run the command once.
 - **What it found** is in `dist/fuzz/<time>/` (`--out` names another folder): for each run `bombadil.log`, with every action and each violation with the values it read, and `trace.bin`, whose pages
   `bombadil trace --screenshots <folder> trace.bin` writes out. The JSON on stdout counts the violations by property; exit 1 when there are any, or a run broke.
+- **Every night** `scripts/nightly-fuzz` runs it twice through on what landed last, for an automation whose script may take only two minutes: `look` (the automation's script, `{ seen }` on stdin) starts it at 3 or
+  4 o'clock as a systemd user unit `ultimate-nightly-fuzz` in a checkout of its own under `~/.cache/ultimate-roam/nightly-fuzz/`, and tells of each finished night that found something or broke; `start` starts it now.
+  It skips a night while a fuzz, a test run or this repository's `check.sh` runs, or below 7 GB of free memory. Results stay in `~/.cache/ultimate-roam/fuzz-results/<date>/` for 14 days.
 
 ### Add your flow to the check
 

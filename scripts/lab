@@ -7,5 +7,5 @@ if command -v mise >/dev/null && node_dir=$(mise where node@26.15.1 2>/dev/null)
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 . "$here/packages.sh"
 case "${1:-help}" in help | --help | -h | list | down) ;; *) packages "$here" ;; esac
-case "${1:-help}" in up | apply) packages "$here/../plugins" ;; esac
+case "${1:-help}" in up | apply | fuzz) packages "$here/../plugins" ;; esac
 exec node --disable-warning=ExperimentalWarning "$here/lab-parts/main.mjs" "$@"
