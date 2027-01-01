@@ -35,6 +35,8 @@ export function usageIn(model, messages, summarizes) {
 
 /** Files the project's repository has beside its greeting. */
 export const FILES = {
+	// Long work, for as long as a lab may run. A `sleep` in its place is refused: it holds a run that nothing wakes.
+	"scripts/recalculate.mjs": "setTimeout(() => {}, 12 * 3600 * 1000);\n",
 	"scripts/export-ledger.mjs":
 		'for (let at = 1; at <= 900; at++) console.log(`2026-11-${String((at % 30) + 1).padStart(2, "0")}T08:14:02Z  invoice INV-2026-${String(at).padStart(6, "0")}  customer 48-${20000 + at}-DE  total ${(at * 1234.56).toLocaleString("de-DE")} EUR`);\n',
 	"src/billing/invoices/recalculate-totals-with-reverse-charge.mjs":
@@ -63,7 +65,7 @@ export const BRANCHES = {
 	[ASSESSED]: "closed",
 	[WORKS]: "works",
 	[TESTS]: "rests",
-	[RESTS]: "rests",
+	[RESTS]: "rests", // waiting for LANDING
 	[LANDING]: "landing",
 	[KEPT]: "closed",
 };
@@ -188,7 +190,12 @@ export const BUSY = [
 		steps: () => [
 			{
 				think: "Five pieces of work that touch different files: one branch each, so none waits for another.",
-				calls: [code(`return [${Object.keys(TASKS).map(start).join(", ")}]`)],
+				// A coordinator's `list` shows only its own branch, so the one that started them records who waits for whom.
+				calls: [
+					code(
+						`const started = [${Object.keys(TASKS).map(start).join(", ")}];\nconst at = (title) => started.find((branch) => branch.title === title).branch;\nawait tools.ultimate__branches__repository__wait({ branch: at(${JSON.stringify(RESTS)}), for: at(${JSON.stringify(LANDING)}) });\nreturn started;`,
+					),
+				],
 			},
 			{ say: `Five branches are at work:\n\n${Object.keys(TASKS).map((title) => `- **${title}**`).join("\n")}\n\nYou hear from me when one lands or needs you.` },
 		],
@@ -241,7 +248,7 @@ export const BUSY = [
 		match: new RegExp(TASKS[ASSESSED][1].slice(0, 60)),
 		steps: () => [{ calls: [{ name: "ultimate__branches__repository__conclude", args: { note: REPORT } }] }, { say: "Concluded with my report." }],
 	},
-	{ match: new RegExp(TASKS[WORKS][1].slice(0, 60)), steps: () => [{ think: "One credit note per invoice, all 318 of them.", calls: [bash(`sleep ${LONG}`)] }, { say: "Done." }] },
+	{ match: new RegExp(TASKS[WORKS][1].slice(0, 60)), steps: () => [{ think: "One credit note per invoice, all 318 of them.", calls: [bash("node scripts/recalculate.mjs --paid --credit-notes")] }, { say: "Done." }] },
 	{
 		match: new RegExp(TASKS[TESTS][1].slice(0, 60)),
 		steps: () => [
@@ -251,13 +258,15 @@ export const BUSY = [
 	},
 	{
 		match: new RegExp(TASKS[RESTS][1].slice(0, 60)),
-		steps: () => [{ calls: [{ name: "read", args: { path: TOTALS } }] }, { say: `The templates quote the totals, so I go on once **${LANDS}** has landed.` }],
+		// It waits for the one landing as long as the lab runs, as @ultimate recorded: else the harness sends it on.
+		steps: () => [{ calls: [{ name: "read", args: { path: TOTALS } }] }, { say: `The templates quote the VAT number beside the totals, so I go on once **${LANDING}** has landed.` }],
 	},
 	{
 		match: new RegExp(TASKS[LANDING][1].slice(0, 60)),
 		steps: () => [
 			// After the two that land: the lander lands one at a time, and this one's check takes as long as the lab runs.
-			{ calls: [bash("until [ $(git log main --oneline | grep -cE 'Count the tax|Continue an export') = 2 ]; do sleep 1; done")] },
+			// The harness refuses a loop that sleeps once, and lets the same call run when made again.
+			...Array.from({ length: 2 }, () => ({ calls: [bash("until [ $(git log main --oneline | grep -cE 'Count the tax|Continue an export') = 2 ]; do sleep 1; done")] })),
 			{ calls: [bash(`printf '%s\\n' 'setTimeout(() => {}, ${LONG * 1000});' > check.mjs && git commit -qam 'Check VAT numbers' && git log --oneline | head -3`)] },
 			{ calls: [submit("None")] },
 			{ say: "Submitted." },
@@ -272,7 +281,7 @@ export const BUSY = [
 			{ say: "Concluded; the commit is kept." },
 		],
 	},
-	{ match: /^Go on with the rounding/m, steps: () => [{ think: "Transfers are rounded too, so every total goes through it.", calls: [bash(`sleep ${LONG}`)] }, { say: "Done." }] },
+	{ match: /^Go on with the rounding/m, steps: () => [{ think: "Transfers are rounded too, so every total goes through it.", calls: [bash("node scripts/recalculate.mjs --paid --round CH")] }, { say: "Done." }] },
 	{ match: new RegExp(`"${KEPT}"[^\\n]* (?:was concluded|is finished but kept)`), steps: () => [{ say: `**${KEPT}** is kept with its commit until the accountants decide.` }] },
 	{
 		match: /^Is a reverse charge right for a customer in Liechtenstein/m,
