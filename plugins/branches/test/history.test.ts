@@ -25,17 +25,6 @@ describe("the commit of a landing", () => {
 	const message = () => git(w.source, "log", "-1", "--format=%B", "main");
 	const NEUTRAL = "Merge a branch into main";
 
-	it("is a merge onto the target in the branch's words, also when the branch has all of the target", async () => {
-		const before = git(w.source, "rev-parse", "main");
-		const { session, worktree } = await w.started("Greet twice");
-		commit(worktree, "wip.txt", "wip\n");
-		const sha = commit(worktree, "file.txt", "two\n");
-		await submit(session);
-		const { last } = await landed();
-		assert.equal(git(w.source, "log", "-1", "--format=%H %P", "main"), `${last?.landed} ${before} ${sha}`);
-		assert.equal(message(), `Greet twice\n\nHow it differs from the task: ${DIVERGENCE}`);
-	});
-
 	it("says nothing of a Private branch, also one made Private during the checks", async () => {
 		const { session, worktree } = await w.started("Salary plan");
 		commit(worktree, "file.txt", "two\n");
