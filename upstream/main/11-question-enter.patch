@@ -13,7 +13,7 @@ No plugin can do this: the form is the things plugin's own, registered for the r
  1 file changed, 6 insertions(+)
 
 diff --git a/apps/roam/plugins/things/question-form.tsx b/apps/roam/plugins/things/question-form.tsx
-index 1ba694d..c1d28fb 100644
+index 1ba694d6b5..c1d28fb1e9 100644
 --- a/apps/roam/plugins/things/question-form.tsx
 +++ b/apps/roam/plugins/things/question-form.tsx
 @@ -82,6 +82,12 @@ export function QuestionForm({
