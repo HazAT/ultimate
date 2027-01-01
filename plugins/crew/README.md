@@ -243,6 +243,18 @@ run answers:
 **What stays open:** a right taken away doesn't stop a call already running. What an agent brings back stands in a chat that others may read. And `bash` on This device runs as the server's user, who can read every project's sessions
 from disk. Whoever may write to an agent with `bash` there can get at them; only taking that machine from the agents prevents it.
 
+## Sessions that stand stopped
+
+Ultimate above all projects lists every session whose run failed or was stopped by hand and that stands so, with `ultimate__crew__tools__stuck({ project? })`, and tells chosen ones, or all of one cause,
+to go on with `ultimate__crew__tools__go_on({ sessions | cause, project?, note })`: for a full disk or a provider that was down, once that is mended (`stuck.ts`). Which runs count as stopped, and their words, are
+`shared/stopped.ts`, as for a branch that stopped ([branches](../branches/README.md)).
+
+- **What it lists:** the sessions Ultimate's agents may open, coordinators, each project's @ultimate, specialists and side chats alike, with the project, Pi Roam's code (`model_error`, `interrupted`, `faulted`, …, `stopped`), the words, since when, the start
+  of the failure's text and the agent's last words, masked as `read_chat` masks. Those two only where `read_chat` could read that chat in Ultimate's: else `hidden` says why.
+- **Checked by the server at each call:** only Ultimate's main conversation, in a run of owners alone, as `read_chat`; `go_on` also needs an owner's word in that run (their message, card answer, passed words or automation), not an agent's message alone.
+  It tells only those that still stand stopped then, each once per stop; a message from Ultimate's agent, as Pi Roam's own message would be, which wakes it.
+- A coordinator that only ended its turn isn't listed: Branches asks the owners about that one ([branches](../branches/README.md)).
+
 ## Reading every chat
 
 A project's @ultimate, Ultimate above all projects and its side chats read any chat of the Pi, to see how work went there: `ultimate__crew__tools__search_chats({ query })` finds where,
