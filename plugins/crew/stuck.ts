@@ -25,6 +25,7 @@ import { AgentConversation, type SessionSummary, SessionWorkspace } from "@earen
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf, mainOf } from "../shared/agents.ts";
+import { ignoring } from "../shared/errors.ts";
 import { masked, StepReader, titleOf } from "../shared/steps.ts";
 import { stopOf } from "../shared/stopped.ts";
 import { nearest } from "../shared/things.ts";
@@ -89,7 +90,12 @@ export function serveStuck(host: FacetHost<PiRoamPrincipal>): void {
 						for (const each of chosen) {
 							const stuck = found.find((one) => one.session === each);
 							// Looked at again right before: it may have gone on, or stopped anew, since the list.
-							const now = stuck && (await stoppedNow(each, root));
+							// One archived or removed meanwhile refuses to be read: it stands no more.
+							const now =
+								stuck &&
+								(await stoppedNow(each, root).catch(
+									ignoring((error) => isChordError(error, "forbidden") || isChordError(error, "gone")),
+								));
 							if (stuck === undefined || now?.code !== stuck.code || now.since !== stuck.since) {
 								went.push({
 									session: each,
