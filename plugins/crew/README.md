@@ -255,9 +255,10 @@ to go on with `ultimate__crew__tools__go_on({ sessions | cause, project?, note }
   It tells only those that still stand stopped then, each once per stop; a message from Ultimate's agent, as Pi Roam's own message would be, which wakes it.
 - A coordinator that only ended its turn isn't listed: Branches asks the owners about that one ([branches](../branches/README.md)).
 - **The harness asks by itself** (`stopped-watch.ts`): each minute it looks, and once a run failed two minutes ago and still stands so, the owners get one card, "Agents stopped", in Ultimate's name, with each
-  agent's project, why and since when and the start of its error. Runs a person stopped aren't asked about, nor branches at work: Branches asks about those in cards of their own, which this card counts. One that stops too, or goes on, takes the card back
-  for a new one that names those that still stand. **Start them again** wakes Ultimate with the owner's own message listing them: it looks whether the cause is gone, then `go_on`, or tells them what still blocks. **Leave them** leaves them,
-  and the same stops aren't asked about again; a stop that comes after one goes on is new. Ultimate's `<now>` names them while the card is open. The cards are stored (`stopped-cards`) a week, so a load asks nobody twice.
+  agent's project, why and since when and the start of its error. Runs a person stopped aren't asked about, nor branches' sessions: Branches asks about those in cards of its own, which this card counts. One more that stops, or one that
+  goes on, takes the card back, and the next look raises one for those that stand. **Start them again** wakes Ultimate with the owner's own message, which names them by session and cause alone (names and errors are others' words):
+  it looks whether the cause is gone, then `go_on`, or tells them what still blocks. **Leave them** leaves them; the same stops aren't asked about again, while a stop after one went on is new. Ultimate's `<now>` names them while the card is open.
+  A card is stored (`stopped-cards`) before it is raised, under an id of its own, and kept while a stop it names still stands: a load finds it again and asks nobody twice.
 
 ## Reading every chat
 
