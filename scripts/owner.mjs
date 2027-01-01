@@ -93,8 +93,28 @@ export async function connect(token, onClosed) {
 	return host;
 }
 
-/** The owner's token: the cached one while the server takes it, else a fresh sign-in in `browser`. */
+/** A sign-in under way in this process: pages opened side by side share it rather than each writing the cache. */
+let signingIn;
+
+/**
+ * The owner's token: the cached one while the server takes it, else a fresh sign-in, in `browser` or one of its own. Once the owner
+ * signed out in the lab, the cached one is refused: everything that uses it asks here first.
+ */
 export async function ownerToken(browser) {
 	const token = await tokenIn();
-	return token !== undefined && (await stillSignedIn(token)) ? token : signIn(browser);
+	if (token !== undefined && (await stillSignedIn(token))) return token;
+	signingIn ??= (browser === undefined ? signInAlone() : signIn(browser)).finally(() => {
+		signingIn = undefined;
+	});
+	return signingIn;
+}
+
+async function signInAlone() {
+	const { chromium } = await import("playwright-core");
+	const browser = await chromium.launch({ executablePath: CHROMIUM, headless: true });
+	try {
+		return await signIn(browser);
+	} finally {
+		await browser.close();
+	}
 }

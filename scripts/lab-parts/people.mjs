@@ -26,7 +26,7 @@ export async function as(person, work) {
 	await fetch(ORIGIN).catch(() => {
 		throw new Error("the lab's server does not answer: `lab fault start-server`, or `lab log`");
 	});
-	const host = await connect(await tokenIn(stateOf(person)));
+	const host = await connect(await (person === "Owner" ? ownerToken() : tokenIn(stateOf(person))));
 	try {
 		return await host.root(work, context);
 	} finally {

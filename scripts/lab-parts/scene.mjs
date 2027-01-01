@@ -2,7 +2,7 @@
 // error the console, the network and the Pi's server reported meanwhile.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { ORIGIN } from "../owner.mjs";
+import { ORIGIN, ownerToken } from "../owner.mjs";
 import { fault } from "./faults.mjs";
 import { newSession } from "./world.mjs";
 import { PEOPLE, stateOf } from "./people.mjs";
@@ -347,6 +347,8 @@ export async function openScene(browser, lab, { people = ["Owner"], place = "hom
 	const path = place === "new" ? `/at/w/${await newSession(lab)}` : await addressOf(lab, place);
 	/** Every context opened, so that a failed start closes those before it. */
 	const contexts = [];
+	// The owner may have signed out in the lab since: the cached sign-in is renewed before a page opens with it.
+	if (people.includes("Owner") && signInOf("Owner") === stateOf("Owner")) await ownerToken(browser);
 	try {
 		for (const person of people) {
 			const context = await browser.newContext({
