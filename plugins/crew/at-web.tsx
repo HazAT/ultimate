@@ -94,6 +94,7 @@ import {
 	type CrossEnd,
 	Crossings,
 	HeardEntry,
+	OWN_LABEL,
 	SEND_MS,
 	SpecialistMention,
 	type SpecialistSubject,
@@ -172,7 +173,9 @@ function useReport<S extends AgentSubject | SpecialistSubject>(
 		if (!base) return report({ query, items: [], done: true });
 		if (known === undefined) return late ? report({ query, items: [], done: false }) : undefined;
 		const items = known.flatMap(({ key, subject, label, hint, icon }, at): SourceItem<S>[] => {
-			const rank = rankLabel(query, label);
+			// An @ultimate is found by "ultimate" too, whatever its project's name.
+			const isUltimate = "is" in subject && subject.is !== "coordinator";
+			const rank = Math.max(rankLabel(query, label), isUltimate ? rankLabel(query, OWN_LABEL) : 0);
 			// Characters in order alone, as a path has them, are no name.
 			if (query.trim() !== "" && rank < 50) return [];
 			return [{ key, subject, label, hint, icon, score: rank + 2 - below(at) }];
