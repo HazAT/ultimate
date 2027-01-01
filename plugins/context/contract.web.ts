@@ -38,6 +38,22 @@ export const SkillsWhy = contextPlugin.registry<
 	ComponentType<SkillsWhyProps> | undefined
 >("skills-why", { version: 1 });
 
+/** A stored message, as the row under it is placed with: its entry in `conversation`. */
+export type MessageTagProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly entry: number;
+};
+
+/**
+ * What stands at the start of the row under a stored message, before its figures: a fact another plugin knows of it.
+ * It shows when they do; the plugin's own style says so. One plugin has it; of several, the first.
+ */
+export const MessageTag = contextPlugin.registry<
+	ComponentType<MessageTagProps>,
+	ComponentType<MessageTagProps> | undefined
+>("message-tag", { version: 1 });
+
 /** What a run's answers did otherwise than the answer before: a divider for the place above each run (`RunHead`). */
 export { RunChanged } from "./changes.tsx";
 

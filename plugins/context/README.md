@@ -43,6 +43,7 @@ The session's own process measures the conversation, so nothing depends on how m
 summary no answer has measured it yet, so it is estimated at 3.5 characters per token and marked. If this plugin fails, Pi Roam's figures show again.
 What changed at a run is read there too, from the run's stored answers and the one before it, once for each run in view and again while it goes on; `ultimate.transcript`
 places the divider (`contract.web.ts`, `RunChanged`). No model is asked.
+Another plugin may put a fact of its own at the start of the row under a message (`MessageTag`): [`ultimate.stamp`](../stamp/README.md) puts there what the message told the agent of the device.
 
 ## Limits
 

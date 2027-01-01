@@ -1,12 +1,20 @@
 // The small figures on each stored message: under an answer the context, the cost, and of a turn's
 // last one the model, the time and the cost of all of it; under a message to the agent the context it was sent into.
-import { Popover, useAction, useHeld, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
+import {
+	Popover,
+	useAction,
+	useHeld,
+	useMessages,
+	useNarrowViewport,
+	useRegistry,
+} from "@earendil-works/pi-roam/v1/web";
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type AnswerPlace, type CallPlace, callPlaceOf, type LayerProps } from "../shared/answer-foot.tsx";
 import { duration } from "../shared/duration.ts";
 import { type NameOf, useOffered } from "../shared/model-names.ts";
 import styles from "./context.module.css";
 import { Measured, type Message, type Now } from "./contract.ts";
+import { MessageTag } from "./contract.web.ts";
 import { Cost, Counts, Fact, UsageLines } from "./details.tsx";
 import { Figure } from "./figure.tsx";
 import {
@@ -36,12 +44,16 @@ export function AnswerFigures({ BuiltIn, ...props }: LayerProps) {
 	return <BuiltIn {...props} BuiltIn={BuiltIn} timeNode={timeNode} />;
 }
 
-/** The line is there from the start, so that nothing moves when the figure comes. */
-export const MessageFigures = (place: MessageFootProps) => (
-	<div className={styles.messageFoot} data-context-foot="">
-		<Figures {...place} />
-	</div>
-);
+/** The line is there from the start, so that nothing moves when the figure comes. Another plugin's tag stands first. */
+export function MessageFigures(place: MessageFootProps) {
+	const Tag = useRegistry(MessageTag);
+	return (
+		<div className={styles.messageFoot} data-context-foot="">
+			{Tag === undefined ? null : <Tag {...place} />}
+			<Figures {...place} />
+		</div>
+	);
+}
 
 /**
  * Under a card that ends the agent's turn, a question's: the figures of the answer that made its call, where an answer's
