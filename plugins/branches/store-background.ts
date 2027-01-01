@@ -297,11 +297,12 @@ export function serveBackground(
 }
 export type Background = ReturnType<typeof serveBackground>;
 
-/** Each check that ran: how it ended, how long it took, and its whole log. */
+/** Each check: how it ended and how long it took with its whole log, or that it didn't run. */
 const timesOf = ({ steps, logs }: Checked) =>
 	steps
 		.flatMap(({ kind, command, state, took }, at) => {
-			if (kind !== "check" || (state !== "passed" && state !== "failed")) return [];
+			if (kind !== "check") return [];
+			if (state !== "passed" && state !== "failed") return [`- \`${command}\` didn't run`];
 			const log = logs.find((file) => file.endsWith(`-${at}.log`));
 			return [`- \`${command}\` ${state} in ${duration(took)}${log === undefined ? "" : `, log ${log}`}`];
 		})
@@ -320,24 +321,31 @@ async function failedText(settings: RepositoryRow, checked: Checked, reason: str
 			: landed === ""
 				? `Nothing landed since they last passed at ${good.slice(0, 7)}: the checks or the machine changed.`
 				: `Landed since they last passed at ${good.slice(0, 7)}:\n${landed}`;
-	const failed = checked.steps.findIndex(({ state }) => state === "failed");
-	const log = checked.logs.find((file) => file.endsWith(`-${failed}.log`));
-	let output = checked.outputs.find(({ step }) => step === failed)?.text ?? "";
-	let whole = "";
-	if (log !== undefined)
-		try {
-			const text = await readFile(log, "utf8");
-			output = text.slice(-TOLD);
-			whole = `\nThe whole output is in ${log} (${text.split("\n").length} lines)${text.length > TOLD ? "; its end:" : ":"}`;
-			// biome-ignore lint/plugin/silent-catch: a log that is gone leaves the end the run kept, which follows.
-		} catch {}
+	const failed = checked.steps.flatMap(({ state }, at) => (state === "failed" ? [at] : []));
+	const outputs = await Promise.all(failed.map((at) => endOf(checked, at, Math.floor(TOLD / failed.length))));
 	return [
-		`${BACKGROUND_FAILED}${target} at ${sha}: ${reason}. Landings don't wait for these checks, so ${target} may be broken until somebody fixes it.`,
+		`${BACKGROUND_FAILED}${target} at ${sha}: ${reason}. Landings don't wait for these checks, so one that landed may have broken it; a shaky check or the machine may too.`,
 		timesOf(checked),
 		since,
-		`${whole}\n${withoutFolders(output, folders)}`.trim(),
+		...outputs.map((output) => withoutFolders(output, folders).trim()),
 		"Find what broke it and start a branch to fix it; tell the people here if it needs them. You hear once they pass again.",
 	]
 		.filter((part) => part !== "")
 		.join("\n\n");
+}
+
+/** The end of step `at`'s output, at most `most` characters, with where its whole log is; the run's own where the log is gone. */
+async function endOf({ steps, logs, outputs }: Checked, at: number, most: number): Promise<string> {
+	const head = steps[at]?.kind === "check" ? `\`${steps[at]?.command}\`: ` : "";
+	const kept = outputs.find(({ step }) => step === at)?.text ?? "";
+	const log = logs.find((file) => file.endsWith(`-${at}.log`));
+	if (log === undefined) return `${head}\n${kept.slice(-most)}`;
+	try {
+		const text = await readFile(log, "utf8");
+		const lines = text.split("\n").length;
+		return `${head}the whole output is in ${log} (${lines} lines)${text.length > most ? "; its end:" : ":"}\n${text.slice(-most)}`;
+		// biome-ignore lint/plugin/silent-catch: a log that is gone leaves the end the run kept, which follows.
+	} catch {
+		return `${head}\n${kept.slice(-most)}`;
+	}
 }
