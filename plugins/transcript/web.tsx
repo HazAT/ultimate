@@ -10,6 +10,7 @@ import { guarded } from "../shared/guard.tsx";
 import { replacement, replaceParts, wrapPart } from "../shared/replace-parts.tsx";
 import { ChangedRows } from "./changed-rows.ts";
 import { Failures } from "./failures.tsx";
+import { skipFormValueDefault } from "./form-value.ts";
 import { germanWords } from "./german-words.ts";
 import { MessageHead } from "./message-head.tsx";
 import { messages, ourWords } from "./messages.ts";
@@ -22,6 +23,7 @@ import { RunHead, TurnHead, type TurnHeadProps } from "./turn-head-part.ts";
 import { WorkSign } from "./work-band.tsx";
 
 export default defineFacet((host, self) => {
+	skipFormValueDefault();
 	replaceParts(host, transcriptPlugin.id("parts"), [
 		replacement(RunLine, OurRunLine),
 		replacement(SenderLine, MessageHead),
