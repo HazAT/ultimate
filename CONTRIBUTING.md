@@ -6,10 +6,15 @@ works well, as I rely on it every day.
 
 It isn't meant to last forever. If I move on, I'll say so here.
 
-## No issues or pull requests
+## Issues, pull requests and ideas
 
-I don't take issues or pull requests. Ideas, and votes on them, go to [Discussions](https://github.com/HazAT/ultimate/discussions), with no promise that
-I answer there. To reach me, write to me on X: [@DanielGri](https://x.com/DanielGri).
+- **Bugs:** open an [issue](https://github.com/HazAT/ultimate/issues).
+- **Fixes:** pull requests are welcome.
+- **Features:** you may open a pull request, but it gets the label `feature` and is rarely merged. I keep it open as a reference to borrow from.
+- **Ideas,** and votes on them, go to [Discussions → Ideas](https://github.com/HazAT/ultimate/discussions/categories/ideas), with no promise that I
+  answer there.
+
+To reach me, write to me on X: [@DanielGri](https://x.com/DanielGri).
 
 ## Releases
 
