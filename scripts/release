@@ -5,7 +5,8 @@
 # `$branch` of <remote>, which it has nothing else in common with. Its number, YYYY.M.N in UTC, counts on from the release before: in its title
 # and in `release.json` (`scripts/install/README.md`), never a git tag. `--version YYYY.M.N` names the number instead, if it is higher than the
 # release before's; `release.json` keeps the true date beside it. Prints the commit; --push puts it on that branch. It also leaves npm's package
-# of it in dist/npm (`scripts/npm-package`), which it never publishes. A release is the owner's decision.
+# of it in dist/npm (`scripts/npm-package`), which it never publishes, and in dist/release-notes.md the section "For your Pi" of its
+# GitHub notes: the items of `scripts/for-your-pi.json` that no release before offered, which `release.json` carries too. A release is the owner's decision.
 # usage: scripts/release [--push] [--version <YYYY.M.N>] [<remote or path of a repository>]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -87,6 +88,7 @@ repository=$(git rev-parse --absolute-git-dir)
 (cd "$tree" && git --git-dir="$repository" --work-tree=. add --all --force .)
 # The same files as the release before, its number and dates aside: nothing to release.
 if [ -n "$parent" ] && [ "$(git ls-tree "$parent" | grep -vP '\trelease\.json$' | git mktree)" = "$(git write-tree)" ]; then echo "$parent is that already"; exit; fi
+mkdir -p dist
 version=$(node --input-type=module - "$tree/release.json" "$parent" "$chosen" <<'JS'
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -121,9 +123,25 @@ const subjects = git("log", "--first-parent", "--format=%s", since ? `${since}..
 	.filter((subject) => subject !== "" && !/^Merge (remote-tracking )?branch '/.test(subject));
 const titles = subjects.filter((subject) => subject !== "Merge a branch into roam").slice(0, 3);
 const date = now.toISOString();
-const release = { version, asOf, date, landings: subjects.length, titles };
+// What is worth adopting on a Pi that updates to it: the items of `scripts/for-your-pi.json` no release offered before.
+const items = JSON.parse(git("show", "HEAD:scripts/for-your-pi.json"));
+if (!Array.isArray(items)) throw new Error("scripts/for-your-pi.json isn't a list of items");
+for (const item of items) {
+	const wrong = Object.keys(item).find((key) => !["id", "what", "check", "adopt"].includes(key));
+	if (wrong !== undefined || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(item.id ?? "") || ["what", "check", "adopt"].some((key) => typeof item[key] !== "string" || item[key].trim() === ""))
+		throw new Error(`scripts/for-your-pi.json: ${JSON.stringify(item.id ?? item)} needs exactly an id (a-z, 0-9, dashes), what, check and adopt, none empty`);
+}
+if (new Set(items.map(({ id }) => id)).size < items.length) throw new Error("scripts/for-your-pi.json names an id twice");
+const offered = before.offered ?? [];
+const forYourPi = items.filter(({ id }) => !offered.includes(id));
+const release = { version, asOf, date, landings: subjects.length, titles, forYourPi };
 const releases = [release, ...before.releases].slice(0, 20);
-writeFileSync(file, `${JSON.stringify({ version, asOf, date, releases }, null, "\t")}\n`);
+const all = [...offered, ...forYourPi.map(({ id }) => id)];
+writeFileSync(file, `${JSON.stringify({ version, asOf, date, releases, offered: all }, null, "\t")}\n`);
+// The section of the GitHub release's notes (`gh release create --notes-file`), below the lines of what is new.
+const notes = forYourPi.length === 0 ? "" : ["## For your Pi", "", "Ultimate above all projects on an updated Pi checks which of these it already uses, and offers the owner the others in one card. It changes nothing without a yes.", "", ...forYourPi.map(({ what }) => `- ${what}`), ""].join("\n");
+writeFileSync("dist/release-notes.md", notes);
+console.error(`release: ${forYourPi.length} item(s) for your Pi, in dist/release-notes.md`);
 console.log(version);
 JS
 )

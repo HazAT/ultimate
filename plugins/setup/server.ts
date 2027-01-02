@@ -1,5 +1,7 @@
 // The setup on the server: it runs when the plugin starts and at whatever may leave something to do: a model provider, a
 // project, Ultimate's session archived or deleted. And the two commands of the installer.
+
+import { join } from "node:path";
 import {
 	arr,
 	bool,
@@ -12,10 +14,12 @@ import {
 	obj,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	reportError,
 	SessionId,
 	ShareList,
 	type ShareRow,
 	type Static,
+	sleep,
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
@@ -28,7 +32,9 @@ import {
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
 import { NowParts, ownAdmin, Ultimates } from "../agent/contract.server.ts";
+import { unlessEnded } from "../shared/errors.ts";
 import { SetupNow } from "./contract.ts";
+import { offerNews } from "./for-your-pi.ts";
 import { serveFound } from "./machine.ts";
 import { setupPlugin } from "./plugin.ts";
 import { folderOf } from "./project.ts";
@@ -39,6 +45,10 @@ import { serveProjectSetup } from "./wanted.ts";
 
 /** The most steps kept in view: a project each. */
 const MANY = 1_000;
+
+/** Between two looks at which release runs, in ms: a checkout's comes without a restart; after a failure, `AGAIN`. */
+const EVERY = 10 * 60_000;
+const AGAIN = 60_000;
 
 /** What the installer asks: to take back what outlives the plugins, or to set up again after that. */
 const Args = obj({ undo: bool() });
@@ -51,6 +61,24 @@ export default defineFacet((host) => {
 	serveSetup(host, alone);
 	serveProjectSetup(host, alone);
 	serveFound(host);
+	contribute(host, setupPlugin.id("for-your-pi"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.onLive(async (ctx) => {
+			while (!ctx.abortSignal?.aborted) {
+				let wait = EVERY;
+				try {
+					const { plugins, stateDir, host } = runtime.value;
+					const dir = plugins.rows().byName(setupPlugin.name)?.dir;
+					if (dir !== undefined) await host.root((root) => offerNews(join(dir, "../.."), stateDir, root), ctx);
+				} catch (error) {
+					if (ctx.abortSignal?.aborted) return;
+					reportError("setup: telling what the release offers this Pi; tried again", error, ctx);
+					wait = AGAIN;
+				}
+				await sleep(wait, ctx).catch(unlessEnded(ctx));
+			}
+		});
+	});
 	host.serve(
 		SetupNow,
 		(_params, principal, _admitted, self) => {
