@@ -128,8 +128,8 @@ export default defineFacet((host) => {
 			description:
 				"Asks people a decision or an approval with an answer card. `text` explains, `questions` decide. It is your final " +
 				"answer: the run ends after this step, and the answer arrives as your next message, with the name of whoever " +
-				"gave it. Unless you are @ultimate, a new ask replaces your open one, so put in everything that still needs a " +
-				"decision. The card holds all they need to decide, links and findings too: people may answer from the Inbox " +
+				"gave it. Unless you are @ultimate or Ultimate above all projects, a new ask replaces your open one, so put in " +
+				"everything that still needs a decision. The card holds all they need to decide, links and findings too: people may answer from the Inbox " +
 				"without the chat, and a message written before the call may be lost. Put drafts in a question's text or an option's " +
 				'preview, and name who acts ("I post it", "<name> posts it"), never "you".',
 			parameters: obj({
