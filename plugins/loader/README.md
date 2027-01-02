@@ -5,7 +5,7 @@ project's @ultimate. On any other Pi it does nothing.
 
 ## What it does
 
-- **Which repository:** the Repository (`ultimate.branches`) of a project right below Pi, if plugins of this Pi run from its folder and its target branch is checked out there.
+- **Which repository:** the Repository (`ultimate.branches`) of a project right below Pi, if plugins of this Pi run from its folder (or it is one itself, as Pi Roam's scaffold makes it) and its target branch is checked out there.
 - **When:** it looks every 2 seconds whether the target moved, whoever moved it: the lander, a commit or a pull. Commits that touch no plugin load nothing.
 - **How:** with Pi Roam's own Apply. Agents go on, open pages load the new code. It never restarts the Pi.
 - **At once:** it waits for no work under way. A reload leaves a landing's check and an agent's test run running (`lasting` in `shared/command.ts`), and the new code of `ultimate.branches` or `ultimate.crew` takes them over
