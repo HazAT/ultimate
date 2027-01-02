@@ -117,9 +117,11 @@ the short id is the commit of Ultimate's source it was made of, and in `release.
 	"asOf": "<the whole id of the commit it was made of>",
 	"date": "2026-12-26T18:53:00.798Z",
 	"releases": [
-		{ "version": "2026.12.3", "asOf": "…", "date": "…", "landings": 3, "titles": ["Newest change", "The one before"] }
-	]
+		{ "version": "2026.12.3", "asOf": "…", "date": "…", "landings": 3, "titles": ["Newest change", "The one before"], "forYourPi": [] }
+	],
+	"offered": ["checks-before-landing"]
 }
 ```
 
 `date` is when it was made. `releases` holds the last 20, this one first. `landings` counts what landed since the release before, `titles` names up to 3 of them, the newest first (changes without a public title count but aren't named).
+`forYourPi` holds what this release offers a Pi that updates to it, each item with `id`, `what`, `check` and `adopt` (`scripts/README.md`, "For your Pi"); `offered` the ids of every item any release offered, so that none comes twice. Older releases have neither.

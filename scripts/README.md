@@ -227,6 +227,20 @@ those of the release before, as far as they are of the patches a folder in `upst
 Each release has a number, counted on from the release before, in its title and its `release.json` ([install/README.md](install/README.md)); there are no git tags for it.
 `--version YYYY.M.N` names the number instead (`scripts/release --version 2027.1.0`): it has to be higher than the release before's, else nothing is made; `release.json` keeps the true date of the build beside it.
 
+**For your Pi:** `for-your-pi.json` lists what a Pi that updates should consider adopting: a new setting, check, automation or practice. Whoever lands such a change adds its item. After the update, Ultimate above all projects checks each on that Pi and asks its owner about the others in one card (`plugins/setup/README.md`). Each item:
+
+```json
+{
+	"id": "checks-before-landing",
+	"what": "A project's branches land only after its checks pass.",
+	"check": "Each project's Repository settings (`repository_settings`) have at least one command under checks.",
+	"adopt": "Have that project's @ultimate work out which commands fit and set them."
+}
+```
+
+`id` stays for good: `release` takes the items no release before offered (`offered` in `release.json`), so one stays in the file harmlessly and is deleted once it is old. `what` is for people: it is the line of the GitHub notes. `check` and `adopt` are for the agent, with the tools it checks and adopts by, and are read on any Pi: no paths or names of one machine.
+`release` refuses an item without all four, or an id twice, and writes the section "For your Pi" of the GitHub release's notes to `dist/release-notes.md` (empty where there is no item).
+
 `npm-package <release commit>`, which `release` runs, makes npm's package `ultimate` of the same tree into `dist/npm/ultimate-<version>.tgz` and prints what `npm publish` would send; it never publishes.
 The package is the command (`npx ultimate`) and the plugins as a source of Pi Roam from npm (`npm:ultimate`), without the patches and the rest of the command, which it fetches as the curl line does.
 Its version is the release's `YYYY.M.N` as `2.YYYYMM.N`: semver's major 2, after the Ultimate app's `ultimate@1`, which stays installable as that. Its README, with the last releases' titles as What's new, is
