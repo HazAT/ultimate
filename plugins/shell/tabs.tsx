@@ -300,14 +300,22 @@ const hasAny = ({ waits, news }: ForYou) => waits + news > 0;
 /** A session among Pi Roam's panes, for its ⋯. */
 const paneOf = (session: SessionId) => session as string as PaneId;
 
-/** Pi Roam's ⋯ over all tabs, ours too. */
+/**
+ * What Pi Roam's chat pane shows, for the items plugins add to its tab's ⋯ (Share, Settings). An older Pi Roam
+ * has no such field: there it stays `undefined`, and the ⋯ is as it was.
+ */
+type Shows = { readonly shows?: unknown };
+const showsOf = (tab: object | undefined) => (tab as Shows | undefined)?.shows;
+
+/** Pi Roam's ⋯ over all tabs, ours too; the chat shown here carries the chat pane's `shows`. */
 function AllTabs({
 	chats,
 	others,
 	shown,
+	shows,
 	onShow,
 	onClose,
-}: Omit<PaneTabMenuProps, "tabs"> & Pick<RowProps, "chats" | "others">) {
+}: Omit<PaneTabMenuProps, "tabs"> & Pick<RowProps, "chats" | "others"> & Shows) {
 	const links = useLinks();
 	const sessionAt = (pane: PaneId) => chats?.tabs.find(({ session }) => paneOf(session) === pane)?.session;
 	const tabs = [
@@ -324,6 +332,7 @@ function AllTabs({
 						),
 			closable: kind === "coordinator",
 			unseen: state === "unread" || hasAny(forYou),
+			shows: session === chats?.here ? shows : undefined,
 		})),
 		...others,
 	];
@@ -452,6 +461,7 @@ export function OurTabBar({ band, tabs, focused, insertBefore, end, actions }: P
 						onShow={actions.show}
 						others={others}
 						shown={active.pane}
+						shows={showsOf(chat)}
 					/>
 				)}
 			</div>
@@ -522,7 +532,14 @@ export function OurStrip({ tabs }: { readonly tabs: SessionTabs }) {
 					</ChatTabs>
 				</div>
 				{adds ? here === undefined ? <Add tabs={tabs} /> : <AddWithoutAway session={here} tabs={tabs} /> : null}
-				<AllTabs chats={chats} onClose={tabs.close} onShow={tabs.show} others={others} shown={tabs.shown} />
+				<AllTabs
+					chats={chats}
+					onClose={tabs.close}
+					onShow={tabs.show}
+					others={others}
+					shown={tabs.shown}
+					shows={showsOf(tabs.views.find(({ pane }) => pane === CHAT))}
+				/>
 			</div>
 		);
 	return (
