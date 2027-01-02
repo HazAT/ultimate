@@ -12,6 +12,7 @@ import {
 	EpochMs,
 	type FacetHost,
 	int,
+	invalid,
 	type JobHandle,
 	map,
 	method,
@@ -34,7 +35,7 @@ import { deliver } from "../shared/deliver.ts";
 import { ignoring, isMissing } from "../shared/errors.ts";
 import { scratchIfAny } from "../shared/scratch.ts";
 import { type TestEnd, TestResult } from "./contract.ts";
-import { Started } from "./own.ts";
+import { Cancelled, Started } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
 import { RunId } from "./running.ts";
 import { endText } from "./words.ts";
@@ -92,7 +93,7 @@ const TellJob = crewPlugin.job("tell", {
 });
 
 export const TestRuns = crewPlugin.local("runs", {
-	version: 5, // no `busy`: a reload cuts no run off
+	version: 6, // `cancel` without `run` refuses several, unless `all`; it names the runs it stopped
 	params: {},
 	members: {
 		/** Starts a run; the same `call` of a session again answers the run it started, while that runs. */
@@ -116,10 +117,11 @@ export const TestRuns = crewPlugin.local("runs", {
 		/** The end of what run `run` of `session` printed so far; `null`: no such run is under way. */
 		output: method(obj({ session: SessionId, run: RunId }), union([str(), nul()])),
 		/**
-		 * Ends run `run` of `session`, or all of its runs, and resolves once their processes are gone. `by`: the person who
-		 * stopped it, whom its agent is then told; without one it hears nothing.
+		 * Ends run `run` of `session`, or without it the one that is going, and resolves once their processes are gone;
+		 * without `run` it refuses when several are going, unless `all`. `by`: the person who stopped it, whom its agent is
+		 * then told; without one it hears nothing. Answers how many it stopped, and which.
 		 */
-		cancel: method(obj({ session: SessionId, run: opt(RunId), by: opt(str()) }), obj({ cancelled: int() })),
+		cancel: method(obj({ session: SessionId, run: opt(RunId), all: opt(bool()), by: opt(str()) }), Cancelled),
 	},
 });
 
@@ -246,20 +248,25 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 				)
 					? plain(printed.get(run) ?? "")
 					: null,
-			cancel: async ({ session, run, by }, ctx) => {
+			cancel: async ({ session, run, all, by }, ctx) => {
 				const found = runs.running.value.flatMap((entry) =>
 					entry.phase === "running" &&
 					entry.args.session === session &&
 					(run === undefined || entry.args.run === run)
-						? [{ id: entry.id, run: entry.args.run }]
+						? [{ id: entry.id, run: entry.args.run, command: entry.args.command }]
 						: [],
 				);
+				if (run === undefined && all !== true && found.length > 1)
+					throw invalid(
+						"args",
+						`crew: ${found.length} test runs are going, so cancel without \`run\` stops none of them. Call it again with the \`run\` to stop, once for each: ${found.map((each) => `${each.run} (${JSON.stringify(each.command)})`).join(", ")}`,
+					);
 				for (const each of found) {
 					if (by === undefined) cancelled.add(each.run);
 					else stoppedBy.set(each.run, by);
 				}
 				await Promise.all(found.map(({ id }) => runs.abort(id, ctx)));
-				return { cancelled: found.length };
+				return { cancelled: found.length, runs: found.map(({ run, command }) => ({ run, command })) };
 			},
 		};
 	});

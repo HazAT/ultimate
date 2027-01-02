@@ -37,9 +37,12 @@ export const TestArgs = {
 
 export const Started = obj({ run: RunId, log: str() });
 
+/** How many runs a cancel stopped, and which, each with its command. */
+export const Cancelled = obj({ cancelled: int(), runs: arr(obj({ run: RunId, command: str() })) });
+
 /** Session `session`'s test runs, for its own worker. */
 export const Tests = crewPlugin.remote("tests", {
-	version: 2,
+	version: 3, // cancel without `run` refuses several and names what it stopped
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -60,8 +63,11 @@ export const Tests = crewPlugin.remote("tests", {
 		),
 		/** How many are under way, or ended with their result not told yet. */
 		running: method(obj({}), obj({ running: int() })),
-		/** Ends run `run`, or every one of the session's, with all it started; nothing is reported. Answers how many. */
-		cancel: method(obj({ run: opt(RunId) }), obj({ cancelled: int() })),
+		/**
+		 * Ends run `run`, or without it the session's one run going, with all it started; nothing is reported. Without `run`
+		 * it refuses when several are going, naming each. Answers how many it stopped, and which.
+		 */
+		cancel: method(obj({ run: opt(RunId) }), Cancelled),
 	},
 });
 

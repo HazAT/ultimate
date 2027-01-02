@@ -22,7 +22,7 @@ which sessions of other projects an agent may reach.
   and `ps` show it. One step, a command that can't be read into steps, another machine or Windows: nothing is put in front; a bash older than 5 skips it.
 - **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
   - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly, as `crew_test`.
-  - `cancel({ run? })` ends one run of the session, or all.
+  - `cancel({ run? })` ends one run of the session; without `run` the one that is going, and when several are it refuses, naming each. It answers which it stopped. Only a removed session has all of its runs ended.
   - `role({ role, task, files? })` prepares a helper for Pi Roam's `spawn`; `files`, relative to the caller's folder and read at the call, follow the task whole (`shared/handed.ts`), so the helper needn't read them.
 
 ## What a project's agents get
