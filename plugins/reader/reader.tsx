@@ -48,7 +48,9 @@ function Controls({ session }: { readonly session: SessionId }) {
 	const shown = useConversationMarked(narrow || reading);
 	const mode = reading ? (stepsHidden ? "text" : "all") : narrow ? "shell" : undefined;
 	// Before the mode changes: what it takes note of is what the reader sees.
-	useLayoutEffect(() => (reading ? holdPlace : undefined), [reading]);
+	useLayoutEffect(() => {
+		if (reading) return holdPlace;
+	}, [reading]);
 	useLayoutEffect(() => {
 		const root = document.documentElement;
 		const change = () => (mode === undefined ? root.removeAttribute(ATTRIBUTE) : root.setAttribute(ATTRIBUTE, mode));

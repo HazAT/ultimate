@@ -21,7 +21,9 @@ import { soundsPlugin } from "./plugin.ts";
 
 export function Sounds() {
 	const [on] = usePreference(On);
-	useEffect(() => listenFrom(on ? Date.now() : Number.POSITIVE_INFINITY), [on]);
+	useEffect(() => {
+		listenFrom(on ? Date.now() : Number.POSITIVE_INFINITY);
+	}, [on]);
 	return on ? <Listening /> : null;
 }
 
@@ -119,7 +121,9 @@ function Answers({ place, see, volume }: AnswersProps) {
 function AloneAnswers({ session, volume }: { readonly session: WorkspaceId; readonly volume: Volume }) {
 	const hold = useWorkspace(session, ACTIVITY);
 	const summary = hold.kind === "ready" ? hold.held.data.activity?.summary : undefined;
-	useEffect(() => answered(session, summary, volume), [session, summary, volume]);
+	useEffect(() => {
+		answered(session, summary, volume);
+	}, [session, summary, volume]);
 	return null;
 }
 

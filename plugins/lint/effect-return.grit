@@ -1,0 +1,23 @@
+language js
+
+// React calls what an effect returns as its cleanup. A value the types call void can still be one: scrollIntoView() returns a Promise in Chromium.
+`$hook($effect, $...)` where {
+	$hook <: or {
+		`useEffect`,
+		`useLayoutEffect`,
+		`useInsertionEffect`,
+		`React.useEffect`,
+		`React.useLayoutEffect`,
+		`React.useInsertionEffect`
+	},
+	$effect <: or {
+		`async () => $_`,
+		`() => $body` where {
+			$body <: not JsFunctionBody(),
+			$body <: not JsArrowFunctionExpression(),
+			$body <: not JsFunctionExpression()
+		}
+	}
+} where {
+	register_diagnostic(span=$effect, message="An effect's callback returns its cleanup, and React calls whatever comes back: a value the types call void (scrollIntoView() returns a Promise in Chromium) or an async callback's Promise ends in 'x is not a function' at unmount and takes the page down. Give the callback a block body, `() => { … }`, or return the cleanup function itself, `() => () => …`.")
+}

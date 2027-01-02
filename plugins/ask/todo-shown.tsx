@@ -58,7 +58,9 @@ const READ = ["view"] as const;
 export function TerminalName({ session, value, onName }: SideTabNameProps<TodoId | undefined>) {
 	const hold = useHeld(Todo, value && { session, todo: value }, READ);
 	const name = hold.kind === "ready" ? hold.held.data.view.title : undefined;
-	useEffect(() => onName(name), [name, onName]);
+	useEffect(() => {
+		onName(name);
+	}, [name, onName]);
 	return null;
 }
 

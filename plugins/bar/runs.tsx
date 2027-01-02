@@ -290,7 +290,9 @@ function Details({ state }: { readonly state: State }) {
 	const looking = useAction(runsHeld);
 	const checking = useAction(versions);
 	// The folders may have changed since the last load.
-	useEffect(() => void looking.overlap((ctx) => runsHeld.plain.look({}, ctx)), [runsHeld, looking.overlap]);
+	useEffect(() => {
+		void looking.overlap((ctx) => runsHeld.plain.look({}, ctx));
+	}, [runsHeld, looking.overlap]);
 	const [ticks, setTicks] = useState({ roam: true, ultimate: true });
 	const global = useGlobalSession();
 	const handOver = useHandOver();

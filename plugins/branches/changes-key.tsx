@@ -42,10 +42,9 @@ function Key({ session, conversation, at }: Props & { readonly conversation: Con
 	const [inSight, setInSight] = useState(false);
 	// Behind another tab of its group it is open, but not in sight. The layout says so only on the page.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `tabs` is another object whenever a tab comes to the front.
-	useLayoutEffect(
-		() => setInSight(isOpen && document.querySelector(`[data-pane="${PANE}"]`) !== null),
-		[tabs, isOpen],
-	);
+	useLayoutEffect(() => {
+		setInSight(isOpen && document.querySelector(`[data-pane="${PANE}"]`) !== null);
+	}, [tabs, isOpen]);
 	if (tabs === undefined || changes === undefined) return null;
 	const sum = sumOf(changes.files, changes.folders);
 	if (sum.files === 0) return null;

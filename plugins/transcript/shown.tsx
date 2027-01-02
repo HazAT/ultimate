@@ -214,7 +214,9 @@ function Locate({
 		() => (row === undefined || workspace === undefined ? undefined : { thing, workspace, row, at }),
 		[thing, workspace, row, at],
 	);
-	useEffect(() => onSeen(thing, seen), [onSeen, thing, seen]);
+	useEffect(() => {
+		onSeen(thing, seen);
+	}, [onSeen, thing, seen]);
 	useEffect(() => () => onSeen(thing, undefined), [onSeen, thing]);
 	return null;
 }

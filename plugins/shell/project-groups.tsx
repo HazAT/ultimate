@@ -129,7 +129,9 @@ const SumTo = createContext<((project: WorkspaceId, sum: Sum | undefined) => voi
 /** Tells the group `project` stands in its state. */
 export function useTellGroup(project: WorkspaceId, { working, waits, news }: Sum): void {
 	const tell = useContext(SumTo);
-	useEffect(() => tell?.(project, { working, waits, news }), [tell, project, working, waits, news]);
+	useEffect(() => {
+		tell?.(project, { working, waits, news });
+	}, [tell, project, working, waits, news]);
 	useEffect(() => () => tell?.(project, undefined), [tell, project]);
 }
 

@@ -31,7 +31,9 @@ export function Attachers(props: {
 function Nowhere({ report }: AttacherProps) {
 	const { t } = useMessages(messages);
 	const why = t("noUploads");
-	useEffect(() => report({ kind: "none", why }), [report, why]);
+	useEffect(() => {
+		report({ kind: "none", why });
+	}, [report, why]);
 	return null;
 }
 
