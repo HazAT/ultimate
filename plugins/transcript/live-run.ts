@@ -172,7 +172,9 @@ export function useLiveRun(session: SessionId, conversation: ConversationKey, on
 		follow = new Follow(feed, session);
 		follows.set(feed.view, follow);
 	}
-	useEffect(() => follow?.follow(run), [follow]);
+	useEffect(() => {
+		return follow?.follow(run);
+	}, [follow]);
 	return useSyncExternalStore(follow?.subscribe ?? never, () => follow?.get());
 }
 const never = () => () => {};

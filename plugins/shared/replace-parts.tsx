@@ -66,6 +66,8 @@ export function wrapPart<Props extends object>(
 
 /** Stands where our part broke until Pi Roam's own is drawn there. */
 function Withdrawn({ failed }: { readonly failed: () => void }) {
-	useEffect(() => failed(), [failed]);
+	useEffect(() => {
+		failed();
+	}, [failed]);
 	return null;
 }

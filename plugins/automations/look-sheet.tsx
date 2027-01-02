@@ -188,7 +188,9 @@ export function LookRuns({ held, row, look }: Props) {
 	};
 	const last = runs?.at(-1)?.run;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `changes` says that there is something new.
-	useEffect(() => void load(last ?? Number.POSITIVE_INFINITY), [look.changes]);
+	useEffect(() => {
+		void load(last ?? Number.POSITIVE_INFINITY);
+	}, [look.changes]);
 	return (
 		<section className={styles.runs}>
 			<h3 className={styles.kind}>{t("runs")}</h3>
