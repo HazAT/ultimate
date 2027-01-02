@@ -24,7 +24,7 @@ which sessions of other projects an agent may reach.
   - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly, as `crew_test`. A project's @ultimate and Ultimate above all projects don't have it
     (below).
   - `cancel({ run? })` ends one run of the session; without `run` the one that is going, and when several are it refuses, naming each. It answers which it stopped. Only a removed session has all of its runs ended.
-  - `role({ role, task, files? })` prepares a helper for Pi Roam's `spawn`; `files`, relative to the caller's folder and read at the call, follow the task whole (`shared/handed.ts`), so the helper needn't read them.
+  - `role({ role, task, files?, background? })` prepares a helper for Pi Roam's `spawn` (`background: true` leaves out `once` and its answer's `schema`, so the helper reports by message); `files`, relative to the caller's folder and read at the call, follow the task whole (`shared/handed.ts`), so the helper needn't read them.
 
 ## What a project's agents get
 

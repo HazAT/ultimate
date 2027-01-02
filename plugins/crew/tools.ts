@@ -315,7 +315,8 @@ function role(session: SessionId) {
 			"answers { result: { verdict, evidence, steps } }. scout: answers one question about the code. worker and designer: " +
 			"make one commit in your folder and report by message; two that touch the same files run one after the other. " +
 			"This project's own roles, where it has some, work the same and report by message; with `once: true` added the call " +
-			"waits for the answer. Add to `tools` what the task needs, such as a browser's namespace. The answer names the " +
+			"waits for the answer. With `background: true` the answer has neither `once` nor `schema`: the helper works on while " +
+			"you go on, and its answer comes as a message (for a test suite, a build, anything long). Add to `tools` what the task needs, such as a browser's namespace. The answer names the " +
 			"`model` people set for that helper, where they set one: leave it. Only when a person asks for another one, write " +
 			"`model` after `...await …role(…)`; an owner who wants another one for all such helpers from now on has you set it " +
 			`with ${SET_FAMILIES}.`,
@@ -328,6 +329,7 @@ function role(session: SessionId) {
 					"Files it gets whole after `task`, read now, relative to your working folder: name them instead of pasting them or telling it to read them. One that can't be read refuses the call",
 				),
 			),
+			background: opt(described(lit(true), "It works on while you go on and reports by message, in its own words")),
 		}),
 		structuredOutputSchema: obj({
 			task: str(),
@@ -338,13 +340,15 @@ function role(session: SessionId) {
 		}),
 		scope: "main",
 		replay: "safe",
-		execute: async ({ role, task, files }, api, context) => {
+		execute: async ({ role, task, files, background }, api, context) => {
 			const handed = await readHanded(api.env, files ?? [], context);
 			const { text, tools, model } = await chord(async (ctx) => {
 				const told = await (await ctx.get(AgentsOf, { session })).role({ role }, ctx);
 				return { ...told, model: await (await ctx.get(ModelOf, { session })).model({ role }, ctx) };
 			}, context);
-			const { once, schema }: Partial<Role> = Object.hasOwn(ROLES, role) ? ROLES[role as keyof typeof ROLES] : {};
+			// A schema needs a waiting call (Pi Roam's spawn refuses it otherwise), so a background helper gets neither.
+			const { once, schema }: Partial<Role> =
+				background !== true && Object.hasOwn(ROLES, role) ? ROLES[role as keyof typeof ROLES] : {};
 			return answered({
 				task: handedText(`${text}${TASK}${task}`, handed),
 				tools,
