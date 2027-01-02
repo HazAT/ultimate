@@ -68,13 +68,21 @@ const AutomationsV5 = evolve(AutomationsV4, (e) =>
 export const OwnLookInput = obj({ rule: str({ min: 1, max: 500 }), to: opt(NewsTo) });
 export type OwnLookInput = Static<typeof OwnLookInput>;
 
+/** Version 6: it may look with the plugin's own code. */
+const AutomationsV6 = evolve(AutomationsV5, (e) =>
+	e.method("ensure", obj({ ...ENSURED, for: opt(Actor), look: opt(OwnLookInput) }), Automation),
+);
+
 /**
  * Trusted: no caller is checked here. Name the person or agent you act for in `for`, and each fire checks that they may
- * still write to the session; without it the automation runs on the plugin's own right. Version 6: it may look with the
- * plugin's own code.
+ * still write to the session; without it the automation runs on the plugin's own right. Version 7: `wakes`.
  */
-export const Automations = evolve(AutomationsV5, (e) =>
-	e.method("ensure", obj({ ...ENSURED, for: opt(Actor), look: opt(OwnLookInput) }), Automation),
+export const Automations = evolve(AutomationsV6, (e) =>
+	/**
+	 * Whether one that is on will send its text to `session`: at a time, or on another session's answer. One that looks
+	 * sends only what it finds, and one on the context's fill only when it is full, so neither counts.
+	 */
+	e.addMethod("wakes", obj({ session: SessionId }), bool()),
 );
 
 /** One piece of news a plugin's look found: as a script's (`contract.ts`, `News`), `title` alone required. */

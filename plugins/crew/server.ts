@@ -20,6 +20,7 @@ import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/e
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type Doing, NowParts } from "../agent/contract.server.ts";
+import { Automations } from "../automations/contract.server.ts";
 import { OpenSessions, WakesLater } from "../branches/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf } from "../shared/agents.ts";
@@ -85,6 +86,12 @@ export default defineFacet((host, self) => {
 	contribute(host, crewPlugin.id("wakes"), (part) => {
 		const runtime = part.registry(ServerRuntime);
 		part.contribute(WakesLater, (session, ctx) => testWakes(session, runtime.value.host, ctx));
+	});
+	// An automation that sends to the session, as the rule against a test that only sleeps has it set one.
+	contribute(host, crewPlugin.id("automation-wakes"), (part) => {
+		part.contribute(WakesLater, async (session, ctx) =>
+			(await ctx.get(Automations, {}, { readyTimeout: 1_000 })).wakes({ session }, ctx),
+		);
 	});
 	host.serve(
 		Tests,
