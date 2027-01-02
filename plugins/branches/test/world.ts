@@ -84,7 +84,8 @@ export class World {
 	model!: ModelChoice;
 	readonly base = realpathSync(mkdtempSync(join(tmpdir(), "ultimate-branches-")));
 	/** The user's checkout, on `main`. */
-	readonly source = join(this.base, "source");
+	source = "";
+	#places = 0;
 	#copy: Awaited<ReturnType<typeof repositoryCopy>> | undefined;
 
 	/** `serve` starts the server where a test needs more than one (a page). */
@@ -93,15 +94,24 @@ export class World {
 		settings: Partial<RepositoryInput> = {},
 		serve: (plugins: string[]) => Promise<TestServer> = (plugins) => testServer({ plugins }, context),
 	): Promise<void> {
-		newRepository(this.source);
 		this.#copy = await repositoryCopy();
 		this.server = await serve([this.#copy.dir, TEST_MODEL_PROVIDER]);
 		this.owner = await machineOwner(this.server, context);
+		await this.anew(checks, settings);
+	}
+
+	/**
+	 * A new project in the same server, on a new repository with one commit, with its own starter: what a test that runs many
+	 * cases takes for each, as a server's start is most of a case.
+	 */
+	async anew(checks: string[], settings: Partial<RepositoryInput> = {}): Promise<void> {
+		this.source = join(this.base, `source-${++this.#places}`);
+		newRepository(this.source);
 		const by = { kind: "person", person: this.owner.person } as const;
 		this.project = await this.asServer(async (ctx) => {
 			const things = await ctx.get(Things, {});
 			const input = { folder: this.source };
-			const args = { workspace: await things.pi({}, ctx), name: "Project", input, by };
+			const args = { workspace: await things.pi({}, ctx), name: `Project ${this.#places}`, input, by };
 			return (await makeWorkspace(things, Project, args, ctx)).workspace;
 		});
 		const provider = await testModelProvider(
