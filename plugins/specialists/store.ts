@@ -32,14 +32,14 @@ import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { applied } from "../agent/contract.memory.ts";
 import { Memory, type MemoryKind, MemoryLine, MemorySource } from "../agent/contract.ts";
 import { Definition, SpecialistId, SpecialistsId } from "./contract.ts";
-import type { Read } from "./definition.ts";
+import type { Said } from "./definition.ts";
 import { specialistsPlugin } from "./plugin.ts";
 
 const Fault = union([obj({ en: str(), de: str() }), nul()]);
 const ID = { project: WorkspaceId, id: SpecialistId };
 const One = obj(ID);
 
-export const Specialists = specialistsPlugin.table("specialists", {
+export const SpecialistsV1 = specialistsPlugin.table("specialists", {
 	version: 1,
 	columns: {
 		...ID,
@@ -51,7 +51,9 @@ export const Specialists = specialistsPlugin.table("specialists", {
 	},
 	key: ["project", "id"],
 });
-const Known = obj({ ...ID, is: union([Definition, nul()]), fault: Fault, gone: int() });
+/** Version 2: `by`, the plugin that supplies it; empty: a landed file. */
+export const Specialists = evolveTable(SpecialistsV1, (t) => t.add("by", str({ default: "" })));
+const Known = obj({ ...ID, is: union([Definition, nul()]), fault: Fault, gone: int(), by: str() });
 export type Known = Static<typeof Known>;
 
 const CHAT = {
@@ -122,7 +124,7 @@ const NOBODY = "" as SessionId;
 const Claim = obj({ path: str(), session: SessionId, changed: int() });
 
 export const SpecialistsStore = specialistsPlugin.local("store", {
-	version: 3, // a specialist's own model
+	version: 4, // the plugin that supplies one
 	params: {},
 	members: {
 		// All projects' together: whoever holds a thing finds out only here which project it is of.
@@ -134,7 +136,10 @@ export const SpecialistsStore = specialistsPlugin.local("store", {
 		models: queries(Model, { all: obj({}) }),
 		/** `null`: its file's family again. */
 		setModel: method(obj({ ...ID, model: union([ModelChoice, nul()]) })),
-		/** Keeps what the files of `project` say now: each one's last good version stays while a newer one has a fault. */
+		/**
+		 * Keeps what the files of `project` and the plugins that supply its specialists say now: each one's last good version
+		 * stays while a newer one has a fault.
+		 */
 		landed: method(obj({ project: WorkspaceId, read: arr(unknown()) })),
 		add: method(Chat),
 		/** Says what a chat is about; of one that isn't there nothing. */
@@ -221,9 +226,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					))
 						before.set(row.id, row);
 					// What `definition.ts` made of them.
-					const files = read as Read[];
-					for (const { id, is, fault } of files)
-						tx.put(specialists, { project, id, is: is ?? before.get(id)?.is ?? null, fault, gone: 0 });
+					const files = read as Said[];
+					for (const { id, is, fault, by } of files)
+						tx.put(specialists, { project, id, is: is ?? before.get(id)?.is ?? null, fault, gone: 0, by });
 					for (const [id, row] of before)
 						if (!files.some((file) => file.id === id) && row.gone === 0)
 							if (row.is === null)

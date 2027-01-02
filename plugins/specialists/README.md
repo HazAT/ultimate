@@ -47,6 +47,8 @@ what it is for, its measures, what was tried. Read `designs/hardware.md` first.
 - **The text:** what it does and how, what to read first, what a finished piece looks like. Where people see or wait for its work, how it should look and how they learn that a piece is done, such as a note in their Inbox; without that line it leaves them a note there. Say it where a skill tells its agent to build what is missing: this one asks for it instead.
 - **Limits:** the first 20 files by name, 20,000 bytes each. No other fields, each on one line.
 
+A plugin of the project's own can supply one too, the same way ([below](#for-an-app-of-the-project)).
+
 **It counts as it landed last.** A file with a fault says so on its row and its page, and its chats and new ones go on with the last good version. Once the file is gone, chats and memory stay, and no new chat starts; a file of
 that name brings it back.
 
@@ -231,9 +233,32 @@ Only that session's own workers are let in; any other caller is refused. It chan
 
 Don't name `ultimate.specialists` under `requires`: your plugin works without it. For people's pages only: an agent and server code are refused.
 
+**A specialist your plugin supplies,** from [`contract.supply.ts`](contract.supply.ts), in its server code. Each is what a file in `.pi/specialists/` would be: `name` the file's name without `.md`, `text` all that the file would hold, fields and text,
+and `project` the project it is for:
+
+```ts
+import { defineFacet, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { SuppliedSpecialists } from "ultimate-roam-independent/specialists/contract.supply";
+
+export default defineFacet((_host, self) => {
+	const project = "…" as WorkspaceId; // the project's id, as your plugin knows it
+	self.contribute(SuppliedSpecialists, [{ project, name: "reviewer", text: REVIEWER }]);
+});
+```
+
+- **It is one as a landed file is:** its row, chats with a subject, its memory, its limits on tools and folders, `SpecialistChats` with `canStart`. Its page says which plugin it comes from, and @ultimate is told so.
+- **A landed file of the same name wins;** once it is gone, yours counts again.
+- **Once your plugin is off or stops supplying it,** it is as if its file were gone: chats and memory stay, no new chat starts. Supplying it again brings it back.
+- **A definition with a fault** says so on its row and its page, as a file's does, and the last good version goes on. So do the file's limits: 20,000 bytes, and 20 that plugins supply to one project.
+- **Only in a project with a Repository** (`ultimate.branches`), and looked at when its files are, every few seconds: `writes` are folders from its top. While its files can't be read, nothing changes, as for a file.
+- **Who may:** a plugin the Pi's owner installed and turned on, for any project of this Pi, as its server code can do all else there too. What it supplies holds as a landed file's. A second plugin that supplies the same name for the same project,
+  or a contribution that isn't as the contract says, is left out and reported on the Plugins page; the first by plugin name keeps the name.
+
+Don't name `ultimate.specialists` under `requires` for this either. Where it is off or older than this, nothing reads what you contribute.
+
 ## How it works
 
-`follow.ts` looks every few seconds what landed and keeps each file's last good version. A chat is a session whose row in `chats` says which one it is. A question to another specialist is a job on the server (`asking.ts`) that waits, also across a restart, until Pi Roam's record of that input names the answer that settled it, read on the asked
+`follow.ts` looks every few seconds what landed and what plugins supply (the registry `SuppliedSpecialists`), and keeps each one's last good version. A chat is a session whose row in `chats` says which one it is. A question to another specialist is a job on the server (`asking.ts`) that waits, also across a restart, until Pi Roam's record of that input names the answer that settled it, read on the asked
 chat's process (`../shared/answer-of.ts`, which `ultimate.crew` uses for messages people send to other agents). Where that answer showed people a card, the job keeps it, and `reply.ts` finds the card's answer in the chat
 and follows Pi Roam's record of it the same way. `worker.ts` filters that session's tools in Durable's own agent document, so the filter outlives a
 restart, asks again at each call, and wraps the prompt's sections by their names: if Pi Roam or `ultimate.crew` renames one, its own text is back and nothing breaks.
