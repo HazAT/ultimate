@@ -32,15 +32,16 @@ export const RULES: readonly AnyRule[] = [
 			if (typeof command !== "string") return undefined;
 			const seconds = sleeps(command);
 			if (seconds < LONG) return undefined;
-			// An agent without it has nothing better to do than wait.
+			// An agent with neither has nothing better to do than wait: a helper, a session outside Ultimate.
 			const { tools, callable } = await api.agent(context);
-			if (![...tools, ...callable].some(({ name }) => name === DIRECT_TEST || name === TEST)) return undefined;
+			if (![...tools, ...callable].some(({ name }) => name === DIRECT_TEST || name === TEST || name === SCHEDULE))
+				return undefined;
 			return seconds === Number.POSITIVE_INFINITY
 				? "a loop that sleeps until something happens"
 				: `sleeps ${seconds} s`;
 		},
 		act: {
-			refuse: `This command sleeps 30 s or more in the foreground, which holds your run while nothing can wake you. Where work follows the wait, start it as a command with \`${DIRECT_TEST}({ command })\` (where it is no tool of yours, in code mode \`tools.${TEST}\`) and end your turn: its end wakes you. Where the project has a command that returns once what you wait for is ready (as \`scripts/lab wait\` in Ultimate's own repository, for its lab), run that instead. Where nothing follows: ${WAKE} If you really need to sleep here, make the same call again and it runs.`,
+			refuse: `This command sleeps 30 s or more in the foreground, which holds your run while nothing can wake you. Where work follows the wait, start it as a command with \`${DIRECT_TEST}({ command })\` (where it is no tool of yours, in code mode \`tools.${TEST}\`) and end your turn: its end wakes you. Where you have neither, a wait for something to happen is an automation whose \`script\` looks at an interval and wakes you when it did (\`${SCHEDULE}\` with \`every\` and \`news: "agent"\`), and a long command a helper's. Where the project has a command that returns once what you wait for is ready (as \`scripts/lab wait\` in Ultimate's own repository, for its lab), run that instead. Where nothing follows: ${WAKE} If you really need to sleep here, make the same call again and it runs.`,
 		},
 	},
 	{

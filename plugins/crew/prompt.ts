@@ -134,6 +134,12 @@ export const REFUSED: readonly string[] = ["write", "edit"];
 export const NO_EDITS =
 	"@ultimate doesn't edit files: hand the change to a branch (`ultimate__branches…` in code mode), or offer a plan if there are no branches here.";
 
+/** What makes an automation (`ultimate.automations`). */
+const SCHEDULE = "ultimate__automations__schedule__create";
+
+/** Why @ultimate and Ultimate above all projects have no `test`, and the two ways instead. */
+export const NO_TESTS = `You don't run tests or waits yourself: you hand them on, so your chat stays free. A wait for something to happen (a machine comes online, a build ends, a page changes) is an automation that watches: \`${SCHEDULE}\` with \`every\` and a \`script\` that looks each time, \`news: "agent"\` where your work follows (\`inbox\` where people only want to hear of it), and \`over\` once it happened (the doc \`ultimate.automations:choose\`): it costs nothing until then. A test suite, a build or another long command is a helper's work (\`${ROLE}\`, then \`${SPAWN}\`, which runs it with \`bash\` and a \`timeout\` and reports) or a coordinator's, in a branch.`;
+
 /**
  * The way on after Pi Roam refused a message to this project's @ultimate, which takes only replies now (it is Private, or its
  * inbox is set so). Without it, agents went to get the answer elsewhere.
