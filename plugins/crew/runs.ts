@@ -32,6 +32,7 @@ import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { endLeftover, lastingAt, runCommand } from "../shared/command.ts";
 import { deliver } from "../shared/deliver.ts";
 import { ignoring, isMissing } from "../shared/errors.ts";
+import { scratchIfAny } from "../shared/scratch.ts";
 import { type TestEnd, TestResult } from "./contract.ts";
 import { Started } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
@@ -288,6 +289,8 @@ async function runTest(
 		onOutput: heard,
 		lasting: { about: run },
 		log,
+		// A branch's worktree has a scratch folder of its own, which goes with it; elsewhere it runs with the server's.
+		tmp: scratchIfAny(folder),
 	});
 	return {
 		outcome: ran.ok ? "passed" : "failed",

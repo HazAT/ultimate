@@ -31,6 +31,7 @@ import type { ForwardId } from "@earendil-works/pi-roam/v1/ports";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
 import { runCommand } from "../shared/command.ts";
+import { makeScratch } from "../shared/scratch.ts";
 import { endLeftover, lastingAt } from "./command.ts";
 import { BranchId, type Preview, Preview as PreviewSchema, RepositoryId } from "./contract.ts";
 import { refused } from "./own.ts";
@@ -148,6 +149,7 @@ export function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 				try {
 					await runCommand(row.command, {
 						cwd: row.worktree,
+						tmp: makeScratch(row.worktree),
 						pidFile,
 						signal,
 						limits: { total },

@@ -56,6 +56,11 @@ export function branchText(
 						? `${task}, on the git branch ${gitBranch}, in a git worktree of its own, where your tools run.`
 						: `${task}, on the git branch ${gitBranch}, in a git clone of its own on another machine, ${machine}, where your tools run. The clone has no remote: your commits are taken over when you submit. The project's checks then run on this Pi's own device, so run what has to be tested on ${machine} yourself before. After a refused landing \`${target}\` in your clone is the newest one: merge it if it conflicts.`,
 					`- Change files only there. Never touch ${target}, other branches or other worktrees, and don't push. Worktrees share git's stash and this machine's processes: no \`git stash\`, and end only processes whose working folder is your own. A server you start in the background yourself, end once you have looked; ${LEFT}`,
+					...(machine === ""
+						? [
+								"- `$TMPDIR` is this branch's own folder for scratch files, removed with it: use it instead of /tmp.",
+							]
+						: []),
 					"- **Before you submit:** commit everything, read your whole diff, run the project's checks, and look at what people will see. Leave a note of what is still to do after the landing, and of what only whoever started you should know. `divergence` and your commit messages stand in the git history for good, maybe public: no names of people, private words, paths of a machine, ids or secrets.",
 					"- **A change people will see** waits for their yes before you submit: `ask`, with pictures from a headless browser and, where the project sets how its app starts, the link `branch_preview` gives. Not for what nobody sees, nor for exactly what was asked when there is nothing to look at.",
 					`- **\`branch_submit\`** hands it to the lander, which merges it into ${target}, runs the project's checks and moves ${target}. End your turn; a message says if it doesn't land: fix the cause, commit, submit again. \`branch_conclude\` ends it when nothing should land.`,

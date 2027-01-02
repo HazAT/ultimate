@@ -16,6 +16,7 @@ import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environme
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { makeWorkspace, OneThing, processLock, type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { makeScratch } from "../shared/scratch.ts";
 import { endLeftover, runCommand } from "./command.ts";
 import type { BranchId } from "./contract.ts";
 import { Away, type Clone, newPatience } from "./elsewhere.ts";
@@ -124,8 +125,9 @@ async function prepare(row: Starting, signal: AbortSignal): Promise<void> {
 	await removeWorktree(folder, worktree, signal);
 	await dropBranch(folder, gitBranch, base);
 	await addWorktree(folder, { path: worktree, commit: base, branch: gitBranch }, signal);
+	const tmp = makeScratch(worktree);
 	for (const command of setup) {
-		const ran = await runCommand(command, { cwd: worktree, pidFile, signal });
+		const ran = await runCommand(command, { cwd: worktree, pidFile, signal, tmp });
 		if (!ran.ok) throw new Error(`the setup command failed: ${command}\n${ran.reason}\n${ran.output}`.trim());
 	}
 	const missing = row.files.filter((file) => !existsSync(join(worktree, file)));

@@ -74,7 +74,7 @@ const isReload = (reason: unknown) => reason instanceof Error && reason.message.
  * Runs `command` with bash in `cwd`. `signal` stops it and rejects. `pidFile` names its group while it runs, so that
  * the next server ends one a crash left behind (`endLeftover`). `lasting`: a reload that fires `signal` leaves it
  * running, and the next call with the same pid file and command takes it over, with its `about`. `log`: a file all of
- * its output goes to.
+ * its output goes to. `tmp`: its `TMPDIR`.
  */
 export async function runCommand(
 	command: string,
@@ -90,6 +90,8 @@ export async function runCommand(
 		onOutput?: (text: string) => void;
 		lasting?: { readonly about: string };
 		log?: string;
+		/** Its `TMPDIR`, a folder that is there (`./scratch.ts`); left out: the server's. */
+		tmp?: string | undefined;
 	},
 ): Promise<Ran> {
 	const { cwd, pidFile, signal, lasting, onOutput } = options;
@@ -126,6 +128,7 @@ function start(
 		weight,
 		lasting,
 		log,
+		tmp,
 	}: {
 		cwd: string;
 		pidFile: string;
@@ -134,11 +137,13 @@ function start(
 		weight?: number;
 		lasting?: { about: string };
 		log?: string;
+		tmp?: string | undefined;
 	},
 ): Lasting {
 	const env = localEnv();
 	delete env.NODE_ENV;
 	delete env.NODE_OPTIONS;
+	if (tmp !== undefined) env.TMPDIR = tmp;
 	// The command starts only once its group is on record: without the line (the server died) `read` fails.
 	const child = spawn("sh", ["-c", 'read -r _ || exit 1; exec bash -c "$1\n$0" </dev/null', command, PIPED], {
 		cwd,

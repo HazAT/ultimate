@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { commitOf, git, refOf, run, tipOf } from "../shared/git.ts";
+import { removeScratch } from "../shared/scratch.ts";
 import type { FilesAsked, LandedFile } from "./contract.server.ts";
 
 /** Refuses a branch name git doesn't take, and one that names no branch in `cwd`. */
@@ -58,11 +59,12 @@ export async function changedBy(
 	return changed;
 }
 
-/** Removes the worktree at `path`, one of the plugin's own, whatever state a crash left it in. */
+/** Removes the worktree at `path`, one of the plugin's own, whatever state a crash left it in, and its scratch folder. */
 export async function removeWorktree(repository: string, path: string, signal?: AbortSignal): Promise<void> {
 	// Fails for one git doesn't know (any more); its folder goes either way.
 	if (existsSync(repository)) await run(repository, ["worktree", "remove", "--force", "--force", path], signal);
 	await rm(path, { recursive: true, force: true });
+	await removeScratch(path);
 }
 
 /** Has branch `branch` be at `commit` if it is still at `before` (empty: not there); answers whether it was. */
