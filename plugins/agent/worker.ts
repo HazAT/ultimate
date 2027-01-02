@@ -34,7 +34,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { isRewritten } from "../shared/rewritten.ts";
 import { followWindows, type Windows } from "../shared/windows.ts";
-import { compacting } from "./compact.ts";
+import { freshStarts } from "./compact.ts";
 import { RuleHelpers } from "./contract.rules.ts";
 import { GlobalKind, type GlobalMemoryLine, type MemoryLine, StandingKind } from "./contract.ts";
 import { draftIdea } from "./feedback.ts";
@@ -139,7 +139,12 @@ export default defineFacet((host) => {
 			const known = settings.value;
 			return known?.known === true && known.main === conversation;
 		};
-		const { tool: compact, tasks } = compacting(() => harness.value, isMain);
+		// Whether this session is a project's @ultimate or the global one, for Feedback's part and fresh starts.
+		const standingHere = part.writable(false);
+		const globalHere = part.writable(false);
+		const { tool: compact, extension: fresh } = freshStarts(
+			(conversation) => (standingHere.value || globalHere.value) && isMain(conversation),
+		);
 
 		// When a context compacts by itself, in every session of a project with @ultimate and in the global one. What
 		// somebody set for a conversation counts before it (Durable's `compactionPolicy`).
@@ -148,6 +153,7 @@ export default defineFacet((host) => {
 
 		// Every agent of this Pi, in a project or not, helpers too.
 		part.contribute(HarnessPlugins, [
+			fresh,
 			defineExtension({
 				name: agentPlugin.id("identity"),
 				wraps: [
@@ -170,10 +176,6 @@ export default defineFacet((host) => {
 			}),
 		]);
 
-		// Whether this session is a project's @ultimate or the global one, for Feedback's part.
-		const standingHere = part.writable(false);
-		const globalHere = part.writable(false);
-
 		const followCompaction = async (_harness: unknown, context: Context) =>
 			followWindows(session, context, (windows) => compaction.set(compactionFor(windows)));
 
@@ -182,9 +184,8 @@ export default defineFacet((host) => {
 			const held = things.at(-1);
 			const read = held === undefined ? undefined : withTicks(held.ref, "read");
 			standingHere.set(read !== undefined && isStanding(read.session.value));
-			if (held === undefined || read === undefined) return { tasks };
+			if (held === undefined || read === undefined) return {};
 			return {
-				tasks,
 				effect: followCompaction,
 				tools: [
 					memory(held.thing, StandingKind, { taste: isStanding(read.session.value) }),

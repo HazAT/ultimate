@@ -28,8 +28,11 @@ summaries and restarts. A Pi can also have one such session above all projects, 
 
 ## A long conversation
 
-- **It is summarized by itself** before the context is full, as Pi Roam does it. With models of 500,000 tokens and more, more of the newest messages stay: 40,000 tokens, and 60,000
-  from a million on.
+- **A compaction is a fresh start.** @ultimate writes itself a handoff with the tool `compact` (the goals, decisions, what is open, who waits on whom, what it does next), and goes on as a new session
+  would: the prompt and tools as they are now, the memory, `<now>`, the handoff, and nothing else of its conversation. The chat stays one for people: the handoff stands where it began anew, as the card a chat starts with, the handoff folded in it.
+  Everything before stays searchable for @ultimate (`pi__context__tools`). Its first words after it are one or two lines: that it is back, and what is open.
+- **Where the context fills in the middle of a run,** it starts afresh by itself from a summary of all of it, which Durable makes while the run waits (with the patch fresh-start in [upstream](../../upstream/README.md);
+  without it the newest messages stay beside the summary, as before). It declines a compaction in the background, whose summary would come while the run goes on. Helpers, coordinators and specialists compact as Pi Roam does, keeping the newest messages.
 - **"Compact now."** has @ultimate do it at once. Nothing under way is cut off, and it says when it is back. `ultimate.automations` offers that in a bar once the context is 40% full.
 - **"Run a self-improvement pass, then compact."**, which the bar's other button sends, first starts a branch that looks back at what went wrong since the last pass and proposes changes. It builds nothing; people
   decide. If nobody writes, the same happens by itself shortly before the prompt cache expires (`ultimate.automations`, "By itself"). The steps are in [docs/self-improve.md](docs/self-improve.md), which agents read as `ultimate.agent:self-improve`.

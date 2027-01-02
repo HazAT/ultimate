@@ -29,6 +29,7 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 | restyle-rules | no | [yes](1.12/18-restyle-rules.patch) | solved there | Words streaming into a chat style only what changes, whatever rule of a plugin checks a `:has()` elsewhere on the page | With such a rule, one of Pi Roam's own (the inbox's, the chat list's) has each word style the whole page anew: thousands of elements |
 | quiet-fallbacks | no | [yes](1.12/19-quiet-fallbacks.patch) | [yes](main/14-quiet-fallbacks.patch) | A page in a language a plugin isn't translated into (French, with our plugins in English and German) logs nothing for it; a translation that lacks a key is still reported | Each load logs a `chord page:` error for every key of every such plugin, about seventy |
 | mcp-tool-switches | no | no | [yes](main/15-mcp-tool-switches.patch) | Single tools of an MCP server can be switched off at a place: in the server's Settings, or as `<server>:<tool>` entries of the place's "MCP server tools". The agents there don't get the tool, and a call is refused | A place can only hide or disable the whole server |
+| fresh-start | no | [yes](1.12/20-fresh-start.patch) | [yes](main/16-fresh-start.patch) | Where @ultimate's context fills in the middle of a run, it starts afresh from a summary of all of it, keeping no message of before (`ultimate.agent`) | The summary keeps the newest messages beside it, with their old tool calls and errors |
 | lost-message | [yes](1.10/lost-message.patch) | solved there | solved there | A load that brings a new kind of thing reaches the sessions and pages already open | The next change of that kind cuts them off, with a tool call under way |
 | needs-install | [yes](1.10/needs-install.patch) | solved there | solved there | "Needs install" on the Plugins page goes once the packages are there | It stays until a restart, and means nothing |
 
@@ -36,7 +37,7 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 
 - **`1.10/`** fits pi.dev's build 202612211633 (commit `dadd95045c`, which calls itself 1.10.0) and the release 1.11.0, all nine together by their code; the changes to the docs in message-foot and turn-head don't fit there.
   It stays as it is: pi.dev brings a newer Pi Roam, and the finished set for that build goes along with each release. The tag `v1.10.0` is an older source, which only lost-message fits.
-- **`1.12/`** fits the release 1.12.0 (the tag `v1.12.0`, commit `145f6b3a1f`), which pi.dev's installer brings since 2026-12-25 as build 202612251826. All nineteen fit whole, with docs and tests, in the order of their numbers.
+- **`1.12/`** fits the release 1.12.0 (the tag `v1.12.0`, commit `145f6b3a1f`), which pi.dev's installer brings since 2026-12-25 as build 202612251826. All twenty fit whole, with docs and tests, in the order of their numbers.
   In 1.12.0 a kind of thing added while a page is open reaches it, and an Apply on the Plugins page takes "Needs install" away once the packages are there. So lost-message and needs-install are not needed.
   What lost-message mends is still in Chord there: its diff throws on a field left `undefined`. Only the list of kinds, where it hurt, holds none any more.
 - **`main/`** is for a Pi that runs from a checkout of Pi Roam's `main`, checked against `746c6e14f4`, `62dbe67f45`, `d6296ed4e3`, `0c50accd93`, `0bf1039d21`, `1f7a5ff524` and `fb582c9f46`; it moves on every day. The first five of the table are in it since 2026-12-25,
@@ -60,10 +61,10 @@ In a checkout of Pi Roam's release 1.12.0, installed and built, while no agent w
 git am <this folder>/1.12/*.patch      # or only those you want; turn-head doesn't fit without run-line and message-foot
 ```
 
-- **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window, large-attachments, object-failures, settings-sections, settings-lines, text-keeps-every-value, quiet-fallbacks and lost-message need that restart. For the
+- **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window, large-attachments, object-failures, fresh-start, settings-sections, settings-lines, text-keeps-every-value, quiet-fallbacks and lost-message need that restart. For the
   others `pi-roam apply` is enough. Nothing has to be built or installed.
 - **On 1.11.0** take those in `1.10/`, message-foot and turn-head by their code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/1.10/message-foot.patch`, then commit it.
-- **On `main`** take the fourteen in `main/`: `git am -3 <this folder>/main/*.patch`.
+- **On `main`** take those in `main/`: `git am -3 <this folder>/main/*.patch`.
 - **To go back:** `git revert` the commit, then the same again.
 - **A restart** ends commands and background tests under way; the agents are told and go on. An answer being written is begun again.
 

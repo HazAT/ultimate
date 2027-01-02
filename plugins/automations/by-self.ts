@@ -21,7 +21,7 @@ export const BY_SELF_TEXT = `Nobody typed this: it comes by itself, once. Your c
 
 Run a self-improvement pass, then compact.
 
-Start no pass, and only compact, if nothing happened since the last one that it could learn from, or if one is still at work; in a project also if this session is Private or the project has no repository. Don't ask people anything now, and don't mark an answer as meant for them. What you asked them stays open: name it in \`keep\`, as you do an open goal.`;
+Start no pass, and only compact, if nothing happened since the last one that it could learn from, or if one is still at work; in a project also if this session is Private or the project has no repository. Don't ask people anything now, and don't mark an answer as meant for them. What you asked them stays open: name it in your \`handoff\`, as you do an open goal.`;
 
 /** When it does so by `fullness`; `null`: never, as nobody knows of a cache that lasts an hour. */
 export const bySelfAt = ({ askedAt }: Fullness): EpochMs | null => (askedAt === null ? null : epochOf(askedAt + AFTER));

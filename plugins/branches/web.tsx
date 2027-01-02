@@ -6,11 +6,13 @@ import { CallSplitIcon, Recommended, requestForm, thingPage, WarningIcon } from 
 import { ConversationPicker } from "@earendil-works/pi-roam/v1/web/sessions";
 import { composerPart, entryRenderer, SessionComposer, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentProps } from "react";
+import { FreshEntry } from "../agent/contract.ts";
 import { guarded, saying } from "../shared/guard.tsx";
 import { wrapPart } from "../shared/replace-parts.tsx";
 import { summary } from "../shared/summary.ts";
 import { PickerWithKinds } from "./changes-kinds.tsx";
 import { DIRECT, LanderView, RepositoryKind } from "./contract.ts";
+import { FreshCard } from "./handoff-card.tsx";
 import { LANDER_READ, LanderLog } from "./lander-log.tsx";
 import { LandingDescription, LandingForm } from "./landing-form.tsx";
 import { messages } from "./messages.ts";
@@ -74,6 +76,7 @@ export default defineFacet((host, self) => {
 	composerPart(self, { slot: "below", part: branchesPlugin.id("missing"), component: MissingRepository });
 	entryRenderer(self, NewsEntry, NewsCard);
 	entryRenderer(self, NoteEntry, NewsCard);
+	entryRenderer(self, FreshEntry, guarded("a fresh start's card", FreshCard, saying(messages.message("broken"))));
 	toolCard(self, agentTool(RepositoryKind.name, "start"), startCard);
 	toolCard(self, DIRECT.submit, submitCard);
 	self.contribute(Translations, messages.translations);
