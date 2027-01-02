@@ -145,11 +145,16 @@ span.lead {
 		opacity: 1;
 	}
 
-	.head:is(:hover, :has(:focus-visible), :has([data-popup-open]))
-		.end
-		> :first-child
-		> :is(:last-child, .number:has(+ :last-child)) {
-		opacity: 0;
+	/* What is in the head takes it as a value: after a `:has()` there, a rule that ends on what no class names would have the
+	 * page styled anew with each element that comes in. */
+	.head:is(:hover, :has(:focus-visible), :has([data-popup-open])) {
+		--groups-give-way: 1;
+	}
+
+	@container style(--groups-give-way: 1) {
+		.head .end > :first-child > :is(:last-child, .number:has(+ :last-child)) {
+			opacity: 0;
+		}
 	}
 }
 

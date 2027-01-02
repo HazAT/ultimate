@@ -51,6 +51,7 @@ const SETTINGS = {
 	preview: str(),
 	after: str(),
 	files: arr(str()),
+	tools: arr(str()),
 	background: Background,
 };
 /** A repository as its owner set it up, with the git folder all its worktrees share. */
@@ -73,7 +74,7 @@ export const StoredBranch = obj({ branch: Branch, gone: bool() });
 export type StoredBranch = Static<typeof StoredBranch>;
 
 export const BranchesStore = branchesPlugin.local("store", {
-	version: 24, // resting
+	version: 25, // tools for the project's agents
 	params: {},
 	members: {
 		settings: queries(RepositorySettings, { one: obj({ repository: RepositoryId }) }),
@@ -132,6 +133,7 @@ export const BranchesStore = branchesPlugin.local("store", {
 				preview: opt(SETTINGS.preview),
 				after: opt(SETTINGS.after),
 				files: opt(SETTINGS.files),
+				tools: opt(SETTINGS.tools),
 				background: opt(SETTINGS.background),
 			}),
 		),

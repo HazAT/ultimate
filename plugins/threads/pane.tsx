@@ -70,7 +70,9 @@ export function ThreadTabName({ session, value, onName }: SideTabNameProps<Conve
 	const hold = useHeld(Threads, { session }, READ);
 	const found = hold.kind === "ready" ? hold.held.data.threads.find((each) => each.conversation === value) : undefined;
 	const name = found && (found.title || t("untitled"));
-	useEffect(() => onName(name), [name, onName]);
+	useEffect(() => {
+		onName(name);
+	}, [name, onName]);
 	return null;
 }
 

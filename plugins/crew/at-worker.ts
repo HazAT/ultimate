@@ -29,6 +29,7 @@ import {
 	heardText,
 	SHOWN_MAX,
 	SpecialistMention,
+	type Which,
 } from "./at.ts";
 import { crewPlugin } from "./plugin.ts";
 
@@ -91,18 +92,35 @@ export function serveCrossWorker(host: FacetHost<PiRoamPrincipal>): void {
 	);
 }
 
+/** Whom a name of an agent means, as seen where it was typed: an @ultimate is named by its project. */
+const WHOM: Readonly<Record<Which, string>> = {
+	own: "the @ultimate of the project it was written in, named by that project",
+	other: "the @ultimate of another project, named by that project",
+	global: "Ultimate, the agent above all projects",
+	coordinator: "a branch's coordinator",
+	specialist: "a chat of a specialist",
+};
+
 /** What an agent reads of a name in a message to it. The person typed the name; what the agent may do there is asked then. */
 export function serveCrossMentions(self: FacetSelf): void {
-	const named = <S extends { readonly session: string } & JsonValue>(type: MentionType<S>, words: string) =>
+	const named = <S extends { readonly session: string } & JsonValue>(
+		type: MentionType<S>,
+		words: (subject: S) => string,
+	) =>
 		mentionExpander(self, type, {
 			ids: ({ session }) => [["session", session]],
 			available: () => ({ kind: "readable" }),
-			expand: async () => ({ kind: "expanded", attributes: [], content: [{ type: "text", text: words }] }),
+			expand: async (subject) => ({
+				kind: "expanded",
+				attributes: [],
+				content: [{ type: "text", text: words(subject) }],
+			}),
 		});
 	for (const type of [AgentMention, CoordinatorMention])
 		named(
 			type,
-			"Another agent: the @ultimate of a project or above all projects, or a branch's coordinator. The message is for you; the name only says whom they mean. If you have to know something from that agent, message its session yourself, where you may.",
+			({ is }) =>
+				`Another agent: ${WHOM[is]}. The message is for you; the name only says whom they mean. If you have to know something from that agent, message its session yourself, where you may.`,
 		);
 	mentionExpander(self, SpecialistMention, {
 		ids: ({ project, id }) => [
@@ -123,6 +141,7 @@ export function serveCrossMentions(self: FacetSelf): void {
 	});
 	named(
 		BackMention,
-		"The chat this message was written in: the person wrote it there, to you, and it is theirs as if typed here. Your final answer to it goes back there by itself, so don't send it there. You have not seen that chat; ask here for what is missing.",
+		() =>
+			"The chat this message was written in: the person wrote it there, to you, and it is theirs as if typed here. Your final answer to it goes back there by itself, so don't send it there. You have not seen that chat; ask here for what is missing.",
 	);
 }

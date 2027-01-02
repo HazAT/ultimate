@@ -3,6 +3,7 @@ import {
 	agentTool,
 	arr,
 	bool,
+	EpochMs,
 	int,
 	lit,
 	map,
@@ -106,14 +107,16 @@ export const ModelOf = crewPlugin.remote("model-of", {
 /** The tool that sets the models of the model families for an owner who asks. */
 export const SET_FAMILIES = agentTool(FamiliesKind.name, "set");
 
+/** The tool that sets one specialist's own model for an owner who asks. */
+export const SET_SPECIALIST = agentTool(FamiliesKind.name, "set_specialist");
+
 /** What changes in one row; what is left out stays. `model`: its name or id; `null` empties the row. */
-const Change = opt(
-	obj({
-		model: opt(union([str({ min: 1, max: 200 }), nul()])),
-		provider: opt(str({ max: 200 })),
-		thinking: opt(ThinkingLevel),
-	}),
-);
+export const OneChange = obj({
+	model: opt(union([str({ min: 1, max: 200 }), nul()])),
+	provider: opt(str({ max: 200 })),
+	thinking: opt(ThinkingLevel),
+});
+const Change = opt(OneChange);
 export const Wanted = obj({
 	ultimate: Change,
 	coordinator: Change,
@@ -158,6 +161,16 @@ export const FamiliesSet = obj({
 });
 export type FamiliesSet = Static<typeof FamiliesSet>;
 
+export const SpecialistSet = obj({
+	/** As people read it. */
+	specialist: str(),
+	before: Named,
+	after: Named,
+	/** From when on, and for whom. */
+	counts: str(),
+});
+export type SpecialistSet = Static<typeof SpecialistSet>;
+
 /** The server's own hold on the families `thing`: several rows in one step. */
 export const FamiliesStore = crewPlugin.local("families-store", {
 	version: 1,
@@ -170,7 +183,7 @@ export const FamiliesStore = crewPlugin.local("families-store", {
 
 /** For session `session`'s own worker: what its agent sets because an owner asks. */
 export const Asked = crewPlugin.remote("asked", {
-	version: 1,
+	version: 2, // a specialist's own model
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -179,6 +192,11 @@ export const Asked = crewPlugin.remote("asked", {
 		setFamilies: method(
 			obj({ conversation: ConversationKey, task: int(), changes: Wanted, place: opt(Place) }),
 			FamiliesSet,
+		),
+		/** Sets the model of the project's specialist `specialist` (its name or id), as an Editor does on the Agents page. */
+		setSpecialist: method(
+			obj({ conversation: ConversationKey, task: int(), specialist: str({ min: 1, max: 200 }), change: OneChange }),
+			SpecialistSet,
 		),
 	},
 });
@@ -220,6 +238,37 @@ export const Reach = crewPlugin.remote("reach", {
 		known: method(
 			obj({ ...Call, sessions: arr(SessionId) }),
 			arr(obj({ session: SessionId, named: bool(), project: str() })),
+		),
+	},
+});
+
+/** Tools by the names agents call them: groups, or single tools of one. */
+export const ToolNames = arr(str({ min: 1, max: 200, pattern: "^[a-z][A-Za-z0-9_]*__[A-Za-z0-9_]+$" }), { max: 50 });
+
+/**
+ * For session `session`'s own worker, what decides which tools its agents have (`profile.ts`): the plugins of this Pi that
+ * aren't its project's, by the names agents read them (neither Pi Roam's, nor Ultimate's, nor in the folder of the project's
+ * repository), and for a coordinator the groups its @ultimate gave it beside a coordinator's own.
+ */
+export const ToolProfile = crewPlugin.remote("tool-profile", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: { of: method(obj({}), obj({ elsewhere: arr(str()), given: arr(str()) })) },
+});
+
+/** For session `session`'s own worker, a project's @ultimate: gives one of its coordinators groups beside a coordinator's own. */
+export const ToolGiving = crewPlugin.remote("tool-giving", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/** `tools` is the whole list, replacing the one before; answers the branch and that list. */
+		give: method(
+			obj({ branch: str({ min: 1, max: 200 }), tools: ToolNames }),
+			obj({ branch: str(), tools: arr(str()) }),
 		),
 	},
 });
@@ -310,5 +359,52 @@ export const BesideGlobal = crewPlugin.remote("beside-global", {
 		overview: method(obj({ ...Call, wanted: OverviewWanted }), str()),
 		/** `message` to Ultimate's long chat, from this chat's agent, which wakes it; `task` places it once. */
 		report: method(obj({ ...Call, message: str({ min: 1, max: 100_000 }) }), obj({ to: SessionId })),
+	},
+});
+
+/**
+ * A session whose main conversation stands stopped: its run failed (`code`: Pi Roam's reason), or a person stopped it
+ * (`code` "stopped"). `reason` in words; `since`: its last step; `detail` and `said` (the start of the failure's own text,
+ * and the last words of its agent) are empty where they may not stand in the asking chat, and `hidden` says why.
+ */
+export const StuckSession = obj({
+	session: SessionId,
+	title: str(),
+	project: str(),
+	code: str(),
+	reason: str(),
+	since: EpochMs,
+	detail: str(),
+	said: str(),
+	hidden: str(),
+});
+export type StuckSession = Static<typeof StuckSession>;
+
+/** What `go_on` did with each session: told it, or why not. */
+export const WentOn = obj({ session: SessionId, told: bool(), why: str() });
+
+/** For Ultimate above all projects' own worker: every session that stands stopped, and telling chosen ones to go on (`stuck.ts`). */
+export const Stuck = crewPlugin.remote("stuck", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/** Those the run of call `task` may see, in project `project` (its name) alone where given. */
+		list: method(obj({ ...Call, project: opt(str({ max: 200 })) }), arr(StuckSession)),
+		/**
+		 * Tells `sessions`, or every one that stands stopped for `cause` (a `code`), to go on, with `note`, the cause in the
+		 * asking agent's words. Only in a run an owner asked for.
+		 */
+		goOn: method(
+			obj({
+				...Call,
+				sessions: opt(arr(SessionId, { min: 1, max: 100 })),
+				cause: opt(str({ min: 1, max: 200 })),
+				project: opt(str({ max: 200 })),
+				note: str({ min: 1, max: 2_000 }),
+			}),
+			arr(WentOn),
+		),
 	},
 });

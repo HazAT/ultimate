@@ -10,6 +10,7 @@ import {
 	type PersonId,
 	type PiRoamPrincipal,
 	type SessionId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import {
 	type ConversationKey,
@@ -19,9 +20,11 @@ import {
 	inputChat,
 } from "@earendil-works/pi-roam/v1/harness";
 import { People } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { type PassedData, PassedEntry } from "../agent/contract.ts";
 import { AnswerEntry, ASK, ClosedEntry } from "../ask/contract.ts";
+import { mainOf } from "../shared/agents.ts";
 import { answeredBy, replyOf } from "../shared/asked.ts";
 import { REPLY } from "../shared/settled.ts";
 import { ThreadNote, ThreadStart } from "../threads/contract.ts";
@@ -98,8 +101,9 @@ async function inputOf(entry: EntryRecord, root: Ctx<PiRoamPrincipal>): Promise<
 				if (session === "") return { ...none, kind: "report", what: author.name };
 				return { ...none, kind: "branch", session, what: news.kind };
 			}
-			if (author.plugin === AUTOMATIONS && typeof (data as Fired)?.automation === "string") {
-				const { name = "", person = null } = data as Fired;
+			// Also what no fire's data comes with, as why a look fails: it is the automations' all the same.
+			if (author.plugin === AUTOMATIONS) {
+				const { name = "", person = null } = (data ?? {}) as Fired;
 				const whose = person === null ? {} : { person, name: await nameOf(person, root) };
 				return { ...none, kind: "automation", what: name, ...whose };
 			}
@@ -110,6 +114,30 @@ async function inputOf(entry: EntryRecord, root: Ctx<PiRoamPrincipal>): Promise<
 			return { ...none, kind: "report", what: author.name };
 		default:
 			return undefined;
+	}
+}
+
+/**
+ * Everybody whose words stand in `session`'s main conversation, typed, answered, passed on or behind an automation; `null`
+ * where one input's person can't be told (an answer of several, one that can't be read).
+ */
+export async function peopleIn(session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<Set<string> | null> {
+	const conversation = await mainOf(session, root);
+	const feed = conversation && withTicks(await root.get(AgentConversation, { session, conversation }), "read");
+	if (!feed) return null;
+	const people = new Set<string>();
+	for (let minEntry = 1 as EntryRecord["id"]; ; ) {
+		const page = await feed.entries({ minEntry, order: "ascending", limit: 100 }, root);
+		const entries = page.items as EntryRecord[];
+		for (const entry of entries) {
+			const input = await inputOf(entry, root);
+			if (input === undefined) continue;
+			if (input.kind === "answer" && input.person === "") return null;
+			if (input.person !== "") people.add(input.person);
+		}
+		const last = entries.at(-1)?.id;
+		if (!page.more || last === undefined) return people;
+		minEntry = (last + 1) as EntryRecord["id"];
 	}
 }
 

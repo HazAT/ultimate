@@ -16,6 +16,10 @@ const STOPS: Readonly<Record<string, string>> = {
 		"sein Lauf ist gescheitert: Neustarts haben ihn immer wieder unterbrochen",
 	"its run failed: it took more steps than allowed":
 		"sein Lauf ist gescheitert: Er brauchte mehr Schritte als erlaubt",
+	"its run failed: it broke off with an error it can't go on from by itself":
+		"sein Lauf ist gescheitert: Er brach mit einem Fehler ab, nach dem er nicht von selbst weitermachen kann",
+	"its run failed: its task could not run any more":
+		"sein Lauf ist gescheitert: Seine Aufgabe konnte nicht mehr laufen",
 	"its run was stopped by hand": "sein Lauf wurde von Hand gestoppt",
 	"it ended its turn without submitting": "er hörte auf, ohne einzureichen",
 	"it ended its turn without submitting again": "er hörte auf, ohne neu einzureichen",
@@ -76,6 +80,10 @@ export const messages = branchesPlugin.messages({
 		filesLine:
 			"One path per line, relative to the worktree. Each coordinator has them whole in its context, read again before each turn, at their size in tokens every turn.",
 		filesNone: "None",
+		toolsElsewhere: "Tools from elsewhere",
+		toolsElsewhereLine:
+			"The project's agents have Pi Roam's and Ultimate's tools, the project's own plugins and Radius's web search and fetch. Other tools of this Pi are withheld from them here, unless named on a line of their own: a group such as mcp__acme, or one of its tools, mcp__acme__web_search.",
+		toolsElsewhereNone: "None",
 		checks: "Checks",
 		checksLine:
 			"Run in order on the merged result. All must pass before the target moves, so every landing waits for them: under a minute in all is best.",
@@ -353,6 +361,10 @@ export const messages = branchesPlugin.messages({
 		filesLine:
 			"Ein Pfad pro Zeile, relativ zum Worktree. Jeder Koordinator hat sie ganz im Kontext, vor jedem Zug neu gelesen, mit ihrer Größe in Tokens in jedem Zug.",
 		filesNone: "Keine",
+		toolsElsewhere: "Werkzeuge von anderswo",
+		toolsElsewhereLine:
+			"Die Agenten des Projekts haben die Werkzeuge von Pi Roam und Ultimate, die eigenen Plugins des Projekts und die Websuche und den Abruf von Radius. Andere Werkzeuge dieses Pi bleiben ihnen hier vorenthalten, außer sie stehen je auf einer Zeile: eine Gruppe wie mcp__acme oder eines ihrer Werkzeuge, mcp__acme__web_search.",
+		toolsElsewhereNone: "Keine",
 		checks: "Prüfungen",
 		checksLine:
 			"Laufen der Reihe nach auf dem gemergten Stand. Alle müssen bestehen, bevor sich das Ziel bewegt, also wartet jede Landung auf sie: unter einer Minute insgesamt ist am besten.",

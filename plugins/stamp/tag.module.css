@@ -1,0 +1,24 @@
+/* Facts beside the figures under a message: quiet, in the size of facts. */
+.tag {
+	overflow: hidden;
+	min-inline-size: 0;
+	/* Apart from the figures after it as their words are apart. */
+	margin-inline-end: 0.5rem;
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1.5;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* As the figures beside it: with a mouse only while it is on the message; always where nothing hovers. */
+@media (hover: hover) {
+	.tag {
+		opacity: 0;
+		transition: opacity var(--semantic-transition-fade-content-duration);
+	}
+
+	[data-transcript-user]:hover .tag {
+		opacity: 1;
+	}
+}

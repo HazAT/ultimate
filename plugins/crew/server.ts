@@ -15,11 +15,12 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { type Location, switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { OneThing, ServerRuntime, serveRequestTypes, Things } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type Doing, NowParts } from "../agent/contract.server.ts";
+import { Automations } from "../automations/contract.server.ts";
 import { OpenSessions, WakesLater } from "../branches/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf } from "../shared/agents.ts";
@@ -33,12 +34,16 @@ import { serveLinks } from "./links.ts";
 import { Tests } from "./own.ts";
 import { forgetPasses, servePass } from "./pass.ts";
 import { crewPlugin } from "./plugin.ts";
+import { serveProfile } from "./profile-server.ts";
 import { serveReach } from "./reach.ts";
 import { serveReading } from "./read.ts";
 import { serveRunning } from "./running-server.ts";
 import { serveRuns, TestRuns } from "./runs.ts";
 import { HandoffStore, serveSide } from "./side-server.ts";
 import { TestsNow } from "./sidebar.ts";
+import { StoppedAgents } from "./stopped-request.ts";
+import { serveStoppedWatch } from "./stopped-watch.ts";
+import { serveStuck } from "./stuck.ts";
 import { serveWatch } from "./watch.ts";
 
 const Switches = crewPlugin.thingValue(CrewToolsKind, "switches", switchesValue(CREW_SWITCHES));
@@ -48,6 +53,7 @@ export default defineFacet((host, self) => {
 	serveRuns(host);
 	serveRunning(host);
 	serveReach(host);
+	serveProfile(host);
 	serveAgents(host);
 	serveFamilies(host);
 	serveAsked(host);
@@ -56,6 +62,9 @@ export default defineFacet((host, self) => {
 	servePass(host);
 	serveReading(host);
 	serveBeside(host);
+	serveStuck(host);
+	serveRequestTypes(self, [StoppedAgents]);
+	const stopped = serveStoppedWatch(host);
 	const links = serveLinks(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(TestRuns, {})).cancel({ session }, ctx);
@@ -73,12 +82,18 @@ export default defineFacet((host, self) => {
 			...(await watch.lines(session)),
 		],
 		everywhere: async (ctx) => [...(await testsNow(ctx)), ...(await watch.everywhere())],
-		above: watch.above,
+		above: async () => [...(await watch.above()), ...(await stopped.above())],
 	});
 	// Registries are read from an object's `self`.
 	contribute(host, crewPlugin.id("wakes"), (part) => {
 		const runtime = part.registry(ServerRuntime);
 		part.contribute(WakesLater, (session, ctx) => testWakes(session, runtime.value.host, ctx));
+	});
+	// An automation that sends to the session, as the rule against a test that only sleeps has it set one.
+	contribute(host, crewPlugin.id("automation-wakes"), (part) => {
+		part.contribute(WakesLater, async (session, ctx) =>
+			(await ctx.get(Automations, {}, { readyTimeout: 1_000 })).wakes({ session }, ctx),
+		);
 	});
 	host.serve(
 		Tests,

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { Ctx, PiRoamPrincipal, SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { processLock } from "@earendil-works/pi-roam/v1/server";
 import { answer, git, tipOf } from "../shared/git.ts";
+import { freshScratch, makeScratch } from "../shared/scratch.ts";
 import { type Approval, digestOf, NOBODY } from "./approval.ts";
 import { line, plain } from "./asking.ts";
 import { endLeftover, lastingAt, runCommand } from "./command.ts";
@@ -252,7 +253,14 @@ async function land(landing: Landing, queue: Queue, ctx: Ctx<PiRoamPrincipal>): 
 			// A reload of this plugin leaves it running, for the next run to go on with (`goingOn`).
 			const lasting = { about: JSON.stringify({ submission, base, merged, closed, check: index }) };
 			const ran = await whileAt(base, landing, signal, (either) =>
-				runCommand(check, { cwd: integration, pidFile, signal: either, minutes, lasting }),
+				runCommand(check, {
+					cwd: integration,
+					pidFile,
+					signal: either,
+					minutes,
+					lasting,
+					tmp: makeScratch(integration),
+				}),
 			);
 			if (ran === undefined) {
 				behind = true;
@@ -359,6 +367,8 @@ export async function prepare(
 	const wanted = JSON.stringify(setup);
 	if (existsSync(integration) && existsSync(ready) && readFileSync(ready, "utf8") === wanted) {
 		try {
+			// Each landing and each background run starts with an empty one: what the last left there would only grow.
+			await freshScratch(integration);
 			return await reset(integration, base, signal);
 		} catch {
 			signal.throwIfAborted();
@@ -367,9 +377,10 @@ export async function prepare(
 	await rm(ready, { force: true });
 	await removeWorktree(folder, integration, signal);
 	await addWorktree(folder, { path: integration, commit: base }, signal);
+	const tmp = makeScratch(integration);
 	for (const command of setup) {
 		const said = await setsUp(command);
-		const ran = await runCommand(command, { cwd: integration, pidFile, signal });
+		const ran = await runCommand(command, { cwd: integration, pidFile, signal, tmp });
 		await said(ran.output);
 		if (!ran.ok) return failed(`the setup command failed: ${command} (${ran.reason})`, ran.output);
 	}

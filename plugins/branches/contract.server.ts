@@ -12,6 +12,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	type PersonId,
 	type PiRoamPrincipal,
 	SessionId,
 	type Static,
@@ -20,7 +21,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Step, Steps } from "../shared/steps.ts";
-import { BranchId, ListsBefore, RepositoryChanges, RepositoryId } from "./contract.ts";
+import { BranchId, BranchState, ListsBefore, RepositoryChanges, RepositoryId, type WhoInput } from "./contract.ts";
 import { branchesPlugin } from "./plugin.ts";
 
 export { NoteEntry } from "./news.ts";
@@ -42,18 +43,50 @@ export const RepositoryConfiguring = branchesPlugin.local("configuring", {
 
 /**
  * The coordinators at work that `session`'s agent may see, for server code. `private`: somebody who reads `session` may not open
- * that one, so nothing of it belongs into an answer there.
+ * that one, so nothing of it belongs into an answer there. `resting`: it waits for another branch and is woken after it;
+ * `stopped`: its session works no more and waits for its starter.
  */
 export const Coordinators = branchesPlugin.local("coordinators", {
-	version: 1,
+	version: 2, // state, resting, stopped
 	params: { session: SessionId },
 	members: {
 		list: method(
 			obj({}),
-			arr(obj({ branch: BranchId, title: str(), session: union([SessionId, nul()]), private: bool() })),
+			arr(
+				obj({
+					branch: BranchId,
+					title: str(),
+					session: union([SessionId, nul()]),
+					private: bool(),
+					state: BranchState,
+					resting: bool(),
+					stopped: bool(),
+				}),
+			),
 		),
 	},
 });
+
+/**
+ * A branch whose landing needs an owner's yes: its session, the session that started it, when, and what the run that
+ * started it answered (`null`: not known). An `AdvanceApproval` answers the owner who agreed to its landings beforehand,
+ * or `undefined`: nobody did. It is asked once a submission needs a yes, before any card goes out; that owner's yes then
+ * stands as if given on the card, for that very submission and while they are an owner. Once cards are out, they are answered.
+ */
+export type AdvanceApproval = (
+	branch: {
+		readonly session: SessionId;
+		readonly startedBy: SessionId;
+		readonly startedAt: number;
+		readonly who: readonly WhoInput[] | null;
+	},
+	ctx: Ctx<PiRoamPrincipal>,
+) => Promise<PersonId | undefined>;
+
+export const AdvanceApprovals = branchesPlugin.registry<AdvanceApproval, readonly AdvanceApproval[]>(
+	"advance-approvals",
+	{ version: 1 },
+);
 
 /** The session whose agent started the branch that `session` works on, and wrote its task. */
 export const BranchStarter = branchesPlugin.local("branch-starter", {

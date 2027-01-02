@@ -28,6 +28,19 @@ Each step fills what is empty, once, and leaves alone what somebody chose. Cut o
   project's @ultimate is Private, it and Ultimate above all projects read in their `<now>` what still holds it (roles at places, elevations; a role on a single thing it can't see), and
   the steps to open it after an owner's yes. Each reads it at its next run: nothing wakes either for it, and coordinators can't write to a Private @ultimate.
 
+## After an update: what the release offers this Pi
+
+A release may name practices worth adopting on a Pi, "For your Pi" in its notes (`scripts/for-your-pi.json`, carried in its `release.json`): a setting, a check, an automation. After an update the setup tells
+Ultimate above all projects once what the releases since the one before offer, in a message that wakes it. It checks each item against this Pi and its projects, and asks the owners in one card about
+those not in use yet, a yes for each. It adopts each yes itself where its tools reach, or has that project's @ultimate do it. Nothing changes without a yes.
+
+- **What counts as an update:** the release this Pi runs is newer than the one the setup looked at last. It looks when the server starts and every 10 minutes.
+- **Which release runs:** the `release.json` beside `plugins/`. A checkout has none: there the release on `roam-release` of the remote its branch follows counts, as far as its git knows it (the push of a release
+  from it, or a fetch), as a maintainer's Pi runs what it releases.
+- **The first look** tells nothing, after an install and from a release before these notes alike, unless `ultimate update` just brought this very release: then the items since the one it came from.
+  So a Pi updated another way, by running the install command again, hears of the next release's items only.
+- **Back to an older release,** and then forward to one it told of already: nothing again. After `ultimate undo` nothing, and the first look after setting up again tells nothing.
+
 ## The functions' model
 
 Longer commands and the first message of a session go to a small model, which describes them in a few words ([what exactly](../functions/README.md#what-is-sent-and-to-whom)). The setup takes the

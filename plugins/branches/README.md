@@ -27,6 +27,7 @@ the outer one's, unless it gets its own. Its settings:
 | `worktrees` | where new worktrees go | `~/.local/share/ultimate-branches/<repository>/` |
 | `prefix` | what the git branches' names start with | `ultimate/` |
 | `files` | files every coordinator has whole in its context, paths relative to its worktree ([Files in the context](#files-in-the-context)) | none |
+| `tools` | tools from elsewhere in this Pi that the project's agents get, a group or a single tool a line, by the names agents call them ([crew](../crew/README.md#what-a-projects-agents-get)) | none |
 
 A change of `isolate`, `worktrees` or `prefix` counts for branches started from then on. With **isolation off** a branch works in the repository's own
 folder. There is nothing to land then: it ends with a note of what it did.
@@ -37,7 +38,8 @@ on. **Save** sends only what was typed, so it takes back nothing that changed me
 ## Starting
 
 People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode. A branch's own session calls
-`submit`, `conclude`, `tell` and `preview` directly, under the same names; a script can still call them:
+`submit`, `conclude`, `tell` and `preview` directly, under short names as Pi Roam's own direct tools have (`branch_submit`, `branch_conclude`,
+`branch_tell`, `branch_preview`), which its scripts call too:
 
 | Tool | What it does |
 | --- | --- |
@@ -104,10 +106,10 @@ five crashes in a row the submission fails. **A reload of this plugin** leaves a
 Slow checks, a whole test suite or a live test, belong here: landings stay fast, and the target is still checked as a whole.
 
 - **When:** every so many hours, but only once something landed since the last run; after so many landings (1: after each); and when asked: **Run now** on the lander's page, for who may change the Repository settings, or @ultimate's tool `check-now`, which an automation can have it call. Neither the clock nor landings: only when asked.
-- **How:** on the target's newest commit, in a worktree of their own beside the lander's, set up as that one is. A run starts only while the lander is idle; a landing that comes meanwhile isn't held up, and gets ten times the processor and disk weight of the run's commands (systemd's `CPUWeight` and `IOWeight`). Each command has its limit in minutes and the memory limit of every check, but no stop for silence: a check silent for longer than `quiet` minutes (5) gives @ultimate a note and goes on. Each command's whole output goes to a log in the plugin's folder for the repository; the last 20 runs keep theirs.
-- **Who hears:** the project's @ultimate is woken once they begin to fail, with the check, the landings since they last passed (`git log --first-parent`), the end of the log, about 150 lines, and the log's path. While they keep failing nobody is told again; once they pass, @ultimate gets a note. A run asked for by hand always ends with word to @ultimate: the same wake when it failed, a note when it passed, each with every check's time and log. Its `<now>` says so too while they fail, and its `list` has the newest run under `background`. Only a project right below the Pi is found: one further down hears nothing.
+- **How:** on the target's newest commit, in a worktree of their own beside the lander's, set up as that one is. Each check runs even where one before it failed, so that one shaky check hides none below it; only a failed setup ends a run early. A run starts only while the lander is idle; a landing that comes meanwhile isn't held up, and gets ten times the processor and disk weight of the run's commands (systemd's `CPUWeight` and `IOWeight`). Each command has its limit in minutes and the memory limit of every check, but no stop for silence: a check silent for longer than `quiet` minutes (5) gives @ultimate a note and goes on. Each command's whole output goes to a log in the plugin's folder for the repository; the last 20 runs keep theirs.
+- **Who hears:** the project's @ultimate is woken once they begin to fail, with each check as passed, failed or didn't run, the landings since they last passed (`git log --first-parent`), the end of each failed check's log, about 150 lines in all, and the logs' paths. While they keep failing nobody is told again; once they pass, @ultimate gets a note. A run asked for by hand always ends with word to @ultimate: the same wake when it failed, a note when it passed, each with every check's time and log. Its `<now>` says so too while they fail, and its `list` has the newest run under `background`. Only a project right below the Pi is found: one further down hears nothing.
 - **Where people see it:** the lander's page shows the last run with its steps and output, when the next comes and **Run now**; the lander's row in the sidebar says "background failed".
-- **Slow landings:** where the median of the last five landings since the landing checks last changed took over a minute, by the lander's log, @ultimate's `<now>` says so, with the slowest checks by their place, and asks it to propose which to move here.
+- **Slow landings:** where the median of the last five landings since the landing checks last changed took over a minute, by the lander's log, @ultimate's `<now>` says so, with the slowest checks by their place, and asks it to propose which to move here. Once the landing checks or these were changed while landings were slow, people have decided: it says so again only when the median grows to half again what the first landings after that change took.
 
 A restart or a reload of this plugin begins a run under way anew. The owner's yes to a landing doesn't cover them: they run the commands the owner set on what landed already.
 
@@ -122,6 +124,9 @@ nobody but owners has a role any more. Look over a branch they had a hand in bef
 
 - Every owner gets the question in their Inbox, with the commit, the changed files, the divergence, the commands that will run and the push. The first
   answer counts. An Admin who is no owner isn't asked, and no agent can answer.
+- **A yes given beforehand:** another plugin may say that an owner agreed to a branch's landings in advance (`AdvanceApprovals` in `contract.server.ts`;
+  [Goals](../goals/README.md): an owner's hands-off goal, for its branches). It counts as that owner's answer on the card, for that very submission and only
+  while they are an owner. It is asked only before any card goes out: once cards are out, they are answered as always, and a new submission asks it again.
 - It names those who had a role and were no owners when it was asked. It also names the people whose own words, in the session that started the branch, were in the run that started it: typed, a card they answered, or passed on.
 - A yes covers this commit, target, checks, setup, push and `after`. If one of them changes, or the branch submits again, the question is asked anew.
 - A no goes back to the branch in the owner's words. No answer within a week counts as a no.
@@ -198,6 +203,8 @@ Once a branch landed or was concluded and its session is idle, its worktree and 
 work of its own. Then either its session commits and submits, or an Editor discards exactly what was shown to them.
 
 **Ignored files go with the worktree** (`node_modules`, build output, a `.env`), and so do commits that only git's reflog still knows.
+
+**Scratch files go with it too.** Each worktree on This device has a folder of its own as `TMPDIR` (`~/.cache/ultimate/tmp/<hash of its path>`, `../shared/scratch.ts`): its agents' `bash`, `test`, setup, previews, the lander's checks and the background checks run with it, so what they and npm put there (Node's compile cache among it) stays out of the machine's /tmp, often a small tmpfs every session shares. It is short because a Unix socket's path may be at most 107 characters, and Chromium puts one there. It goes when the worktree is removed; the lander's and the background checks' are emptied at each run, and at each load of this plugin those of worktrees gone by a crash or by hand go. A coordinator's command that writes under a literal `/tmp` is refused once (the rule `scratch-in-tmpdir`); made again, it runs. A clone on another machine keeps that machine's /tmp.
 
 A session restored from the archive has its chat and can answer, but no worktree: more work needs a new branch. Deleting the Repository cleans up its branches by the
 same rules.

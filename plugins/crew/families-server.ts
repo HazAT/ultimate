@@ -6,6 +6,7 @@ import {
 	type IdOf,
 	invalid,
 	type PiRoamPrincipal,
+	type SessionId,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -19,6 +20,9 @@ import { type Fallback, Fallbacks } from "../branches/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { agentsOf } from "../shared/agents.ts";
 import { send } from "../shared/deliver.ts";
+import { nearest } from "../shared/things.ts";
+import { ChatOwner } from "../specialists/contract.server.ts";
+import { SpecialistsKind } from "../specialists/contract.ts";
 import { inEffectAt, named } from "./choose.ts";
 import {
 	FAMILY_FIELDS,
@@ -180,6 +184,20 @@ async function modelOf(role: string, session: WorkspaceId, root: Root): Promise<
 	);
 }
 
+/** The model people set for the specialist whose chat `session` is at `place`; `undefined` for none. */
+async function specialistOf(session: SessionId, place: WorkspaceId, root: Root): Promise<ModelChoice | undefined> {
+	// Only while the plugin is on, whose thing stands there then.
+	if (!(await nearest(session, SpecialistsKind.name, "", root))?.available) return undefined;
+	const owner = await (await root.get(ChatOwner, {})).of({ session }, root);
+	if (!owner?.model || owner.project !== place) return undefined;
+	if (await isOffered(place, "new", owner.model, root)) return owner.model;
+	throw invalid(
+		"args",
+		`crew: branches that ${owner.name} starts run on ${owner.model.model}, the model people set for ${owner.name}, and new sessions here are not offered that model now. Nothing was started. Try once more in a minute. If it stays so, tell the person: they sign in to its provider, or an Editor sets another model for ${owner.name} on the Agents page; an owner can also tell you which`,
+		{ message: messages.message("mainModelGone", owner.model.model) },
+	);
+}
+
 /** Moves a branch's `session` to the coordinators' fallback, and tells it to go on. */
 const fallback: Fallback = async (session, active, root) => {
 	const { model } = await setAt("coordinatorFallback", session, root);
@@ -203,8 +221,13 @@ const fallback: Fallback = async (session, active, root) => {
 	return { before: before?.name ?? "the one it had", now: now.name, provider: now.providerName };
 };
 
-/** The model a new @ultimate, coordinator or agent of a family starts on at `place`; refused while the one set isn't there. */
-const mainModel: MainModel = async (who, place, root) => {
+/**
+ * The model a new @ultimate, coordinator or agent of a family starts on at `place`; refused while the one set isn't there. A
+ * coordinator that a specialist's chat starts takes that specialist's own model first (README, "Model families").
+ */
+const mainModel: MainModel = async (who, place, root, starter) => {
+	const owner = who === "coordinator" && starter !== undefined ? await specialistOf(starter, place, root) : undefined;
+	if (owner !== undefined) return owner;
 	const { model, at } = await setAt(who, place, root);
 	if (model === null || (await isOffered(place, "new", model, root))) return model;
 	throw invalid(

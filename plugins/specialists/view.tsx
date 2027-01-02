@@ -16,7 +16,7 @@ import { TitledPage } from "@earendil-works/pi-roam/v1/web/things";
 import { useEffect, useState } from "react";
 import { MemoryIndex } from "../agent/contract.web.ts";
 import { Chevron } from "../shared/icons.tsx";
-import type { Specialist, SpecialistsKind } from "./contract.ts";
+import { type Specialist, type SpecialistsKind, supplierOf } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SignOf, SpecialistSign } from "./signs.tsx";
 import { useStart } from "./use-start.ts";
@@ -25,7 +25,7 @@ import styles from "./view.module.css";
 /** Which one the page of a project shows, by its id; empty: the first. For the page's life. */
 export const Shown = plugin("ultimate.specialists").pageSlot<string>("shown", { initial: "" });
 
-export const READ = ["specialists", "models"] as const;
+export const READ = ["specialists", "models", "by"] as const;
 type Props = ThingViewProps<typeof SpecialistsKind, typeof READ>;
 
 /** Its name; of one whose file never was right, the file's. */
@@ -45,7 +45,11 @@ export function SpecialistsPage({ held, workspace }: Props) {
 		);
 	const Icon = () => <SignOf sign={one.is?.sign} />;
 	return (
-		<TitledPage Icon={Icon} subtitle={one.is?.description ?? fileOf(one.id)} title={nameOf(one)}>
+		<TitledPage
+			Icon={Icon}
+			subtitle={one.is?.description ?? supplierOf(held.data.by, one.id) ?? fileOf(one.id)}
+			title={nameOf(one)}
+		>
 			<div className={styles.view} data-ultimate-specialist={one.id}>
 				{specialists.length < 2 ? null : (
 					<nav aria-label={t("all")} className={styles.all}>
@@ -80,17 +84,19 @@ function One({
 	const { edit, memory } = held.can;
 	const offered = useSessionModels(workspace, "new");
 	const { start, action } = useStart(workspace);
+	const by = supplierOf(held.data.by, id);
 	return (
 		<>
 			{fault === null ? null : (
 				<div className={styles.fault} data-ultimate-fault="">
 					<p>
-						{t("faultIs", fileOf(id))} {locale?.startsWith("de") ? fault.de : fault.en}
+						{by === undefined ? t("faultIs", fileOf(id)) : t("faultSupplied", by)}{" "}
+						{locale?.startsWith("de") ? fault.de : fault.en}
 					</p>
 					<p>{t(is === null ? "faultNever" : "faultGoesOn")}</p>
 				</div>
 			)}
-			{gone ? <p className={styles.quiet}>{t("gone")}</p> : null}
+			{gone ? <p className={styles.quiet}>{by === undefined ? t("gone") : t("notSupplied", by)}</p> : null}
 			{is === null || gone || start === undefined ? null : (
 				<div>
 					<Button data-ultimate-start={id} onClick={() => start(id)} pending={action.pending}>
@@ -116,7 +122,7 @@ function One({
 					<p className={styles.quiet}>{t(is.writes.length === 0 ? "noWritesNote" : "writesNote")}</p>
 				</section>
 			)}
-			{is === null || edit === undefined ? null : <Told edit={edit} id={id} />}
+			{is === null || edit === undefined ? null : <Told by={by} edit={edit} id={id} />}
 			<section>
 				<h2 className={styles.kind}>{t("memory")}</h2>
 				<p className={styles.quiet}>{t("memoryLine")}</p>
@@ -174,7 +180,16 @@ function Memories({ id, memory, edit }: Pick<Can, "memory" | "edit"> & { readonl
 }
 
 /** Its text, folded: for who may edit here. */
-function Told({ id, edit }: { readonly id: Specialist["id"]; readonly edit: NonNullable<Can["edit"]> }) {
+/** `by`: the plugin that supplies it; none for a file. */
+function Told({
+	id,
+	by,
+	edit,
+}: {
+	readonly id: Specialist["id"];
+	readonly by: string | undefined;
+	readonly edit: NonNullable<Can["edit"]>;
+}) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = useState(false);
 	const { overlap, error } = useAction(edit);
@@ -196,7 +211,7 @@ function Told({ id, edit }: { readonly id: Specialist["id"]; readonly edit: NonN
 				{t("told")}
 			</Collapsible.Trigger>
 			<Collapsible.Panel>
-				<p className={styles.quiet}>{t("file", fileOf(id))}</p>
+				<p className={styles.quiet}>{by === undefined ? t("file", fileOf(id)) : t("fileSupplied", by)}</p>
 				<div className={styles.told}>
 					{error !== undefined ? (
 						<ErrorLine text={error} />

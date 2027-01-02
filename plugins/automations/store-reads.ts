@@ -19,7 +19,7 @@ import type { AutomationsStore } from "./stored.ts";
 const PAGE = 30;
 
 type Members = Implementation<typeof AutomationsStore, Ctx<PiRoamPrincipal>>;
-type Reads = "automations" | "bars" | "everywhere" | "one" | "byKey" | "runs" | "script";
+type Reads = "automations" | "bars" | "everywhere" | "wakes" | "one" | "byKey" | "runs" | "script";
 
 export function reads({ self, rows, runs, inList, byNext, firstOf }: Store): Pick<Members, Reads> {
 	return {
@@ -46,6 +46,15 @@ export function reads({ self, rows, runs, inList, byNext, firstOf }: Store): Pic
 			self.tx(async (tx) => {
 				const all = (await tx.page(rows, byNext, limit)).items.map(automationOf);
 				return all.filter(({ bar, state, problem }) => !bar && (state === "on" || problem !== "none"));
+			}, ctx),
+		wakes: ({ session }, ctx) =>
+			self.tx(async (tx) => {
+				for await (const row of tx.rows(
+					rows,
+					query(Rows).where((row) => and(eq(row.session, session), eq(row.state, "on"))),
+				))
+					if (row.look === undefined && row.bar !== 1 && row.schedule.kind !== "context") return true;
+				return false;
 			}, ctx),
 		one: ({ automation }, ctx) => self.tx(async (tx) => listed(await tx.get(rows, { automation })), ctx),
 		byKey: ({ key }, ctx) => self.tx(async (tx) => listed(await firstOf(tx, key)), ctx),

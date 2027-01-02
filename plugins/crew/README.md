@@ -21,9 +21,20 @@ which sessions of other projects an agent may reach.
   each second, matched to the card's steps and removed at the end. `$?`, `$_`, `PIPESTATUS`, `set -e`, `set -x` and the output stay as without it, and line numbers too; the trap goes after 300 commands, and one the command sets itself replaces it. Only `trap -p`
   and `ps` show it. One step, a command that can't be read into steps, another machine or Windows: nothing is put in front; a bash older than 5 skips it.
 - **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
-  - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly.
+  - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly, as `crew_test`.
   - `cancel({ run? })` ends one run of the session, or all.
   - `role({ role, task, files? })` prepares a helper for Pi Roam's `spawn`; `files`, relative to the caller's folder and read at the call, follow the task whole (`shared/handed.ts`), so the helper needn't read them.
+
+## What a project's agents get
+
+Agents in a project with @ultimate get the tools of their project, not all of this Pi's (`profile.ts`). Ultimate above all projects, and sessions outside projects, keep everything.
+
+- **Every agent of the project:** Pi Roam's and Ultimate's tools, the plugins found in the folder of the project's repository, MCP servers at the project or below it (and those of its `.mcp.json`), and of Radius's MCP server its web search and fetch (`tools_webSearch_run`, `tools_webFetch_run`).
+- **Withheld:** the tools of plugins from elsewhere (another project's folder, a Pi-wide install) and of MCP servers above the project, such as Radius's billing, API keys and budgets. Code mode's list leaves them out, a search for tools doesn't find them, and a call is refused, from helpers and threads too whatever they were given. One line at the end of the list names what is withheld and the way to it.
+- **The Repository setting `tools`** ("Tools from elsewhere" in its Settings) names what the project's agents get all the same: a group by the name agents call it, or single tools of one, a line each. @ultimate sets it with its `repository_settings`, under the same rules as the other settings.
+- **Coordinators get less:** of Pi Roam's and Ultimate's groups only those the work of a branch calls: their branch, tests and helpers, asking, agent to agent (the way to @ultimate), the places' things, widgets, documents, boards, terminals, port forwards, model tools, review comments, automations, functions and the docs. Settings and switches of places, plugins, MCP servers, sessions and models are withheld from them. A new session by `handoff` is the same session, with the same tools.
+- **More for one coordinator:** it asks @ultimate by the group's name, as the refusal says. @ultimate gives it with `give({ branch, tools })`, the whole list for that branch, from the coordinator's next request on, also in the middle of its work; only what the project's agents have, so a tool from elsewhere needs the Repository setting first. Given right after `start`, it may still miss the branch's first request.
+- **What it can't see:** Pi Roam's Settings still show a plugin's or server's tools as on; only the Repository's row says what is withheld. A tool of a server whose name matches no held server (a file server of the project) counts as the project's.
 
 ## Side conversations
 
@@ -96,7 +107,8 @@ Which model and thinking level Ultimate, the coordinators and each kind of helpe
 - **Ultimate** is one long session, so a change moves the sessions that are there, from their next answer on; one above all projects goes by the whole Pi's. New ones start on it.
   A model somebody picks in the chat stays until the setting changes. Empty, each keeps the model it has, and a new one takes the place's Session defaults.
   Another model reads a long chat without the prompt cache once, so that answer costs more.
-- **Coordinators** start on theirs, whoever starts them; those at work keep what they have. Empty, they take the model of whoever starts them.
+- **Coordinators** start on theirs, whoever starts them; those at work keep what they have. Empty, they take the model of whoever starts them. A branch that a specialist's chat
+  starts runs on that specialist's own model, where people set one for it (Agents page, or the tool below), before this row; its helpers go by their families as always.
 - **Fallback** is where a coordinator goes whose run failed because its model isn't available (Pi Roam's `no_model`, after its own wait of a few seconds). It is moved to this model, told to go on,
   and whoever started it gets a note: the old and the new model, the provider, which reads its whole chat from then on. It stays there until somebody moves it back. Nothing moves it
   for another failure: an error the model answered, a rate limit Pi Roam waits out, a refusal. Empty, one not offered to that session, or the one it is on already: it stops, as before.
@@ -129,6 +141,8 @@ whole Pi or one project.
 - **"Only here" or "everywhere"** is refused where another setting counts: an agent makes no project its own models, and sets the whole Pi's from no project that has its own.
 - **Without a thinking level** the row keeps the one it has, else it is `medium`, as on the page; where the model can't, its lowest.
 - **Who has the tool:** the main conversation of every session, and forks and threads beside it, as with the functions' `set_model`: helpers don't, nor does anybody where the setting is disabled.
+- **One specialist's own model:** "Triage on X" sets it with `ultimate__crew__families__set_specialist`, held as above, where the Agents page keeps it and only where that owner could choose it there
+  (Editor of the project). It counts for that specialist's new chats and the branches they start; `null` gives it back to its file's family.
 
 First values can come from the Pi's own `pi.json`. They fill only what has no model; `ultimate`, `coordinator` and `coordinatorFallback` are names there too. What somebody emptied stays empty until the value in the file changes:
 
@@ -242,6 +256,23 @@ run answers:
 
 **What stays open:** a right taken away doesn't stop a call already running. What an agent brings back stands in a chat that others may read. And `bash` on This device runs as the server's user, who can read every project's sessions
 from disk. Whoever may write to an agent with `bash` there can get at them; only taking that machine from the agents prevents it.
+
+## Sessions that stand stopped
+
+Ultimate above all projects lists every session whose run failed or was stopped by hand and that stands so, with `ultimate__crew__tools__stuck({ project? })`, and tells chosen ones, or all of one cause,
+to go on with `ultimate__crew__tools__go_on({ sessions | cause, project?, note })`: for a full disk or a provider that was down, once that is mended (`stuck.ts`). Which runs count as stopped, and their words, are
+`shared/stopped.ts`, as for a branch that stopped ([branches](../branches/README.md)).
+
+- **What it lists:** the sessions Ultimate's agents may open, coordinators, each project's @ultimate, specialists and side chats alike, with the project, Pi Roam's code (`model_error`, `interrupted`, `faulted`, …, `stopped`), the words, since when, the start
+  of the failure's text and the agent's last words, masked as `read_chat` masks. Those two only where `read_chat` could read that chat in Ultimate's: else `hidden` says why.
+- **Checked by the server at each call:** only Ultimate's main conversation, in a run of owners alone, as `read_chat`; `go_on` also needs an owner's word in that run (their message, card answer, passed words or automation), not an agent's message alone.
+  It tells only those that still stand stopped then, each once per stop; a message from Ultimate's agent, as Pi Roam's own message would be, which wakes it.
+- A coordinator that only ended its turn isn't listed: Branches asks the owners about that one ([branches](../branches/README.md)).
+- **The harness asks by itself** (`stopped-watch.ts`): each minute it looks, and once a run failed two minutes ago and still stands so, the owners get one card, "Agents stopped", in Ultimate's name, with each
+  agent's project, why and since when and the start of its error. Runs a person stopped aren't asked about, nor branches' sessions: Branches asks about those in cards of its own, which this card counts. One more that stops, or one that
+  goes on, takes the card back, and the next look raises one for those that stand. **Start them again** wakes Ultimate with the owner's own message, which names them by session and cause alone (names and errors are others' words):
+  it looks whether the cause is gone, then `go_on`, or tells them what still blocks. **Leave them** leaves them; the same stops aren't asked about again, while a stop after one went on is new. Ultimate's `<now>` names them while the card is open.
+  A card is stored (`stopped-cards`) before it is raised, under an id of its own, and kept while a stop it names still stands: a load finds it again and asks nobody twice.
 
 ## Reading every chat
 

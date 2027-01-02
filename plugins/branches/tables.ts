@@ -132,9 +132,9 @@ export const RepositoriesV3 = evolveTable(RepositoriesV2, (t) =>
 /** Version 4: the files every coordinator gets in its context; missing: none. */
 const RepositoriesV4 = evolveTable(RepositoriesV3, (t) => t.add("files", opt(json(arr(str()), { version: 1 }))));
 /** Version 5: the background checks; missing: none. */
-export const Repositories = evolveTable(RepositoriesV4, (t) =>
-	t.add("background", opt(json(Background, { version: 1 }))),
-);
+const RepositoriesV5 = evolveTable(RepositoriesV4, (t) => t.add("background", opt(json(Background, { version: 1 }))));
+/** Version 6: the tools the project's agents get beside what they always have; missing: none. */
+export const Repositories = evolveTable(RepositoriesV5, (t) => t.add("tools", opt(json(arr(str()), { version: 1 }))));
 export type RepositoryRow = RowOf<ColumnsOf<typeof Repositories>>;
 
 /** Version 2: the cleanup. Branches finished before it wait for theirs. */

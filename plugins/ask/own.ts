@@ -20,7 +20,7 @@ import { Mentions } from "./said.ts";
 
 /** Session `session`'s questions, for its own worker. */
 export const Asks = askPlugin.remote("asks", {
-	version: 4, // a stand-in for the one asked
+	version: 5, // whom the stand-in answers for
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -39,9 +39,9 @@ export const Asks = askPlugin.remote("asks", {
 			}),
 			/**
 			 * `to`: whom it was sent to, by name; `replaced`: how many of its open questions it took the place of. `standIn`: what
-			 * stands in for the one asked, who is hands-off, by name; empty: nobody. `untold`: why it couldn't be told.
+			 * stands in for `standsFor`, one of those asked, who is hands-off, by name; empty: nobody. `untold`: why it couldn't be told.
 			 */
-			obj({ ask: AskId, to: arr(str()), replaced: arr(str()), standIn: str(), untold: str() }),
+			obj({ ask: AskId, to: arr(str()), replaced: arr(str()), standIn: str(), standsFor: str(), untold: str() }),
 		),
 		/**
 		 * Somebody wrote to the agent of `conversation`, `said` by people: closes its questions to one of those, but none of

@@ -1,9 +1,9 @@
 {
 	"build": "202612251826",
 	"sha": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
-	"patches": "24ec75f5cb84cf4f2aeba461acf26640babdbec581d13cd4b129eba5afeeb582",
+	"patches": "80a99e8e196a500cfeae7faa7fa4cc3ecd07ba0ba5295e0364eaa6577b5ed34c",
 	"before": "e4ed1df6c4c2438ee99de5d30fbd96437b8eef83b130ee381ebd8cebf514b6f2",
-	"after": "e20f40a2665ed74d283461813e43734bd875b73a4be7211c899cf52bf554f3ef",
+	"after": "6c313315d493f51dce053d406b063e3766b8dd104268990539de8eb038ce2a97",
 	"files": {
 		"node_modules/@earendil-works/chord/dist/host/host.d.ts": {
 			"before": "85b44d5aa0f31455a8f46749e18e5022f1284134441a9f930b80d47cccb026a1",
@@ -56,6 +56,14 @@
 		"node_modules/@earendil-works/chord/dist/node/http/node.js.map": {
 			"before": "e5c78f1a85efd10e8288e2a9c9aa1d700f10aaf780b7634b747ef189a1bd1f06",
 			"after": "3b77bf6770cedb424ba5a811672f62e2a570835412b2d1910b2bb5386ff4c911"
+		},
+		"node_modules/@earendil-works/chord/dist/surfaces/messages.js": {
+			"before": "eab5d7956992d483b2b37b5b380941561c487e2e0ea81efcef31ed0407210674",
+			"after": "d847f14a7dcec87a40577624dab5890afd122397376d47b28c2ddf0b4aa68ebd"
+		},
+		"node_modules/@earendil-works/chord/dist/surfaces/messages.js.map": {
+			"before": "7b5038623ced5411f40e99c541ae170164cc7a0a6ec999c23a00b9a2bde99b9b",
+			"after": "a7439e639c0a29e04842eb1bc28be9e04a26858e849c4b676418a989f6c8831c"
 		},
 		"node_modules/@earendil-works/pi-codemode/dist/runtime/prelude-source.d.ts": {
 			"before": "a99c524c04952f32431033d46466fa424b70c0644926609b08de76412fd309c3",
@@ -131,7 +139,7 @@
 		},
 		"node_modules/@earendil-works/pi-roam/dist/main.js": {
 			"before": "e512cf45780f212d40792582ebda4cf4e0f38c317bd26aad151a0400c4ba8f57",
-			"after": "0144840ba07e9c5cba7e6bf8aaad9e8fe1f2a72ae55a77db8ae8f4802fe08616"
+			"after": "4cccfd14db87810f695d6fdc99452bb79ee157c81bc6c6fd7edf519173ffbe72"
 		},
 		"node_modules/@earendil-works/pi-roam/dist/plugins/backup/messages.d.ts": {
 			"before": "e8d6394192bc4f9e0d5d6e80304f13ed75843f72b5014f014fee980b5918df21",
@@ -515,7 +523,7 @@
 		},
 		"node_modules/@earendil-works/pi-roam/dist/worker.js": {
 			"before": "eab904956099f4af6483f544d6713a9c7e96a0f32281d221958dd57afeaa5572",
-			"after": "f3e5d90f765d7622c90042aba6f8804b2f70370ecc6365d40d362a28fc1be259"
+			"after": "05ba88130eeb65744bc58f6170653a146d7460904e36d72443228632691a7d10"
 		},
 		"node_modules/@earendil-works/pi-roam/plugins/backup/messages.ts": {
 			"before": "bff2ff78933210df6be7ae8b080646ced522a357e54a43a2f1bd80840c11cca6",
@@ -532,6 +540,10 @@
 		"node_modules/@earendil-works/pi-roam/plugins/canvas/web.tsx": {
 			"before": "2c082a593bbf608f035e7bcbd7ea9d6df2560cc20efb3a86c18dd00a9edd5aeb",
 			"after": "75715e397f3100bb7b7caee2d456ed9b0d46385f5f6f08982b61d84e628179cf"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/coding/inbox.module.css": {
+			"before": "9c270120edf2e59a9d3e469251d9c3f4b8897985eb191c391a5bebc71796e005",
+			"after": "626cc71aa0d6e61c89ed2eb809e20d8b98813e13b0214f3b733a075af9ef38ee"
 		},
 		"node_modules/@earendil-works/pi-roam/plugins/context/web.tsx": {
 			"before": "0932c3a3b3e59cb9cd00c4633eeb68bea6e82c9e3e8807644c8f61ac5f97e362",
@@ -744,6 +756,10 @@
 		"node_modules/@earendil-works/pi-roam/plugins/transcript/handed-sends.tsx": {
 			"before": "dc0617f204f33301e761e4b43de64ba8d7fb17ad079a856425062e50e558f1b2",
 			"after": "3c4b0f9d023f9de9bbdf91e4e5408c431e1987a48adcc79e83721136dc564073"
+		},
+		"node_modules/@earendil-works/pi-roam/plugins/transcript/list/plain-list.module.css": {
+			"before": "b7ec1e83e6f45914b4e2f99d0cf9c75cfdc5366bc053bf66a1246b7e4bb7e572",
+			"after": "f05447acfada0aefb60bf875c72d27a148ad9d2cec70ad9e46b5265565cd6f06"
 		},
 		"node_modules/@earendil-works/pi-roam/plugins/transcript/messages.ts": {
 			"before": "f892516f4dde9e3039a58cc8cf096c24b519b0220bf79f6bfa01610b1897f1b7",

@@ -26,6 +26,8 @@ import {
 
 /** How many landings a repository's log keeps. What a command printed is cut before it gets here (`../shared/command.ts`). */
 const KEPT = 200;
+/** How many settled landings the log holds at most: the rest beside the one that starts. */
+export const SETTLED_KEPT = KEPT - 1;
 
 const NEVER = 0 as EpochMs;
 

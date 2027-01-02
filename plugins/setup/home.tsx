@@ -130,7 +130,9 @@ function useLate(patience: number): boolean {
 
 function ToCoding({ target }: { readonly target: Target }) {
 	const links = useLinks();
-	useLayoutEffect(() => links.replace(target, { kind: "app", app: CodingApp }), [links, target]);
+	useLayoutEffect(() => {
+		links.replace(target, { kind: "app", app: CodingApp });
+	}, [links, target]);
 	return null;
 }
 

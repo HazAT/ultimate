@@ -325,8 +325,37 @@ export default sheet(
 	background: none;
 }
 
-:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > * {
-	grid-column: 1 / -1;
+/* What stands beside the section takes that it is there as a value: a rule that ended below the \`:has()\` would have the
+ * page styled anew with each element that comes in. The attribute twice below: as specific as with the \`:has()\`. */
+:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) {
+	--ultimate-event: 1;
+}
+
+@container style(--ultimate-event: 1) {
+	:is([data-transcript-user][data-transcript-user] > *) > * {
+		grid-column: 1 / -1;
+	}
+
+	:is([data-transcript-user][data-transcript-user] > *) > :has(> time) {
+		position: static;
+		display: block;
+		grid-row: 2;
+		grid-column: 2;
+		align-self: start;
+		margin: 0 0 0 0.5rem;
+		padding: 0;
+	}
+
+	/* It holds a line of an answer's size open there. */
+	:is([data-transcript-user][data-transcript-user] > *) > :has(> time)::before {
+		content: none;
+	}
+
+	/* That it is still queued stands near above it. */
+	:is([data-transcript-user][data-transcript-user] > *) > :has(> [data-transcript-note]) {
+		margin-block: calc((var(--ultimate-line, 1lh) - 1lh) / 2);
+		padding-block-end: var(--ultimate-gap-near, 0px);
+	}
 }
 
 :where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > [data-transcript-sender="plugin"] {
@@ -351,21 +380,6 @@ export default sheet(
 	grid-template-columns: subgrid;
 }
 
-:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > :has(> time) {
-	position: static;
-	display: block;
-	grid-row: 2;
-	grid-column: 2;
-	align-self: start;
-	margin: 0 0 0 0.5rem;
-	padding: 0;
-}
-
-/* It holds a line of an answer's size open there. */
-:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > :has(> time)::before {
-	content: none;
-}
-
 :where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > * > time {
 	display: block;
 	margin: calc((var(--ultimate-line, 1lh) - 1lh) / 2) 0;
@@ -373,12 +387,6 @@ export default sheet(
 	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	line-height: 1.5;
-}
-
-/* That it is still queued stands near above it. */
-:where([data-transcript-user] > *):has(> [data-transcript-drawn] > .event) > :has(> [data-transcript-note]) {
-	margin-block: calc((var(--ultimate-line, 1lh) - 1lh) / 2);
-	padding-block-end: var(--ultimate-gap-near, 0px);
 }
 
 /* A long name leaves room for the words after it. */

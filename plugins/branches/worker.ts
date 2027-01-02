@@ -1,4 +1,5 @@
 // The agent's side: the tools on the session's repository, and what a branch's session is told in every request.
+import { existsSync } from "node:fs";
 import {
 	agentTool,
 	allow,
@@ -24,7 +25,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
-import { chord, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
+import { chord, defineExtension, type ExecutionEnv, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againAll,
 	againWhen,
@@ -32,6 +33,7 @@ import {
 	defineTool,
 	getThingWith,
 	HarnessPlugins,
+	type HeldThing,
 	SessionHarness,
 	thingHarness,
 	thingTools,
@@ -42,11 +44,13 @@ import { about, tokensIn } from "../shared/figures.ts";
 import { projectFileText, type Read, readHanded, readInside } from "../shared/handed.ts";
 import { leave } from "../shared/leave.ts";
 import { rulesExtension } from "../shared/rule.ts";
+import { makeScratch } from "../shared/scratch.ts";
 import {
 	BackgroundRun,
 	BranchState,
 	Cleanup,
 	ConcludeArgs,
+	DIRECT,
 	Files,
 	isCoordinator,
 	Preview,
@@ -81,11 +85,23 @@ export default defineFacet((host, self) => {
 	// Registries are read from an object's `self`.
 	contribute(host, branchesPlugin.id("harness"), (part) => {
 		const help = part.registry(RuleHelpers);
-		part.contribute(HarnessPlugins, [rulesExtension(branchesPlugin.name, SESSION_RULES, help)]);
+		/** The repository this session holds nearest, whose `mine` is its own branch, if it is one. */
+		let held: HeldThing<typeof RepositoryKind>["ref"] | undefined;
+		const worktree = () => {
+			const mine = held === undefined ? null : (withTicks(held, "work")?.mine.value ?? null);
+			return mine === null || mine.worktree === "" || mine.machine !== "" ? undefined : mine.worktree;
+		};
+		/** Whether a conversation's last command ran on this machine: one moved to another has no scratch folder. */
+		const here = new Map<ConversationKey, boolean>();
+		part.contribute(HarnessPlugins, [
+			rulesExtension(branchesPlugin.name, SESSION_RULES, help),
+			scratchDirectory(worktree, here),
+		]);
 		/** The rules' hooks over the repository held last: made once for it, as they remember what they did. */
 		let rules: { readonly of: object; readonly hooks: ReturnType<typeof rulesExtension>["hooks"] } | undefined;
 		thingHarness(part, RepositoryKind, (things) => {
 			const nearest = things.at(-1);
+			held = nearest?.ref;
 			if (nearest === undefined) return {};
 			const { ref } = nearest;
 			const work = withTicks(ref, "work");
@@ -94,14 +110,29 @@ export default defineFacet((host, self) => {
 			if (rules?.of !== ref) {
 				const rests = async (conversation: ConversationKey, context: Context) =>
 					(await withTicks(ref, "work")?.rests({ conversation }, context)) ?? false;
-				rules = { of: ref, hooks: rulesExtension(branchesPlugin.name, coordinatorRules(rests), help).hooks };
+				rules = {
+					of: ref,
+					hooks: rulesExtension(
+						branchesPlugin.name,
+						coordinatorRules(
+							rests,
+							(conversation) => worktree() !== undefined && here.get(conversation) !== false,
+						),
+						help,
+					).hooks,
+				};
 			}
 			return {
 				...(coordinates && rules && { hooks: rules.hooks }),
-				tools: [
-					...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
-					...(coordinates ? [settings(), { ...preview(), direct: true as const }] : []),
-				].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
+				tools: coordinates
+					? [
+							direct(submit(), DIRECT.submit),
+							direct(conclude(), DIRECT.conclude),
+							direct(tell(), DIRECT.tell),
+							direct(preview(), DIRECT.preview),
+							under(settings()),
+						]
+					: own().map(under),
 				...(work &&
 					branch && {
 						again: againAll(
@@ -125,6 +156,51 @@ export default defineFacet((host, self) => {
 		});
 	});
 });
+
+/** The id of the files of the machine this Pi runs on (Pi Roam's `NodeExecutionEnv`). */
+const HERE = "node:local";
+
+/**
+ * Pi Roam's `bash` with `TMPDIR` in the scratch folder of the session's worktree (`../shared/scratch.ts`), which goes with
+ * it, in a branch whose worktree is on this machine; for its helpers and scripts in code mode too. Elsewhere, and in
+ * every other session, it runs as it would.
+ */
+function scratchDirectory(worktree: () => string | undefined, here: Map<ConversationKey, boolean>) {
+	return defineExtension({
+		name: branchesPlugin.id("scratch"),
+		wraps: [
+			{
+				kind: "tool",
+				tool: "bash",
+				wrap: (bash) => ({
+					...bash,
+					execute: (args, api, context) => {
+						here.set(conversationKey(api.conversationId), api.env?.id === HERE);
+						const folder = api.env?.id === HERE ? worktree() : undefined;
+						// A worktree removed meanwhile gets no scratch folder anew, which nothing would remove.
+						if (api.env === undefined || folder === undefined || !existsSync(folder))
+							return bash.execute(args, api, context);
+						return bash.execute(args, { ...api, env: withTmp(api.env, makeScratch(folder)) }, context);
+					},
+				}),
+			},
+		],
+	});
+}
+
+/** `env` whose commands run with `TMPDIR` at `tmp`; all else is its own. */
+function withTmp(env: ExecutionEnv, tmp: string): ExecutionEnv {
+	const exec: ExecutionEnv["exec"] = (command, options, context) =>
+		env.exec(command, { ...options, env: { ...options?.env, TMPDIR: tmp } }, context);
+	return new Proxy(env, {
+		get: (target, key) => {
+			if (key === "exec") return exec;
+			const value: unknown = Reflect.get(target, key, target);
+			// Its own methods may read private fields, which only the object itself has.
+			return typeof value === "function" ? value.bind(target) : value;
+		},
+	});
+}
 
 /**
  * The files the project gives every coordinator, read from its folder for each request: a heading with their sizes, then
@@ -173,6 +249,13 @@ type PromptInput = Parameters<PromptSection["render"]>[0];
  * a name that `thingTools` has is refused to the part, even while its tools are withheld.
  */
 const own = () => [submit(), conclude(), tell()];
+/** A tool offered to the model, under its short name. */
+const direct = <T extends object>(tool: T, name: string) => ({ ...tool, name, direct: true as const });
+/** A tool for scripts, named under the kind. */
+const under = <T extends { readonly name: string }>(tool: T) => ({
+	...tool,
+	name: agentTool(RepositoryKind.name, tool.name),
+});
 const others = () => [start(), wait(), list(), chat(), checkNow()];
 
 /** Notes are left as the plugin's inputs are, with its name in front, but start no run. */
@@ -385,7 +468,7 @@ function settings() {
 	return defineTool({
 		name: "settings",
 		description:
-			"Reads how this project lands, its Repository settings: checks with their limits in minutes, setup commands, push, target, isolation, how its app starts (`preview`), what runs after a landing (`after`) and the files every coordinator has in its context (`files`). " +
+			"Reads how this project lands, its Repository settings: checks with their limits in minutes, setup commands, push, target, isolation, how its app starts (`preview`), what runs after a landing (`after`), the files every coordinator has in its context (`files`) and the tools from elsewhere the project's agents get (`tools`). " +
 			"You can't change them: tell whoever started you what should be different, and why. Everyone who reads here reads what you write of it.",
 		parameters: obj({}),
 		structuredOutputSchema: RepositoryNow,

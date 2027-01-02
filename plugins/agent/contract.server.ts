@@ -60,12 +60,14 @@ export const Ultimates = agentPlugin.local("ultimates", {
 
 /**
  * The model people set for an @ultimate, a coordinator or an agent of a family that starts at `place`; `null`: none is set.
+ * `starter`: the session that starts a coordinator, whose specialist's own model comes before the coordinators' row.
  * Refused while the one set isn't offered there: then nothing starts on another one.
  */
 export type MainModel = (
 	who: "ultimate" | "coordinator" | FamilyName,
 	place: WorkspaceId,
 	ctx: Ctx<PiRoamPrincipal>,
+	starter?: SessionId,
 ) => Promise<ModelChoice | null>;
 
 /** Whoever has such a setting (`ultimate.crew`), the first by its plugin's name. */

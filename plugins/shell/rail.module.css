@@ -193,7 +193,9 @@
 	grid-template-columns: var(--mark) minmax(0, 1fr) auto;
 }
 
-.projectRow:has(.under) > :first-child {
+/* The `:has()` on the line it styles: after one on the row, a rule that ends on a line named by nothing would have the page
+ * styled anew with each element that comes in. */
+.projectRow > :first-child:has(~ .under) {
 	min-block-size: calc(2 * var(--u-cell) - var(--fact) - var(--pad));
 	padding-block-start: 0.25rem;
 }
@@ -357,7 +359,7 @@
 	outline-offset: -1px;
 }
 
-:is(.entry, .projectRow):has([data-coding-row]:focus-visible) > :first-child {
+:is(.entry, .projectRow) > :first-child:has([data-coding-row]:focus-visible) {
 	outline: none;
 }
 
@@ -585,8 +587,20 @@
 	--dot: var(--hue-text);
 }
 
+/* The pulse is a layer of the row's colour over it that fades in and out: opacity alone is left to the compositor, where an
+ * animated background restyles and paints the page each frame. */
 @media (prefers-reduced-motion: no-preference) {
 	.square[data-working] {
+		position: relative;
+	}
+
+	.square[data-working]::after {
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: var(--row, var(--u-sidebar));
+		opacity: 0;
+		content: "";
 		animation: pulse 1.2s ease-in-out infinite;
 	}
 }
@@ -605,10 +619,16 @@
 		opacity: 1;
 	}
 
-	:is(.projectRow > :first-child):is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open]))
-		.headEnd
-		> :is(:last-child, .age:has(+ .news:last-child)) {
-		opacity: 0;
+	/* What is in the line takes it as a value: after a `:has()` there, a rule that ends on what no class names would have the
+	 * page styled anew with each element that comes in. */
+	:is(.projectRow > :first-child):is(:hover, :has(:focus-visible), [data-popup-open], :has([data-popup-open])) {
+		--rail-gives-way: 1;
+	}
+
+	@container style(--rail-gives-way: 1) {
+		.projectRow > :first-child .headEnd > :is(:last-child, .age:has(+ .news:last-child)) {
+			opacity: 0;
+		}
 	}
 }
 
@@ -793,17 +813,37 @@
 	--dot: var(--semantic-color-text-negative);
 }
 
+/* As the squares' pulse: half its colour and half the row's at the height of it. The dot stays whole beneath, so the line
+ * doesn't show through. */
 @media (prefers-reduced-motion: no-preference) {
-	:is(.dot, .presence):is([data-state="working"], [data-state="testing"], [data-state="starting"]),
-	.workingDot[data-working]::before {
+	.dot:is([data-state="working"], [data-state="testing"], [data-state="starting"]):not(.presence),
+	.workingDot[data-working] {
+		position: relative;
+	}
+
+	:is(.dot, .presence):is([data-state="working"], [data-state="testing"], [data-state="starting"])::after,
+	.workingDot[data-working]::after {
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: var(--row, var(--u-sidebar));
+		opacity: 0;
+		content: "";
 		animation: pulse 1.2s ease-in-out infinite;
+	}
+
+	/* In the middle of its box, where the dot is. */
+	.workingDot[data-working]::after {
+		inset: auto;
+		inline-size: 0.4375rem;
+		block-size: 0.4375rem;
+		border-radius: 0.125rem;
 	}
 }
 
-/* Its colour alone: the line must not show through. */
 @keyframes pulse {
 	50% {
-		background: color-mix(in oklab, var(--dot) 50%, var(--row, var(--u-sidebar)));
+		opacity: 0.5;
 	}
 }
 
@@ -1216,7 +1256,7 @@
 		min-block-size: calc(2 * var(--u-cell));
 	}
 
-	.projectRow:has(.under) > :first-child {
+	.projectRow > :first-child:has(~ .under) {
 		min-block-size: calc(2.5 * var(--u-cell) - var(--fact) - var(--pad));
 	}
 

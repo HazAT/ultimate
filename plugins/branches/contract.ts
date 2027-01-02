@@ -46,6 +46,11 @@ const BranchName = str({ min: 1, max: 200 });
 const Minutes = int({ min: 1, max: 600 });
 /** Files relative to a folder (`shared/handed.ts`). */
 export const Files = arr(str({ min: 1, max: PATH_MAX }), { max: FILES_MAX });
+/**
+ * Tools a project's agents get beside what they always have: groups and single tools by the names agents call them
+ * (`mcp__acme`, `mcp__acme__web_search`), as `ultimate.crew` gives them.
+ */
+export const Tools = arr(str({ min: 1, max: 200, pattern: "^[a-z][A-Za-z0-9_]*__[A-Za-z0-9_]+$" }), { max: 50 });
 
 /** How long a check may run where its owner set no limit, in minutes. */
 export const CHECK_MINUTES = 30;
@@ -109,6 +114,8 @@ export const RepositorySettings = obj({
 	after: str(),
 	/** Files every coordinator gets whole in its context, read from its folder before each turn, relative to it. */
 	files: arr(str()),
+	/** Tools the project's agents get beside what they always have (`Tools`). */
+	tools: arr(str()),
 	background: Background,
 });
 export type RepositorySettings = Static<typeof RepositorySettings>;
@@ -125,6 +132,7 @@ export const SettingName = oneOf(
 	"preview",
 	"after",
 	"files",
+	"tools",
 	"background",
 );
 export type SettingName = Static<typeof SettingName>;
@@ -421,6 +429,7 @@ const SETTINGS = {
 	preview: opt(str({ max: 4_000 })),
 	after: opt(str({ max: 4_000 })),
 	files: opt(Files),
+	tools: opt(Tools),
 	/** What is left out stays. */
 	background: opt(
 		obj({
@@ -447,7 +456,7 @@ export type ListsBefore = Static<typeof ListsBefore>;
  * person's Use of This device at the project (checked on the server: a tick can't name another thing's).
  */
 export const RepositoryKind = branchesPlugin.thing("repository", {
-	version: 19, // rests
+	version: 20, // tools for the project's agents
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	// One per place.
@@ -473,6 +482,8 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 		mine: union([Branch, nul()]),
 		/** For a branch's own agents: the files it gets in its context, relative to its folder. */
 		files: arr(str()),
+		/** For the project's agents: the tools they get beside what they always have. */
+		tools: arr(str()),
 		/** The background checks' runs. */
 		background: BackgroundState,
 	},
@@ -550,6 +561,7 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 				"read",
 				"mine",
 				"files",
+				"tools",
 				"start",
 				"submit",
 				"conclude",
@@ -581,6 +593,17 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 
 /** Whether a session whose branch is `mine` is a coordinator with work of its own: it calls the tools for that directly. */
 export const isCoordinator = (mine: Branch | null) => mine !== null && mine.cleanup.state !== "done";
+
+/**
+ * The names a coordinator calls its own tools by: short, as Pi Roam's direct tools are. Behind code mode they are named
+ * under the kind (`agentTool(RepositoryKind.name, verb)`), as Pi Roam requires there.
+ */
+export const DIRECT = {
+	submit: "branch_submit",
+	conclude: "branch_conclude",
+	tell: "branch_tell",
+	preview: "branch_preview",
+} as const;
 
 export type RepositoryId = IdOf<typeof RepositoryKind>;
 export const RepositoryId = str<RepositoryId>();

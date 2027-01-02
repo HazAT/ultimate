@@ -297,6 +297,7 @@ export default defineFacet((host, self) => {
 					const { session: writes, schedule } = found;
 					return { writes, waits: schedule.kind === "answer" ? schedule.session : null };
 				},
+				wakes: (args, ctx) => store.wakes(args, ctx),
 				read: async (kept, ctx) => (await store.byKey({ key: keyOf(kept) }, ctx))?.automation ?? null,
 				pause: async (kept, ctx) => {
 					const found = await store.byKey({ key: keyOf(kept) }, ctx);
@@ -320,6 +321,8 @@ export default defineFacet((host, self) => {
 				},
 				// Version 6 only added a look to `ensure`.
 				5: { methods: { ensure: { args: same, result: same } } },
+				// Version 7 only added `wakes`.
+				6: { methods: {} },
 			},
 		},
 	);

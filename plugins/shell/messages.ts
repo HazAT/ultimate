@@ -53,8 +53,8 @@ export const messages = shellPlugin.messages({
 		concluded: "concluded",
 		kept: "kept",
 		newChatWith: (name: string) => `New chat with ${name}`,
-		specialistFault: "its file can't be used",
-		specialistGone: "no longer in the repository",
+		specialistFault: "can't be used as it is",
+		specialistGone: "starts no new chats",
 		more: (count: number) => `+${count} more`,
 		fewer: "fewer",
 		notAvailable: "Not available",
@@ -113,7 +113,7 @@ export const messages = shellPlugin.messages({
 		waitForYou: (count: number) => `${count} ${count === 1 ? "waits" : "wait"} for you`,
 		ultimateWorks: "Ultimate working",
 		landerWorks: "landing",
-		backgroundFailed: "background failed",
+		backgroundFailed: "background checks failed",
 		coordinatorsWork: (count: number) =>
 			count === 0 ? "" : `${count} ${count === 1 ? "coordinator" : "coordinators"} working`,
 		specialistsWork: (count: number) =>
@@ -206,8 +206,8 @@ export const messages = shellPlugin.messages({
 		concluded: "abgeschlossen",
 		kept: "behalten",
 		newChatWith: (name: string) => `Neuer Chat mit ${name}`,
-		specialistFault: "Datei nicht zu gebrauchen",
-		specialistGone: "nicht mehr im Repository",
+		specialistFault: "so nicht zu gebrauchen",
+		specialistGone: "beginnt keine neuen Chats",
 		more: (count: number) => `+${count} weitere`,
 		fewer: "weniger",
 		notAvailable: "Nicht verfügbar",
@@ -268,7 +268,7 @@ export const messages = shellPlugin.messages({
 		waitForYou: (count: number) => `${count} ${count === 1 ? "wartet" : "warten"} auf dich`,
 		ultimateWorks: "Ultimate arbeitet",
 		landerWorks: "landet",
-		backgroundFailed: "Hintergrund gescheitert",
+		backgroundFailed: "Hintergrundprüfungen gescheitert",
 		coordinatorsWork: (count: number) =>
 			count === 0 ? "" : `${count} ${count === 1 ? "Koordinator arbeitet" : "Koordinatoren arbeiten"}`,
 		specialistsWork: (count: number) =>

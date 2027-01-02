@@ -1,7 +1,16 @@
 // The page's side: the project's agents, the tools' switches in Settings, the test tool's card, how a run ended, and the card a
 // side chat or a specialist's chat starts with.
 import { agentTool, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CheckRow, CodeText, GroupIcon, pageHold, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	CheckRow,
+	CodeText,
+	GroupIcon,
+	pageHold,
+	requestForm,
+	thingPage,
+	useMessages,
+	WarningIcon,
+} from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
 	type CardCall,
@@ -29,10 +38,12 @@ import { LinkedCard, LinkLineCard, PlainLinked, PlainLinkLine } from "./linked-v
 import { messages } from "./messages.ts";
 import { PassedCard, PlainPassed } from "./passed-view.tsx";
 import { crewPlugin } from "./plugin.ts";
-import { PASS_ON } from "./prompt.ts";
+import { DIRECT_TEST, PASS_ON } from "./prompt.ts";
 import { useDrawn } from "./running-view.tsx";
 import { DRAFT, HandedOver } from "./side.ts";
 import { draftCard, HandedOverCard, HandOff, PlainHandedOver, SideStart } from "./side-view.tsx";
+import { StoppedAgentsDescription, StoppedAgentsForm } from "./stopped-card.tsx";
+import { StoppedAgents } from "./stopped-request.ts";
 
 const FAMILY = ["family", "own"] as const;
 const broken = saying(messages.message("broken"));
@@ -43,6 +54,11 @@ const OwnFamilies = guarded<ComponentProps<typeof FamiliesMake>>("the project's 
 export default defineFacet((host, self) => {
 	crossingParts(host, self);
 	self.contribute(Translations, messages.translations);
+	requestForm(self, StoppedAgents, guarded("the card of stopped agents", StoppedAgentsForm, broken), {
+		icon: WarningIcon,
+		title: messages.message("stoppedTitle"),
+		description: StoppedAgentsDescription,
+	});
 	switchesPage(self, CrewToolsKind, {
 		title: messages.message("kindTitle"),
 		icon: GroupIcon,
@@ -72,7 +88,8 @@ export default defineFacet((host, self) => {
 		make: { component: OwnFamilies },
 		hiddenLine: messages.message("familiesHidden"),
 	});
-	toolCard(self, agentTool(CrewToolsKind.name, "test"), { describe });
+	// Direct for a coordinator, behind code mode for the others.
+	for (const name of [DIRECT_TEST, agentTool(CrewToolsKind.name, "test")]) toolCard(self, name, { describe });
 	composerPart(self, {
 		slot: "below",
 		part: crewPlugin.id("side-start"),

@@ -83,6 +83,7 @@ export function reads(
 					"preview",
 					"after",
 					"files",
+					"tools",
 					"background",
 				],
 			},

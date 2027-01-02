@@ -98,7 +98,7 @@ export function addressedIn(parts: readonly Part[]): Addressed | undefined {
 	return undefined;
 }
 
-/** How this project's own @ultimate is named behind @. */
+/** What finds every @ultimate behind @, whatever its project's name; this project's own is called so on its cards. */
 export const OWN_LABEL = "ultimate";
 
 /** A message's id, its page's choice: the same again is taken once. */

@@ -3,9 +3,11 @@
 import { relative, resolve } from "node:path";
 import {
 	allow,
+	arr,
 	type Caller,
 	type Ctx,
 	callerKeyOf,
+	checkValue,
 	constant,
 	defineFacet,
 	deny,
@@ -14,13 +16,17 @@ import {
 	invalid,
 	isChordError,
 	NO_TIME,
+	obj,
+	orderedEntries,
 	type PersonId,
 	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
+	str,
+	type TableItem,
 	until,
 	Workspace,
-	type WorkspaceId,
+	WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -52,6 +58,7 @@ import { AskStore, askIdOf, askRow, serveAsking } from "./asking.ts";
 import { type ChatsOf, SpecialistChats } from "./contract.chats.ts";
 import { ChatOwner, SpecialistsMove } from "./contract.server.ts";
 import { ChatSubject } from "./contract.subject.ts";
+import { type SuppliedSpecialist, SuppliedSpecialists } from "./contract.supply.ts";
 import {
 	Asked,
 	type AskedData,
@@ -80,7 +87,35 @@ const notHere = () =>
 		message: messages.message("notHere"),
 	});
 
+/** What a plugin supplies has to be this, checked at each contribution: its copy of the contract may be older, or wrong. */
+const Supplied = arr(obj({ project: WorkspaceId, name: str({ min: 1, max: 100 }), text: str() }));
+
 export default defineFacet((host, self) => {
+	// A contribution that isn't what the contract says counts for nothing, and one of a project and name that another plugin
+	// supplies too is left out, the first by plugin name kept: each is reported.
+	host.serve(SuppliedSpecialists, {
+		compose: (table, { report }) => {
+			const kept: TableItem<SuppliedSpecialist>[] = [];
+			for (const entry of table) {
+				const why = checkValue(Supplied, entry.value);
+				if (why !== undefined)
+					report({ message: `its specialists aren't as the contract says: ${why}`, plugins: [entry.plugin] });
+			}
+			const valid = table.filter(({ value }) => checkValue(Supplied, value) === undefined);
+			for (const item of orderedEntries(valid, (value) => value)) {
+				const taken = kept.find(
+					({ value }) => value.project === item.value.project && value.name === item.value.name,
+				);
+				if (taken === undefined) kept.push(item);
+				else
+					report({
+						message: `specialist ${item.value.name} is supplied twice for one project`,
+						plugins: [taken.plugin, item.plugin],
+					});
+			}
+			return kept;
+		},
+	});
 	serveStore(host);
 	serveFollowing(host);
 	serveAsking(host);
@@ -153,7 +188,10 @@ export default defineFacet((host, self) => {
 				const { project, id } = chat;
 				const known = (await store.known.all.page({}, ALL, ctx)).items;
 				const name = known.find((each) => each.project === project && each.id === id)?.is?.name ?? id;
-				return { project, id, name };
+				const set = (await store.models.all.page({}, ALL, ctx)).items.find(
+					(each) => each.project === project && each.id === id,
+				);
+				return { project, id, name, model: set?.model ?? null };
 			},
 		};
 	});
@@ -289,6 +327,14 @@ export default defineFacet((host, self) => {
 								.sort((a, b) => (a.is?.name ?? a.id).localeCompare(b.is?.name ?? b.id));
 						},
 					),
+				by: self.derive([homes, known], ([{ rows: places }, { rows }]) => {
+					const project = places.find((each) => each.thing === thing)?.project;
+					// A guest of one chat sees none, as of models.
+					if (caller.kind === "person" && workspace !== project) return {};
+					return Object.fromEntries(
+						rows.flatMap((row) => (row.project === project && row.by !== "" ? [[row.id, row.by]] : [])),
+					);
+				}),
 				models: self.derive(
 					[homes, self.liveQuery(store.models.all, {}, { first: ALL })],
 					([{ rows: places }, { rows }]) => {
@@ -483,7 +529,8 @@ async function asking(
 	const subject = subjectOf(asked);
 	if (id === chat.id) throw refused("that is you: ask another specialist");
 	const { is, gone } = await knownAt(project, id, root);
-	if (is === null || gone === 1) throw refused(`${id} is not in the repository now`);
+	if (is === null || gone === 1)
+		throw refused(`${id} is not there now: no file in the repository and no plugin gives it`);
 	const { name } = is;
 	const key = `${from}:${call}`;
 	const store = await root.get(AskStore, {});
@@ -699,7 +746,7 @@ async function madeChat(
 ): Promise<SessionId> {
 	const { is, gone } = await knownAt(project, id, root);
 	if (is === null || gone === 1)
-		throw invalid("args", `specialists: ${id} is not in the repository now`, {
+		throw invalid("args", `specialists: ${id} is not there now: no file in the repository and no plugin gives it`, {
 			message: messages.message("noChats"),
 		});
 	const store = await root.get(SpecialistsStore, {});

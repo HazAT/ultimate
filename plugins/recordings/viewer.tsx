@@ -33,7 +33,9 @@ export function RecordingLook({ subject, where, origin, ended }: LookProps<Recor
 			})),
 		[subject, t],
 	);
-	useEffect(() => handle.open({ pictures, index: 0 }, origin), [handle, pictures, origin]);
+	useEffect(() => {
+		handle.open({ pictures, index: 0 }, origin);
+	}, [handle, pictures, origin]);
 	const closed = useCallback(() => ended("closed"), [ended]);
 	return (
 		<ImageViewer.Root

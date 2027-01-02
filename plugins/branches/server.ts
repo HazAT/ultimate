@@ -29,6 +29,7 @@ import { agentsOf } from "../shared/agents.ts";
 import { isClosed } from "../shared/closed.ts";
 import { repositoryAt } from "../shared/git.ts";
 import { insidePath } from "../shared/handed.ts";
+import { sweepScratch } from "../shared/scratch.ts";
 import { nameOf } from "./asking.ts";
 import { removeBackground } from "./background.ts";
 import { answered, conclude, isProject, seenBranch, start, submit, tell, wait } from "./branches.ts";
@@ -85,6 +86,7 @@ const DEFAULTS = {
 	preview: "",
 	after: "",
 	files: [],
+	tools: [],
 	background: NO_BACKGROUND,
 };
 /** More than there are settings. */
@@ -92,6 +94,8 @@ const MANY = 20;
 const NONE: RepositorySettings = { ...DEFAULTS, folder: "", target: "" };
 
 export default defineFacet((host, self) => {
+	// What a crash or a worktree removed by hand left of worktrees' scratch folders.
+	void sweepScratch().catch((error) => console.warn("ultimate.branches: sweeping scratch folders:", error));
 	serveStore(host);
 	serveOwners(host);
 	serveSight(host);
@@ -136,6 +140,7 @@ export default defineFacet((host, self) => {
 				changed: () => self.derive([changed], ([{ rows }]) => rows),
 				target: () => self.derive([settings], ([{ rows }]) => rows[0]?.target ?? ""),
 				files: () => self.derive([settings], ([{ rows }]) => rows[0]?.files ?? []),
+				tools: () => self.derive([settings], ([{ rows }]) => rows[0]?.tools ?? []),
 				background: () =>
 					self.derive(
 						[settings, runs, landed],
@@ -322,7 +327,7 @@ async function usesDevice(
 /** The settings given, as stored; throws what git or the disk says about one that can't work in `folder`. */
 async function checked(
 	folder: string,
-	{ checks, worktrees, files, background, ...given }: Omit<RepositoryInput, "folder">,
+	{ checks, worktrees, files, tools, background, ...given }: Omit<RepositoryInput, "folder">,
 	before: Background = NO_BACKGROUND,
 ) {
 	if (given.target !== undefined) await checkBranch(folder, given.target);
@@ -343,6 +348,7 @@ async function checked(
 				}),
 		// Not looked for in `folder`: a coordinator's worktree may have them where the folder doesn't (setup makes them).
 		...(files === undefined ? {} : { files: [...new Set(files.map(insidePath))] }),
+		...(tools === undefined ? {} : { tools: [...new Set(tools)] }),
 		...(worktrees === undefined ? {} : { worktrees: worktrees && (await folderAt(worktrees)) }),
 	};
 }
