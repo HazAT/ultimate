@@ -33,10 +33,14 @@ export async function makeUltimate(w: World): Promise<SessionId> {
 }
 
 /** Opens the world: the plugins a git repository, a project on it, and its @ultimate at rest. */
-export async function open(): Promise<void> {
+export const open = () => openWith(() => []);
+
+/** The same, with the further plugin folders `more` makes in the world's base before the server starts. */
+export async function openWith(more: (base: string) => readonly string[]): Promise<void> {
 	w = new World();
 	const settings = { folder: "" };
-	await w.open([`BASE='${w.base}'; ${HOLD}`], settings, (all) => {
+	await w.open([`BASE='${w.base}'; ${HOLD}`], settings, (given) => {
+		const all = [...given, ...more(w.base)];
 		plugins = all[0]!;
 		folder = dirname(plugins);
 		settings.folder = folder;

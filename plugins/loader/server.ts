@@ -71,6 +71,9 @@ const AGAIN = 60_000;
 const TOLD = 20_000;
 /** Ultimate's core plugin: where it runs from stands for all of Ultimate. */
 const CORE = "ultimate.agent";
+
+/** Whether the plugin in `dir` is in repository `folder`: below it, or at its top. */
+const holds = (folder: string, dir: string) => dir === folder || dir.startsWith(folder + sep);
 /** The project whose repository holds `CORE` here, as the last look for repositories found it. */
 let builder: WorkspaceId | null = null;
 export const Loaded = loaderPlugin.table("loaded", {
@@ -200,11 +203,12 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		const pluginsIn = (folder: string) => {
 			const rows = runtime.value.plugins
 				.rows()
-				.all.filter((row) => row.origin !== "earendil" && row.dir.startsWith(folder + sep));
+				.all.filter((row) => row.origin !== "earendil" && holds(folder, row.dir));
 			return {
 				dirs: new Map<string, string>(rows.map(({ plugin, dir }) => [plugin, dir])),
 				names: new Map<string, string>(rows.map((row) => [row.plugin, row.manifest?.name ?? row.plugin])),
-				roots: [...new Set(rows.map(({ dir }) => dirname(dir)))],
+				// A plugin at the top of its repository has it for its root: the folder above is none of the repository's.
+				roots: [...new Set(rows.map(({ dir }) => (dir === folder ? folder : dirname(dir))))],
 				tops: topsOf(
 					folder,
 					rows.map(({ dir }) => dir),
@@ -233,7 +237,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			known = now.found.filter(({ folder }) => existsSync(folder) && pluginsIn(folder).names.size > 0);
 			const core = runtime.value.plugins.rows().all.find((row) => row.manifest?.name === CORE);
 			// The innermost, where one repository lies in another.
-			const holding = known.filter(({ folder }) => core?.dir.startsWith(folder + sep));
+			const holding = known.filter(({ folder }) => core !== undefined && holds(folder, core.dir));
 			builder = holding.sort((a, b) => b.folder.length - a.folder.length)[0]?.project ?? null;
 			ended = [ended[1], since];
 			return known;
@@ -253,17 +257,17 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		const elsewhereOf = async (folder: string, { dirty }: PluginMarks, installing = false) => {
 			const others = runtime.value.plugins
 				.rows()
-				.all.filter((row) => dirty.includes(row.plugin) && !row.dir.startsWith(folder + sep));
+				.all.filter((row) => dirty.includes(row.plugin) && !holds(folder, row.dir));
 			const landed: string[] = [];
 			for (const source of known ?? [])
 				if (
-					others.some(({ dir }) => dir.startsWith(source.folder + sep)) &&
+					others.some(({ dir }) => holds(source.folder, dir)) &&
 					(await committed(source)) &&
 					(installing || (await lacking(pluginsIn(source.folder).tops)).length === 0)
 				)
 					landed.push(source.folder);
 			const edited = others
-				.filter(({ dir }) => !landed.some((other) => dir.startsWith(other + sep)))
+				.filter(({ dir }) => !landed.some((other) => holds(other, dir)))
 				.map((row) => `${row.manifest?.name ?? row.plugin} (${row.dir})`);
 			return { edited, landed };
 		};
@@ -506,7 +510,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				: [];
 			const touched = new Set((changed ?? []).map((path) => path.split("/")[0] ?? ""));
 			const plugins = [...dirs]
-				.filter(([, dir]) => touched.has(basename(dir)))
+				.filter(([, dir]) => (dir === folder ? touched.size > 0 : touched.has(basename(dir))))
 				.map(([plugin]) => names.get(plugin)!);
 			return { commits, plugins: touched.has("shared") ? [...plugins, "shared"] : plugins };
 		};
