@@ -4,7 +4,8 @@
 //
 // The change is all that differs from where this checkout left `roam`, uncommitted and new files too. Both landers check a
 // detached worktree of the repository on `roam` with the branch merged or fast-forwarded, before `roam` moves, so there it is
-// exactly what lands. (The first parent of HEAD would be wrong after a fast-forward.)
+// exactly what lands. (The first parent of HEAD would be wrong after a fast-forward.) A clone without a branch `roam` of its own
+// (`gh pr checkout`, a clone of another default branch) goes by `origin`'s or `upstream`'s; only where none is there it is `*`.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -36,7 +37,11 @@ function reach(name) {
 
 try {
 	const head = git("rev-parse", "HEAD").trim();
-	const bases = lines(git("merge-base", "--all", "HEAD", "refs/heads/roam"));
+	const roam = ["refs/heads/roam", "refs/remotes/origin/roam", "refs/remotes/upstream/roam"].find((ref) =>
+		lines(git("for-each-ref", "--format=%(refname)", ref)).includes(ref),
+	);
+	if (roam === undefined) all("this checkout has no roam, neither its own nor origin's or upstream's");
+	const bases = lines(git("merge-base", "--all", "HEAD", roam));
 	if (bases.length !== 1) all("this checkout has no single point where it left roam");
 	const changed = [
 		...lines(git("diff", "--name-only", "--no-renames", "-z", bases[0])),
