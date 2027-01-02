@@ -21,7 +21,7 @@ const TOOLS: readonly (readonly [RegExp, Category])[] = [
 	[/web_search$/, "search"],
 	[/^(edit|write)$/, "edit"],
 	[/^(crew_test|ultimate__crew__tools__test)$/, "test"],
-	[/^(branch_(submit|tell|conclude)|ultimate__branches__repository__conclude)$/, "update"],
+	[/^(branch|ultimate__branches__repository)_+(submit|tell|conclude)$/, "update"],
 	[/^(pi__subagents__|ultimate__branches__)/, "agent"],
 	[/^pi__agent_to_agent__/, "update"],
 	[/^codemode$/, "script"],
