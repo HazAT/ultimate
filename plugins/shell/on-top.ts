@@ -4,10 +4,10 @@
 // up, so that the eye can follow the row that was pressed. Who doesn't want the order to change turns that off in their settings: then
 // all stand by name, and the pressed row stays where it is.
 import { nul, union, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
-import { useHeld, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useKnown } from "./known.ts";
 import { shellPlugin } from "./plugin.ts";
 import { OnTop } from "./preferences.ts";
 
@@ -49,7 +49,6 @@ function useHere(projects: ReadonlyMap<WorkspaceId, Activity> | undefined): Here
 	return { project: found?.[0], shown: path.at(-1) };
 }
 
-const CURRENT = ["current"] as const;
 const BY_NAME: readonly WorkspaceId[] = [];
 
 type Placed = {
@@ -81,7 +80,7 @@ export function useOrder(
 	projects: ReadonlyMap<WorkspaceId, Activity> | undefined,
 	rail: RefObject<HTMLElement | null>,
 ): Placed {
-	const on = useChoice();
+	const on = useKnown(OnTop);
 	const [order, setOrder] = useState<Order>();
 	const { project: here, shown } = useHere(projects);
 	const [last, setLast] = usePageSlot(LastProject);
@@ -178,20 +177,6 @@ function keepInPlace(rail: HTMLElement, from: Places): void {
 	const top = project && from.get(project)?.top;
 	if (project === null || scroller === null || top == null) return;
 	scroller.scrollTop += project.getBoundingClientRect().top - top;
-}
-
-/** Whether this person wants it; `undefined` until that is known, and then the last answer while the connection comes back. */
-function useChoice(): boolean | undefined {
-	const hold = useHeld(MyPreferences, { key: OnTop.name }, CURRENT);
-	const last = useRef<boolean>(undefined);
-	const on =
-		hold.kind === "ready"
-			? readPreferenceValue(OnTop, hold.held.data.current)
-			: (last.current ?? (hold.kind === "loading" ? undefined : OnTop.default));
-	useLayoutEffect(() => {
-		last.current = on;
-	});
-	return on;
 }
 
 type Places = ReadonlyMap<Element, { readonly top: number; readonly height: number }>;
