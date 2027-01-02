@@ -15,6 +15,7 @@ import {
 	ErrorLine,
 	NeurologyIcon,
 	OpenInNewIcon,
+	RestartAltIcon,
 	type Target,
 	useAction,
 	useHeld,
@@ -28,7 +29,7 @@ import { usePluginInfo } from "@earendil-works/pi-roam/v1/web/kit";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { EntryRendererProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { StandingKind } from "../agent/contract.ts";
+import { type FreshData, StandingKind } from "../agent/contract.ts";
 import { about, short, tokensIn } from "../shared/figures.ts";
 import { splitHanded } from "../shared/handed.ts";
 import { CapIcon, MailIcon } from "../shared/icons.tsx";
@@ -109,6 +110,43 @@ export function HandoffCard({ task, committed, session, conversation }: Props) {
 	);
 }
 
+/**
+ * Where @ultimate's own chat started afresh: drawn as the card a chat starts with, in @ultimate's purple, with the handoff
+ * it wrote for itself, folded, in the place of a brief. Everything above it is out of its context.
+ */
+export function FreshCard({ entry, committed, session, conversation }: EntryRendererProps<FreshData>) {
+	const { t } = useMessages(messages);
+	const at = committed?.model?.[0]?.timestamp;
+	const { handoff } = entry.data;
+	return (
+		// Framed as the handoff card wherever that is (`data-ultimate-handoff`).
+		<div className={styles.handoff} data-ultimate-fresh="" data-ultimate-handoff="">
+			<SectionCard className={styles.card}>
+				<SectionHead>
+					<span className={styles.sign}>
+						<RestartAltIcon />
+					</span>
+					<span className={styles.title}>{t("fresh")}</span>
+					<span className={styles.wide}>· {t("freshAbove")}</span>
+					{at === undefined ? null : <span>· {t("when", at)}</span>}
+				</SectionHead>
+				<StartedWith after={committed?.id} conversation={conversation} handoff session={session}>
+					<Section
+						detail={`· ${t("freshOwn")}`}
+						end={<Tokens count={tokensIn(handoff.length)} />}
+						Icon={MailIcon}
+						label={t("handoff")}
+					>
+						<div className={styles.brief}>
+							<Markdown text={handoff} />
+						</div>
+					</Section>
+				</StartedWith>
+			</SectionCard>
+		</div>
+	);
+}
+
 /** A file that isn't Markdown, shown as it is. */
 const fenced = (text: string) => {
 	const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(([marks]) => marks.length + 1)));
@@ -152,14 +190,20 @@ export function StartCard({ session, conversation, head, way, about, hue, own, d
 
 /**
  * What the agent started with: its system prompt's sections, its tools and skills, the project memory, what `children`
- * add, and how large its context was at the first answer, counted from the entry `after` on (`null`: from the start).
+ * add, and how large its context was at the first answer, counted from the entry `after` on (`null`: from the start), with
+ * a brief or a `handoff`.
  */
 function StartedWith({
 	session,
 	conversation,
 	after,
+	handoff = false,
 	children,
-}: Conversing & { readonly after: EntryRecord["id"] | null | undefined; readonly children?: ReactNode }) {
+}: Conversing & {
+	readonly after: EntryRecord["id"] | null | undefined;
+	readonly handoff?: boolean;
+	readonly children?: ReactNode;
+}) {
 	const first = useFirstAnswer(session, conversation, after);
 	return (
 		<>
@@ -167,7 +211,11 @@ function StartedWith({
 			<Memory session={session} />
 			{children}
 			<div className={styles.foot}>
-				<ContextAtStart first={first} fromStart={after === null} session={session} />
+				<ContextAtStart
+					first={first}
+					session={session}
+					with={after === null ? "contextCountedFirst" : handoff ? "contextCountedHandoff" : "contextCounted"}
+				/>
 			</div>
 		</>
 	);
@@ -506,10 +554,10 @@ function useFirstAnswer(
 function ContextAtStart(props: {
 	readonly first: ReturnType<typeof useFirstAnswer>;
 	readonly session: SessionId;
-	/** Counted with the chat's first message, not with a brief. */
-	readonly fromStart: boolean;
+	/** What it was counted with: the chat's first message, a brief or a handoff. */
+	readonly with: "contextCountedFirst" | "contextCounted" | "contextCountedHandoff";
 }) {
-	const { first, session, fromStart } = props;
+	const { first, session } = props;
 	const { t, locale } = useMessages(messages);
 	const models = useSessionModels(session, "own");
 	if (first === undefined) return null;
@@ -529,7 +577,7 @@ function ContextAtStart(props: {
 			detail={
 				<>
 					{t("contextTokens", short(promptOf(first), locale), size)}
-					<span className={styles.wide}> · {t(fromStart ? "contextCountedFirst" : "contextCounted")}</span>
+					<span className={styles.wide}> · {t(props.with)}</span>
 				</>
 			}
 			label={t("contextAtStart")}

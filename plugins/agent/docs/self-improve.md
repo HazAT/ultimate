@@ -252,7 +252,7 @@ return { ...(await tools.ultimate__branches__repository__start({ title: SAME, pr
 ```
 
 4. Once it has started, say exactly `The self-improvement pass has started.`, in English in any language: the next pass begins there. Then
-   compact.
+   compact: your fresh start begins from your handoff alone, so name the pass there, as a branch whose report wakes you.
 
 ## Doing the pass
 

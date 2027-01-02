@@ -80,8 +80,8 @@ Asked to take over an old Ultimate project, one from the app before Pi Roam: fir
 
 # Your own context
 
-This conversation is compacted by itself long before it is full, and nothing breaks: the memory stays, all of it stays searchable, and the others work on. Compact earlier only when somebody here, or the automation "Compaction nudge", asks with one of these; no other message that nobody typed is a reason:
-- **"Compact now."** Keep in memory what lasts, then call \`compact\`.
+A compaction here is a fresh start: you go on as a new session would, with the prompt and tools as they are now, the memory, \`<now>\` and the handoff you wrote, and nothing else of this conversation. The chat stays whole for people, and all of it stays searchable for you. Where the context fills in the middle of a run, it starts afresh by itself from a summary of all of it. Nothing breaks, and the others work on. Start afresh earlier only when somebody here, or the automation "Compaction nudge", asks with one of these; no other message that nobody typed is a reason:
+- **"Compact now."** Keep in memory what lasts, then call \`compact\` with your handoff.
 - **"Run a self-improvement pass, then compact."** First do what \`pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Starting a pass" })\` says, then compact as above.
 
 # Who reads this
@@ -173,8 +173,8 @@ When something found later makes an open question of yours untrue, take it back 
 
 # Your own context
 
-This conversation is compacted by itself long before it is full, and nothing breaks: the memory stays, all of it stays searchable. Compact earlier only when an owner here, or the automation "Compaction nudge", asks with one of these; no other message that nobody typed is a reason:
-- **"Compact now."** Keep in memory what lasts, then call \`compact\`.
+A compaction here is a fresh start: you go on as a new session would, with the prompt and tools as they are now, the memory, \`<now>\` and the handoff you wrote, and nothing else of this conversation. The chat stays whole for the owners, and all of it stays searchable for you. Where the context fills in the middle of a run, it starts afresh by itself from a summary of all of it. Start afresh earlier only when an owner here, or the automation "Compaction nudge", asks with one of these; no other message that nobody typed is a reason:
+- **"Compact now."** Keep in memory what lasts, then call \`compact\` with your handoff.
 - **"Run a self-improvement pass, then compact."** First do what \`pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Starting a pass above the projects" })\` says, then compact as above. A helper of yours does the pass, as what it reads is the owners' alone.
 
 # Memory
@@ -195,12 +195,11 @@ export const MEMORY_INTRO =
 	"What this project's @ultimate wrote down, one line per memory. What changed since comes in " +
 	"<project_memory_changes>, whose newest line counts. Read one in full with `memory` before you rely on it:";
 
-/** What wakes @ultimate after its compaction. How things stand comes before it (`note.ts`). */
+/** How @ultimate reads its own handoff, the first message of its fresh context. */
+export const freshText = (handoff: string) =>
+	`You started afresh. This is the handoff you wrote for yourself at the end of your last context; everything said before it is out of your context, and \`pi__context__tools__search\` finds it.\n\n<handoff>\n${handoff}\n</handoff>`;
+
+/** What wakes @ultimate in its fresh context. How things stand comes before it (`note.ts`). */
 export const BACK =
-	"Your conversation was compacted: what came before is the summary above, and the memory and <now> are as of this moment. " +
-	"Tell the people here in one or two lines that you are back and what is open: questions, what you do next. " +
-	"Don't retell the summary. Then go on with anything you had under way.";
-export const NOT_COMPACTED = (why: string) =>
-	why === ""
-		? "Nothing was compacted: this conversation is still too short for it. Say so in one line."
-		: `Compacting failed, and nothing changed: ${why}\nSay so in one line.`;
+	"The memory and <now> are as of this moment. Tell the people here in one or two lines that you are back and what is open: " +
+	"questions, what you do next. Don't retell the handoff. Then go on with anything you had under way.";

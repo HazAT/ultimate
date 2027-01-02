@@ -48,8 +48,9 @@ export function followFullness({ session, harness, settings, run }: Sources, con
 		const key = `${model?.provider}/${model?.model}`;
 		const window = windows.get(key);
 		if (window === undefined) return undefined;
-		const { enabled, reserveTokens, backgroundTokens } = policyOf(key, known, run.value);
-		const compactsAt = enabled ? Math.max(0, window - reserveTokens - backgroundTokens) : null;
+		const { enabled, reserveTokens } = policyOf(key, known, run.value);
+		// @ultimate's own conversation starts afresh at the blocking line alone: it declines one in the background.
+		const compactsAt = enabled ? Math.max(0, window - reserveTokens) : null;
 		return { tokens, window, compactsAt, askedAt: askedAtIn(view!, model?.model) };
 	};
 	/** One at a time, the newest last. */

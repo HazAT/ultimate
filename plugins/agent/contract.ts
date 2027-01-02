@@ -190,9 +190,16 @@ export type Note = {
 };
 export const NoteEntry = agentPlugin.entry<Note>("note");
 
-/** What wakes @ultimate once a compaction it started has ended: with a summary, or without one. */
+/** What woke @ultimate, in older chats, once a compaction it started had ended: with a summary, or without one. */
 export type BackData = { readonly compacted: boolean };
 export const BackEntry = agentPlugin.entry<BackData>("back");
+
+/**
+ * What wakes @ultimate once its own conversation started afresh, right after the reset that holds `handoff`, as @ultimate
+ * wrote it for itself: the first message of its new context.
+ */
+export type FreshData = { readonly handoff: string };
+export const FreshEntry = agentPlugin.entry<FreshData>("fresh");
 
 /**
  * A person's own words in another chat, which the server passed on to an @ultimate or to the Ultimate above all projects, as

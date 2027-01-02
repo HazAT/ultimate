@@ -1,0 +1,229 @@
+From d4dd7487e49691fbe9232072a2149c33d0723e39 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Sat, 2 Jan 2027 21:43:11 +0100
+Subject: [PATCH] feat(durable): a beforeCompact hook may ask for a fresh start
+
+A hook's { kind: "fresh" } has a compaction its generation owns summarize
+the whole context and place the summary with head "self": the run goes on
+in a new context that holds the summary alone, as after a handoff. A
+conversation-owned compaction goes on as without a decision, as entries may
+arrive after its tail until its summary is placed.
+
+Ultimate's @ultimate starts afresh at each compaction; where the context
+fills in the middle of a run, no plugin can make Durable keep nothing.
+---
+ packages/durable/docs/spec.md                 | 14 ++++++--
+ packages/durable/src/harness/compaction.ts    | 20 ++++++-----
+ packages/durable/src/harness/types.ts         | 12 +++++--
+ packages/durable/src/index.ts                 |  1 +
+ .../durable/test/harness-compaction.test.ts   | 34 +++++++++++++++++++
+ 5 files changed, 68 insertions(+), 13 deletions(-)
+
+diff --git a/packages/durable/docs/spec.md b/packages/durable/docs/spec.md
+index 5fc0996ee6..2b3a1163df 100644
+--- a/packages/durable/docs/spec.md
++++ b/packages/durable/docs/spec.md
+@@ -3791,7 +3791,8 @@ interface CompactionHooks {
+   /**
+    * After range selection, before summarizing; the first decision wins. `entries` are the active entries the summary
+    * replaces, the head marker first, and `messages` their model context, the summarizer's source; `firstKept` is the
+-   * first entry kept verbatim.
++   * first entry kept verbatim. `fresh` summarizes the whole context and starts a new one with the summary, keeping
++   * nothing verbatim; only a compaction its generation owns takes it.
+    */
+   beforeCompact(
+     compaction: {
+@@ -3803,7 +3804,11 @@ interface CompactionHooks {
+     },
+     api: HookApi,
+     context: Context,
+-  ): HookResult<{ readonly kind: "decline" } | { readonly kind: "summary"; readonly summary: string }>;
++  ): HookResult<
++    | { readonly kind: "decline" }
++    | { readonly kind: "summary"; readonly summary: string }
++    | { readonly kind: "fresh" }
++  >;
+ }
+ ```
+ 
+@@ -6320,7 +6325,10 @@ Phases:
+   the task fails with `no_model`. With nothing to compact it completes with
+   `{}`. Otherwise the `beforeCompact` hooks (section 7.2) run with the
+   summarized entries and messages; the first decision wins. `{ kind: "decline" }` completes
+-  with `{}`, and `{ kind: "summary", summary }` is placed as below in the same commit. Without a
++  with `{}`, and `{ kind: "summary", summary }` is placed as below in the same commit. `{ kind: "fresh" }`,
++  for a compaction its generation owns, summarizes the whole context through the tail, and its summary is placed
++  with `head: "self"`: a new context that starts with it, as a handoff's reset does (nothing comes after the tail, as
++  the generation waits); a conversation-owned one goes on as without a decision. Without a
+   decision, one commit moves to `summarize` with attempt 1, the agent's model
+   and thinking level, the settings' stream options, the captured tail, and the
+   cut as `firstKept`.
+diff --git a/packages/durable/src/harness/compaction.ts b/packages/durable/src/harness/compaction.ts
+index 581d765ff6..cc5ecb77bc 100644
+--- a/packages/durable/src/harness/compaction.ts
++++ b/packages/durable/src/harness/compaction.ts
+@@ -29,6 +29,7 @@ import {
+ import { ensureProviderSessionId } from "./provider.ts";
+ import { admitSubmission } from "./submissions.ts";
+ import type {
++	CompactionDecision,
+ 	CompactionHooks,
+ 	CompactionPolicy,
+ 	CompactionReason,
+@@ -53,6 +54,8 @@ export type SummaryRequest = {
+ 	tail: EntryId;
+ 	/** First entry kept verbatim; the summary's `head`. */
+ 	firstKept: EntryId;
++	/** A hook's `fresh`: the whole context is summarized, and the summary starts a new one at itself. */
++	fresh?: true;
+ };
+ 
+ export type CompactionCheckpoint =
+@@ -138,15 +141,14 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint,
+ 				firstKept,
+ 				...(instructions === undefined ? {} : { instructions }),
+ 			};
+-			let decision:
+-				| { readonly kind: "decline" }
+-				| { readonly kind: "summary"; readonly summary: string }
+-				| undefined;
++			let decision: CompactionDecision | undefined;
+ 			await runtime.hooks.each("beforeCompact", async (hook) => {
+ 				if (decision === undefined) decision = await hook(compaction, runtime, context);
+ 			});
+ 			if (decision?.kind === "decline") return complete(runtime, context);
+ 			if (decision?.kind === "summary") return place(runtime, firstKept, decision.summary, context);
++			// Only where nothing comes after the tail until the summary is placed: the generation that owns it waits.
++			const fresh = decision?.kind === "fresh" && task.owner !== undefined;
+ 			const request: SummaryRequest = {
+ 				attempt: 1,
+ 				model: ref,
+@@ -154,18 +156,19 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint,
+ 				streamOptions: settings.stream,
+ 				tail: view.entries.reduce((tail, entry) => (entry.id > tail ? entry.id : tail), firstKept),
+ 				firstKept,
++				...(fresh ? { fresh } : {}),
+ 			};
+ 			await runtime.commit(() => ({ status: "running", checkpoint: { phase: "summarize", ...request } }), context);
+ 		},
+ 		summarize: async (task, runtime, context) => {
+ 			if (cutOffTooOften(task, runtime)) return failCutOff(runtime, task, context);
+ 			const { phase: _, ...request } = task.state.checkpoint;
+-			const { model: ref, thinkingLevel, streamOptions, tail, firstKept, attempt } = request;
++			const { model: ref, thinkingLevel, streamOptions, tail, firstKept, attempt, fresh } = request;
+ 			const model = runtime.models.getModel(ref.provider, ref.modelId);
+ 			if (model === undefined) return failNoModel(runtime, ref, context);
+ 			// The context at `tail` is immutable, so this is the range `select` chose.
+ 			const view = await runtime.context(runtime.conversationId, context, { at: tail });
+-			const cut = view.entries.findIndex((entry) => entry.id === firstKept);
++			const cut = fresh ? view.entries.length : view.entries.findIndex((entry) => entry.id === firstKept);
+ 			const now = runtime.now();
+ 			const messages: Message[] = [
+ 				{ role: "system", content: SUMMARIZATION_SYSTEM_PROMPT, timestamp: now },
+@@ -207,7 +210,8 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint,
+ 					message.usage,
+ 				);
+ 				const live = await tx.doc(LiveDoc, runtime.conversationId);
+-				if (summary !== undefined) return placeSummary(tx, runtime, current, live, firstKept, summary);
++				if (summary !== undefined)
++					return placeSummary(tx, runtime, current, live, fresh ? "self" : firstKept, summary);
+ 				if (retry) {
+ 					const status = compactionStatus(live, runtime.taskId);
+ 					if (status !== undefined) status.retry = { from, at: until, error: message.errorMessage ?? "" };
+@@ -460,7 +464,7 @@ async function placeSummary(
+ 	runtime: Runtime,
+ 	current: RunningTask<CompactionInput, CompactionCheckpoint, CompactionResult>,
+ 	live: Draft<LiveState>,
+-	firstKept: EntryId,
++	firstKept: EntryId | "self",
+ 	summary: string,
+ ): Promise<Next> {
+ 	removeCompactionStatus(live, runtime.taskId);
+diff --git a/packages/durable/src/harness/types.ts b/packages/durable/src/harness/types.ts
+index 8e3c511d1b..afb18dd1eb 100644
+--- a/packages/durable/src/harness/types.ts
++++ b/packages/durable/src/harness/types.ts
+@@ -1372,7 +1372,9 @@ export interface CompactionHooks {
+ 	/**
+ 	 * After range selection, before summarizing; the first decision wins. `entries` are the active entries the summary
+ 	 * replaces, the head marker first, and `messages` their model context, the summarizer's source; `firstKept` is the
+-	 * first entry kept verbatim.
++	 * first entry kept verbatim. `fresh` summarizes the whole context instead and places the summary as the start of a
++	 * new one, keeping nothing verbatim, as a handoff does; only a compaction its generation owns (a threshold or
++	 * overflow one) takes it, any other goes on as without a decision.
+ 	 */
+ 	beforeCompact(
+ 		compaction: {
+@@ -1384,5 +1386,11 @@ export interface CompactionHooks {
+ 		},
+ 		api: HookApi,
+ 		context: Context,
+-	): HookResult<{ readonly kind: "decline" } | { readonly kind: "summary"; readonly summary: string }>;
++	): HookResult<CompactionDecision>;
+ }
++
++/** A `beforeCompact` hook's decision. */
++export type CompactionDecision =
++	| { readonly kind: "decline" }
++	| { readonly kind: "summary"; readonly summary: string }
++	| { readonly kind: "fresh" };
+diff --git a/packages/durable/src/index.ts b/packages/durable/src/index.ts
+index ebfb3f6bc0..b8a93746ea 100644
+--- a/packages/durable/src/index.ts
++++ b/packages/durable/src/index.ts
+@@ -80,6 +80,7 @@ export type {
+ 	AgentChange,
+ 	AgentState,
+ 	AnyTask,
++	CompactionDecision,
+ 	CompactionHooks,
+ 	CompactionPolicy,
+ 	CompactionReason,
+diff --git a/packages/durable/test/harness-compaction.test.ts b/packages/durable/test/harness-compaction.test.ts
+index c969d4ccaf..c39ad0bf58 100644
+--- a/packages/durable/test/harness-compaction.test.ts
++++ b/packages/durable/test/harness-compaction.test.ts
+@@ -1138,6 +1138,40 @@ describe("blocking threshold compaction", () => {
+ 		await chat.harness.close(context);
+ 	});
+ 
++	it("starts a new context with the whole summary when a hook asks for a fresh one", async () => {
++		const chat = await open({ contextWindow: 1000 });
++		await history(chat);
++		chat.setup.settings.compaction = BLOCKING;
++		addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => ({ kind: "fresh" }) });
++		chat.faux.summaries.push(summary("FRESH"));
++		await turn(chat, text("u4", 200), "a4");
++		const marker = (await allEntries(chat.root)).find((record) => record.kind === "pi.compaction")!;
++		expect(marker.head).toBe(marker.id);
++		// The summarizer read all of it, u4 included; the request has the summary alone, then the answer's context.
++		const prompt = userText(chat.faux.summaryRequests[0]!.messages[1]);
++		expect(prompt).toContain("[User]: u3 ");
++		expect(prompt).toContain("[User]: u4 ");
++		const sent = chat.faux.agentRequests.at(-1)!.messages.filter((message) => message.role !== "system");
++		expect(sent.map(userText)).toEqual([userText(marker.model?.[0])]);
++		expect(userText(marker.model?.[0])).toContain("FRESH");
++		await chat.harness.close(context);
++	});
++
++	it("keeps the newest entries of a manual compaction whose hook asks for a fresh one", async () => {
++		const chat = await open();
++		await history(chat);
++		addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => ({ kind: "fresh" }) });
++		chat.faux.summaries.push(summary());
++		const outcome = await result(chat, await chat.root.compact(undefined, context));
++		const submissionId = outcome.status === "completed" ? outcome.result.submissionId : undefined;
++		await (await chat.harness.submission(submissionId!, context))!.wait(context);
++		const marker = (await allEntries(chat.root)).at(-1)!;
++		expect(marker.kind).toBe("pi.compaction");
++		expect(marker.head).not.toBe(marker.id);
++		expect((await chat.root.context(context)).messages.map(userText)).toContain(text("u3", 100));
++		await chat.harness.close(context);
++	});
++
+ 	// A failed compaction leaves a context it judged too large; sending it once filled a 1M window and got an empty
+ 	// `length` answer on every turn while the failure stayed invisible.
+ 	it("fails the run with the compaction's error, without a request, when its compaction fails", async () => {
+-- 
+2.56.1
+
