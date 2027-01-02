@@ -30,7 +30,7 @@ import { Table as Passes } from "../../crew/pass.ts";
 import { Given } from "../../crew/profile-server.ts";
 import { Table as Handoffs } from "../../crew/side-server.ts";
 import { Table as StoppedCards } from "../../crew/stopped-watch.ts";
-import { Boards, Rows as Goals } from "../../goals/store.ts";
+import { Boards, Rows as Goals, Grants, Watches } from "../../goals/store.ts";
 import { Loaded, Ran } from "../../loader/server.ts";
 import { Steps } from "../../setup/store.ts";
 import { Table as SpecialistAsks } from "../../specialists/asking.ts";
@@ -114,6 +114,8 @@ const RECORDED: Record<string, string> = {
 	"ultimate.crew.stopped-cards 1": "28eaa92979b89f1c",
 	"ultimate.goals.boards 1": "2e4284747f392777",
 	"ultimate.goals.goals 1": "76c1aebc046dae33",
+	"ultimate.goals.grants 1": "2b94321392072072",
+	"ultimate.goals.watches 1": "1b5c55a9b6af65f8",
 	"ultimate.loader.loaded 1": "ed950d99afd82b0e",
 	"ultimate.loader.ran 1": "1db7d38310cacf4e",
 	"ultimate.setup.steps 1": "729b0fa4c3ec0b65",
@@ -126,6 +128,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.specialists.memories 1": "416b392fe94ba3fc",
 	"ultimate.specialists.models 1": "0134d0cda681d2b0",
 	"ultimate.specialists.specialists 1": "44ba5628de0dc831",
+	"ultimate.specialists.specialists 2": "c7f73343026299f4",
 	"ultimate.stamp.devices 1": "c867736791b16f5a",
 	"ultimate.stamp.quiet 1": "f98e40cd15715690",
 	"ultimate.unread.marks 1": "1c6572b9be091ef4",
@@ -136,7 +139,23 @@ it("keeps every version of every table as it was recorded", () => {
 		...[Globals, Memories, Retired, Standings, Asks, Drafts, TodoTable, Runs, Cards, Rows, Spend],
 		...[Branches, Changes, Chats, Hues, Landings, Notes, Outputs, Previews, Repositories, Submissions],
 		BackgroundRuns,
-		...[Crossings, Links, Moved, Given, Handoffs, Passes, Reports, StoppedCards, Boards, Goals, Loaded, Ran, Steps],
+		...[
+			Crossings,
+			Links,
+			Moved,
+			Given,
+			Handoffs,
+			Passes,
+			Reports,
+			StoppedCards,
+			Boards,
+			Goals,
+			Grants,
+			Watches,
+			Loaded,
+			Ran,
+			Steps,
+		],
 		...[SpecialistAsks, Claims, Homes, SpecialistMemories, SpecialistModels, Specialists],
 		...[SpecialistChats, Marks, Quiet, Devices],
 	];

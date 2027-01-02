@@ -30,8 +30,10 @@ import {
 	takeBack,
 	underLock,
 } from "./asking.ts";
-import type { Check } from "./contract.ts";
+import type { AdvanceApproval } from "./contract.server.ts";
+import type { Check, WhoInput } from "./contract.ts";
 import { changesOf } from "./git.ts";
+import { peopleIn } from "./origin.ts";
 import { isOwner, othersNamed } from "./owners.ts";
 import { wordsOf } from "./reports.ts";
 import { LandingApproval, type LandingInput } from "./request.ts";
@@ -85,6 +87,8 @@ export type Waiting = Asked & {
 	readonly toolCall: string;
 	readonly title: string;
 	readonly startedBy: SessionId;
+	readonly startedAt: number;
+	readonly who: readonly WhoInput[] | null;
 	readonly askedBy: string;
 	readonly divergence: string;
 	/** See `LandingInput`. */
@@ -99,6 +103,8 @@ type ApprovalRows = {
 	look(ctx: Ctx<PiRoamPrincipal>): Promise<Waiting | undefined>;
 	/** The requests that count, of whichever submission of the branch waits now. */
 	open(ctx: Ctx<PiRoamPrincipal>): Promise<readonly RequestId[]>;
+	/** The owner who agreed beforehand to `waiting`'s landing (`AdvanceApprovals`); `undefined`: nobody did. */
+	beforehand(waiting: Waiting, ctx: Ctx<PiRoamPrincipal>): Promise<PersonId | undefined>;
 	/** Stores what was asked, and that it is about `target`. */
 	asked(approval: Approval, target: string, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	/** Hands it to the lander: `by` said yes to what `digest` names. */
@@ -145,6 +151,20 @@ async function step(
 		await rows.asked({ digest, requests: counts, by: NOBODY }, target, ctx);
 		await underLock(session, ctx, () => tidy(rows, session, host, ctx));
 		return true;
+	}
+	// Agreed to beforehand: that owner's yes, as if given on the card. Only before any card is out, so that no owner's answer
+	// can cross it; once one is, the cards are answered as always.
+	if (approval.requests.length === 0) {
+		const ahead = await rows.beforehand(waiting, ctx);
+		// Nobody else had a hand in it since its start: the owner agreed to their own goal's work, not to others' steering.
+		const steered = ahead === undefined ? null : await peopleIn(session, ctx);
+		const theirs = steered !== null && [...steered].every((one) => one === ahead);
+		if (ahead !== undefined && theirs && owners.includes(ahead) && (await isOwner(ahead, ctx))) {
+			await rows.approved(ahead, digest, ctx);
+			// The flag taken while this was stored: who follows the flags may have looked before.
+			if (!(await isOwner(ahead, ctx))) await rows.unsaid(ahead, ctx);
+			return true;
+		}
 	}
 	const missing = owners.filter((owner) => !counts.some((one) => one.owner === owner));
 	if (missing.length > 0) {
@@ -258,3 +278,16 @@ async function inputOf(waiting: Waiting, ctx: Ctx<PiRoamPrincipal>): Promise<Lan
 }
 
 const quoted = (path: string) => (/^[\w./-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`);
+
+/** The first owner whom one of `approvals` names for `branch`'s landings (`AdvanceApprovals`); `undefined`: none. */
+export async function beforehandOf(
+	approvals: readonly AdvanceApproval[],
+	branch: Parameters<AdvanceApproval>[0],
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<PersonId | undefined> {
+	for (const approves of approvals) {
+		const owner = await approves(branch, ctx);
+		if (owner !== undefined) return owner;
+	}
+	return undefined;
+}

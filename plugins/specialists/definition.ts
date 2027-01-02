@@ -16,6 +16,9 @@ export type Read = { readonly id: SpecialistId } & (
 	| { readonly is: null; readonly fault: Words }
 );
 
+/** What a file or a plugin says; `by`: the plugin, empty for a landed file. */
+export type Said = Read & { readonly by: string };
+
 export function specialistIn(file: LandedFile): Read {
 	const id = nameOf(file) as SpecialistId;
 	const said = readFile(file, read);

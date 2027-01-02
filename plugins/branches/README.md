@@ -38,7 +38,8 @@ on. **Save** sends only what was typed, so it takes back nothing that changed me
 ## Starting
 
 People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode. A branch's own session calls
-`submit`, `conclude`, `tell` and `preview` directly, under the same names; a script can still call them:
+`submit`, `conclude`, `tell` and `preview` directly, under short names as Pi Roam's own direct tools have (`branch_submit`, `branch_conclude`,
+`branch_tell`, `branch_preview`), which its scripts call too:
 
 | Tool | What it does |
 | --- | --- |
@@ -123,6 +124,9 @@ nobody but owners has a role any more. Look over a branch they had a hand in bef
 
 - Every owner gets the question in their Inbox, with the commit, the changed files, the divergence, the commands that will run and the push. The first
   answer counts. An Admin who is no owner isn't asked, and no agent can answer.
+- **A yes given beforehand:** another plugin may say that an owner agreed to a branch's landings in advance (`AdvanceApprovals` in `contract.server.ts`;
+  [Goals](../goals/README.md): an owner's hands-off goal, for its branches). It counts as that owner's answer on the card, for that very submission and only
+  while they are an owner. It is asked only before any card goes out: once cards are out, they are answered as always, and a new submission asks it again.
 - It names those who had a role and were no owners when it was asked. It also names the people whose own words, in the session that started the branch, were in the run that started it: typed, a card they answered, or passed on.
 - A yes covers this commit, target, checks, setup, push and `after`. If one of them changes, or the branch submits again, the question is asked anew.
 - A no goes back to the branch in the owner's words. No answer within a week counts as a no.

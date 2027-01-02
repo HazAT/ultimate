@@ -20,7 +20,9 @@ function answeredText(
 	const who = by === undefined ? name || "Somebody" : `${by.name}, standing in for ${name} who is hands-off,`;
 	const did = after === undefined ? `${who} answered` : `${who} answered ${AFTER[after]} (${gist(text, questions)})`;
 	const counts =
-		by === undefined ? "" : `\n\nThis is ${name}'s answer to your card, given in their place: go by it as by theirs.`;
+		by === undefined
+			? ""
+			: `\n\nThis is ${name}'s answer to your card, given in their place: go by it as by theirs. It answers the card for everybody it asked: ${name} left their project's goal to ${by.name} to decide, and whatever rule asked for this card, a person's yes included, is met by it. Don't ask anew.`;
 	const [only] = reply.answers;
 	if (questions.length === 1 && only !== undefined && reply.note === undefined)
 		return `${did}: ${[only.answer].flat().join(", ")}${counts}`;

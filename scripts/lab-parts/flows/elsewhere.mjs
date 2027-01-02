@@ -10,7 +10,7 @@ const codemode = (method, args) => ({
 });
 const bash = (command) => ({ calls: [{ name: "bash", args: { command } }] });
 const script = (...steps) => `SCRIPT ${JSON.stringify([...steps, { say: "Done." }])}`;
-const submit = codemode("submit", { divergence: "None" });
+const submit = { calls: [{ name: "branch_submit", args: { divergence: "None" } }] };
 
 /** The whole life of a branch on machine `where` (`container` or `remote`). */
 const life = async (t, where) => {

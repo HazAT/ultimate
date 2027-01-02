@@ -594,6 +594,17 @@ export const RepositoryKind = branchesPlugin.thing("repository", {
 /** Whether a session whose branch is `mine` is a coordinator with work of its own: it calls the tools for that directly. */
 export const isCoordinator = (mine: Branch | null) => mine !== null && mine.cleanup.state !== "done";
 
+/**
+ * The names a coordinator calls its own tools by: short, as Pi Roam's direct tools are. Behind code mode they are named
+ * under the kind (`agentTool(RepositoryKind.name, verb)`), as Pi Roam requires there.
+ */
+export const DIRECT = {
+	submit: "branch_submit",
+	conclude: "branch_conclude",
+	tell: "branch_tell",
+	preview: "branch_preview",
+} as const;
+
 export type RepositoryId = IdOf<typeof RepositoryKind>;
 export const RepositoryId = str<RepositoryId>();
 

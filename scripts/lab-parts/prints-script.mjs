@@ -103,7 +103,7 @@ export const PRINTS = [
 		match: /^The Designer needs to draw a cut through a part/m,
 		steps: () => [
 			{ calls: [bash("sleep 6 && printf 'console.log(\"section drawn\");\\n' > tools/section.mjs && git add -A && git commit -qm 'Draw a cut through a part' && git log --oneline | head -1")] },
-			{ calls: [{ name: "ultimate__branches__repository__submit", args: { divergence: "None" } }] },
+			{ calls: [{ name: "branch_submit", args: { divergence: "None" } }] },
 			{ say: "Submitted." },
 		],
 	},

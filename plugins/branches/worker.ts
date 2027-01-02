@@ -47,6 +47,7 @@ import {
 	BranchState,
 	Cleanup,
 	ConcludeArgs,
+	DIRECT,
 	Files,
 	isCoordinator,
 	Preview,
@@ -98,10 +99,15 @@ export default defineFacet((host, self) => {
 			}
 			return {
 				...(coordinates && rules && { hooks: rules.hooks }),
-				tools: [
-					...own().map((tool) => (coordinates ? { ...tool, direct: true as const } : tool)),
-					...(coordinates ? [settings(), { ...preview(), direct: true as const }] : []),
-				].map((tool) => ({ ...tool, name: agentTool(RepositoryKind.name, tool.name) })),
+				tools: coordinates
+					? [
+							direct(submit(), DIRECT.submit),
+							direct(conclude(), DIRECT.conclude),
+							direct(tell(), DIRECT.tell),
+							direct(preview(), DIRECT.preview),
+							under(settings()),
+						]
+					: own().map(under),
 				...(work &&
 					branch && {
 						again: againAll(
@@ -173,6 +179,13 @@ type PromptInput = Parameters<PromptSection["render"]>[0];
  * a name that `thingTools` has is refused to the part, even while its tools are withheld.
  */
 const own = () => [submit(), conclude(), tell()];
+/** A tool offered to the model, under its short name. */
+const direct = <T extends object>(tool: T, name: string) => ({ ...tool, name, direct: true as const });
+/** A tool for scripts, named under the kind. */
+const under = <T extends { readonly name: string }>(tool: T) => ({
+	...tool,
+	name: agentTool(RepositoryKind.name, tool.name),
+});
 const others = () => [start(), wait(), list(), chat(), checkNow()];
 
 /** Notes are left as the plugin's inputs are, with its name in front, but start no run. */

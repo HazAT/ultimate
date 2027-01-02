@@ -13,6 +13,8 @@ import { DRAFT } from "./side.ts";
 export const SPAWN = agentTool(SubagentToolsKind.name, "spawn");
 const OPEN_TERMINAL = agentTool(TerminalToolsKind.name, "open");
 export const TEST = agentTool(CrewToolsKind.name, "test");
+/** What a coordinator calls `test` by, as a direct tool: short, as Pi Roam's are. */
+export const DIRECT_TEST = "crew_test";
 const ROLE = agentTool(CrewToolsKind.name, "role");
 
 const WRITING = `How you write to people:

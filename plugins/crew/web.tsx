@@ -38,7 +38,7 @@ import { LinkedCard, LinkLineCard, PlainLinked, PlainLinkLine } from "./linked-v
 import { messages } from "./messages.ts";
 import { PassedCard, PlainPassed } from "./passed-view.tsx";
 import { crewPlugin } from "./plugin.ts";
-import { PASS_ON } from "./prompt.ts";
+import { DIRECT_TEST, PASS_ON } from "./prompt.ts";
 import { useDrawn } from "./running-view.tsx";
 import { DRAFT, HandedOver } from "./side.ts";
 import { draftCard, HandedOverCard, HandOff, PlainHandedOver, SideStart } from "./side-view.tsx";
@@ -88,7 +88,8 @@ export default defineFacet((host, self) => {
 		make: { component: OwnFamilies },
 		hiddenLine: messages.message("familiesHidden"),
 	});
-	toolCard(self, agentTool(CrewToolsKind.name, "test"), { describe });
+	// Direct for a coordinator, behind code mode for the others.
+	for (const name of [DIRECT_TEST, agentTool(CrewToolsKind.name, "test")]) toolCard(self, name, { describe });
 	composerPart(self, {
 		slot: "below",
 		part: crewPlugin.id("side-start"),

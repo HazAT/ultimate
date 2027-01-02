@@ -9,7 +9,7 @@ import {
 	type Tx,
 } from "@earendil-works/pi-roam/v1";
 import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
-import { type Asked, awaitApproval, digestOf, NOBODY, NOT_ASKED, type Waiting } from "./approval.ts";
+import { type Asked, awaitApproval, beforehandOf, digestOf, NOBODY, NOT_ASKED, type Waiting } from "./approval.ts";
 import { newBell } from "./asking.ts";
 import { type RepositoryId, SubmissionId } from "./contract.ts";
 import type { Landed } from "./landing.ts";
@@ -27,7 +27,7 @@ const ApproveJob = branchesPlugin.job("approve", {
 });
 
 export function serveApproval(
-	{ self, repositories, branches, submissions, runtime, bells }: Store,
+	{ self, repositories, branches, submissions, runtime, bells, advance }: Store,
 	{
 		settle,
 		land,
@@ -68,6 +68,8 @@ export function serveApproval(
 											found.push(...row.approval.requests.map(({ request }) => request));
 									return found;
 								}, at),
+							beforehand: ({ session, startedBy, startedAt, who }, at) =>
+								beforehandOf(advance.value, { session, startedBy, startedAt, who }, at),
 							asked: (approval, target, at) =>
 								whileWaiting((tx) => tx.update(submissions, { submission }, { approval, target }), at),
 							approved: (by, digest, at) =>
@@ -119,7 +121,7 @@ export function serveApproval(
 		const asked = await askedOf(tx, row);
 		if (branch === undefined || settings === undefined || asked === undefined) return undefined;
 		const { approval = NOT_ASKED, conversation, toolCall, divergence } = row;
-		const { session, title, startedBy, askedBy, machineName: machine } = branch;
+		const { session, title, startedBy, startedAt, who, askedBy, machineName: machine } = branch;
 		return {
 			...asked,
 			session,
@@ -128,6 +130,8 @@ export function serveApproval(
 			toolCall: toolCall || branchesPlugin.name,
 			title,
 			startedBy,
+			startedAt,
+			who: who ?? null,
 			askedBy,
 			divergence,
 			machine,

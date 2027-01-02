@@ -75,6 +75,7 @@ import {
 	withheldTools,
 } from "./profile.ts";
 import {
+	DIRECT_TEST,
 	EDITING_PRINCIPLES,
 	GLOBAL_PRINCIPLES,
 	GLOBAL_SIDE,
@@ -549,7 +550,9 @@ export default defineFacet((host, self) => {
 						.filter(({ name }) => !off.some((verb) => name === agentTool(CrewToolsKind.name, verb)))
 						.map((tool) => {
 							const given = switched(tool, nearest, () => nearestOf(held.value, CrewToolsKind)?.thing);
-							return isDirect && tool.name === TEST ? { ...given, direct: true as const } : given;
+							return isDirect && tool.name === TEST
+								? { ...given, name: DIRECT_TEST, direct: true as const }
+								: given;
 						}),
 				],
 			};

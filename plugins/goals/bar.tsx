@@ -1,7 +1,7 @@
-// The open goal above the message box of @ultimate's chat: how many criteria are met and what it is about, in one line. A
-// press opens the goal over the chat.
+// The open goal above the message box of @ultimate's chat: how many criteria are met and what it is about, in one line, and
+// the hands-off switch beside it. A press on the line opens the goal over the chat.
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
+import { Popover, useAction, useMe, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useRef } from "react";
 import { AboveComposer, inMainChat } from "../shared/above-composer.tsx";
@@ -10,7 +10,7 @@ import { unmarked } from "../shared/first-words.ts";
 import { Chevron, Flag, Out } from "../shared/icons.tsx";
 import styles from "./bar.module.css";
 import type { Criterion, Goal } from "./contract.ts";
-import { decidesFor, needsPerson } from "./goal.ts";
+import { needsPerson } from "./goal.ts";
 import { messages } from "./messages.ts";
 import { useGoals } from "./use-goals.ts";
 import { OpenGoal } from "./view.tsx";
@@ -31,10 +31,18 @@ function Bar({ session }: { readonly session: SessionId }) {
 		return stays;
 	}, []);
 	const found = useGoals(session);
+	const me = useMe();
+	const action = useAction(found?.held);
 	const goal = found?.board.goals.find(({ end }) => end === null);
 	// A coordinator's chat reaches the project's goals too, but they are @ultimate's.
 	if (found === undefined || goal === undefined || found.board.session !== session) return null;
 	const { thing, held, board } = found;
+	const { may } = board;
+	const own = me?.kind === "person" && [goal.by.person, goal.handsOff?.person].includes(me.person);
+	const write = may === "edit" || (may === "start" && own) ? held.can.write : undefined;
+	const on = goal.handsOff !== null && !goal.handsOff.lost;
+	const switchTo = (next: boolean) =>
+		void action.run((ctx) => write!.press({ goal: goal.goal, press: { kind: "handsOff", on: next } }, ctx));
 	const open = () => {
 		toPage.current = true;
 		popup.onOpenChange(false);
@@ -73,11 +81,25 @@ function Bar({ session }: { readonly session: SessionId }) {
 										</button>
 									)}
 								</header>
-								<OpenGoal folded goal={goal} held={held} key={goal.goal} may={board.may} />
+								<OpenGoal folded goal={goal} handsOff={false} held={held} key={goal.goal} may={board.may} />
 							</Popover.Popup>
 						</Popover.Positioner>
 					</Popover.Portal>
 				</Popover.Root>
+				<button
+					aria-checked={on}
+					className={styles.switch}
+					data-goals-switch=""
+					data-ultimate-key=""
+					disabled={write === undefined || action.pending}
+					onClick={() => switchTo(!on)}
+					role="switch"
+					title={action.error ?? t("handsOffLine")}
+					type="button"
+				>
+					<span aria-hidden="true" className={styles.knob} />
+					{t("handsOff")}
+				</button>
 			</div>
 		</AboveComposer>
 	);
@@ -101,7 +123,7 @@ function Progress({ goal }: { readonly goal: Goal }) {
 		<>
 			<span className={styles.state} data-state={why === undefined ? undefined : "waiting"}>
 				<Flag />
-				{t(waiting !== "" ? "paused" : decidesFor(goal) === undefined ? "goal" : "handsOff")}
+				{t(waiting !== "" ? "paused" : "goal")}
 			</span>
 			{criteria.length === 0 ? null : (
 				<>

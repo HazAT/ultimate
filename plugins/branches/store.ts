@@ -1,7 +1,7 @@
 // The plugin's store: serves `BranchesStore` (`stored.ts`) from its parts, each in a file `store-*.ts` of its own: the jobs
 // that work on what it holds, its sweeps at start, and its methods. Here they are only put together.
 import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
-import { Fallbacks, WakesLater } from "./contract.server.ts";
+import { AdvanceApprovals, Fallbacks, WakesLater } from "./contract.server.ts";
 import { serveApproval } from "./store-approval.ts";
 import { serveBackground } from "./store-background.ts";
 import { serveCleanup } from "./store-cleanup.ts";
@@ -17,9 +17,10 @@ import { stepMethods } from "./store-steps.ts";
 import { serveStops } from "./store-stops.ts";
 import { BranchesStore } from "./stored.ts";
 
-/** Serves `BranchesStore` on `host`, and `WakesLater` and `Fallbacks`, which it reads. */
+/** Serves `BranchesStore` on `host`, and `WakesLater`, `Fallbacks` and `AdvanceApprovals`, which it reads. */
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(WakesLater, { compose: (table) => [...table].map(({ value }) => value) });
+	host.serve(AdvanceApprovals, { compose: (table) => [...table].map(({ value }) => value) });
 	host.serve(Fallbacks, { compose: (table) => [...table].map(({ value }) => value) });
 	host.serve(BranchesStore, (_params, self) => {
 		const store = storeOf(self);
