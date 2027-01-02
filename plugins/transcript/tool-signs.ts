@@ -7,8 +7,9 @@ import { still, type ToolSign } from "./tool-icons.tsx";
 /** By a tool's whole name, or by the set it is in. */
 const SIGNS: Readonly<Record<string, ToolSign>> = {
 	ultimate__branches__repository__conclude: { Icon: Archive },
+	branch_conclude: { Icon: Archive },
 	ultimate__branches__repository__wait: { Icon: Hourglass },
-	ultimate__branches__repository__tell: { Icon: Note },
+	branch_tell: { Icon: Note },
 	ultimate__goals__goals__resume: { Icon: Play },
 	ultimate__branches__repository__list: still("M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"),
 	ultimate__branches__repository__chat: still(

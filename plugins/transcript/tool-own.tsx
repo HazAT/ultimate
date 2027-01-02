@@ -358,6 +358,9 @@ function OpenHelper({ call }: Of) {
 export function ownLook({ name }: ToolCall): Look | undefined {
 	if (name === "memory") return MEMORY;
 	if (name === "remember") return REMEMBER;
+	// A coordinator's direct tools, by their short names.
+	if (name === "crew_test") return TEST;
+	if (name.startsWith("branch_")) return BRANCHES[name.slice("branch_".length)];
 	const parts = name.split("__");
 	const verb = parts.at(-1)!;
 	switch (parts.slice(0, -1).join("__")) {

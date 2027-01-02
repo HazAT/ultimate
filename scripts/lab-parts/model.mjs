@@ -42,7 +42,7 @@ export const SCRIPTS = [
 		match: /You are the project's self-improvement pass/,
 		steps: () => [
 			{ calls: [code(`return (await tools.pi__docs__tools__read({ doc: "ultimate.agent:self-improve", section: "Doing the pass" })).text`)] },
-			{ calls: [{ name: "ultimate__branches__repository__conclude", args: { note: REPORT } }] },
+			{ calls: [{ name: "branch_conclude", args: { note: REPORT } }] },
 			{ say: "Concluded with my report." },
 		],
 	},
@@ -142,7 +142,7 @@ export const SCRIPTS = [
 					think: "Everything is committed, so I hand it to the lander.",
 					calls: [
 						...(how === "note" ? [bash("sleep 8"), tell(NOTE)] : []),
-						{ name: "ultimate__branches__repository__submit", args: { divergence: "None" } },
+						{ name: "branch_submit", args: { divergence: "None" } },
 					],
 				},
 				{ say: "Submitted. The lander takes it from here." },
@@ -389,7 +389,7 @@ const serve = (how, title) => [
 	{
 		think: "I start the app in the background to look at it.",
 		calls: [
-			...(how === "preview" ? [{ name: "ultimate__branches__repository__preview", args: {} }] : []),
+			...(how === "preview" ? [{ name: "branch_preview", args: {} }] : []),
 			bash(
 				"setsid bash -c 'trap \"\" TERM; exec -a lab-server-deaf sleep 900' </dev/null >/dev/null 2>&1 & " +
 					"nohup bash -c 'cd /; exec -a lab-server-away sleep 900' </dev/null >/dev/null 2>&1 & " +
@@ -404,14 +404,14 @@ const serve = (how, title) => [
 	{
 		calls: [
 			how !== "drop"
-				? { name: "ultimate__branches__repository__submit", args: { divergence: "None" } }
-				: { name: "ultimate__branches__repository__conclude", args: { note: "Not needed after all." } },
+				? { name: "branch_submit", args: { divergence: "None" } }
+				: { name: "branch_conclude", args: { note: "Not needed after all." } },
 		],
 	},
 	{ say: how === "drop" ? "Concluded." : "Submitted." },
 ];
 
-const tell = (text) => ({ name: "ultimate__branches__repository__tell", args: { text } });
+const tell = (text) => ({ name: "branch_tell", args: { text } });
 const NOTE =
 	"Robin said yes to the pictures, so I submit it now. Loading it changes no stored data and needs no restart.\n\nStill to do after the landing:\n\n- **Renew the sign-in** on this device before 26 December: `claude auth login`\n- Tell the project's other sessions that the greeting has a new name\n- Look once at the page on a phone: I tried it only in a headless browser";
 const compact = { calls: [{ name: "compact", args: { keep: "The greeting stays Hello." } }] };

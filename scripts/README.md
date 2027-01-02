@@ -201,7 +201,7 @@ container. Sign-ins are 0600 files in that folder and are never printed.
   that reach it, all for `package.json`, the tests' own parts or anything it can't work out. A change that picks none is checked in seconds. `check.sh --all` runs all of them.
   `--fast` stops before the core tests, about 5 seconds: what a landing waits for. `--tests` runs only the whole core, about 2 minutes: the background check after landings.
 - `run-tests.sh`: runs those tests for `check.sh`, and is what `npm test` in `plugins/` runs too (all of them, or `PLUGINS=<glob of folders>`). Only one test run goes on at a time on a machine, whoever starts it;
-  another one waits and says so. With that wait it can take longer than the 10 minutes an agent's command has: agents run both scripts with `ultimate__crew__tools__test`, or with a `timeout` of 1800.
+  another one waits and says so. With that wait it can take longer than the 10 minutes an agent's command has: agents run both scripts with `test` (`crew_test` for a coordinator), or with a `timeout` of 1800.
   It runs as many test files at once as the memory it may use allows, one per GB less one, and says how many.
   A run that still goes on after 12 minutes (`TEST_MINUTES`; waiting doesn't count) hangs: `time-limit.mjs` ends it with all it started and names the test files that were still running.
 - **A single test file** needs no lock. In `plugins/`: `node --import @earendil-works/pi-roam/v1/testing/register --import ./test/facet-cache.ts --test --test-timeout=120000

@@ -107,7 +107,7 @@ const WHY = {
 const start = (title) =>
 	call("ultimate__branches__repository__start", { title, topic: TASKS[title][0], prompt: TASKS[title][1], why: WHY[title] });
 const commit = (file, text, message) => bash(`mkdir -p notes && printf '%s\\n' '${text}' > notes/${file}.md && git add -A && git commit -qm '${message}' && git log --oneline | head -3`);
-const submit = (divergence) => ({ name: "ultimate__branches__repository__submit", args: { divergence } });
+const submit = (divergence) => ({ name: "branch_submit", args: { divergence } });
 const helper = (name, task) => call("pi__subagents__tools__spawn", { name, task });
 
 const NOTE =
@@ -215,7 +215,7 @@ export const BUSY = [
 	{
 		match: new RegExp(TASKS[NOTES][1].slice(0, 60)),
 		steps: () => [
-			{ calls: [commit("export", "The export goes on where it was.", "Continue an export after a restart"), { name: "ultimate__branches__repository__tell", args: { text: NOTE } }] },
+			{ calls: [commit("export", "The export goes on where it was.", "Continue an export after a restart"), { name: "branch_tell", args: { text: NOTE } }] },
 			{ calls: [submit("None")] },
 			{ say: "Submitted." },
 		],
@@ -249,13 +249,13 @@ export const BUSY = [
 	{ match: new RegExp(TASKS[STUCK][1].slice(0, 60)), steps: () => [{ fail: 400, body: JSON.stringify({ error: { message: REFUSED, type: "billing_error" } }) }] },
 	{
 		match: new RegExp(TASKS[ASSESSED][1].slice(0, 60)),
-		steps: () => [{ calls: [{ name: "ultimate__branches__repository__conclude", args: { note: REPORT } }] }, { say: "Concluded with my report." }],
+		steps: () => [{ calls: [{ name: "branch_conclude", args: { note: REPORT } }] }, { say: "Concluded with my report." }],
 	},
 	{ match: new RegExp(TASKS[WORKS][1].slice(0, 60)), steps: () => [{ think: "One credit note per invoice, all 318 of them.", calls: [bash("node scripts/recalculate.mjs --paid --credit-notes")] }, { say: "Done." }] },
 	{
 		match: new RegExp(TASKS[TESTS][1].slice(0, 60)),
 		steps: () => [
-			{ calls: [{ name: "ultimate__crew__tools__test", args: { command: `sleep ${LONG}`, timeout: 14400 } }] },
+			{ calls: [{ name: "crew_test", args: { command: `sleep ${LONG}`, timeout: 14400 } }] },
 			{ say: "The load test runs. I look at it once it is back." },
 		],
 	},
@@ -282,7 +282,7 @@ export const BUSY = [
 		match: new RegExp(TASKS[KEPT][1].slice(0, 60)),
 		steps: () => [
 			{ calls: [commit("rounding", "Cash totals end in 0 or 5 centimes.", "Round Swiss cash totals to five centimes")] },
-			{ calls: [{ name: "ultimate__branches__repository__conclude", args: { note: "Waits until the accountants say whether transfers are rounded too." } }] },
+			{ calls: [{ name: "branch_conclude", args: { note: "Waits until the accountants say whether transfers are rounded too." } }] },
 			{ say: "Concluded; the commit is kept." },
 		],
 	},
