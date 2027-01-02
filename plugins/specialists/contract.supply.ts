@@ -1,6 +1,6 @@
 // For a plugin of the project's own, also in a repository of its own: specialists it supplies to a project, each as a file in
 // `.pi/specialists/` would say it. Its server code contributes them. Such a plugin holds a copy of an older day: a change to
-// what is in here is a new version that still serves the ones before.
+// what is in here raises its version, and that plugin updates its copy.
 import type { TableItem, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { specialistsPlugin } from "./plugin.ts";
 
