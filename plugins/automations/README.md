@@ -15,7 +15,7 @@ Ask an agent: "remind me in two minutes", "look at the build every weekday at ni
 | Answer | `answers: <session>` | once, at that session's next final answer |
 | Context | `context: 60` | when the context of the session it sends to gets that full, in percent; again only after it fell 10 points below that (for a line under 20, to half of it) |
 
-`timeZone` is the server's when left out. When the clocks go forward, a skipped time fires an hour later. When they go back, a time that comes twice
+`timeZone` is the server's when left out; `update` keeps a cron's own. When the clocks go forward, a skipped time fires an hour later. When they go back, a time that comes twice
 fires once; a line for every hour fires in both.
 
 Agents have `create`, `list`, `update`, `pause`, `resume`, `run` and `delete`, and for one that looks `try`, `runs` and `script`, in `ultimate__automations__schedule` in code mode.
