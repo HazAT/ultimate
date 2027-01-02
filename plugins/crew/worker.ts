@@ -119,6 +119,9 @@ const SIDE_KEY = "side_conversation";
 /** What a helper of @ultimate gets without a list: no tool that is refused to it. */
 const LOOK = EDIT.filter((tool) => !REFUSED.includes(tool));
 
+/** A script's call of crew's `test`, as code mode takes it. */
+const CALLS_TEST = /ultimate__crew__tools(?:__|\.)test\s*\(/;
+
 /** How long to wait for the server's list, and for an @ultimate it lists to be held, in ms. */
 const LOAD_MS = 10_000;
 
@@ -451,7 +454,14 @@ export default defineFacet((host, self) => {
 							const { group, direct } = ownerOf(name, extensions);
 							if (now && !isGivenTool(name, group, now.profile, direct))
 								return { block: refusalOf(name, group, now.profile, now.who) };
-							if (name === TEST && (await handsTestsOn(api.conversationId, context))) return { block: NO_TESTS };
+							// Not offered there, so a call fails in the script: refused before it runs, with the way instead.
+							if (
+								name === "codemode" &&
+								typeof args.code === "string" &&
+								CALLS_TEST.test(args.code) &&
+								(await handsTestsOn(api.conversationId, context))
+							)
+								return { block: NO_TESTS };
 							if (REFUSED.includes(name)) {
 								const now = await standing();
 								if (now === undefined) return { block: UNKNOWN_PROJECT };
