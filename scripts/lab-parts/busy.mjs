@@ -23,28 +23,43 @@ function addModels(lab) {
 	writeFileSync(file, JSON.stringify({ providers }), { mode: 0o600 });
 }
 
+/** The names of `session`'s conversations whose run is busy; none: empty. */
 const busyIn = async (ctx, session) =>
-	(await until((await mainFeed(ctx, session)).agent.conversations, there, ctx)).rows.some(({ run }) => run.kind === "busy");
+	(await until((await mainFeed(ctx, session)).agent.conversations, there, ctx)).rows.filter(({ run }) => run.kind === "busy").map(({ name }) => name);
 
-/** Waits until every branch in `ends` has come to its end and nobody in the chat has worked for 3 s: news comes a little later. */
-async function rest({ project, ultimate }, ends) {
+/**
+ * Waits until `works()`, the names of what is at work, has answered none for 3 s: news comes a little later. Over
+ * `timeout` ms the error names what last worked.
+ */
+async function settle(what, works, timeout) {
 	let since = Date.now();
-	await eventually("the busy chat to rest", async () => {
-		const works = await as("Owner", async (ctx) => {
+	let last;
+	await eventually(what, async () => {
+		const now = await works();
+		if (now.length > 0) [since, last] = [Date.now(), now];
+		return Date.now() - since > 3000;
+	}, timeout).catch((error) => {
+		throw new Error(last === undefined ? error.message : `${error.message}; still at work: ${last.join(", ")}`);
+	});
+}
+
+/** Waits until nothing in `session` (an id) has worked for 3 s, at most `timeout` ms (`lab wait <session>`). */
+export const restOf = (session, timeout) => settle(`session ${session} to rest`, () => as("Owner", (ctx) => busyIn(ctx, session)), timeout);
+
+/** Waits until every branch in `ends` has come to its end and nobody in the chat has worked for 3 s. */
+const rest = ({ project, ultimate }, ends) =>
+	settle("the busy chat to rest", () =>
+		as("Owner", async (ctx) => {
 			const { branches } = await status(ctx, project);
 			const at = (title) => branches.find((branch) => branch.title === title);
 			for (const [title, end] of Object.entries(ends)) {
 				const branch = at(title);
-				const works = Boolean(branch?.session) && (await busyIn(ctx, branch.session));
+				const works = Boolean(branch?.session) && (await busyIn(ctx, branch.session)).length > 0;
 				const ended = end === "asks" || end === "rests" ? Boolean(branch?.session) && !works : end === "works" ? works : end === "stopped" ? Boolean(branch?.stopped) : branch?.state === end;
-				if (!ended) return true;
+				if (!ended) return [`the branch ${title}`];
 			}
 			return busyIn(ctx, ultimate);
-		});
-		if (works) since = Date.now();
-		return Date.now() - since > 3000;
-	}, 180_000);
-}
+		}), 180_000);
 
 /** Sees to it that `lab` has the place `busy`. */
 export async function withBusy(lab) {
