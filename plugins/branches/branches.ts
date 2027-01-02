@@ -122,7 +122,7 @@ export async function start(
 			...place,
 			machine: elsewhere?.thing ?? "",
 			machineName: elsewhere?.name ?? "",
-			model: (await modelSet("coordinator", project, ctx)) ?? (await modelFor(session, project, ctx)),
+			model: (await modelSet("coordinator", project, ctx, session)) ?? (await modelFor(session, project, ctx)),
 			startedBy: session,
 			// Nobody, where who is not known: no guess names a person.
 			askedBy: who === null ? "" : askersIn(who),

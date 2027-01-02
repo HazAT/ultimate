@@ -188,7 +188,10 @@ export default defineFacet((host, self) => {
 				const { project, id } = chat;
 				const known = (await store.known.all.page({}, ALL, ctx)).items;
 				const name = known.find((each) => each.project === project && each.id === id)?.is?.name ?? id;
-				return { project, id, name };
+				const set = (await store.models.all.page({}, ALL, ctx)).items.find(
+					(each) => each.project === project && each.id === id,
+				);
+				return { project, id, name, model: set?.model ?? null };
 			},
 		};
 	});

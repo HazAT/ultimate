@@ -107,14 +107,16 @@ export const ModelOf = crewPlugin.remote("model-of", {
 /** The tool that sets the models of the model families for an owner who asks. */
 export const SET_FAMILIES = agentTool(FamiliesKind.name, "set");
 
+/** The tool that sets one specialist's own model for an owner who asks. */
+export const SET_SPECIALIST = agentTool(FamiliesKind.name, "set_specialist");
+
 /** What changes in one row; what is left out stays. `model`: its name or id; `null` empties the row. */
-const Change = opt(
-	obj({
-		model: opt(union([str({ min: 1, max: 200 }), nul()])),
-		provider: opt(str({ max: 200 })),
-		thinking: opt(ThinkingLevel),
-	}),
-);
+export const OneChange = obj({
+	model: opt(union([str({ min: 1, max: 200 }), nul()])),
+	provider: opt(str({ max: 200 })),
+	thinking: opt(ThinkingLevel),
+});
+const Change = opt(OneChange);
 export const Wanted = obj({
 	ultimate: Change,
 	coordinator: Change,
@@ -159,6 +161,16 @@ export const FamiliesSet = obj({
 });
 export type FamiliesSet = Static<typeof FamiliesSet>;
 
+export const SpecialistSet = obj({
+	/** As people read it. */
+	specialist: str(),
+	before: Named,
+	after: Named,
+	/** From when on, and for whom. */
+	counts: str(),
+});
+export type SpecialistSet = Static<typeof SpecialistSet>;
+
 /** The server's own hold on the families `thing`: several rows in one step. */
 export const FamiliesStore = crewPlugin.local("families-store", {
 	version: 1,
@@ -171,7 +183,7 @@ export const FamiliesStore = crewPlugin.local("families-store", {
 
 /** For session `session`'s own worker: what its agent sets because an owner asks. */
 export const Asked = crewPlugin.remote("asked", {
-	version: 1,
+	version: 2, // a specialist's own model
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -180,6 +192,11 @@ export const Asked = crewPlugin.remote("asked", {
 		setFamilies: method(
 			obj({ conversation: ConversationKey, task: int(), changes: Wanted, place: opt(Place) }),
 			FamiliesSet,
+		),
+		/** Sets the model of the project's specialist `specialist` (its name or id), as an Editor does on the Agents page. */
+		setSpecialist: method(
+			obj({ conversation: ConversationKey, task: int(), specialist: str({ min: 1, max: 200 }), change: OneChange }),
+			SpecialistSet,
 		),
 	},
 });
