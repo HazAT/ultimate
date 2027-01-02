@@ -17,9 +17,11 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type { FamilyName } from "./contract.families.ts";
 import { MemoryKind, OverviewWanted, StandingId } from "./contract.ts";
 import { agentPlugin } from "./plugin.ts";
+import { isOn, isStanding } from "./projects.ts";
 
 export { type Doing, type NowPart, NowParts } from "./contract.now.ts";
 export { isStanding, type ProjectHere, projectsHere, ultimateAt, ultimateIn } from "./projects.ts";
@@ -35,6 +37,17 @@ export const GlobalNow = agentPlugin.local("global-now", {
 	/** `null`: there is none, or it has no session. */
 	members: { read: method(obj({}), union([GlobalUltimate, nul()])) },
 });
+
+/** Whether `session` is a project's @ultimate or the global one; none is while this plugin is off or gone. */
+export async function isUltimate(
+	session: SessionId,
+	runtime: ServerRuntime,
+	root: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	if (!isOn(runtime)) return false;
+	if (await isStanding(session, runtime, root)) return true;
+	return (await (await root.get(GlobalNow, {})).read({}, root))?.session === session;
+}
 
 /**
  * What the global @ultimate reads of this Pi, as its tools `memory` and `overview` answer it, for `ultimate.crew` to give

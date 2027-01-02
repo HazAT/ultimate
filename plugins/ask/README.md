@@ -15,7 +15,7 @@ chat sees the question, the answer and who gave it. What only a person can do, a
 - **Asked while you are hands-off:** a card for you, alone or beside others, from a chat of a project whose goal is hands-off for you, still comes to you, and that project's @ultimate is told of it. Its answer
   in your place closes it for everybody it asks, says so on the card, and comes to the agent from Questions, not in your name ([Goals](../goals/README.md)). That @ultimate itself can't ask you meanwhile: it decides.
 - **Written in the chat instead:** a message to the agent from somebody who was asked closes the card, whatever it says. The agent is told to take it as the
-  answer or to ask anew. In @ultimate's chat, where several questions may be open, it is only reminded of them. A message sent just before the card
+  answer or to ask anew. In @ultimate's chat and in that of Ultimate above all projects, where several questions may be open, it is only reminded of them. A message sent just before the card
   appeared closes it too.
 - **A file still on its way:** Send waits for it, also when you go elsewhere on the page, and can be taken back meanwhile. One that fails holds the answer until you try again or take it out. Loading the page anew ends an upload; what
   you typed and the files that had arrived stay.
@@ -32,7 +32,7 @@ The tool `ask`, called directly: `ask({ text, questions, images?, to? })`. It en
 - **Markdown** shows in the card's text, a question, a detail and a preview. A label, a closed question's line and the title in the Inbox, its first sentence, are plain words.
 - **`images`** are paths as given to `read` in the same conversation.
 - **`to`** are people's ids. Left out, Pi Roam chooses: those with a role of their own at the place, owners only where there are none.
-- **One open question per conversation:** the next takes its place, and an answer to the old one still arrives, marked as such. @ultimate keeps several.
+- **One open question per conversation:** the next takes its place, and an answer to the old one still arrives, marked as such. @ultimate and Ultimate above all projects keep several.
 - **To take one back:** `tools.pi__things__workspace__withdraw({ request })`.
 - **Asked twice:** where something already waits for the people a new card or to-do is for, the classifier of [the functions](../functions/README.md) is asked whether it is the same matter (`repeats`). If so, the call is refused once with what waits: the agent's own questions with their request to take back, the others with their chat's name. The same call again goes. What waits counts from the agent's own chat, but its own question where the new one replaces it, and from every chat that is no Private one and that everybody who reads the agent's chat may read: the Inbox of each person in `to`, or where it is left out, of everybody who may write in the chat. A note waits for nobody. Without a classifier model nothing is refused.
 - **Main conversations only.** A subagent puts its question into its report.
