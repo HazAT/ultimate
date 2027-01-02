@@ -29,6 +29,7 @@ import { agentsOf } from "../shared/agents.ts";
 import { isClosed } from "../shared/closed.ts";
 import { repositoryAt } from "../shared/git.ts";
 import { insidePath } from "../shared/handed.ts";
+import { sweepScratch } from "../shared/scratch.ts";
 import { nameOf } from "./asking.ts";
 import { removeBackground } from "./background.ts";
 import { answered, conclude, isProject, seenBranch, start, submit, tell, wait } from "./branches.ts";
@@ -93,6 +94,8 @@ const MANY = 20;
 const NONE: RepositorySettings = { ...DEFAULTS, folder: "", target: "" };
 
 export default defineFacet((host, self) => {
+	// What a crash or a worktree removed by hand left of worktrees' scratch folders.
+	void sweepScratch().catch((error) => console.warn("ultimate.branches: sweeping scratch folders:", error));
 	serveStore(host);
 	serveOwners(host);
 	serveSight(host);

@@ -6,6 +6,7 @@ import { lstat, readdir, readFile, readlink, rename, rm } from "node:fs/promises
 import { join, relative, resolve } from "node:path";
 import { ignoring, isMissing } from "../shared/errors.ts";
 import { commitOf, git, refOf, run, tipOf } from "../shared/git.ts";
+import { removeScratch } from "../shared/scratch.ts";
 import { dropBranch, heldBy, worktreesOf } from "./git.ts";
 
 /** What a branch's worktree and git branch hold. */
@@ -229,5 +230,6 @@ export async function clearAside(
 	if (tip !== "") await dropBranch(repository, branch, tip);
 	if ((await worktreesOf(repository)).some((tree) => tree.path === path))
 		await git(repository, ["worktree", "remove", path]);
+	await removeScratch(path);
 	await rm(asideOf(path), { recursive: true, force: true });
 }

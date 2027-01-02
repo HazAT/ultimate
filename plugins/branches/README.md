@@ -204,6 +204,8 @@ work of its own. Then either its session commits and submits, or an Editor disca
 
 **Ignored files go with the worktree** (`node_modules`, build output, a `.env`), and so do commits that only git's reflog still knows.
 
+**Scratch files go with it too.** Each worktree on This device has a folder of its own as `TMPDIR` (`~/.cache/ultimate/tmp/<hash of its path>`, `../shared/scratch.ts`): its agents' `bash`, `test`, setup, previews, the lander's checks and the background checks run with it, so what they and npm put there (Node's compile cache among it) stays out of the machine's /tmp, often a small tmpfs every session shares. It is short because a Unix socket's path may be at most 107 characters, and Chromium puts one there. It goes when the worktree is removed; the lander's and the background checks' are emptied at each run, and at each load of this plugin those of worktrees gone by a crash or by hand go. A coordinator's command that writes under a literal `/tmp` is refused once (the rule `scratch-in-tmpdir`); made again, it runs. A clone on another machine keeps that machine's /tmp.
+
 A session restored from the archive has its chat and can answer, but no worktree: more work needs a new branch. Deleting the Repository cleans up its branches by the
 same rules.
 

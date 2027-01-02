@@ -13,7 +13,15 @@ export function runCommand(
 	{
 		minutes = CHECK_MINUTES,
 		...how
-	}: { cwd: string; pidFile: string; signal: AbortSignal; minutes?: number; lasting?: { about: string } },
+	}: {
+		cwd: string;
+		pidFile: string;
+		signal: AbortSignal;
+		minutes?: number;
+		lasting?: { about: string };
+		/** Its `TMPDIR` (`../shared/scratch.ts`). */
+		tmp?: string;
+	},
 ): Promise<shared.Ran> {
 	return shared.runCommand(command, { ...how, limits: { total: minutes * 60_000, silent: SILENT } });
 }

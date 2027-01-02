@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { epochNow } from "@earendil-works/pi-roam/v1";
 import * as shared from "../shared/command.ts";
 import { git, tipOf } from "../shared/git.ts";
+import { makeScratch } from "../shared/scratch.ts";
 import { endLeftover } from "./command.ts";
 import type { Check, Step } from "./contract.ts";
 import { prepare, removeTried } from "./landing.ts";
@@ -117,6 +118,7 @@ export async function runBackground(asked: Asked, hooks: Hooks, signal: AbortSig
 				pidFile,
 				signal,
 				limits: { total: minutes * 60_000 },
+				tmp: makeScratch(worktree),
 				weight: WEIGHT,
 				log,
 				onOutput: () => {

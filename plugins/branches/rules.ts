@@ -1,11 +1,12 @@
 // The rules of the harness (`../shared/rule.ts`) on what a session does with the branches it started, and on how a
-// coordinator ends its turn.
+// coordinator ends its turn and where it puts scratch files.
 import { agentTool, type Context, type SessionId } from "@earendil-works/pi-roam/v1";
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { type ConversationKey, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import type { AnyRule, ToolRule } from "../shared/rule.ts";
 import { Told } from "./own.ts";
+import { tmpWriter } from "./tmp-writes.ts";
 
 /** A message to a branch at work otherwise waits until its run ends, while the branch goes on with the old task.
 Sent where its run has ended, it starts the next one as before. A `steer: false` stands. */
@@ -31,8 +32,29 @@ export const SESSION_RULES: readonly AnyRule[] = [steerOwnBranch];
 /** Whether the calling branch's session rests once the run of `conversation` ends (`RepositoryKind`'s `rests`). */
 export type Rests = (conversation: ConversationKey, context: Context) => Promise<boolean>;
 
-/** The rules of a coordinator whose repository answers `rests`: the worker gives them only to coordinators. */
-export const coordinatorRules = (rests: Rests): readonly AnyRule[] => [
+/**
+ * The rules of a coordinator whose repository answers `rests`: the worker gives them only to coordinators. `scratch`:
+ * whether the commands of a conversation get a `TMPDIR` of their own (`./worker.ts`), as a branch's on this machine do;
+ * its helpers' too, which share that folder.
+ */
+export const coordinatorRules = (
+	rests: Rests,
+	scratch: (conversation: ConversationKey) => boolean,
+): readonly AnyRule[] => [
+	{
+		name: "scratch-in-tmpdir",
+		tool: "bash",
+		replaces: [],
+		check: ({ arguments: { command } }, api) => {
+			if (typeof command !== "string" || !scratch(conversationKey(api.conversationId))) return undefined;
+			const writer = tmpWriter(command);
+			return writer === undefined ? undefined : `writes under /tmp (${writer})`;
+		},
+		act: {
+			refuse:
+				"This command writes under /tmp: a small quota that every session on this machine shares, and once it is full their commands fail. In a branch, scratch goes in `$TMPDIR`, a folder of your own that is removed with the branch (`mktemp -d` uses it by itself). If it must be /tmp, make the same call again and it runs.",
+		},
+	},
 	{
 		name: "no-idle-end",
 		replaces: ["Never just end your turn"],
@@ -50,5 +72,8 @@ export const coordinatorRules = (rests: Rests): readonly AnyRule[] => [
 /** For `plugins/rules.mjs`, which reads their names and words alone. */
 export const RULES: readonly AnyRule[] = [
 	...SESSION_RULES,
-	...coordinatorRules(() => Promise.reject(new Error("only a branch's worker asks whether it rests"))),
+	...coordinatorRules(
+		() => Promise.reject(new Error("only a branch's worker asks whether it rests")),
+		() => false,
+	),
 ];
