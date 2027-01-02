@@ -247,6 +247,12 @@ const SETTINGS = {
 			"The whole list of files every coordinator gets whole in its context, relative to its worktree, read again before each turn, such as a maintainer's notes that `AGENTS.md` tells it to read first. Each costs its size in tokens on every turn; whoever may read a coordinator's chat reads them. Empty: none",
 		),
 	),
+	tools: opt(
+		described(
+			RepositoryFields.tools,
+			"The whole list of tools the project's agents get beside what they always have (Pi Roam's and Ultimate's tools, the project's own plugins, Radius's web search and fetch), by the names agents call them: a group (`mcp__acme`, `poe2__radar__radar`) or single tools of one (`mcp__acme__web_search`). Set one only where the project's work needs it: what isn't named is withheld from them here, which keeps their tool search short. Empty: none",
+		),
+	),
 };
 
 /** What `setup` refuses by itself (`wanted.ts`, `othersHere`). */

@@ -34,6 +34,7 @@ import { serveLinks } from "./links.ts";
 import { Tests } from "./own.ts";
 import { forgetPasses, servePass } from "./pass.ts";
 import { crewPlugin } from "./plugin.ts";
+import { serveProfile } from "./profile-server.ts";
 import { serveReach } from "./reach.ts";
 import { serveReading } from "./read.ts";
 import { serveRunning } from "./running-server.ts";
@@ -52,6 +53,7 @@ export default defineFacet((host, self) => {
 	serveRuns(host);
 	serveRunning(host);
 	serveReach(host);
+	serveProfile(host);
 	serveAgents(host);
 	serveFamilies(host);
 	serveAsked(host);

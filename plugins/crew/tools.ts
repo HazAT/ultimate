@@ -41,6 +41,8 @@ import {
 	StuckSession,
 	TestArgs,
 	Tests,
+	ToolGiving,
+	ToolNames,
 	Wanted,
 	WentOn,
 } from "./own.ts";
@@ -443,5 +445,27 @@ export function goOn(session: SessionId) {
 					context,
 				),
 			),
+	});
+}
+
+/** For a project's @ultimate: gives one of its coordinators tool groups beside a coordinator's own (`profile.ts`). */
+export function giveTools(session: SessionId) {
+	return defineTool({
+		name: tool("give"),
+		description:
+			"Gives one of this project's coordinators tools beside those every coordinator has, for its work alone: a group by " +
+			"the name agents call it (`pi__control__plugins`, `pi__mcp__server`) or single tools of one; `tools` is the whole " +
+			"list, replacing the one before (empty: none). It counts from its next request, also while it works: tell it, or " +
+			"send the brief that needs them after the call. It gives only what this project's agents have: tools from " +
+			"elsewhere in this Pi need the Repository setting `tools` first. Give a coordinator what its work needs, when it " +
+			"asks for a group by name or the brief plainly needs one. Answers the branch and the list.",
+		parameters: obj({
+			branch: described(str({ min: 1, max: 200 }), "The branch's id, from ultimate__branches__repository__list"),
+			tools: ToolNames,
+		}),
+		structuredOutputSchema: obj({ branch: str(), tools: arr(str()) }),
+		scope: "main",
+		execute: async (args, _api, context) =>
+			answered(await chord(async (ctx) => (await ctx.get(ToolGiving, { session })).give(args, ctx), context)),
 	});
 }

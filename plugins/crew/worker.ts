@@ -18,8 +18,9 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import type { ListPage } from "@earendil-works/pi-roam/v1/agent-to-agent";
-import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
+	type ConversationId,
 	defineExtension,
 	type HookApi,
 	hook,
@@ -59,8 +60,20 @@ import { link, serveLinkWorker, unlink, writeLinked } from "./link-tools.ts";
 import { maskedOutput } from "./masked.ts";
 import { memoryWords } from "./memory.ts";
 import { needsOf } from "./needs.ts";
-import { AgentsOf, ModelOf, Reach, Working } from "./own.ts";
+import { AgentsOf, ModelOf, Reach, ToolProfile, Working } from "./own.ts";
 import { crewPlugin } from "./plugin.ts";
+import {
+	isGivenTool,
+	narrowMain,
+	ownerOf,
+	type Profile,
+	profileSection,
+	refusalOf,
+	serversAbove,
+	toldOf,
+	type Who,
+	withheldTools,
+} from "./profile.ts";
 import {
 	EDITING_PRINCIPLES,
 	GLOBAL_PRINCIPLES,
@@ -84,6 +97,7 @@ import { standingOf } from "./standing.ts";
 import { taskOf } from "./told.ts";
 import {
 	crewTools,
+	giveTools,
 	goOn,
 	passOn,
 	readChat,
@@ -228,6 +242,60 @@ export default defineFacet((host, self) => {
 			return UNREACHED;
 		};
 
+		const told = toldOf((context) =>
+			runtime.host.root(async (ctx) => (await ctx.get(ToolProfile, { session })).of({}, ctx), context),
+		);
+		/**
+		 * What the holding said last, which stays while a reload takes its things away for a moment: how far above the
+		 * session the project is, the setting's tools, and whether this is a coordinator.
+		 */
+		let kept: { depth: number; named: readonly string[]; coordinates: boolean } | undefined;
+		/**
+		 * What the agents of a project get of the tools offered (`profile.ts`); `undefined`: all, outside projects. `fresh`:
+		 * asked of the server now (a request's look), else its last answer (a tool call).
+		 */
+		const profileOf = async (
+			conversation: ConversationId,
+			fresh: boolean,
+			context: Context,
+			known?: Awaited<ReturnType<typeof standing>>,
+		): Promise<{ readonly profile: Profile; readonly who: Who } | undefined> => {
+			const now = known ?? (await standing());
+			if (now === "none") return undefined;
+			const depth = nearestOf(held.value, StandingKind)?.depth;
+			const at = repository();
+			const named = at && withTicks(at.ref, "work")?.tools.value;
+			const branch = branchHere();
+			kept = {
+				depth: depth ?? kept?.depth ?? 0,
+				named: named ?? kept?.named ?? [],
+				coordinates: branch === undefined ? (kept?.coordinates ?? false) : branch !== null && isCoordinator(branch),
+			};
+			const { elsewhere, given } = await (fresh ? told.fresh(context) : told.last(context));
+			const coordinates = now === "member" && kept.coordinates;
+			const profile = {
+				// Not known whether this is a project's session at all (the server can't be asked): withheld as if it were.
+				elsewhere: now === undefined ? null : elsewhere,
+				above: now === undefined ? [{ name: "mcp__", hashed: true }] : serversAbove(held.value, kept.depth),
+				named: now === undefined ? [] : kept.named,
+				...(coordinates && { coordinator: { given } }),
+			};
+			const who = isSubagent(conversation) ? "helper" : coordinates ? "coordinator" : (now ?? "member");
+			return { profile, who };
+		};
+		/** The main conversation's own: its requests offer none of what is withheld, so a search finds none. */
+		const profiled = profileSection(async (id: ConversationId, extensions, context) => {
+			const standsNow = await standing();
+			const now = await profileOf(id, true, context, standsNow);
+			const known = settings.value;
+			if (known?.known !== true || conversationId(known.main) !== id) return now;
+			const conversation = await harness.value?.durable.conversation(id, context);
+			// Outside a project again: what was withheld here comes back.
+			if (conversation !== undefined)
+				await narrowMain(conversation, now === undefined ? [] : withheldTools(extensions, now.profile), context);
+			return now;
+		});
+
 		/** The principles, for main conversations of a project with @ultimate. */
 		const principles = section(PRINCIPLES_KEY, async ({ conversationId, shown }, context) => {
 			if (isSubagent(conversationId)) return undefined;
@@ -353,10 +421,17 @@ export default defineFacet((host, self) => {
 			defineExtension({
 				name: crewPlugin.id("way-of-working"),
 				sections: [principles, side, helpers],
+				wraps: [profiled],
 				hooks: [
 					hook(ToolTask, {
 						// Its subagents too: the change would skip the lander all the same.
 						beforeTool: async ({ name, arguments: args }, api, context) => {
+							// What is withheld in a project, for helpers and threads too, whatever they were given.
+							const { extensions } = await api.agent(context);
+							const now = await profileOf(api.conversationId, false, context);
+							const { group, direct } = ownerOf(name, extensions);
+							if (now && !isGivenTool(name, group, now.profile, direct))
+								return { block: refusalOf(name, group, now.profile, now.who) };
 							if (REFUSED.includes(name)) {
 								const now = await standing();
 								if (now === undefined) return { block: UNKNOWN_PROJECT };
@@ -466,7 +541,7 @@ export default defineFacet((host, self) => {
 								searchChats(session),
 								link(session),
 								unlink(session),
-								...(ultimate?.value === session ? [writeLinked(session)] : []),
+								...(ultimate?.value === session ? [writeLinked(session), giveTools(session)] : []),
 								...(global?.value === session ? [stuck(session), goOn(session)] : []),
 							].map((tool) => switched(tool, nearest, () => nearestOf(held.value, CrewToolsKind)?.thing))
 						: []),

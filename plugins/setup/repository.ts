@@ -143,6 +143,7 @@ const told = ({
 	preview,
 	after,
 	files,
+	tools,
 	background,
 }: RepositorySettings): RepositoryShown => ({
 	checks: shownChecks(checks),
@@ -153,6 +154,7 @@ const told = ({
 	preview: shown(preview),
 	after: shown(after),
 	files,
+	tools,
 	background: { ...background, checks: shownChecks(background.checks) },
 });
 
@@ -164,7 +166,7 @@ const shownChecks = (checks: RepositorySettings["checks"]) =>
  * one that stands there.
  */
 function meant(
-	{ checks, setup, add, remove, push, target, isolate, preview, after, files, background }: Wanted,
+	{ checks, setup, add, remove, push, target, isolate, preview, after, files, tools, background }: Wanted,
 	old: RepositorySettings,
 ): { readonly changes: RepositoryChanges; readonly absent: string[] } {
 	for (const [list, given] of [["checks", checks] as const, ["setup", setup] as const])
@@ -213,6 +215,7 @@ function meant(
 		...(preview !== undefined && { preview: preview === "" ? "" : whole(preview, [old.preview]) }),
 		...(after !== undefined && { after: after === "" ? "" : whole(after, [old.after]) }),
 		...(files !== undefined && { files }),
+		...(tools !== undefined && { tools }),
 	};
 	if (checks || add?.checks || remove?.checks) {
 		const given = checks?.map(({ command: typed, minutes }) => {
@@ -263,7 +266,7 @@ function meant(
 async function notesOn(
 	changed: readonly (keyof RepositoryShown)[],
 	old: RepositoryShown,
-	{ target, push, checks, isolate, preview, after, files, background }: RepositoryShown,
+	{ target, push, checks, isolate, preview, after, files, tools, background }: RepositoryShown,
 	folder: string,
 	landings: readonly ("queued" | "waiting" | "landing")[],
 ): Promise<string[]> {
@@ -308,6 +311,12 @@ async function notesOn(
 			files.length === 0
 				? "Coordinators get no files in their context by themselves any more."
 				: `Every coordinator now has ${files.join(", ")} whole in its context, read from its worktree before each turn, those at work from their next turn on; a new branch whose worktree lacks one doesn't start. Each costs its size in tokens on every turn.`,
+		);
+	if (has("tools"))
+		notes.push(
+			tools.length === 0
+				? "The project's agents get no tools from elsewhere any more: only Pi Roam's and Ultimate's, the project's own plugins and Radius's web search and fetch, from their next request on."
+				: `The project's agents now get ${tools.join(", ")} beside what they always have, from their next request on; a name that matches nothing here gives nothing. People see it in the Repository's Settings, under Tools from elsewhere.`,
 		);
 	if (has("after"))
 		notes.push(

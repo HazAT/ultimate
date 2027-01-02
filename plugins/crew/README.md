@@ -25,6 +25,17 @@ which sessions of other projects an agent may reach.
   - `cancel({ run? })` ends one run of the session, or all.
   - `role({ role, task, files? })` prepares a helper for Pi Roam's `spawn`; `files`, relative to the caller's folder and read at the call, follow the task whole (`shared/handed.ts`), so the helper needn't read them.
 
+## What a project's agents get
+
+Agents in a project with @ultimate get the tools of their project, not all of this Pi's (`profile.ts`). Ultimate above all projects, and sessions outside projects, keep everything.
+
+- **Every agent of the project:** Pi Roam's and Ultimate's tools, the plugins found in the folder of the project's repository, MCP servers at the project or below it (and those of its `.mcp.json`), and of Radius's MCP server its web search and fetch (`tools_webSearch_run`, `tools_webFetch_run`).
+- **Withheld:** the tools of plugins from elsewhere (another project's folder, a Pi-wide install) and of MCP servers above the project, such as Radius's billing, API keys and budgets. Code mode's list leaves them out, a search for tools doesn't find them, and a call is refused, from helpers and threads too whatever they were given. One line at the end of the list names what is withheld and the way to it.
+- **The Repository setting `tools`** ("Tools from elsewhere" in its Settings) names what the project's agents get all the same: a group by the name agents call it, or single tools of one, a line each. @ultimate sets it with its `repository_settings`, under the same rules as the other settings.
+- **Coordinators get less:** of Pi Roam's and Ultimate's groups only those the work of a branch calls: their branch, tests and helpers, asking, agent to agent (the way to @ultimate), the places' things, widgets, documents, boards, terminals, port forwards, model tools, review comments, automations, functions and the docs. Settings and switches of places, plugins, MCP servers, sessions and models are withheld from them. A new session by `handoff` is the same session, with the same tools.
+- **More for one coordinator:** it asks @ultimate by the group's name, as the refusal says. @ultimate gives it with `give({ branch, tools })`, the whole list for that branch, from the coordinator's next request on, also in the middle of its work; only what the project's agents have, so a tool from elsewhere needs the Repository setting first. Given right after `start`, it may still miss the branch's first request.
+- **What it can't see:** Pi Roam's Settings still show a plugin's or server's tools as on; only the Repository's row says what is withheld. A tool of a server whose name matches no held server (a file server of the project) counts as the project's.
+
 ## Side conversations
 
 A session somebody starts with the + beside "Sessions" is one, in a project with @ultimate: to brainstorm, to ask, to try something. Its start screen says so, with three keys that put the start of a message into

@@ -1,0 +1,1187 @@
+From 24102f37e54d57d403435899d4317492ba72e169 Mon Sep 17 00:00:00 2001
+From: Daniel Griesser <daniel.griesser.86@gmail.com>
+Date: Sat, 2 Jan 2027 11:35:02 +0100
+Subject: [PATCH] feat(mcp): single tools of an MCP server can be switched off
+ at a place
+
+A place could only show or hide a whole MCP server, and a server may bring
+well over a hundred tools, some of them for billing or API keys.
+
+The MCP server tools set now also takes `<server>:<tool>` entries in
+`disabled`, `<server>` as in the namespace `mcp__<server>`. The agents at and
+below the set's place don't get that tool, and a call is refused. The server's
+Settings list its tools with a switch each, writing into the set of the place.
+
+The entries are kept in a thing value of their own, so no stored definition
+changes: a Pi that goes back to code without this keeps opening its store, and
+gives the tools again.
+---
+ apps/roam/docs/harness.md                     |   8 +-
+ apps/roam/docs/target-api.md                  |   2 +-
+ .../plugins/harness/tool-switches-server.ts   |  30 +++-
+ .../plugins/harness/tool-switches-worker.ts   |  46 ++++-
+ apps/roam/plugins/harness/tool-switches.ts    |  16 +-
+ apps/roam/plugins/mcp/README.md               |  19 ++-
+ apps/roam/plugins/mcp/code-mode-tools.ts      |  17 --
+ apps/roam/plugins/mcp/contract.ts             |  13 +-
+ apps/roam/plugins/mcp/file-tools.ts           |  10 +-
+ apps/roam/plugins/mcp/messages.ts             |   4 +-
+ apps/roam/plugins/mcp/own.ts                  |  22 +++
+ apps/roam/plugins/mcp/server-settings.tsx     | 159 +++++++++++++++---
+ apps/roam/plugins/mcp/server-tools-off.ts     |  67 ++++++++
+ apps/roam/plugins/mcp/server.ts               |  13 +-
+ .../plugins/mcp/test/server-settings.test.tsx |  42 ++++-
+ .../plugins/mcp/test/server-tools-off.test.ts | 122 ++++++++++++++
+ apps/roam/plugins/mcp/worker.ts               |  66 +++++++-
+ 17 files changed, 577 insertions(+), 79 deletions(-)
+ create mode 100644 apps/roam/plugins/mcp/server-tools-off.ts
+ create mode 100644 apps/roam/plugins/mcp/test/server-tools-off.test.ts
+
+diff --git a/apps/roam/docs/harness.md b/apps/roam/docs/harness.md
+index 03f1b48f1f..e1a4410584 100644
+--- a/apps/roam/docs/harness.md
++++ b/apps/roam/docs/harness.md
+@@ -526,6 +526,12 @@ switchesPage(self, DocsToolsKind, {
+ });
+ ```
+ 
++A set whose switches aren't all known by name (the MCP server tools, whose entries name a server's tool) declares them
++as `toolSwitches(names, seed, entries)`, `entries` the schema of one, which `disabled` and `switchTool` then take too.
++`serveToolSwitches` keeps them in a second value of the kind's, its fifth argument, `switchesTools`' `entries` says how
++the agents write one and refuses one that can name nothing, and `switchedTools`' fifth argument follows the switches off
++of the set in effect, for the part that gives the tools they name.
++
+ For a long list, give the first switch in each group a `heading` message alongside its `label`. Both forms use
+ the same groups, with “Agents in here can change this” in a separate group at the end. Settings shows the saved
+ value and disables only the switch being saved. A refusal appears directly below that row until retry.
+@@ -606,7 +612,7 @@ code mode (`pi.harness.codemode`), context tools (`pi.context.tools`: search, re
+ `pi__sessions__session`), project tools (`pi.coding.project-tools`:
+ `pi__coding__project`), instructions tools (`pi.prompt.instructions-tools`:
+ `pi__prompt__instructions`), MCP server tools (`pi.mcp.server-tools`:
+-`pi__mcp__server`), widget tools (`pi.html-widgets.tools`:
++`pi__mcp__server`; its `disabled` also takes `<server>:<tool>` entries, one tool of an MCP server off), widget tools (`pi.html-widgets.tools`:
+ `pi__html_widgets__widget`), board tools (`pi.canvas.tools`:
+ `pi__canvas__board`), terminal tools (`pi.terminals.tools`), review
+ tools (`pi.vcs.tools`), plugin tools (`pi.control.tools`: `pi__control__plugins`), port forward tools (`pi.ports.forwards`:
+diff --git a/apps/roam/docs/target-api.md b/apps/roam/docs/target-api.md
+index 2c2499d3cb..196022155c 100644
+--- a/apps/roam/docs/target-api.md
++++ b/apps/roam/docs/target-api.md
+@@ -209,7 +209,7 @@ The contracts' names (each described in its section):
+ | html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `PRESENCE_MAX`, `PresentRow`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WIDGET_SWITCHES`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetToolsId`, `WidgetToolsKind`, `WidgetVersion`, `WidgetView` |  |  |  |
+ | layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `PaneShown`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabMenu`, `PaneTabMenuProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag`, `TabHost`, `TabMenuAction`, `TabMenuActions`, `TabShows`, `usePaneShown` |
+ | markdown-documents | `COMMENT_MAX`, `COMMENTS_MAX`, `DOCUMENT_BYTES_MAX`, `DOCUMENT_SWITCHES`, `DocumentComment`, `DocumentComments`, `DocumentCommentsData`, `DocumentEdit`, `DocumentEdits`, `DocumentId`, `DocumentKind`, `DocumentMarkdown`, `DocumentText`, `DocumentToolsId`, `DocumentToolsKind`, `DocumentView`, `EDITS_MAX`, `messages`, `QUOTE_MAX`, `SendArgs`, `SentComment` |  |  |  |
+-| mcp | `MCP_SERVER_SWITCHES`, `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpServerToolsId`, `McpServerToolsKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
++| mcp | `MCP_SERVER_SWITCHES`, `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpServerToolsId`, `McpServerToolsKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpToolEntry`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
+ | mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `copyMentionParts`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `MentionParts`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `pastedMentionParts`, `PathCheck`, `PathRead`, `PathReaderProps`, `PathReading`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
+ | model-tools | `Disabled`, `MODEL_TOOLS`, `messages`, `ModelTool`, `ModelToolsId`, `ModelToolsKind` |  |  |  |
+ | onboarding | `messages`, `Onboarding`, `OnboardingApp`, `TOUR_STEPS`, `TourStep`, `Track`, `TrackProgress` |  |  | `ShowAround`, `ShowAroundProps` |
+diff --git a/apps/roam/plugins/harness/tool-switches-server.ts b/apps/roam/plugins/harness/tool-switches-server.ts
+index a8071deaf2..82efbc3b25 100644
+--- a/apps/roam/plugins/harness/tool-switches-server.ts
++++ b/apps/roam/plugins/harness/tool-switches-server.ts
+@@ -19,35 +19,53 @@ import { MANAGE, type ManageOff } from "./tool-switches.ts";
+ /**
+  * Registers tool switches kind `Kind` (declared by `toolSwitches` over `tools`) on the server, its switches value
+  * `Switches` (`switchesValue`): read in `tools`' order and `manage` last, each once (a name the kind no longer knows
+- * left out), a flip one switch, a made thing's switches its input's.
++ * left out), a flip one switch, a made thing's switches its input's. With `Entries`, every name that is no switch of
++ * `tools` is kept there (a kind declared with `toolSwitches`' `entries`, whose schema checked it), answered after the
++ * switches, sorted: a value of its own, so the switches' stored definition stays as it was.
+  */
+ export function serveToolSwitches<C extends Contract, I extends { readonly disabled: readonly string[] }, F>(
+ 	host: FacetHost<PiRoamPrincipal>,
+ 	Kind: ThingKind<C, I, F>,
+ 	tools: readonly string[],
+ 	Switches: ThingValue<ThingKind<C, I, F>, string[]>,
++	Entries?: ThingValue<ThingKind<C, I, F>, string[]>,
+ ): void {
+ 	const known = [...tools, MANAGE];
+ 	const inOrder = (names: readonly string[]): string[] => known.filter((name) => names.includes(name));
++	const entriesOf = (names: readonly string[]): string[] =>
++		[...new Set(names.filter((name) => !known.includes(name)))].sort();
+ 	const implementation = {
+-		values: [Switches],
++		values: Entries === undefined ? [Switches] : [Switches, Entries],
+ 		implement: ({ thing, self }: ThingImplementArgs<C>) => {
+ 			const switches = Switches.at(self, thing as never);
++			const entries = Entries?.at(self, thing as never);
+ 			return {
+-				disabled: () => self.derive([switches.value], ([off]) => inOrder(off)),
++				disabled: () =>
++					entries === undefined
++						? self.derive([switches.value], ([off]) => inOrder(off))
++						: self.derive([switches.value, entries.value], ([off, more]) => [...inOrder(off), ...more]),
+ 				switchTool: async ({ tool, on }: { tool: string; on: boolean }, ctx: Ctx<PiRoamPrincipal>) => {
+-					// The switches as this flip wrote them, the others as the value held them then.
++					const flipped = (off: readonly string[]) => (on ? off.filter((name) => name !== tool) : [...off, tool]);
++					// The value flipped as this call wrote it, the other one as it was held then.
+ 					let written: string[] = [];
++					if (entries !== undefined && !known.includes(tool)) {
++						await entries.update((off) => {
++							written = entriesOf(flipped(off));
++							return written;
++						}, ctx);
++						return [...inOrder(switches.value.value), ...written];
++					}
+ 					await switches.update((off) => {
+-						written = inOrder(on ? off.filter((name) => name !== tool) : [...off, tool]);
++						written = inOrder(flipped(off));
+ 						return written;
+ 					}, ctx);
+-					return written;
++					return [...written, ...(entries?.value.value ?? [])];
+ 				},
+ 			};
+ 		},
+ 		making: async ({ thing, input }: { thing: ThingId; input: I }, ctx: Ctx<PiRoamPrincipal>) => {
+ 			await Switches.start(thing as never, inOrder(input.disabled), ctx);
++			await Entries?.start(thing as never, entriesOf(input.disabled), ctx);
+ 		},
+ 	};
+ 	// `Kind` is a kind `toolSwitches` declared: its members are `disabled` and `switchTool` (the switch's own name
+diff --git a/apps/roam/plugins/harness/tool-switches-worker.ts b/apps/roam/plugins/harness/tool-switches-worker.ts
+index 93aeef1021..0c4af7130d 100644
+--- a/apps/roam/plugins/harness/tool-switches-worker.ts
++++ b/apps/roam/plugins/harness/tool-switches-worker.ts
+@@ -82,13 +82,15 @@ function withTick(ref: object | undefined, tick: "read" | "use" | "edit"): Switc
+  * Gives the session's agents `tools` through tool switches kind `Kind`: the nearest held with Use decides, each tool
+  * only while its switch (`switchOf`) is on, and the kind's own tools (`switchesTools`) only while `manage` is (see the
+  * file's head). `tools` are the tools, or a function making them of the session's objects (as `thingTools`' `tools`).
+- * Named under the kind, or in `namespace`, the part's own, for tools named otherwise.
++ * Named under the kind, or in `namespace`, the part's own, for tools named otherwise. `follow` is told the switches off
++ * of the thing in effect at each give (`undefined`: none), for a part that gives other tools by the kind's entries.
+  */
+ export function switchedTools(
+ 	self: FacetSelf,
+ 	Kind: AnyKind,
+ 	tools: readonly CodeModeTool[] | ((objects: SessionObjects) => readonly CodeModeTool[]),
+ 	namespace?: SwitchedNamespace,
++	follow?: (disabled: NativeWatchable<readonly string[]> | undefined) => void,
+ ): void {
+ 	// The thing the part was last given as the nearest: a nearer one made since (or none held any more) calls the part
+ 	// again, and a tool built from the one before refuses its call from then on.
+@@ -100,6 +102,7 @@ export function switchedTools(
+ 		const nearest = things.at(-1);
+ 		nearestNow = nearest?.thing;
+ 		const use = nearest === undefined ? undefined : withTick(nearest.ref, "use");
++		follow?.(nearest === undefined ? undefined : withTick(nearest.ref, "read")?.disabled);
+ 		if (nearest === undefined || use === undefined) return managedPart(undefined);
+ 		const off = use.disabled.value;
+ 		const all = (typeof tools === "function" ? tools(objects) : tools).filter(({ name }) => {
+@@ -221,6 +224,7 @@ export function switchesTools(
+ 		seed,
+ 		own,
+ 		scope,
++		entries,
+ 	}: Listed & {
+ 		readonly names: readonly string[];
+ 		readonly seed: string;
+@@ -228,14 +232,28 @@ export function switchesTools(
+ 		readonly own?: (objects: SessionObjects) => readonly CodeModeTool[];
+ 		/** `"main"`: every one of the kind's own tools the main conversation's only, as its switched tools are. */
+ 		readonly scope?: "main";
++		/**
++		 * The kind's entries (`toolSwitches`' `entries`): `note`, how one is written, said by `make` and `switch`;
++		 * `check`, told one that a call switches off, which throws (`invalid`) for one that can name nothing.
++		 */
++		readonly entries?: {
++			readonly note: string;
++			check(entry: string, objects: SessionObjects): void;
++		};
+ 	},
+ ): void {
+ 	const switches: readonly string[] = [...names, MANAGE];
+-	/** `name`, once it is a switch the kind knows; else refused, naming those. */
+-	const known = (name: string): string => {
+-		if (!switches.includes(name)) throw invalid("args", `${name} is no switch here: ${switches.join(", ")}`);
+-		return name;
++	/** `name`, once it is a switch or an entry the kind knows; else refused, naming those. */
++	const known = (name: string, objects: SessionObjects): string => {
++		if (switches.includes(name)) return name;
++		// An entry names its owner before a `:`, which no switch's name holds.
++		if (entries !== undefined && name.includes(":")) {
++			entries.check(name, objects);
++			return name;
++		}
++		throw invalid("args", `${name} is no switch here: ${switches.join(", ")}`);
+ 	};
++	const note = entries === undefined ? "" : ` ${entries.note}`;
+ 	const Id = str<IdOf<typeof Kind>>();
+ 	// Switches by their names in a text, checked at the call: these tools are read with the switched ones each time a
+ 	// script looks those up, so their types stay short.
+@@ -252,14 +270,17 @@ export function switchesTools(
+ 					name: "make",
+ 					description:
+ 						`Makes a set of ${seed} for a place${other}: its agents' tools, as in effect there, ` +
+-						`\`disabled\` off (names' last parts; ${WORKSPACE_FROM}, else your session; needs Admin, one a place).`,
++						`\`disabled\` off (names' last parts; ${WORKSPACE_FROM}, else your session; needs Admin, one a place).${note}`,
+ 					parameters: obj({ workspace: opt(WorkspaceId), disabled: opt(Off) }),
+ 					structuredOutputSchema: obj({ thing: Id, applies: Applies }),
+ 					execute: async ({ workspace, disabled }, _api, context) => {
+-						const off = disabled?.map(known);
+ 						// Read before the write, so nothing fails after it: the destination, what is in effect there, the path.
+ 						const made = await chord(async (ctx) => {
+ 							const nearest = withTick(await inEffectAt(here, workspace, Kind, ctx), "read");
++							// An entry already off there is taken as it is: what it names may be gone by now.
++							const off = disabled?.map((name) =>
++								nearest?.disabled.value.includes(name) === true ? name : known(name, objects),
++							);
+ 							const session = here.info.value.workspace;
+ 							const { located } = await ctx.get(Locate, { ...NOT_ASKED, workspace: session });
+ 							if (located.value.kind !== "ready") throw noPlace(session);
+@@ -290,14 +311,21 @@ export function switchesTools(
+ 					name: "switch",
+ 					description:
+ 						`Switches one of a set's tools (${from}; needs Admin): \`tool\` is its name's last part, or ` +
+-						"`manage`: these.",
++						`\`manage\`: these.${note}`,
+ 					parameters: obj({ thing: Id, tool: str(), on: bool() }),
+ 					structuredOutputSchema: obj({ disabled: Off }),
+ 					execute: async ({ thing, tool, on }, _api, context) =>
+ 						answered({
+ 							disabled: await chord(
+ 								async (ctx) =>
+-									(await opened(Kind, thing, "edit", ctx)).switchTool({ tool: known(tool), on }, ctx),
++									(await opened(Kind, thing, "edit", ctx)).switchTool(
++										// Switching on only takes a name away: a stale entry goes too.
++										{
++											tool: on && entries !== undefined && tool.includes(":") ? tool : known(tool, objects),
++											on,
++										},
++										ctx,
++									),
+ 								context,
+ 							),
+ 						}),
+diff --git a/apps/roam/plugins/harness/tool-switches.ts b/apps/roam/plugins/harness/tool-switches.ts
+index b441007b3e..f3207f72d3 100644
+--- a/apps/roam/plugins/harness/tool-switches.ts
++++ b/apps/roam/plugins/harness/tool-switches.ts
+@@ -14,7 +14,9 @@ import {
+ 	method,
+ 	obj,
+ 	oneOf,
++	type Schema,
+ 	type ThingValueOptions,
++	union,
+ 	viewer,
+ } from "@earendil-works/pi-roam/v1";
+ import { AgentTools } from "./agent-tools-interface.ts";
+@@ -28,14 +30,20 @@ export const MANAGE = "manage";
+  * seeded in Pi as `seed` with every switch on: state `disabled` (the switches off), `switchTool` (one switch, in its
+  * value's transaction), Read (Viewer), Use (the agents', Viewer: Read and the tools) and Edit (people at Editor, agents
+  * at Admin: it changes what agents may do); made the same way (Override here). None of `tools` is `manage`: that is the
+- * set's own.
++ * set's own. With `entries`, `disabled` and `switchTool` also take the names it matches: switches the kind doesn't
++ * know by name (a server's tool), kept in a value of their own (`serveToolSwitches`' `Entries`).
+  */
+-export function toolSwitches<const N extends string>(
++export function toolSwitches<const N extends string, E extends string = never>(
+ 	tools: readonly [N, ...N[]] &
+ 		(typeof MANAGE extends N ? { readonly manage: "is the set's own switch: name yours otherwise" } : unknown),
+ 	seed: string,
++	entries?: Schema<E>,
+ ) {
+-	const { Tool, Disabled } = switchSchemas(tools);
++	const switches = switchSchemas(tools);
++	const Tool = (entries === undefined ? switches.Tool : union([switches.Tool, entries])) as Schema<
++		N | typeof MANAGE | E
++	>;
++	const Disabled = arr(Tool);
+ 	return {
+ 		implements: AgentTools,
+ 		version: 1,
+@@ -55,7 +63,7 @@ export function toolSwitches<const N extends string>(
+ 			},
+ 		},
+ 		input: obj({ disabled: Disabled }),
+-		seed: { name: seed, input: { disabled: [] as (N | typeof MANAGE)[] } },
++		seed: { name: seed, input: { disabled: [] as (N | typeof MANAGE | E)[] } },
+ 	} as const;
+ }
+ 
+diff --git a/apps/roam/plugins/mcp/README.md b/apps/roam/plugins/mcp/README.md
+index 14b600bd99..1b4c927df8 100644
+--- a/apps/roam/plugins/mcp/README.md
++++ b/apps/roam/plugins/mcp/README.md
+@@ -13,7 +13,8 @@ added in Settings, by an agent, or by an `mcp.json` file, gives its tools to the
+   to (`ask_sign_in`). A configuration thing: its tools reach every session where it applies.
+ - **MCP server tools** (kind `pi.mcp.server-tools`) in a place's Settings under Agent tools: one switch per tool the
+   agents get over servers: set up, reconnect, ask for a sign-in. Pi has one at Global with every tool on; a place
+-  overrides or disables it. A server's own tools don't go with it: they come from the server.
++  overrides or disables it. A server's own tools don't go with it: they come from the server. The set in effect can
++  switch single ones of them off, by entry (below).
+ - **mcp.json** (kind `pi.mcp.files`): the switches saying whether the agents' own `mcp.json` files run where they work:
+   the machine's file (`~/.config/pi/mcp.json`, on unless set) and the project's (`.pi/mcp.json` in the working folder,
+   off unless set: a folder's file starts programs as soon as a session works there). Pi has one at Global, "mcp.json";
+@@ -39,6 +40,12 @@ instructions. A file's server is named the same way, by its name in the file.
+ - **Tools still coming:** a server still connecting gives its namespace marked pending; a call waits for the tool (a
+   minute at most) and fails once the first attempt failed.
+ - A call is checked again at the server: it runs only while you still have Use and the server still lists the tool.
++- **Single tools switched off:** an entry `<server>:<tool>` in `disabled` of the MCP server tools in effect, `<server>`
++  the part of the namespace `mcp__<server>`, `<tool>` the tool's name at the server. That tool isn't in `api()` or the
++  code mode section, and a call is refused; for a server thing's tools and a file server's alike. As every switch of the
++  set, the nearest set decides: a place's own set holds its own entries (Override here starts from the ones above).
++  Without a hash, an entry holds for every server of that name; with it (`github_3fa9c1:list_issues`), for that one.
++  An entry names the server by name: after a rename or a new alias it names nothing, and the tool is given again.
+ 
+ ```ts
+ // A server whose alias is "docs", listing a tool "search".
+@@ -48,7 +55,10 @@ return found.structuredOutput;
+ ```
+ 
+ **The tools over servers** (`pi__mcp__server`, `api("pi__mcp__server")`), each given while its switch is on in the MCP server
+-tools in effect, the set's own `pi__mcp__server_tools__make`, `__config` and `__switch` beside them:
++tools in effect, the set's own `pi__mcp__server_tools__make`, `__config` and `__switch` beside them. `make`'s
++`disabled` and `switch`'s `tool` also take `<server>:<tool>` entries, and `config` answers them. Switching one off is
++refused when it names no server the session has, or a tool none of the servers of that name lists (the refusal says
++what there is); a server whose tools aren't listed yet takes any tool. Switching on takes any entry away.
+ 
+ - `make({ workspace?, name, transport })`: a server in the session or a place (Admin there); `transport` is
+   `{ kind: "http", url }` or `{ kind: "stdio", command, args, folder? }` (a program on This device: the agents need
+@@ -91,7 +101,10 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
+ - **Its Settings:** the status and **Tools** come first, followed by **Sign in** or **Sign out** where available and
+   **Reconnect**. Connection failures show a notice with expandable details while Pi retries. Under **Configuration**,
+   **Save** applies edits to the connection and alias, and is disabled until a value changes. An alias edit updates how
+-  the tools are named. Sign in runs in the browser. A local return address is offered when a server refuses HTTPS
++  the tools are named. Each tool under **Tools** has a switch, writing its entry into the MCP server tools in effect
++  at the place shown: turned where that set lives there and you may edit it (also for a server from above), read only
++  where the set comes from above, with a row leading to it. Without a set in effect, the tools are listed without
++  switches. Sign in runs in the browser. A local return address is offered when a server refuses HTTPS
+   registration, and pasting the return address works either way. Changing the address needs signing in again.
+ - **mcp.json** in a place's Settings: two switches, "The machine's file (~/.config/pi/mcp.json)" and "The project's file
+   (.pi/mcp.json)". Seen from a session it also lists each location's files and servers with their status and tools,
+diff --git a/apps/roam/plugins/mcp/code-mode-tools.ts b/apps/roam/plugins/mcp/code-mode-tools.ts
+index 06d3a8d5d3..4fa9bf0568 100644
+--- a/apps/roam/plugins/mcp/code-mode-tools.ts
++++ b/apps/roam/plugins/mcp/code-mode-tools.ts
+@@ -12,23 +12,6 @@ import {
+ } from "@earendil-works/pi-roam/v1/worker";
+ import type { McpTool } from "./contract.ts";
+ 
+-/**
+- * A server's name as a name part: everything but letters and digits as `_`, as pi names MCP tools, one `_` at most in
+- * a row and none at the ends (a `__` would read as the namespace's end), at most `MAX_PART` characters (a tool's name
+- * keeps its namespace whole when pi-mcp shortens it to 64).
+- */
+-export function namePart(name: string): string {
+-	const part = name
+-		.replace(/[^A-Za-z0-9]+/g, "_")
+-		.replace(/^_|_$/g, "")
+-		.slice(0, MAX_PART)
+-		.replace(/_$/, "");
+-	return part === "" ? "server" : part;
+-}
+-
+-/** The longest server part of a tool's name. */
+-const MAX_PART = 30;
+-
+ /**
+  * `plain` with a short hash of `seed` after it (6 hex digits, 2 more while that is in `taken`), added to `taken`: a
+  * part no other server has, stable whatever else is held.
+diff --git a/apps/roam/plugins/mcp/contract.ts b/apps/roam/plugins/mcp/contract.ts
+index 1f8ab75d74..de16a9f15b 100644
+--- a/apps/roam/plugins/mcp/contract.ts
++++ b/apps/roam/plugins/mcp/contract.ts
+@@ -186,14 +186,21 @@ export const McpServerKey = str<McpServerKey>({ min: 1, max: 4096 });
+ /** The MCP server tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+ export const MCP_SERVER_SWITCHES = ["config", "configure", "reconnect", "ask_sign_in", "make"] as const;
+ 
++/**
++ * One tool of one server switched off: `<server>:<tool>`, `<server>` the server's part of the namespace
++ * `mcp__<server>` (letters, digits and `_`, so the first `:` ends it), `<tool>` the tool's name at the server.
++ */
++export const McpToolEntry = str({ max: 1100, pattern: "^[A-Za-z0-9_]+:[^\\x00-\\x1f\\x7f]+$" });
++
+ /**
+  * The MCP server tools (`pi.mcp.server-tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+- * switched on (`toolSwitches`). The servers' own tools aren't these: a server gives them where it is. What the agents may do with a
+- * server stays the server's: its Read and Configure.
++ * switched on (`toolSwitches`). The servers' own tools come from the server, where it is; the set takes single ones
++ * away by entry (`McpToolEntry`), where it is in effect. What the agents may do with a server stays the server's: its
++ * Read and Configure.
+  */
+ export const McpServerToolsKind = mcpPlugin.thing(
+ 	"server-tools",
+-	toolSwitches(MCP_SERVER_SWITCHES, "MCP server tools"),
++	toolSwitches(MCP_SERVER_SWITCHES, "MCP server tools", McpToolEntry),
+ );
+ 
+ /** An MCP server tools thing's id. */
+diff --git a/apps/roam/plugins/mcp/file-tools.ts b/apps/roam/plugins/mcp/file-tools.ts
+index c18776b8bf..efde1f577e 100644
+--- a/apps/roam/plugins/mcp/file-tools.ts
++++ b/apps/roam/plugins/mcp/file-tools.ts
+@@ -7,14 +7,19 @@ import { forbidden } from "@earendil-works/pi-roam/v1";
+ import { conversationKey, type Location } from "@earendil-works/pi-roam/v1/harness";
+ import type { ToolNamespace } from "@earendil-works/pi-roam/v1/worker";
+ import type { HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
+-import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
++import { answerOf, hashedPart, isObject, namespaceOf, toolShape } from "./code-mode-tools.ts";
+ import type { FileServerRun } from "./file-server.ts";
+ import type { FileServers, PlacedRun } from "./file-servers.ts";
+ import type { ListedTool } from "./mcp-session.ts";
++import { namePart } from "./own.ts";
+ 
+-/** One tool of a server, before its name is final: its server's part, the tool's name there, and the tool once named. */
++/**
++ * One tool of a server, before its name is final: its server's part (`plain` without a hash that tells it from a server
++ * of the same name), the tool's name there, and the tool once named.
++ */
+ export type ToolEntry = {
+ 	readonly part: string;
++	readonly plain: string;
+ 	readonly tool: string;
+ 	readonly make: (name: string) => HarnessTool;
+ };
+@@ -69,6 +74,7 @@ function groupEntries(files: FileServers, plain: string, part: string, placed: r
+ 		return [
+ 			{
+ 				part,
++				plain,
+ 				tool: tool.name,
+ 				make: (name) => ({
+ 					name,
+diff --git a/apps/roam/plugins/mcp/messages.ts b/apps/roam/plugins/mcp/messages.ts
+index 44f7d64693..b278dcd4c2 100644
+--- a/apps/roam/plugins/mcp/messages.ts
++++ b/apps/roam/plugins/mcp/messages.ts
+@@ -33,6 +33,7 @@ export const messages = mcpPlugin.messages({
+ 		reconnect: "Reconnect",
+ 		tools: "Tools",
+ 		noTools: "No tools available.",
++		toolsSetAbove: "The switches come from the MCP server tools of a place above. Override them here to change them.",
+ 		connecting: "Connecting…",
+ 		connected: "Connected",
+ 		connectedTools: (count: number) => (count === 1 ? "Connected · 1 tool" : `Connected · ${count} tools`),
+@@ -98,7 +99,8 @@ export const messages = mcpPlugin.messages({
+ 		filesNoMachine: "The agents can't work on the session's machine, so no mcp.json servers run.",
+ 		// The MCP server tools' Settings (`switchesPage`): the note, what hiding them means, a row per switch.
+ 		serverToolsTitle: "MCP server tools",
+-		serverToolsNote: "Agents set up MCP servers. To take away the tools a server brings, disable that server.",
++		serverToolsNote:
++			"Agents set up MCP servers. To take away a server's tools, disable that server, or switch single ones off under its Tools.",
+ 		serverToolsHidden: "Disabled here: agents here and below can't set up MCP servers.",
+ 		serverToolConfig: "Read a server's status and settings",
+ 		serverToolConfigure: "Change servers",
+diff --git a/apps/roam/plugins/mcp/own.ts b/apps/roam/plugins/mcp/own.ts
+index 2445ce1c48..8bcc3a63ce 100644
+--- a/apps/roam/plugins/mcp/own.ts
++++ b/apps/roam/plugins/mcp/own.ts
+@@ -136,3 +136,25 @@ export async function changed(watchable: NativeWatchable<unknown>, context: Cont
+ 		// Ended: whoever waits goes on (its own end, or the next round).
+ 	}
+ }
++
++/**
++ * A server's name as a name part: everything but letters and digits as `_`, as pi names MCP tools, one `_` at most in
++ * a row and none at the ends (a `__` would read as the namespace's end), at most `MAX_PART` characters (a tool's name
++ * keeps its namespace whole when pi-mcp shortens it to 64).
++ */
++export function namePart(name: string): string {
++	const part = name
++		.replace(/[^A-Za-z0-9]+/g, "_")
++		.replace(/^_|_$/g, "")
++		.slice(0, MAX_PART)
++		.replace(/_$/, "");
++	return part === "" ? "server" : part;
++}
++
++/** The longest server part of a tool's name. */
++const MAX_PART = 30;
++
++/** The entry that switches tool `tool` of the server of name part `part` off (`McpToolEntry`). */
++export function toolEntry(part: string, tool: string): string {
++	return `${part}:${tool}`;
++}
+diff --git a/apps/roam/plugins/mcp/server-settings.tsx b/apps/roam/plugins/mcp/server-settings.tsx
+index 6683e5c6a7..bd36cb1d51 100644
+--- a/apps/roam/plugins/mcp/server-settings.tsx
++++ b/apps/roam/plugins/mcp/server-settings.tsx
+@@ -12,6 +12,7 @@ import {
+ 	ActionRow,
+ 	ErrorLine,
+ 	InputRow,
++	inEffectOf,
+ 	LogoutIcon,
+ 	PlugConnectIcon,
+ 	RefreshIcon,
+@@ -19,21 +20,31 @@ import {
+ 	RowList,
+ 	RowNote,
+ 	RowSheet,
++	SwitchRow,
+ 	TextRow,
+ 	type ThingSettingsProps,
+ 	useAction,
+ 	useLinks,
+ 	useMessages,
+ 	useMessageText,
++	useThing,
+ 	useThings,
+ 	useWatch,
+ 	useWorkspace,
+ 	ValueRow,
+ } from "@earendil-works/pi-roam/v1/web";
+ import { memo, useCallback, useMemo, useState } from "react";
+-import type { McpServerId, McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
++import {
++	type McpServerId,
++	McpServerKind,
++	type McpServerToolsId,
++	McpServerToolsKind,
++	type McpStatus,
++	type McpTool,
++	type McpTransport,
++} from "./contract.ts";
+ import { messages } from "./messages.ts";
+-import { asksSignIn, MCP_FLOW, sameTransport, statusProblem } from "./own.ts";
++import { asksSignIn, MCP_FLOW, namePart, sameTransport, statusProblem, toolEntry } from "./own.ts";
+ import styles from "./server-settings.module.css";
+ import { type SignInAsk, SignInRow } from "./sign-in-row.tsx";
+ import { checkedTransport, draftOf, nameOf } from "./transport-draft.ts";
+@@ -76,7 +87,13 @@ export function StatusLine({ status, count }: { readonly status: McpStatus["kind
+ const RADIUS_SOURCE = radiusMessages.message("mcpSource");
+ 
+ /** The Settings part: see the file's head. */
+-export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettingsProps<typeof McpServerKind>) {
++export function McpServerSettings({
++	workspace,
++	thing,
++	held,
++	readOnly,
++	kept,
++}: ThingSettingsProps<typeof McpServerKind>) {
+ 	const { t } = useMessages(messages);
+ 	const [showTools, setShowTools] = useState(false);
+ 	const read = held.can.read;
+@@ -157,7 +174,7 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
+ 					onClose={() => setShowTools(false)}
+ 					title={t("tools")}
+ 				>
+-					{() => <ToolList tools={tools} />}
++					{() => <SwitchedToolList alias={alias} server={thing} tools={tools} workspace={workspace} />}
+ 				</RowSheet>
+ 			) : null}
+ 		</Stack>
+@@ -385,31 +402,135 @@ function SignIn({
+ }
+ 
+ /**
+- * The tools the server lists, each its name (or title) and description. Memoized, and each tool's row by its fields:
+- * an open sheet doesn't draw its tools again while only the connection changes, nor an unchanged tool when one changes
+- * (a file server's status arrives as new objects with every change).
++ * The server's tools, each with the switch the MCP server tools in effect at this place keep for it (`McpToolEntry`).
++ * The switches turn where that set lives here and the reader may edit it, whether or not the server does; a set from
++ * above is read only here, with the way to it (Override here is on its Settings). No set in effect, or none the reader
++ * may read: the plain list.
+  */
+-export const ToolList = memo(function ToolList({ tools }: { readonly tools: readonly McpTool[] }) {
++const SwitchedToolList = memo(function SwitchedToolList({
++	workspace,
++	server,
++	alias,
++	tools,
++}: {
++	readonly workspace: WorkspaceId;
++	readonly server: McpServerId;
++	readonly alias: string;
++	readonly tools: readonly McpTool[];
++}) {
++	const { t } = useMessages(messages);
++	const links = useLinks();
++	const servers = useThings(workspace, { kind: McpServerKind });
++	const sets = useThings(workspace, { kind: McpServerToolsKind });
++	const name = servers.kind === "ready" ? servers.rows.find((row) => row.thing === server)?.name : undefined;
++	const set = sets.kind === "ready" ? inEffectOf(sets.rows, McpServerToolsKind.name) : undefined;
++	const hold = useThing(McpServerToolsKind, workspace, set?.thing as McpServerToolsId | undefined, []);
++	const can = hold.kind === "ready" ? hold.held.can : undefined;
++	const off = useWatch(can?.read?.disabled);
++	// The server's part of its tools' namespace (`mcp__<part>`), from its alias, else its name.
++	const part = alias !== "" ? namePart(alias) : name === undefined ? undefined : namePart(name);
++	if (set === undefined || off === undefined || part === undefined || tools.length === 0) {
++		return <ToolList tools={tools} />;
++	}
++	return (
++		<Stack align="stretch" gap="small">
++			{set.from === null ? null : (
++				<>
++					<RowNote data={{ "data-mcp-tools-above": "" }}>{t("toolsSetAbove")}</RowNote>
++					<RowList>
++						<ValueRow
++							href={links.href({ kind: "thing", workspace, thing: set.thing }, { kind: "settings" })}
++							label={t("serverToolsTitle")}
++						/>
++					</RowList>
++				</>
++			)}
++			<ToolList edit={set.from === null ? can?.edit : undefined} off={off} part={part} tools={tools} />
++		</Stack>
++	);
++});
++
++/** The MCP server tools in effect as Edit gives them. */
++type SetEdit = Access<typeof McpServerToolsKind.contract, "edit">;
++
++/**
++ * The tools the server lists, each its name (or title) and description; with `off`, the set's switches off, each a
++ * switch too (server `part`'s entry), turned through `edit` (without it, read only). Memoized, and each tool's row by
++ * its fields: an open sheet doesn't draw its tools again while only the connection changes, nor an unchanged tool when
++ * one changes (a file server's status arrives as new objects with every change).
++ */
++export const ToolList = memo(function ToolList({
++	tools,
++	off,
++	part,
++	edit,
++}: {
++	readonly tools: readonly McpTool[];
++	readonly off?: readonly string[];
++	readonly part?: string;
++	readonly edit?: SetEdit;
++}) {
+ 	const { t } = useMessages(messages);
+ 	if (tools.length === 0) return <Text>{t("noTools")}</Text>;
+ 	return (
+ 		<RowList>
+-			{tools.map(({ name, title, description }) => (
+-				<ToolRow description={description} key={name} name={name} title={title} />
+-			))}
++			{tools.map(({ name, title, description }) => {
++				const entry = part === undefined ? undefined : toolEntry(part, name);
++				return (
++					<ToolRow
++						checked={off === undefined || entry === undefined ? undefined : !off.includes(entry)}
++						description={description}
++						edit={edit}
++						entry={entry}
++						key={name}
++						name={name}
++						title={title}
++					/>
++				);
++			})}
+ 		</RowList>
+ 	);
+ });
+ 
+-/** One tool: its title (else its name) and its description. */
+-const ToolRow = memo(function ToolRow({ name, title, description }: McpTool) {
++/** One tool: its title (else its name) and its description, and its switch where `checked` says how it stands. */
++const ToolRow = memo(function ToolRow({
++	name,
++	title,
++	description,
++	checked,
++	entry,
++	edit,
++}: McpTool & { readonly checked?: boolean; readonly entry?: string; readonly edit?: SetEdit }) {
++	// Each row's own call: only its switch waits, and its refusal stands below it.
++	const action = useAction(edit);
+ 	const label = title === "" ? name : title;
++	if (checked === undefined || entry === undefined) {
++		return (
++			<TextRow
++				data={{ "data-mcp-tool": name }}
++				empty=""
++				text={description === "" ? label : `${label}\n${description}`}
++				whole
++			/>
++		);
++	}
+ 	return (
+-		<TextRow
+-			data={{ "data-mcp-tool": name }}
+-			empty=""
+-			text={description === "" ? label : `${label}\n${description}`}
+-			whole
+-		/>
++		<>
++			<SwitchRow
++				checked={checked}
++				data={{ "data-mcp-tool": name }}
++				description={description === "" ? undefined : description}
++				disabled={action.pending}
++				label={label}
++				onChange={
++					edit === undefined ? undefined : (on) => action.run((ctx) => edit.switchTool({ tool: entry, on }, ctx))
++				}
++			/>
++			{action.error === undefined ? null : (
++				<li>
++					<ErrorLine text={action.error} />
++				</li>
++			)}
++		</>
+ 	);
+ });
+diff --git a/apps/roam/plugins/mcp/server-tools-off.ts b/apps/roam/plugins/mcp/server-tools-off.ts
+new file mode 100644
+index 0000000000..ae04778425
+--- /dev/null
++++ b/apps/roam/plugins/mcp/server-tools-off.ts
+@@ -0,0 +1,67 @@
++// The servers' tools the MCP server tools in effect switch off by entry (`McpToolEntry`), on a session's worker: the
++// set's part tells which switches are in effect (`switchedTools`' `follow`), the servers' tools' part leaves those out
++// and a call checks again. An entry matches a server by its namespace's part or by that part without its hash, so one
++// written as `name:tool` holds for every server of that name: one that takes the name over gets it switched off too.
++
++import { invalid, type NativeWatchable } from "@earendil-works/pi-roam/v1";
++import { againWhen, type HarnessPart } from "@earendil-works/pi-roam/v1/worker/harness";
++import { toolEntry } from "./own.ts";
++
++/** A server as entries name it: its namespace's part, the same without a hash, and its tools (`undefined`: none yet). */
++export type NamedServer = {
++	readonly part: string;
++	readonly plain: string;
++	readonly tools: readonly string[] | undefined;
++};
++
++/** The entries in effect for one worker (see the file's head). */
++export class ServerToolsOff {
++	#from: NativeWatchable<readonly string[]> | undefined;
++	readonly #listeners = new Set<() => void>();
++
++	/** The switches off of the set in effect now (`undefined`: none in effect, nothing off). */
++	follow(from: NativeWatchable<readonly string[]> | undefined): void {
++		if (from === this.#from) return;
++		this.#from = from;
++		for (const listener of [...this.#listeners]) listener();
++	}
++
++	/** Whether tool `tool` of the server of parts `part` and `plain` is switched off now. */
++	has({ part, plain }: Pick<NamedServer, "part" | "plain">, tool: string): boolean {
++		const off = this.#from?.value ?? [];
++		return off.includes(toolEntry(part, tool)) || off.includes(toolEntry(plain, tool));
++	}
++
++	/** A part's `again`: another set in effect, or other entries in this one. */
++	again(): NonNullable<HarnessPart["again"]>[] {
++		const from = this.#from;
++		const replaced: NonNullable<HarnessPart["again"]> = (refresh) => {
++			this.#listeners.add(refresh);
++			return () => this.#listeners.delete(refresh);
++		};
++		// The entries as one string, as the switches' part compares its own (a rare flip).
++		const entries = (off: readonly string[]) => off.filter((name) => name.includes(":")).join("\n");
++		return from === undefined ? [replaced] : [replaced, againWhen([from], entries)];
++	}
++}
++
++/**
++ * Refuses `entry` where it can name nothing among `servers`, the ones this session's agents have: a server none of them
++ * is, or a tool none of the servers it names lists. A server whose tools aren't listed yet takes any tool.
++ */
++export function checkEntry(entry: string, servers: readonly NamedServer[]): void {
++	const colon = entry.indexOf(":");
++	const server = entry.slice(0, colon);
++	const tool = entry.slice(colon + 1);
++	const named = servers.filter(({ part, plain }) => part === server || plain === server);
++	if (named.length === 0) {
++		const known = [...new Set(servers.map(({ part }) => part))].sort();
++		throw invalid(
++			"args",
++			`${entry}: no MCP server "${server}" here (you have: ${known.join(", ") || "none"}); write it as in mcp__<server>`,
++		);
++	}
++	if (named.some(({ tools }) => tools === undefined || tools.includes(tool))) return;
++	const listed = [...new Set(named.flatMap(({ tools }) => tools ?? []))].sort();
++	throw invalid("args", `${entry}: MCP server "${server}" lists no tool "${tool}" (it lists: ${listed.join(", ")})`);
++}
+diff --git a/apps/roam/plugins/mcp/server.ts b/apps/roam/plugins/mcp/server.ts
+index 82c9053df9..71c859541d 100644
+--- a/apps/roam/plugins/mcp/server.ts
++++ b/apps/roam/plugins/mcp/server.ts
+@@ -3,7 +3,7 @@
+ // checks no caller: the things layer admits every one. The plugin's one MCP files thing in Pi is fixed; nearer ones
+ // people make can go.
+ 
+-import { contribute, defineFacet, keyedEntries } from "@earendil-works/pi-roam/v1";
++import { arr, contribute, defineFacet, keyedEntries } from "@earendil-works/pi-roam/v1";
+ import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
+ import { ConfigFiles, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
+ import { CredentialFlows, OAuthReturnReceiver } from "@earendil-works/pi-roam/v1/server/auth";
+@@ -11,7 +11,7 @@ import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environmen
+ import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+ import { serveConnection } from "./connection.ts";
+ import { McpSignInSources } from "./contract.server.ts";
+-import { MCP_SERVER_SWITCHES, McpServerToolsKind } from "./contract.ts";
++import { MCP_SERVER_SWITCHES, McpServerToolsKind, McpToolEntry } from "./contract.ts";
+ import { serveFileBoard } from "./file-board.ts";
+ import { serveFileCredentials } from "./file-credentials.ts";
+ import { serveFilesStore } from "./files-store.ts";
+@@ -33,8 +33,15 @@ const McpServerToolSwitches = mcpPlugin.thingValue(
+ 	switchesValue(MCP_SERVER_SWITCHES),
+ );
+ 
++/** The servers' tools a set switches off, by entry: a value of its own beside the switches'. */
++const McpServerToolEntries = mcpPlugin.thingValue(McpServerToolsKind, "server-tools-entries", {
++	version: 1,
++	schema: arr(McpToolEntry),
++	empty: [],
++});
++
+ export default defineFacet((host, self) => {
+-	serveToolSwitches(host, McpServerToolsKind, MCP_SERVER_SWITCHES, McpServerToolSwitches);
++	serveToolSwitches(host, McpServerToolsKind, MCP_SERVER_SWITCHES, McpServerToolSwitches, McpServerToolEntries);
+ 	// This Pi's and its administrator's mcp.json: declared here, kept as server things (`pi-file.ts`).
+ 	self.contribute(ConfigFiles, [McpFile]);
+ 	// The agents' ask for a person's sign-in at a server (`sign-in-request.ts`).
+diff --git a/apps/roam/plugins/mcp/test/server-settings.test.tsx b/apps/roam/plugins/mcp/test/server-settings.test.tsx
+index 3a82d6e2dd..2203998d95 100644
+--- a/apps/roam/plugins/mcp/test/server-settings.test.tsx
++++ b/apps/roam/plugins/mcp/test/server-settings.test.tsx
+@@ -21,7 +21,7 @@ import { homeFolder } from "../../../test/component-world.node.ts";
+ import { ownerCalls } from "../../../test/owner-calls.node.ts";
+ import { radiusSignedIn } from "../../../test/radius-case.node.ts";
+ import { BY, gone, present, worldPage } from "../../../test/world-page.tsx";
+-import { type McpServerId, McpServerKind, type McpTransport } from "../contract.ts";
++import { type McpServerId, McpServerKind, McpServerToolsKind, type McpTransport } from "../contract.ts";
+ import { McpServerSettings, McpServerStatus } from "../server-settings.tsx";
+ import type { FakeTool } from "./fake-tools.ts";
+ import { mcpAnswers, mcpUrl, mcpWaits, reconnected } from "./mcp-case.node.ts";
+@@ -137,13 +137,51 @@ describe("an MCP server's tools on the page", () => {
+ 		await mcpAnswers({ tools: tools("Reads a file") });
+ 		await mcpWaits(false);
+ 		await waitFor(() =>
+-			assert.equal(document.querySelector('[data-mcp-tool="tool0"]')?.textContent, "tool0\nReads a file"),
++			assert.equal(
++				document.querySelector('[data-mcp-tool="tool0"]')?.closest("label")?.textContent,
++				"tool0Reads a file",
++			),
+ 		);
+ 		await page.loaded();
+ 		assert.deepEqual(page.rendered("ToolRow"), ["tool0"], "only the changed tool's row");
+ 	});
+ });
+ 
++describe("an MCP server's tool switches", () => {
++	it("turn in the set of this place, also for a server shown read only, and are read only for a set from above", async () => {
++		await mcpAnswers({ open: true, tools: tools("Reads") });
++		const url = await mcpUrl();
++		const transport = { kind: "http" as const, url };
++		const { page, server, below } = await worldPage(
++			{ builtIns: ["things", "auth", "mcp"] },
++			async ({ thing, place, team }) => {
++				const server = (await thing(McpServerKind, "Files", team, { transport })) as McpServerId;
++				await thing(McpServerToolsKind, "Tools", team, { disabled: [] });
++				return { server, below: await place("Below", team) };
++			},
++		);
++		page.render(<Part key="here" readOnly thing={server} workspace={page.team} />);
++		await page.user.click(await page.screen.findByText("Tools"));
++		const toggle = () => present('[data-mcp-tool="tool0"]');
++		// The switches replace the plain list once the set answers.
++		await toggle();
++		await page.loaded();
++		await page.user.click(await toggle());
++		await waitFor(async () => assert.equal((await toggle()).getAttribute("aria-checked"), "false"));
++		assert.deepEqual(
++			page.calls.log.flatMap(({ method, args }) => (method === "switchTool" ? [args[0]] : [])),
++			[{ tool: "Files:tool0", on: false }],
++		);
++		page.render(<Part key="below" readOnly thing={server} workspace={below} />);
++		await page.user.click(await page.screen.findByText("Tools"));
++		await present("[data-mcp-tools-above]");
++		assert.equal((await toggle()).getAttribute("aria-checked"), "false", "the set above holds here");
++		await page.user.click(await toggle());
++		await page.loaded();
++		assert.equal(page.calls.log.filter(({ method }) => method === "switchTool").length, 1, "read only");
++	});
++});
++
+ describe("an MCP server's Settings with Edit", () => {
+ 	it("follows another editor's new address while nothing is typed, so Save never reverts it", async () => {
+ 		const { page, at, url, other } = await opened();
+diff --git a/apps/roam/plugins/mcp/test/server-tools-off.test.ts b/apps/roam/plugins/mcp/test/server-tools-off.test.ts
+new file mode 100644
+index 0000000000..c4ad6730f2
+--- /dev/null
++++ b/apps/roam/plugins/mcp/test/server-tools-off.test.ts
+@@ -0,0 +1,122 @@
++// Single tools of an MCP server switched off by entry in the MCP server tools in effect (`server-tools-off.ts`), run by
++// a real session's agents on a faux model against the fake MCP server over HTTP: the agents' make and switch take
++// `<server>:<tool>`, the tool then isn't given and its call is refused, switched on again it returns; an entry that can
++// name nothing is refused with what there is.
++
++import assert from "node:assert/strict";
++import { after, before, describe, it } from "node:test";
++import { fileURLToPath } from "node:url";
++import { BACKGROUND_CONTEXT as context, type Party, sessionOf } from "@earendil-works/pi-roam/v1";
++import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
++import {
++	owner as machineOwner,
++	TEST_MODEL_PROVIDER,
++	type TestHarness,
++	type TestServer,
++	testHarness,
++	testServer,
++	thingsStore,
++} from "@earendil-works/pi-roam/v1/testing";
++import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
++import { eventually } from "../../../test/until.ts";
++import { McpServerKind } from "../contract.ts";
++import { type HttpMcp, httpMcp } from "./http-server.ts";
++
++/** The mcp plugin's folder: its worker facet is the session's. */
++const MCP = fileURLToPath(new URL("../", import.meta.url));
++
++let t: TestServer;
++let h: TestHarness;
++let http: HttpMcp;
++
++before(async () => {
++	http = await httpMcp();
++	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
++	const by = { kind: "person", person: (await machineOwner(t, context)).person } as const;
++	h = await testHarness(t, { plugins: [MCP] }, context);
++	await t.host.root(async (ctx) => {
++		const things = await ctx.get(Things, {});
++		const input = { transport: { kind: "http" as const, url: http.url } };
++		await makeThing(things, McpServerKind, { workspace: h.workspace, name: "Fake", input, by }, ctx);
++	}, context);
++	// Making a set needs Admin.
++	const agents: Party = { kind: "agent", session: sessionOf(h.workspace) };
++	const store = await thingsStore(t.host, context);
++	await store.setRole({ workspace: h.workspace, party: agents, role: "admin", source: by, by }, context);
++});
++
++after(async () => {
++	try {
++		await h?.close(context);
++	} finally {
++		try {
++			await t?.close(context);
++		} finally {
++			await http?.close();
++		}
++	}
++});
++
++/** Runs `code` as a script of the agents' next turn: its value parsed, or its error's text. */
++async function script(code: string): Promise<unknown> {
++	h.respond([
++		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
++		fauxAssistantMessage([fauxText("ok")]),
++	]);
++	assert.equal((await h.ask("go", context)).status, "done");
++	const { isError, text } = h
++		.results()
++		.filter(({ tool }) => tool === "codemode")
++		.at(-1)!;
++	if (isError) return { error: text };
++	return JSON.parse(text.slice(text.indexOf("{")));
++}
++
++/** Whether `echo` of the server is given, and what calling it does. */
++const ECHO = `
++	const given = "mcp__Fake__echo" in tools;
++	try {
++		await tools.mcp__Fake__echo({ text: "hi" });
++		return { given, called: true };
++	} catch {
++		return { given, called: false };
++	}
++`;
++
++describe("a tool of an MCP server switched off by entry", () => {
++	it("is not given and its call is refused; switched on again it returns", async () => {
++		const given = (value: unknown) => (value as { given?: boolean }).given === true;
++		await eventually(() => script(ECHO), given);
++		const made = (await script(
++			`return await tools.pi__mcp__server_tools__make({ disabled: ["Fake:echo", "make"] });`,
++		)) as { thing: string; applies: string };
++		assert.equal(made.applies, "in-effect");
++		assert.deepEqual(await script(`return await tools.pi__mcp__server_tools__config({ thing: "${made.thing}" });`), {
++			disabled: ["make", "Fake:echo"],
++		});
++		assert.deepEqual(await script(ECHO), { given: false, called: false });
++		assert.deepEqual(
++			await script(
++				`return await tools.pi__mcp__server_tools__switch({ thing: "${made.thing}", tool: "Fake:echo", on: true });`,
++			),
++			{ disabled: ["make"] },
++		);
++		assert.deepEqual(await eventually(() => script(ECHO), given), { given: true, called: true });
++		assert.deepEqual(
++			await script(
++				`return await tools.pi__mcp__server_tools__switch({ thing: "${made.thing}", tool: "Fake:echo", on: false });`,
++			),
++			{ disabled: ["make", "Fake:echo"] },
++		);
++		assert.deepEqual(await script(ECHO), { given: false, called: false });
++		// An entry that can name nothing is refused with what there is.
++		const refused = async (tool: string) =>
++			(
++				(await script(
++					`return await tools.pi__mcp__server_tools__switch({ thing: "${made.thing}", tool: "${tool}", on: false });`,
++				)) as { error: string }
++			).error;
++		assert.match(await refused("nope:echo"), /no MCP server "nope" here \(you have: Fake\)/);
++		assert.match(await refused("Fake:nope"), /MCP server "Fake" lists no tool "nope" \(it lists: .*echo/);
++	});
++});
+diff --git a/apps/roam/plugins/mcp/worker.ts b/apps/roam/plugins/mcp/worker.ts
+index 10f21de6d2..818d48b7b4 100644
+--- a/apps/roam/plugins/mcp/worker.ts
++++ b/apps/roam/plugins/mcp/worker.ts
+@@ -32,6 +32,7 @@ import {
+ 	againWhen,
+ 	type CodeModeTool,
+ 	type HarnessPart,
++	type HarnessTool,
+ 	type HeldThing,
+ 	HeldThings,
+ 	managedHeld,
+@@ -43,7 +44,7 @@ import {
+ 	thingTools,
+ } from "@earendil-works/pi-roam/v1/worker/harness";
+ import { SERVERS, serverTools } from "./agent-tools.ts";
+-import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
++import { answerOf, hashedPart, isObject, namespaceOf, toolShape } from "./code-mode-tools.ts";
+ import { MCP_SERVER_SWITCHES, McpServerKind, McpServerToolsKind, type McpTool } from "./contract.ts";
+ import { McpFileAuth } from "./file-auth.ts";
+ import { serveFileReport } from "./file-report.ts";
+@@ -51,8 +52,9 @@ import { FileServers } from "./file-servers.ts";
+ import { fileTools, type ToolEntry } from "./file-tools.ts";
+ import { FILES_TOOLS } from "./files-agent-tools.ts";
+ import { McpFilesKind } from "./files-kind.ts";
+-import { firstConnect } from "./own.ts";
++import { firstConnect, namePart } from "./own.ts";
+ import { mcpPlugin } from "./plugin.ts";
++import { checkEntry, type NamedServer, ServerToolsOff } from "./server-tools-off.ts";
+ import { McpSettingsServers } from "./settings-servers.ts";
+ 
+ /** An MCP server the agents hold. */
+@@ -62,6 +64,7 @@ type Held = HeldThing<typeof McpServerKind>;
+ type Server = {
+ 	readonly held: Held;
+ 	readonly use: NonNullable<ReturnType<typeof withUse>>;
++	readonly plain: string;
+ 	readonly part: string;
+ };
+ 
+@@ -69,8 +72,26 @@ export default defineFacet((host, self) => {
+ 	// The facet's file servers (a reload's facet has its own): the parts read them, an object of their own follows the
+ 	// open harness for them (a registry is read from an object's `self`).
+ 	const files = new FileServers();
++	const off = new ServerToolsOff();
++	// The servers held at the last give: what an entry may name (`checkEntry`), the file servers beside them.
++	let heldServers: readonly Server[] = [];
++	const namedServers = (): NamedServer[] => [
++		...heldServers.map(({ part, plain, use }) => ({
++			part,
++			plain,
++			tools:
++				use.tools.value.length === 0 && use.status.value.kind !== "connected"
++					? undefined
++					: use.tools.value.map((tool) => tool.name),
++		})),
++		...files.runs().map(({ run }) => {
++			const plain = namePart(run.server.name);
++			return { part: plain, plain, tools: run.listing?.tools.map((tool) => tool.name) };
++		}),
++	];
+ 	thingHarness(self, McpServerKind, (things) => {
+ 		const servers = serversOf(things);
++		heldServers = servers;
+ 		const taken = new Set(servers.map(({ part }) => part));
+ 		const fromFiles = fileTools(files, taken);
+ 		const entries = [...servers.flatMap(thingEntries), ...fromFiles.entries];
+@@ -83,9 +104,12 @@ export default defineFacet((host, self) => {
+ 			const plain = plainOf(entry);
+ 			(seen.has(plain) ? shared : seen).add(plain);
+ 		}
+-		const tools = entries.map((entry) => {
++		// Left out after the names were told apart, so a tool switched off never renames another.
++		const tools = entries.flatMap((entry) => {
++			if (off.has(entry, entry.tool)) return [];
+ 			const plain = plainOf(entry);
+-			return entry.make(shared.has(plain) ? createMcpToolName(entry.part, entry.tool, () => true) : plain);
++			const made = entry.make(shared.has(plain) ? createMcpToolName(entry.part, entry.tool, () => true) : plain);
++			return [unlessOff(made, off, entry)];
+ 		});
+ 		const followed: NativeWatchable<unknown>[] = servers.flatMap(({ held, use }) => [
+ 			held.ref.name,
+@@ -107,19 +131,26 @@ export default defineFacet((host, self) => {
+ 				for (const stop of stops) stop();
+ 			};
+ 		};
++		const followedAll = againAll(again, ...off.again());
+ 		// Ready once the file servers at the conversations' locations started and connected or failed once, at most 1 s
+ 		// for the connects: a server slow to start gives its tools at a later request (`FileServers.ready`).
+ 		const namespaces = [...servers.flatMap(pendingNamespace), ...fromFiles.pending];
+-		return { tools, namespaces, again, ready: (context) => files.ready(context) };
++		return { tools, namespaces, again: followedAll, ready: (context) => files.ready(context) };
+ 	});
+ 	// The tools that set servers up, through the MCP server tools in effect (the servers' own tools, above, don't go with
+ 	// them), and the mcp.json switches' (make, read, set).
+-	switchedTools(self, McpServerToolsKind, serverTools, SERVERS);
++	switchedTools(self, McpServerToolsKind, serverTools, SERVERS, (disabled) => off.follow(disabled));
+ 	switchesTools(self, McpServerToolsKind, {
+ 		namespace: SERVERS,
+ 		makes: "a server",
+ 		names: MCP_SERVER_SWITCHES,
+ 		seed: "MCP server tools",
++		entries: {
++			note:
++				"`<server>:<tool>` switches off one tool of the MCP server whose tools are in `mcp__<server>` " +
++				"(`<tool>` its name there).",
++			check: (entry) => checkEntry(entry, namedServers()),
++		},
+ 	});
+ 	thingTools(self, McpFilesKind, FILES_TOOLS);
+ 	thingHarness(self, McpFilesKind, (things) => {
+@@ -225,6 +256,17 @@ export default defineFacet((host, self) => {
+ 	});
+ });
+ 
++/** `tool`, refusing a call once its server's entry switched it off: one the model emitted before it went. */
++function unlessOff(tool: HarnessTool, off: ServerToolsOff, entry: ToolEntry): HarnessTool {
++	return {
++		...tool,
++		execute: async (args, api, context) => {
++			if (off.has(entry, entry.tool)) throw forbidden(`${tool.name} is switched off here`);
++			return tool.execute(args as never, api as never, context);
++		},
++	} as HarnessTool;
++}
++
+ /** `held`'s reference with Use, while it is live and grants it. */
+ function withUse(held: Held) {
+ 	return withTicks(held.ref, "use");
+@@ -247,6 +289,7 @@ function serversOf(things: readonly Held[]): Server[] {
+ 	return using.map(({ held, use, plain }) => ({
+ 		held,
+ 		use,
++		plain,
+ 		part: nearest.get(plain) === held.thing ? plain : hashedPart(plain, held.thing, taken),
+ 	}));
+ }
+@@ -259,13 +302,20 @@ function pendingNamespace({ held, use, part }: Server): ToolNamespace[] {
+ 
+ /** The tools `server` lists, each a `ToolEntry` (those whose input schema is no object left out). */
+ function thingEntries(server: Server): ToolEntry[] {
+-	const { held, use, part } = server;
++	const { held, use, part, plain } = server;
+ 	const namespace = namespaceOf(part, held.ref.name.value, "", use.instructions.value);
+ 	const schemas = use.inputSchemas.value;
+ 	return use.tools.value.flatMap((tool) => {
+ 		const schema = schemas[tool.name];
+ 		return isObject(schema)
+-			? [{ part, tool: tool.name, make: (name: string) => ({ ...mcpTool(server, tool, schema), name, namespace }) }]
++			? [
++					{
++						part,
++						plain,
++						tool: tool.name,
++						make: (name: string) => ({ ...mcpTool(server, tool, schema), name, namespace }),
++					},
++				]
+ 			: [];
+ 	});
+ }
+-- 
+2.56.1
+

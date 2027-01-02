@@ -271,6 +271,8 @@ export const RepositoryFields = {
 	after: str({ max: 4_000 }),
 	/** Relative to the worktree, given whole to every coordinator; the whole list. */
 	files: arr(str({ min: 1, max: 500 }), { max: 20 }),
+	/** Tools the project's agents get beside what they always have, by the names agents call them; the whole list. */
+	tools: arr(str({ min: 1, max: 200, pattern: "^[a-z][A-Za-z0-9_]*__[A-Za-z0-9_]+$" }), { max: 50 }),
 	/** Checks no landing waits for; what is left out stays. */
 	background: obj({
 		checks: opt(arr(Check, { max: 50 })),
@@ -292,6 +294,7 @@ export const RepositoryWanted = obj({
 	preview: opt(RepositoryFields.preview),
 	after: opt(RepositoryFields.after),
 	files: opt(RepositoryFields.files),
+	tools: opt(RepositoryFields.tools),
 	background: opt(RepositoryFields.background),
 });
 export type RepositoryWanted = Static<typeof RepositoryWanted>;
@@ -307,6 +310,7 @@ export const RepositoryShown = obj({
 	preview: str(),
 	after: str(),
 	files: arr(str()),
+	tools: arr(str()),
 	background: BackgroundShown,
 });
 export type RepositoryShown = Static<typeof RepositoryShown>;
@@ -334,6 +338,7 @@ export const RepositoryNow = obj({
 		preview: opt(str()),
 		after: opt(str()),
 		files: opt(arr(str())),
+		tools: opt(arr(str())),
 		background: opt(BackgroundShown),
 	}),
 	now: RepositoryShown,
@@ -456,7 +461,7 @@ export const AboveAll = agentPlugin.remote("above-all", {
  * knows how serves it (`ultimate.setup`, which finds out who may); without that the tools fail.
  */
 export const ProjectSetup = agentPlugin.remote("project-setup", {
-	version: 6, // files for coordinators
+	version: 7, // tools for the project's agents
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

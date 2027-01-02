@@ -225,6 +225,37 @@ export const Reach = crewPlugin.remote("reach", {
 	},
 });
 
+/** Tools by the names agents call them: groups, or single tools of one. */
+export const ToolNames = arr(str({ min: 1, max: 200, pattern: "^[a-z][A-Za-z0-9_]*__[A-Za-z0-9_]+$" }), { max: 50 });
+
+/**
+ * For session `session`'s own worker, what decides which tools its agents have (`profile.ts`): the plugins of this Pi that
+ * aren't its project's, by the names agents read them (neither Pi Roam's, nor Ultimate's, nor in the folder of the project's
+ * repository), and for a coordinator the groups its @ultimate gave it beside a coordinator's own.
+ */
+export const ToolProfile = crewPlugin.remote("tool-profile", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: { of: method(obj({}), obj({ elsewhere: arr(str()), given: arr(str()) })) },
+});
+
+/** For session `session`'s own worker, a project's @ultimate: gives one of its coordinators groups beside a coordinator's own. */
+export const ToolGiving = crewPlugin.remote("tool-giving", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		/** `tools` is the whole list, replacing the one before; answers the branch and that list. */
+		give: method(
+			obj({ branch: str({ min: 1, max: 200 }), tools: ToolNames }),
+			obj({ branch: str(), tools: arr(str()) }),
+		),
+	},
+});
+
 /** What a pass answers: where to, that project's name (empty above all projects), and whether it was passed there before. */
 export const Passed = obj({ to: SessionId, project: str(), again: bool() });
 
