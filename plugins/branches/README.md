@@ -37,7 +37,8 @@ on. **Save** sends only what was typed, so it takes back nothing that changed me
 ## Starting
 
 People ask an agent, normally @ultimate. The agent has these tools, `ultimate__branches__repository__…` in code mode. A branch's own session calls
-`submit`, `conclude`, `tell` and `preview` directly, under the same names; a script can still call them:
+`submit`, `conclude`, `tell` and `preview` directly, under short names as Pi Roam's own direct tools have (`branch_submit`, `branch_conclude`,
+`branch_tell`, `branch_preview`), which its scripts call too:
 
 | Tool | What it does |
 | --- | --- |

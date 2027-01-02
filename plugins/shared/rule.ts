@@ -35,7 +35,8 @@ type Rule<Seen> = {
 };
 
 export type ToolRule = Rule<ToolHookCall> & {
-	readonly tool: string;
+	/** Its tool's names: a direct tool's short one and the one scripts call behind code mode, where they differ. */
+	readonly tool: string | readonly string[];
 	/** `refuse`: the call fails with these words of the fix; made once more, it runs. `arguments`: it runs with these. */
 	readonly act: { readonly refuse: string } | { readonly arguments: (call: ToolHookCall) => JsonObject };
 };
@@ -120,7 +121,7 @@ export function rulesExtension(plugin: string, rules: readonly AnyRule[], help: 
 				beforeTool: async (call, api, context) => {
 					let args: JsonObject | undefined;
 					for (const rule of toolRules) {
-						if (rule.tool !== call.name) continue;
+						if (![rule.tool].flat().includes(call.name)) continue;
 						const memo = `rule ${rule.name}`;
 						const decided =
 							(await api.memo<Decision>(memo, context)) ??

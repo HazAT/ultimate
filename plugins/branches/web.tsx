@@ -10,7 +10,7 @@ import { guarded, saying } from "../shared/guard.tsx";
 import { wrapPart } from "../shared/replace-parts.tsx";
 import { summary } from "../shared/summary.ts";
 import { PickerWithKinds } from "./changes-kinds.tsx";
-import { LanderView, RepositoryKind } from "./contract.ts";
+import { DIRECT, LanderView, RepositoryKind } from "./contract.ts";
 import { LANDER_READ, LanderLog } from "./lander-log.tsx";
 import { LandingDescription, LandingForm } from "./landing-form.tsx";
 import { messages } from "./messages.ts";
@@ -75,6 +75,6 @@ export default defineFacet((host, self) => {
 	entryRenderer(self, NewsEntry, NewsCard);
 	entryRenderer(self, NoteEntry, NewsCard);
 	toolCard(self, agentTool(RepositoryKind.name, "start"), startCard);
-	toolCard(self, agentTool(RepositoryKind.name, "submit"), submitCard);
+	toolCard(self, DIRECT.submit, submitCard);
 	self.contribute(Translations, messages.translations);
 });

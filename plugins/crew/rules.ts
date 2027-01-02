@@ -9,11 +9,12 @@ import {
 	type Statement,
 	type Word,
 } from "unbash";
-import type { AnyRule } from "../shared/rule.ts";
+import type { AnyRule, ToolRule } from "../shared/rule.ts";
 
 /** Sleeping this long, in seconds, holds a run that something else could wake. */
 const LONG = 30;
-/** What waits instead, and wakes the agent when it ends: our own `test`. */
+/** What waits instead, and wakes the agent when it ends: our own `test`, as a coordinator calls it and as scripts do. */
+const DIRECT_TEST = "crew_test";
 const TEST = "ultimate__crew__tools__test";
 /** What wakes a session at a time, instead of a `test` that only waits. */
 const SCHEDULE = "ultimate__automations__schedule__create";
@@ -33,18 +34,18 @@ export const RULES: readonly AnyRule[] = [
 			if (seconds < LONG) return undefined;
 			// An agent without it has nothing better to do than wait.
 			const { tools, callable } = await api.agent(context);
-			if (![...tools, ...callable].some(({ name }) => name === TEST)) return undefined;
+			if (![...tools, ...callable].some(({ name }) => name === DIRECT_TEST || name === TEST)) return undefined;
 			return seconds === Number.POSITIVE_INFINITY
 				? "a loop that sleeps until something happens"
 				: `sleeps ${seconds} s`;
 		},
 		act: {
-			refuse: `This command sleeps 30 s or more in the foreground, which holds your run while nothing can wake you. Where work follows the wait, start it as a command with \`${TEST}({ command })\` (in code mode \`tools.${TEST}\`, where it is no tool of yours) and end your turn: its end wakes you. Where nothing follows: ${WAKE} If you really need to sleep here, make the same call again and it runs.`,
+			refuse: `This command sleeps 30 s or more in the foreground, which holds your run while nothing can wake you. Where work follows the wait, start it as a command with \`${DIRECT_TEST}({ command })\` (where it is no tool of yours, in code mode \`tools.${TEST}\`) and end your turn: its end wakes you. Where nothing follows: ${WAKE} If you really need to sleep here, make the same call again and it runs.`,
 		},
 	},
 	{
 		name: "no-idle-test",
-		tool: TEST,
+		tool: [DIRECT_TEST, TEST],
 		replaces: [],
 		check: async ({ arguments: { command } }, api, context) => {
 			if (typeof command !== "string" || !idles(command)) return undefined;
@@ -56,7 +57,7 @@ export const RULES: readonly AnyRule[] = [
 		act: {
 			refuse: `This command does nothing but wait: it would show as a test running while none does. ${WAKE} If the wait really belongs in a test, make the same call again and it runs.`,
 		},
-	},
+	} satisfies ToolRule,
 ];
 
 /** Programs that do no work of their own beside waiting: they say something. */
