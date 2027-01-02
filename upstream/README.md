@@ -26,7 +26,7 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 | object-failures | no | [yes](1.12/15-object-failures.patch) | [yes](main/10-object-failures.patch) | A plugin whose object on the server broke after it loaded (a store whose stored data its code can't read, a factory that throws) shows as failed: on the Plugins page with the object and why, in "N plugins failed", `pi-roam plugin list` and the agents' plugin tools, until a retry of it starts or an apply changes the plugin | It shows as loaded, the failure is only a line in the server's log, and each call that reaches the object waits 60 seconds before it fails |
 | question-enter | no | [yes](1.12/16-question-enter.patch) | [yes](main/11-question-enter.patch) | Enter in the text field of Pi Roam's own question card answers it, as a chat's message box sends; Shift+Enter breaks the line. It shows where a place's switch "Questions" is off | Enter breaks the line; only Submit answers |
 | input-asides | no | [yes](1.12/17-input-asides.patch) | [yes](main/12-input-asides.patch) | Agents learn when a person writes and from which device (its kind, its host name, the browser), in a short line beside the message, whose facts show as a tag under it: after an hour of quiet, on a new day, on the first message and after a summary, and when the device changes (`ultimate.stamp`) | Agents don't know the time, nor from which device a person writes |
-| restyle-rules | no | [yes](1.12/18-restyle-rules.patch) | [yes](main/13-restyle-rules.patch) | Words streaming into a chat style only what changes, whatever rule of a plugin checks a `:has()` elsewhere on the page | With such a rule, one of Pi Roam's own (the inbox's, the chat list's) has each word style the whole page anew: thousands of elements |
+| restyle-rules | no | [yes](1.12/18-restyle-rules.patch) | solved there | Words streaming into a chat style only what changes, whatever rule of a plugin checks a `:has()` elsewhere on the page | With such a rule, one of Pi Roam's own (the inbox's, the chat list's) has each word style the whole page anew: thousands of elements |
 | quiet-fallbacks | no | [yes](1.12/19-quiet-fallbacks.patch) | [yes](main/14-quiet-fallbacks.patch) | A page in a language a plugin isn't translated into (French, with our plugins in English and German) logs nothing for it; a translation that lacks a key is still reported | Each load logs a `chord page:` error for every key of every such plugin, about seventy |
 | lost-message | [yes](1.10/lost-message.patch) | solved there | solved there | A load that brings a new kind of thing reaches the sessions and pages already open | The next change of that kind cuts them off, with a tool call under way |
 | needs-install | [yes](1.10/needs-install.patch) | solved there | solved there | "Needs install" on the Plugins page goes once the packages are there | It stays until a restart, and means nothing |
@@ -38,8 +38,8 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 - **`1.12/`** fits the release 1.12.0 (the tag `v1.12.0`, commit `145f6b3a1f`), which pi.dev's installer brings since 2026-12-25 as build 202612251826. All nineteen fit whole, with docs and tests, in the order of their numbers.
   In 1.12.0 a kind of thing added while a page is open reaches it, and an Apply on the Plugins page takes "Needs install" away once the packages are there. So lost-message and needs-install are not needed.
   What lost-message mends is still in Chord there: its diff throws on a field left `undefined`. Only the list of kinds, where it hurt, holds none any more.
-- **`main/`** is for a Pi that runs from a checkout of Pi Roam's `main`, checked against `746c6e14f4`, `62dbe67f45`, `d6296ed4e3`, `0c50accd93`, `0bf1039d21` and `1f7a5ff524`; it moves on every day. The first five of the table are in it since 2026-12-25,
-  turn-head under the name `RunHead`. `scripts/patches` and a release don't look into that folder. Once a version with them is released, its folder starts from this one.
+- **`main/`** is for a Pi that runs from a checkout of Pi Roam's `main`, checked against `746c6e14f4`, `62dbe67f45`, `d6296ed4e3`, `0c50accd93`, `0bf1039d21`, `1f7a5ff524` and `fb582c9f46`; it moves on every day. The first five of the table are in it since 2026-12-25,
+  turn-head under the name `RunHead`; restyle-rules since `4df9a1d28c`. `scripts/patches` and a release don't look into that folder. Once a version with them is released, its folder starts from this one.
 
 astra-window changes the list Pi Roam shows, not pi-ai's data file, because pi.dev's published list is laid over that file and names 272,000 too; a plugin can't change that list.
 
@@ -62,7 +62,7 @@ git am <this folder>/1.12/*.patch      # or only those you want; turn-head doesn
 - **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window, large-attachments, object-failures, settings-sections, settings-lines, text-keeps-every-value, quiet-fallbacks and lost-message need that restart. For the
   others `pi-roam apply` is enough. Nothing has to be built or installed.
 - **On 1.11.0** take those in `1.10/`, message-foot and turn-head by their code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/1.10/message-foot.patch`, then commit it.
-- **On `main`** take the fourteen in `main/`: `git am -3 <this folder>/main/*.patch`.
+- **On `main`** take the thirteen in `main/`: `git am -3 <this folder>/main/*.patch`.
 - **To go back:** `git revert` the commit, then the same again.
 - **A restart** ends commands and background tests under way; the agents are told and go on. An answer being written is begun again.
 
