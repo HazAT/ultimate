@@ -16,8 +16,8 @@ const OURS = dirname(fileURLToPath(import.meta.url));
 /** pi.dev's installer and where it downloads from; both can point elsewhere for a trial. */
 const INSTALLER = process.env.ULTIMATE_PI_INSTALLER ?? "https://pi.dev/roam/install.sh";
 const DL = process.env.PI_INSTALLER_DL_BASE ?? "https://dl.earendil.com";
-/** Set in the process that does the work, apart from whoever asked. */
-const AT_WORK = "ULTIMATE_UPDATE_AT_WORK";
+/** Given to the process that does the work, apart from whoever asked. No variable: the Pi it restarts would hand that on to every shell. */
+const AT_WORK = "--at-work";
 /** Set by a trial: the work is done in the process that was asked. */
 const HERE = process.env.ULTIMATE_UPDATE_HERE === "1";
 /** How many copies of the data stay. They hold the Pi's sign-ins. */
@@ -33,7 +33,7 @@ function parsed(args) {
 	const target = [];
 	const options = {};
 	const valued = command === "update" ? ["--pi-roam", "--ultimate"] : [];
-	const flags = command === "update" ? ["--status"] : ["--status", "--data"];
+	const flags = command === "update" ? ["--status", AT_WORK] : ["--status", "--data", AT_WORK];
 	while (args.length > 0) {
 		const arg = args.shift();
 		if (arg === "--pi" && args[0]) target.push(arg, args.shift());
@@ -160,11 +160,7 @@ async function plan() {
 function detach(journal) {
 	if (HERE) return work(journal);
 	const log = openSync(LOG, "a", 0o600);
-	const child = spawn(process.execPath, [fileURLToPath(import.meta.url), command, ...target], {
-		detached: true,
-		stdio: ["ignore", log, log],
-		env: { ...process.env, [AT_WORK]: "1" },
-	});
+	const child = spawn(process.execPath, [fileURLToPath(import.meta.url), command, AT_WORK, ...target], { detached: true, stdio: ["ignore", log, log] });
 	child.unref();
 	// Until it has noted itself, the journal names this process, which is about to end: nobody else may carry on meanwhile.
 	for (const until = Date.now() + 10_000; read()?.pid !== child.pid && Date.now() < until; ) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
@@ -409,7 +405,7 @@ try {
 	COPIES = join(FOLDER, "copies");
 	mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
 	if (options.status) status();
-	else if (process.env[AT_WORK]) {
+	else if (options["at-work"]) {
 		if (read()?.outcome === null) await work(read());
 	} else await (command === "update" ? update() : back());
 } catch (error) {
