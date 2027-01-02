@@ -74,10 +74,11 @@ function same(a: Locked, b: Locked): boolean {
 /**
  * Installs in `top`, a folder of the repository in `folder`, what its lock file asks for at `commit`. Throws why it could
  * not in few words, what was installed left as it was; rejects with `signal`'s reason once that aborts. Answers the
- * packages now there in another version than before that a plugin may have bundled.
+ * packages now there in another version than before that a plugin may have bundled. `loginPath`: the login shell's PATH,
+ * empty where it isn't known; it counts only where this Pi's Node has no npm (`ownNpm`).
  */
 export async function installPackages(
-	{ folder, top, commit }: { folder: string; top: string; commit: string },
+	{ folder, top, commit, loginPath }: { folder: string; top: string; commit: string; loginPath: string },
 	signal: AbortSignal,
 ): Promise<readonly string[]> {
 	// In git's own folder nobody sees it as a change, Pi Roam doesn't watch it, and a rename reaches the checkout.
@@ -98,7 +99,7 @@ export async function installPackages(
 		await git(clone, ["checkout", "--quiet", "--detach", commit], signal);
 		const cwd = join(clone, relative(folder, top));
 		let said = "";
-		const ran = await runCommand(npmCi(), {
+		const ran = await runCommand(npmCi(loginPath), {
 			...{ cwd, pidFile, signal, limits: { total: LIMIT } },
 			onOutput: (text) => {
 				if (said.length < 10_000) said += text;
@@ -122,16 +123,32 @@ export async function installPackages(
 	}
 }
 
-/** The shell command, with the Node this Pi runs on and the npm that came with it: neither need be on the PATH. */
-function npmCi(): string {
+/** The npm that came with the Node this Pi runs on; `undefined`: none, as Pi Roam's installer brings Node alone. */
+export function ownNpm(): string | undefined {
 	const bin = dirname(process.execPath);
 	const cli = join(MODULES, "npm/bin/npm-cli.js");
-	const npm = [join(bin, "../lib", cli), join(bin, cli), join(bin, "../libexec/lib", cli)].find(existsSync);
-	if (npm === undefined) throw new Error(`there is no npm with the Node this Pi runs on (${process.execPath})`);
+	return [join(bin, "../lib", cli), join(bin, cli), join(bin, "../libexec/lib", cli)].find(existsSync);
+}
+
+/**
+ * The shell command, with the Node this Pi runs on and the npm that came with it: neither need be on the PATH. Without
+ * that npm, the first on the server's PATH or on `loginPath`. That one is run by its name, as it may be no JavaScript
+ * but a version manager's script; the Node it finds first is this Pi's.
+ */
+function npmCi(loginPath: string): string {
+	const bin = quoted(dirname(process.execPath));
 	// Tried again soon, so that without a network npm says so before the time is up.
 	const flags =
 		"--ignore-scripts --include=dev --no-audit --no-fund --no-update-notifier --loglevel=error --fetch-retry-maxtimeout=10000";
-	return `PATH=${quoted(bin)}:"$PATH" exec ${quoted(process.execPath)} ${quoted(npm)} ci ${flags}`;
+	const own = ownNpm();
+	if (own !== undefined) return `PATH=${bin}:"$PATH" exec ${quoted(process.execPath)} ${quoted(own)} ci ${flags}`;
+	const none = `There is no npm: not with the Node this Pi runs on (${process.execPath}), nor on the PATH of its server or, as far as that could be read, of your login shell. Install Node.js with npm, then start the Pi again with npm's folder on its PATH.`;
+	return [
+		// An empty part of a PATH would be the folder it runs in.
+		`export PATH=${bin}:"$PATH"${loginPath === "" ? "" : `:${quoted(loginPath)}`}`,
+		`command -v npm >/dev/null || { echo ${quoted(none)}; exit 127; }`,
+		`exec npm ci ${flags}`,
+	].join("\n");
 }
 
 const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;

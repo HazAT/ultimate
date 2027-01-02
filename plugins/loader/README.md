@@ -12,7 +12,9 @@ project's @ultimate. On any other Pi it does nothing.
   in the same server process. A check goes on only while the target stays where it was: what landed on the repository it checks moves that, and its checks begin again on the new target anyway. What else a reload
   cuts off begins again: the setup commands of a branch being started or of the lander's worktree, git's steps. Only a restart of the Pi ends a test run (its agent is told) and begins a check again.
 - **Only what is committed:** while the plugins' folder has uncommitted changes, or a plugin elsewhere in this Pi was edited, it waits, and says so after a minute.
-- **Packages first:** if the lock file asks for others than are installed, it runs `npm ci --ignore-scripts` in a clone, 5 minutes at most, and swaps the result in. If that fails, the old packages and the old code
+- **Packages first:** if the lock file asks for others than are installed, it runs `npm ci --ignore-scripts` in a clone, 5 minutes at most, and swaps the result in. It takes the
+  npm that came with the Node this Pi runs on. Where that has none, as with Pi Roam's own installer, it takes the one on the server's `PATH`, else the one on your login shell's, run with the Pi's Node; a version manager's
+  shim may choose its own. If that fails, the old packages and the old code
   stay. Pi Roam's label "needs install" then goes only with the patch needs-install (`upstream/README.md`), or in Pi Roam 1.12; else it stays until a restart and means nothing.
 - **A copy first:** if code changed that may store data, every store is copied before the load. The last 3 copies are in `ultimate-loader/` in the Pi's state folder
   (`pi-roam paths`); a load that is called off after its copy takes back only that one. **They hold the Pi's sign-ins:** never copy them elsewhere. Without a copy nothing is loaded.
