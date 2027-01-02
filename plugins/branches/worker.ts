@@ -398,7 +398,7 @@ function settings() {
 	return defineTool({
 		name: "settings",
 		description:
-			"Reads how this project lands, its Repository settings: checks with their limits in minutes, setup commands, push, target, isolation, how its app starts (`preview`), what runs after a landing (`after`) and the files every coordinator has in its context (`files`). " +
+			"Reads how this project lands, its Repository settings: checks with their limits in minutes, setup commands, push, target, isolation, how its app starts (`preview`), what runs after a landing (`after`), the files every coordinator has in its context (`files`) and the tools from elsewhere the project's agents get (`tools`). " +
 			"You can't change them: tell whoever started you what should be different, and why. Everyone who reads here reads what you write of it.",
 		parameters: obj({}),
 		structuredOutputSchema: RepositoryNow,

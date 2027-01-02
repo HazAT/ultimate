@@ -27,6 +27,7 @@ the outer one's, unless it gets its own. Its settings:
 | `worktrees` | where new worktrees go | `~/.local/share/ultimate-branches/<repository>/` |
 | `prefix` | what the git branches' names start with | `ultimate/` |
 | `files` | files every coordinator has whole in its context, paths relative to its worktree ([Files in the context](#files-in-the-context)) | none |
+| `tools` | tools from elsewhere in this Pi that the project's agents get, a group or a single tool a line, by the names agents call them ([crew](../crew/README.md#what-a-projects-agents-get)) | none |
 
 A change of `isolate`, `worktrees` or `prefix` counts for branches started from then on. With **isolation off** a branch works in the repository's own
 folder. There is nothing to land then: it ends with a note of what it did.

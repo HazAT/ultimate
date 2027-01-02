@@ -27,6 +27,7 @@ import { Table as Crossings } from "../../crew/at-server.ts";
 import { Table as Links, Reports } from "../../crew/links.ts";
 import { Moved } from "../../crew/moved.ts";
 import { Table as Passes } from "../../crew/pass.ts";
+import { Given } from "../../crew/profile-server.ts";
 import { Table as Handoffs } from "../../crew/side-server.ts";
 import { Table as StoppedCards } from "../../crew/stopped-watch.ts";
 import { Boards, Rows as Goals, Grants, Watches } from "../../goals/store.ts";
@@ -97,12 +98,14 @@ const RECORDED: Record<string, string> = {
 	"ultimate.branches.repositories 3": "9cc0aa75e1e48ff8",
 	"ultimate.branches.repositories 4": "2c0d285fcc72f5f0",
 	"ultimate.branches.repositories 5": "54895420ef614403",
+	"ultimate.branches.repositories 6": "4bdb550ef6aa65af",
 	"ultimate.branches.background-runs 1": "a883cca8a60aa7d9",
 	"ultimate.branches.submissions 1": "4ddbe13b447ab4de",
 	"ultimate.branches.submissions 2": "91712c05c2ef5da4",
 	"ultimate.branches.submissions 3": "55972ca3442f5fe4",
 	"ultimate.branches.submissions 4": "0046480afab5963f",
 	"ultimate.crew.crossings 1": "c932a5ae8b00322f",
+	"ultimate.crew.given-tools 1": "16163b2ce525195b",
 	"ultimate.crew.handoffs 1": "4efb4948205ab3d7",
 	"ultimate.crew.links 1": "0b7540be2506e13b",
 	"ultimate.crew.moved 1": "bf6356d48df7eb77",
@@ -140,6 +143,7 @@ it("keeps every version of every table as it was recorded", () => {
 			Crossings,
 			Links,
 			Moved,
+			Given,
 			Handoffs,
 			Passes,
 			Reports,

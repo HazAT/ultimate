@@ -28,6 +28,7 @@ They quote and change Pi Roam's code, which is MIT, Copyright (c) 2026 Earendil 
 | input-asides | no | [yes](1.12/17-input-asides.patch) | [yes](main/12-input-asides.patch) | Agents learn when a person writes and from which device (its kind, its host name, the browser), in a short line beside the message, whose facts show as a tag under it: after an hour of quiet, on a new day, on the first message and after a summary, and when the device changes (`ultimate.stamp`) | Agents don't know the time, nor from which device a person writes |
 | restyle-rules | no | [yes](1.12/18-restyle-rules.patch) | solved there | Words streaming into a chat style only what changes, whatever rule of a plugin checks a `:has()` elsewhere on the page | With such a rule, one of Pi Roam's own (the inbox's, the chat list's) has each word style the whole page anew: thousands of elements |
 | quiet-fallbacks | no | [yes](1.12/19-quiet-fallbacks.patch) | [yes](main/14-quiet-fallbacks.patch) | A page in a language a plugin isn't translated into (French, with our plugins in English and German) logs nothing for it; a translation that lacks a key is still reported | Each load logs a `chord page:` error for every key of every such plugin, about seventy |
+| mcp-tool-switches | no | no | [yes](main/15-mcp-tool-switches.patch) | Single tools of an MCP server can be switched off at a place: in the server's Settings, or as `<server>:<tool>` entries of the place's "MCP server tools". The agents there don't get the tool, and a call is refused | A place can only hide or disable the whole server |
 | lost-message | [yes](1.10/lost-message.patch) | solved there | solved there | A load that brings a new kind of thing reaches the sessions and pages already open | The next change of that kind cuts them off, with a tool call under way |
 | needs-install | [yes](1.10/needs-install.patch) | solved there | solved there | "Needs install" on the Plugins page goes once the packages are there | It stays until a restart, and means nothing |
 
@@ -62,7 +63,7 @@ git am <this folder>/1.12/*.patch      # or only those you want; turn-head doesn
 - **Then load them:** an owner presses Restart on the Plugins page, or runs `pi-roam restart` in a terminal outside the Pi. wait-for-model, astra-window, large-attachments, object-failures, settings-sections, settings-lines, text-keeps-every-value, quiet-fallbacks and lost-message need that restart. For the
   others `pi-roam apply` is enough. Nothing has to be built or installed.
 - **On 1.11.0** take those in `1.10/`, message-foot and turn-head by their code alone: `git apply --exclude='apps/roam/docs/*' <this folder>/1.10/message-foot.patch`, then commit it.
-- **On `main`** take the thirteen in `main/`: `git am -3 <this folder>/main/*.patch`.
+- **On `main`** take the fourteen in `main/`: `git am -3 <this folder>/main/*.patch`.
 - **To go back:** `git revert` the commit, then the same again.
 - **A restart** ends commands and background tests under way; the agents are told and go on. An answer being written is begun again.
 

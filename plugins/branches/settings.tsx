@@ -46,10 +46,11 @@ const START_READ = ["settings"] as const;
 type Typed = readonly { readonly command: string; readonly minutes: string }[];
 
 /** The settings as typed: numbers and lists as text. */
-type Draft = Omit<RepositorySettings, "checks" | "setup" | "files" | "background"> & {
+type Draft = Omit<RepositorySettings, "checks" | "setup" | "files" | "tools" | "background"> & {
 	readonly checks: Typed;
 	readonly setup: string;
 	readonly files: string;
+	readonly tools: string;
 	readonly background: {
 		readonly checks: Typed;
 		readonly every: string;
@@ -61,11 +62,12 @@ type Draft = Omit<RepositorySettings, "checks" | "setup" | "files" | "background
 const typedOf = (checks: RepositorySettings["checks"]): Typed =>
 	checks.map(({ command, minutes }) => ({ command, minutes: String(minutes) }));
 
-const draftOf = ({ checks, setup, files, background, ...settings }: RepositorySettings): Draft => ({
+const draftOf = ({ checks, setup, files, tools, background, ...settings }: RepositorySettings): Draft => ({
 	...settings,
 	checks: typedOf(checks),
 	setup: setup.join("\n"),
 	files: files.join("\n"),
+	tools: tools.join("\n"),
 	background: {
 		checks: typedOf(background.checks),
 		every: String(background.every),
@@ -86,6 +88,7 @@ const FIRST: Draft = {
 	preview: "",
 	after: "",
 	files: "",
+	tools: "",
 	background: { checks: [], every: "0", landings: "0", quiet: String(NO_BACKGROUND.quiet) },
 };
 
@@ -109,7 +112,7 @@ const isWithin = (value: number, least: number, most: number) =>
 	Number.isInteger(value) && value >= least && value <= most;
 
 /** What the server takes; `undefined` while a number is none. */
-function inputOf({ checks, setup, files, background, ...draft }: Draft): RepositoryInput | undefined {
+function inputOf({ checks, setup, files, tools, background, ...draft }: Draft): RepositoryInput | undefined {
 	const set = checksOf(checks);
 	const later = checksOf(background.checks);
 	const [every, landings, quiet] = [background.every, background.landings, background.quiet].map(Number) as [
@@ -131,6 +134,7 @@ function inputOf({ checks, setup, files, background, ...draft }: Draft): Reposit
 		checks: set,
 		setup: setup.split("\n").filter((line) => line.trim() !== ""),
 		files: lines(files),
+		tools: lines(tools),
 		background: { checks: later, every, landings, quiet },
 	};
 }
@@ -372,6 +376,19 @@ function Fields({
 				rows={2}
 				spellCheck={false}
 				value={draft.files}
+			/>
+			<RowHeading>{t("toolsElsewhere")}</RowHeading>
+			<RowNote>{below("tools", t("toolsElsewhereLine"))}</RowNote>
+			<TextArea
+				aria-label={t("toolsElsewhere")}
+				data-branches-field="tools"
+				monospace
+				onValueChange={(tools: string) => onChange?.({ ...draft, tools })}
+				placeholder={t("toolsElsewhereNone")}
+				readOnly={onChange === undefined}
+				rows={2}
+				spellCheck={false}
+				value={draft.tools}
 			/>
 		</>
 	);

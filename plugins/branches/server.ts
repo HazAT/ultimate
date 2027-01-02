@@ -85,6 +85,7 @@ const DEFAULTS = {
 	preview: "",
 	after: "",
 	files: [],
+	tools: [],
 	background: NO_BACKGROUND,
 };
 /** More than there are settings. */
@@ -136,6 +137,7 @@ export default defineFacet((host, self) => {
 				changed: () => self.derive([changed], ([{ rows }]) => rows),
 				target: () => self.derive([settings], ([{ rows }]) => rows[0]?.target ?? ""),
 				files: () => self.derive([settings], ([{ rows }]) => rows[0]?.files ?? []),
+				tools: () => self.derive([settings], ([{ rows }]) => rows[0]?.tools ?? []),
 				background: () =>
 					self.derive(
 						[settings, runs, landed],
@@ -322,7 +324,7 @@ async function usesDevice(
 /** The settings given, as stored; throws what git or the disk says about one that can't work in `folder`. */
 async function checked(
 	folder: string,
-	{ checks, worktrees, files, background, ...given }: Omit<RepositoryInput, "folder">,
+	{ checks, worktrees, files, tools, background, ...given }: Omit<RepositoryInput, "folder">,
 	before: Background = NO_BACKGROUND,
 ) {
 	if (given.target !== undefined) await checkBranch(folder, given.target);
@@ -343,6 +345,7 @@ async function checked(
 				}),
 		// Not looked for in `folder`: a coordinator's worktree may have them where the folder doesn't (setup makes them).
 		...(files === undefined ? {} : { files: [...new Set(files.map(insidePath))] }),
+		...(tools === undefined ? {} : { tools: [...new Set(tools)] }),
 		...(worktrees === undefined ? {} : { worktrees: worktrees && (await folderAt(worktrees)) }),
 	};
 }
