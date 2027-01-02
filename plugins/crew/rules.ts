@@ -40,7 +40,7 @@ export const RULES: readonly AnyRule[] = [
 				: `sleeps ${seconds} s`;
 		},
 		act: {
-			refuse: `This command sleeps 30 s or more in the foreground, which holds your run while nothing can wake you. Where work follows the wait, start it as a command with \`${DIRECT_TEST}({ command })\` (where it is no tool of yours, in code mode \`tools.${TEST}\`) and end your turn: its end wakes you. Where nothing follows: ${WAKE} If you really need to sleep here, make the same call again and it runs.`,
+			refuse: `This command sleeps 30 s or more in the foreground, which holds your run while nothing can wake you. Where work follows the wait, start it as a command with \`${DIRECT_TEST}({ command })\` (where it is no tool of yours, in code mode \`tools.${TEST}\`) and end your turn: its end wakes you. Where the project has a command that returns once what you wait for is ready (as \`scripts/lab wait\` in Ultimate's own repository, for its lab), run that instead. Where nothing follows: ${WAKE} If you really need to sleep here, make the same call again and it runs.`,
 		},
 	},
 	{

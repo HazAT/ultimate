@@ -25,7 +25,10 @@ const HELP = `lab <command>, JSON on stdout. A command takes this worktree's new
   down [id…]                    ends this worktree's labs (or those named) and all they left
   list                          every lab on this machine
   prompt <session> <text>       sends as the owner, waits, prints the answer and the tool calls (session: chat, new, busy, prints, an id)
-  fault <name> [session]        kill-server, start-server, kill-worker <session>
+  fault <name> [session]        kill-server, start-server (returns once it answers, its plugins loaded), kill-worker <session>
+  wait [session] [--timeout 10m]
+                                returns once the server answers and its plugins are loaded; with a session (chat, busy, an
+                                id), once nothing there has worked for 3 s. Over the timeout exit 1, naming what still works
   machine [container|remote]    adds an SSH machine to the project; prints its name and folder
   guests off|on                 takes the guests' roles away (branches started then land without the owner's yes), or gives them back
   log [server|model]            the server's log, or what the model was asked
@@ -167,6 +170,24 @@ const COMMANDS = {
 		const { values, positionals } = parse();
 		const { fault } = await import("./faults.mjs");
 		print(await fault(labNamed(values.lab), ...positionals));
+	},
+	async wait() {
+		const { values, positionals } = parse({ timeout: { type: "string", default: "10m" } });
+		const [, amount, unit] = /^(\d+)(s|m|h)$/.exec(values.timeout) ?? [];
+		const timeout = Number(amount) * { s: 1000, m: 60_000, h: 3_600_000 }[unit];
+		if (!(timeout >= 5000)) throw new Error("--timeout takes 5s or more, as 30s, 10m, 1h");
+		const lab = use(values.lab);
+		const from = Date.now();
+		const { serving } = await import("./faults.mjs");
+		const { restOf } = await import("./busy.mjs");
+		try {
+			await serving(lab, timeout);
+			if (positionals[0] !== undefined) await restOf(lab.sessions[positionals[0]] ?? positionals[0], timeout - (Date.now() - from));
+		} catch (error) {
+			log(error.message);
+			return 1;
+		}
+		print({ seconds: Math.round((Date.now() - from) / 1000) });
 	},
 	async machine() {
 		const { values, positionals } = parse();

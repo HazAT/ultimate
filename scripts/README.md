@@ -129,6 +129,7 @@ The `claude` command of a lab is a stand-in too (`plugins/claude-code/test/fake-
 
 - `lab fault kill-server`, `start-server`, `kill-worker <session>`: a crash (SIGKILL). The server stays down until you
   start it. As a step: `--step 'fault kill-server'`. `cut` and `back` are steps only: they belong to one page.
+- `lab wait [session] [--timeout 10m]` is what to wait with instead of `sleep`: it returns once the server answers and its plugins are loaded (as `fault start-server` does), with a session once nothing there has worked for 3 s; over the timeout it fails and names what still works. A fuzz round or anything longer goes through a background test.
 - `lab machine` adds an SSH machine to the project: an Alpine container of this lab (its own filesystem). It needs rootless podman; without it the command says so and the flows `machine` and `elsewhere` of `lab check` are skipped.
   `lab machine remote` adds the Debian machine that `~/.config/ultimate-roam/lab-host.json` names, with a folder for this lab
   that `lab down` removes. It has no internet: copy in what a test needs. Only labs may use that account: the last one there

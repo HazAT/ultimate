@@ -1,7 +1,7 @@
 // What goes wrong on purpose. The server and a session's worker die by SIGKILL, as in a crash.
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
-import { eventually, labNamed } from "./labs.mjs";
+import { eventually, failingPlugins, labNamed } from "./labs.mjs";
 
 const safely = (read) => {
 	try {
@@ -29,6 +29,20 @@ export async function keeper(lab, what) {
 	return JSON.parse(said);
 }
 
+/**
+ * Waits until the lab's server answers and its plugins are loaded, at most `timeout` ms; plugins that don't run are an
+ * error, as a server that is down at the end.
+ */
+export async function serving(lab, timeout = 60_000) {
+	const answers = () => {
+		const { port, serverPid } = labNamed(lab.id);
+		return serverPid && fetch(`http://127.0.0.1:${port}/`).then(({ ok }) => ok, () => false);
+	};
+	await eventually("the lab's server to answer (it stays down after `lab fault kill-server` until `lab fault start-server`)", answers, timeout);
+	const failing = failingPlugins(labNamed(lab.id));
+	if (failing !== undefined) throw new Error(`the server answers, but these plugins don't run: ${failing}; \`lab log\``);
+}
+
 const FAULTS = {
 	"kill-server": async (lab) => {
 		const { killed } = await keeper(lab, "kill");
@@ -38,6 +52,7 @@ const FAULTS = {
 	},
 	"start-server": async (lab) => {
 		await keeper(lab, "start");
+		await serving(lab);
 		return { pid: labNamed(lab.id).serverPid };
 	},
 	"kill-worker": (lab, session) => {
