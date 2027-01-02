@@ -219,6 +219,13 @@ function scheduleOf({ timeZone, ...when }: When): Schedule | undefined {
 	}
 }
 
+/** `when` as a change of `now`: a cron keeps its time zone, and with a new zone alone its line. */
+function onItsClock(when: When, now: Schedule | undefined): When {
+	if (now?.kind !== "cron") return when;
+	const isZoneAlone = when.timeZone !== undefined && Object.keys(when).length === 1;
+	return { timeZone: now.timeZone, ...(isZoneAlone && { cron: now.line }), ...when };
+}
+
 const wrong = (why: string) => invalid("args", `automations: ${why}`);
 
 const Told = obj({
@@ -449,6 +456,7 @@ function update() {
 			name: opt(Name),
 			text: opt(Text),
 			...WHEN,
+			timeZone: opt(described(str(), "For `at` and `cron`; left out, a cron's own stays, else it is the server's.")),
 			script: opt(described(union([LOOKS.script, nul()]), "A new script; null: none, it sends its text each time.")),
 			tells: opt(LOOKS.tells),
 			judge: opt(described(union([LOOKS.judge, nul()]), "What matters to the people here; null: no model judges.")),
@@ -463,25 +471,25 @@ function update() {
 			api,
 			context,
 		) => {
-			const schedule = scheduleOf(when);
 			const asked = await askersOf(api, context);
-			const change = {
-				automation,
-				...(name === undefined ? {} : { name }),
-				...(text === undefined ? {} : { text }),
-				...(schedule === undefined ? {} : { schedule }),
-				...(startOver === undefined ? {} : { startOver }),
-				...asked,
-			};
 			return answered(
 				await chord(async (ctx) => {
 					const list = await held(ctx);
 					const one = { automation, ...asked };
+					const known = (await list.list(asked, ctx)).find((row) => row.automation === automation);
+					const schedule = scheduleOf(onItsClock(when, known?.schedule));
+					const change = {
+						automation,
+						...(name === undefined ? {} : { name }),
+						...(text === undefined ? {} : { text }),
+						...(schedule === undefined ? {} : { schedule }),
+						...(startOver === undefined ? {} : { startOver }),
+						...asked,
+					};
 					if (script === null) return told(await list.update({ ...change, look: null }, ctx));
 					const looks = { script, tells, judge, news, signIn };
 					const isNamed = Object.values(looks).some((each) => each !== undefined);
-					const now = isNamed ? await list.list(asked, ctx) : [];
-					const before = now.find((row) => row.automation === automation)?.look;
+					const before = isNamed ? known?.look : undefined;
 					// What isn't named stays.
 					const look = lookOf(looks, before ? { ...before, script: await list.script(one, ctx) } : undefined);
 					return told(await list.update({ ...change, ...(look === undefined ? {} : { look }) }, ctx));
