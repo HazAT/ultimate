@@ -140,6 +140,12 @@ const SCHEDULE = "ultimate__automations__schedule__create";
 /** Why @ultimate and Ultimate above all projects have no `test`, and the two ways instead. */
 export const NO_TESTS = `You don't run tests or waits yourself: you hand them on, so your chat stays free. A wait for something to happen (a machine comes online, a build ends, a page changes) is an automation that watches: \`${SCHEDULE}\` with \`every\` and a \`script\` that looks each time, \`news: "agent"\` where your work follows (\`inbox\` where people only want to hear of it), and \`over\` once it happened (the doc \`ultimate.automations:choose\`): it costs nothing until then. A test suite, a build or another long command is a helper's work (\`${ROLE}\` with \`background: true\`, then \`${SPAWN}\`, which runs it with \`bash\` and a \`timeout\` and reports) or a coordinator's, in a branch.`;
 
+/** The tools of Pi Roam's terminals that start or type commands, refused where `NO_TESTS` holds. */
+export const TERMINAL_COMMANDS: readonly string[] = ["pi__terminals__tools__open", "pi__terminals__tools__send"];
+
+/** Why they are. */
+export const NO_TERMINALS = `You don't run commands in a terminal: a quick one runs with \`bash\`. ${NO_TESTS}`;
+
 /**
  * The way on after Pi Roam refused a message to this project's @ultimate, which takes only replies now (it is Private, or its
  * inbox is set so). Without it, agents went to get the answer elsewhere.
