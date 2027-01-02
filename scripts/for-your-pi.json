@@ -1,1 +1,8 @@
-[]
+[
+	{
+		"id": "project-tools-from-elsewhere",
+		"what": "A project's agents now get only its own tools, Pi Roam's and Ultimate's; a plugin or MCP server installed for the whole Pi reaches them only where its Repository setting `tools` names it.",
+		"check": "For each project with an @ultimate: list the plugins and MCP servers installed outside that project's folder (Pi-wide, or above the project), and ask that @ultimate whether its agents used any of their tools before this update. The Pi has it where every tool group a project's agents still need is named in that project's Repository settings (`repository_settings`) under `tools`, or none is needed.",
+		"adopt": "Have that project's @ultimate set `tools` with its `repository_settings` to the groups, or single tools, its agents need: by the names agents call them, one a line, only what its work calls for."
+	}
+]
