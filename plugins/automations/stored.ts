@@ -61,13 +61,15 @@ export type OwnLook = Static<typeof OwnLook>;
 const BarRow = obj({ automation: AutomationId, fullness: Fullness, bySelfAt: union([EpochMs, nul()]) });
 
 export const AutomationsStore = automationsPlugin.local("store", {
-	version: 6, // `ensure` without a script
+	version: 7, // `wakes`
 	params: {},
 	members: {
 		automations: queries(Automation, { ofList: obj({ list: ScheduleId }) }),
 		bars: queries(BarRow, { of: obj({ session: SessionId }) }),
 		/** Those that send something and are on or paused by themselves, of every list, the next first; at most `limit`. */
 		everywhere: method(obj({ limit: int({ min: 1 }) }), arr(Automation)),
+		/** Whether one that is on will send its text to `session` (`Automations.wakes`). */
+		wakes: method(obj({ session: SessionId }), bool()),
 		one: method(One, union([Listed, nul()])),
 		byKey: method(obj({ key: str() }), union([Listed, nul()])),
 		/** The one of this key, made if there is none; `null` when its list is full. */
