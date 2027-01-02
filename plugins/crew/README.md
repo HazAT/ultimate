@@ -107,7 +107,8 @@ Which model and thinking level Ultimate, the coordinators and each kind of helpe
 - **Ultimate** is one long session, so a change moves the sessions that are there, from their next answer on; one above all projects goes by the whole Pi's. New ones start on it.
   A model somebody picks in the chat stays until the setting changes. Empty, each keeps the model it has, and a new one takes the place's Session defaults.
   Another model reads a long chat without the prompt cache once, so that answer costs more.
-- **Coordinators** start on theirs, whoever starts them; those at work keep what they have. Empty, they take the model of whoever starts them.
+- **Coordinators** start on theirs, whoever starts them; those at work keep what they have. Empty, they take the model of whoever starts them. A branch that a specialist's chat
+  starts runs on that specialist's own model, where people set one for it (Agents page, or the tool below), before this row; its helpers go by their families as always.
 - **Fallback** is where a coordinator goes whose run failed because its model isn't available (Pi Roam's `no_model`, after its own wait of a few seconds). It is moved to this model, told to go on,
   and whoever started it gets a note: the old and the new model, the provider, which reads its whole chat from then on. It stays there until somebody moves it back. Nothing moves it
   for another failure: an error the model answered, a rate limit Pi Roam waits out, a refusal. Empty, one not offered to that session, or the one it is on already: it stops, as before.
@@ -140,6 +141,8 @@ whole Pi or one project.
 - **"Only here" or "everywhere"** is refused where another setting counts: an agent makes no project its own models, and sets the whole Pi's from no project that has its own.
 - **Without a thinking level** the row keeps the one it has, else it is `medium`, as on the page; where the model can't, its lowest.
 - **Who has the tool:** the main conversation of every session, and forks and threads beside it, as with the functions' `set_model`: helpers don't, nor does anybody where the setting is disabled.
+- **One specialist's own model:** "Triage on X" sets it with `ultimate__crew__families__set_specialist`, held as above, where the Agents page keeps it and only where that owner could choose it there
+  (Editor of the project). It counts for that specialist's new chats and the branches they start; `null` gives it back to its file's family.
 
 First values can come from the Pi's own `pi.json`. They fill only what has no model; `ultimate`, `coordinator` and `coordinatorFallback` are names there too. What somebody emptied stays empty until the value in the file changes:
 

@@ -5,14 +5,20 @@ import { MovedMemory } from "../agent/contract.server.ts";
 import { SpecialistId } from "./contract.ts";
 import { specialistsPlugin } from "./plugin.ts";
 
-/** The specialist whose chat `session` is, by its name now; `null`: it is no specialist's chat. Trusted: no caller is checked. */
+/**
+ * The specialist whose chat `session` is, by its name now, and the model people set for it (`null`: none); `null`: it is no
+ * specialist's chat. Trusted: no caller is checked.
+ */
 export const ChatOwner = specialistsPlugin.local("chat-owner", {
-	version: 1,
+	version: 2, // the model people set
 	params: {},
 	members: {
 		of: method(
 			obj({ session: SessionId }),
-			union([obj({ project: WorkspaceId, id: SpecialistId, name: str() }), nul()]),
+			union([
+				obj({ project: WorkspaceId, id: SpecialistId, name: str(), model: union([ModelChoice, nul()]) }),
+				nul(),
+			]),
 		),
 	},
 });

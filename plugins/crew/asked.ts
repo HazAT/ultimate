@@ -4,8 +4,10 @@ import {
 	type Ctx,
 	type FacetHost,
 	forbidden,
+	idOf,
 	type PiRoamPrincipal,
 	until,
+	type Watchable,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -15,10 +17,12 @@ import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ownWorker } from "../shared/admit.ts";
 import { offeredAt } from "../shared/offered.ts";
+import { nearest } from "../shared/things.ts";
+import { type Specialist, SpecialistsKind } from "../specialists/contract.ts";
 import type { Asking } from "./asker.ts";
 import { choiceOf, inEffectAt, named, wrong } from "./choose.ts";
 import { type Families, FamiliesKind, helpersIn, ROW_NAMES, type RowName } from "./families.ts";
-import { Asked, type FamiliesSet, FamiliesStore, SET_FAMILIES, type Wanted } from "./own.ts";
+import { Asked, type FamiliesSet, FamiliesStore, SET_FAMILIES, SET_SPECIALIST, type Wanted } from "./own.ts";
 import { ownerAsking } from "./owners.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -33,6 +37,12 @@ const ASKING: Asking = {
 	unseen: "this call was not found in its conversation, so nobody can say whose wish it is",
 	refused,
 };
+const refusedSpecialist = (why: string) =>
+	forbidden(
+		`crew: only an owner of this Pi has an agent set which model a specialist runs on, by their own message or answer here: ${why}. Nothing was changed. Tell the people here so; an owner can ask for it in a message, and Editors choose it on the Agents page`,
+	);
+const ASKING_SPECIALIST: Asking = { ...ASKING, tool: SET_SPECIALIST, refused: refusedSpecialist };
+
 export function serveAsked(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		Asked,
@@ -83,10 +93,78 @@ export function serveAsked(host: FacetHost<PiRoamPrincipal>): void {
 						}));
 						return { where: await whereOf(workspace, isPis, root), changed };
 					}, ctx),
+				setSpecialist: ({ conversation, task, specialist, change }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const person = await ownerAsking({ session, conversation }, task, ASKING_SPECIALIST, root);
+						const row = await nearest(session, SpecialistsKind.name, "", root);
+						const thing = row && idOf(SpecialistsKind, row);
+						if (thing === undefined || !row!.available) throw wrong("this project has no specialists now");
+						const project = row!.from ?? session;
+						const offered = await offeredAt(project, session, root);
+						// As the owner, as on the Agents page: whether they may choose it there.
+						return runtime.value.host.root(
+							async (as) => {
+								const held = withTicks(
+									await as.get(SpecialistsKind.contract, { workspace: project, thing }),
+									"choose",
+								);
+								if (held === undefined)
+									throw refusedSpecialist("this owner may not choose the specialists' models in this project");
+								const all = await nowOf(held.specialists, as);
+								const one = specialistNamed(specialist, all);
+								const name = one.is?.name ?? one.id;
+								const setOf = async () => {
+									const models = await nowOf(held.models, as);
+									return Object.hasOwn(models, one.id) ? models[one.id]! : null;
+								};
+								const before = await setOf();
+								const after = await choiceOf(name, change, before, offered, project, root);
+								// What somebody chose meanwhile on the Agents page stands.
+								if (!isSame(await setOf(), before))
+									throw wrong("somebody changed its model meanwhile. Try once more");
+								await held.setModel({ id: one.id, model: after }, as);
+								return {
+									specialist: name,
+									before: named(before, offered),
+									after: named(after, offered),
+									counts:
+										after === null
+											? `new chats with ${name} start on its file's family, or the model of new sessions; the branches they start on the coordinators' row`
+											: `new chats with ${name} start on it, and so do the branches they start, before the coordinators' row; chats and branches at work keep theirs`,
+								};
+							},
+							root,
+							{ principal: { kind: "person", person, name: "" } },
+						);
+					}, ctx),
 			};
 		},
 		{ admit: ownWorker },
 	);
+}
+
+/** The one specialist called `wanted`, by its id, else by its name among those whose file is there; refused with those there are. */
+function specialistNamed(wanted: string, all: readonly Specialist[]): Specialist {
+	const byId = all.find(({ id }) => id === wanted);
+	if (byId !== undefined) return byId;
+	const named = all.filter(({ is, gone }) => is?.name === wanted && !gone);
+	if (named.length === 1) return named[0]!;
+	const listed = all.map(({ id, is }) => `${is?.name ?? id} (id ${id})`).join(", ");
+	throw wrong(
+		named.length === 0
+			? `there is no specialist “${wanted}” here. These are: ${listed}`
+			: `several specialists are called “${wanted}”: name one by its id. These are: ${listed}`,
+	);
+}
+
+const isSame = (a: ModelChoice | null, b: ModelChoice | null) =>
+	a?.provider === b?.provider && a?.model === b?.model && a?.thinking === b?.thinking;
+
+/** A state of a thing as it is now. */
+async function nowOf<T>(state: Watchable<T>, root: Root): Promise<T> {
+	const watched = await state.watch(root);
+	await watched.stop();
+	return watched.value;
 }
 
 /** What each row named in `changes` is set to: all of them are looked up before the first is set. */

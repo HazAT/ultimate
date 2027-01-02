@@ -105,6 +105,7 @@ import {
 	reportUp,
 	searchChats,
 	setFamilies,
+	setSpecialist,
 	stuck,
 	ultimateMemory,
 	ultimateOverview,
@@ -569,8 +570,8 @@ export default defineFacet((host, self) => {
 				? {}
 				: {
 						description:
-							"Model families: which models Ultimate, coordinators and helpers such as the reviewer run on; an owner may ask you to change them.",
-						tools: [setFamilies(session)],
+							"Model families: which models Ultimate, coordinators, helpers such as the reviewer and each specialist run on; an owner may ask you to change them.",
+						tools: [setFamilies(session), setSpecialist(session)],
 					},
 		);
 	});
