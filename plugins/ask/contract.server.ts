@@ -72,9 +72,12 @@ type Someone = { readonly person: PersonId; readonly name: string };
 
 /**
  * Who answers in a person's place while they are away (`ultimate.goals`: the project's @ultimate, while they are
- * hands-off). A question whose only one asked is such a person goes to them as always, and the stand-in is told of it too.
+ * hands-off). A question that asks such a person, alone or beside others, goes to them as always, and the stand-in is told
+ * of it too; the first one asked who has a stand-in is the one it answers for.
  */
 export type StandIn = {
+	/** Why `session`'s agent may not ask `people` now, as the fix it is told; `undefined`: it may. */
+	holds(session: SessionId, people: readonly PersonId[], ctx: Ctx<PiRoamPrincipal>): Promise<string | undefined>;
 	/** The session that answers `person`'s questions of `session` now, with its name; `undefined`: nobody does. */
 	of(
 		session: SessionId,
@@ -94,16 +97,19 @@ export type StandIn = {
 	): Promise<void>;
 };
 
-export const StandIns = askPlugin.registry<StandIn, StandIn | undefined>("stand-ins", { version: 1 });
+export const StandIns = askPlugin.registry<StandIn, StandIn | undefined>("stand-ins", {
+	version: 2, // `holds`, and questions to several people
+});
 
-/** Trusted: no caller is checked here, but that `by` stands in for the one person asked, now (`StandIns`). */
+/** Trusted: no caller is checked here, but that `by` stands in for one of the people asked, now (`StandIns`). */
 export const StoodIn = askPlugin.local("stood-in", {
 	version: 1,
 	params: {},
 	members: {
 		/**
-		 * Answers question `ask` in the place of the one person it asks, as `by`: one answer per question, in order, an
-		 * option's label or words; an empty one skips it. Refused once it isn't open. Answers where it was asked and what.
+		 * Answers question `ask` in the place of the person `by` stands in for among those it asks: one answer per question,
+		 * in order, an option's label or words; an empty one skips it. Refused once it isn't open. Answers where it was asked,
+		 * what, and in whose place.
 		 */
 		answer: method(
 			obj({

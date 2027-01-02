@@ -161,7 +161,7 @@ export default defineFacet((host) => {
 				const paths = images.map((path) =>
 					folder === undefined || path.startsWith("/") ? path : `${folder}/${path}`,
 				);
-				const { ask, to, replaced, standIn, untold } = await chord(
+				const { ask, to, replaced, standIn, standsFor, untold } = await chord(
 					async (ctx) =>
 						(await ctx.get(Asks, { session })).ask({ ...args, text, conversation, call, pictures, paths }, ctx),
 					context,
@@ -172,8 +172,8 @@ export default defineFacet((host) => {
 					standIn === ""
 						? ""
 						: untold === ""
-							? ` ${to[0]} is hands-off, so ${standIn} answers in their place; they may still answer themselves.`
-							: ` ${to[0]} is hands-off, but ${standIn} couldn't be told (${untold}): the card waits for ${to[0]}.`;
+							? ` ${standsFor} is hands-off, so ${standIn} answers in their place; they may still answer themselves.`
+							: ` ${standsFor} is hands-off, but ${standIn} couldn't be told (${untold}): the card waits for ${standsFor}.`;
 				return {
 					output: [
 						{

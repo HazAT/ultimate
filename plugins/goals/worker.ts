@@ -38,6 +38,7 @@ import {
 	Criteria,
 	type Goal,
 	GoalsKind,
+	HANDS_OFF_TOOL,
 	Line,
 	Proposal,
 	START_TOOL,
@@ -156,6 +157,12 @@ function toolsOf(goals: Thing, isMain: (conversation: Conversation) => boolean) 
 			},
 			async (args, task, ctx) => (await held(ctx)).startAsked({ ...args, task }, ctx),
 		),
+		acting(
+			HANDS_OFF_TOOL,
+			'Switches the open goal hands-off on or off for the person whose message you answer, only if that message asks for it ("go on without me", "decide yourself", "I\'m off to bed" with the goal to go on). Refused unless all that came since your last answer is one person\'s messages.',
+			{ on: bool() },
+			async ({ on }, task, ctx) => (await held(ctx)).handsOffAsked({ on, task }, ctx),
+		),
 		defineTool({
 			name: agentTool(GoalsKind.name, "propose"),
 			description:
@@ -203,20 +210,34 @@ function toolsOf(goals: Thing, isMain: (conversation: Conversation) => boolean) 
 			},
 			async (args, _task, ctx) => (await held(ctx)).answer(args, ctx),
 		),
-		tool("met", "Marks a criterion met, once you checked it.", N, ({ n }) => ({ kind: "met", n })),
+		tool(
+			"met",
+			"Marks a criterion met, once you checked it yourself; how stands among the decisions.",
+			{
+				...N,
+				how: described(
+					Line,
+					"How you checked it and what that showed: the command and its output, the commit, the page you looked at.",
+				),
+			},
+			({ n, how }) => ({ kind: "met", n, how }),
+		),
 		tool("failed", "Counts a failed try at a criterion; the third blocks it.", N, ({ n }) => ({ kind: "failed", n })),
 		tool(
 			"pause",
-			"Says that the goal waits for a person, and stops the reminder until `resume`.",
+			"Says that the goal waits for a person until `resume`; refused while hands-off, when nothing does.",
 			{ reason: described(Line, "Who has to do what.") },
 			({ reason }) => ({ kind: "pause", reason }),
 		),
-		tool("resume", "The wait is over: the goal goes on, and so does its reminder.", {}, () => ({ kind: "resume" })),
+		tool("resume", "The wait is over: the goal goes on.", {}, () => ({ kind: "resume" })),
 		tool(
 			"finish",
 			"Ends the goal and shows people its report.",
 			{
-				outcome: described(oneOf("met", "blocked"), "`met` takes every criterion met."),
+				outcome: described(
+					oneOf("met", "blocked"),
+					"`met` takes every criterion met, and nothing of the goal's chats waiting for people.",
+				),
 				summary: described(
 					str({ min: 1, max: 8_000 }),
 					"The report, in Markdown: what came of it and what is left.",

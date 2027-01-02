@@ -34,8 +34,8 @@ export const Line = str({ min: 1, max: LINE_MAX });
 export const CRITERIA_MAX = 30;
 export const Criteria = arr(Line, { max: CRITERIA_MAX });
 
-/** How often the reminder of a hands-off goal comes, unless its start says otherwise. */
-export const REMINDER_MS = 30 * 60_000;
+/** How often the watchdog of a goal looks, unless its start says otherwise. */
+export const WATCH_MS = 10 * 60_000;
 const Every = int({ min: 60_000, max: 24 * 3_600_000 });
 
 const PERSON = { person: PersonId, name: str() };
@@ -57,12 +57,12 @@ export const Goal = obj({
 	by: Someone,
 	proposed: bool(),
 	at: EpochMs,
-	/** The reminder's interval, in ms. */
+	/** How often its watchdog looks, in ms. */
 	every: Every,
 	criteria: arr(Criterion),
 	decisions: arr(Decision),
 	/**
-	 * For whom @ultimate decides. `lost`: no longer, because that person lost their right to it. `reminded`: the reminder
+	 * For whom @ultimate decides. `lost`: no longer, because that person lost their right to it. `reminded`: the watchdog
 	 * is there; not while `ultimate.automations` is off.
 	 */
 	handsOff: union([obj({ ...PERSON, lost: bool(), reminded: bool() }), nul()]),
@@ -84,6 +84,11 @@ export const Start = obj({
 	call: str({ min: 1, max: 200 }),
 });
 export type Start = Static<typeof Start>;
+
+/** Hands-off on or off, for the person whose message @ultimate answers. */
+const HandsOffAsked = obj({ on: bool(), task: int({ min: 1 }) });
+/** The tool that sends it. */
+export const HANDS_OFF_TOOL = "hands_off";
 
 /** What @ultimate starts for the person whose message it answers. */
 const Asked = obj({
@@ -112,7 +117,8 @@ export type Press = Static<typeof Press>;
 export const Step = union([
 	obj({ kind: lit("criteria"), criteria: Criteria }),
 	obj({ kind: lit("decide"), ...DECISION }),
-	obj({ kind: lit("met"), n: int({ min: 1 }) }),
+	/** `how`: how it was checked, and what that showed. */
+	obj({ kind: lit("met"), n: int({ min: 1 }), how: Line }),
 	obj({ kind: lit("failed"), n: int({ min: 1 }) }),
 	obj({ kind: lit("pause"), reason: Line }),
 	obj({ kind: lit("resume") }),
@@ -134,7 +140,7 @@ export type Waits = Static<typeof Waits>;
 
 /** One per project. The ticks open it; what a caller may do is decided by their role at @ultimate's session, per call. */
 export const GoalsKind = goalsPlugin.thing("goals", {
-	version: 4, // `answer`, hands-off
+	version: 5, // `handsOffAsked`, how a criterion was met
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
@@ -151,6 +157,8 @@ export const GoalsKind = goalsPlugin.thing("goals", {
 		press: method(obj({ goal: GoalId, press: Press }), Goal),
 		/** For @ultimate's session alone, in the name of the one person its run answers; refused when that isn't certain. */
 		startAsked: method(Asked, Goal),
+		/** For @ultimate's session alone, in the name of the one person its run answers, as `startAsked`: that person's press. */
+		handsOffAsked: method(HandsOffAsked, Goal),
 		/** For @ultimate's session alone: on the open goal. */
 		step: method(Step, Goal),
 		/** For @ultimate's session alone, while the open goal is hands-off: answers a question in that person's place. */
@@ -167,7 +175,7 @@ export const GoalsKind = goalsPlugin.thing("goals", {
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["desk", "step", "startAsked", "answer"],
+			gives: ["desk", "step", "startAsked", "handsOffAsked", "answer"],
 			atLeast: participant,
 		},
 	},

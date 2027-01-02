@@ -263,7 +263,10 @@ export const AskStore = askPlugin.local("store", {
 		undo: method(obj(Mine)),
 		dismiss: method(obj(Mine)),
 		/** Answers `ask`, open and to one person, in their place as `by`; whoever checked that they may is the caller. */
-		stoodIn: method(obj({ ask: AskId, by: obj({ session: SessionId, name: str() }), reply: Reply })),
+		/** `person`: whose place `by` takes, one of those asked. */
+		stoodIn: method(
+			obj({ ask: AskId, by: obj({ session: SessionId, name: str() }), person: PersonId, reply: Reply }),
+		),
 		discard: method(obj({ ...Mine, at: int({ min: 0 }) })),
 		forget: method(obj({ session: SessionId })),
 	},
@@ -592,12 +595,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				await runtime.value.host.root((root) => settle(row, root), ctx);
 				return null;
 			},
-			stoodIn: async ({ ask, by, reply }, ctx) => {
+			stoodIn: async ({ ask, by, person, reply }, ctx) => {
 				const row = await found(ask, ctx);
 				checkReply(reply, row.asked.questions);
-				const [only, another] = row.asked.to;
-				if (only === undefined || another !== undefined)
-					throw invalid("args", "ask: only a question to one person is answered in their place");
+				const only = row.asked.to.find((one) => one.person === person);
+				if (only === undefined) throw invalid("args", "ask: only one of those asked is answered in their place");
 				const gone = () => invalid("args", "ask: this question was answered or closed already");
 				if (row.state.kind !== "open") throw gone();
 				// Out of the Inbox first: of the person and the stand-in, whoever was faster gives the one answer. Pi Roam
