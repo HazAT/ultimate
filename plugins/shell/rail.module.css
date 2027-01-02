@@ -125,8 +125,8 @@
 	display: none;
 }
 
-/* While a project or a group is dragged, what a drop there would do: the row it joins framed in Ultimate's colour, or a
- * line where a group would go. */
+/* While a project, a group or an app is dragged, what a drop there would do: the row it joins framed in Ultimate's colour,
+ * or a line where a group or an app would go. */
 .rail [data-ultimate-drop]:is([data-ultimate-drop="pair"], [data-ultimate-drop="into"], [data-ultimate-drop="out"]) {
 	outline: 1px solid var(--u-brand);
 	outline-offset: -1px;
@@ -354,12 +354,12 @@
 	}
 }
 
-:is(.entry, .projectRow):has([data-coding-row]:focus-visible) {
+:is(.entry, .projectRow):has(:is([data-coding-row], [data-coding-thing]):focus-visible) {
 	outline: 1px solid var(--semantic-color-focus-ring);
 	outline-offset: -1px;
 }
 
-:is(.entry, .projectRow) > :first-child:has([data-coding-row]:focus-visible) {
+:is(.entry, .projectRow) > :first-child:has(:is([data-coding-row], [data-coding-thing]):focus-visible) {
 	outline: none;
 }
 
