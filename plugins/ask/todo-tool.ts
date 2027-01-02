@@ -93,15 +93,15 @@ export const todoTool = (session: SessionId, where: Where, picker: () => PickCom
 			if (title.trim() === "" || why.trim() === "") throw invalid("args", "ask: title or why is empty");
 			if (command === undefined && (sees ?? folder ?? machine) !== undefined)
 				throw invalid("args", "ask: sees, folder and machine go with a command");
-			if ((message === undefined) !== (chat === undefined))
-				throw invalid("args", "ask: message and chat go together");
 			if (note === true && (command ?? message) !== undefined)
 				throw invalid("args", "ask: a note has no command and no message: ask without `note`");
-			if (command !== undefined && message !== undefined)
+			if (command !== undefined && (message ?? chat) !== undefined)
 				throw invalid(
 					"args",
-					"ask: a command or a message, not both: each is done with a press of its own. Ask twice",
+					"ask: a command or a message, not both. For a command to run, leave out `message` and `chat`; for words to say in a chat, leave out `command`",
 				);
+			if ((message === undefined) !== (chat === undefined))
+				throw invalid("args", "ask: message and chat go together");
 			const place = async () => {
 				if (machine !== undefined && folder !== undefined) return { machine, folder };
 				const here = await where(api.conversationId, context);

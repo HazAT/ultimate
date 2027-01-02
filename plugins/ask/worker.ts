@@ -346,7 +346,7 @@ async function picturesOf(paths: readonly string[], api: ToolExecutionApi, conte
 	if (missing.length > 0)
 		throw invalid(
 			"args",
-			`ask: \`read\` showed no picture at ${missing.join(", ")} in this conversation; read it first, then ask`,
+			`ask: \`read\` showed no picture at ${missing.join(", ")} in this conversation. \`images\` takes pictures alone: leave out a file that is no picture (Markdown, code) and put what matters of it into \`text\`; a picture you haven't read yet, \`read\` first, then ask again`,
 		);
 	return [...wanted].map((path) => found.get(path)!);
 }
