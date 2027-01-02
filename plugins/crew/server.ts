@@ -67,7 +67,7 @@ export default defineFacet((host, self) => {
 	const stopped = serveStoppedWatch(host);
 	const links = serveLinks(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
-		await (await ctx.get(TestRuns, {})).cancel({ session }, ctx);
+		await (await ctx.get(TestRuns, {})).cancel({ session, all: true }, ctx);
 		await (await ctx.get(HandoffStore, {})).forget({ session }, ctx);
 		await (await ctx.get(CrossStore, {})).forget({ session }, ctx);
 		await forgetPasses(session, ctx);

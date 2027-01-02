@@ -27,6 +27,7 @@ import {
 	AgentsOf,
 	Asked,
 	BesideGlobal,
+	Cancelled,
 	ChatHit,
 	ChatRead,
 	FamiliesSet,
@@ -292,10 +293,11 @@ function cancel(session: SessionId) {
 	return defineTool({
 		name: tool("cancel"),
 		description:
-			"Stops a test run of this session (`run` from test's answer; left out: all of them) with everything it started. " +
-			"No message comes for it. Answers `{ cancelled }`, how many were running.",
+			"Stops a test run of this session (`run` from test's answer; left out: the one that is going, refused when " +
+			"several are, with their ids) with everything it started. No message comes for it. Answers `{ cancelled, runs }`: " +
+			"how many it stopped, and each one's `run` and `command`.",
 		parameters: obj({ run: opt(RunId) }),
-		structuredOutputSchema: obj({ cancelled: int() }),
+		structuredOutputSchema: Cancelled,
 		scope: "main",
 		execute: async (args, _api, context) =>
 			answered(await chord(async (ctx) => (await ctx.get(Tests, { session })).cancel(args, ctx), context)),
