@@ -21,7 +21,8 @@ which sessions of other projects an agent may reach.
   each second, matched to the card's steps and removed at the end. `$?`, `$_`, `PIPESTATUS`, `set -e`, `set -x` and the output stay as without it, and line numbers too; the trap goes after 300 commands, and one the command sets itself replaces it. Only `trap -p`
   and `ps` show it. One step, a command that can't be read into steps, another machine or Windows: nothing is put in front; a bash older than 5 skips it.
 - **Tools** for main conversations, `ultimate__crew__tools__…` in code mode. Each can be switched off in a place's Settings, under Agent tools ("Crew"):
-  - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly, as `crew_test`.
+  - `test({ command, timeout? })` runs a long command in the background. Its result wakes the agent. A branch's own session (`ultimate.branches`) calls it directly, as `crew_test`. A project's @ultimate and Ultimate above all projects don't have it
+    (below).
   - `cancel({ run? })` ends one run of the session; without `run` the one that is going, and when several are it refuses, naming each. It answers which it stopped. Only a removed session has all of its runs ended.
   - `role({ role, task, files? })` prepares a helper for Pi Roam's `spawn`; `files`, relative to the caller's folder and read at the call, follow the task whole (`shared/handed.ts`), so the helper needn't read them.
 
@@ -208,6 +209,9 @@ who may open its tab can read.
 - Logs are in `~/.local/share/ultimate-crew/tests/`, 50 MB each at most, for 14 days.
 - A process that leaves the command's process group (`setsid`) outlives the time limit, a cancel and a restart.
 - Subagents have no `test`: their last answer is their report, so they can't end a turn to wait.
+- **A project's @ultimate and Ultimate above all projects hand tests on,** so their chat shows no test running: the tool isn't offered to their main conversation, and a call by name is refused with the two ways instead. A wait
+  for something to happen is an automation whose script looks at an interval and wakes the session once it happened (`ultimate.automations`); a test suite, a build or another long command goes to a helper, which runs it
+  with `bash` and reports, or to a coordinator. Coordinators, specialists and the project's other agents keep `test`.
 
 ## Secrets in tool output
 

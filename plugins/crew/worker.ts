@@ -80,6 +80,7 @@ import {
 	GLOBAL_PRINCIPLES,
 	GLOBAL_SIDE,
 	NO_EDITS,
+	NO_TESTS,
 	ownHelpers,
 	PRINCIPLES,
 	REFUSED,
@@ -285,6 +286,19 @@ export default defineFacet((host, self) => {
 			const who = isSubagent(conversation) ? "helper" : coordinates ? "coordinator" : (now ?? "member");
 			return { profile, who };
 		};
+		/**
+		 * Whether `conversation` hands tests and waits on instead of running them (`NO_TESTS`): the main conversation of a
+		 * project's @ultimate or of Ultimate above all projects. A helper has no `test` anyway.
+		 */
+		const handsTestsOn = async (
+			conversation: ConversationId,
+			context: Context,
+			known?: Awaited<ReturnType<typeof standing>>,
+		) => {
+			if (isSubagent(conversation)) return false;
+			const now = known ?? (await standing());
+			return now === "ultimate" || (now === "none" && (await isGlobal(context)));
+		};
 		/** The main conversation's own: its requests offer none of what is withheld, so a search finds none. */
 		const profiled = profileSection(async (id: ConversationId, extensions, context) => {
 			const standsNow = await standing();
@@ -293,8 +307,11 @@ export default defineFacet((host, self) => {
 			if (known?.known !== true || conversationId(known.main) !== id) return now;
 			const conversation = await harness.value?.durable.conversation(id, context);
 			// Outside a project again: what was withheld here comes back.
-			if (conversation !== undefined)
-				await narrowMain(conversation, now === undefined ? [] : withheldTools(extensions, now.profile), context);
+			const withheld = now === undefined ? [] : withheldTools(extensions, now.profile);
+			const tests = (await handsTestsOn(id, context, standsNow))
+				? extensions.flatMap(({ tools = [] }) => tools.filter(({ name }) => name === TEST))
+				: [];
+			if (conversation !== undefined) await narrowMain(conversation, [...withheld, ...tests], context);
 			return now;
 		});
 
@@ -434,6 +451,7 @@ export default defineFacet((host, self) => {
 							const { group, direct } = ownerOf(name, extensions);
 							if (now && !isGivenTool(name, group, now.profile, direct))
 								return { block: refusalOf(name, group, now.profile, now.who) };
+							if (name === TEST && (await handsTestsOn(api.conversationId, context))) return { block: NO_TESTS };
 							if (REFUSED.includes(name)) {
 								const now = await standing();
 								if (now === undefined) return { block: UNKNOWN_PROJECT };
@@ -560,7 +578,7 @@ export default defineFacet((host, self) => {
 		});
 		switchesTools(part, CrewToolsKind, {
 			description:
-				"Crew: run a long test in the background and be woken by its result; roles for subagents (reviewer, tester, worker, designer, scout).",
+				"Crew: roles for subagents (reviewer, tester, worker, designer, scout); for coordinators and specialists, a long test in the background that wakes them with its result.",
 			names: CREW_SWITCHES,
 			seed: "Crew",
 			scope: "main",
