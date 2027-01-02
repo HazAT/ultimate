@@ -80,12 +80,14 @@ import {
 	GLOBAL_PRINCIPLES,
 	GLOBAL_SIDE,
 	NO_EDITS,
+	NO_TERMINALS,
 	NO_TESTS,
 	ownHelpers,
 	PRINCIPLES,
 	REFUSED,
 	SPAWN,
 	sideText,
+	TERMINAL_COMMANDS,
 	TEST,
 	UNKNOWN_PROJECT,
 	UNREACHED,
@@ -290,8 +292,8 @@ export default defineFacet((host, self) => {
 			return { profile, who };
 		};
 		/**
-		 * Whether `conversation` hands tests and waits on instead of running them (`NO_TESTS`): the main conversation of a
-		 * project's @ultimate or of Ultimate above all projects. A helper has no `test` anyway.
+		 * Whether `conversation` hands tests, waits and long commands on instead of running them (`NO_TESTS`): the main
+		 * conversation of a project's @ultimate or of Ultimate above all projects. Its helpers run them.
 		 */
 		const handsTestsOn = async (
 			conversation: ConversationId,
@@ -439,7 +441,7 @@ export default defineFacet((host, self) => {
 					// The server may be loading this plugin anew: the next look tells it again.
 					// biome-ignore lint/plugin/silent-catch: the server may be loading this plugin anew: the next look tells it again.
 					.catch(() => {});
-			}),
+			}, handsTestsOn),
 			defineExtension({
 				name: crewPlugin.id("way-of-working"),
 				sections: [principles, side, helpers],
@@ -462,6 +464,8 @@ export default defineFacet((host, self) => {
 								(await handsTestsOn(api.conversationId, context))
 							)
 								return { block: NO_TESTS };
+							if (TERMINAL_COMMANDS.includes(name) && (await handsTestsOn(api.conversationId, context)))
+								return { block: NO_TERMINALS };
 							if (REFUSED.includes(name)) {
 								const now = await standing();
 								if (now === undefined) return { block: UNKNOWN_PROJECT };

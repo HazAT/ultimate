@@ -1,23 +1,28 @@
 // A command an agent runs without a `timeout` ends after a while, with a reason the agent reads: Pi Roam sets no limit,
 // and one that hangs would keep the agent waiting for good. Any command, one with a long `timeout` too, ends once it has
 // printed nothing while its processes did no work for a while (`../shared/activity.ts`): it hangs. While it works, the
-// server hears so, as the agent's run shows no step meanwhile (`./watch.ts`).
+// server hears so, as the agent's run shows no step meanwhile (`./watch.ts`). In a conversation that hands long work on
+// (@ultimate's and Ultimate's above all projects), a command takes a minute at most, and its answer names the way instead.
 import { randomUUID } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Context, described, num, withCancel } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { defineExtension } from "@earendil-works/pi-roam/v1/worker";
+import { type ConversationId, defineExtension } from "@earendil-works/pi-roam/v1/worker";
 import { commandsOf, withArgument, workOf } from "../shared/activity.ts";
 import type { CommandClock } from "../shared/command-clock.ts";
 import { type Trace, traceable, traced, traceOf } from "../shared/command-trace.ts";
 import { type ReadCommand, readCommand } from "../shared/command-words.ts";
 import { crewPlugin } from "./plugin.ts";
+import { NO_TESTS } from "./prompt.ts";
 
 /** How long a command without a `timeout` may take, in seconds. */
 const LIMIT = 600;
 const MINUTES = LIMIT / 60;
+
+/** How long a command may take, in seconds, where long work is handed on: quick reads, git and the like take seconds. */
+const SHORT = 60;
 
 /** How long a command may print nothing while its processes do no work, in ms. */
 const IDLE = 20 * 60_000;
@@ -35,14 +40,21 @@ const BEFORE = `Without a \`timeout\` a command ends after ${MINUTES} minutes: n
 const AFTER = `Ended after ${MINUTES} minutes, as no \`timeout\` was given. If it was just slow, run it again with a longer \`timeout\` (in seconds). If it hung, find out why first.`;
 const HUNG = `Ended: for ${IDLE / 60_000} minutes it printed nothing, and its processes did no work (no CPU, no reading or writing), whatever its \`timeout\`. It hung: find out why before you run it again. Something that waits on purpose has to say so now and then, by printing.`;
 
+const NAMED = (timeout: number) =>
+	`Not run: a command here may take ${SHORT} seconds at most, and you named a \`timeout\` of ${timeout}. ${NO_TESTS}`;
+const CUT = `Ended after ${SHORT} seconds, the most a command here may take. ${NO_TESTS}`;
+
 /** How Pi Roam's own words for it begin. */
-const TIMED_OUT = `Command timed out after ${LIMIT} seconds`;
+const timedOut = (seconds: number) => `Command timed out after ${seconds} seconds`;
 
 /** Told while a command works, at most once a `LOOK`. */
 export type Working = (conversation: ConversationKey) => void;
 
+/** Whether a conversation hands long work on, and its commands take `SHORT` at most. */
+export type HandsOn = (conversation: ConversationId, context: Context) => Promise<boolean>;
+
 /** Pi Roam's `bash` with these limits, for every agent of this Pi, helpers and scripts in code mode too. */
-export function commandLimit(working: Working) {
+export function commandLimit(working: Working, handsOn: HandsOn) {
 	return defineExtension({
 		name: crewPlugin.id("command-limit"),
 		wraps: [
@@ -82,8 +94,12 @@ export function commandLimit(working: Working) {
 									diagnostics: [{ severity: "error", code, message } as const],
 								};
 							};
+							const short = await handsOn(api.conversationId, context);
+							if (short && given.timeout !== undefined && given.timeout > SHORT)
+								return ended(NAMED(given.timeout), "too_long");
+							const timeout = short ? (given.timeout ?? SHORT) : (given.timeout ?? LIMIT);
 							// For its card, which counts how long it runs and how long it may: Pi Roam's page knows neither.
-							const clock: CommandClock = { startedAt: Date.now(), timeout: given.timeout ?? LIMIT };
+							const clock: CommandClock = { startedAt: Date.now(), timeout };
 							await api.details(clock, context);
 							const command = typeof given.command === "string" ? given.command : "";
 							// Which step runs, as bash says: only here, where its file can be read.
@@ -112,15 +128,16 @@ export function commandLimit(working: Working) {
 								const ran = {
 									...given,
 									...(file === undefined ? {} : { command: run }),
-									timeout: given.timeout ?? LIMIT,
+									timeout,
 								};
 								return await bash.execute(ran, watched, watching);
 							} catch (error) {
 								if (hung && context.abortSignal?.aborted !== true) return ended(HUNG, "hung");
-								if (given.timeout !== undefined) throw error;
-								const [before, more] = error instanceof Error ? error.message.split(TIMED_OUT) : [];
+								const [before, more] = error instanceof Error ? error.message.split(timedOut(timeout)) : [];
 								if (before !== "" || more === undefined) throw error;
 								// A newer Pi Roam goes on, when the shell had ended and only what it left behind still ran.
+								if (short && timeout === SHORT) return ended(CUT + more.replace(/^\./, ""), "too_long");
+								if (given.timeout !== undefined) throw error;
 								return ended(AFTER + more.replace(/^\./, ""), "timeout");
 							} finally {
 								clearInterval(looking);

@@ -14,7 +14,7 @@ which sessions of other projects an agent may reach.
   it can't be found out whether a session is @ultimate's, both tools are refused.
 - **A helper's tools.** A subagent started without a list of `tools` gets `read`, `write`, `edit` and `bash`, not all its starter has; one of @ultimate's only `read` and `bash`. `tools: null` gives
   it all of them. A fork keeps its starter's.
-- **A command ends after 10 minutes** where an agent gave it no `timeout`, on every machine, in every session of the Pi, for helpers and in code mode too. The agent gets the output so far and reads why. One that it gave a `timeout` keeps that, a longer one too. Any command that hangs ends earlier ("The watchdog").
+- **A command ends after 10 minutes** where an agent gave it no `timeout`, on every machine, in every session of the Pi, for helpers and in code mode too. The agent gets the output so far and reads why. One that it gave a `timeout` keeps that, a longer one too. In the main conversation of a project's @ultimate and of Ultimate above all projects a minute is the most (below). Any command that hangs ends earlier ("The watchdog").
   What the command put into a process session of its own (`setsid`, a server that detaches itself) goes on, as after Stop. Terminals, `test` and the lander's checks have limits of their own.
   When it began and its limit go to the command's card with it (its details, which the model doesn't see), so the card can count (`../transcript/README.md`).
   **Which step runs:** a command of several steps on the machine the Pi runs on gets a DEBUG trap in front of its first line (`../shared/command-trace.ts`). It writes each simple command's time, line and words to a file in the temporary folder, which is read
@@ -212,6 +212,8 @@ who may open its tab can read.
 - **A project's @ultimate and Ultimate above all projects hand tests on,** so their chat shows no test running: the tool isn't offered to their main conversation, and a call by name is refused with the two ways instead. A wait
   for something to happen is an automation whose script looks at an interval and wakes the session once it happened (`ultimate.automations`); a test suite, a build or another long command goes to a helper, which runs it
   with `bash` and reports, or to a coordinator. Coordinators, specialists and the project's other agents keep `test`.
+  Their own commands take a minute at most: one cut off at a minute, or named a longer `timeout`, answers with the same ways, and so does a terminal they'd open or type into (`pi__terminals`). Their helpers' commands
+  have the usual limits.
 
 ## Secrets in tool output
 
