@@ -1,10 +1,11 @@
 // The lander under random orders of what branches and others do (commit, submit, conclude, move the target, restart the
 // server, let the checks end): a model of what has to come of it, held against a real server and real git repositories after
 // each step. The check holds until the model lets it end, so each step's outcome is exact. Seeded, so a run repeats; a
-// failure shrinks to the fewest steps that still fail, and names them. Longer, or with another seed, in `plugins/`:
+// failure shrinks to the fewest steps that still fail, and names them. The cases share one server, each on a project and
+// repository of its own: its start was a quarter of a case. Longer, or with another seed, in `plugins/`:
 //   LANDINGS_RUNS=50 LANDINGS_SEED=7 TEST_MINUTES=60 PLUGINS=branches npm test
 import assert from "node:assert/strict";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
@@ -15,7 +16,10 @@ import { commit, git, read, World } from "./world.ts";
 
 const RUNS = Number(process.env.LANDINGS_RUNS ?? 4);
 const SEED = Number(process.env.LANDINGS_SEED ?? 20270101);
-/** How long the runs may take, in ms: about three times what they do. */
+/**
+ * How long the runs may take, in ms: a case takes about 10 seconds, 11 on a busy machine, as most of it is waiting for the
+ * lander's look whether the target moved. A failure's shrinking stops there too, and names the shortest steps it found by then.
+ */
 const LIMIT = RUNS * 30_000;
 
 const SLOTS = ["A", "B", "C"] as const;
@@ -52,7 +56,8 @@ type Model = {
 	file: number;
 	owners: number;
 };
-type Real = { w: World; start: string };
+/** `dir` holds what the case's check writes: how often it ran, and `hold`. */
+type Real = { w: World; start: string; dir: string };
 
 /** The check: counts its runs, holds while `hold` is there, and refuses `bad.txt`. */
 const checkOf = (base: string) =>
@@ -60,10 +65,10 @@ const checkOf = (base: string) =>
 
 const titleOf = (slot: Slot) => `Branch ${slot}`;
 const pause = (ms: number) => new Promise((next) => setTimeout(next, ms));
-const runs = (w: World) => (existsSync(join(w.base, "runs")) ? read(w.base, "runs").split("\n").length - 1 : 0);
+const runs = (dir: string) => (existsSync(join(dir, "runs")) ? read(dir, "runs").split("\n").length - 1 : 0);
 /** Waits until the check ran more often than `before`: a landing is at its check. */
-async function checking(w: World, before: number): Promise<void> {
-	for (const end = Date.now() + 15_000; runs(w) <= before; await pause(20))
+async function checking(dir: string, before: number): Promise<void> {
+	for (const end = Date.now() + 15_000; runs(dir) <= before; await pause(20))
 		if (Date.now() > end) throw new Error(`no check ran after ${before} runs`);
 }
 
@@ -74,7 +79,7 @@ const conflicts = (m: Readonly<Model>, mine: Mine) => mine.submitted!.touched &&
  * The lander goes on with the queue, the check runs now ended at `before`: those first in it that conflict with the target
  * fail at once, without a check; the next one is at its check.
  */
-async function onward(m: Model, { w }: Real, before: number): Promise<void> {
+async function onward(m: Model, { w, dir }: Real, before: number): Promise<void> {
 	const failing: Slot[] = [];
 	for (let first = m.queue[0]; first !== undefined && conflicts(m, m.branches[first]!); first = m.queue[0]) {
 		Object.assign(m.branches[first]!, { state: "failed", ended: "conflict" });
@@ -84,7 +89,7 @@ async function onward(m: Model, { w }: Real, before: number): Promise<void> {
 	for (const slot of failing)
 		for (const end = Date.now() + 30_000; !(await failed()).includes(titleOf(slot)); await pause(30))
 			if (Date.now() > end) throw new Error(`${titleOf(slot)} didn't fail within 30 seconds`);
-	if (m.queue.length > 0) await checking(w, before);
+	if (m.queue.length > 0) await checking(dir, before);
 }
 
 /** Whether another program could take the landers' lock now. */
@@ -102,8 +107,13 @@ function free(w: World): boolean {
 
 /** What the target's history, the branches and the lander have to say now; `settled` once nothing is queued. */
 async function holds(m: Model, { w, start }: Real, settled: boolean): Promise<void> {
-	const firsts = git(w.source, "rev-list", "--first-parent", "--reverse", `${start}..main`);
-	const lines = firsts === "" ? [] : firsts.split("\n");
+	// One git for the whole history: each step reads it, and under load each process takes long to start.
+	const log = git(w.source, "log", "--first-parent", "--reverse", "--format=%H%x00%P%x00%B%x01", `${start}..main`);
+	const commits = log
+		.split("\x01")
+		.slice(0, -1)
+		.map((one) => one.trim().split("\0"));
+	const lines = commits.map(([sha]) => sha!);
 	assert.equal(
 		lines.length,
 		m.history.length,
@@ -111,14 +121,14 @@ async function holds(m: Model, { w, start }: Real, settled: boolean): Promise<vo
 	);
 	let before = start;
 	for (const [index, entry] of m.history.entries()) {
-		const sha = lines[index]!;
+		const [sha, parents, body] = commits[index]!;
 		if (entry.kind === "owner") assert.equal(sha, entry.commit);
 		else {
-			assert.equal(git(w.source, "log", "-1", "--format=%P", sha), `${before} ${entry.commit}`);
+			assert.equal(parents, `${before} ${entry.commit}`);
 			const message = `${titleOf(entry.slot)}\n\nHow it differs from the task: ${entry.divergence}`;
-			assert.equal(git(w.source, "log", "-1", "--format=%B", sha), message);
+			assert.equal(body!.trim(), message);
 		}
-		before = sha;
+		before = sha!;
 	}
 	assert.equal(
 		git(w.source, "ls-tree", "--name-only", "main", "bad.txt"),
@@ -153,7 +163,7 @@ async function settled(m: Model, r: Real): Promise<void> {
 	const open = (list: readonly Branch[]) => list.some(({ state }) => state === "submitted" || state === "landing");
 	for (const end = Date.now() + 60_000; open(await rows()) || (await r.w.queue()).length > 0; await pause(30))
 		if (Date.now() > end) throw new Error("the lander didn't settle within a minute");
-	writeFileSync(join(r.w.base, "hold"), "");
+	writeFileSync(join(r.dir, "hold"), "");
 	await holds(m, r, true);
 }
 
@@ -227,7 +237,7 @@ const submit = (slot: Slot, divergence: string) =>
 			const ran = w.call(mine.session, (work, ctx) => work.submit({ divergence, call }, ctx));
 			if (mine.state === "queued") return void (await assert.rejects(ran, /still landing/));
 			if (mine.head === undefined) return void (await assert.rejects(ran, /nothing to land/));
-			const runsBefore = runs(w);
+			const runsBefore = runs(r.dir);
 			assert.equal((await ran).commit, mine.head);
 			mine.state = "queued";
 			mine.submitted = { commit: mine.head, divergence, bad: mine.bad, touched: mine.touched };
@@ -258,7 +268,7 @@ const move = (file: boolean) =>
 		() => true,
 		async (m, r) => {
 			const { w } = r;
-			const before = runs(w);
+			const before = runs(r.dir);
 			m.owners++;
 			const sha = commit(w.source, file ? "file.txt" : `owner-${m.owners}.txt`, `owner ${m.owners}\n`);
 			m.history.push({ kind: "owner", commit: sha });
@@ -282,7 +292,7 @@ const settle = command(
 			if (touched) m.file++;
 		}
 		m.queue = [];
-		rmSync(join(r.w.base, "hold"));
+		rmSync(join(r.dir, "hold"));
 		await settled(m, r);
 	},
 );
@@ -293,7 +303,7 @@ const restart = command(
 	() => true,
 	async (m, r) => {
 		const { w } = r;
-		const before = runs(w);
+		const before = runs(r.dir);
 		w.server = await w.server.restart(context);
 		await onward(m, r, before);
 	},
@@ -335,31 +345,38 @@ const steps = fc.commands(
 );
 
 describe("the lander", () => {
-	// A run takes about 10 seconds: mostly the server's start, the branches' and restarts.
+	// A case takes about 10 seconds: mostly the lander's looks whether the target moved, the restarts and the branches' starts.
 	it(
 		"keeps the target's history, the lock and the branches as the model says, whatever the order",
 		{ timeout: LIMIT + 60_000 },
 		async () => {
-			await fc.assert(
-				fc.asyncProperty(steps, async (commands) => {
-					const w = new World();
-					try {
-						await w.open([checkOf(w.base)]);
-						writeFileSync(join(w.base, "hold"), "");
+			const w = new World();
+			try {
+				let cases = 0;
+				await fc.assert(
+					fc.asyncProperty(steps, async (commands) => {
+						// Each case, a shrinking one too, on a project and a check of its own: one that failed may have left a landing held.
+						const dir = join(w.base, `case-${++cases}`);
+						mkdirSync(dir);
+						writeFileSync(join(dir, "hold"), "");
+						await (cases === 1 ? w.open([checkOf(dir)]) : w.anew([checkOf(dir)]));
 						const m: Model = { branches: {}, queue: [], history: [], file: 0, owners: 0 };
-						const r: Real = { w, start: git(w.source, "rev-parse", "main") };
+						const r: Real = { w, start: git(w.source, "rev-parse", "main"), dir };
 						// Two branches are there from the start, so that most steps have one to act on; the third starts in between.
 						for (const at of ["A", "B"] as const) await start(at).run(m, r);
 						await fc.asyncModelRun(() => ({ model: m, real: r }), commands);
 						if (m.queue.length > 0) await settle.run(m, r);
 						await told(m, w);
-					} finally {
-						await w.close();
-					}
-				}),
-				// A failure's shrinking stops there too, and names the shortest steps it found by then.
-				{ numRuns: RUNS, seed: SEED, plugins: [fc.interruptAfterTimeLimit(LIMIT, { failOnInterrupt: true })] },
-			);
+					}),
+					{
+						numRuns: RUNS,
+						seed: SEED,
+						plugins: [fc.interruptAfterTimeLimit(LIMIT, { failOnInterrupt: true })],
+					},
+				);
+			} finally {
+				await w.close();
+			}
 		},
 	);
 });
