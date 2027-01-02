@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type ApplyRecord, BACKGROUND_CONTEXT as context, type SessionId, until } from "@earendil-works/pi-roam/v1";
@@ -13,7 +13,7 @@ import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1
 import { testServer, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { RepositoryKind } from "../../branches/contract.ts";
 import { git, World } from "../../branches/test/world.ts";
-import { installPackages } from "../packages.ts";
+import { installPackages, ownNpm } from "../packages.ts";
 import { makeUltimate, rowsIn } from "./landed.ts";
 
 let w: World;
@@ -129,7 +129,15 @@ beforeEach(async () => {
 	ultimate = await makeUltimate(w);
 	await seen(plugins);
 });
-afterEach(() => w.close());
+const { execPath } = process;
+const { PATH, SHELL } = process.env;
+afterEach(() => {
+	process.execPath = execPath;
+	process.env.PATH = PATH;
+	if (SHELL === undefined) delete process.env.SHELL;
+	else process.env.SHELL = SHELL;
+	return w.close();
+});
 
 /** Waits until `done` answers true; `what` never coming fails the test, whose own limit would leave this running. */
 async function comes(what: string, done: () => boolean): Promise<void> {
@@ -219,7 +227,7 @@ it("puts back what a crash left aside, before an install that fails", async () =
 	mkdirSync(join(old, "node_modules/kept"), { recursive: true });
 	rmSync(join(second, "node_modules"), { recursive: true, force: true });
 	const { signal } = new AbortController();
-	await assert.rejects(installPackages({ folder: second, top: second, commit }, signal), /EINTEGRITY/);
+	await assert.rejects(installPackages({ folder: second, top: second, commit, loginPath: "" }, signal), /EINTEGRITY/);
 	assert.ok(existsSync(join(second, "node_modules/kept")));
 	assert.ok(!existsSync(old));
 });
@@ -269,4 +277,57 @@ it("installs for two repositories that landed at once, and after a restart in be
 	await greeted("other", "hello 2.0.0");
 	await seen(second);
 	await settled();
+});
+
+/** A script at `path`, for `sh`. */
+function script(path: string, ...lines: string[]): void {
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(path, ["#!/bin/sh", ...lines, ""].join("\n"), { mode: 0o755 });
+}
+
+/** The PATH with all it has but npm. */
+function pathWithoutNpm(): string {
+	const folders = PATH!.split(delimiter).map((folder, at) => {
+		if (!existsSync(join(folder, "npm"))) return folder;
+		const rest = join(w.base, `path-${at}`);
+		mkdirSync(rest);
+		for (const name of readdirSync(folder)) if (name !== "npm") symlinkSync(join(folder, name), join(rest, name));
+		return rest;
+	});
+	return folders.join(delimiter);
+}
+
+it("takes the npm of the login shell where the Node has none beside it, and without any says what to do", async () => {
+	const npm = ownNpm();
+	assert.ok(npm, "these tests need a Node with npm beside it");
+	// As a version manager's: no JavaScript. It writes down the Node it finds.
+	const shims = join(w.base, "the person's tools");
+	const used = join(w.base, "used");
+	script(join(shims, "npm"), `command -v node >> '${used}'`, `exec node '${npm}' "$@"`);
+	// The command is the last of its arguments.
+	const shell = join(w.base, "shell");
+	script(shell, "echo Welcome", "for last; do :; done", `PATH="$PATH:${shims}" exec /bin/sh -c "$last"`);
+	const alone = join(w.base, "alone/bin/node");
+	mkdirSync(dirname(alone), { recursive: true });
+	symlinkSync(execPath, alone);
+	process.execPath = alone;
+	Object.assign(process.env, { PATH: pathWithoutNpm(), SHELL: shell });
+	w.server = await w.server.restart(context);
+
+	ask(plugins, "1.0.0");
+	use(join(plugins, "agent/server.ts"), "agent");
+	land(plugins);
+	await greeted("agent", "hello 1.0.0");
+	await seen(plugins);
+	await settled();
+	assert.equal(readFileSync(used, "utf8"), `${alone}\n`);
+
+	ask(second, "1.0.0");
+	const asked = { folder: second, top: second, commit: land(second) };
+	const { signal } = new AbortController();
+	await assert.rejects(installPackages({ ...asked, loginPath: "" }, signal), /There is no npm: .* Install Node\.js/);
+	process.execPath = execPath;
+	await installPackages({ ...asked, loginPath: shims }, signal);
+	assert.equal(installed(second), "1.0.0");
+	assert.equal(readFileSync(used, "utf8"), `${alone}\n`);
 });

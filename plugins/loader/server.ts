@@ -8,6 +8,7 @@ import {
 	arr,
 	type ColumnsOf,
 	type Ctx,
+	constant,
 	contribute,
 	defineFacet,
 	EpochMs,
@@ -27,6 +28,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { ShellVariableFollowers } from "@earendil-works/pi-roam/v1/server/shell-env";
 import { NowParts } from "../agent/contract.now.ts";
 import { mainOf } from "../shared/agents.ts";
 import { isClosed } from "../shared/closed.ts";
@@ -39,7 +41,7 @@ import { type CutSession, type LoadProblem, LoadProblemEntry } from "./contract.
 import { copyStores, dropOldCopies } from "./copies.ts";
 import { Notes } from "./notes.ts";
 import { changedAt, failedObjects, loadedAnew, type ObjectFailure, reachesObjects } from "./objects.ts";
-import { installPackages, topsOf } from "./packages.ts";
+import { installPackages, ownNpm, topsOf } from "./packages.ts";
 import { type Source, sourcesOf } from "./places.ts";
 import { loaderPlugin } from "./plugin.ts";
 import {
@@ -69,6 +71,8 @@ const LEFT = 3 * 60_000;
 const AGAIN = 60_000;
 /** How long a message that nothing brings up again may hold up a load, in ms: one that replaces this plugin ends it. */
 const TOLD = 20_000;
+/** Longer than a login shell that hangs takes to be given up, in ms; nothing tells of it while `pi.shell-env` is off. */
+const SHELL = 30_000;
 /** Ultimate's core plugin: where it runs from stands for all of Ultimate. */
 const CORE = "ultimate.agent";
 
@@ -292,6 +296,26 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			if (late !== "") void tell(row, { kind: "failed", commit: row.commit, lines }, ["late"], ctx);
 		};
 
+		/** The login shell's PATH, empty where it can't be read: where npm is then looked for, as a server's own is often short. */
+		const firstRead = Promise.withResolvers<string>();
+		let loginPath = firstRead.promise;
+		const pathIs = (path: string) => {
+			firstRead.resolve(path);
+			loginPath = Promise.resolve(path);
+		};
+		if (ownNpm() !== undefined) pathIs("");
+		else
+			self.contribute(ShellVariableFollowers, [
+				{
+					follower: loaderPlugin.id("npm"),
+					names: constant(["PATH"]),
+					changed: async (_name, value) => pathIs(value ?? ""),
+					notFollowed: async (names) => {
+						if (names.length > 0) pathIs("");
+					},
+				},
+			]);
+
 		/** Installs the packages that `top` lacks for the commit in `row`; answers whether they are there, else tells why not. */
 		const install = async (
 			row: LoadedRow,
@@ -303,7 +327,8 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const { folder, commit } = row;
 			try {
 				const signal = ctx.abortSignal ?? new AbortController().signal;
-				const replaced = await installPackages({ folder, top, commit }, signal);
+				const path = (await Promise.race([loginPath, sleep(SHELL, ctx)])) ?? "";
+				const replaced = await installPackages({ folder, top, commit, loginPath: path }, signal);
 				// An apply builds only plugins with a changed file of their own, and Pi Roam has no way to ask for more.
 				const dirty = new Set<string>(marks().dirty);
 				const kept = [...names].filter(([plugin]) => !dirty.has(plugin)).map(([, name]) => name);
