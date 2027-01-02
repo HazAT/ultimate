@@ -125,6 +125,7 @@ const RECORDED: Record<string, string> = {
 	"ultimate.specialists.memories 1": "416b392fe94ba3fc",
 	"ultimate.specialists.models 1": "0134d0cda681d2b0",
 	"ultimate.specialists.specialists 1": "44ba5628de0dc831",
+	"ultimate.specialists.specialists 2": "c7f73343026299f4",
 	"ultimate.stamp.devices 1": "c867736791b16f5a",
 	"ultimate.stamp.quiet 1": "f98e40cd15715690",
 	"ultimate.unread.marks 1": "1c6572b9be091ef4",

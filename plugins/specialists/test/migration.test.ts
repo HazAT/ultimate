@@ -26,7 +26,7 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { Ask, Table, TableV1 } from "../asking.ts";
 import type { SpecialistId } from "../contract.ts";
 import { specialistsPlugin } from "../plugin.ts";
-import { ChatsV1, SpecialistsStore, serveStore } from "../store.ts";
+import { ChatsV1, SpecialistsStore, SpecialistsV1, serveStore } from "../store.ts";
 
 const CHAT = {
 	session: ids.session("one"),
@@ -64,6 +64,38 @@ it("keeps a chat of version 1, which is about nothing yet", async () => {
 				assert.deepEqual(await all(), [{ ...CHAT, subject: "" }]);
 				await store.about({ session: CHAT.session, subject: "stand" }, context);
 				assert.deepEqual(await all(), [{ ...CHAT, subject: "stand" }]);
+			},
+		);
+	} finally {
+		rmSync(base, { recursive: true, force: true });
+	}
+});
+
+it("keeps a specialist of version 1 as a landed file's", async () => {
+	const base = mkdtempSync(join(tmpdir(), "ultimate-specialists-"));
+	const path = join(base, "store.db");
+	const ONE = { project: CHAT.project, id: CHAT.id, is: null, fault: { en: "No text.", de: "Kein Text." }, gone: 0 };
+	const OldStore = specialistsPlugin.local("store", { version: 1, params: {}, members: { fill: method(obj({})) } });
+	const old = defineFacet((host) => {
+		host.serve(OldStore, (_params, self) => {
+			const specialists = self.table(SpecialistsV1);
+			return {
+				fill: (_args, ctx) =>
+					self.tx(async (tx) => {
+						tx.put(specialists, ONE);
+						return null;
+					}, ctx),
+			};
+		});
+	});
+	try {
+		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
+		await on(
+			path,
+			defineFacet((host) => serveStore(host)),
+			async (host) => {
+				const store = await host.get(SpecialistsStore, {}, context);
+				assert.deepEqual((await store.known.all.page({}, 10, context)).items, [{ ...ONE, by: "" }]);
 			},
 		);
 	} finally {

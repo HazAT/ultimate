@@ -217,7 +217,7 @@ const SpecialistsKindV3 = SpecialistsKindV2.evolve((e) =>
 );
 
 /** Version 4: the model each one's new chats start on, set by people of the project in place of its file's family. */
-export const SpecialistsKind = SpecialistsKindV3.evolve(
+const SpecialistsKindV4 = SpecialistsKindV3.evolve(
 	(e) =>
 		e
 			/** Those set, by its id: for whoever sees all of the project's, else none. */
@@ -227,7 +227,14 @@ export const SpecialistsKind = SpecialistsKindV3.evolve(
 			.addTick("choose", { label: messages.message("tickModels"), gives: ["read", "setModel"] }),
 	{ for: { choose: "people" }, atLeast: { choose: editor } },
 );
+
+/** Version 5: those a plugin supplies in place of a file, by its id: the plugin's name. For whoever sees them. */
+export const SpecialistsKind = SpecialistsKindV4.evolve((e) => e.addState("by", map(str())));
 export type SpecialistsId = IdOf<typeof SpecialistsKind>;
+
+/** Of the state `by`: the plugin that supplies `id`; none for a file. Its own key alone: a file may be called `constructor.md`. */
+export const supplierOf = (by: Readonly<Record<string, string>>, id: string): string | undefined =>
+	Object.hasOwn(by, id) ? by[id] : undefined;
 export const SpecialistsId = str<SpecialistsId>();
 export const SpecialistsView = specialistsPlugin.view("specialists");
 

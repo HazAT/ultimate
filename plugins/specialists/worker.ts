@@ -45,7 +45,7 @@ import { ASK } from "../ask/contract.ts";
 import { answerOf } from "../shared/answer-of.ts";
 import { isRewritten } from "../shared/rewritten.ts";
 import { ChatSubject } from "./contract.subject.ts";
-import { type Mine, SpecialistsKind } from "./contract.ts";
+import { type Mine, SpecialistsKind, supplierOf } from "./contract.ts";
 import { ASK_ULTIMATE } from "./names.ts";
 import { givenOf, isGiven, missingTools, namesOf, onlyGroups, onlySkills } from "./narrow.ts";
 import { AnswerOf, SAID_MAX } from "./own.ts";
@@ -241,8 +241,14 @@ export default defineFacet((host) => {
 						const conversation = await harness.value?.durable.conversation(conversationId, context);
 						if (had !== undefined && conversation && !isRewritten(await conversation.context(context)))
 							return had;
-						const all = workOf(thing())?.specialists.value ?? [];
-						return ultimateText(all.flatMap(({ id, is, gone }) => (is === null || gone ? [] : [{ id, is }])));
+						const work = workOf(thing());
+						const all = work?.specialists.value ?? [];
+						const by = work?.by.value ?? {};
+						return ultimateText(
+							all.flatMap(({ id, is, gone }) =>
+								is === null || gone ? [] : [{ id, is, by: supplierOf(by, id) }],
+							),
+						);
 					}),
 				],
 				wraps: [
