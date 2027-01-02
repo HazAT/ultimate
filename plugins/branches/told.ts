@@ -84,6 +84,9 @@ export function serveTold(host: FacetHost<PiRoamPrincipal>): void {
 					title: branch.title,
 					session: branch.session,
 					private: listed.private,
+					state: branch.state,
+					resting: isResting(branch),
+					stopped: branch.stopped !== null || branch.problem !== "",
 				})),
 	}));
 	host.serve(BranchStarter, ({ session }) => ({

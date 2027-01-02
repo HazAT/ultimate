@@ -29,6 +29,8 @@ import {
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { StandingKind } from "../agent/contract.ts";
 import { type StandIn, StandIns, StoodIn } from "../ask/contract.server.ts";
+import { OwnLooks } from "../automations/contract.server.ts";
+import { type AdvanceApproval, AdvanceApprovals, BranchStarter, Coordinators } from "../branches/contract.server.ts";
 import { type Asking, askerOf } from "../crew/contract.server.ts";
 import { workerOnly } from "../shared/admit.ts";
 import { mainOf } from "../shared/agents.ts";
@@ -38,22 +40,26 @@ import { nearest } from "../shared/things.ts";
 import {
 	type Board,
 	type Goal,
+	type GoalId,
 	GoalsKind,
-	LINE_MAX,
+	HANDS_OFF_TOOL,
 	type May,
 	Proposal,
 	type Someone,
 	START_TOOL,
+	type Step,
 	type Waits,
 } from "./contract.ts";
-import { DECISIONS_MAX, decidesFor, needsPerson } from "./goal.ts";
+import { DECISIONS_MAX, decidesFor, lineOf, needsPerson } from "./goal.ts";
 import { messages } from "./messages.ts";
 import { GoalsOf } from "./own.ts";
 import { goalsPlugin } from "./plugin.ts";
 import { standInText } from "./prompt.ts";
 import { GoalsStore, mayOf, serveStore } from "./store.ts";
+import { shownIn, waitingIn } from "./watch.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
+type Host = ServerRuntime["host"];
 
 /** The most goals a reader gets, the newest first. */
 const SHOWN = 50;
@@ -67,6 +73,13 @@ const ASKING: Asking = {
 	passed: true,
 	unseen: "only @ultimate's main conversation starts a goal, in the run that answers whoever asked",
 	refused: (why) => refused(`${why}. Use \`propose\` instead: whoever wants the goal presses Start`),
+};
+
+/** As a start, but hands-off, with what it lets @ultimate do, only by the person's words typed here. */
+const HANDS_OFF_ASKING: Asking = {
+	tool: agentTool(GoalsKind.name, HANDS_OFF_TOOL),
+	unseen: "only @ultimate's main conversation switches hands-off, in the run that answers whoever asked",
+	refused: (why) => refused(`${why}. Whoever wants it switches it in the goal's bar above the message box`),
 };
 
 /** The @ultimate seen from `workspace`: where it lives, and its session. */
@@ -84,12 +97,6 @@ const plain = (text: string) => text.replace(/\s+/g, " ").trim();
 /** How @ultimate is named where it stands in for a person. */
 const ULTIMATE = "@ultimate";
 
-/** `text` in a line of a goal: plain, and cut to fit. */
-const lineOf = (text: string) => {
-	const one = plain(text);
-	return one.length <= LINE_MAX ? one : `${one.slice(0, LINE_MAX - 1)}…`;
-};
-
 /** The open goal of the project whose @ultimate is `ultimate`, its hands-off person's right looked at now; `undefined`: none is open. */
 async function openGoal(ultimate: { project: WorkspaceId }, root: Root) {
 	const row = await nearest(ultimate.project, GoalsKind.name, "here", root);
@@ -101,8 +108,16 @@ async function openGoal(ultimate: { project: WorkspaceId }, root: Root) {
 	return newest?.end === null ? newest : undefined;
 }
 
-/** While a goal is hands-off for a person, its project's @ultimate answers the questions other sessions there ask them alone. */
+/** While a goal is hands-off for a person, its project's @ultimate answers the questions other sessions there ask them, and asks them none itself. */
 const standIn: StandIn = {
+	holds: async (session, people, root) => {
+		const ultimate = await ultimateAt(session, "", root);
+		if (ultimate?.session !== session) return undefined;
+		const goal = await openGoal(ultimate, root);
+		const away = goal && decidesFor(goal);
+		if (away === undefined || !people.includes(away.person)) return undefined;
+		return `the goal is hands-off for ${away.name}, so you don't ask them: pick what you would recommend, record it with \`decide\` (\`ultimate__goals__goals\`, code mode), and go on. Others you may ask, with \`to\` naming them alone; what only ${away.name} can do physically (a sign-in, a secret, a command under their own account) is a to-do, and the goal goes on meanwhile`;
+	},
 	of: async (session, person, root) => {
 		const ultimate = await ultimateAt(session, "", root);
 		const at = ultimate?.session;
@@ -127,9 +142,70 @@ const standIn: StandIn = {
 	},
 };
 
+/** What waits for people in the sessions of the goal that @ultimate's `session` works on since `since`: its own, and its branches'. */
+async function waitingFor(session: SessionId, since: number, host: Host, root: Root): Promise<string[]> {
+	const found: string[] = [];
+	const add = async (at: SessionId, whose: string) => {
+		// What was asked before the goal began belongs to no goal.
+		for (const { request, kind, at: raised } of await waitingIn(at, host, root))
+			if (raised >= since) found.push(`${whose} ${kind} (request ${request})`);
+	};
+	await add(session, "your own");
+	for (const one of await (await root.get(Coordinators, { session })).list({}, root))
+		if (one.session !== null)
+			await add(
+				one.session,
+				(await shownIn(one.session, session, root)) ? `"${one.title}"'s` : `a Private branch's (${one.branch})`,
+			);
+	return found;
+}
+
+/**
+ * Hands-off for an owner, switched on by that owner themselves (`Grants`): the landings of the goal's branches need no
+ * other yes. Its branches are those @ultimate started since the goal began, in a run of nobody's words but that person's:
+ * not one a guest asked for, nor a coordinator's own, nor one whose start can't be read.
+ */
+const approvesBeforehand: AdvanceApproval = async ({ session, startedBy, startedAt, who }, root) => {
+	const ultimate = await ultimateAt(session, "", root);
+	const at = ultimate?.session;
+	if (ultimate === undefined || at == null || startedBy !== at || who === null) return undefined;
+	const goal = await openGoal(ultimate, root);
+	const away = goal && decidesFor(goal);
+	if (goal === undefined || away === undefined || startedAt < goal.at) return undefined;
+	const store = await root.get(GoalsStore, {});
+	if ((await store.grantOf({ goal: goal.goal }, root)) !== away.person) return undefined;
+	for (const input of who) {
+		// Words that person typed alone, or news of @ultimate's own work: nothing that might be others' too.
+		if (input.person === away.person && input.kind === "typed" && input.what === "") continue;
+		if (input.person !== "") return undefined;
+		if (input.kind === "branch" || input.kind === "report") continue;
+		const starter =
+			input.kind === "agent" && (await root.get(BranchStarter, { session: input.session as SessionId }));
+		if (!starter || (await starter.read({}, root)) !== at) return undefined;
+	}
+	return away.person;
+};
+
+/** Refuses a goal finished as met while people still have something of it to answer or do. */
+async function honest(step: Step, goal: Goal | undefined, session: SessionId, host: Host, root: Root) {
+	if (step.kind !== "finish" || step.outcome !== "met" || goal === undefined) return;
+	const waiting = await waitingFor(session, goal.at, host, root);
+	if (waiting.length === 0) return;
+	throw refused(
+		`people still have to answer or do what the goal's chats asked of them:\n${waiting.map((one) => `- ${one}`).join("\n")}\nA criterion that needs one of them isn't met: answer what you may answer yourself, or take back what is no longer needed; else \`finish\` as \`blocked\`, those first in the report`,
+	);
+}
+
 export default defineFacet((host, self) => {
 	serveStore(host);
 	self.contribute(StandIns, standIn);
+	self.contribute(AdvanceApprovals, approvesBeforehand);
+	self.contribute(OwnLooks, {
+		plugin: goalsPlugin.name,
+		look: async ({ key }, root) => ({
+			line: await (await root.get(GoalsStore, {})).watch({ goal: key as GoalId }, root),
+		}),
+	});
 	serveRequestTypes(self, [Proposal]);
 	host.serve(
 		GoalsOf,
@@ -263,18 +339,37 @@ export default defineFacet((host, self) => {
 						ultimateOnly(session);
 						const conversation = await mainOf(session, root);
 						if (conversation === undefined) throw refused("@ultimate has no conversation");
-						const { person, said, message } = await askerOf({ session, conversation }, task, ASKING, root);
+						// Hands-off lends @ultimate the person's yes to landings: only from words typed here, nothing passed on in the run.
+						const asking = handsOff ? { ...ASKING, passed: false } : ASKING;
+						const { person, said, message } = await askerOf({ session, conversation }, task, asking, root);
 						const { by } = await starter(person, session, root);
 						// Whose words they are is read, too. A message starts one goal, however often it is tried.
 						const proposed = !plain(said).includes(plain(text));
 						const start = { text, criteria, handsOff, proposed, call: `chat:${session}:${message}` };
 						return store.start({ goals, start, by, told: false }, root);
 					}),
+				handsOffAsked: ({ on, task }, ctx) =>
+					acting(ctx, async (session, root) => {
+						ultimateOnly(session);
+						const conversation = await mainOf(session, root);
+						if (conversation === undefined) throw refused("@ultimate has no conversation");
+						const { person } = await askerOf({ session, conversation }, task, HANDS_OFF_ASKING, root);
+						const { by, may } = await starter(person, session, root);
+						const [open] = (await store.goals.of.page({ goals }, 1, root)).items;
+						if (open === undefined || open.end !== null)
+							throw refused("no goal is open: `start` one, with `handsOff` if they asked for it");
+						const own = open.by.person === by.person || open.handsOff?.person === by.person;
+						if (may !== "edit" && !own) throw refused("whoever started a goal and Editors change it");
+						const press = { kind: "handsOff", on } as const;
+						return store.press({ goals, goal: open.goal, press, by, told: false }, root);
+					}),
 				step: (step, ctx) =>
 					acting(ctx, async (session, root) => {
 						ultimateOnly(session);
 						// Nobody decides for a person who lost their right a moment ago.
 						await store.look({ goals }, root);
+						const [open] = (await store.goals.of.page({ goals }, 1, root)).items;
+						await honest(step, open, session, runtime.value.host, root);
 						return store.step({ goals, step }, root);
 					}),
 				answer: ({ request, answers, reason }, ctx) =>

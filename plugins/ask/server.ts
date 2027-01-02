@@ -34,7 +34,7 @@ import { isStanding } from "../agent/contract.server.ts";
 import { ownWorker } from "../shared/admit.ts";
 import { everyReader, isPrivate } from "../shared/closed.ts";
 import { raise } from "../shared/raise.ts";
-import { OpenAsks, StandIns, StoodIn } from "./contract.server.ts";
+import { OpenAsks, type StandIn, StandIns, StoodIn } from "./contract.server.ts";
 import { ASK, Ask, type AskId, AskRequest, AskToolsKind, gist } from "./contract.ts";
 import { Asks } from "./own.ts";
 import { askPlugin } from "./plugin.ts";
@@ -95,6 +95,20 @@ async function writersOf(session: SessionId, root: Ctx<PiRoamPrincipal>): Promis
 		}
 	}
 	return writers;
+}
+
+/** The first of `to`, those a question of `session` asks, whom somebody stands in for now, with that stand-in. */
+async function standInOf(
+	standIns: StandIn | undefined,
+	session: SessionId,
+	to: readonly { readonly person: PersonId; readonly name: string }[],
+	ctx: Ctx<PiRoamPrincipal>,
+) {
+	for (const person of to) {
+		const standIn = await standIns?.of(session, person.person, ctx);
+		if (standIn !== undefined) return { person, standIn };
+	}
+	return undefined;
 }
 
 const NOT_GIVEN = deny("ask: only people who may read this chat see its questions");
@@ -171,8 +185,10 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 					runtime.value.host.root(async (root) => {
 						const names = (asked: { to: { name: string }[] }) => asked.to.map(({ name }) => name);
 						const before = await store.called({ session, call }, root);
-						if (before !== null)
-							return { ask: before.ask, to: names(before.asked), replaced: [], standIn: "", untold: "" };
+						const none = { standIn: "", standsFor: "", untold: "" };
+						if (before !== null) return { ask: before.ask, to: names(before.asked), replaced: [], ...none };
+						const held = await standIns.value?.holds(session, to ?? (await writersOf(session, root)), root);
+						if (held !== undefined) throw invalid("args", `ask: ${held}`);
 						const questions = checkQuestions(given.questions);
 						const raised = raise(
 							{
@@ -196,22 +212,23 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 						const asked = { ...given, questions, to: await askedBy(ask, runtime.value.host, root) };
 						const alone = !(await isStanding(session, runtime.value, root));
 						const { replaced } = await store.put({ ask, session, call, asked, alone }, root);
-						const [only, another] = asked.to;
-						const standIn =
-							another === undefined && only && (await standIns.value?.of(session, only.person, root));
-						if (!standIn) return { ask, to: names(asked), replaced, standIn: "", untold: "" };
+						const stood = await standInOf(standIns.value, session, asked.to, root);
+						if (stood === undefined) return { ask, to: names(asked), replaced, ...none };
+						const { person, standIn } = stood;
 						const place = (await root.get(Workspace, { workspace: session })).info.value.name;
 						const pictures = paths.length === 0 ? "" : `\n\nIts pictures, to read: ${paths.join(", ")}`;
-						const words = `${cardText({ text: given.text, questions })}${pictures}`;
-						// The card waits for its person all the same: a stand-in that can't be told only leaves it there.
-						const untold = await standIns.value!.tell({ session, place, ask, person: only, words }, root).then(
+						const others = asked.to.filter((one) => one.person !== person.person).map(({ name }) => name);
+						const beside = others.length === 0 ? "" : `\n\nIt asks ${others.join(", ")} too.`;
+						const words = `${cardText({ text: given.text, questions })}${pictures}${beside}`;
+						// The card waits for its people all the same: a stand-in that can't be told only leaves it there.
+						const untold = await standIns.value!.tell({ session, place, ask, person, words }, root).then(
 							() => "",
 							(error: unknown) => {
 								if (root.abortSignal?.aborted) throw error;
 								return error instanceof Error ? error.message : String(error);
 							},
 						);
-						return { ask, to: names(asked), replaced, standIn: standIn.name, untold };
+						return { ask, to: names(asked), replaced, standIn: standIn.name, standsFor: person.name, untold };
 					}, ctx),
 				wrote: ({ conversation, said }, ctx) =>
 					runtime.value.host.root(async (root) => {
@@ -292,7 +309,7 @@ function serveAsks(host: FacetHost<PiRoamPrincipal>): void {
 	);
 }
 
-/** Answers in the place of the one person a question asks, for the plugin that says who stands in for whom (`StandIns`). */
+/** Answers in the place of one person a question asks, for the plugin that says who stands in for whom (`StandIns`). */
 function serveStoodIn(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(StoodIn, (_params, self) => {
 		const store = self.get(AskStore, {});
@@ -302,13 +319,13 @@ function serveStoodIn(host: FacetHost<PiRoamPrincipal>): void {
 				const [row] = (await store.asks.one.page({ ask }, 1, ctx)).items;
 				if (row === undefined) throw invalid("args", "ask: there is no such question");
 				const { session, asked } = row;
-				const [only, another] = asked.to;
-				const now = only && another === undefined ? await standIns.value?.of(session, only.person, ctx) : undefined;
-				if (now?.session !== by.session || only === undefined)
+				const stood = await standInOf(standIns.value, session, asked.to, ctx);
+				if (stood?.standIn.session !== by.session)
 					throw forbidden("ask: you stand in for nobody this question asks, or no longer");
+				const { person } = stood;
 				// Pi Roam's request asks this no more once it is withdrawn: whose place is taken has to have it now.
-				if (!(await writersOf(session, ctx)).includes(only.person))
-					throw forbidden(`ask: ${only.name} may no longer answer here, so nobody answers in their place`);
+				if (!(await writersOf(session, ctx)).includes(person.person))
+					throw forbidden(`ask: ${person.name} may no longer answer here, so nobody answers in their place`);
 				if (answers.length !== asked.questions.length)
 					throw invalid(
 						"args",
@@ -321,9 +338,9 @@ function serveStoodIn(host: FacetHost<PiRoamPrincipal>): void {
 					}),
 					...(note === undefined || note.trim() === "" ? {} : { note }),
 				};
-				await store.stoodIn({ ask, by, reply }, ctx);
+				await store.stoodIn({ ask, by, person: person.person, reply }, ctx);
 				const place = (await ctx.get(Workspace, { workspace: session })).info.value.name;
-				return { place, gist: gist(asked.text, asked.questions), name: only.name };
+				return { place, gist: gist(asked.text, asked.questions), name: person.name };
 			},
 		};
 	});

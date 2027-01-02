@@ -1,5 +1,8 @@
 /* The open goal above the message box: a line as the subagents' above it. Elanor's tokens only. */
 .line {
+	display: flex;
+	gap: 0.25rem;
+	align-items: center;
 	min-inline-size: 0;
 	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
 }
@@ -34,14 +37,73 @@
 	content: "";
 }
 
+/* The line gives way first: the switch keeps its words. */
+.line > .bar {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
 .bar:hover,
 .bar[data-popup-open] {
 	background: var(--semantic-color-background-fill-secondary-hover);
 }
 
-.bar:focus-visible {
+.bar:focus-visible,
+.switch:focus-visible {
 	outline: 2px solid var(--semantic-color-focus-ring);
 	outline-offset: -1px;
+}
+
+/* Hands-off, a key as high as the line: a square that fills while it is on. */
+.switch {
+	position: relative;
+	display: flex;
+	flex: none;
+	box-sizing: border-box;
+	align-items: center;
+	gap: 0.375rem;
+	block-size: var(--u-cell, var(--semantic-dimension-size-small));
+	margin: 0;
+	padding: 0 0.5rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--semantic-typography-ui-secondary-font-size) / 1.25rem var(--semantic-font-family-ui);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.line .switch::after {
+	position: absolute;
+	inset-block: -0.375rem;
+	inset-inline: 0;
+	content: "";
+}
+
+.switch:hover:not(:disabled) {
+	background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+.switch:disabled {
+	cursor: default;
+}
+
+.knob {
+	box-sizing: border-box;
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	border: 1px solid currentcolor;
+	border-radius: 0.125rem;
+}
+
+.switch[aria-checked="true"] {
+	color: var(--semantic-color-text-primary);
+}
+
+.switch[aria-checked="true"] > .knob {
+	border-color: var(--semantic-color-text-link);
+	background: var(--semantic-color-text-link);
 }
 
 .bar > * {

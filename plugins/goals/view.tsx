@@ -141,10 +141,12 @@ type OpenProps = Pick<Props, "held"> & {
 	readonly may: May | undefined;
 	/** Long words start folded. */
 	readonly folded?: boolean;
+	/** With the hands-off switch; the goal's bar has its own. */
+	readonly handsOff?: boolean;
 };
 
 /** The open goal with what the reader may do with it. */
-export function OpenGoal({ held, goal, may, folded = false }: OpenProps) {
+export function OpenGoal({ held, goal, may, folded = false, handsOff = true }: OpenProps) {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const action = useAction(held);
@@ -157,13 +159,15 @@ export function OpenGoal({ held, goal, may, folded = false }: OpenProps) {
 			<GoalSummary folded={folded} goal={goal} />
 			{write === undefined ? null : (
 				<>
-					<HandsOffRow
-						checked={goal.handsOff !== null && !goal.handsOff.lost}
-						disabled={action.pending}
-						onChange={(on) =>
-							void action.run((ctx) => write.press({ goal: id, press: { kind: "handsOff", on } }, ctx))
-						}
-					/>
+					{handsOff ? (
+						<HandsOffRow
+							checked={goal.handsOff !== null && !goal.handsOff.lost}
+							disabled={action.pending}
+							onChange={(on) =>
+								void action.run((ctx) => write.press({ goal: id, press: { kind: "handsOff", on } }, ctx))
+							}
+						/>
+					) : null}
 					<ErrorLine text={action.error} />
 					<Stack align="end">
 						<Button data-goals-end="" hierarchy="secondary" onClick={() => setEnding(true)}>
