@@ -15,6 +15,12 @@ import type { AnyRule } from "../shared/rule.ts";
 const LONG = 30;
 /** What waits instead, and wakes the agent when it ends: our own `test`. */
 const TEST = "ultimate__crew__tools__test";
+/** What wakes a session at a time, instead of a `test` that only waits. */
+const SCHEDULE = "ultimate__automations__schedule__create";
+/** What wakes a branch once another one landed. */
+const WAIT = "ultimate__branches__repository__wait";
+/** How to wait for a time or a branch without a run that only waits. */
+const WAKE = `To be woken at a time, end your turn after \`${SCHEDULE}({ name: "Look again", text: "<what to do then>", in: "12m" })\` (in code mode \`tools.${SCHEDULE}\`; \`in\` takes 30s, 2m, 1h, 1d): it sends \`text\` to this session then. To go on once another branch has landed, call \`${WAIT}({ for })\` instead.`;
 
 export const RULES: readonly AnyRule[] = [
 	{
@@ -33,10 +39,122 @@ export const RULES: readonly AnyRule[] = [
 				: `sleeps ${seconds} s`;
 		},
 		act: {
-			refuse: `This command sleeps 30 s or more in the foreground, which holds your run while nothing can wake you. Start the wait as a command with \`${TEST}({ command })\` (in code mode \`tools.${TEST}\`, where it is no tool of yours) and end your turn: its end wakes you. If you really need to sleep here, make the same call again and it runs.`,
+			refuse: `This command sleeps 30 s or more in the foreground, which holds your run while nothing can wake you. Where work follows the wait, start it as a command with \`${TEST}({ command })\` (in code mode \`tools.${TEST}\`, where it is no tool of yours) and end your turn: its end wakes you. Where nothing follows: ${WAKE} If you really need to sleep here, make the same call again and it runs.`,
+		},
+	},
+	{
+		name: "no-idle-test",
+		tool: TEST,
+		replaces: [],
+		check: async ({ arguments: { command } }, api, context) => {
+			if (typeof command !== "string" || !idles(command)) return undefined;
+			// An agent that can't make an automation has no better way to wait.
+			const { tools, callable } = await api.agent(context);
+			if (![...tools, ...callable].some(({ name }) => name === SCHEDULE)) return undefined;
+			return "a test that only waits";
+		},
+		act: {
+			refuse: `This command does nothing but wait: it would show as a test running while none does. ${WAKE} If the wait really belongs in a test, make the same call again and it runs.`,
 		},
 	},
 ];
+
+/** Programs that do no work of their own beside waiting: they say something. */
+const IDLE = new Set(["echo", "printf", "true", "false", ":", "date"]);
+
+/** A command substitution, which runs a command of its own: `$(…)`, backticks, `<(…)`; not `$((…))`. */
+const SUBSTITUTION = /\$\((?!\()|`|<\(/;
+
+/** What a piece of a command does, from least to most: prints at most, waits, works. */
+const NOTHING = 0;
+const WAITS = 1;
+const WORKS = 2;
+type Does = typeof NOTHING | typeof WAITS | typeof WORKS;
+const most = (each: readonly Does[]): Does => Math.max(NOTHING, ...each) as Does;
+
+/**
+ * Whether `command` only waits: each program it runs sleeps, reads, waits or prints (`sleep 720; echo waited`, a loop of
+ * sleeps and echoes, `timeout 60 true`), and one of them waits. A condition (`[ -f x ]`, `pgrep`, `curl`), a command
+ * substitution, a redirection or any other program is work. A command that can't be read: no.
+ */
+function idles(command: string): boolean {
+	return script(command) === WAITS;
+}
+
+function script(command: string): Does {
+	try {
+		const read = parse(command);
+		return read.errors?.length ? WORKS : statements(read.commands);
+	} catch {
+		// What can't be read may do anything: it is let through, and bash says what is wrong with it.
+		return WORKS;
+	}
+}
+
+const statements = (list: readonly Statement[]): Does => most(list.map(({ command }) => does(command)));
+
+function does(n: PipelineNode | AndOr): Does {
+	switch (n.type) {
+		case "Command":
+			// A variable set before it is no work, unless a command substitution makes it.
+			if (n.redirects.length > 0 || n.prefix.some((each) => "text" in each && SUBSTITUTION.test(each.text)))
+				return WORKS;
+			return n.name === undefined
+				? NOTHING
+				: program([n.name.value, ...n.args.map((arg) => (arg.type === "Word" ? arg.value : arg.text))]);
+		case "AndOr":
+		case "Pipeline":
+			return most(n.commands.map(does));
+		case "Negation":
+		case "Time":
+			return n.command === undefined ? NOTHING : does(n.command);
+		case "Subshell":
+		case "BraceGroup":
+		case "For":
+		case "Select":
+		case "ArithmeticFor":
+			return statements(n.body.commands);
+		case "While":
+			return most([statements(n.clause.commands), statements(n.body.commands)]);
+		case "If":
+			return most([
+				statements(n.clause.commands),
+				statements(n.then.commands),
+				n.else === undefined ? NOTHING : n.else.type === "If" ? does(n.else) : statements(n.else.commands),
+			]);
+		case "ArithmeticCommand":
+			return NOTHING;
+		default:
+			// A condition (`[[ ]]`), a function, a coprocess, a redirection around a block, a `case`: work.
+			return WORKS;
+	}
+}
+
+/** What program `words` does, through `timeout`, `nohup`, `env` and `bash -c`. */
+function program([name, ...args]: readonly string[]): Does {
+	if (name === undefined) return NOTHING;
+	if ([name, ...args].some((word) => SUBSTITUTION.test(word))) return WORKS;
+	switch (name) {
+		case "nohup":
+			return program(args);
+		case "env":
+			return program(args.slice(args.findIndex((arg) => !arg.includes("=") && !arg.startsWith("-"))));
+		case "timeout":
+			return most([WAITS, program(args.slice(args.findIndex((arg) => !arg.startsWith("-")) + 1))]);
+		case "bash":
+		case "sh": {
+			const at = args.indexOf("-c");
+			return at === -1 || args[at + 1] === undefined ? WORKS : script(args[at + 1]!);
+		}
+		case "sleep":
+		case "wait":
+			return WAITS;
+		case "read":
+			return args.some((arg) => arg.startsWith("-t")) ? WAITS : NOTHING;
+		default:
+			return IDLE.has(name) ? NOTHING : WORKS;
+	}
+}
 
 /**
  * The longest time `command` can spend in `sleep` in the foreground, in seconds: a loop counts as often as it can run, a
